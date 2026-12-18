@@ -277,6 +277,133 @@ class BrowserFocusIndexerJsTest {
         )
     }
 
+    private fun formControlHarnessHeader(): String =
+        """
+        global.window = {};
+        global.getComputedStyle = function () { return { visibility: 'visible', display: 'block' }; };
+        global.Event = function (type, opts) { this.type = type; this.bubbles = Boolean(opts && opts.bubbles); };
+        function makeControl(spec) {
+          var attrs = spec.attrs || {};
+          var events = [];
+          return {
+            tagName: spec.tagName,
+            type: spec.type || '',
+            value: spec.value || '',
+            multiple: Boolean(spec.multiple),
+            selectedIndex: spec.selectedIndex != null ? spec.selectedIndex : -1,
+            options: spec.options || [],
+            hidden: false,
+            disabled: false,
+            isConnected: true,
+            events: events,
+            getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+            getBoundingClientRect: function () { return { left: 0, top: 0, right: 40, bottom: 20, width: 40, height: 20 }; },
+            scrollIntoView: function () {},
+            dispatchEvent: function (ev) { events.push(ev.type); },
+            style: { outline: '' }
+          };
+        }
+        var rangeEl = makeControl({
+          tagName: 'INPUT',
+          type: 'range',
+          value: '25',
+          attrs: { type: 'range', min: '0', max: '100', step: '5', 'aria-label': 'Volume' }
+        });
+        var multiSelectEl = makeControl({
+          tagName: 'SELECT',
+          multiple: true,
+          selectedIndex: 0,
+          attrs: { 'aria-label': 'Topics' },
+          options: [
+            { textContent: 'Alpha', selected: true, disabled: false },
+            { textContent: 'Beta', selected: false, disabled: true },
+            { textContent: 'Gamma', selected: true, disabled: false },
+            { textContent: 'Delta', selected: false, disabled: false }
+          ]
+        });
+        var insertedEl = makeControl({
+          tagName: 'INPUT',
+          type: 'text',
+          value: 'untouched',
+          attrs: { type: 'text', 'aria-label': 'Banner' }
+        });
+        var mockEls = [rangeEl, multiSelectEl];
+        global.document = { querySelectorAll: function () { return mockEls; } };
+        ${BrowserFocusIndexer.INSTALL_SCRIPT}
+        """.trimIndent()
+
+    @Test
+    fun testInspectMetadataSetSelectedOptionsAndPinnedTargetsAcrossDomShift() {
+        val script =
+            """
+            ${formControlHarnessHeader()}
+            window.__teleflip.collect();
+            var rangeMeta = JSON.parse(window.__teleflip.inspect(0));
+            var selectMeta = JSON.parse(window.__teleflip.inspect(1));
+
+            // Mutate DOM order and re-index while dialogs would be open
+            mockEls = [insertedEl, rangeEl, multiSelectEl];
+            window.__teleflip.collect();
+
+            var wroteRange = window.__teleflip.setValue(rangeMeta.targetToken, '80');
+            var wroteMulti = window.__teleflip.setSelectedOptions(selectMeta.targetToken, [2, 3]);
+            var multiAfterFirst = multiSelectEl.options.map(function (o) { return o.selected; });
+
+            var clearedMulti = window.__teleflip.setSelectedOptions(selectMeta.targetToken, []);
+            var multiAfterClear = multiSelectEl.options.map(function (o) { return o.selected; });
+
+            rangeEl.isConnected = false;
+            var wroteDetached = window.__teleflip.setValue(rangeMeta.targetToken, '10');
+
+            var released = window.__teleflip.clearTarget(selectMeta.targetToken);
+            var wroteAfterRelease = window.__teleflip.setSelectedOptions(selectMeta.targetToken, [0]);
+
+            console.log(JSON.stringify({
+              rangeMin: rangeMeta.min,
+              rangeMax: rangeMeta.max,
+              rangeStep: rangeMeta.step,
+              tokensDistinct: rangeMeta.targetToken !== selectMeta.targetToken,
+              selectMultiple: selectMeta.multiple,
+              selectOptions: selectMeta.options,
+              wroteRange: wroteRange,
+              rangeValue: rangeEl.value,
+              insertedValue: insertedEl.value,
+              wroteMulti: wroteMulti,
+              multiAfterFirst: multiAfterFirst,
+              clearedMulti: clearedMulti,
+              multiAfterClear: multiAfterClear,
+              selectEventCount: multiSelectEl.events.length,
+              wroteDetached: wroteDetached,
+              rangeValueAfterDetached: rangeEl.value,
+              released: released,
+              wroteAfterRelease: wroteAfterRelease
+            }));
+            """.trimIndent()
+        val out = runNode(script)
+        assertTrue("Expected min=0, got $out", out.contains("\"rangeMin\":\"0\""))
+        assertTrue("Expected max=100, got $out", out.contains("\"rangeMax\":\"100\""))
+        assertTrue("Expected step=5, got $out", out.contains("\"rangeStep\":\"5\""))
+        assertTrue("Expected distinct targetTokens, got $out", out.contains("\"tokensDistinct\":true"))
+        assertTrue("Expected selectMultiple=true, got $out", out.contains("\"selectMultiple\":true"))
+        assertTrue(
+            "Expected both selected options in inspect payload, got $out",
+            out.contains("{\"index\":0,\"label\":\"Alpha\",\"selected\":true}") &&
+                out.contains("{\"index\":2,\"label\":\"Gamma\",\"selected\":true}"),
+        )
+        assertTrue("Expected pinned range write to succeed, got $out", out.contains("\"wroteRange\":true"))
+        assertTrue("Expected range value updated to 80, got $out", out.contains("\"rangeValue\":\"80\""))
+        assertTrue("Expected inserted element untouched, got $out", out.contains("\"insertedValue\":\"untouched\""))
+        assertTrue("Expected multi-select write to succeed, got $out", out.contains("\"wroteMulti\":true"))
+        assertTrue("Expected [false,false,true,true], got $out", out.contains("\"multiAfterFirst\":[false,false,true,true]"))
+        assertTrue("Expected empty multi-select write to succeed, got $out", out.contains("\"clearedMulti\":true"))
+        assertTrue("Expected [false,false,false,false], got $out", out.contains("\"multiAfterClear\":[false,false,false,false]"))
+        assertTrue("Expected 4 events (2x input+change), got $out", out.contains("\"selectEventCount\":4"))
+        assertTrue("Expected detached node write to return false, got $out", out.contains("\"wroteDetached\":false"))
+        assertTrue("Expected detached node value unchanged, got $out", out.contains("\"rangeValueAfterDetached\":\"80\""))
+        assertTrue("Expected clearTarget to return true, got $out", out.contains("\"released\":true"))
+        assertTrue("Expected write after clearTarget to return false, got $out", out.contains("\"wroteAfterRelease\":false"))
+    }
+
     @Test
     fun testCollectExcludesNegativeTabindexAndAriaHiddenNodesAndAncestors() {
         val script =

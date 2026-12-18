@@ -87,6 +87,9 @@ object GroupInfoEditPolicy {
         val canSetSlowMode: Boolean = false,
         /** Current delay in seconds; null when not a supergroup. */
         val slowModeDelay: Int? = null,
+        val canSetPaidMessages: Boolean = false,
+        /** Current paid-message price in Stars; null when not a supergroup/channel. */
+        val paidMessageStarCount: Long? = null,
     )
 
     fun canEdit(

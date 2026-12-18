@@ -3,6 +3,8 @@ package com.teleflip.app.telegram
 import android.content.Context
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.LinkPreviewSummary
+import com.teleflip.app.storage.AutoDownloadMediaType
+import com.teleflip.app.storage.StorageManager
 import org.drinkless.tdlib.TdApi
 import java.io.File
 
@@ -39,7 +41,7 @@ class MediaFileInfoFlow(
                         Pair(downloaded.photo.id, localFilePath(downloaded.photo))
                     } else {
                         val idx = LinkPreviewSummary.choosePhotoSizeIndex(sizes.map { it.width })
-                        resolveFile(sizes.getOrNull(idx)?.photo)
+                        resolveFile(sizes.getOrNull(idx)?.photo, AutoDownloadMediaType.PHOTOS)
                     }
                 } ?: Pair(0, null)
         val summary =
@@ -66,7 +68,7 @@ class MediaFileInfoFlow(
             val targetSize =
                 sizes.find { it.type == "m" || it.type == "x" }
                     ?: sizes.maxByOrNull { it.width.toLong() * it.height }
-            resolveFile(targetSize?.photo)
+            resolveFile(targetSize?.photo, AutoDownloadMediaType.PHOTOS)
         }
     }
 
@@ -93,7 +95,7 @@ class MediaFileInfoFlow(
                 TdApi.PaidMediaVideo.CONSTRUCTOR -> {
                     val video = (m as TdApi.PaidMediaVideo).video
                     if (video != null) {
-                        val (fileId, filePath) = resolveFile(video.video)
+                        val (fileId, filePath) = resolveFile(video.video, AutoDownloadMediaType.VIDEOS)
                         if (fileId != 0) {
                             items.add(
                                 com.teleflip.app.model.PaidMediaItem(
@@ -120,31 +122,31 @@ class MediaFileInfoFlow(
             }
             TdApi.MessageVoiceNote.CONSTRUCTOR -> {
                 val voice = (content as TdApi.MessageVoiceNote).voiceNote.voice
-                resolveFile(voice)
+                resolveFile(voice, AutoDownloadMediaType.VOICE_NOTES)
             }
             TdApi.MessageAudio.CONSTRUCTOR -> {
                 val audio = (content as TdApi.MessageAudio).audio.audio
-                resolveFile(audio)
+                resolveFile(audio, AutoDownloadMediaType.FILES_AND_AUDIO)
             }
             TdApi.MessageAnimation.CONSTRUCTOR -> {
                 val anim = (content as TdApi.MessageAnimation).animation
-                resolveFile(anim.animation)
+                resolveFile(anim.animation, AutoDownloadMediaType.STICKERS_AND_ANIMATIONS)
             }
             TdApi.MessageSticker.CONSTRUCTOR -> {
                 val sticker = (content as TdApi.MessageSticker).sticker
-                resolveFile(sticker?.sticker)
+                resolveFile(sticker?.sticker, AutoDownloadMediaType.STICKERS_AND_ANIMATIONS)
             }
             TdApi.MessageVideo.CONSTRUCTOR -> {
                 val video = (content as TdApi.MessageVideo).video
-                resolveFile(video.video)
+                resolveFile(video.video, AutoDownloadMediaType.VIDEOS)
             }
             TdApi.MessageVideoNote.CONSTRUCTOR -> {
                 val videoNote = (content as TdApi.MessageVideoNote).videoNote
-                resolveFile(videoNote.video)
+                resolveFile(videoNote.video, AutoDownloadMediaType.VIDEOS)
             }
             TdApi.MessageDocument.CONSTRUCTOR -> {
                 val doc = (content as TdApi.MessageDocument).document
-                resolveFile(doc.document)
+                resolveFile(doc.document, AutoDownloadMediaType.FILES_AND_AUDIO)
             }
             TdApi.MessagePaidMedia.CONSTRUCTOR -> {
                 val paidMedia = content as TdApi.MessagePaidMedia
@@ -157,7 +159,7 @@ class MediaFileInfoFlow(
                         }
                         TdApi.PaidMediaVideo.CONSTRUCTOR -> {
                             val video = (m as TdApi.PaidMediaVideo).video
-                            if (video != null) return resolveFile(video.video)
+                            if (video != null) return resolveFile(video.video, AutoDownloadMediaType.VIDEOS)
                         }
                     }
                 }
@@ -183,7 +185,10 @@ class MediaFileInfoFlow(
             }
         }
 
-    fun resolveFile(f: TdApi.File?): Pair<Int, String?> {
+    fun resolveFile(
+        f: TdApi.File?,
+        mediaType: AutoDownloadMediaType = AutoDownloadMediaType.FILES_AND_AUDIO,
+    ): Pair<Int, String?> {
         if (f == null) return Pair(0, null)
         val candidatePath =
             downloadedFilePaths[f.id]?.let {
@@ -201,8 +206,7 @@ class MediaFileInfoFlow(
         val fileBytes = if (f.expectedSize > 0) f.expectedSize else f.size
         if (f.local?.canBeDownloaded == true &&
             !f.local.isDownloadingActive &&
-            fileBytes <= 15L * 1024L * 1024L &&
-            com.teleflip.app.storage.StorageManager.shouldAutoDownloadMedia(context)
+            StorageManager.shouldAutoDownloadMedia(context, mediaType, fileBytes)
         ) {
             requestFileDownload(f.id)
         }

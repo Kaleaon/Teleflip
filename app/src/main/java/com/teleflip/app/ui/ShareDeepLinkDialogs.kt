@@ -17,6 +17,7 @@ import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.QrLoginLinkValidator
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -51,6 +52,7 @@ class ShareDeepLinkDialogs(
     private val telegramManager: TelegramManager,
     private val notify: (String, Boolean) -> Unit,
     private val host: ShareDeepLinkHost,
+    private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
     // Share-menu entry (1.1.0 scope, bug (g)): a share held while the
     // user is not signed in, opened once Ready fires. In-memory only —
@@ -62,6 +64,10 @@ class ShareDeepLinkDialogs(
     // held while locked or signed out, opened once the user is in —
     // same pattern as pendingProxyItem / pendingShare.
     private var pendingTelegramLink: String? = null
+
+    // tg://login?token=... deep link held while locked or signed out,
+    // prompted for confirmation once unlocked and AuthState.Ready.
+    private var pendingQrLoginLink: String? = null
 
     fun handleDeepLinkIntent(intent: Intent?) {
         val data = intent?.data ?: return
@@ -109,19 +115,73 @@ class ShareDeepLinkDialogs(
                     host.openTelegramLink(uri.toString())
                 }
             }
+            DeepLinkDestination.QrLogin -> handleQrLoginDeepLink(uri.toString())
             DeepLinkDestination.Other -> Unit
         }
+    }
+
+    private fun handleQrLoginDeepLink(rawLink: String) {
+        val normalized = QrLoginLinkValidator.normalize(rawLink)
+        if (normalized == null) {
+            notify("Invalid login link. Expected a tg://login?token=... link.", true)
+            return
+        }
+        when {
+            PasscodeManager.isLocked(activity) -> {
+                pendingQrLoginLink = normalized
+            }
+            telegramManager.authState.value !is AuthState.Ready -> {
+                pendingQrLoginLink = normalized
+                PromptDialog(
+                    activity,
+                    PromptSpec(
+                        title = "Link Desktop Device",
+                        message = "Sign in to TeleFlip first — you can confirm the device login after signing in.",
+                    ),
+                ).show()
+            }
+            else -> {
+                promptQrLoginConfirmation(normalized)
+            }
+        }
+    }
+
+    private fun promptQrLoginConfirmation(link: String) {
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Link Desktop Device?",
+                message = "Allow another device to log in to your Telegram account using this login link?",
+                positive =
+                    PromptAction("Log In") {
+                        telegramManager.confirmQrCodeAuthentication(link) { session, err ->
+                            if (session != null) {
+                                val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
+                                notify("Linked $summary", false)
+                            } else {
+                                notify("Error: ${err ?: "Failed to link device"}", true)
+                            }
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
     }
 
     // Opens a held Telegram deep link once the user is signed in and
     // past the lock screen. Called from the Ready observer and the
     // passcode-unlock path, next to maybeOpenPendingShare().
     fun maybeOpenPendingTelegramLink() {
-        val pending = pendingTelegramLink ?: return
         if (PasscodeManager.isLocked(activity)) return
         if (telegramManager.authState.value !is AuthState.Ready) return
-        pendingTelegramLink = null
-        host.openTelegramLink(pending)
+        pendingTelegramLink?.let { pending ->
+            pendingTelegramLink = null
+            host.openTelegramLink(pending)
+        }
+        pendingQrLoginLink?.let { pending ->
+            pendingQrLoginLink = null
+            promptQrLoginConfirmation(pending)
+        }
     }
 
     // Share-menu entry (1.1.0 scope, bug (g), spec §2b). Called from
@@ -383,18 +443,22 @@ class ShareDeepLinkDialogs(
     ) {
         when (parsed) {
             is ShareIntentParser.ParsedShare.TextShare -> {
-                telegramManager.sendMessage(targetChat.id, parsed.text)
-                shareSendSucceeded(targetChat)
+                confirmPaidSend(targetChat, 1) { paidStarCount ->
+                    telegramManager.sendMessage(targetChat.id, parsed.text, paidMessageStarCount = paidStarCount)
+                    shareSendSucceeded(targetChat)
+                }
             }
             is ShareIntentParser.ParsedShare.SingleFileShare -> {
                 val path = files.singleOrNull()?.absolutePath ?: return
-                when (parsed.kind) {
-                    ShareIntentParser.ShareFileKind.Image ->
-                        telegramManager.sendPhoto(targetChat.id, path, parsed.caption)
-                    else ->
-                        telegramManager.sendDocument(targetChat.id, path, parsed.caption)
+                confirmPaidSend(targetChat, 1, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
+                    when (parsed.kind) {
+                        ShareIntentParser.ShareFileKind.Image ->
+                            telegramManager.sendPhoto(targetChat.id, path, parsed.caption, paidMessageStarCount = paidStarCount)
+                        else ->
+                            telegramManager.sendDocument(targetChat.id, path, parsed.caption, paidMessageStarCount = paidStarCount)
+                    }
+                    shareSendSucceeded(targetChat)
                 }
-                shareSendSucceeded(targetChat)
             }
             is ShareIntentParser.ParsedShare.MultiFileShare -> {
                 when (parsed.kind) {
@@ -417,17 +481,52 @@ class ShareDeepLinkDialogs(
     ) {
         val paths = files.map { it.absolutePath }
         if (paths.size == 1) {
-            telegramManager.sendPhoto(targetChat.id, paths.single(), parsed.caption)
-            shareSendSucceeded(targetChat)
+            confirmPaidSend(targetChat, 1, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
+                telegramManager.sendPhoto(targetChat.id, paths.single(), parsed.caption, paidMessageStarCount = paidStarCount)
+                shareSendSucceeded(targetChat)
+            }
         } else {
-            telegramManager.features.sendAlbum(targetChat.id, paths, parsed.caption, 0L) { result ->
-                files.forEach { it.delete() }
-                activity.runOnUiThread {
-                    if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
-                    if (result.isSuccess) {
-                        shareSendSucceeded(targetChat)
-                    } else {
-                        notify(result.exceptionOrNull()?.message ?: "Album could not be sent", true)
+            confirmPaidSend(targetChat, paths.size, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
+                sendSharedAlbum(targetChat, files, paths, parsed.caption, paidStarCount)
+            }
+        }
+    }
+
+    private fun sendSharedAlbum(
+        targetChat: ChatModel,
+        files: List<File>,
+        paths: List<String>,
+        caption: String,
+        paidStarCount: Long,
+    ) {
+        telegramManager.features.sendAlbum(
+            chatId = targetChat.id,
+            paths = paths,
+            caption = caption,
+            replyId = 0L,
+            paidMessageStarCount = paidStarCount,
+        ) { result ->
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing) {
+                    files.forEach { it.delete() }
+                    return@runOnUiThread
+                }
+                if (result.isSuccess) {
+                    files.forEach { it.delete() }
+                    shareSendSucceeded(targetChat)
+                } else {
+                    val errMsg = result.exceptionOrNull()?.message
+                    val handled =
+                        paidMessageSendCoordinator?.invoke()?.handleAlbumSendFailure(
+                            chat = targetChat,
+                            messageCount = paths.size,
+                            errorMessage = errMsg,
+                        ) { retryStarCount ->
+                            sendSharedAlbum(targetChat, files, paths, caption, retryStarCount)
+                        } == true
+                    if (!handled) {
+                        files.forEach { it.delete() }
+                        notify(errMsg ?: "Album could not be sent", true)
                     }
                 }
             }
@@ -442,10 +541,31 @@ class ShareDeepLinkDialogs(
         targetChat: ChatModel,
     ) {
         val paths = files.map { it.absolutePath }
-        paths.forEachIndexed { index, path ->
-            telegramManager.sendDocument(targetChat.id, path, if (index == 0) parsed.caption else "")
+        confirmPaidSend(targetChat, paths.size, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
+            paths.forEachIndexed { index, path ->
+                telegramManager.sendDocument(
+                    targetChat.id,
+                    path,
+                    if (index == 0) parsed.caption else "",
+                    paidMessageStarCount = paidStarCount,
+                )
+            }
+            shareSendSucceeded(targetChat)
         }
-        shareSendSucceeded(targetChat)
+    }
+
+    private fun confirmPaidSend(
+        chat: ChatModel,
+        messageCount: Int,
+        onCancel: () -> Unit = {},
+        onConfirm: (Long) -> Unit,
+    ) {
+        val coordinator = paidMessageSendCoordinator?.invoke()
+        if (coordinator != null) {
+            coordinator.confirmAndSend(chat = chat, messageCount = messageCount, onCancel = onCancel, onConfirm = onConfirm)
+        } else {
+            onConfirm(0L)
+        }
     }
 
     private fun shareSendSucceeded(targetChat: ChatModel) {

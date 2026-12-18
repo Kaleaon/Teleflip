@@ -15,6 +15,7 @@ import com.teleflip.app.calls.NtgCallTransport
 import com.teleflip.app.calls.TransportState
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.CallAudioRoute
 import com.teleflip.app.model.CallAudioRouteType
 import com.teleflip.app.model.CallState
@@ -56,7 +57,7 @@ class CallFlow(
     private val tag: String,
     private val activeCall: MutableStateFlow<ActiveCall?>,
     private val missedCallCount: MutableStateFlow<Int>,
-    private val missedNotifiedCallIds: MutableSet<Int>,
+    private val missedNotifiedCallIds: BoundedSet<Int>,
     private val userCache: BoundedCache<Long, TdApi.User>,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val tdClient: () -> Client?,
@@ -684,6 +685,7 @@ class CallFlow(
         teardownCallTransport(callId = null)
         if (callAudioPrepared) stopPreparedCallAudio()
         activeCall.value = null
+        missedNotifiedCallIds.clear()
     }
 
     companion object {

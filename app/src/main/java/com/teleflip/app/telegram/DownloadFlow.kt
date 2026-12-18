@@ -28,11 +28,11 @@ class DownloadFlow(
     private val pausedDownloadIds: MutableSet<Int>,
     private val fileDownloadWaiters: MutableMap<Int, CopyOnWriteArrayList<CompletableDeferred<String?>>>,
     private val downloadProgressSizes: MutableMap<Int, Long>,
-    private val avatarDownloadsInFlight: MutableSet<Int>,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val localFilePath: (TdApi.File) -> String?,
     private val handleFileUpdate: (TdApi.File) -> Unit,
     private val removeDownloadProgress: (Int) -> Unit,
+    private val clearDownloadTracking: (Int) -> Unit,
     private val reportOperationError: (String) -> Unit,
 ) {
     private val prefPendingDownloadsKey = "pending_download_file_ids"
@@ -64,7 +64,6 @@ class DownloadFlow(
                     if (size > lastSize) {
                         lastSize = size
                     } else {
-                        pausedDownloadIds.remove(fileId)
                         clearPendingDownload(fileId)
                         val total =
                             current?.expectedSize?.takeIf { it > 0L }
@@ -76,7 +75,7 @@ class DownloadFlow(
                             fallbackDownloadedBytes = lastSize,
                             fallbackTotalBytes = total,
                         )
-                        downloadProgressSizes.remove(fileId)
+                        clearDownloadTracking(fileId)
                         return@withTimeoutOrNull null
                     }
                 }
@@ -146,9 +145,8 @@ class DownloadFlow(
      */
     fun cancelDownload(fileId: Int) {
         if (fileId <= 0) return
-        pausedDownloadIds.remove(fileId)
         clearPendingDownload(fileId)
-        downloadProgressSizes.remove(fileId)
+        clearDownloadTracking(fileId)
         removeDownloadProgress(fileId)
         fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
         val client = tdClient() ?: return
@@ -196,9 +194,8 @@ class DownloadFlow(
     fun dismissFailedDownload(fileId: Int) {
         if (fileId <= 0) return
         if (downloadProgress.value[fileId]?.isFailed != true) return
-        pausedDownloadIds.remove(fileId)
         clearPendingDownload(fileId)
-        downloadProgressSizes.remove(fileId)
+        clearDownloadTracking(fileId)
         removeDownloadProgress(fileId)
     }
 
@@ -229,6 +226,7 @@ class DownloadFlow(
         if (fileId <= 0) return
         val reason = errorMessage?.trim().orEmpty().ifBlank { "Download failed" }
         val trackedSize = downloadProgressSizes[fileId] ?: fallbackDownloadedBytes
+        var evictedIds: Set<Int> = emptySet()
         downloadProgress.update { current ->
             val existing = current[fileId]
             val downloaded = (existing?.downloadedBytes ?: trackedSize).coerceAtLeast(0L)
@@ -246,12 +244,15 @@ class DownloadFlow(
             val updated = (current - fileId) + (fileId to failedEntry)
             val failedIds = updated.values.filter { it.isFailed }.map { it.fileId }
             if (failedIds.size <= MAX_FAILED_DOWNLOADS) {
+                evictedIds = emptySet()
                 updated
             } else {
                 val toEvict = failedIds.take(failedIds.size - MAX_FAILED_DOWNLOADS).toSet()
+                evictedIds = toEvict
                 updated.filterKeys { it !in toEvict }
             }
         }
+        evictedIds.forEach { evictedId -> clearDownloadTracking(evictedId) }
     }
 
     private fun readPendingDownloadIds(): Set<Int> {
@@ -345,6 +346,7 @@ class DownloadFlow(
     ) {
         val client = tdClient()
         if (client == null) {
+            clearDownloadTracking(fileId)
             reportOperationError("Cannot download media: TDLib is not initialized")
             fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
             return
@@ -362,11 +364,10 @@ class DownloadFlow(
                 when (result) {
                     is TdApi.File -> handleFileUpdate(result)
                     is TdApi.Error -> {
-                        avatarDownloadsInFlight.remove(fileId)
                         clearPendingDownload(fileId)
                         val reason = result.message?.trim().orEmpty().ifBlank { "Download failed" }
                         recordFailedDownload(fileId, reason)
-                        downloadProgressSizes.remove(fileId)
+                        clearDownloadTracking(fileId)
                         fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
                         reportOperationError("Media download failed: $reason")
                     }
@@ -376,7 +377,7 @@ class DownloadFlow(
             clearPendingDownload(fileId)
             val reason = e.message?.trim().orEmpty().ifBlank { "Media download failed" }
             recordFailedDownload(fileId, reason)
-            downloadProgressSizes.remove(fileId)
+            clearDownloadTracking(fileId)
             fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
             reportOperationError(reason)
         }

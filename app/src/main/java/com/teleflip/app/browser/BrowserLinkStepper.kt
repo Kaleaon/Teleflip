@@ -59,11 +59,13 @@ class BrowserLinkStepper(
         if (index >= 0) {
             val forms = formController
             if (forms != null) {
-                forms.activateElement(index)
+                forms.activateElement(index) {
+                    webView.postDelayed({ refreshAfterClick() }, postClickRefreshDelayMs)
+                }
             } else {
                 BrowserFocusIndexer.click(webView, index)
+                webView.postDelayed({ refreshAfterClick() }, postClickRefreshDelayMs)
             }
-            webView.postDelayed({ refreshAfterClick() }, postClickRefreshDelayMs)
         }
     }
 

@@ -31,7 +31,7 @@ class MediaSendFlow(
     private val inlineBots: InlineBotEngine,
     private val chatMap: MutableMap<Long, ChatModel>,
     private val dispatchMessage: (TdApi.SendMessage) -> Unit,
-    private val createSendOptions: (Boolean, TdApi.MessageSchedulingState?) -> TdApi.MessageSendOptions,
+    private val createSendOptions: (Boolean, TdApi.MessageSchedulingState?, Long) -> TdApi.MessageSendOptions,
     private val parseFormattedText: (String) -> TdApi.FormattedText,
     private val sendChatAction: (Long, TdApi.ChatAction) -> Unit,
     private val resultHandler: Client.ResultHandler,
@@ -47,6 +47,7 @@ class MediaSendFlow(
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
+        paidMessageStarCount: Long = 0L,
     ) {
         try {
             val inputPhoto =
@@ -66,7 +67,7 @@ class MediaSendFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = photoContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingPhoto(0))
             dispatchMessage(sendReq.withReplyTo(replyToMessageId))
@@ -83,6 +84,7 @@ class MediaSendFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
     ) {
         try {
             val inputDoc =
@@ -98,7 +100,7 @@ class MediaSendFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = docContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingDocument(0))
             dispatchMessage(sendReq.withReplyTo(replyToMessageId))
@@ -146,6 +148,7 @@ class MediaSendFlow(
         }
     }
 
+    @Suppress("LongParameterList")
     fun sendInlineQueryResult(
         chatId: Long,
         queryId: Long,
@@ -153,6 +156,7 @@ class MediaSendFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
         onComplete: ((Result<TdApi.Message>) -> Unit)? = null,
     ) {
         val client = tdClient()
@@ -167,7 +171,7 @@ class MediaSendFlow(
                     this.queryId = queryId
                     this.resultId = resultId
                     this.hideViaBot = false
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                     if (replyToMessageId != 0L) {
                         this.replyTo = TdApi.InputMessageReplyToMessage().apply { this.messageId = replyToMessageId }
                     }
@@ -195,6 +199,7 @@ class MediaSendFlow(
         }
     }
 
+    @Suppress("LongParameterList")
     fun sendSavedAnimation(
         chatId: Long,
         animFileId: Int,
@@ -204,6 +209,7 @@ class MediaSendFlow(
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
     ) {
         try {
             val inputAnim =
@@ -221,7 +227,7 @@ class MediaSendFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = content
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             dispatchMessage(req.withReplyTo(replyToMessageId))
         } catch (e: Exception) {
@@ -241,6 +247,7 @@ class MediaSendFlow(
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
+        paidMessageStarCount: Long = 0L,
     ) {
         try {
             val inputVideo =
@@ -261,7 +268,7 @@ class MediaSendFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = videoContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             sendChatAction(chatId, TdApi.ChatActionUploadingVideo(0))
             dispatchMessage(sendReq.withReplyTo(replyToMessageId))
@@ -271,6 +278,7 @@ class MediaSendFlow(
         }
     }
 
+    @Suppress("LongParameterList")
     fun sendAnimation(
         chatId: Long,
         filePath: String,
@@ -279,6 +287,7 @@ class MediaSendFlow(
         schedulingState: TdApi.MessageSchedulingState? = null,
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
     ) {
         try {
             val inputAnim =
@@ -295,7 +304,7 @@ class MediaSendFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = animContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             dispatchMessage(sendReq.withReplyTo(replyToMessageId))
         } catch (e: Exception) {

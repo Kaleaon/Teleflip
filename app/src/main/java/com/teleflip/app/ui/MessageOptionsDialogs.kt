@@ -88,6 +88,7 @@ class MessageOptionsHosts(
     val compose: MessageComposeHost,
     val assist: MessageAssistHost,
     val media: MessageMediaHost,
+    val showChecklistMenu: (MessageModel) -> Unit = {},
 )
 
 /**
@@ -351,6 +352,13 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        if (msg.mediaType == MediaType.CHECKLIST) {
+            options.add(
+                MenuOption(options.size + 1, "☑️ Open / Manage Checklist") {
+                    hosts.showChecklistMenu(msg)
+                },
+            )
+        }
         if (msg.mediaType == MediaType.STICKER) {
             options.add(
                 MenuOption(options.size + 1, "⭐ Save Sticker") {
@@ -366,6 +374,13 @@ class MessageOptionsDialogs(
                     }
                 },
             )
+            if (msg.stickerSetId != 0L) {
+                options.add(
+                    MenuOption(options.size + 1, "📦 View Sticker Pack") {
+                        featureMenus.stickerPacks.openBySetId(msg.stickerSetId)
+                    },
+                )
+            }
         }
         if (msg.mediaType == MediaType.ANIMATION) {
             options.add(

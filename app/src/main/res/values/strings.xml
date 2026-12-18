@@ -83,6 +83,7 @@
     <string name="browser_needs_javascript">Turn JavaScript on first</string>
     <string name="browser_mini_app_requires_javascript">Mini Apps require JavaScript</string>
     <string name="browser_mini_app_action_unsupported">This Mini App action isn\'t supported yet</string>
+    <string name="browser_mini_app_settings">App settings</string>
     <string name="browser_bookmark_added">Bookmark added</string>
     <string name="browser_bookmark_removed">Bookmark removed</string>
     <string name="browser_bookmarks_title">Bookmarks</string>

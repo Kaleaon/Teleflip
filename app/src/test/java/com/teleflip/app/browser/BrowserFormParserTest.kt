@@ -223,8 +223,129 @@ class BrowserFormParserTest {
             BrowserFormParser.buildSetValueScript(3, "\"hi\""),
         )
         assertEquals(
+            "window.__teleflip.setValue(\"t7\", \"hi\")",
+            BrowserFormParser.buildSetValueScript(3, "\"hi\"", "t7"),
+        )
+        assertEquals(
             "window.__teleflip.selectOption(4, 2)",
             BrowserFormParser.buildSelectOptionScript(4, 2),
         )
+        assertEquals(
+            "window.__teleflip.selectOption(\"t8\", 2)",
+            BrowserFormParser.buildSelectOptionScript(4, 2, "t8"),
+        )
+        assertEquals(
+            "window.__teleflip.setSelectedOptions(5, [0, 2])",
+            BrowserFormParser.buildSetSelectedOptionsScript(5, listOf(0, 2)),
+        )
+        assertEquals(
+            "window.__teleflip.setSelectedOptions(\"t9\", [])",
+            BrowserFormParser.buildSetSelectedOptionsScript(5, emptyList(), "t9"),
+        )
+        assertEquals(
+            "window.__teleflip && window.__teleflip.clearTarget && window.__teleflip.clearTarget(\"t9\")",
+            BrowserFormParser.buildClearTargetScript("t9"),
+        )
+    }
+
+    @Test
+    fun parseMetadata_readsHtml5BoundsMultipleAndTargetToken() {
+        val rangeJson =
+            """{"kind":"text","inputType":"range","label":"Volume","value":"50","min":"0","max":"100","step":"5","targetToken":"t12"}"""
+        val rangeEl = BrowserFormParser.parseMetadata(rangeJson)
+        assertEquals("range", rangeEl?.inputType)
+        assertEquals("0", rangeEl?.min)
+        assertEquals("100", rangeEl?.max)
+        assertEquals("5", rangeEl?.step)
+        assertEquals("t12", rangeEl?.targetToken)
+
+        val multiSelectJson =
+            """
+            {
+              "kind": "select",
+              "inputType": "",
+              "label": "Tags",
+              "multiple": true,
+              "targetToken": "t13",
+              "options": [
+                {"index": 0, "label": "News", "selected": true},
+                {"index": 1, "label": "Tech", "selected": false},
+                {"index": 2, "label": "Sports", "selected": true}
+              ]
+            }
+            """.trimIndent()
+        val selectEl = BrowserFormParser.parseMetadata(multiSelectJson)
+        assertTrue(selectEl?.multiple == true)
+        assertEquals("t13", selectEl?.targetToken)
+        val action = BrowserFormParser.classify(selectEl) as BrowserFormAction.OpenSelectDialog
+        assertTrue(action.multiple)
+        assertEquals(listOf(true, false, true), action.options.map { it.selected })
+    }
+
+    @Test
+    fun classify_configuresHtml5InputTitlesKeypadsAndHints() {
+        val cases =
+            listOf(
+                Triple("date", "Date", "YYYY-MM-DD"),
+                Triple("time", "Time", "HH:MM"),
+                Triple("datetime-local", "Date & Time", "YYYY-MM-DDTHH:MM"),
+                Triple("month", "Month", "YYYY-MM"),
+                Triple("week", "Week", "YYYY-Www"),
+                Triple("color", "Color", "#RRGGBB"),
+            )
+        for ((type, expectedTitle, expectedHint) in cases) {
+            val action =
+                BrowserFormParser.classify(
+                    BrowserFormElement(BrowserElementKind.TEXT, type, "", ""),
+                ) as BrowserFormAction.OpenTextDialog
+            assertEquals("Title mismatch for $type", expectedTitle, action.config.title)
+            assertEquals("Hint mismatch for $type", expectedHint, action.config.hint)
+            assertEquals("Keypad type mismatch for $type", KeypadInputType.TEXT, action.config.inputType)
+            assertEquals("preferLowercase mismatch for $type", type == "color", action.config.preferLowercase)
+        }
+
+        val rangeWithStep =
+            BrowserFormParser.classify(
+                BrowserFormElement(BrowserElementKind.TEXT, "range", "", "25", min = "10", max = "90", step = "5"),
+            ) as BrowserFormAction.OpenTextDialog
+        assertEquals("Range", rangeWithStep.config.title)
+        assertEquals(KeypadInputType.DECIMAL, rangeWithStep.config.inputType)
+        assertTrue(rangeWithStep.config.numeric)
+        assertEquals("10–90 (step 5)", rangeWithStep.config.hint)
+
+        val rangeDefault =
+            BrowserFormParser.classify(
+                BrowserFormElement(BrowserElementKind.TEXT, "range", "Brightness", "50"),
+            ) as BrowserFormAction.OpenTextDialog
+        assertEquals("Brightness", rangeDefault.config.title)
+        assertEquals("0–100", rangeDefault.config.hint)
+    }
+
+    @Test
+    fun normalizeInputValue_normalizesHtml5InputsAndAllowsEmptyClear() {
+        val colorEl = BrowserFormElement(BrowserElementKind.TEXT, "color")
+        assertEquals("#ff8800", BrowserFormParser.normalizeInputValue(colorEl, "  FF8800 "))
+        assertEquals("#aabbcc", BrowserFormParser.normalizeInputValue(colorEl, "#AABBCC"))
+        assertEquals("", BrowserFormParser.normalizeInputValue(colorEl, "   "))
+
+        val dtEl = BrowserFormElement(BrowserElementKind.TEXT, "datetime-local")
+        assertEquals("2026-12-18T09:30", BrowserFormParser.normalizeInputValue(dtEl, " 2026-12-18 09:30 "))
+        assertEquals("2026-12-18T09:30", BrowserFormParser.normalizeInputValue(dtEl, "2026-12-18t09:30"))
+
+        val weekEl = BrowserFormElement(BrowserElementKind.TEXT, "week")
+        assertEquals("2026-W51", BrowserFormParser.normalizeInputValue(weekEl, " 2026-w51 "))
+
+        val dateEl = BrowserFormElement(BrowserElementKind.TEXT, "date")
+        assertEquals("2026-12-18", BrowserFormParser.normalizeInputValue(dateEl, " 2026-12-18 "))
+        assertEquals("", BrowserFormParser.normalizeInputValue(dateEl, ""))
+
+        val rangeEl = BrowserFormElement(BrowserElementKind.TEXT, "range", min = "10", max = "50")
+        assertEquals("10", BrowserFormParser.normalizeInputValue(rangeEl, "2"))
+        assertEquals("50", BrowserFormParser.normalizeInputValue(rangeEl, "99"))
+        assertEquals("25.5", BrowserFormParser.normalizeInputValue(rangeEl, " 25.5 "))
+        assertEquals("", BrowserFormParser.normalizeInputValue(rangeEl, "  "))
+
+        val plainText = BrowserFormElement(BrowserElementKind.TEXT, "text")
+        assertEquals("  keep spaces  ", BrowserFormParser.normalizeInputValue(plainText, "  keep spaces  "))
     }
 }

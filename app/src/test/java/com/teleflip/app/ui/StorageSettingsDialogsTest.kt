@@ -8,9 +8,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
+import com.teleflip.app.storage.AUTO_DOWNLOAD_CAP_5_MB
+import com.teleflip.app.storage.AutoDownloadMediaType
+import com.teleflip.app.storage.AutoDownloadNetwork
+import com.teleflip.app.storage.AutoDownloadPolicy
+import com.teleflip.app.storage.AutoDownloadPreset
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ChatStorageUsage
 import com.teleflip.app.storage.MediaTypeUsage
+import com.teleflip.app.storage.NetworkAutoDownloadPolicy
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsageSummary
@@ -247,5 +253,68 @@ class StorageSettingsDialogsTest {
         )
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun testAutoDownloadDialogNavigatesNetworksPresetsAndMediaCaps() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        activity.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        val telegramManager = mock(TelegramManager::class.java)
+        val synced = mutableListOf<Pair<AutoDownloadNetwork, NetworkAutoDownloadPolicy>>()
+
+        doAnswer { invocation ->
+            val preset = invocation.arguments[0] as AutoDownloadPreset
+            AutoDownloadPolicy.defaultPresetPolicy(preset)
+        }.`when`(telegramManager).getAutoDownloadPresetPolicy(anyKotlin())
+        doAnswer { invocation ->
+            val net = invocation.arguments[0] as AutoDownloadNetwork
+            val policy = invocation.arguments[1] as NetworkAutoDownloadPolicy
+            synced.add(net to policy)
+            null
+        }.`when`(telegramManager).syncAutoDownloadSettings(anyKotlin(), anyKotlin(), any())
+
+        val dialogs =
+            StorageSettingsDialogs(
+                activity = activity,
+                telegramManager = telegramManager,
+                notify = { _, _ -> },
+                storagePermissionRequestCode = 1001,
+            )
+
+        var changedCalls = 0
+        dialogs.showAutoDownloadDialog { changedCalls++ }
+        val topDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(topDialog)
+        assertEquals(4, topDialog!!.findViewById<RecyclerView>(R.id.rv_menu_options).adapter?.itemCount)
+
+        // Press '2' to open Mobile Data (8 rows)
+        topDialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        val mobileDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(mobileDialog)
+        assertEquals(8, mobileDialog!!.findViewById<RecyclerView>(R.id.rv_menu_options).adapter?.itemCount)
+        assertTrue(mobileDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString()?.contains("Mobile Data") == true)
+
+        // Press '7' -> Quick Preset -> press '3' (Medium)
+        mobileDialog.onKeyDown(KeyEvent.KEYCODE_7, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_7))
+        val presetDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertEquals(4, presetDialog!!.findViewById<RecyclerView>(R.id.rv_menu_options).adapter?.itemCount)
+        presetDialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+
+        assertEquals(AutoDownloadPreset.MEDIUM, StorageManager.getNetworkAutoDownloadPolicy(activity, AutoDownloadNetwork.MOBILE).preset)
+        assertEquals(AutoDownloadNetwork.MOBILE, synced.last().first)
+
+        // Now on refreshed Mobile Data menu, press '2' (Photos) -> press '3' (Up to 5 MB)
+        val refreshedMobile = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        refreshedMobile!!.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        val capDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertEquals(6, capDialog!!.findViewById<RecyclerView>(R.id.rv_menu_options).adapter?.itemCount)
+        capDialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+
+        val customPolicy = StorageManager.getNetworkAutoDownloadPolicy(activity, AutoDownloadNetwork.MOBILE)
+        assertEquals(AutoDownloadPreset.CUSTOM, customPolicy.preset)
+        assertEquals(AUTO_DOWNLOAD_CAP_5_MB, customPolicy.ruleFor(AutoDownloadMediaType.PHOTOS).maxBytes)
+        assertEquals(2, changedCalls)
+        (ShadowDialog.getLatestDialog() as? OptionsMenuDialog)?.dismiss()
     }
 }

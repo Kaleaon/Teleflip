@@ -40,11 +40,30 @@ object BrowserFocusIndexer {
         """
         window.__teleflip = (function () {
           var items = [];
+          var pinnedTargets = {};
+          var nextTargetToken = 1;
           var highlightedEl = null;
           var observer = null;
           var debounceTimer = null;
           var observerPaused = false;
           var actionTypes = { button: 1, submit: 1, reset: 1, image: 1, checkbox: 1, radio: 1, file: 1, hidden: 1 };
+          function pinTarget(el) {
+            var token = 't' + (nextTargetToken++);
+            pinnedTargets[token] = el;
+            return token;
+          }
+          function clearTarget(token) {
+            if (token != null && Object.prototype.hasOwnProperty.call(pinnedTargets, token)) {
+              delete pinnedTargets[token];
+              return true;
+            }
+            return false;
+          }
+          function resolveTarget(target) {
+            var el = typeof target === 'string' ? pinnedTargets[target] : items[target];
+            if (!el || el.isConnected === false) return null;
+            return el;
+          }
           function clearHighlight() {
             if (highlightedEl) {
               highlightedEl.style.outline = '';
@@ -171,20 +190,26 @@ object BrowserFocusIndexer {
             var value = '';
             var options = [];
             var selectedIndex = -1;
+            var multiple = false;
+            var min = '';
+            var max = '';
+            var step = '';
             if (tag === 'textarea') {
               kind = 'textarea';
               value = el.value || '';
             } else if (tag === 'select') {
               kind = 'select';
               selectedIndex = el.selectedIndex;
+              multiple = Boolean(el.multiple);
               value = el.value || '';
               for (var j = 0; j < el.options.length; j++) {
                 var opt = el.options[j];
                 if (!opt.disabled) {
+                  var isSelected = opt.selected != null ? Boolean(opt.selected) : j === el.selectedIndex;
                   options.push({
                     index: j,
                     label: (opt.textContent || opt.label || opt.value || '').trim(),
-                    selected: j === el.selectedIndex
+                    selected: isSelected
                   });
                 }
               }
@@ -192,17 +217,26 @@ object BrowserFocusIndexer {
               if (!actionTypes[type]) {
                 kind = 'text';
                 value = el.value || '';
+                min = (el.getAttribute && el.getAttribute('min')) || '';
+                max = (el.getAttribute && el.getAttribute('max')) || '';
+                step = (el.getAttribute && el.getAttribute('step')) || '';
               }
             } else if (isEditable(el)) {
               kind = 'contenteditable';
               value = el.innerText || el.textContent || '';
             }
+            var targetToken = pinTarget(el);
             return JSON.stringify({
               kind: kind,
               inputType: type,
               label: labelFor(el),
               value: value,
               selectedIndex: selectedIndex,
+              multiple: multiple,
+              min: min,
+              max: max,
+              step: step,
+              targetToken: targetToken,
               options: options
             });
           }
@@ -218,8 +252,8 @@ object BrowserFocusIndexer {
               el.dispatchEvent(ev);
             }
           }
-          function setValue(i, val) {
-            var el = items[i];
+          function setValue(target, val) {
+            var el = resolveTarget(target);
             if (!el) return false;
             var tag = (el.tagName || '').toLowerCase();
             if (tag === 'input') {
@@ -251,12 +285,30 @@ object BrowserFocusIndexer {
             }
             return false;
           }
-          function selectOption(i, optIndex) {
-            var el = items[i];
+          function selectOption(target, optIndex) {
+            var el = resolveTarget(target);
             if (!el || (el.tagName || '').toLowerCase() !== 'select') return false;
             if (optIndex < 0 || optIndex >= el.options.length) return false;
             if (el.options[optIndex].disabled) return false;
             el.selectedIndex = optIndex;
+            fireEvents(el, ['input', 'change']);
+            return true;
+          }
+          function setSelectedOptions(target, indices) {
+            var el = resolveTarget(target);
+            if (!el || (el.tagName || '').toLowerCase() !== 'select') return false;
+            var wanted = {};
+            if (Array.isArray(indices)) {
+              for (var k = 0; k < indices.length; k++) {
+                wanted[indices[k]] = true;
+              }
+            }
+            for (var j = 0; j < el.options.length; j++) {
+              var opt = el.options[j];
+              if (!opt.disabled) {
+                opt.selected = Boolean(wanted[j]);
+              }
+            }
             fireEvents(el, ['input', 'change']);
             return true;
           }
@@ -322,6 +374,8 @@ object BrowserFocusIndexer {
             inspect: inspect,
             setValue: setValue,
             selectOption: selectOption,
+            setSelectedOptions: setSelectedOptions,
+            clearTarget: clearTarget,
             startObserver: startObserver,
             pauseObserver: pauseObserver,
             resumeObserver: resumeObserver,
@@ -445,23 +499,25 @@ object BrowserFocusIndexer {
         )
     }
 
-    /** Writes [value] to text/textarea/contenteditable element [index] and dispatches input/change events. */
+    /** Writes [value] to text/textarea/contenteditable element [index] (or pinned [targetToken]) and dispatches input/change events. */
     fun setValue(
         webView: WebView,
         index: Int,
         value: String,
+        targetToken: String = "",
     ) {
         val quoted = JSONObject.quote(value) ?: BrowserFormParser.quoteJsString(value)
-        webView.evaluateJavascript(BrowserFormParser.buildSetValueScript(index, quoted), null)
+        webView.evaluateJavascript(BrowserFormParser.buildSetValueScript(index, quoted, targetToken), null)
     }
 
-    /** Selects [optionIndex] on `<select>` element [index] and dispatches input/change events. */
+    /** Selects [optionIndex] on `<select>` element [index] (or pinned [targetToken]) and dispatches input/change events. */
     fun selectOption(
         webView: WebView,
         index: Int,
         optionIndex: Int,
+        targetToken: String = "",
     ) {
-        webView.evaluateJavascript(BrowserFormParser.buildSelectOptionScript(index, optionIndex), null)
+        webView.evaluateJavascript(BrowserFormParser.buildSelectOptionScript(index, optionIndex, targetToken), null)
     }
 
     /** Replaces the page body with its largest text container, in large type. */
@@ -482,6 +538,25 @@ fun BrowserFocusIndexer.reindex(
             onResult(count, preservedIndex)
         },
     )
+}
+
+/** Updates selected option indices on a `<select multiple>` element and dispatches input/change events. */
+internal fun setBrowserSelectedOptions(
+    webView: WebView,
+    index: Int,
+    optionIndices: List<Int>,
+    targetToken: String = "",
+) {
+    webView.evaluateJavascript(BrowserFormParser.buildSetSelectedOptionsScript(index, optionIndices, targetToken), null)
+}
+
+/** Releases a pinned DOM element reference stored by `window.__teleflip.inspect`. */
+internal fun clearBrowserFormTarget(
+    webView: WebView,
+    targetToken: String,
+) {
+    if (targetToken.isBlank()) return
+    webView.evaluateJavascript(BrowserFormParser.buildClearTargetScript(targetToken), null)
 }
 
 /**

@@ -146,6 +146,8 @@ class ConversationBinding(
     val tvPinnedBannerText: TextView? = rootView.findViewById(R.id.tv_pinned_banner_text)
     val layoutSlowModeBanner: View? = rootView.findViewById(R.id.layout_slow_mode_banner)
     val tvSlowModeBannerText: TextView? = rootView.findViewById(R.id.tv_slow_mode_banner_text)
+    val layoutPaidMessageBanner: View? = rootView.findViewById(R.id.layout_paid_message_banner)
+    val tvPaidMessageBannerText: TextView? = rootView.findViewById(R.id.tv_paid_message_banner_text)
     val layoutVoiceRecording: LinearLayout? = rootView.findViewById(R.id.layout_voice_recording)
     val layoutCompose: LinearLayout? = rootView.findViewById(R.id.layout_compose)
     val tvRecordTimer: TextView? = rootView.findViewById(R.id.tv_record_timer)
@@ -172,7 +174,7 @@ class ConversationBinding(
         rvMessages?.background = null
         rvMessages?.adapter = null
         messageAdapter = null
-        ivConvAvatar?.setImageDrawable(null)
+        ivConvAvatar?.clearCoilImage()
         composeInputEngine?.release()
         composeInputEngine = null
     }
@@ -221,7 +223,7 @@ class ProfileBinding(
     override fun unbind() {
         if (isUnbound) return
         isUnbound = true
-        ivAvatar?.setImageDrawable(null)
+        ivAvatar?.clearCoilImage()
         profileFocusControls = emptyList()
         profileSoftkeyUpdater = null
     }

@@ -2,11 +2,13 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
@@ -14,8 +16,15 @@ import com.teleflip.app.R
 data class MenuOption(
     val id: Int,
     val title: String,
+    val isDestructive: Boolean = false,
     val action: () -> Unit,
-)
+) {
+    constructor(
+        id: Int,
+        title: String,
+        action: () -> Unit,
+    ) : this(id = id, title = title, isDestructive = false, action = action)
+}
 
 class OptionsMenuDialog(
     context: Context,
@@ -23,6 +32,10 @@ class OptionsMenuDialog(
     options: List<MenuOption>,
     initialPage: Int = 0,
     private val onCancel: (() -> Unit)? = null,
+    private val dismissOnSelect: Boolean = true,
+    private val centerSoftkeyLabel: String = if (dismissOnSelect) "Select" else "Toggle",
+    private val leftLabel: String = "",
+    private val onLeft: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private var options: List<MenuOption> = options
     private var recyclerView: RecyclerView? = null
@@ -36,14 +49,24 @@ class OptionsMenuDialog(
     fun updateOptions(
         newOptions: List<MenuOption>,
         newTitle: String? = null,
+        preserveFocus: Boolean = false,
     ) {
+        val rv = recyclerView
+        val savedPosition =
+            if (preserveFocus && rv != null) {
+                val focused = currentFocus ?: window?.decorView?.findFocus()
+                val vh = focused?.let { rv.findContainingViewHolder(it) }
+                vh?.adapterPosition?.takeIf { it >= 0 }
+            } else {
+                null
+            }
         if (newTitle != null) {
             title = newTitle
         }
         options = newOptions
         currentPage = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (isShowing) {
-            updatePage()
+            updatePage(focusPosition = savedPosition, resetHeaderScroll = !preserveFocus)
         }
     }
 
@@ -52,14 +75,25 @@ class OptionsMenuDialog(
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
 
-    private fun updatePage() {
+    private fun updatePage(
+        focusPosition: Int? = null,
+        resetHeaderScroll: Boolean = true,
+    ) {
         findViewById<TextView>(R.id.tv_menu_title)?.text = if (pageCount > 1) "$title • ${currentPage + 1}/$pageCount" else title
-        headerScrollController?.resetScroll()
-        findViewById<TextView>(R.id.tv_menu_hint)?.text = if (pageCount > 1) "◄/►: Pages • 1–9: Select • RSK: Back" else "1–9: Select • RSK: Back"
+        if (resetHeaderScroll) {
+            headerScrollController?.resetScroll()
+        }
+        val actionHint = if (dismissOnSelect) "Select" else "Toggle"
+        val leftHint = if (leftLabel.isNotBlank()) " • LSK: $leftLabel" else ""
+        val pageHint = if (pageCount > 1) "◄/►: Pages • " else ""
+        findViewById<TextView>(R.id.tv_menu_hint)?.text = "${pageHint}1–9: $actionHint$leftHint • RSK: Back"
         findViewById<RecyclerView>(R.id.rv_menu_options)?.let { rv ->
             rv.adapter?.notifyDataSetChanged()
-            rv.scrollToPosition(0)
-            rv.post { rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
+            val targetPos = (focusPosition ?: 0).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
+            if (focusPosition == null) {
+                rv.scrollToPosition(0)
+            }
+            rv.post { rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus() }
         }
     }
 
@@ -82,16 +116,17 @@ class OptionsMenuDialog(
 
         updatePage()
         setupSoftkeys(
-            left = "",
-            center = "Select",
+            left = leftLabel,
+            center = centerSoftkeyLabel,
             right = "Back",
+            onLeft = onLeft,
             onCenter = {
                 val focused = currentFocus
                 val vh = focused?.let { rv?.findContainingViewHolder(it) }
                 if (vh != null) {
                     val pos = vh.adapterPosition
                     if (pos in visibleOptions.indices) {
-                        dismiss()
+                        if (dismissOnSelect) dismiss()
                         visibleOptions[pos].action.invoke()
                     }
                 }
@@ -140,7 +175,7 @@ class OptionsMenuDialog(
             if (event.repeatCount > 0) return true
             if (index in visibleOptions.indices) {
                 val option = visibleOptions[index]
-                dismiss()
+                if (dismissOnSelect) dismiss()
                 option.action.invoke()
                 return true
             }
@@ -218,10 +253,23 @@ class OptionsMenuDialog(
             val opt = visibleOptions[position]
             holder.tvShortcut.text = "${position + 1}."
             holder.tvLabel.text = opt.title
+            holder.tvLabel.setTextColor(resolveOptionTextColor(opt.isDestructive))
             holder.itemView.contentDescription = "${position + 1}. ${opt.title}"
             holder.itemView.setOnClickListener {
-                dismiss()
+                if (dismissOnSelect) dismiss()
                 opt.action.invoke()
+            }
+        }
+
+        private fun resolveOptionTextColor(isDestructive: Boolean): Int {
+            if (isDestructive) {
+                return ContextCompat.getColor(context, R.color.text_error)
+            }
+            val typedValue = TypedValue()
+            return if (context.theme.resolveAttribute(R.attr.tfTextPrimary, typedValue, true)) {
+                typedValue.data
+            } else {
+                android.graphics.Color.WHITE
             }
         }
 
