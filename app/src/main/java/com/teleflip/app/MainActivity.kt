@@ -953,6 +953,7 @@ class MainActivity : AppCompatActivity() {
                     phone = REQ_PHONE_PERM,
                     storage = REQ_STORAGE_PERM,
                     notification = REQ_NOTIFICATION_PERM,
+                    qrScanner = REQ_QR_CAMERA_PERM,
                 ),
             state =
                 PermissionResultState(
@@ -968,6 +969,7 @@ class MainActivity : AppCompatActivity() {
                     startVideoNote = { chat -> startVideoNoteFlow(chat) },
                     sendLocation = { chat -> locationFlow.sendLocationFlow(chat) },
                     showLoginScreen = { authState -> showLoginScreen(authState) },
+                    onQrCameraPermissionResult = { granted -> contactsProfileDialogs.onQrCameraPermissionResult(granted) },
                 ),
         )
     }
@@ -1934,6 +1936,14 @@ class MainActivity : AppCompatActivity() {
                     override fun refreshSettingsScreenIfShowing() {
                         if (currentScreen == Screen.SETTINGS) renderSettingsScreen()
                     }
+
+                    override fun requestQrCameraPermission() {
+                        ActivityCompat.requestPermissions(
+                            this@MainActivity,
+                            com.teleflip.app.media.QrCodeScanner.requiredPermissions,
+                            REQ_QR_CAMERA_PERM,
+                        )
+                    }
                 },
         )
     }
@@ -2119,6 +2129,8 @@ class MainActivity : AppCompatActivity() {
 
                             override fun startEditing(msg: MessageModel) = startEditingMessage(msg)
 
+                            override fun startReplacingMedia(msg: MessageModel) = pickerResultHandlers.startReplacingMedia(msg)
+
                             override fun currentChat(): ChatModel? = activeChat
 
                             override fun openConversation(chat: ChatModel) {
@@ -2173,6 +2185,7 @@ class MainActivity : AppCompatActivity() {
                                 storiesDialogs.openSharedStory(msg.storySenderChatId, msg.storyId, msg.senderName)
                             }
                         },
+                    showChecklistMenu = { msg -> showChecklistMenu(msg) },
                 ),
             openDocument = { msg -> mediaMessageActions.openDocument(msg) },
         )
@@ -2661,6 +2674,7 @@ class MainActivity : AppCompatActivity() {
                     readAloud = { readAloudDialogs },
                     voicePlayback = { voicePlaybackFlow },
                     paidMedia = { paidMediaDialogs },
+                    showChecklistMenu = { msg -> showChecklistMenu(msg) },
                 ),
             views =
                 FocusedMessageSoftkeyViews(
@@ -3045,6 +3059,10 @@ class MainActivity : AppCompatActivity() {
                         albumPickerLauncher.launch(pickerIntent("image/*", allowMultiple = true))
                     }
 
+                    override fun launchReplaceMediaPicker(mimeType: String) {
+                        replaceMediaPickerLauncher.launch(pickerIntent(mimeType))
+                    }
+
                     override fun takePickerUriPermission(uri: Uri): Boolean = this@MainActivity.takePickerUriPermission(uri)
 
                     override fun clearReplyOrEditMode() {
@@ -3273,6 +3291,11 @@ class MainActivity : AppCompatActivity() {
     private val albumPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             pickerResultHandlers.receivePhotoAlbum(result.resultCode, result.data)
+        }
+
+    private val replaceMediaPickerLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            pickerResultHandlers.handleReplaceMediaPickerResult(result)
         }
 
     /**
@@ -3547,6 +3570,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val REQ_CALL_AUDIO_PERM = 1015
         private const val REQ_VIDEO_NOTE_PERM = 1016
+        private const val REQ_QR_CAMERA_PERM = 1017
         private const val REQ_AUDIO_PERM = 1001
         private const val REQ_LOC_PERM = 1002
         private const val REQ_PHONE_PERM = 1003
@@ -3961,6 +3985,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showPollVoteMenu(msg: MessageModel) {
         mediaMessageActions.showPollVoteMenu(msg)
+    }
+
+    private fun showChecklistMenu(msg: MessageModel) {
+        mediaMessageActions.showChecklistMenu(msg)
     }
 
     private fun handleTranscribeVoiceMessage(msg: MessageModel) {

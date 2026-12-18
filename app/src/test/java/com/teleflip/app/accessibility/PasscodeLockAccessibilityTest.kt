@@ -1,5 +1,6 @@
 package com.teleflip.app.accessibility
 
+import android.graphics.drawable.StateListDrawable
 import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
@@ -15,6 +16,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,6 +132,51 @@ class PasscodeLockAccessibilityTest {
             val consumedEnter = activity.dispatchKeyEvent(enterEventIncomplete)
             assertEquals(true, consumedEnter)
             assertEquals("2 of 4 digits entered", tvDotsAfter.contentDescription)
+        }
+        scenario.close()
+    }
+
+    @Test
+    fun testPasscodeDotsHasFocusedSelectorBackgroundAndPadding() {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        scenario.onActivity { activity ->
+            val tvDots = activity.findViewById<TextView>(R.id.tv_passcode_dots)
+            assertNotNull("Passcode dots view should exist", tvDots)
+            assertNotNull("Passcode dots view should have a focused selector background", tvDots.background)
+            assertTrue(
+                "Passcode dots background should be a StateListDrawable selector",
+                tvDots.background is StateListDrawable,
+            )
+            assertTrue("Passcode dots should have horizontal padding", tvDots.paddingLeft > 0 && tvDots.paddingRight > 0)
+            assertTrue("Passcode dots should have vertical padding", tvDots.paddingTop > 0 && tvDots.paddingBottom > 0)
+        }
+        scenario.close()
+    }
+
+    @Test
+    fun testLockScreenIgnoresRepeatedKeyDownAndConsumesKeyUp() {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        scenario.onActivity { activity ->
+            val tvDots = activity.findViewById<TextView>(R.id.tv_passcode_dots)
+            assertNotNull(tvDots)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1, 0)))
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1, 1)))
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1, 2)))
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_1, 0)))
+            assertEquals("1 of 4 digits entered", tvDots.contentDescription)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0)))
+            assertEquals("2 of 4 digits entered", tvDots.contentDescription)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0)))
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 1)))
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0)))
+            assertEquals("1 of 4 digits entered", tvDots.contentDescription)
+
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1)))
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+            assertEquals("1 of 4 digits entered", tvDots.contentDescription)
         }
         scenario.close()
     }

@@ -20,6 +20,7 @@ class PermissionResultCodes(
     val phone: Int,
     val storage: Int,
     val notification: Int,
+    val qrScanner: Int = 0,
 )
 
 /** Live MainActivity state the permission-result flow reads. */
@@ -37,6 +38,7 @@ class PermissionResultActions(
     val startVideoNote: (ChatModel) -> Unit,
     val sendLocation: (ChatModel) -> Unit,
     val showLoginScreen: (AuthState) -> Unit,
+    val onQrCameraPermissionResult: (Boolean) -> Unit = {},
 )
 
 /**
@@ -65,6 +67,7 @@ class PermissionResultFlow(
         handleStorageResult(requestCode, grantResults)
         handleNotificationResult(requestCode, grantResults)
         handlePhoneResult(requestCode, grantResults)
+        handleQrScannerResult(requestCode, grantResults)
     }
 
     private fun handleCallAudioResult(
@@ -157,5 +160,16 @@ class PermissionResultFlow(
         if (state.currentScreen() == Screen.LOGIN) {
             actions.showLoginScreen(telegramManager.authState.value)
         }
+    }
+
+    private fun handleQrScannerResult(
+        requestCode: Int,
+        grantResults: IntArray,
+    ) {
+        if (codes.qrScanner == 0 || requestCode != codes.qrScanner) return
+        val granted =
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        actions.onQrCameraPermissionResult(granted)
     }
 }

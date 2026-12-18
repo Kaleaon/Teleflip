@@ -366,7 +366,7 @@ class StoriesDialogs(
                 "$kindText\n\n${currentDetail.caption}"
             }
         // A2 step 5: live/unsupported/failed-download
-        // stories step with Previous/Next buttons, softkeys, and D-pad Left/Right.
+        // stories open Actions on Left Softkey and step with Previous/Next buttons or D-pad Left/Right.
         val hasPrevious = index > 0
         val hasNext = index < poster.stories.size - 1
         var dialogRef: PromptDialog? = null

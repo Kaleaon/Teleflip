@@ -1,0 +1,284 @@
+// TeleFlip - native Telegram client for Android flip/keypad phones.
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.teleflip.app.ui
+
+import android.content.Context
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.widget.doAfterTextChanged
+import com.teleflip.app.R
+import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.ChecklistPolicy
+
+class ChecklistDialog(
+    context: Context,
+    private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
+    private val onCreateChecklist: (
+        title: String,
+        tasks: List<String>,
+        othersCanAddTasks: Boolean,
+        othersCanMarkTasksAsDone: Boolean,
+    ) -> Unit,
+) : BaseDialog(context) {
+    private val engines = mutableMapOf<Int, KeypadInputEngine>()
+    private var othersCanMarkTasksAsDone = true
+    private var othersCanAddTasks = true
+    private var currentStep = 1
+    private var tvError: TextView? = null
+
+    override fun getErrorTextView(): TextView? = tvError
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.dialog_create_checklist)
+        setupDismissKeys()
+
+        tvError = findViewById(R.id.tv_checklist_error)
+        val tvMode = findViewById<TextView>(R.id.tv_checklist_input_mode)
+
+        val etTitle = findViewById<LabeledInputView>(R.id.liv_checklist_title)?.editText
+        val etTask1 = findViewById<LabeledInputView>(R.id.liv_checklist_task1)?.editText
+        val etTask2 = findViewById<LabeledInputView>(R.id.liv_checklist_task2)?.editText
+        val etTask3 = findViewById<LabeledInputView>(R.id.liv_checklist_task3)?.editText
+        val etTask4 = findViewById<LabeledInputView>(R.id.liv_checklist_task4)?.editText
+
+        val btnNext = findViewById<Button>(R.id.btn_checklist_next)
+        val btnCancel = findViewById<Button>(R.id.btn_checklist_cancel)
+        val btnOthersMark = findViewById<Button>(R.id.btn_checklist_others_mark_toggle)
+        val btnOthersAdd = findViewById<Button>(R.id.btn_checklist_others_add_toggle)
+        val btnSubmit = findViewById<Button>(R.id.btn_checklist_submit)
+        val btnBack = findViewById<Button>(R.id.btn_checklist_back)
+
+        val focusChangeListener = View.OnFocusChangeListener { _, _ -> updateSoftkeys() }
+
+        bindInputEngines(listOfNotNull(etTitle, etTask1, etTask2, etTask3, etTask4), tvMode, focusChangeListener)
+
+        listOfNotNull(btnNext, btnCancel, btnOthersMark, btnOthersAdd, btnSubmit, btnBack).forEach {
+            it.onFocusChangeListener = focusChangeListener
+        }
+
+        window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
+            updateSoftkeys()
+        }
+
+        btnNext?.setOnClickListener { handleNextStep() }
+        btnCancel?.setOnClickListener {
+            commitAllKeypadEngines()
+            dismiss()
+        }
+        btnOthersMark?.setOnClickListener {
+            othersCanMarkTasksAsDone = !othersCanMarkTasksAsDone
+            btnOthersMark.text =
+                if (othersCanMarkTasksAsDone) {
+                    "☑ Others Can Mark Done: ON"
+                } else {
+                    "☐ Others Can Mark Done: OFF"
+                }
+        }
+        btnOthersAdd?.setOnClickListener {
+            othersCanAddTasks = !othersCanAddTasks
+            btnOthersAdd.text =
+                if (othersCanAddTasks) {
+                    "☑ Others Can Add Tasks: ON"
+                } else {
+                    "☐ Others Can Add Tasks: OFF"
+                }
+        }
+        btnBack?.setOnClickListener { handleBackOrCancel() }
+        btnSubmit?.setOnClickListener { handleSubmit() }
+
+        updateStepViews()
+        etTitle?.requestFocus()
+        updateSoftkeys()
+    }
+
+    private fun bindInputEngines(
+        editFields: List<EditText>,
+        tvMode: TextView?,
+        focusChangeListener: View.OnFocusChangeListener,
+    ) {
+        editFields.forEach { field ->
+            field.onFocusChangeListener = focusChangeListener
+            field.doAfterTextChanged {
+                if (field.error != null) {
+                    field.error = null
+                }
+            }
+            val engine =
+                KeypadInputEngine(
+                    editText = field,
+                    modeIndicator = tvMode,
+                    timeoutMs = timeoutMs,
+                    onSymbolRequested = {
+                        SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
+                    },
+                )
+            engines[field.id] = engine
+            registerKeypadInput(field, engine)
+        }
+    }
+
+    private fun handleNextStep() {
+        commitAllKeypadEngines()
+        if (validateStep1Inputs()) {
+            clearDialogError()
+            currentStep = 2
+            updateStepViews()
+            findViewById<Button>(R.id.btn_checklist_others_mark_toggle)?.requestFocus()
+            updateSoftkeys()
+        }
+    }
+
+    private fun handleSubmit() {
+        commitAllKeypadEngines()
+        if (!validateStep1Inputs()) {
+            return
+        }
+        clearDialogError()
+        val title = findViewById<LabeledInputView>(R.id.liv_checklist_title)?.editText?.text?.toString()?.trim().orEmpty()
+        val tasks = getValidTasks()
+        dismiss()
+        onCreateChecklist(title, tasks, othersCanAddTasks, othersCanMarkTasksAsDone)
+    }
+
+    private fun validateStep1Inputs(): Boolean {
+        val etTitle = findViewById<LabeledInputView>(R.id.liv_checklist_title)?.editText
+        val etTask1 = findViewById<LabeledInputView>(R.id.liv_checklist_task1)?.editText
+
+        clearDialogError()
+        etTitle?.error = null
+        etTask1?.error = null
+
+        val title = etTitle?.text?.toString()?.trim().orEmpty()
+        val tasks = getValidTasks()
+        val errorMsg = ChecklistPolicy.validateCreation(title, tasks)
+        if (errorMsg != null) {
+            val targetField = if (title.isEmpty()) etTitle else etTask1
+            targetField?.error = errorMsg
+            showDialogError(errorMsg, targetField)
+            Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        clearDialogError()
+        return true
+    }
+
+    private fun getValidTasks(): List<String> =
+        listOfNotNull(
+            findViewById<LabeledInputView>(R.id.liv_checklist_task1)?.editText?.text?.toString()?.trim(),
+            findViewById<LabeledInputView>(R.id.liv_checklist_task2)?.editText?.text?.toString()?.trim(),
+            findViewById<LabeledInputView>(R.id.liv_checklist_task3)?.editText?.text?.toString()?.trim(),
+            findViewById<LabeledInputView>(R.id.liv_checklist_task4)?.editText?.text?.toString()?.trim(),
+        ).filter { it.isNotBlank() }
+
+    private fun updateStepViews() {
+        val layoutStep1 = findViewById<LinearLayout>(R.id.layout_checklist_step1)
+        val layoutStep2 = findViewById<LinearLayout>(R.id.layout_checklist_step2)
+        val tvStepTitle = findViewById<TextView>(R.id.tv_checklist_step_title)
+        val tvSummary = findViewById<TextView>(R.id.tv_checklist_step2_summary)
+        val etTitle = findViewById<LabeledInputView>(R.id.liv_checklist_title)?.editText
+
+        if (currentStep == 1) {
+            layoutStep1?.visibility = View.VISIBLE
+            layoutStep2?.visibility = View.GONE
+            tvStepTitle?.text = "☑️ Create Checklist (Step 1/2)"
+        } else {
+            layoutStep1?.visibility = View.GONE
+            layoutStep2?.visibility = View.VISIBLE
+            tvStepTitle?.text = "⚙️ Checklist Permissions (Step 2/2)"
+            val title = etTitle?.text?.toString()?.trim().orEmpty()
+            val taskCount = getValidTasks().size
+            tvSummary?.text = "List: $title ($taskCount task${if (taskCount == 1) "" else "s"})"
+        }
+        updateSoftkeys()
+    }
+
+    private fun updateSoftkeys() {
+        val isFirstStep = currentStep == 1
+        val rightLabel = if (isFirstStep) "Cancel" else "Back"
+        val focused = currentFocus
+        if (focused is EditText) {
+            setupSoftkeys(
+                left = "Clear",
+                center = if (isFirstStep) "Next" else "Submit",
+                right = rightLabel,
+                onLeft = {
+                    engines[focused.id]?.commitCurrentChar()
+                    focused.setText("")
+                },
+                onCenter = {
+                    commitAllKeypadEngines()
+                    if (isFirstStep) {
+                        findViewById<Button>(R.id.btn_checklist_next)?.performClick()
+                    } else {
+                        findViewById<Button>(R.id.btn_checklist_submit)?.performClick()
+                    }
+                    Unit
+                },
+                onRight = { handleBackOrCancel() },
+            )
+        } else {
+            setupSoftkeys(
+                left = "",
+                center = "Select",
+                right = rightLabel,
+                onLeft = null,
+                onCenter = {
+                    commitAllKeypadEngines()
+                    val current = currentFocus
+                    if (current is Button) {
+                        current.performClick()
+                    } else if (isFirstStep) {
+                        findViewById<Button>(R.id.btn_checklist_next)?.performClick()
+                    } else {
+                        findViewById<Button>(R.id.btn_checklist_submit)?.performClick()
+                    }
+                    Unit
+                },
+                onRight = { handleBackOrCancel() },
+            )
+        }
+    }
+
+    override fun onBackPressed() {
+        handleBackOrCancel()
+    }
+
+    override fun onKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (softkeyManager?.handleKeyEvent(keyCode, event) == true) {
+            return true
+        }
+        if (isBackOrRightSoftKey(keyCode)) {
+            handleBackOrCancel()
+            return true
+        }
+        val focusedEdit = currentFocus as? EditText
+        if (focusedEdit != null && SoftkeyUtils.isSoftLeftKey(keyCode)) {
+            engines[focusedEdit.id]?.commitCurrentChar()
+            focusedEdit.setText("")
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private fun handleBackOrCancel() {
+        commitAllKeypadEngines()
+        if (currentStep == 2) {
+            currentStep = 1
+            updateStepViews()
+            findViewById<LabeledInputView>(R.id.liv_checklist_title)?.editText?.requestFocus()
+            updateSoftkeys()
+        } else {
+            dismiss()
+        }
+    }
+}

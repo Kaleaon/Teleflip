@@ -181,4 +181,23 @@ class LabeledInputViewTest {
         otherButton.requestFocus()
         assertEquals(listOf(true, false, true), focusStates)
     }
+
+    @Test
+    fun testModeBadgeStaysRightAlignedWhenLabelIsOmitted() {
+        val liv = LabeledInputView(context)
+        liv.labelText = null
+        liv.inputModeText = "[#] Abc"
+
+        liv.measure(
+            View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.AT_MOST),
+        )
+        liv.layout(0, 0, liv.measuredWidth, liv.measuredHeight)
+
+        val header = liv.findViewById<LinearLayout>(R.id.layout_labeled_input_header)
+        assertEquals(View.GONE, liv.labelView.visibility)
+        assertEquals(View.VISIBLE, liv.modeView.visibility)
+        assertEquals(header.width, liv.modeView.right)
+        assertTrue("Mode badge should be right-aligned, not at left edge", liv.modeView.left > 0)
+    }
 }

@@ -80,7 +80,7 @@ class MiniAppInvoiceActivity : AppCompatActivity() {
             requestId: String,
         ): Intent =
             Intent(context, MiniAppInvoiceActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra(EXTRA_INVOICE_SLUG, slug)
                 putExtra(EXTRA_REQUEST_ID, requestId)
             }

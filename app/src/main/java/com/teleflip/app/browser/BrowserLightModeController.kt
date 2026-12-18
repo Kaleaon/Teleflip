@@ -78,6 +78,7 @@ class BrowserLightModeController(
         onReady: () -> Unit,
         beginCollect: () -> Int,
         shouldApplyCount: (Int, Boolean) -> Boolean,
+        shouldStartObserver: () -> Boolean = { webView.settings.javaScriptEnabled && !isLightMode() },
     ) {
         (webView as? BrowserWebView)?.clearNativeTextInput()
         if (isLightMode() || controller.mode != BrowserMode.LINK_JUMP) {
@@ -86,11 +87,11 @@ class BrowserLightModeController(
         } else {
             val token = beginCollect()
             BrowserFocusIndexer.install(webView)
-            startBrowserDomObserver(webView)
             BrowserFocusIndexer.collect(webView) { count ->
                 if (!shouldApplyCount(token, isLightMode())) return@collect
                 controller.onPageLoaded(count)
-                if (controller.mode == BrowserMode.LINK_JUMP && controller.currentIndex >= 0) {
+                if (count > 0 && controller.mode == BrowserMode.LINK_JUMP && controller.currentIndex >= 0) {
+                    if (shouldStartObserver()) startBrowserDomObserver(webView)
                     BrowserFocusIndexer.highlight(webView, controller.currentIndex)
                 }
                 onReady()

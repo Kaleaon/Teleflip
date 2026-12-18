@@ -7,7 +7,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.teleflip.app.storage.AutoDownloadMode
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ChatStorageUsage
 import com.teleflip.app.storage.KeepMediaDuration
@@ -90,19 +89,16 @@ class StorageSettingsDialogs(
         dialog.setOnDismissListener { loadJob.cancel() }
     }
 
+    private val autoDownloadDialogs by lazy {
+        AutoDownloadSettingsDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+        )
+    }
+
     fun showAutoDownloadDialog(onChanged: () -> Unit) {
-        val modes = AutoDownloadMode.values()
-        val currentMode = StorageManager.getAutoDownloadMode(activity)
-        val menuOptions =
-            modes.mapIndexed { idx, mode ->
-                val check = if (mode == currentMode) "✓ " else ""
-                MenuOption(idx + 1, "$check📥 ${mode.label}") {
-                    StorageManager.setAutoDownloadMode(activity, mode)
-                    notify("Auto-download set to ${mode.label}", false)
-                    onChanged()
-                }
-            }
-        OptionsMenuDialog(activity, "📥 Auto-Download Media", menuOptions).show()
+        autoDownloadDialogs.showAutoDownloadDialog(onChanged)
     }
 
     fun showChatCacheSizeDialog(onChanged: () -> Unit) {
