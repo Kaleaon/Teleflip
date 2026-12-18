@@ -19,6 +19,7 @@ import com.teleflip.app.R
  * focus actions arrive as providers so constructing this holder
  * forces nothing early.
  */
+@Suppress("LongParameterList")
 class ConversationDpadViews(
     val rvMessages: () -> RecyclerView?,
     val etComposeInput: () -> EditText?,
