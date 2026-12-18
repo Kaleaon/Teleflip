@@ -1635,12 +1635,59 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupMembersFlow.banChatMember(chatId, userId, onResult)
 
+    /** Ban a member until [bannedUntilDate] (Unix seconds, 0 = permanent). */
+    fun banChatMember(
+        chatId: Long,
+        userId: Long,
+        bannedUntilDate: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.banChatMember(chatId, userId, bannedUntilDate, onResult)
+
     /** C2: unban to left, so they may rejoin but are not re-added. */
     fun unbanChatMember(
         chatId: Long,
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
     ) = groupMembersFlow.unbanChatMember(chatId, userId, onResult)
+
+    fun loadMemberModerationContext(
+        chatId: Long,
+        userId: Long,
+        onResult: (com.teleflip.app.model.MemberModerationContext?, String?) -> Unit,
+    ) = groupMembersFlow.loadMemberModerationContext(chatId, userId, onResult)
+
+    fun loadRestrictedMembers(
+        chatId: Long,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) = groupMembersFlow.loadRestrictedMembers(chatId, onResult)
+
+    fun restrictChatMember(
+        chatId: Long,
+        userId: Long,
+        permissions: GroupInfoEditPolicy.MemberPermissions,
+        restrictedUntilDate: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.restrictChatMember(chatId, userId, permissions, restrictedUntilDate, onResult)
+
+    fun unrestrictChatMember(
+        chatId: Long,
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.unrestrictChatMember(chatId, userId, onResult)
+
+    fun setChatMemberAdminRights(
+        chatId: Long,
+        userId: Long,
+        rights: com.teleflip.app.model.AdminRightsPolicy.AdminRights,
+        customTitle: String? = null,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.setChatMemberAdminRights(chatId, userId, rights, customTitle, onResult)
+
+    fun demoteChatMember(
+        chatId: Long,
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.demoteChatMember(chatId, userId, onResult)
 
     /**
      * C3: invite links Joe created for this group/channel. The
