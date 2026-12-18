@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.View
 import android.webkit.WebView
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -44,8 +45,7 @@ class BrowserFormBridgeTest {
         val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
         val activity = activityController.get()
         val webView = getWebView(activity)
-        var focusReturned = 0
-        val formController = BrowserFormController(activity, webView) { focusReturned++ }
+        val formController = BrowserFormController(activity, webView) {}
 
         val json = """{"kind":"text","inputType":"text","label":"Search","value":"hello"}"""
         formController.handleInspectionResult(index = 2, rawJson = json)
@@ -62,7 +62,8 @@ class BrowserFormBridgeTest {
         ShadowLooper.idleMainLooper()
 
         assertFalse(dialog.isShowing)
-        assertEquals(1, focusReturned)
+        assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
         val lastJs = shadowOf(webView).lastEvaluatedJavascript
         assertTrue("Expected setValue JS call, got: $lastJs", lastJs.startsWith("window.__teleflip.setValue(2, "))
         assertTrue("Expected quoted newline in JS, got: $lastJs", lastJs.contains("\\n"))
@@ -182,8 +183,7 @@ class BrowserFormBridgeTest {
         val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
         val activity = activityController.get()
         val webView = getWebView(activity)
-        var focusReturned = 0
-        val formController = BrowserFormController(activity, webView) { focusReturned++ }
+        val formController = BrowserFormController(activity, webView) {}
 
         val json = """{"kind":"textarea","inputType":"","label":"Comment","value":"keep me"}"""
         formController.handleInspectionResult(index = 5, rawJson = json)
@@ -194,7 +194,8 @@ class BrowserFormBridgeTest {
         ShadowLooper.idleMainLooper()
 
         assertFalse(dialogBack.isShowing)
-        assertEquals(1, focusReturned)
+        assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
         val jsAfterBack = shadowOf(webView).lastEvaluatedJavascript.orEmpty()
         assertFalse("Cancel via Back must not call setValue", jsAfterBack.contains("setValue"))
 
@@ -206,7 +207,8 @@ class BrowserFormBridgeTest {
         ShadowLooper.idleMainLooper()
 
         assertFalse(dialogRsk.isShowing)
-        assertEquals(2, focusReturned)
+        assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
         val jsAfterRsk = shadowOf(webView).lastEvaluatedJavascript.orEmpty()
         assertFalse("Cancel via RSK must not call setValue", jsAfterRsk.contains("setValue"))
 
@@ -218,8 +220,7 @@ class BrowserFormBridgeTest {
         val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
         val activity = activityController.get()
         val webView = getWebView(activity)
-        var focusReturned = 0
-        val formController = BrowserFormController(activity, webView) { focusReturned++ }
+        val formController = BrowserFormController(activity, webView) {}
 
         val selectJson =
             """
@@ -250,7 +251,8 @@ class BrowserFormBridgeTest {
         ShadowLooper.idleMainLooper()
 
         assertFalse(dialog.isShowing)
-        assertEquals(1, focusReturned)
+        assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
         assertEquals(
             "window.__teleflip.selectOption(6, 3)",
             shadowOf(webView).lastEvaluatedJavascript,
@@ -262,7 +264,8 @@ class BrowserFormBridgeTest {
         cancelDialog.onBackPressed()
         ShadowLooper.idleMainLooper()
         assertFalse(cancelDialog.isShowing)
-        assertEquals(2, focusReturned)
+        assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
 
         activityController.destroy()
     }
@@ -272,8 +275,7 @@ class BrowserFormBridgeTest {
         val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
         val activity = activityController.get()
         val webView = getWebView(activity)
-        var focusReturned = 0
-        val formController = BrowserFormController(activity, webView) { focusReturned++ }
+        val formController = BrowserFormController(activity, webView) {}
 
         val json = """{"kind":"contenteditable","inputType":"","label":"Editable note","value":"Initial"}"""
         formController.handleInspectionResult(index = 7, rawJson = json)
@@ -288,7 +290,8 @@ class BrowserFormBridgeTest {
         dialog.findViewById<TextView>(R.id.btn_keypad_text_submit).performClick()
         ShadowLooper.idleMainLooper()
 
-        assertEquals(1, focusReturned)
+        assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.softkey_bar).visibility)
         assertEquals(
             "window.__teleflip.setValue(7, \"Line 1\\nLine 2\")",
             shadowOf(webView).lastEvaluatedJavascript,
