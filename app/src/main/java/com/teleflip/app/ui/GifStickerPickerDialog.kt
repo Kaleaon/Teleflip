@@ -622,7 +622,7 @@ class GifStickerPickerDialog(
                 fileId = item.fileId,
                 filePath = item.filePath,
             )
-        confirmPaidSend { paidStarCount ->
+        confirmPaidPickerSend(paidMessageSendCoordinator, chat) { paidStarCount ->
             when (route) {
                 MediaSearchPolicy.GifSendRoute.INLINE_RESULT ->
                     telegramManager.sendInlineQueryResult(
@@ -665,7 +665,7 @@ class GifStickerPickerDialog(
             onSendSticker.invoke(item.rawSticker ?: StickerItem(item.fileId, item.emoji, item.filePath, item.title))
             return
         }
-        confirmPaidSend { paidStarCount ->
+        confirmPaidPickerSend(paidMessageSendCoordinator, chat) { paidStarCount ->
             if (item.fileId > 0) {
                 telegramManager.sendSticker(
                     chat.id,
@@ -696,14 +696,6 @@ class GifStickerPickerDialog(
                     paidMessageStarCount = paidStarCount,
                 )
             }
-        }
-    }
-
-    private fun confirmPaidSend(onConfirm: (Long) -> Unit) {
-        if (paidMessageSendCoordinator != null) {
-            paidMessageSendCoordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
-        } else {
-            onConfirm(0L)
         }
     }
 
@@ -1016,5 +1008,17 @@ private fun resolveRestoredFocusIndex(
         matchedIndex >= 0 -> matchedIndex
         previousPosition >= 0 -> previousPosition.coerceIn(0, newItems.lastIndex)
         else -> 0
+    }
+}
+
+private fun confirmPaidPickerSend(
+    coordinator: PaidMessageSendCoordinator?,
+    chat: ChatModel,
+    onConfirm: (Long) -> Unit,
+) {
+    if (coordinator != null) {
+        coordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
+    } else {
+        onConfirm(0L)
     }
 }

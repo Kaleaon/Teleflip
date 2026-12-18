@@ -71,7 +71,7 @@ class StickerFlowPackManagementTest {
             tdClient = { client },
             tag = "StickerFlowPackManagementTest",
             dispatchMessage = {},
-            createSendOptions = { _, _ -> TdApi.MessageSendOptions() },
+            createSendOptions = { _, _, _ -> TdApi.MessageSendOptions() },
             requestFileDownload = { _, _ -> },
             resolveFile = { _, _ -> 0 to null },
             registerCustomEmojiSticker = { _, _ -> },
