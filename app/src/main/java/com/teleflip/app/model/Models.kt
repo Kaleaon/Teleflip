@@ -212,6 +212,11 @@ data class ChatModel(
     // live by UpdateChatAvailableReactions.
     // 0 all, 1 limited set, 2 none. Display only.
     val availableReactionsState: Int = 0,
+    // TdApi.Chat.messageSenderId != null (a sender
+    // is selected for outgoing messages and the
+    // user can change it), kept live by
+    // UpdateChatMessageSender. Display only.
+    val hasMessageSenderChoice: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

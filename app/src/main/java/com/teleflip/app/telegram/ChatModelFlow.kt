@@ -234,6 +234,8 @@ class ChatModelFlow(
                     availableReactionsStateOf(
                         chat.availableReactions,
                     ),
+                hasMessageSenderChoice =
+                    chat.messageSenderId != null,
             )
 
         synchronized(pendingChats) {

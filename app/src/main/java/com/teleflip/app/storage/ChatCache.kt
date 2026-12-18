@@ -182,6 +182,11 @@ data class CachedChat(
     // Default 0 keeps older lines decoding as
     // all reactions available.
     val availableReactionsState: Int = 0,
+    // Slice 296 send-as marker, persisted for
+    // the same cold-start reason. Default false
+    // keeps older lines decoding as no send-as
+    // choice.
+    val hasMessageSenderChoice: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -225,6 +230,7 @@ data class CachedChat(
             actionBarState = actionBarState,
             hasTextComposition = hasTextComposition,
             availableReactionsState = availableReactionsState,
+            hasMessageSenderChoice = hasMessageSenderChoice,
         )
 
     companion object {
@@ -274,6 +280,8 @@ data class CachedChat(
                 hasTextComposition = model.hasTextComposition,
                 availableReactionsState =
                     model.availableReactionsState,
+                hasMessageSenderChoice =
+                    model.hasMessageSenderChoice,
             )
     }
 }
@@ -920,6 +928,10 @@ object ChatCacheCodec {
             "availableReactionsState",
             chat.availableReactionsState,
         )
+        w.booleanField(
+            "hasMessageSenderChoice",
+            chat.hasMessageSenderChoice,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -997,6 +1009,12 @@ object ChatCacheCodec {
                 ),
             availableReactionsState =
                 fieldInt(fields, "availableReactionsState", 0),
+            hasMessageSenderChoice =
+                fieldBoolean(
+                    fields,
+                    "hasMessageSenderChoice",
+                    false,
+                ),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

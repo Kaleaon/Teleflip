@@ -671,6 +671,20 @@ private fun applyChatFlagUpdate(
             applyReplyMarkup(mutateChat, obj as TdApi.UpdateChatReplyMarkup)
         TdApi.UpdateChatAccentColors.CONSTRUCTOR ->
             applyAccentColors(mutateChat, obj as TdApi.UpdateChatAccentColors)
+        else -> return applyChatFlagUpdateMore(mutateChat, obj)
+    }
+    return true
+}
+
+// Second half of the chat-flag dispatcher, split
+// out when the send-as branch (slice 296) pushed
+// applyChatFlagUpdate to detekt's cyclomatic
+// complexity threshold.
+private fun applyChatFlagUpdateMore(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    obj: TdApi.Object,
+): Boolean {
+    when (obj.constructor) {
         TdApi.UpdateChatBusinessBotManageBar.CONSTRUCTOR ->
             applyBusinessBotManageBar(
                 mutateChat,
@@ -690,6 +704,11 @@ private fun applyChatFlagUpdate(
             applyAvailableReactions(
                 mutateChat,
                 obj as TdApi.UpdateChatAvailableReactions,
+            )
+        TdApi.UpdateChatMessageSender.CONSTRUCTOR ->
+            applyMessageSender(
+                mutateChat,
+                obj as TdApi.UpdateChatMessageSender,
             )
         else -> return false
     }
@@ -966,6 +985,23 @@ private fun applyTextCompositionParameters(
     mutateChat(update.chatId) {
         if (it.hasTextComposition != hasTextComposition) {
             it.copy(hasTextComposition = hasTextComposition)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyMessageSender(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatMessageSender,
+) {
+    val hasMessageSenderChoice =
+        update.messageSenderId != null
+    mutateChat(update.chatId) {
+        if (it.hasMessageSenderChoice != hasMessageSenderChoice) {
+            it.copy(
+                hasMessageSenderChoice = hasMessageSenderChoice,
+            )
         } else {
             it
         }
