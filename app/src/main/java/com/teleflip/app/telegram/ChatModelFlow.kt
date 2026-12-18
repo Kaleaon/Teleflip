@@ -204,6 +204,8 @@ class ChatModelFlow(
                     existingModel?.verificationWarningState ?: 0,
                 restrictionState =
                     existingModel?.restrictionState ?: 0,
+                paidMessageStarCount =
+                    existingModel?.paidMessageStarCount ?: 0L,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

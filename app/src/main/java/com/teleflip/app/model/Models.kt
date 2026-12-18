@@ -308,6 +308,13 @@ data class ChatModel(
     // private chats and basic groups stay 0.
     // Display only.
     val restrictionState: Int = 0,
+    // Telegram Stars a general user must pay
+    // per message sent here, from
+    // TdApi.Supergroup.paidMessageStarCount,
+    // kept live via PresenceFlow. Supergroups
+    // only; 0 means sending is free. Display
+    // only.
+    val paidMessageStarCount: Long = 0L,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

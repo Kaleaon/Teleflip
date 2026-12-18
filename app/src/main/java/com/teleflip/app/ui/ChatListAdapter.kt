@@ -26,6 +26,7 @@ import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.OtherMessagesOffLabel
+import com.teleflip.app.model.PaidMessagesLabel
 import com.teleflip.app.model.PendingJoinRequestsLabel
 import com.teleflip.app.model.PinningOffLabel
 import com.teleflip.app.model.PollsOffLabel
@@ -326,15 +327,14 @@ class ChatListAdapter(
             val pollsOffSuffix = PollsOffLabel.metaSuffix(chat.isPollsOffGroup)
             val infoLockedSuffix = InfoLockedLabel.metaSuffix(chat.isInfoLockedGroup)
             val topicsLockedSuffix = TopicsLockedLabel.metaSuffix(chat.isTopicsLockedGroup)
-            val verificationWarningSuffix =
-                VerificationWarningLabel.metaSuffix(chat.verificationWarningState)
-            val restrictionSuffix =
-                RestrictedChatLabel.metaSuffix(chat.restrictionState)
+            val verificationWarningSuffix = VerificationWarningLabel.metaSuffix(chat.verificationWarningState)
+            val restrictionSuffix = RestrictedChatLabel.metaSuffix(chat.restrictionState)
+            val paidMessagesSuffix = PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount)
             // Scam/fake warning first, restriction
-            // second: the suffixes a user must see
-            // before opening.
+            // second, paid-message cost third: the
+            // suffixes a user must see before opening.
             return verificationWarningSuffix.orEmpty() +
-                restrictionSuffix.orEmpty() +
+                restrictionSuffix.orEmpty() + paidMessagesSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -370,6 +370,9 @@ class ChatListAdapter(
                 ),
                 RestrictedChatLabel.contentDescription(
                     chat.restrictionState,
+                ),
+                PaidMessagesLabel.contentDescription(
+                    chat.paidMessageStarCount,
                 ),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(

@@ -52,9 +52,10 @@ class PresenceFlow(
      * never read before: ChatModel.isForum stayed false for every
      * real forum supergroup, so topic navigation never engaged
      * from the chat list (Joe, Dec 10 2026). Slice 309 also
-     * records the scam/fake verification warning and the
-     * restriction/sensitive-content marking from the same
-     * object, which were likewise never read. Display only;
+     * records the scam/fake verification warning, the
+     * restriction/sensitive-content marking, and the
+     * paid-message star cost from the same object, which
+     * were likewise never read. Display only;
      * never marks anything read.
      */
     fun applySupergroupForumState(supergroup: TdApi.Supergroup) {
@@ -72,6 +73,8 @@ class PresenceFlow(
                     supergroup.restrictionInfo?.hasSensitiveContent
                         ?: false,
             )
+        val paidMessageStarCount =
+            supergroup.paidMessageStarCount.coerceAtLeast(0L)
         val changedPending =
             applySupergroupStateTo(
                 pendingChats,
@@ -79,6 +82,7 @@ class PresenceFlow(
                 isForum,
                 verificationWarningState,
                 restrictionState,
+                paidMessageStarCount,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -87,6 +91,7 @@ class PresenceFlow(
                 isForum,
                 verificationWarningState,
                 restrictionState,
+                paidMessageStarCount,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -99,20 +104,20 @@ class PresenceFlow(
         isForum: Boolean,
         verificationWarningState: Int,
         restrictionState: Int,
+        paidMessageStarCount: Long,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
             chatsById[chatId]?.let {
-                if (it.isForum != isForum ||
-                    it.verificationWarningState != verificationWarningState ||
-                    it.restrictionState != restrictionState
-                ) {
-                    chatsById[chatId] =
-                        it.copy(
-                            isForum = isForum,
-                            verificationWarningState = verificationWarningState,
-                            restrictionState = restrictionState,
-                        )
+                val updated =
+                    it.copy(
+                        isForum = isForum,
+                        verificationWarningState = verificationWarningState,
+                        restrictionState = restrictionState,
+                        paidMessageStarCount = paidMessageStarCount,
+                    )
+                if (updated != it) {
+                    chatsById[chatId] = updated
                     changed = true
                 }
             }

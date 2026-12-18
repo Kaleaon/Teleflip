@@ -247,6 +247,10 @@ data class CachedChat(
     // 0 keeps older lines decoding as
     // unrestricted.
     val restrictionState: Int = 0,
+    // Slice 311 paid-messages cost, persisted
+    // for the same cold-start reason. Default
+    // 0 keeps older lines decoding as free.
+    val paidMessageStarCount: Long = 0L,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -303,6 +307,7 @@ data class CachedChat(
             isTopicsLockedGroup = isTopicsLockedGroup,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
+            paidMessageStarCount = paidMessageStarCount,
         )
 
     companion object {
@@ -366,6 +371,7 @@ data class CachedChat(
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
+                paidMessageStarCount = model.paidMessageStarCount,
             )
     }
 }
@@ -1028,6 +1034,10 @@ object ChatCacheCodec {
             "restrictionState",
             chat.restrictionState,
         )
+        w.longField(
+            "paidMessageStarCount",
+            chat.paidMessageStarCount,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1171,6 +1181,8 @@ object ChatCacheCodec {
                 fieldInt(fields, "verificationWarningState", 0),
             restrictionState =
                 fieldInt(fields, "restrictionState", 0),
+            paidMessageStarCount =
+                fieldLong(fields, "paidMessageStarCount", 0L),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
