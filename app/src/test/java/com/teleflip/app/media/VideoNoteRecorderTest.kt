@@ -469,11 +469,12 @@ class VideoNoteRecorderTest {
                     }
                 }
 
+            val preview = mock(Surface::class.java)
             val startLatch = CountDownLatch(1)
             val startDispatchNs =
                 measureNanos {
                     recorder.startRecording(
-                        preview = mock(Surface::class.java),
+                        preview = preview,
                         onTick = {},
                         onAutoStop = {},
                         onStarted = { startLatch.countDown() },
