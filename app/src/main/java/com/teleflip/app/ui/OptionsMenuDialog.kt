@@ -23,6 +23,9 @@ class OptionsMenuDialog(
     options: List<MenuOption>,
     initialPage: Int = 0,
     private val onCancel: (() -> Unit)? = null,
+    private val dismissOnSelect: Boolean = true,
+    private val leftLabel: String = "",
+    private val onLeft: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private var options: List<MenuOption> = options
     private var recyclerView: RecyclerView? = null
@@ -37,13 +40,14 @@ class OptionsMenuDialog(
         newOptions: List<MenuOption>,
         newTitle: String? = null,
     ) {
+        val focusedPosition = focusedOptionPosition()
         if (newTitle != null) {
             title = newTitle
         }
         options = newOptions
         currentPage = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (isShowing) {
-            updatePage()
+            updatePage(focusPosition = focusedPosition)
         }
     }
 
@@ -52,14 +56,18 @@ class OptionsMenuDialog(
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     }
 
-    private fun updatePage() {
+    private fun updatePage(focusPosition: Int = 0) {
         findViewById<TextView>(R.id.tv_menu_title)?.text = if (pageCount > 1) "$title • ${currentPage + 1}/$pageCount" else title
         headerScrollController?.resetScroll()
-        findViewById<TextView>(R.id.tv_menu_hint)?.text = if (pageCount > 1) "◄/►: Pages • 1–9: Select • RSK: Back" else "1–9: Select • RSK: Back"
+        val actionHint = if (dismissOnSelect) "Select" else "Toggle"
+        val leftHint = if (leftLabel.isNotBlank()) " • LSK: $leftLabel" else ""
+        val pageHint = if (pageCount > 1) "◄/►: Pages • " else ""
+        findViewById<TextView>(R.id.tv_menu_hint)?.text = "${pageHint}1–9: $actionHint$leftHint • RSK: Back"
+        val targetPos = focusPosition.coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
         findViewById<RecyclerView>(R.id.rv_menu_options)?.let { rv ->
             rv.adapter?.notifyDataSetChanged()
-            rv.scrollToPosition(0)
-            rv.post { rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
+            rv.scrollToPosition(targetPos)
+            rv.post { rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus() }
         }
     }
 
@@ -82,16 +90,17 @@ class OptionsMenuDialog(
 
         updatePage()
         setupSoftkeys(
-            left = "",
-            center = "Select",
+            left = leftLabel,
+            center = if (dismissOnSelect) "Select" else "Toggle",
             right = "Back",
+            onLeft = onLeft,
             onCenter = {
                 val focused = currentFocus
                 val vh = focused?.let { rv?.findContainingViewHolder(it) }
                 if (vh != null) {
                     val pos = vh.adapterPosition
                     if (pos in visibleOptions.indices) {
-                        dismiss()
+                        if (dismissOnSelect) dismiss()
                         visibleOptions[pos].action.invoke()
                     }
                 }
@@ -140,7 +149,7 @@ class OptionsMenuDialog(
             if (event.repeatCount > 0) return true
             if (index in visibleOptions.indices) {
                 val option = visibleOptions[index]
-                dismiss()
+                if (dismissOnSelect) dismiss()
                 option.action.invoke()
                 return true
             }
@@ -184,6 +193,13 @@ class OptionsMenuDialog(
         }
     }
 
+    private fun focusedOptionPosition(): Int {
+        val rv = recyclerView ?: return 0
+        val focused = currentFocus ?: window?.decorView?.findFocus() ?: return 0
+        val vh = rv.findContainingViewHolder(focused) ?: return 0
+        return vh.adapterPosition.coerceAtLeast(0)
+    }
+
     private fun isFirstOptionFocused(): Boolean {
         val rv = recyclerView ?: return false
         val focused = currentFocus ?: window?.decorView?.findFocus() ?: return false
@@ -220,7 +236,7 @@ class OptionsMenuDialog(
             holder.tvLabel.text = opt.title
             holder.itemView.contentDescription = "${position + 1}. ${opt.title}"
             holder.itemView.setOnClickListener {
-                dismiss()
+                if (dismissOnSelect) dismiss()
                 opt.action.invoke()
             }
         }
