@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
@@ -802,6 +803,11 @@ private fun applyChatFlagUpdateMore(
                 mutateChat,
                 obj as TdApi.UpdateChatPermissions,
             )
+        TdApi.UpdateChatActiveStories.CONSTRUCTOR ->
+            applyChatActiveStories(
+                mutateChat,
+                obj as TdApi.UpdateChatActiveStories,
+            )
         else -> return false
     }
     return true
@@ -1112,6 +1118,22 @@ private fun applyOnlineMemberCount(
         } else {
             it
         }
+    }
+}
+
+private fun applyChatActiveStories(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatActiveStories,
+) {
+    val stories = update.activeStories.stories.orEmpty()
+    val state =
+        ActiveStoryLabel.stateOfStories(
+            hasStories = stories.isNotEmpty(),
+            hasUnread = stories.any { it.storyId > update.activeStories.maxReadStoryId },
+            hasLive = stories.any { it.isLive },
+        )
+    mutateChat(update.activeStories.chatId) {
+        if (it.activeStoryState != state) it.copy(activeStoryState = state) else it
     }
 }
 

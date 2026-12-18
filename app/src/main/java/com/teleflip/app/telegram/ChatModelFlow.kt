@@ -240,6 +240,10 @@ class ChatModelFlow(
                 supergroupCreatedDate = existingModel?.supergroupCreatedDate ?: 0,
                 myRoleState = existingModel?.myRoleState ?: 0,
                 publicUsername = existingModel?.publicUsername ?: "",
+                // Live-only (UpdateChatActiveStories);
+                // carry over so a refresh does not wipe
+                // the last reported story state.
+                activeStoryState = existingModel?.activeStoryState ?: 0,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

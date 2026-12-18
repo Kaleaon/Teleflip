@@ -418,6 +418,16 @@ data class ChatModel(
     // kept live via PresenceFlow. Empty for
     // private groups/chats. Display only.
     val publicUsername: String = "",
+    // Active-story state, from TdApi.Supergroup
+    // .activeStoryState and kept live by
+    // UpdateChatActiveStories. 0 none, 1 unread,
+    // 2 read, 3 live. Live-only: populate carries
+    // it over a refresh and it is deliberately not
+    // persisted in ChatCache (a persisted unread
+    // flag would go stale once the story is read
+    // or expires). Display only; rendering it
+    // never marks a story or message read.
+    val activeStoryState: Int = 0,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

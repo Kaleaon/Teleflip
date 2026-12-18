@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import android.util.Log
+import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -87,6 +88,12 @@ class PresenceFlow(
             )
         val publicUsername =
             PublicUsernameLabel.normalize(supergroup.usernames?.activeUsernames)
+        val activeStoryState =
+            ActiveStoryLabel.stateOf(
+                isUnread = supergroup.activeStoryState is TdApi.ActiveStoryStateUnread,
+                isRead = supergroup.activeStoryState is TdApi.ActiveStoryStateRead,
+                isLive = supergroup.activeStoryState is TdApi.ActiveStoryStateLive,
+            )
         val changedPending =
             applySupergroupStateTo(
                 pendingChats,
@@ -114,6 +121,7 @@ class PresenceFlow(
                 supergroup.date.coerceAtLeast(0),
                 myRoleState,
                 publicUsername,
+                activeStoryState,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -142,6 +150,7 @@ class PresenceFlow(
                 supergroup.date.coerceAtLeast(0),
                 myRoleState,
                 publicUsername,
+                activeStoryState,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -174,6 +183,7 @@ class PresenceFlow(
         supergroupCreatedDate: Int,
         myRoleState: Int,
         publicUsername: String,
+        activeStoryState: Int,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -203,6 +213,7 @@ class PresenceFlow(
                         supergroupCreatedDate = supergroupCreatedDate,
                         myRoleState = myRoleState,
                         publicUsername = publicUsername,
+                        activeStoryState = activeStoryState,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated
