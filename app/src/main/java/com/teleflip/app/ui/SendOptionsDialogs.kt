@@ -316,6 +316,45 @@ class SendOptionsDialogs(
         ).show()
     }
 
+    fun showCreateChecklistDialog(chat: ChatModel) {
+        commitInputEngines()
+        if (!telegramManager.currentUserIsPremium) {
+            notify("Creating checklists requires Telegram Premium", true)
+            return
+        }
+        ChecklistDialog(
+            context = activity,
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            onCreateChecklist = { title, tasks, othersCanAddTasks, othersCanMarkTasksAsDone ->
+                showMediaDeliveryMenu(
+                    chat = chat,
+                    title = "Send Checklist",
+                    normalLabel = "☑️ Send Checklist",
+                    allowSpoiler = false,
+                ) { selection ->
+                    telegramManager.sendChecklist(
+                        chatId = chat.id,
+                        title = title,
+                        tasks = tasks,
+                        othersCanAddTasks = othersCanAddTasks,
+                        othersCanMarkTasksAsDone = othersCanMarkTasksAsDone,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                    )
+                    val toast =
+                        when {
+                            selection.schedulingState is TdApi.MessageSchedulingStateSendWhenOnline ->
+                                "Checklist scheduled for when online!"
+                            selection.schedulingState != null -> "Checklist scheduled!"
+                            selection.disableNotification -> "Checklist sent silently!"
+                            else -> "Checklist published!"
+                        }
+                    notify(toast, false)
+                }
+            },
+        ).show()
+    }
+
     fun showSendVideoOrGifPicker(chat: ChatModel) {
         val searchDirs =
             listOf(

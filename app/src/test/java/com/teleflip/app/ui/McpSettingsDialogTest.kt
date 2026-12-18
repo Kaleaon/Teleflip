@@ -100,9 +100,15 @@ class McpSettingsDialogTest {
         val dialog = McpSettingsDialog(context)
         dialog.show()
 
-        val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_server).editText
-        val tvMode = dialog.findViewById<TextView>(R.id.tv_mcp_input_mode)
+        val livServer = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_server)
+        val livToken = dialog.findViewById<LabeledInputView>(R.id.liv_mcp_token)
+        val btnSave = dialog.findViewById<Button>(R.id.btn_mcp_save)
+        val etServer = livServer.editText
         etServer.requestFocus()
+
+        assertEquals(View.VISIBLE, livServer.modeView.visibility)
+        assertEquals("[#] Abc", livServer.modeView.text.toString())
+        assertEquals(View.GONE, livToken.modeView.visibility)
 
         assertTrue(
             "KEYCODE_2 ACTION_DOWN should be consumed when EditText is focused",
@@ -117,11 +123,21 @@ class McpSettingsDialogTest {
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
-        assertEquals("[#] abc", tvMode.text.toString())
+        assertEquals("[#] abc", livServer.modeView.text.toString())
+        assertEquals(View.GONE, livToken.modeView.visibility)
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)))
         assertEquals("", etServer.text.toString())
+
+        // Moving to token switches visible badge; moving to button hides all badges
+        livToken.editText.requestFocus()
+        assertEquals(View.GONE, livServer.modeView.visibility)
+        assertEquals(View.VISIBLE, livToken.modeView.visibility)
+        assertEquals("[#] Abc", livToken.modeView.text.toString())
+
+        btnSave.requestFocus()
+        assertEquals(View.GONE, livToken.modeView.visibility)
         dialog.dismiss()
     }
 
@@ -139,8 +155,10 @@ class McpSettingsDialogTest {
         val btnDisable = dialog.findViewById<Button>(R.id.btn_mcp_disable)
         val btnClose = dialog.findViewById<Button>(R.id.btn_mcp_close)
 
-        // Unbound LabeledInputView modeView badges must remain View.GONE
-        assertEquals(View.GONE, livServer.modeView.visibility)
+        // Only the focused field shows its per-field modeView badge
+        assertEquals(View.GONE, livToken.modeView.visibility)
+        livServer.requestFocus()
+        assertEquals(View.VISIBLE, livServer.modeView.visibility)
         assertEquals(View.GONE, livToken.modeView.visibility)
 
         fun stepFocus(

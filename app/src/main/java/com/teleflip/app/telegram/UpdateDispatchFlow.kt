@@ -98,6 +98,7 @@ class UpdateDispatchFlow(
     private val retryConnection: () -> Unit,
     private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
     private val updateOutgoingPaidMessageStarCount: (Long, Long) -> Unit = { _, _ -> },
+    private val compactIndexedMessagesIfNeeded: (Map<Long, List<MessageModel>>) -> Unit = {},
 ) {
     fun onResult(obj: TdApi.Object?) {
         if (obj == null) return
@@ -416,13 +417,19 @@ class UpdateDispatchFlow(
                 val update = obj as TdApi.UpdateDeleteMessages
                 if (update.isPermanent) {
                     val deleted = update.messageIds.toSet()
+                    var removed = false
                     messages.update { current ->
+                        removed = false
                         val existing = current[update.chatId] ?: return@update current
                         if (existing.none { it.id in deleted }) {
                             current
                         } else {
+                            removed = true
                             current + (update.chatId to existing.filterNot { it.id in deleted })
                         }
+                    }
+                    if (removed) {
+                        compactIndexedMessagesIfNeeded(messages.value)
                     }
                 }
             }

@@ -123,11 +123,13 @@ class MessageModelFlow(
                                     ),
                                     newContent,
                                 )
-                            messageExtractFlow.applyInvoiceFields(updatedModel, newContent)
+                            val withInvoice = messageExtractFlow.applyInvoiceFields(updatedModel, newContent)
+                            messageExtractFlow.applyChecklistFields(withInvoice, newContent)
                         }
                     }
             )
         }
+        fileReferenceIndex.compactIfNeeded(messages.value)
     }
 
     private fun resolveUpdatedMediaFilePath(
@@ -513,7 +515,8 @@ class MessageModelFlow(
 
         val attributed = applyAttributionFields(model, msg)
         fileReferenceIndex.indexMessage(msg.chatId, attributed)
-        return messageExtractFlow.applyInvoiceFields(attributed, content)
+        val withInvoice = messageExtractFlow.applyInvoiceFields(attributed, content)
+        return messageExtractFlow.applyChecklistFields(withInvoice, content)
     }
 
     // Attribution/meta fields split out of toMessageModel so the

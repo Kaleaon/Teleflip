@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.util.Log
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -124,6 +125,98 @@ class MessageEditFlow(
         } catch (e: Exception) {
             Log.e(tag, "Failed to edit message caption via TDLib: ${e.message}")
             onComplete?.invoke(idx >= 0)
+        }
+    }
+
+    fun editMessageMedia(
+        chatId: Long,
+        messageId: Long,
+        mediaType: MediaType,
+        filePath: String,
+        caption: String = "",
+        hasSpoiler: Boolean = false,
+        onComplete: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        val trimmedPath = filePath.trim()
+        val client = tdClient()
+        val inputContent =
+            if (trimmedPath.isNotEmpty()) {
+                buildReplacementMediaContent(mediaType, trimmedPath, caption.trim(), hasSpoiler)
+            } else {
+                null
+            }
+        val validationError =
+            when {
+                trimmedPath.isEmpty() -> "Invalid media file"
+                inputContent == null -> "Unsupported media type"
+                client == null -> "TDLib is not connected"
+                else -> null
+            }
+        if (validationError != null) {
+            onComplete?.invoke(false, validationError)
+            return
+        }
+
+        try {
+            val req =
+                TdApi.EditMessageMedia().apply {
+                    this.chatId = chatId
+                    this.messageId = messageId
+                    this.replyMarkup = null
+                    this.inputMessageContent = inputContent
+                }
+            client!!.send(req) { result ->
+                val ok = result is TdApi.Message || result is TdApi.Ok
+                val errorMessage = (result as? TdApi.Error)?.message?.takeIf { it.isNotBlank() }
+                if (result is TdApi.Error) reportOperationError(result.message)
+                if (result is TdApi.Message) handleMessageContentUpdated(chatId, messageId, result.content)
+                scope.launch(Dispatchers.Main) {
+                    onComplete?.invoke(ok, errorMessage)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to edit message media via TDLib: ${e.message}")
+            val err = e.message ?: "Could not replace media"
+            reportOperationError(err)
+            onComplete?.invoke(false, err)
+        }
+    }
+
+    private fun buildReplacementMediaContent(
+        mediaType: MediaType,
+        filePath: String,
+        caption: String,
+        hasSpoiler: Boolean,
+    ): TdApi.InputMessageContent? {
+        val parsedCaption = parseFormattedText(caption)
+        return when (mediaType) {
+            MediaType.PHOTO ->
+                TdApi.InputMessagePhoto().apply {
+                    this.photo =
+                        TdApi.InputPhoto().apply {
+                            this.photo = TdApi.InputFileLocal(filePath)
+                        }
+                    this.caption = parsedCaption
+                    this.hasSpoiler = hasSpoiler
+                }
+            MediaType.VIDEO ->
+                TdApi.InputMessageVideo().apply {
+                    this.video =
+                        TdApi.InputVideo().apply {
+                            this.video = TdApi.InputFileLocal(filePath)
+                        }
+                    this.caption = parsedCaption
+                    this.hasSpoiler = hasSpoiler
+                }
+            MediaType.DOCUMENT ->
+                TdApi.InputMessageDocument().apply {
+                    this.document =
+                        TdApi.InputDocument().apply {
+                            this.document = TdApi.InputFileLocal(filePath)
+                        }
+                    this.caption = parsedCaption
+                }
+            else -> null
         }
     }
 

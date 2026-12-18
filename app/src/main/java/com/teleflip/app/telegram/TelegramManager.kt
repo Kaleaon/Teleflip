@@ -184,10 +184,11 @@ class TelegramManager(
 
     private val _missedCallCount = MutableStateFlow(0)
     val missedCallCount: StateFlow<Int> = _missedCallCount.asStateFlow()
-    private val missedNotifiedCallIds = java.util.Collections.synchronizedSet(HashSet<Int>())
+    private val missedNotifiedCallIds = BoundedSet<Int>(MISSED_CALL_NOTIFY_CACHE_LIMIT)
 
     fun clearMissedCallCount() {
         _missedCallCount.value = 0
+        missedNotifiedCallIds.clear()
         NotificationHelper.cancelMissedCallNotifications(context)
     }
 
@@ -636,6 +637,12 @@ class TelegramManager(
 
         /** Chats whose pinned seed was requested (heap slice 6). */
         const val PINNED_SEED_CACHE_LIMIT = 2048
+
+        /** Missed call ids already notified this session. */
+        const val MISSED_CALL_NOTIFY_CACHE_LIMIT = 512
+
+        /** Pending sender-name backfill user ids kept resident. */
+        const val PENDING_SENDER_CACHE_LIMIT = 512
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
         const val PREMIUM_BOT_USERNAME = "PremiumBot"
 
@@ -801,6 +808,15 @@ class TelegramManager(
             activeLiveShares = _activeLiveShares,
             emojiChatThemes = _emojiChatThemes,
             downloadProgress = _downloadProgress,
+            downloadProgressSizes = downloadProgressSizes,
+            lastProgressEmittedAtMs = lastProgressEmittedAtMs,
+            lastProgressEmittedPercent = lastProgressEmittedPercent,
+            pausedDownloadIds = pausedDownloadIds,
+            avatarDownloadsInFlight = avatarDownloadsInFlight,
+            fileDownloadWaiters = fileDownloadWaiters,
+            missedNotifiedCallIds = missedNotifiedCallIds,
+            chatDrafts = chatDrafts,
+            chatIdToUserId = chatIdToUserId,
             availableMessageEffectIds = _availableMessageEffectIds,
             chatMap = chatMap,
             pendingChats = pendingChats,
@@ -840,6 +856,7 @@ class TelegramManager(
             },
             clearRequestedReplyPreviews = { messageAppendFlow.clearRequestedReplyPreviews() },
             clearPinnedSeedRequested = { messageLoadFlow.clearPinnedSeedRequested() },
+            clearPendingSenderRefs = { messageLoadFlow.clearPendingSenderRefs() },
             resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
         )
     }
@@ -1087,6 +1104,24 @@ class TelegramManager(
         newCaption: String,
         onComplete: ((Boolean) -> Unit)? = null,
     ) = messageEditFlow.editMessageCaption(chatId, messageId, newCaption, onComplete)
+
+    fun editMessageMedia(
+        chatId: Long,
+        messageId: Long,
+        mediaType: MediaType,
+        filePath: String,
+        caption: String = "",
+        hasSpoiler: Boolean = false,
+        onComplete: ((Boolean, String?) -> Unit)? = null,
+    ) = messageEditFlow.editMessageMedia(
+        chatId = chatId,
+        messageId = messageId,
+        mediaType = mediaType,
+        filePath = filePath,
+        caption = caption,
+        hasSpoiler = hasSpoiler,
+        onComplete = onComplete,
+    )
 
     fun toggleMessageReaction(
         chatId: Long,
@@ -1558,6 +1593,39 @@ class TelegramManager(
         messageId: Long,
     ) = pollDiceFlow.stopPoll(chatId, messageId)
 
+    @Suppress("LongParameterList")
+    fun sendChecklist(
+        chatId: Long,
+        title: String,
+        tasks: List<String>,
+        othersCanAddTasks: Boolean = true,
+        othersCanMarkTasksAsDone: Boolean = true,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+    ) = checklistFlow.sendChecklist(
+        chatId,
+        title,
+        tasks,
+        othersCanAddTasks,
+        othersCanMarkTasksAsDone,
+        disableNotification,
+        schedulingState,
+    )
+
+    fun markChecklistTasksAsDone(
+        chatId: Long,
+        messageId: Long,
+        markedAsDoneTaskIds: IntArray = intArrayOf(),
+        markedAsNotDoneTaskIds: IntArray = intArrayOf(),
+    ) = checklistFlow.markChecklistTasksAsDone(chatId, messageId, markedAsDoneTaskIds, markedAsNotDoneTaskIds)
+
+    fun addChecklistTasks(
+        chatId: Long,
+        messageId: Long,
+        tasks: List<String>,
+        nextTaskId: Int = 1,
+    ) = checklistFlow.addChecklistTasks(chatId, messageId, tasks, nextTaskId)
+
     fun toggleChatArchived(
         chatId: Long,
         currentArchived: Boolean,
@@ -1743,12 +1811,41 @@ class TelegramManager(
         onResult: (List<InviteLinkPolicy.InviteLinkInfo>, String?) -> Unit,
     ) = inviteJoinFlow.loadInviteLinks(chatId, onResult)
 
-    /** C3: create an unlimited, non-expiring invite link. */
+    /** C3: create an invite link with optional name, expiration, limit, or approval. */
     fun createInviteLink(
         chatId: Long,
         rawName: String,
+        expirationDate: Int = 0,
+        memberLimit: Int = 0,
+        createsJoinRequest: Boolean = false,
         onResult: (InviteLinkPolicy.InviteLinkInfo?, String?) -> Unit,
-    ) = inviteJoinFlow.createInviteLink(chatId, rawName, onResult)
+    ) = inviteJoinFlow.createInviteLink(
+        chatId = chatId,
+        rawName = rawName,
+        expirationDate = expirationDate,
+        memberLimit = memberLimit,
+        createsJoinRequest = createsJoinRequest,
+        onResult = onResult,
+    )
+
+    /** C3: edit an existing secondary invite link in place. */
+    fun editInviteLink(
+        chatId: Long,
+        inviteLink: String,
+        rawName: String,
+        expirationDate: Int = 0,
+        memberLimit: Int = 0,
+        createsJoinRequest: Boolean = false,
+        onResult: (InviteLinkPolicy.InviteLinkInfo?, String?) -> Unit,
+    ) = inviteJoinFlow.editInviteLink(
+        chatId = chatId,
+        inviteLink = inviteLink,
+        rawName = rawName,
+        expirationDate = expirationDate,
+        memberLimit = memberLimit,
+        createsJoinRequest = createsJoinRequest,
+        onResult = onResult,
+    )
 
     /** C3: revoke a link; revoking the primary replaces it. */
     fun revokeInviteLink(
@@ -2323,6 +2420,33 @@ class TelegramManager(
             pollMessageIds.clear()
             messageLoadFlow.clearPinnedSeedRequested()
             messageAppendFlow.clearRequestedReplyPreviews()
+            lastProgressEmittedAtMs.clear()
+            lastProgressEmittedPercent.clear()
+            avatarDownloadsInFlight.clear()
+            missedNotifiedCallIds.clear()
+            messageLoadFlow.clearPendingSenderRefs()
+            trimInactiveDownloadProgressSizes()
+        }
+    }
+
+    internal fun clearDownloadTracking(fileId: Int) {
+        downloadProgressSizes.remove(fileId)
+        lastProgressEmittedAtMs.remove(fileId)
+        lastProgressEmittedPercent.remove(fileId)
+        pausedDownloadIds.remove(fileId)
+        avatarDownloadsInFlight.remove(fileId)
+    }
+
+    private fun trimInactiveDownloadProgressSizes() {
+        val activeIds =
+            _downloadProgress.value.values
+                .filter { it.isActive || it.isPaused }
+                .map { it.fileId }
+                .toSet()
+        downloadProgressSizes.keys.removeIf { fileId ->
+            fileId !in activeIds &&
+                fileId !in pausedDownloadIds &&
+                !fileDownloadWaiters.containsKey(fileId)
         }
     }
 
@@ -2529,6 +2653,18 @@ class TelegramManager(
     // Active Sessions & Devices Security
     // =========================================================================
     fun loadActiveSessions(onResult: (List<SessionModel>) -> Unit) = accountSecurityFlow.loadActiveSessions(onResult)
+
+    fun loadActiveSessionsWithTtl(onResult: (AccountSecurityFlow.ActiveSessionsResult) -> Unit) = accountSecurityFlow.loadActiveSessionsWithTtl(onResult)
+
+    fun confirmQrCodeAuthentication(
+        link: String,
+        onResult: (SessionModel?, String?) -> Unit,
+    ) = accountSecurityFlow.confirmQrCodeAuthentication(link, onResult)
+
+    fun setInactiveSessionTtl(
+        days: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) = accountSecurityFlow.setInactiveSessionTtl(days, onResult)
 
     fun terminateAllOtherSessions(onResult: (Boolean, String?) -> Unit) = accountSecurityFlow.terminateAllOtherSessions(onResult)
 
@@ -2998,6 +3134,7 @@ class TelegramManager(
             updateOutgoingPaidMessageStarCount = { chatId, starCount ->
                 paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
             },
+            compactIndexedMessagesIfNeeded = { retained -> fileReferenceIndex.compactIfNeeded(retained) },
         )
     }
 
@@ -3468,6 +3605,17 @@ class TelegramManager(
         )
     }
 
+    private val checklistFlow by lazy {
+        ChecklistFlow(
+            tdClient = { tdClient },
+            createSendOptions = { disableNotification, schedulingState ->
+                createSendOptions(disableNotification, schedulingState)
+            },
+            dispatchMessage = { request -> dispatchMessage(request) },
+            reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
     private val storiesFlow by lazy {
         StoriesFlow(
             scope = scope,
@@ -3836,6 +3984,8 @@ class TelegramManager(
                     paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
                 }
             },
+            replaceIndexedMessages = { retained -> fileReferenceIndex.replaceMessages(retained) },
+            compactIndexedMessagesIfNeeded = { retained -> fileReferenceIndex.compactIfNeeded(retained) },
         )
     }
 
@@ -3850,6 +4000,7 @@ class TelegramManager(
             chatMap = chatMap,
             userCache = userCache,
             pinnedSeedCacheLimit = PINNED_SEED_CACHE_LIMIT,
+            pendingSenderCacheLimit = PENDING_SENDER_CACHE_LIMIT,
         )
     }
 
@@ -3928,11 +4079,11 @@ class TelegramManager(
             pausedDownloadIds = pausedDownloadIds,
             fileDownloadWaiters = fileDownloadWaiters,
             downloadProgressSizes = downloadProgressSizes,
-            avatarDownloadsInFlight = avatarDownloadsInFlight,
             sendQuery = { query -> sendQuery(query) },
             localFilePath = { file -> localFilePath(file) },
             handleFileUpdate = { file -> handleFileUpdate(file) },
             removeDownloadProgress = { fileId -> removeDownloadProgress(fileId) },
+            clearDownloadTracking = { fileId -> clearDownloadTracking(fileId) },
             reportOperationError = { message -> reportOperationError(message) },
         )
     }

@@ -35,20 +35,11 @@ class InviteJoinDialogs(
             val options = mutableListOf<MenuOption>()
             options.add(
                 MenuOption(1, "➕ Create Invite Link...") {
-                    KeypadTextDialog(
-                        activity,
-                        "Link name (optional, empty is fine)",
-                    ) { value ->
-                        telegramManager.createInviteLink(chat.id, value) { info, err ->
-                            if (info != null) {
-                                copyInviteLink(info.link)
-                                notify("Invite link created and copied", false)
-                                showInviteLinkActionsMenu(chat, info)
-                            } else {
-                                notify(err ?: "Could not create invite link", true)
-                            }
-                        }
-                    }.show()
+                    showConfigureInviteLinkMenu(
+                        chat = chat,
+                        existing = null,
+                        draft = InviteLinkPolicy.LinkDraft(),
+                    )
                 },
             )
             links.forEachIndexed { idx, info ->
@@ -73,24 +64,330 @@ class InviteJoinDialogs(
         chat: ChatModel,
         info: InviteLinkPolicy.InviteLinkInfo,
     ) {
-        val options =
-            listOf(
-                MenuOption(1, "📋 Copy Link") {
-                    copyInviteLink(info.link)
-                    notify("Invite link copied: ${info.link}", false)
-                },
-                MenuOption(2, "⛔ Revoke Link...") {
-                    showRevokeInviteLinkMenu(chat, info)
-                },
-                MenuOption(3, "Back to Invite Links") {
-                    showInviteLinksMenu(chat)
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, "📋 Copy Link") {
+                copyInviteLink(info.link)
+                notify("Invite link copied: ${info.link}", false)
+            },
+        )
+        if (InviteLinkPolicy.canEdit(info)) {
+            options.add(
+                MenuOption(options.size + 1, "✏️ Edit Link...") {
+                    showConfigureInviteLinkMenu(
+                        chat = chat,
+                        existing = info,
+                        draft = draftFrom(info),
+                    )
                 },
             )
+        }
+        options.add(
+            MenuOption(options.size + 1, "⛔ Revoke Link...") {
+                showRevokeInviteLinkMenu(chat, info)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "Back to Invite Links") {
+                showInviteLinksMenu(chat)
+            },
+        )
         OptionsMenuDialog(
             activity,
             InviteLinkPolicy.linkLabel(info),
             options,
         ).show()
+    }
+
+    private fun showConfigureInviteLinkMenu(
+        chat: ChatModel,
+        existing: InviteLinkPolicy.InviteLinkInfo?,
+        draft: InviteLinkPolicy.LinkDraft,
+    ) {
+        val returnToParent = {
+            if (existing == null) {
+                showInviteLinksMenu(chat)
+            } else {
+                showInviteLinkActionsMenu(chat, existing)
+            }
+        }
+        val nameDisplay = draft.name.ifBlank { "(none)" }
+        val approvalDisplay = if (draft.createsJoinRequest) "On" else "Off"
+        val limitDisplay =
+            when {
+                draft.createsJoinRequest -> "Off (approval on)"
+                draft.memberLimit > 0 -> draft.memberLimit.toString()
+                else -> "Unlimited"
+            }
+        val submitLabel = if (existing == null) "Create Link" else "Save Changes"
+        val options =
+            listOf(
+                MenuOption(1, "Name: $nameDisplay") {
+                    promptLinkName(chat, existing, draft)
+                },
+                MenuOption(2, "Approval: $approvalDisplay") {
+                    toggleApproval(chat, existing, draft)
+                },
+                MenuOption(3, "Expires: ${draft.expirationLabel}") {
+                    showExpirationPickerMenu(chat, existing, draft)
+                },
+                MenuOption(4, "Member Limit: $limitDisplay") {
+                    if (draft.createsJoinRequest) {
+                        notify("Member limits do not apply when approval is enabled", false)
+                        showConfigureInviteLinkMenu(chat, existing, draft)
+                    } else {
+                        showMemberLimitPickerMenu(chat, existing, draft)
+                    }
+                },
+                MenuOption(5, submitLabel) {
+                    submitInviteLinkDraft(chat, existing, draft)
+                },
+                MenuOption(6, "Back") {
+                    returnToParent()
+                },
+            )
+        val title = if (existing == null) "Configure Invite Link" else "Edit Invite Link"
+        OptionsMenuDialog(
+            context = activity,
+            title = title,
+            options = options,
+            onCancel = returnToParent,
+        ).show()
+    }
+
+    private fun promptLinkName(
+        chat: ChatModel,
+        existing: InviteLinkPolicy.InviteLinkInfo?,
+        draft: InviteLinkPolicy.LinkDraft,
+    ) {
+        KeypadTextDialog(
+            context = activity,
+            title = "Link name (optional, max ${InviteLinkPolicy.MAX_NAME_LENGTH})",
+            initial = draft.name,
+            onCancel = { showConfigureInviteLinkMenu(chat, existing, draft) },
+        ) { value ->
+            val cleaned = InviteLinkPolicy.cleanName(value)
+            if (cleaned == null) {
+                notify(
+                    "Link name must be at most ${InviteLinkPolicy.MAX_NAME_LENGTH} characters",
+                    true,
+                )
+                showConfigureInviteLinkMenu(chat, existing, draft)
+            } else {
+                showConfigureInviteLinkMenu(chat, existing, draft.copy(name = cleaned))
+            }
+        }.show()
+    }
+
+    private fun toggleApproval(
+        chat: ChatModel,
+        existing: InviteLinkPolicy.InviteLinkInfo?,
+        draft: InviteLinkPolicy.LinkDraft,
+    ) {
+        val nextApproval = !draft.createsJoinRequest
+        val updated =
+            draft.copy(
+                createsJoinRequest = nextApproval,
+                memberLimit = InviteLinkPolicy.effectiveMemberLimit(draft.memberLimit, nextApproval),
+            )
+        if (nextApproval) {
+            val message =
+                if (draft.memberLimit > 0) {
+                    "Approval on — member limit cleared (not used with approval)"
+                } else {
+                    "Approval on — member limits do not apply"
+                }
+            notify(message, false)
+        }
+        showConfigureInviteLinkMenu(chat, existing, updated)
+    }
+
+    private fun showExpirationPickerMenu(
+        chat: ChatModel,
+        existing: InviteLinkPolicy.InviteLinkInfo?,
+        draft: InviteLinkPolicy.LinkDraft,
+    ) {
+        val selectDuration: (Long, String) -> Unit = { durationSeconds, label ->
+            val timestamp = InviteLinkPolicy.expirationTimestamp(durationSeconds)
+            showConfigureInviteLinkMenu(
+                chat,
+                existing,
+                draft.copy(expirationDate = timestamp, expirationLabel = label),
+            )
+        }
+        val options =
+            listOf(
+                MenuOption(1, "Never") { selectDuration(0L, "Never") },
+                MenuOption(2, "1 hour") {
+                    selectDuration(InviteLinkPolicy.SECONDS_PER_HOUR, "1 hour")
+                },
+                MenuOption(3, "1 day") {
+                    selectDuration(InviteLinkPolicy.SECONDS_PER_DAY, "1 day")
+                },
+                MenuOption(4, "1 week") {
+                    selectDuration(InviteLinkPolicy.SECONDS_PER_WEEK, "1 week")
+                },
+                MenuOption(5, "Custom days...") {
+                    promptCustomExpirationDays(chat, existing, draft)
+                },
+                MenuOption(6, "Back") {
+                    showConfigureInviteLinkMenu(chat, existing, draft)
+                },
+            )
+        OptionsMenuDialog(
+            context = activity,
+            title = "Expires",
+            options = options,
+            onCancel = { showConfigureInviteLinkMenu(chat, existing, draft) },
+        ).show()
+    }
+
+    private fun promptCustomExpirationDays(
+        chat: ChatModel,
+        existing: InviteLinkPolicy.InviteLinkInfo?,
+        draft: InviteLinkPolicy.LinkDraft,
+    ) {
+        KeypadTextDialog(
+            context = activity,
+            title = "Expires in how many days?",
+            numeric = true,
+            hint = "1-${InviteLinkPolicy.MAX_EXPIRATION_DAYS}",
+            onCancel = { showExpirationPickerMenu(chat, existing, draft) },
+        ) { value ->
+            val days = InviteLinkPolicy.parseCustomExpirationDays(value)
+            if (days == null) {
+                notify(
+                    "Enter a whole number of days (1–${InviteLinkPolicy.MAX_EXPIRATION_DAYS})",
+                    true,
+                )
+                showExpirationPickerMenu(chat, existing, draft)
+            } else {
+                val timestamp =
+                    InviteLinkPolicy.expirationTimestamp(days * InviteLinkPolicy.SECONDS_PER_DAY)
+                val label = if (days == 1) "1 day" else "$days days"
+                showConfigureInviteLinkMenu(
+                    chat,
+                    existing,
+                    draft.copy(expirationDate = timestamp, expirationLabel = label),
+                )
+            }
+        }.show()
+    }
+
+    private fun showMemberLimitPickerMenu(
+        chat: ChatModel,
+        existing: InviteLinkPolicy.InviteLinkInfo?,
+        draft: InviteLinkPolicy.LinkDraft,
+    ) {
+        val selectLimit: (Int) -> Unit = { limit ->
+            showConfigureInviteLinkMenu(chat, existing, draft.copy(memberLimit = limit))
+        }
+        val options =
+            listOf(
+                MenuOption(1, "Unlimited") { selectLimit(0) },
+                MenuOption(2, "1") { selectLimit(1) },
+                MenuOption(3, "10") { selectLimit(10) },
+                MenuOption(4, "50") { selectLimit(50) },
+                MenuOption(5, "100") { selectLimit(100) },
+                MenuOption(6, "Custom count...") {
+                    promptCustomMemberLimit(chat, existing, draft)
+                },
+                MenuOption(7, "Back") {
+                    showConfigureInviteLinkMenu(chat, existing, draft)
+                },
+            )
+        OptionsMenuDialog(
+            context = activity,
+            title = "Member Limit",
+            options = options,
+            onCancel = { showConfigureInviteLinkMenu(chat, existing, draft) },
+        ).show()
+    }
+
+    private fun promptCustomMemberLimit(
+        chat: ChatModel,
+        existing: InviteLinkPolicy.InviteLinkInfo?,
+        draft: InviteLinkPolicy.LinkDraft,
+    ) {
+        KeypadTextDialog(
+            context = activity,
+            title = "Member limit (0 for unlimited)",
+            initial = if (draft.memberLimit > 0) draft.memberLimit.toString() else "",
+            numeric = true,
+            hint = "0-${InviteLinkPolicy.MAX_MEMBER_LIMIT}",
+            onCancel = { showMemberLimitPickerMenu(chat, existing, draft) },
+        ) { value ->
+            val parsed = InviteLinkPolicy.parseMemberLimit(value)
+            if (parsed == null) {
+                notify(
+                    "Member limit must be between 0 and ${InviteLinkPolicy.MAX_MEMBER_LIMIT}",
+                    true,
+                )
+                showMemberLimitPickerMenu(chat, existing, draft)
+            } else {
+                showConfigureInviteLinkMenu(chat, existing, draft.copy(memberLimit = parsed))
+            }
+        }.show()
+    }
+
+    private fun submitInviteLinkDraft(
+        chat: ChatModel,
+        existing: InviteLinkPolicy.InviteLinkInfo?,
+        draft: InviteLinkPolicy.LinkDraft,
+    ) {
+        val effectiveLimit =
+            InviteLinkPolicy.effectiveMemberLimit(draft.memberLimit, draft.createsJoinRequest)
+        if (existing == null) {
+            telegramManager.createInviteLink(
+                chatId = chat.id,
+                rawName = draft.name,
+                expirationDate = draft.expirationDate,
+                memberLimit = effectiveLimit,
+                createsJoinRequest = draft.createsJoinRequest,
+            ) { info, err ->
+                if (info != null) {
+                    copyInviteLink(info.link)
+                    notify("Invite link created and copied", false)
+                    showInviteLinkActionsMenu(chat, info)
+                } else {
+                    notify(err ?: "Could not create invite link", true)
+                }
+            }
+        } else {
+            telegramManager.editInviteLink(
+                chatId = chat.id,
+                inviteLink = existing.link,
+                rawName = draft.name,
+                expirationDate = draft.expirationDate,
+                memberLimit = effectiveLimit,
+                createsJoinRequest = draft.createsJoinRequest,
+            ) { updated, err ->
+                if (updated != null) {
+                    notify("Invite link updated", false)
+                    showInviteLinkActionsMenu(chat, updated)
+                } else {
+                    notify(err ?: "Could not update invite link", true)
+                }
+            }
+        }
+    }
+
+    private fun draftFrom(info: InviteLinkPolicy.InviteLinkInfo): InviteLinkPolicy.LinkDraft {
+        val expirationLabel =
+            if (info.expirationDate > 0) {
+                java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                    .format(java.util.Date(info.expirationDate * 1_000L))
+            } else {
+                "Never"
+            }
+        return InviteLinkPolicy.LinkDraft(
+            name = info.name,
+            createsJoinRequest = info.createsJoinRequest,
+            expirationDate = info.expirationDate,
+            expirationLabel = expirationLabel,
+            memberLimit =
+                InviteLinkPolicy.effectiveMemberLimit(info.memberLimit, info.createsJoinRequest),
+        )
     }
 
     private fun showRevokeInviteLinkMenu(

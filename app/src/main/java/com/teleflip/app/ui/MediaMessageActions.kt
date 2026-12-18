@@ -6,6 +6,7 @@ import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ChecklistPolicy
 import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -141,6 +142,115 @@ class MediaMessageActions(
         }
         showSingleChoicePollMenu(msg)
     }
+
+    fun showChecklistMenu(msg: MessageModel): OptionsMenuDialog {
+        commitInputEngines()
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = ChecklistPolicy.menuTitle(msg),
+                options = buildChecklistMenuOptions(msg),
+                centerSoftkeyLabel = "Toggle",
+                dismissOnSelect = false,
+            )
+        val liveJob =
+            activity.lifecycleScope?.launch {
+                var lastSnapshot = checklistSnapshotKey(msg)
+                telegramManager.messages.collect { chatMap ->
+                    val updated = chatMap[msg.chatId]?.firstOrNull { it.id == msg.id } ?: return@collect
+                    val snapshot = checklistSnapshotKey(updated)
+                    if (snapshot != lastSnapshot) {
+                        lastSnapshot = snapshot
+                        dialog.updateOptions(
+                            newOptions = buildChecklistMenuOptions(updated),
+                            newTitle = ChecklistPolicy.menuTitle(updated),
+                            preserveFocus = true,
+                        )
+                    }
+                }
+            }
+        dialog.setOnDismissListener { liveJob?.cancel() }
+        dialog.show()
+        return dialog
+    }
+
+    private fun buildChecklistMenuOptions(msg: MessageModel): List<MenuOption> {
+        val options = mutableListOf<MenuOption>()
+        val canMark = ChecklistPolicy.canMarkTasksAsDone(msg)
+        msg.checklistTasks.forEachIndexed { idx, task ->
+            options.add(
+                MenuOption(idx + 1, ChecklistPolicy.taskRowLabel(task)) {
+                    if (!canMark) {
+                        notify("Only the checklist creator can mark tasks done", false)
+                    } else if (task.isDone) {
+                        telegramManager.markChecklistTasksAsDone(
+                            chatId = msg.chatId,
+                            messageId = msg.id,
+                            markedAsNotDoneTaskIds = intArrayOf(task.id),
+                        )
+                    } else {
+                        telegramManager.markChecklistTasksAsDone(
+                            chatId = msg.chatId,
+                            messageId = msg.id,
+                            markedAsDoneTaskIds = intArrayOf(task.id),
+                        )
+                    }
+                },
+            )
+        }
+        if (ChecklistPolicy.canAddTasks(msg)) {
+            options.add(
+                MenuOption(options.size + 1, "+ Add Task") {
+                    showAddChecklistTaskDialog(msg)
+                },
+            )
+        }
+        return options
+    }
+
+    private fun showAddChecklistTaskDialog(msg: MessageModel) {
+        KeypadTextDialog(
+            context = activity,
+            title = "Add Checklist Task",
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            submitLabel = "Add",
+            hint = "Enter task...",
+        ) { rawText ->
+            val taskText = rawText.trim()
+            if (taskText.isEmpty()) {
+                notify("Task cannot be empty", false)
+            } else {
+                telegramManager.addChecklistTasks(
+                    chatId = msg.chatId,
+                    messageId = msg.id,
+                    tasks = listOf(taskText),
+                    nextTaskId = ChecklistPolicy.nextTaskId(msg.checklistTasks),
+                )
+                notify("Task added", false)
+            }
+        }.show()
+    }
+
+    private fun checklistSnapshotKey(msg: MessageModel): String =
+        buildString {
+            append(msg.checklistTitle)
+            append('|')
+            append(msg.checklistOthersCanAddTasks)
+            append('|')
+            append(msg.checklistCanAddTasks)
+            append('|')
+            append(msg.checklistOthersCanMarkTasksAsDone)
+            append('|')
+            append(msg.checklistCanMarkTasksAsDone)
+            msg.checklistTasks.forEach { task ->
+                append('|')
+                append(task.id)
+                append(':')
+                append(task.isDone)
+                append(':')
+                append(task.text)
+            }
+        }
 
     private fun showSingleChoicePollMenu(msg: MessageModel) {
         val options = mutableListOf<MenuOption>()

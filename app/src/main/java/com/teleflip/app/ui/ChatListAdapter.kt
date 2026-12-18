@@ -24,6 +24,7 @@ import com.teleflip.app.model.GiftColorsLabel
 import com.teleflip.app.model.InfoLockedLabel
 import com.teleflip.app.model.InvitesOffLabel
 import com.teleflip.app.model.JoinByRequestLabel
+import com.teleflip.app.model.JoinToSendLabel
 import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.LinkedChatLabel
 import com.teleflip.app.model.MessageSenderLabel
@@ -336,12 +337,11 @@ class ChatListAdapter(
             val autoTranslationSuffix = AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation)
             val linkedChatSuffix = LinkedChatLabel.metaSuffix(chat.hasLinkedChat)
             val joinByRequestSuffix = JoinByRequestLabel.metaSuffix(chat.joinByRequest)
-            // Scam/fake warning first, restriction
-            // second, paid-message cost third: the
-            // suffixes a user must see before opening.
+            val joinToSendSuffix = JoinToSendLabel.metaSuffix(chat.joinToSendMessages)
+            // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
-                linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() +
+                linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -378,6 +378,9 @@ class ChatListAdapter(
                 ),
                 JoinByRequestLabel.contentDescription(
                     chat.joinByRequest,
+                ),
+                JoinToSendLabel.contentDescription(
+                    chat.joinToSendMessages,
                 ),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(

@@ -8,7 +8,10 @@ import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.telegram.MarkdownEntitySerializer
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,6 +29,8 @@ interface PickerResultHost {
     fun commitInputEngines()
 
     fun launchAlbumPicker()
+
+    fun launchReplaceMediaPicker(mimeType: String) = Unit
 
     fun takePickerUriPermission(uri: Uri): Boolean
 
@@ -60,6 +65,8 @@ class PickerResultHandlers(
     private var pendingAlbumChat: ChatModel? = null
     private var pendingAlbumReplyId: Long = 0
     private var pendingAlbumCaption: String = ""
+    private var pendingReplaceMediaMessage: MessageModel? = null
+    private var pendingReplaceMediaType: MediaType? = null
 
     /** Remember which chat the group-photo picker is editing. */
     fun setPendingGroupPhotoChatId(chatId: Long) {
@@ -69,6 +76,105 @@ class PickerResultHandlers(
     /** Drop the group-photo target (picker launch failed). */
     fun clearPendingGroupPhotoChatId() {
         pendingGroupPhotoChatId = 0L
+    }
+
+    /** Drop any pending replace-media target state. */
+    fun clearPendingReplaceMedia() {
+        pendingReplaceMediaMessage = null
+        pendingReplaceMediaType = null
+    }
+
+    /** Open the compact picker-type menu for replacing an existing media message in place. */
+    fun startReplacingMedia(msg: MessageModel) {
+        if (msg.isViewOnce || msg.isExpiredMedia) return
+        host.commitInputEngines()
+        val options =
+            listOf(
+                MenuOption(1, "📷 Choose Photo") {
+                    launchReplaceMediaPicker(msg, MediaType.PHOTO, "image/*")
+                },
+                MenuOption(2, "📹 Choose Video") {
+                    launchReplaceMediaPicker(msg, MediaType.VIDEO, "video/*")
+                },
+                MenuOption(3, "📄 Choose Document") {
+                    launchReplaceMediaPicker(msg, MediaType.DOCUMENT, "*/*")
+                },
+            )
+        OptionsMenuDialog(activity, "Replace Media", options).show()
+    }
+
+    private fun launchReplaceMediaPicker(
+        msg: MessageModel,
+        mediaType: MediaType,
+        mimeType: String,
+    ) {
+        pendingReplaceMediaMessage = msg
+        pendingReplaceMediaType = mediaType
+        try {
+            host.launchReplaceMediaPicker(mimeType)
+        } catch (_: android.content.ActivityNotFoundException) {
+            clearPendingReplaceMedia()
+            notify("No file picker is installed", true)
+        }
+    }
+
+    /**
+     * Copy the picked replacement media into cache via SAF, serialize the
+     * existing caption with formatting, and invoke TDLib editMessageMedia.
+     */
+    fun handleReplaceMediaPickerResult(result: ActivityResult) {
+        val targetMsg = pendingReplaceMediaMessage
+        val targetType = pendingReplaceMediaType
+        clearPendingReplaceMedia()
+        val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
+        if (targetMsg == null || targetType == null || uri == null) return
+        val ext =
+            when (targetType) {
+                MediaType.PHOTO -> "jpg"
+                MediaType.VIDEO -> "mp4"
+                else -> "bin"
+            }
+        activity.lifecycleScope.launch {
+            try {
+                val tempFile = copyPickedUriToCache(uri, "replace_media_${System.currentTimeMillis()}.$ext")
+                dispatchReplaceMediaFile(targetMsg, targetType, tempFile)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (isActivityActive()) notify("Failed to load media: ${e.message}", true)
+            }
+        }
+    }
+
+    private fun dispatchReplaceMediaFile(
+        targetMsg: MessageModel,
+        targetType: MediaType,
+        tempFile: File?,
+    ) {
+        if (tempFile == null) {
+            if (isActivityActive()) notify("Could not read that file", true)
+            return
+        }
+        if (!isActivityActive()) {
+            tempFile.delete()
+            return
+        }
+        val preservedCaption = MarkdownEntitySerializer.serialize(targetMsg.mediaCaption, targetMsg.formatting)
+        notify("Replacing media…", false)
+        telegramManager.editMessageMedia(
+            chatId = targetMsg.chatId,
+            messageId = targetMsg.id,
+            mediaType = targetType,
+            filePath = tempFile.absolutePath,
+            caption = preservedCaption,
+            hasSpoiler = targetMsg.hasSpoiler && targetType != MediaType.DOCUMENT,
+        ) { ok, err ->
+            if (!ok) {
+                tempFile.delete()
+            }
+            if (isActivityActive()) {
+                notify(if (ok) "Media replaced" else err ?: "Could not replace media", !ok)
+            }
+        }
     }
 
     private fun isActivityActive(): Boolean = !activity.isDestroyed && !activity.isFinishing

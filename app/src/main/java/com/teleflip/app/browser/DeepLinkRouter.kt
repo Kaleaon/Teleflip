@@ -25,6 +25,9 @@ sealed interface DeepLinkDestination {
      */
     data object TelegramInternal : DeepLinkDestination
 
+    /** tg://login?token=...: QR login confirmation for another device. */
+    data object QrLogin : DeepLinkDestination
+
     /** Anything else: not a TeleFlip deep link; leave it alone. */
     data object Other : DeepLinkDestination
 }
@@ -64,6 +67,7 @@ object DeepLinkRouter {
                 .lowercase()
         if (scheme == "tg") {
             if (host == "proxy" || host == "socks") return DeepLinkDestination.Proxy
+            if (host == "login") return DeepLinkDestination.QrLogin
             if (host == "resolve" || host == "boost") return DeepLinkDestination.TelegramInternal
             return DeepLinkDestination.Other
         }

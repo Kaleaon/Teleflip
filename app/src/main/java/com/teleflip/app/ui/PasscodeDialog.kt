@@ -197,15 +197,18 @@ class PasscodeDialog(
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            if (event.keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
-                appendDigit((event.keyCode - KeyEvent.KEYCODE_0).toString())
-                return true
+        val action = event.action
+        val keyCode = event.keyCode
+        val isDigitOrDelete = keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 || keyCode == KeyEvent.KEYCODE_DEL
+        if ((action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) && isDigitOrDelete) {
+            if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                if (keyCode == KeyEvent.KEYCODE_DEL) {
+                    deleteLastDigit()
+                } else {
+                    appendDigit((keyCode - KeyEvent.KEYCODE_0).toString())
+                }
             }
-            if (event.keyCode == KeyEvent.KEYCODE_DEL) {
-                deleteLastDigit()
-                return true
-            }
+            return true
         }
         return super.dispatchKeyEvent(event)
     }
