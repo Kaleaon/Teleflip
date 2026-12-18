@@ -644,6 +644,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     btnCancelReplyEdit = { btnCancelReplyEdit },
                     layoutReplyEditBar = { layoutReplyEditBar },
                     layoutPinnedBanner = { layoutPinnedBanner },
+                    btnJumpToBottom = { btnJumpToBottom },
                 ),
             actions =
                 ConversationDpadActions(
@@ -674,6 +675,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     composeInputEngine = { composeInputEngine },
                     inlineDrawerVisible = { inlineBotDrawerController.isVisible() },
                     replyOrEditActive = { activeReplyMessage != null || activeEditMessage != null },
+                    isJumpToBottomVisible = { btnJumpToBottom?.visibility == View.VISIBLE },
                 ),
             actions =
                 ConversationKeypadActions(
@@ -685,6 +687,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     handleTranscribeVoiceMessage = { msg -> handleTranscribeVoiceMessage(msg) },
                     showReactionPickerDialog = { msg -> showReactionPickerDialog(msg) },
                     showMessageOptionsMenu = { msg -> showMessageOptionsMenu(msg) },
+                    jumpToBottom = { btnJumpToBottom?.performClick() == true },
                 ),
         )
     }

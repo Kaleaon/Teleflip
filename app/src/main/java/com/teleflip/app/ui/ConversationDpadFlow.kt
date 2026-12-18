@@ -26,6 +26,7 @@ class ConversationDpadViews(
     val btnCancelReplyEdit: () -> Button?,
     val layoutReplyEditBar: () -> View?,
     val layoutPinnedBanner: () -> View?,
+    val btnJumpToBottom: () -> Button? = { null },
 )
 
 class ConversationDpadActions(
@@ -90,7 +91,9 @@ class ConversationDpadFlow(
         count: Int,
     ): Boolean {
         return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            -> {
                 actions.focusConversationZoneAboveCompose(count, false, false, false)
                 true
             }
@@ -235,6 +238,18 @@ class ConversationDpadFlow(
         val targets = messageInlineFocusTargets(vh)
         val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
         val currentIndex = targets.indexOf(focused)
+        val jumpButton = views.btnJumpToBottom()
+        if (
+            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT &&
+            currentIndex == targets.lastIndex &&
+            isViewVisible(jumpButton)
+        ) {
+            actions.clearFocusedMessageId()
+            if (jumpButton != null && !jumpButton.requestFocus()) {
+                jumpButton.requestFocusFromTouch()
+            }
+            return true
+        }
         val target =
             if (currentIndex == -1) {
                 vh.itemView
