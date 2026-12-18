@@ -442,6 +442,18 @@ data class ChatModel(
     // or expires). Display only; rendering it
     // never marks a story or message read.
     val activeStoryState: Int = 0,
+    // True when this direct chat's user is marked
+    // a close friend, from TdApi.User
+    // .isCloseFriend, kept live via UserCacheFlow
+    // (UpdateUser / GetUser replies). Display
+    // only; never marks anything read.
+    val isCloseFriend: Boolean = false,
+    // True when this direct chat's user restricts
+    // new chats from non-contacts, from TdApi.User
+    // .restrictsNewChats, kept live via
+    // UserCacheFlow. A warning to see before
+    // opening/messaging. Display only.
+    val restrictsNewChats: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

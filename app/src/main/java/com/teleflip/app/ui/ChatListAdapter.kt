@@ -21,6 +21,7 @@ import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.ChatActionBarLabel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
+import com.teleflip.app.model.CloseFriendLabel
 import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.DirectMessagesGroupLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
@@ -51,6 +52,7 @@ import com.teleflip.app.model.ReactionsOffLabel
 import com.teleflip.app.model.ReadOnlyGroupLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
 import com.teleflip.app.model.RestrictedChatLabel
+import com.teleflip.app.model.RestrictsNewChatsLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.ShowMessageSenderLabel
 import com.teleflip.app.model.SignedPostsLabel
@@ -351,8 +353,7 @@ class ChatListAdapter(
             val broadcastGroupSuffix = BroadcastGroupLabel.metaSuffix(chat.isBroadcastGroup)
             val hasDirectMessagesSuffix = HasDirectMessagesLabel.metaSuffix(chat.hasDirectMessagesGroup)
             val hasForumTabsSuffix = HasForumTabsLabel.metaSuffix(chat.hasForumTabs)
-            val administeredSuffix =
-                AdministeredDirectMessagesLabel.metaSuffix(chat.isAdministeredDirectMessagesGroup)
+            val administeredSuffix = AdministeredDirectMessagesLabel.metaSuffix(chat.isAdministeredDirectMessagesGroup)
             val signedPostsSuffix = SignedPostsLabel.metaSuffix(chat.signMessages)
             val senderNamesSuffix = ShowMessageSenderLabel.metaSuffix(chat.showMessageSender)
             val forumSidebarSuffix = HasForumSidebarLabel.metaSuffix(chat.hasForumSidebar)
@@ -363,9 +364,11 @@ class ChatListAdapter(
             val myRoleSuffix = MyRoleLabel.metaSuffix(chat.myRoleState)
             val publicUsernameSuffix = PublicUsernameLabel.metaSuffix(chat.publicUsername)
             val activeStorySuffix = ActiveStoryLabel.metaSuffix(chat.activeStoryState)
+            val closeFriendSuffix = CloseFriendLabel.metaSuffix(chat.isCloseFriend)
+            val restrictsNewChatsSuffix = RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
-                paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
+                paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
                 linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
                 locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() +
                 broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
@@ -373,15 +376,14 @@ class ChatListAdapter(
                 signedPostsSuffix.orEmpty() + senderNamesSuffix.orEmpty() + forumSidebarSuffix.orEmpty() +
                 slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() +
                 memberCountSuffix.orEmpty() + createdSuffix.orEmpty() + myRoleSuffix.orEmpty() + publicUsernameSuffix.orEmpty() + activeStorySuffix.orEmpty() +
-                unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
+                closeFriendSuffix.orEmpty() + unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() + silentSuffix.orEmpty() +
                 blockedSuffix.orEmpty() + videoChatSuffix.orEmpty() + joinRequestsSuffix.orEmpty() +
                 emojiStatusSuffix.orEmpty() + replyKeyboardSuffix.orEmpty() + giftColorsSuffix.orEmpty() + emojiBackgroundSuffix.orEmpty() +
                 businessBotSuffix.orEmpty() + actionBarSuffix.orEmpty() + textCompositionSuffix.orEmpty() + availableReactionsSuffix.orEmpty() +
                 messageSenderSuffix.orEmpty() + onlineMembersSuffix.orEmpty() + readOnlyGroupSuffix.orEmpty() + textOnlyGroupSuffix.orEmpty() +
                 reactionsOffSuffix.orEmpty() + linkPreviewsOffSuffix.orEmpty() +
-                pinningOffSuffix.orEmpty() + invitesOffSuffix.orEmpty() +
-                otherMessagesOffSuffix.orEmpty() + pollsOffSuffix.orEmpty() +
+                pinningOffSuffix.orEmpty() + invitesOffSuffix.orEmpty() + otherMessagesOffSuffix.orEmpty() + pollsOffSuffix.orEmpty() +
                 infoLockedSuffix.orEmpty() + topicsLockedSuffix.orEmpty()
         }
 
@@ -390,6 +392,7 @@ class ChatListAdapter(
                 VerificationWarningLabel.contentDescription(chat.verificationWarningState),
                 RestrictedChatLabel.contentDescription(chat.restrictionState),
                 PaidMessagesLabel.contentDescription(chat.paidMessageStarCount),
+                RestrictsNewChatsLabel.contentDescription(chat.restrictsNewChats),
                 AutomaticTranslationLabel.contentDescription(chat.hasAutomaticTranslation),
                 LinkedChatLabel.contentDescription(chat.hasLinkedChat),
                 JoinByRequestLabel.contentDescription(chat.joinByRequest),
@@ -399,9 +402,7 @@ class ChatListAdapter(
                 BroadcastGroupLabel.contentDescription(chat.isBroadcastGroup),
                 HasDirectMessagesLabel.contentDescription(chat.hasDirectMessagesGroup),
                 HasForumTabsLabel.contentDescription(chat.hasForumTabs),
-                AdministeredDirectMessagesLabel.contentDescription(
-                    chat.isAdministeredDirectMessagesGroup,
-                ),
+                AdministeredDirectMessagesLabel.contentDescription(chat.isAdministeredDirectMessagesGroup),
                 SignedPostsLabel.contentDescription(chat.signMessages),
                 ShowMessageSenderLabel.contentDescription(chat.showMessageSender),
                 HasForumSidebarLabel.contentDescription(chat.hasForumSidebar),
@@ -409,10 +410,9 @@ class ChatListAdapter(
                 BoostLevelLabel.contentDescription(chat.boostLevel), MemberCountLabel.contentDescription(chat.memberCount),
                 SupergroupCreatedLabel.contentDescription(chat.supergroupCreatedDate), MyRoleLabel.contentDescription(chat.myRoleState),
                 PublicUsernameLabel.contentDescription(chat.publicUsername), ActiveStoryLabel.contentDescription(chat.activeStoryState),
+                CloseFriendLabel.contentDescription(chat.isCloseFriend),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
-                ProtectedContentLabel.contentDescription(
-                    canBeSaved = !chat.hasProtectedContent,
-                ),
+                ProtectedContentLabel.contentDescription(canBeSaved = !chat.hasProtectedContent),
                 ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
                 TranslatableChatLabel.contentDescription(chat.isTranslatable),
                 WelcomeMessagesLabel.contentDescription(chat.hasWelcomeMessages),
