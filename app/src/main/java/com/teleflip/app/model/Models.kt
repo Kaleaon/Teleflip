@@ -448,6 +448,12 @@ data class ChatModel(
     // (UpdateUser / GetUser replies). Display
     // only; never marks anything read.
     val isCloseFriend: Boolean = false,
+    // True when this direct chat's user restricts
+    // new chats from non-contacts, from TdApi.User
+    // .restrictsNewChats, kept live via
+    // UserCacheFlow. A warning to see before
+    // opening/messaging. Display only.
+    val restrictsNewChats: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

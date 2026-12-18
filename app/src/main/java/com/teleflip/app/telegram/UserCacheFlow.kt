@@ -45,13 +45,9 @@ class UserCacheFlow(
         var updated = false
         synchronized(chatMap) {
             for ((id, chat) in chatMap) {
-                val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
-                if (uId == user.id && (chat.isPremium != user.isPremium || chat.isCloseFriend != user.isCloseFriend)) {
-                    chatMap[id] =
-                        chat.copy(
-                            isPremium = user.isPremium,
-                            isCloseFriend = user.isCloseFriend,
-                        )
+                val folded = foldUserFlags(id, chat, user)
+                if (folded != null) {
+                    chatMap[id] = folded
                     updated = true
                 }
             }
@@ -61,14 +57,7 @@ class UserCacheFlow(
         }
         synchronized(pendingChats) {
             for ((id, chat) in pendingChats) {
-                val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
-                if (uId == user.id && (chat.isPremium != user.isPremium || chat.isCloseFriend != user.isCloseFriend)) {
-                    pendingChats[id] =
-                        chat.copy(
-                            isPremium = user.isPremium,
-                            isCloseFriend = user.isCloseFriend,
-                        )
-                }
+                foldUserFlags(id, chat, user)?.let { pendingChats[id] = it }
             }
         }
         val pendingRefs = removePendingSenderRefs(user.id)
@@ -90,6 +79,30 @@ class UserCacheFlow(
                 }
             }
         }
+    }
+
+    /**
+     * The chat with this user's display flags folded
+     * in, or null when the chat is not this user's
+     * direct chat or nothing changed.
+     */
+    private fun foldUserFlags(
+        id: Long,
+        chat: ChatModel,
+        user: TdApi.User,
+    ): ChatModel? {
+        val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
+        if (uId != user.id) return null
+        val changed =
+            chat.isPremium != user.isPremium ||
+                chat.isCloseFriend != user.isCloseFriend ||
+                chat.restrictsNewChats != user.restrictsNewChats
+        if (!changed) return null
+        return chat.copy(
+            isPremium = user.isPremium,
+            isCloseFriend = user.isCloseFriend,
+            restrictsNewChats = user.restrictsNewChats,
+        )
     }
 
     fun handleUserUpdate(user: TdApi.User) {

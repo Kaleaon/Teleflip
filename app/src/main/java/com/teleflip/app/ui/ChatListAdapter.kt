@@ -52,6 +52,7 @@ import com.teleflip.app.model.ReactionsOffLabel
 import com.teleflip.app.model.ReadOnlyGroupLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
 import com.teleflip.app.model.RestrictedChatLabel
+import com.teleflip.app.model.RestrictsNewChatsLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.ShowMessageSenderLabel
 import com.teleflip.app.model.SignedPostsLabel
@@ -364,9 +365,10 @@ class ChatListAdapter(
             val publicUsernameSuffix = PublicUsernameLabel.metaSuffix(chat.publicUsername)
             val activeStorySuffix = ActiveStoryLabel.metaSuffix(chat.activeStoryState)
             val closeFriendSuffix = CloseFriendLabel.metaSuffix(chat.isCloseFriend)
+            val restrictsNewChatsSuffix = RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
-                paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
+                paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
                 linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
                 locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() +
                 broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
@@ -381,8 +383,7 @@ class ChatListAdapter(
                 businessBotSuffix.orEmpty() + actionBarSuffix.orEmpty() + textCompositionSuffix.orEmpty() + availableReactionsSuffix.orEmpty() +
                 messageSenderSuffix.orEmpty() + onlineMembersSuffix.orEmpty() + readOnlyGroupSuffix.orEmpty() + textOnlyGroupSuffix.orEmpty() +
                 reactionsOffSuffix.orEmpty() + linkPreviewsOffSuffix.orEmpty() +
-                pinningOffSuffix.orEmpty() + invitesOffSuffix.orEmpty() +
-                otherMessagesOffSuffix.orEmpty() + pollsOffSuffix.orEmpty() +
+                pinningOffSuffix.orEmpty() + invitesOffSuffix.orEmpty() + otherMessagesOffSuffix.orEmpty() + pollsOffSuffix.orEmpty() +
                 infoLockedSuffix.orEmpty() + topicsLockedSuffix.orEmpty()
         }
 
@@ -391,6 +392,7 @@ class ChatListAdapter(
                 VerificationWarningLabel.contentDescription(chat.verificationWarningState),
                 RestrictedChatLabel.contentDescription(chat.restrictionState),
                 PaidMessagesLabel.contentDescription(chat.paidMessageStarCount),
+                RestrictsNewChatsLabel.contentDescription(chat.restrictsNewChats),
                 AutomaticTranslationLabel.contentDescription(chat.hasAutomaticTranslation),
                 LinkedChatLabel.contentDescription(chat.hasLinkedChat),
                 JoinByRequestLabel.contentDescription(chat.joinByRequest),
@@ -410,9 +412,7 @@ class ChatListAdapter(
                 PublicUsernameLabel.contentDescription(chat.publicUsername), ActiveStoryLabel.contentDescription(chat.activeStoryState),
                 CloseFriendLabel.contentDescription(chat.isCloseFriend),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
-                ProtectedContentLabel.contentDescription(
-                    canBeSaved = !chat.hasProtectedContent,
-                ),
+                ProtectedContentLabel.contentDescription(canBeSaved = !chat.hasProtectedContent),
                 ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
                 TranslatableChatLabel.contentDescription(chat.isTranslatable),
                 WelcomeMessagesLabel.contentDescription(chat.hasWelcomeMessages),

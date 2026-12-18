@@ -340,6 +340,10 @@ data class CachedChat(
     // the same cold-start reason. Default false
     // keeps older lines decoding as not close.
     val isCloseFriend: Boolean = false,
+    // Slice 334 restricts-new-chats flag, persisted
+    // for the same cold-start reason. Default false
+    // keeps older lines decoding as unrestricted.
+    val restrictsNewChats: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -417,6 +421,7 @@ data class CachedChat(
             myRoleState = myRoleState,
             publicUsername = publicUsername,
             isCloseFriend = isCloseFriend,
+            restrictsNewChats = restrictsNewChats,
         )
 
     companion object {
@@ -501,6 +506,7 @@ data class CachedChat(
                 myRoleState = model.myRoleState,
                 publicUsername = model.publicUsername,
                 isCloseFriend = model.isCloseFriend,
+                restrictsNewChats = model.restrictsNewChats,
             )
     }
 }
@@ -1258,6 +1264,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("myRoleState", chat.myRoleState)
         w.nonEmptyStringField("publicUsername", chat.publicUsername)
         w.trueBooleanField("isCloseFriend", chat.isCloseFriend)
+        w.trueBooleanField("restrictsNewChats", chat.restrictsNewChats)
     }
 
     private fun writePermissionFlags(
@@ -1352,6 +1359,7 @@ object ChatCacheCodec {
             myRoleState = fieldInt(fields, "myRoleState", 0),
             publicUsername = fieldString(fields, "publicUsername", ""),
             isCloseFriend = fieldBoolean(fields, "isCloseFriend", false),
+            restrictsNewChats = fieldBoolean(fields, "restrictsNewChats", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

@@ -249,6 +249,7 @@ class ChatModelFlow(
                 // TdApi.Chat: carry over like the
                 // supergroup fields above.
                 isCloseFriend = existingModel?.isCloseFriend ?: false,
+                restrictsNewChats = existingModel?.restrictsNewChats ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
