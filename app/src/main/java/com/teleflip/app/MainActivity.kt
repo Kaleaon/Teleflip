@@ -63,6 +63,7 @@ import com.teleflip.app.ui.CallsScreenHost
 import com.teleflip.app.ui.ChatDeleteRefreshActions
 import com.teleflip.app.ui.ChatDeleteRefreshFlow
 import com.teleflip.app.ui.ChatDeleteRefreshState
+import com.teleflip.app.ui.ChatEventLogDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceDialogs
 import com.teleflip.app.ui.ChatFolderAppearanceHost
 import com.teleflip.app.ui.ChatFolderTabs
@@ -1771,6 +1772,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     }
                 },
             chatHost =
+                @Suppress("TooManyFunctions")
                 object : AttachChatHost {
                     override fun showBotCommands(chat: ChatModel) = showBotCommandsMenu(chat)
 
@@ -1781,6 +1783,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     override fun showGroupMembers(chat: ChatModel) = groupAdminDialogs.showGroupMembersMenu(chat)
 
                     override fun showGroupInfoEdit(chat: ChatModel) = groupAdminDialogs.showGroupInfoEditMenu(chat)
+
+                    override fun showRecentActions(chat: ChatModel) = chatEventLogDialogs.showRecentActionsMenu(chat)
 
                     override fun showSelfDestructTimer(chat: ChatModel) = showSelfDestructTimerMenu(chat)
 
@@ -1921,6 +1925,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         featureMenus.boosts.openForChat(chat)
                     }
 
+                    override fun showRecentActions(chat: ChatModel) {
+                        chatEventLogDialogs.showRecentActionsMenu(chat)
+                    }
+
                     override fun openConversation(chat: ChatModel) {
                         this@MainActivity.openConversation(chat)
                     }
@@ -1936,6 +1944,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         }
                     }
                 },
+        )
+    }
+
+    private val chatEventLogDialogs by lazy {
+        ChatEventLogDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
         )
     }
 

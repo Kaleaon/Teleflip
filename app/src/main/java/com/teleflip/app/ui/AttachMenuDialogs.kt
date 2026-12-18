@@ -43,7 +43,7 @@ interface AttachComposeHost {
  * Host seam for [AttachMenuDialogs] chat rows: bot, group, profile,
  * search, and mute-state flows that still live in `MainActivity`.
  */
-@Suppress("ComplexInterface")
+@Suppress("ComplexInterface", "TooManyFunctions")
 interface AttachChatHost {
     fun showBotCommands(chat: ChatModel)
 
@@ -54,6 +54,8 @@ interface AttachChatHost {
     fun showGroupMembers(chat: ChatModel)
 
     fun showGroupInfoEdit(chat: ChatModel)
+
+    fun showRecentActions(chat: ChatModel)
 
     fun showSelfDestructTimer(chat: ChatModel)
 
@@ -307,6 +309,11 @@ class AttachMenuDialogs(
                     GroupInfoEditPolicy.menuLabel(chat.chatType == ChatType.CHANNEL),
                 ) {
                     chatHost.showGroupInfoEdit(chat)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "📋 Recent Actions") {
+                    chatHost.showRecentActions(chat)
                 },
             )
         }
