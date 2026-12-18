@@ -1077,6 +1077,8 @@ private fun applyChatPermissions(
             linkPreviewsOffGroupOf(it.chatType, update.permissions)
         val isPinningOffGroup =
             pinningOffGroupOf(it.chatType, update.permissions)
+        val isInvitesOffGroup =
+            invitesOffGroupOf(it.chatType, update.permissions)
         val updated =
             it.copy(
                 isReadOnlyGroup = isReadOnlyGroup,
@@ -1084,6 +1086,7 @@ private fun applyChatPermissions(
                 isReactionsOffGroup = isReactionsOffGroup,
                 isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
                 isPinningOffGroup = isPinningOffGroup,
+                isInvitesOffGroup = isInvitesOffGroup,
             )
         if (updated != it) updated else it
     }

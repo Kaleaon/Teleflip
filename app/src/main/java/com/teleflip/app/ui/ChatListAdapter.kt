@@ -20,6 +20,7 @@ import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftColorsLabel
+import com.teleflip.app.model.InvitesOffLabel
 import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.OnlineMembersLabel
@@ -320,6 +321,7 @@ class ChatListAdapter(
             val reactionsOffSuffix = ReactionsOffLabel.metaSuffix(chat.isReactionsOffGroup)
             val linkPreviewsOffSuffix = LinkPreviewsOffLabel.metaSuffix(chat.isLinkPreviewsOffGroup)
             val pinningOffSuffix = PinningOffLabel.metaSuffix(chat.isPinningOffGroup)
+            val invitesOffSuffix = InvitesOffLabel.metaSuffix(chat.isInvitesOffGroup)
             return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -340,7 +342,8 @@ class ChatListAdapter(
                 textOnlyGroupSuffix.orEmpty() +
                 reactionsOffSuffix.orEmpty() +
                 linkPreviewsOffSuffix.orEmpty() +
-                pinningOffSuffix.orEmpty()
+                pinningOffSuffix.orEmpty() +
+                invitesOffSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -404,6 +407,9 @@ class ChatListAdapter(
                 ),
                 PinningOffLabel.contentDescription(
                     chat.isPinningOffGroup,
+                ),
+                InvitesOffLabel.contentDescription(
+                    chat.isInvitesOffGroup,
                 ),
             ).joinToString(", ").ifEmpty { null }
 

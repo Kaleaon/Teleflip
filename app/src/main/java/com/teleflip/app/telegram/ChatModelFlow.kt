@@ -251,6 +251,8 @@ class ChatModelFlow(
                     linkPreviewsOffGroupOf(type, chat.permissions),
                 isPinningOffGroup =
                     pinningOffGroupOf(type, chat.permissions),
+                isInvitesOffGroup =
+                    invitesOffGroupOf(type, chat.permissions),
             )
 
         synchronized(pendingChats) {
@@ -405,3 +407,23 @@ internal fun pinningOffGroupOf(
         permissions != null &&
         permissions.canSendBasicMessages &&
         !permissions.canPinMessages
+
+/**
+ * True when a group chat's permissions bar
+ * inviting users while basic messages are
+ * allowed (see ChatModel.isInvitesOffGroup).
+ * A read-only group is not invites-off: basic
+ * messages must be allowed, so the marker
+ * never piles onto the read-only one. Channels
+ * are excluded for the same reason as
+ * readOnlyGroupOf. Shared by populate and
+ * UpdateChatPermissions dispatch.
+ */
+internal fun invitesOffGroupOf(
+    type: ChatType,
+    permissions: TdApi.ChatPermissions?,
+): Boolean =
+    type == ChatType.GROUP &&
+        permissions != null &&
+        permissions.canSendBasicMessages &&
+        !permissions.canInviteUsers

@@ -211,6 +211,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // pinning allowed.
     val isPinningOffGroup: Boolean = false,
+    // Slice 304 invites-off marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // invites allowed.
+    val isInvitesOffGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -260,6 +265,7 @@ data class CachedChat(
             isReactionsOffGroup = isReactionsOffGroup,
             isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
             isPinningOffGroup = isPinningOffGroup,
+            isInvitesOffGroup = isInvitesOffGroup,
         )
 
     companion object {
@@ -316,6 +322,7 @@ data class CachedChat(
                 isReactionsOffGroup = model.isReactionsOffGroup,
                 isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
                 isPinningOffGroup = model.isPinningOffGroup,
+                isInvitesOffGroup = model.isInvitesOffGroup,
             )
     }
 }
@@ -989,6 +996,10 @@ object ChatCacheCodec {
             "isPinningOffGroup",
             chat.isPinningOffGroup,
         )
+        w.booleanField(
+            "isInvitesOffGroup",
+            chat.isInvitesOffGroup,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1077,6 +1088,7 @@ object ChatCacheCodec {
             isReactionsOffGroup = fieldBoolean(fields, "isReactionsOffGroup", false),
             isLinkPreviewsOffGroup = fieldBoolean(fields, "isLinkPreviewsOffGroup", false),
             isPinningOffGroup = fieldBoolean(fields, "isPinningOffGroup", false),
+            isInvitesOffGroup = fieldBoolean(fields, "isInvitesOffGroup", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
