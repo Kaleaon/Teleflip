@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatFolderPolicy
@@ -211,6 +212,7 @@ class ChatModelFlow(
                 isTranslatable = chat.isTranslatable,
                 hasWelcomeMessages = chat.hasWelcomeMessages,
                 defaultDisableNotification = chat.defaultDisableNotification,
+                blockListState = blockListStateOf(chat.blockList),
             )
 
         synchronized(pendingChats) {
@@ -220,3 +222,11 @@ class ChatModelFlow(
         scheduleChatListFlush()
     }
 }
+
+/** BlockedChatLabel code for a TDLib block list. */
+internal fun blockListStateOf(blockList: TdApi.BlockList?): Int =
+    when (blockList) {
+        is TdApi.BlockListMain -> BlockedChatLabel.MAIN
+        is TdApi.BlockListStories -> BlockedChatLabel.STORIES
+        else -> BlockedChatLabel.NONE
+    }

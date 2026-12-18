@@ -184,6 +184,9 @@ class UpdateDispatchFlow(
                     obj as TdApi.UpdateChatDefaultDisableNotification,
                 )
             }
+            TdApi.UpdateChatBlockList.CONSTRUCTOR -> {
+                applyBlockList(mutateChat, obj as TdApi.UpdateChatBlockList)
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -763,6 +766,20 @@ private fun applyDefaultDisableNotification(
             it.copy(
                 defaultDisableNotification = update.defaultDisableNotification,
             )
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyBlockList(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatBlockList,
+) {
+    val state = blockListStateOf(update.blockList)
+    mutateChat(update.chatId) {
+        if (it.blockListState != state) {
+            it.copy(blockListState = state)
         } else {
             it
         }

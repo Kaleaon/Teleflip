@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
+import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
 import com.teleflip.app.model.DefaultSilentLabel
@@ -244,11 +245,13 @@ class ChatListAdapter(
                 WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages)
             val silentSuffix =
                 DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification)
+            val blockedSuffix =
+                BlockedChatLabel.metaSuffix(chat.blockListState)
             val metaSuffix =
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                     protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                     translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
-                    silentSuffix.orEmpty()
+                    silentSuffix.orEmpty() + blockedSuffix.orEmpty()
             tvTime.text =
                 if (chat.time.isBlank()) {
                     metaSuffix.removePrefix(" · ")
@@ -267,6 +270,7 @@ class ChatListAdapter(
                     DefaultSilentLabel.contentDescription(
                         chat.defaultDisableNotification,
                     ),
+                    BlockedChatLabel.contentDescription(chat.blockListState),
                 ).joinToString(", ").ifEmpty { null }
         }
 

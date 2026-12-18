@@ -164,6 +164,11 @@ data class ChatModel(
     // by UpdateChatDefaultDisableNotification. Display
     // only: notifications are off by default here.
     val defaultDisableNotification: Boolean = false,
+    // TdApi.Chat.blockList, kept live by
+    // UpdateChatBlockList. BlockedChatLabel codes:
+    // 0 not blocked, 1 blocked, 2 stories blocked.
+    // Display only.
+    val blockListState: Int = 0,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

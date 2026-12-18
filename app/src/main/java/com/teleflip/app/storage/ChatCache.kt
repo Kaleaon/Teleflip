@@ -130,6 +130,10 @@ data class CachedChat(
     // for the same cold-start reason. Default false
     // keeps older lines decoding as not silent.
     val defaultDisableNotification: Boolean = false,
+    // Slice 282 blocked marker, persisted for the
+    // same cold-start reason. Default 0 keeps older
+    // lines decoding as not blocked.
+    val blockListState: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -162,6 +166,7 @@ data class CachedChat(
             isTranslatable = isTranslatable,
             hasWelcomeMessages = hasWelcomeMessages,
             defaultDisableNotification = defaultDisableNotification,
+            blockListState = blockListState,
         )
 
     companion object {
@@ -196,6 +201,7 @@ data class CachedChat(
                 isTranslatable = model.isTranslatable,
                 hasWelcomeMessages = model.hasWelcomeMessages,
                 defaultDisableNotification = model.defaultDisableNotification,
+                blockListState = model.blockListState,
             )
     }
 }
@@ -813,6 +819,7 @@ object ChatCacheCodec {
             "defaultDisableNotification",
             chat.defaultDisableNotification,
         )
+        w.intField("blockListState", chat.blockListState)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -859,6 +866,7 @@ object ChatCacheCodec {
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false),
             defaultDisableNotification =
                 fieldBoolean(fields, "defaultDisableNotification", false),
+            blockListState = fieldInt(fields, "blockListState", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
