@@ -6,6 +6,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.teleflip.app.R
@@ -57,13 +58,26 @@ class MiniAppBridgeController(
     var mainButtonState: MiniAppMainButtonState = MiniAppMainButtonState()
         private set
 
+    var secondaryButtonState: MiniAppMainButtonState = MiniAppMainButtonState()
+        private set
+
     var backButtonVisible: Boolean = false
+        private set
+
+    var settingsButtonVisible: Boolean = false
         private set
 
     var closingConfirmationNeeded: Boolean = false
         private set
 
     private var closeWebAppSent: Boolean = false
+
+    private var lastDispatchedViewportHeightDp: Int = 0
+
+    private val layoutChangeListener =
+        View.OnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            handleWebViewLayoutChanged(bottom - top)
+        }
 
     private val proxy =
         object {
@@ -82,13 +96,15 @@ class MiniAppBridgeController(
     init {
         if (miniAppSession) {
             webView.addJavascriptInterface(proxy, MiniAppBridge.JS_INTERFACE_NAME)
+            webView.addOnLayoutChangeListener(layoutChangeListener)
             ipcSession?.ipc?.bind()
         }
     }
 
     /**
-     * Removes the JS interface on teardown, dispatches `TdApi.CloseWebApp`
-     * once when the activity is closing, and unbinds the main-process service.
+     * Removes the JS interface and layout listener on teardown, dispatches
+     * `TdApi.CloseWebApp` once when the activity is closing, and unbinds the
+     * main-process service.
      */
     fun detach(closingActivity: Boolean = false) {
         if (!miniAppSession) return
@@ -96,6 +112,7 @@ class MiniAppBridgeController(
             sendCloseWebAppOnce()
         }
         ipcSession?.ipc?.unbind()
+        webView.removeOnLayoutChangeListener(layoutChangeListener)
         webView.removeJavascriptInterface(MiniAppBridge.JS_INTERFACE_NAME)
     }
 
@@ -159,9 +176,18 @@ class MiniAppBridgeController(
                 onSoftkeysChanged()
                 true
             }
+            is MiniAppEvent.SetupSecondaryButton -> {
+                secondaryButtonState = event.state
+                onSoftkeysChanged()
+                true
+            }
             is MiniAppEvent.SetupBackButton -> {
                 backButtonVisible = event.isVisible
                 onSoftkeysChanged()
+                true
+            }
+            is MiniAppEvent.SetupSettingsButton -> {
+                settingsButtonVisible = event.isVisible
                 true
             }
             is MiniAppEvent.SetupClosingBehavior -> {
@@ -204,9 +230,7 @@ class MiniAppBridgeController(
             }
             is MiniAppEvent.Invalid -> false
             is MiniAppEvent.Unsupported -> {
-                if (event.eventType == MiniAppBridge.EVENT_DATA_SEND) {
-                    onUnsupportedEvent(event.eventType)
-                }
+                handleUnsupportedEvent(event)
                 false
             }
             else -> false
@@ -296,26 +320,63 @@ class MiniAppBridgeController(
         webView.performHapticFeedback(constant)
     }
 
-    /** Returns the Center softkey label and action when MainButton is visible. */
+    private fun handleUnsupportedEvent(event: MiniAppEvent.Unsupported) {
+        if (event.eventType.isEmpty() || isPassiveMiniAppHint(event.eventType)) return
+        unsupportedCancelCallbackFor(event.eventType, event.rawData)?.let { callback ->
+            dispatchEvent(callback.eventType, callback.payloadJson)
+        }
+        onUnsupportedEvent(event.eventType)
+    }
+
+    /**
+     * Returns the Center softkey label and action for MainButton, or falls back
+     * to SecondaryButton when MainButton is hidden.
+     */
     fun mainButtonSoftkey(): Pair<String, (() -> Unit)?>? {
         if (!miniAppSession) return null
-        val label = MiniAppBridge.mainButtonSoftkeyLabel(mainButtonState) ?: return null
+        return softkeyForButton(mainButtonState, ::triggerMainButton)
+            ?: softkeyForButton(secondaryButtonState, ::triggerSecondaryButton)
+    }
+
+    private fun softkeyForButton(
+        state: MiniAppMainButtonState,
+        onTrigger: () -> Boolean,
+    ): Pair<String, (() -> Unit)?>? {
+        val label = MiniAppBridge.mainButtonSoftkeyLabel(state) ?: return null
         val action: (() -> Unit)? =
-            if (MiniAppBridge.canTriggerMainButton(mainButtonState)) {
-                { triggerMainButton() }
+            if (MiniAppBridge.canTriggerMainButton(state)) {
+                { onTrigger() }
             } else {
                 null
             }
         return label to action
     }
 
-    /** Adds a MainButton action row to the browser LSK menu when active. */
+    /** Adds active MainButton, SecondaryButton, and SettingsButton rows to the browser LSK menu. */
     fun addMenuEntry(options: MutableList<MenuOption>) {
-        if (!miniAppSession || !MiniAppBridge.canTriggerMainButton(mainButtonState)) return
-        val label = MiniAppBridge.mainButtonSoftkeyLabel(mainButtonState) ?: return
+        if (!miniAppSession) return
+        addButtonMenuEntry(options, mainButtonState, ::triggerMainButton)
+        addButtonMenuEntry(options, secondaryButtonState, ::triggerSecondaryButton)
+        if (settingsButtonVisible) {
+            val label = activity.getString(R.string.browser_mini_app_settings)
+            options.add(
+                MenuOption(options.size + 1, "⚙ $label") {
+                    triggerSettingsButton()
+                },
+            )
+        }
+    }
+
+    private fun addButtonMenuEntry(
+        options: MutableList<MenuOption>,
+        state: MiniAppMainButtonState,
+        onTrigger: () -> Boolean,
+    ) {
+        if (!MiniAppBridge.canTriggerMainButton(state)) return
+        val label = MiniAppBridge.mainButtonSoftkeyLabel(state) ?: return
         options.add(
             MenuOption(options.size + 1, "▶ $label") {
-                triggerMainButton()
+                onTrigger()
             },
         )
     }
@@ -324,6 +385,20 @@ class MiniAppBridgeController(
     fun triggerMainButton(): Boolean {
         if (!miniAppSession || !MiniAppBridge.canTriggerMainButton(mainButtonState)) return false
         dispatchEvent(MiniAppBridge.NATIVE_MAIN_BUTTON_PRESSED)
+        return true
+    }
+
+    /** Dispatches `secondary_button_pressed` when SecondaryButton is active. */
+    fun triggerSecondaryButton(): Boolean {
+        if (!miniAppSession || !MiniAppBridge.canTriggerMainButton(secondaryButtonState)) return false
+        dispatchEvent(MiniAppBridge.NATIVE_SECONDARY_BUTTON_PRESSED)
+        return true
+    }
+
+    /** Dispatches `settings_button_pressed` when SettingsButton is visible. */
+    fun triggerSettingsButton(): Boolean {
+        if (!miniAppSession || !settingsButtonVisible) return false
+        dispatchEvent(MiniAppBridge.NATIVE_SETTINGS_BUTTON_PRESSED)
         return true
     }
 
@@ -392,13 +467,32 @@ class MiniAppBridgeController(
         dispatchEvent(MiniAppBridge.NATIVE_THEME_CHANGED, payload)
     }
 
-    private fun dispatchViewportChanged() {
-        val density = activity.resources.displayMetrics.density.coerceAtLeast(1f)
-        val heightDp = (webView.height / density).toInt()
+    private fun handleWebViewLayoutChanged(heightPx: Int) {
+        if (!miniAppSession || activity.isFinishing || activity.isDestroyed) return
+        if (!MiniAppBridge.isTrustedOrigin(urlProvider())) return
+        val heightDp = pxToDp(heightPx)
+        if (heightDp <= 0 || heightDp == lastDispatchedViewportHeightDp) return
+        dispatchViewportChanged(heightDp)
+    }
+
+    private fun dispatchViewportChanged(explicitHeightDp: Int? = null) {
+        val heightDp = explicitHeightDp ?: pxToDp(webView.height)
+        if (heightDp > 0) {
+            lastDispatchedViewportHeightDp = heightDp
+        }
         dispatchEvent(
             MiniAppBridge.NATIVE_VIEWPORT_CHANGED,
-            MiniAppBridge.buildViewportPayload(heightPx = heightDp, isExpanded = isExpanded),
+            MiniAppBridge.buildViewportPayload(
+                heightPx = heightDp,
+                isExpanded = isExpanded,
+                isStateStable = heightDp > 0,
+            ),
         )
+    }
+
+    private fun pxToDp(heightPx: Int): Int {
+        val density = activity.resources.displayMetrics.density.coerceAtLeast(1f)
+        return (heightPx / density).toInt()
     }
 
     private fun resolveHexColor(
