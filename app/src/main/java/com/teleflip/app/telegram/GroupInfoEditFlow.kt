@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.GroupInfoEditPolicy
+import com.teleflip.app.model.GroupSettingsPolicy
 import com.teleflip.app.model.PaidMessageSettingsPolicy
 import com.teleflip.app.model.SlowModePolicy
 import kotlinx.coroutines.CoroutineScope
@@ -133,6 +134,14 @@ class GroupInfoEditFlow(
                     currentStarCount = paidMessageStarCount ?: 0L,
                 ),
             paidMessageStarCount = paidMessageStarCount,
+            isChannel = isChannel,
+            canManageGroupSettings =
+                GroupSettingsPolicy.canOpenSettings(
+                    status = status,
+                    adminCanChangeInfo = adminRights?.canChangeInfo == true,
+                    isSupergroup = isSupergroup,
+                    isChannel = isChannel,
+                ),
         )
     }
 

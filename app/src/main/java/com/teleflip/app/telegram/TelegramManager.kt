@@ -2180,6 +2180,59 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupInfoEditFlow.removeGroupPhoto(chatId, onResult)
 
+    fun loadGroupSettings(
+        chatId: Long,
+        onResult: (com.teleflip.app.model.GroupSettingsPolicy.Settings?, String?) -> Unit,
+    ) = groupSettingsFlow.loadGroupSettings(chatId, onResult)
+
+    fun updateGroupUsername(
+        chatId: Long,
+        rawUsername: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.updateGroupUsername(chatId, rawUsername, onResult)
+
+    fun toggleGroupProtectedContent(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleProtectedContent(chatId, enabled, onResult)
+
+    fun toggleGroupHistoryVisibility(
+        chatId: Long,
+        isAllHistoryAvailable: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleHistoryVisibility(chatId, isAllHistoryAvailable, onResult)
+
+    fun toggleChannelSignMessages(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleSignMessages(chatId, enabled, onResult)
+
+    fun loadSuitableDiscussionChats(
+        chatId: Long,
+        onResult: (List<com.teleflip.app.model.GroupSettingsPolicy.DiscussionChatOption>, String?) -> Unit,
+    ) = groupSettingsFlow.loadSuitableDiscussionChats(chatId, onResult)
+
+    fun setChannelDiscussionGroup(
+        chatId: Long,
+        discussionChatId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.setDiscussionGroup(chatId, discussionChatId, onResult)
+
+    fun toggleGroupTopicsMode(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleTopicsMode(chatId, enabled, onResult)
+
+    fun setChatAvailableReactions(
+        chatId: Long,
+        mode: com.teleflip.app.model.GroupSettingsPolicy.ReactionMode,
+        selectedEmojis: List<String> = emptyList(),
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.setAvailableReactions(chatId, mode, selectedEmojis, onResult)
+
     private fun applyChatTitle(
         chatId: Long,
         title: String,
@@ -4230,6 +4283,43 @@ class TelegramManager(
             onPaidMessageStarCountUpdated = { chatId, starCount ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.paidMessageStarCount != starCount) it.copy(paidMessageStarCount = starCount) else it
+                }
+            },
+        )
+    }
+
+    private val groupSettingsFlow by lazy {
+        GroupSettingsFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            onProtectedContentUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasProtectedContent != enabled) it.copy(hasProtectedContent = enabled) else it
+                }
+            },
+            onSignMessagesUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.signMessages != enabled) it.copy(signMessages = enabled) else it
+                }
+            },
+            onLinkedChatUpdated = { chatId, linked ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasLinkedChat != linked) it.copy(hasLinkedChat = linked) else it
+                }
+            },
+            onForumStateUpdated = { chatId, isForum ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.isForum != isForum) it.copy(isForum = isForum) else it
+                }
+            },
+            onAvailableReactionsUpdated = { chatId, stateCode ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.availableReactionsState != stateCode) {
+                        it.copy(availableReactionsState = stateCode)
+                    } else {
+                        it
+                    }
                 }
             },
         )
