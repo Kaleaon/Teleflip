@@ -57,6 +57,9 @@ class TelegramFeatureMenus(
     // Channel/supergroup boosts: on-demand status, slot selection, copy link, and boost links.
     val boosts by lazy { BoostDialogs(activity, manager, { api }, ::menu, ::confirm, ::copy, notify, openChat) }
 
+    // Shareable chat folder links: on-demand preview, chat selection, and add/update confirmation.
+    val folderInvites by lazy { FolderInviteDialogs(activity, manager, { api }, ::menu, notify) }
+
     // Seen by / Read Info: on-demand group viewers and private chat read dates.
     val readInfo by lazy { MessageReadInfoMenus(activity, manager, { api }, ::menu, notify) }
 
@@ -148,7 +151,7 @@ class TelegramFeatureMenus(
         // either. Normalise first; BrowserUrl only prepends https:// for
         // dotted input, which a routed Telegram link always is, and leaves
         // tg:// links untouched.
-        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink, stickerPacks::tryOpenLink).any { it(url) }) return
+        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink, folderInvites::tryOpenLink, stickerPacks::tryOpenLink).any { it(url) }) return
         val normalizedUrl = BrowserUrl.normalize(url) ?: url
         MiniAppPolicy.parseAppLink(normalizedUrl)?.let {
             miniApps.openLink(it)

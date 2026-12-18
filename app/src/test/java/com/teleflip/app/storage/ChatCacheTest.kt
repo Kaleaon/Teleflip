@@ -182,6 +182,8 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasForumTabs)
         assertEquals(false, legacy?.isAdministeredDirectMessagesGroup)
         assertEquals(false, legacy?.signMessages)
+        assertEquals(false, legacy?.showMessageSender)
+        assertEquals(false, legacy?.hasForumSidebar)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -309,6 +311,8 @@ class ChatCacheTest {
                 hasForumTabs = true,
                 isAdministeredDirectMessagesGroup = true,
                 signMessages = true,
+                showMessageSender = true,
+                hasForumSidebar = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =
@@ -730,4 +734,6 @@ private fun sampleChat(id: Long): CachedChat =
         hasForumTabs = true,
         isAdministeredDirectMessagesGroup = true,
         signMessages = true,
+        showMessageSender = true,
+        hasForumSidebar = true,
     )

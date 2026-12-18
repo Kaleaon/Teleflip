@@ -35,7 +35,7 @@ import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivitySessionsTest {
-    private lateinit var controller: ActivityController<MainActivity>
+    private lateinit var activityController: ActivityController<MainActivity>
     private lateinit var activity: MainActivity
     private lateinit var telegramManager: TelegramManager
     private lateinit var mockClient: Client
@@ -43,8 +43,8 @@ class MainActivitySessionsTest {
     @Before
     fun setUp() {
         TelegramManager.resetInstanceForTesting()
-        controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        activity = controller.get()
+        activityController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        activity = activityController.get()
         mockClient = mock(Client::class.java)
 
         val tgField = MainActivity::class.java.getDeclaredField("telegramManager")
@@ -55,7 +55,7 @@ class MainActivitySessionsTest {
 
     @After
     fun tearDown() {
-        controller.pause().stop().destroy()
+        activityController.pause().stop().destroy()
         ShadowLooper.idleMainLooper()
         TelegramManager.resetInstanceForTesting()
     }

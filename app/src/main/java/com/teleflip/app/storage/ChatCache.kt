@@ -304,6 +304,14 @@ data class CachedChat(
     // the same cold-start reason. Default false
     // keeps older lines decoding as unsigned.
     val signMessages: Boolean = false,
+    // Slice 324 sender-names flag, persisted for
+    // the same cold-start reason. Default false
+    // keeps older lines decoding as unnamed.
+    val showMessageSender: Boolean = false,
+    // Slice 325 forum-sidebar flag, persisted for
+    // the same cold-start reason. Default false
+    // keeps older lines decoding as no sidebar.
+    val hasForumSidebar: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -372,6 +380,8 @@ data class CachedChat(
             hasForumTabs = hasForumTabs,
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
             signMessages = signMessages,
+            showMessageSender = showMessageSender,
+            hasForumSidebar = hasForumSidebar,
         )
 
     companion object {
@@ -447,6 +457,8 @@ data class CachedChat(
                 hasForumTabs = model.hasForumTabs,
                 isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup,
                 signMessages = model.signMessages,
+                showMessageSender = model.showMessageSender,
+                hasForumSidebar = model.hasForumSidebar,
             )
     }
 }
@@ -1195,6 +1207,8 @@ object ChatCacheCodec {
             chat.isAdministeredDirectMessagesGroup,
         )
         w.trueBooleanField("signMessages", chat.signMessages)
+        w.trueBooleanField("showMessageSender", chat.showMessageSender)
+        w.trueBooleanField("hasForumSidebar", chat.hasForumSidebar)
     }
 
     private fun writePermissionFlags(
@@ -1280,6 +1294,8 @@ object ChatCacheCodec {
             isAdministeredDirectMessagesGroup =
                 fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
             signMessages = fieldBoolean(fields, "signMessages", false),
+            showMessageSender = fieldBoolean(fields, "showMessageSender", false),
+            hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

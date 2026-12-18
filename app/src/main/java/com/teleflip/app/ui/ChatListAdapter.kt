@@ -25,6 +25,7 @@ import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftColorsLabel
 import com.teleflip.app.model.HasDirectMessagesLabel
+import com.teleflip.app.model.HasForumSidebarLabel
 import com.teleflip.app.model.HasForumTabsLabel
 import com.teleflip.app.model.InfoLockedLabel
 import com.teleflip.app.model.InvitesOffLabel
@@ -46,6 +47,7 @@ import com.teleflip.app.model.ReadOnlyGroupLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
 import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
+import com.teleflip.app.model.ShowMessageSenderLabel
 import com.teleflip.app.model.SignedPostsLabel
 import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.TextOnlyGroupLabel
@@ -316,14 +318,8 @@ class ChatListAdapter(
                 )
             val actionBarSuffix =
                 ChatActionBarLabel.metaSuffix(chat.actionBarState)
-            val textCompositionSuffix =
-                TextCompositionLabel.metaSuffix(
-                    chat.hasTextComposition,
-                )
-            val availableReactionsSuffix =
-                AvailableReactionsLabel.metaSuffix(
-                    chat.availableReactionsState,
-                )
+            val textCompositionSuffix = TextCompositionLabel.metaSuffix(chat.hasTextComposition)
+            val availableReactionsSuffix = AvailableReactionsLabel.metaSuffix(chat.availableReactionsState)
             val messageSenderSuffix = MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice)
             val onlineMembersSuffix = OnlineMembersLabel.metaSuffix(chat.onlineMemberCount)
             val readOnlyGroupSuffix = ReadOnlyGroupLabel.metaSuffix(chat.isReadOnlyGroup)
@@ -351,6 +347,8 @@ class ChatListAdapter(
             val administeredSuffix =
                 AdministeredDirectMessagesLabel.metaSuffix(chat.isAdministeredDirectMessagesGroup)
             val signedPostsSuffix = SignedPostsLabel.metaSuffix(chat.signMessages)
+            val senderNamesSuffix = ShowMessageSenderLabel.metaSuffix(chat.showMessageSender)
+            val forumSidebarSuffix = HasForumSidebarLabel.metaSuffix(chat.hasForumSidebar)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
@@ -358,7 +356,7 @@ class ChatListAdapter(
                 locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() +
                 broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
                 hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
-                signedPostsSuffix.orEmpty() +
+                signedPostsSuffix.orEmpty() + senderNamesSuffix.orEmpty() + forumSidebarSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -382,15 +380,9 @@ class ChatListAdapter(
                 RestrictedChatLabel.contentDescription(chat.restrictionState),
                 PaidMessagesLabel.contentDescription(chat.paidMessageStarCount),
                 AutomaticTranslationLabel.contentDescription(chat.hasAutomaticTranslation),
-                LinkedChatLabel.contentDescription(
-                    chat.hasLinkedChat,
-                ),
-                JoinByRequestLabel.contentDescription(
-                    chat.joinByRequest,
-                ),
-                JoinToSendLabel.contentDescription(
-                    chat.joinToSendMessages,
-                ),
+                LinkedChatLabel.contentDescription(chat.hasLinkedChat),
+                JoinByRequestLabel.contentDescription(chat.joinByRequest),
+                JoinToSendLabel.contentDescription(chat.joinToSendMessages),
                 LocationGroupLabel.contentDescription(chat.hasLocation),
                 DirectMessagesGroupLabel.contentDescription(chat.isDirectMessagesGroup),
                 BroadcastGroupLabel.contentDescription(chat.isBroadcastGroup),
@@ -400,6 +392,8 @@ class ChatListAdapter(
                     chat.isAdministeredDirectMessagesGroup,
                 ),
                 SignedPostsLabel.contentDescription(chat.signMessages),
+                ShowMessageSenderLabel.contentDescription(chat.showMessageSender),
+                HasForumSidebarLabel.contentDescription(chat.hasForumSidebar),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,
