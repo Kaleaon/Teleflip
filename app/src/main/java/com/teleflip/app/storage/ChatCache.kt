@@ -566,9 +566,17 @@ data class CachedMessage(
 /** Minimal JSON string escaping (encode) shared by the codec below. */
 internal fun jsonQuote(value: String): String {
     val out = StringBuilder(value.length + 2)
+    appendJsonQuoted(out, value)
+    return out.toString()
+}
+
+private fun appendJsonQuoted(
+    out: Appendable,
+    value: String,
+) {
     out.append('"')
-    for (ch in value) {
-        when (ch) {
+    for (i in 0 until value.length) {
+        when (val ch = value[i]) {
             '"' -> out.append("\\\"")
             '\\' -> out.append("\\\\")
             '\n' -> out.append("\\n")
@@ -586,147 +594,206 @@ internal fun jsonQuote(value: String): String {
         }
     }
     out.append('"')
-    return out.toString()
 }
 
-/** Builds one flat JSON object; keys are written in call order. */
-private class JsonObjectWriter {
-    private val sb = StringBuilder()
+/** Builds one flat JSON object into [out]; keys are written in call order. */
+private class JsonObjectWriter(
+    private val out: Appendable = StringBuilder(),
+) {
     private var first = true
 
     init {
-        sb.append('{')
+        out.append('{')
     }
 
     private fun separator() {
         if (first) {
             first = false
         } else {
-            sb.append(',')
+            out.append(',')
         }
+    }
+
+    private fun writeKey(name: String) {
+        separator()
+        appendJsonQuoted(out, name)
+        out.append(':')
     }
 
     fun stringField(
         name: String,
         value: String,
     ) {
-        separator()
-        sb.append(jsonQuote(name)).append(':').append(jsonQuote(value))
+        writeKey(name)
+        appendJsonQuoted(out, value)
+    }
+
+    fun nonEmptyStringField(
+        name: String,
+        value: String,
+    ) {
+        if (value.isNotEmpty()) {
+            stringField(name, value)
+        }
+    }
+
+    fun nonBlankStringField(
+        name: String,
+        value: String?,
+    ) {
+        if (!value.isNullOrBlank()) {
+            stringField(name, value)
+        }
     }
 
     fun longField(
         name: String,
         value: Long,
     ) {
-        separator()
-        sb.append(jsonQuote(name)).append(':').append(value)
+        writeKey(name)
+        out.append(value.toString())
+    }
+
+    fun nonZeroLongField(
+        name: String,
+        value: Long,
+    ) {
+        if (value != 0L) {
+            longField(name, value)
+        }
     }
 
     fun intField(
         name: String,
         value: Int,
     ) {
-        separator()
-        sb.append(jsonQuote(name)).append(':').append(value)
+        writeKey(name)
+        out.append(value.toString())
+    }
+
+    fun nonZeroIntField(
+        name: String,
+        value: Int,
+    ) {
+        if (value != 0) {
+            intField(name, value)
+        }
     }
 
     fun doubleField(
         name: String,
         value: Double,
     ) {
-        separator()
-        sb.append(jsonQuote(name)).append(':').append(value)
+        writeKey(name)
+        out.append(value.toString())
     }
 
     fun booleanField(
         name: String,
         value: Boolean,
     ) {
-        separator()
-        sb.append(jsonQuote(name)).append(':').append(value)
+        writeKey(name)
+        out.append(if (value) "true" else "false")
+    }
+
+    fun trueBooleanField(
+        name: String,
+        value: Boolean,
+    ) {
+        if (value) {
+            booleanField(name, true)
+        }
     }
 
     fun stringListField(
         name: String,
         values: List<String>,
     ) {
-        separator()
-        sb.append(jsonQuote(name)).append(":[")
-        values.forEachIndexed { index, item ->
-            if (index > 0) sb.append(',')
-            sb.append(jsonQuote(item))
+        writeKey(name)
+        out.append('[')
+        for (i in values.indices) {
+            if (i > 0) out.append(',')
+            appendJsonQuoted(out, values[i])
         }
-        sb.append(']')
+        out.append(']')
     }
 
     fun longListField(
         name: String,
         values: List<Long>,
     ) {
-        separator()
-        sb.append(jsonQuote(name)).append(":[")
-        values.forEachIndexed { index, item ->
-            if (index > 0) sb.append(',')
-            sb.append(item)
+        writeKey(name)
+        out.append('[')
+        for (i in values.indices) {
+            if (i > 0) out.append(',')
+            out.append(values[i].toString())
         }
-        sb.append(']')
+        out.append(']')
+    }
+
+    fun nonEmptyLongListField(
+        name: String,
+        values: List<Long>,
+    ) {
+        if (values.isNotEmpty()) {
+            longListField(name, values)
+        }
     }
 
     fun pollOptionsField(
         name: String,
         options: List<PollOption>,
     ) {
-        separator()
-        sb.append(jsonQuote(name)).append(":[")
-        options.forEachIndexed { index, option ->
-            if (index > 0) sb.append(',')
-            sb.append('{')
-            sb
-                .append(jsonQuote("text"))
-                .append(':')
-                .append(jsonQuote(option.text))
-                .append(',')
-            sb
-                .append(jsonQuote("voterCount"))
-                .append(':')
-                .append(option.voterCount)
-                .append(',')
-            sb
-                .append(jsonQuote("votePercentage"))
-                .append(':')
-                .append(option.votePercentage)
-                .append(',')
-            sb.append(jsonQuote("isChosen")).append(':').append(option.isChosen)
-            sb.append('}')
+        writeKey(name)
+        out.append('[')
+        for (i in options.indices) {
+            if (i > 0) out.append(',')
+            val option = options[i]
+            out.append("{\"text\":")
+            appendJsonQuoted(out, option.text)
+            out.append(",\"voterCount\":")
+            out.append(option.voterCount.toString())
+            out.append(",\"votePercentage\":")
+            out.append(option.votePercentage.toString())
+            out.append(",\"isChosen\":")
+            out.append(if (option.isChosen) "true" else "false")
+            out.append('}')
         }
-        sb.append(']')
+        out.append(']')
     }
 
     fun reactionsField(
         name: String,
         reactions: List<MessageReactionSummary>,
     ) {
-        separator()
-        sb.append(jsonQuote(name)).append(":[")
-        reactions.forEachIndexed { index, reaction ->
-            if (index > 0) sb.append(',')
-            sb.append('{')
-            sb.append(jsonQuote("key")).append(':').append(jsonQuote(reaction.key)).append(',')
-            sb.append(jsonQuote("totalCount")).append(':').append(reaction.totalCount).append(',')
-            sb.append(jsonQuote("isChosen")).append(':').append(reaction.isChosen).append(',')
-            sb.append(jsonQuote("recentSenderIds")).append(":[")
-            reaction.recentSenderIds.forEachIndexed { sIdx, senderId ->
-                if (sIdx > 0) sb.append(',')
-                sb.append(senderId)
+        writeKey(name)
+        out.append('[')
+        for (i in reactions.indices) {
+            if (i > 0) out.append(',')
+            val reaction = reactions[i]
+            out.append("{\"key\":")
+            appendJsonQuoted(out, reaction.key)
+            out.append(",\"totalCount\":")
+            out.append(reaction.totalCount.toString())
+            out.append(",\"isChosen\":")
+            out.append(if (reaction.isChosen) "true" else "false")
+            out.append(",\"recentSenderIds\":[")
+            for (sIdx in reaction.recentSenderIds.indices) {
+                if (sIdx > 0) out.append(',')
+                out.append(reaction.recentSenderIds[sIdx].toString())
             }
-            sb.append("]}")
+            out.append("]}")
         }
-        sb.append(']')
+        out.append(']')
+    }
+
+    fun finish() {
+        out.append('}')
     }
 
     fun build(): String {
-        sb.append('}')
-        return sb.toString()
+        finish()
+        return out.toString()
     }
 }
 
@@ -988,142 +1055,89 @@ private fun fieldPollOptions(
 /** Encode/decode for one-line JSON snapshots. Decode returns null on malformed input. */
 object ChatCacheCodec {
     fun encodeChat(chat: CachedChat): String {
-        val w = JsonObjectWriter()
+        val sb = StringBuilder(256)
+        encodeChatTo(chat, sb)
+        return sb.toString()
+    }
+
+    fun encodeChatTo(
+        chat: CachedChat,
+        out: Appendable,
+    ) {
+        val w = JsonObjectWriter(out)
         w.longField("id", chat.id)
         w.stringField("title", chat.title)
         w.stringField("lastMessage", chat.lastMessage)
         w.stringField("time", chat.time)
-        w.intField("unreadCount", chat.unreadCount)
-        w.intField("unreadMentionCount", chat.unreadMentionCount)
-        w.intField("unreadReactionCount", chat.unreadReactionCount)
-        w.intField("unreadPollVoteCount", chat.unreadPollVoteCount)
-        w.booleanField("hasScheduledMessages", chat.hasScheduledMessages)
-        w.booleanField("hasProtectedContent", chat.hasProtectedContent)
-        w.booleanField("viewAsTopics", chat.viewAsTopics)
-        w.booleanField("isTranslatable", chat.isTranslatable)
-        w.booleanField("hasWelcomeMessages", chat.hasWelcomeMessages)
-        w.booleanField(
-            "defaultDisableNotification",
-            chat.defaultDisableNotification,
-        )
-        w.intField("blockListState", chat.blockListState)
-        w.intField("videoChatState", chat.videoChatState)
-        w.intField(
-            "pendingJoinRequestCount",
-            chat.pendingJoinRequestCount,
-        )
-        w.booleanField("hasEmojiStatus", chat.hasEmojiStatus)
-        w.booleanField(
-            "hasReplyKeyboard",
-            chat.hasReplyKeyboard,
-        )
-        w.booleanField("hasGiftColors", chat.hasGiftColors)
-        w.booleanField(
-            "hasEmojiBackground",
-            chat.hasEmojiBackground,
-        )
-        w.booleanField(
-            "hasBusinessBotManageBar",
-            chat.hasBusinessBotManageBar,
-        )
-        w.intField("actionBarState", chat.actionBarState)
-        w.booleanField(
-            "hasTextComposition",
-            chat.hasTextComposition,
-        )
-        w.intField(
-            "availableReactionsState",
-            chat.availableReactionsState,
-        )
-        w.booleanField(
-            "hasMessageSenderChoice",
-            chat.hasMessageSenderChoice,
-        )
+        w.nonZeroIntField("unreadCount", chat.unreadCount)
+        writeOptionalChatMetadata(w, chat)
         writePermissionFlags(w, chat)
-        w.intField(
-            "verificationWarningState",
-            chat.verificationWarningState,
-        )
-        w.intField(
-            "restrictionState",
-            chat.restrictionState,
-        )
-        w.longField(
-            "paidMessageStarCount",
-            chat.paidMessageStarCount,
-        )
-        w.booleanField(
-            "hasAutomaticTranslation",
-            chat.hasAutomaticTranslation,
-        )
-        w.booleanField(
-            "hasLinkedChat",
-            chat.hasLinkedChat,
-        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
-        w.booleanField("isPinned", chat.isPinned)
-        w.intField("avatarFileId", chat.avatarFileId)
-        w.booleanField("isMuted", chat.isMuted)
-        w.stringField("draftText", chat.draftText)
-        w.longListField("pinnedMessageIds", chat.pinnedMessageIds)
-        w.booleanField("isArchived", chat.isArchived)
-        w.stringField("folderName", chat.folderName)
-        w.longField("order", chat.order)
-        w.longField("lastMessageDate", chat.lastMessageDate)
-        w.longField("lastMessageId", chat.lastMessageId)
-        w.booleanField("isMarkedUnread", chat.isMarkedUnread)
-        w.stringField("avatarPath", chat.avatarPath ?: "")
+        w.trueBooleanField("isPinned", chat.isPinned)
+        w.nonZeroIntField("avatarFileId", chat.avatarFileId)
+        w.trueBooleanField("isMuted", chat.isMuted)
+        w.nonEmptyStringField("draftText", chat.draftText)
+        w.nonEmptyLongListField("pinnedMessageIds", chat.pinnedMessageIds)
+        w.trueBooleanField("isArchived", chat.isArchived)
+        w.nonEmptyStringField("folderName", chat.folderName)
+        w.nonZeroLongField("order", chat.order)
+        w.nonZeroLongField("lastMessageDate", chat.lastMessageDate)
+        w.nonZeroLongField("lastMessageId", chat.lastMessageId)
+        w.trueBooleanField("isMarkedUnread", chat.isMarkedUnread)
+        w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
         }
-        return w.build()
+        w.finish()
+    }
+
+    private fun writeOptionalChatMetadata(
+        w: JsonObjectWriter,
+        chat: CachedChat,
+    ) {
+        w.nonZeroIntField("unreadMentionCount", chat.unreadMentionCount)
+        w.nonZeroIntField("unreadReactionCount", chat.unreadReactionCount)
+        w.nonZeroIntField("unreadPollVoteCount", chat.unreadPollVoteCount)
+        w.trueBooleanField("hasScheduledMessages", chat.hasScheduledMessages)
+        w.trueBooleanField("hasProtectedContent", chat.hasProtectedContent)
+        w.trueBooleanField("viewAsTopics", chat.viewAsTopics)
+        w.trueBooleanField("isTranslatable", chat.isTranslatable)
+        w.trueBooleanField("hasWelcomeMessages", chat.hasWelcomeMessages)
+        w.trueBooleanField("defaultDisableNotification", chat.defaultDisableNotification)
+        w.nonZeroIntField("blockListState", chat.blockListState)
+        w.nonZeroIntField("videoChatState", chat.videoChatState)
+        w.nonZeroIntField("pendingJoinRequestCount", chat.pendingJoinRequestCount)
+        w.trueBooleanField("hasEmojiStatus", chat.hasEmojiStatus)
+        w.trueBooleanField("hasReplyKeyboard", chat.hasReplyKeyboard)
+        w.trueBooleanField("hasGiftColors", chat.hasGiftColors)
+        w.trueBooleanField("hasEmojiBackground", chat.hasEmojiBackground)
+        w.trueBooleanField("hasBusinessBotManageBar", chat.hasBusinessBotManageBar)
+        w.nonZeroIntField("actionBarState", chat.actionBarState)
+        w.trueBooleanField("hasTextComposition", chat.hasTextComposition)
+        w.nonZeroIntField("availableReactionsState", chat.availableReactionsState)
+        w.trueBooleanField("hasMessageSenderChoice", chat.hasMessageSenderChoice)
+        w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
+        w.nonZeroIntField("restrictionState", chat.restrictionState)
+        w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
+        w.trueBooleanField("hasAutomaticTranslation", chat.hasAutomaticTranslation)
+        w.trueBooleanField("hasLinkedChat", chat.hasLinkedChat)
     }
 
     private fun writePermissionFlags(
         w: JsonObjectWriter,
         chat: CachedChat,
     ) {
-        w.booleanField(
-            "isReadOnlyGroup",
-            chat.isReadOnlyGroup,
-        )
-        w.booleanField(
-            "isTextOnlyGroup",
-            chat.isTextOnlyGroup,
-        )
-        w.booleanField(
-            "isReactionsOffGroup",
-            chat.isReactionsOffGroup,
-        )
-        w.booleanField(
-            "isLinkPreviewsOffGroup",
-            chat.isLinkPreviewsOffGroup,
-        )
-        w.booleanField(
-            "isPinningOffGroup",
-            chat.isPinningOffGroup,
-        )
-        w.booleanField(
-            "isInvitesOffGroup",
-            chat.isInvitesOffGroup,
-        )
-        w.booleanField(
-            "isOtherMessagesOffGroup",
-            chat.isOtherMessagesOffGroup,
-        )
-        w.booleanField(
-            "isPollsOffGroup",
-            chat.isPollsOffGroup,
-        )
-        w.booleanField(
-            "isInfoLockedGroup",
-            chat.isInfoLockedGroup,
-        )
-        w.booleanField(
-            "isTopicsLockedGroup",
-            chat.isTopicsLockedGroup,
-        )
+        w.trueBooleanField("isReadOnlyGroup", chat.isReadOnlyGroup)
+        w.trueBooleanField("isTextOnlyGroup", chat.isTextOnlyGroup)
+        w.trueBooleanField("isReactionsOffGroup", chat.isReactionsOffGroup)
+        w.trueBooleanField("isLinkPreviewsOffGroup", chat.isLinkPreviewsOffGroup)
+        w.trueBooleanField("isPinningOffGroup", chat.isPinningOffGroup)
+        w.trueBooleanField("isInvitesOffGroup", chat.isInvitesOffGroup)
+        w.trueBooleanField("isOtherMessagesOffGroup", chat.isOtherMessagesOffGroup)
+        w.trueBooleanField("isPollsOffGroup", chat.isPollsOffGroup)
+        w.trueBooleanField("isInfoLockedGroup", chat.isInfoLockedGroup)
+        w.trueBooleanField("isTopicsLockedGroup", chat.isTopicsLockedGroup)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1228,7 +1242,16 @@ object ChatCacheCodec {
     }
 
     fun encodeMessage(message: CachedMessage): String {
-        val w = JsonObjectWriter()
+        val sb = StringBuilder(256)
+        encodeMessageTo(message, sb)
+        return sb.toString()
+    }
+
+    fun encodeMessageTo(
+        message: CachedMessage,
+        out: Appendable,
+    ) {
+        val w = JsonObjectWriter(out)
         w.longField("id", message.id)
         w.longField("chatId", message.chatId)
         w.stringField("senderName", message.senderName)
@@ -1279,7 +1302,7 @@ object ChatCacheCodec {
         w.booleanField("isViewOnce", message.isViewOnce)
         w.booleanField("isExpiredMedia", message.isExpiredMedia)
         w.intField("dateSeconds", message.dateSeconds)
-        return w.build()
+        w.finish()
     }
 
     fun decodeMessage(line: String): CachedMessage? {
@@ -1366,7 +1389,7 @@ object ChatCacheCodec {
  * failure-tolerant: a missing or unreadable file reads as empty, a
  * corrupt line is skipped, and no read ever throws.
  */
-class ChatCacheStore(
+open class ChatCacheStore(
     private val rootDir: File,
 ) {
     private val chatsFile: File get() = File(rootDir, CHATS_FILE)
@@ -1379,10 +1402,10 @@ class ChatCacheStore(
     }
 
     /** Stream-snapshot the whole chat list without allocating an intermediate line list. */
-    fun saveChats(chats: Sequence<CachedChat>) {
+    open fun saveChats(chats: Sequence<CachedChat>) {
         writeAtomically(chatsFile) { writer ->
             for (chat in chats) {
-                writer.write(ChatCacheCodec.encodeChat(chat))
+                ChatCacheCodec.encodeChatTo(chat, writer)
                 writer.newLine()
             }
         }
@@ -1417,7 +1440,7 @@ class ChatCacheStore(
     ) {
         writeAtomically(messagesFile(chatId)) { writer ->
             for (message in messages) {
-                writer.write(ChatCacheCodec.encodeMessage(message))
+                ChatCacheCodec.encodeMessageTo(message, writer)
                 writer.newLine()
             }
         }
@@ -1554,7 +1577,7 @@ class ChatCacheStore(
      * messages and the chat list are never evicted. Returns the bytes
      * freed (0 when already under the cap).
      */
-    fun enforceLimit(): Long {
+    open fun enforceLimit(): Long {
         val maxBytes = getMaxBytes()
         var total = totalBytes()
         if (total <= maxBytes) return 0L

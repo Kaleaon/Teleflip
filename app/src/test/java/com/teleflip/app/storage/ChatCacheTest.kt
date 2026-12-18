@@ -648,4 +648,50 @@ class ChatCacheTest {
         assertFalse(decodedLegacy?.hasSpoiler ?: true)
         assertFalse(decodedLegacy?.toModel()?.hasSpoiler ?: true)
     }
+
+    @Test
+    fun encodeChatOmitsDefaultMetadataMarkersAndRoundTrips() {
+        val defaultChat = defaultCachedChat(77L)
+        val encodedDefault = ChatCacheCodec.encodeChat(defaultChat)
+        val encodedPopulated = ChatCacheCodec.encodeChat(sampleChat(77L))
+        assertEquals(defaultChat, ChatCacheCodec.decodeChat(encodedDefault))
+        assertEquals(sampleChat(77L), ChatCacheCodec.decodeChat(encodedPopulated))
+        listOf(
+            "unreadMentionCount",
+            "hasScheduledMessages",
+            "hasProtectedContent",
+            "viewAsTopics",
+            "isTranslatable",
+            "blockListState",
+            "videoChatState",
+            "isReadOnlyGroup",
+            "paidMessageStarCount",
+        ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
+        assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
+        val streamed = StringBuilder()
+        ChatCacheCodec.encodeChatTo(sampleChat(77L), streamed)
+        assertEquals(encodedPopulated, streamed.toString())
+    }
 }
+
+private fun defaultCachedChat(id: Long): CachedChat =
+    CachedChat(
+        id = id,
+        title = "Alice",
+        lastMessage = "Hey",
+        time = "12:00",
+        unreadCount = 0,
+        chatType = ChatType.DIRECT,
+        avatarLetters = "A",
+        isPinned = false,
+        avatarFileId = 0,
+        isMuted = false,
+        draftText = "",
+        pinnedMessageIds = emptyList(),
+        isArchived = false,
+        folderName = "",
+        order = 0L,
+        lastMessageDate = 0L,
+        lastMessageId = 0L,
+        isMarkedUnread = false,
+    )
