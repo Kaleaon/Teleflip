@@ -396,6 +396,10 @@ data class ChatModel(
     // TdApi.Supergroup.boostLevel, kept live via
     // PresenceFlow. 0 when unboosted. Display only.
     val boostLevel: Int = 0,
+    // Member count of this supergroup/channel, from
+    // TdApi.Supergroup.memberCount, kept live via
+    // PresenceFlow. 0 when unknown. Display only.
+    val memberCount: Int = 0,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

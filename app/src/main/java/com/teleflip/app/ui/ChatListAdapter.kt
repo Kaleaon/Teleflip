@@ -35,6 +35,7 @@ import com.teleflip.app.model.JoinToSendLabel
 import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.LinkedChatLabel
 import com.teleflip.app.model.LocationGroupLabel
+import com.teleflip.app.model.MemberCountLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.OtherMessagesOffLabel
@@ -353,6 +354,7 @@ class ChatListAdapter(
             val forumSidebarSuffix = HasForumSidebarLabel.metaSuffix(chat.hasForumSidebar)
             val slowModeSuffix = SlowModeLabel.metaSuffix(chat.isSlowModeEnabled)
             val boostLevelSuffix = BoostLevelLabel.metaSuffix(chat.boostLevel)
+            val memberCountSuffix = MemberCountLabel.metaSuffix(chat.memberCount)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
@@ -361,7 +363,7 @@ class ChatListAdapter(
                 broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
                 hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
                 signedPostsSuffix.orEmpty() + senderNamesSuffix.orEmpty() + forumSidebarSuffix.orEmpty() +
-                slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() +
+                slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() + memberCountSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -401,6 +403,7 @@ class ChatListAdapter(
                 HasForumSidebarLabel.contentDescription(chat.hasForumSidebar),
                 SlowModeLabel.contentDescription(chat.isSlowModeEnabled),
                 BoostLevelLabel.contentDescription(chat.boostLevel),
+                MemberCountLabel.contentDescription(chat.memberCount),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,
