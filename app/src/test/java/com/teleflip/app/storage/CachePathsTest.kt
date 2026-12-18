@@ -90,4 +90,27 @@ class CachePathsTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun testMigrateInternalCacheToMovesVideoNotesSubdir() {
+        assertTrue(CACHE_MIGRATION_SUBDIRS.contains("video_notes"))
+        val root = Files.createTempDirectory("cachepaths-videonotes").toFile()
+        try {
+            val internal = File(root, "internal")
+            val videoNotesDir = File(internal, "video_notes")
+            videoNotesDir.mkdirs()
+            val note = File(videoNotesDir, "videonote_1234.mp4")
+            note.writeBytes(byteArrayOf(1, 2, 3, 4))
+            val target = File(root, "sd_cache")
+
+            val moved = migrateInternalCacheTo(internal, target)
+
+            assertEquals(1, moved)
+            assertTrue(File(target, "video_notes/videonote_1234.mp4").exists())
+            assertFalse(note.exists())
+            assertFalse(videoNotesDir.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

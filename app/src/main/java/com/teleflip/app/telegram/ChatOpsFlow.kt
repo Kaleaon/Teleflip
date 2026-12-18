@@ -8,6 +8,8 @@ import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsageSummary
+import com.teleflip.app.storage.VideoNoteCachePruner
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +39,8 @@ class ChatOpsFlow(
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val chatMap: MutableMap<Long, ChatModel> = mutableMapOf(),
 ) {
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
     fun addChatMember(
         chatId: Long,
         userId: Long,
@@ -165,6 +169,9 @@ class ChatOpsFlow(
         mediaCategories: List<StorageMediaCategory> = emptyList(),
         onResult: (Boolean, Long, String?) -> Unit,
     ) {
+        scope.launch(ioDispatcher) {
+            runCatching { VideoNoteCachePruner.pruneCache(context) }
+        }
         val client = tdClient()
         if (client == null) {
             scope.launch(Dispatchers.Main) {
