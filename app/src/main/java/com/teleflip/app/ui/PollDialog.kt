@@ -57,7 +57,6 @@ class PollDialog(
         setupDismissKeys()
 
         tvError = findViewById(R.id.tv_poll_error)
-        val tvMode = findViewById<TextView>(R.id.tv_poll_input_mode)
 
         val livQuestion = findViewById<LabeledInputView>(R.id.liv_poll_question)
         val livOpt1 = findViewById<LabeledInputView>(R.id.liv_poll_opt1)
@@ -67,11 +66,6 @@ class PollDialog(
         val livExplanation = findViewById<LabeledInputView>(R.id.liv_poll_explanation)
 
         val etQuestion = livQuestion?.editText
-        val etOpt1 = livOpt1?.editText
-        val etOpt2 = livOpt2?.editText
-        val etOpt3 = livOpt3?.editText
-        val etOpt4 = livOpt4?.editText
-        val etExplanation = livExplanation?.editText
 
         val btnNext = findViewById<Button>(R.id.btn_poll_next)
         val btnCancel = findViewById<Button>(R.id.btn_poll_cancel)
@@ -88,8 +82,8 @@ class PollDialog(
                 updateSoftkeys()
             }
 
-        val editFields = listOfNotNull(etQuestion, etOpt1, etOpt2, etOpt3, etOpt4, etExplanation)
-        bindInputEngines(editFields, tvMode, focusChangeListener)
+        val labeledInputs = listOfNotNull(livQuestion, livOpt1, livOpt2, livOpt3, livOpt4, livExplanation)
+        bindInputEngines(labeledInputs, focusChangeListener)
 
         listOfNotNull(
             btnNext,
@@ -163,11 +157,11 @@ class PollDialog(
     }
 
     private fun bindInputEngines(
-        editFields: List<EditText>,
-        tvMode: TextView?,
+        labeledInputs: List<LabeledInputView>,
         focusChangeListener: View.OnFocusChangeListener,
     ) {
-        editFields.forEach { field ->
+        labeledInputs.forEach { liv ->
+            val field = liv.editText
             field.onFocusChangeListener = focusChangeListener
             field.doAfterTextChanged {
                 if (field.error != null) {
@@ -177,11 +171,12 @@ class PollDialog(
             val engine =
                 KeypadInputEngine(
                     editText = field,
-                    modeIndicator = tvMode,
+                    modeIndicator = liv.modeView,
                     timeoutMs = timeoutMs,
                     onSymbolRequested = {
                         SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
                     },
+                    showModeIndicatorOnlyWhenFocused = true,
                 )
             engines[field.id] = engine
             registerKeypadInput(field, engine)

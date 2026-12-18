@@ -36,7 +36,6 @@ class ProxySettingsDialog(
         setupDismissKeys()
 
         tvError = findViewById(R.id.tv_proxy_error)
-        val tvMode = findViewById<TextView>(R.id.tv_proxy_input_mode)
         val tvStatus = findViewById<TextView>(R.id.tv_proxy_active_status)
         val btnSocks5 = findViewById<Button>(R.id.btn_proxy_type_socks5)
         val btnMtproto = findViewById<Button>(R.id.btn_proxy_type_mtproto)
@@ -83,17 +82,19 @@ class ProxySettingsDialog(
                 updateSoftkeys()
             }
 
-        val editTexts = listOfNotNull(etServer, etPort, etUsername, etPassword, etSecret)
-        editTexts.forEach { field ->
+        val labeledInputs = listOfNotNull(livServer, livPort, livUsername, livPassword, livSecret)
+        labeledInputs.forEach { liv ->
+            val field = liv.editText
             field.onFocusChangeListener = focusChangeListener
             val engine =
                 KeypadInputEngine(
                     editText = field,
-                    modeIndicator = tvMode,
+                    modeIndicator = liv.modeView,
                     timeoutMs = timeoutMs,
                     onSymbolRequested = {
                         SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
                     },
+                    showModeIndicatorOnlyWhenFocused = true,
                 )
             engines[field.id] = engine
             registerKeypadInput(field, engine)

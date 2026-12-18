@@ -42,11 +42,14 @@ class EditProfileDialog(
         setupDismissKeys()
 
         tvError = findViewById(R.id.tv_edit_profile_error)
-        val tvMode = findViewById<TextView>(R.id.tv_edit_profile_input_mode)
-        etFirstName = findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name)?.editText
-        etLastName = findViewById<LabeledInputView>(R.id.liv_edit_profile_last_name)?.editText
-        etUsername = findViewById<LabeledInputView>(R.id.liv_edit_profile_username)?.editText
-        etBio = findViewById<LabeledInputView>(R.id.liv_edit_profile_bio)?.editText
+        val livFirstName = findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name)
+        val livLastName = findViewById<LabeledInputView>(R.id.liv_edit_profile_last_name)
+        val livUsername = findViewById<LabeledInputView>(R.id.liv_edit_profile_username)
+        val livBio = findViewById<LabeledInputView>(R.id.liv_edit_profile_bio)
+        etFirstName = livFirstName?.editText
+        etLastName = livLastName?.editText
+        etUsername = livUsername?.editText
+        etBio = livBio?.editText
         btnSave = findViewById(R.id.btn_edit_profile_save)
         btnCancel = findViewById(R.id.btn_edit_profile_cancel)
 
@@ -55,7 +58,7 @@ class EditProfileDialog(
                 updateSoftkeys()
             }
 
-        bindInputEngines(tvMode, focusChangeListener)
+        bindInputEngines(listOfNotNull(livFirstName, livLastName, livUsername, livBio), focusChangeListener)
         listOfNotNull(btnSave, btnCancel).forEach {
             it.onFocusChangeListener = focusChangeListener
         }
@@ -78,22 +81,23 @@ class EditProfileDialog(
     }
 
     private fun bindInputEngines(
-        tvMode: TextView?,
+        labeledInputs: List<LabeledInputView>,
         focusChangeListener: View.OnFocusChangeListener,
     ) {
-        val editTexts = listOfNotNull(etFirstName, etLastName, etUsername, etBio)
-        editTexts.forEach { field ->
+        labeledInputs.forEach { liv ->
+            val field = liv.editText
             field.onFocusChangeListener = focusChangeListener
             val engine =
                 KeypadInputEngine(
                     editText = field,
-                    modeIndicator = tvMode,
+                    modeIndicator = liv.modeView,
                     timeoutMs = timeoutMs,
                     onSymbolRequested = {
                         SymbolsDialog(context) { sym ->
                             engines[field.id]?.insertSymbol(sym)
                         }.show()
                     },
+                    showModeIndicatorOnlyWhenFocused = true,
                 )
             engines[field.id] = engine
             registerKeypadInput(field, engine)

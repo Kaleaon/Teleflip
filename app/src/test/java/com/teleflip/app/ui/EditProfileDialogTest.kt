@@ -89,9 +89,18 @@ class EditProfileDialogTest {
         val dialog = EditProfileDialog(context, mockTelegramManager)
         dialog.show()
 
-        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name).editText
-        val tvMode = dialog.findViewById<TextView>(R.id.tv_edit_profile_input_mode)
-        etFirst.requestFocus()
+        val livFirst = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_first_name)
+        val livLast = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_last_name)
+        val livUsername = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_username)
+        val livBio = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_bio)
+        val btnSave = dialog.findViewById<Button>(R.id.btn_edit_profile_save)
+        val etFirst = livFirst.editText
+
+        assertEquals(View.VISIBLE, livFirst.modeView.visibility)
+        assertEquals("[#] Abc", livFirst.modeView.text.toString())
+        assertEquals(View.GONE, livLast.modeView.visibility)
+        assertEquals(View.GONE, livUsername.modeView.visibility)
+        assertEquals(View.GONE, livBio.modeView.visibility)
 
         assertTrue(
             "KEYCODE_2 ACTION_DOWN should be consumed when EditText is focused",
@@ -106,11 +115,21 @@ class EditProfileDialogTest {
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
-        assertEquals("[#] abc", tvMode.text.toString())
+        assertEquals("[#] abc", livFirst.modeView.text.toString())
+        assertEquals(View.GONE, livLast.modeView.visibility)
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)))
         assertEquals("", etFirst.text.toString())
+
+        // Moving focus to another field switches the visible badge; moving to a button hides all badges
+        livBio.editText.requestFocus()
+        assertEquals(View.GONE, livFirst.modeView.visibility)
+        assertEquals(View.VISIBLE, livBio.modeView.visibility)
+        assertEquals("[#] Abc", livBio.modeView.text.toString())
+
+        btnSave.requestFocus()
+        assertEquals(View.GONE, livBio.modeView.visibility)
         dialog.dismiss()
     }
 
