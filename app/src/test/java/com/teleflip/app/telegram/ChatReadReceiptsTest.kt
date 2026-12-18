@@ -139,4 +139,72 @@ class ChatReadReceiptsTest {
                 .unreadCount,
         )
     }
+
+    @Test
+    fun markChatAsReadUsesLastMessageIdWhenNoMessagesCachedAndClearsManualUnreadMark() {
+        val m = manager()
+        val closedChat =
+            ChatModel(
+                id = 202L,
+                title = "Closed Group",
+                lastMessage = "New update",
+                time = "11:00",
+                unreadCount = 4,
+                chatType = ChatType.GROUP,
+                avatarLetters = "CG",
+                isMarkedUnread = true,
+                lastMessageId = 9001L,
+            )
+        m.setChatsForTesting(listOf(closedChat))
+
+        m.markChatAsRead(202L)
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), any())
+
+        val viewReq = captor.allValues.filterIsInstance<TdApi.ViewMessages>().single()
+        assertEquals(202L, viewReq.chatId)
+        assertArrayEquals(longArrayOf(9001L), viewReq.messageIds)
+        assertTrue(viewReq.forceRead)
+
+        val toggleReq = captor.allValues.filterIsInstance<TdApi.ToggleChatIsMarkedAsUnread>().single()
+        assertEquals(202L, toggleReq.chatId)
+        assertFalse(toggleReq.isMarkedAsUnread)
+
+        val updated = m.chats.value.first { it.id == 202L }
+        assertEquals(0, updated.unreadCount)
+        assertFalse(updated.isMarkedUnread)
+    }
+
+    @Test
+    fun markChatsAsReadClearsMultipleChatsAndDeduplicatesIds() {
+        val m = manager()
+        val c1 = ChatModel(301L, "A", "Hi", "10:00", 2, ChatType.DIRECT, "A", lastMessageId = 501L)
+        val c2 = ChatModel(302L, "B", "Yo", "10:01", 0, ChatType.GROUP, "B", isMarkedUnread = true, lastMessageId = 502L)
+        m.setChatsForTesting(listOf(c1, c2))
+
+        val cleared = m.markChatsAsRead(listOf(301L, 302L, 301L))
+        assertEquals(2, cleared)
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), any())
+
+        val viewReqs = captor.allValues.filterIsInstance<TdApi.ViewMessages>()
+        assertEquals(1, viewReqs.size)
+        assertEquals(301L, viewReqs[0].chatId)
+        assertArrayEquals(longArrayOf(501L), viewReqs[0].messageIds)
+        assertTrue(viewReqs[0].forceRead)
+
+        val toggleReqs = captor.allValues.filterIsInstance<TdApi.ToggleChatIsMarkedAsUnread>()
+        assertEquals(1, toggleReqs.size)
+        assertEquals(302L, toggleReqs[0].chatId)
+        assertFalse(toggleReqs[0].isMarkedAsUnread)
+
+        val after1 = m.chats.value.first { it.id == 301L }
+        val after2 = m.chats.value.first { it.id == 302L }
+        assertEquals(0, after1.unreadCount)
+        assertFalse(after1.isMarkedUnread)
+        assertEquals(0, after2.unreadCount)
+        assertFalse(after2.isMarkedUnread)
+    }
 }

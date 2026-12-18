@@ -38,6 +38,7 @@ class ChatOpsFlow(
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val chatMap: MutableMap<Long, ChatModel> = mutableMapOf(),
+    private val flushChatListNow: () -> Unit = {},
 ) {
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
@@ -229,14 +230,36 @@ class ChatOpsFlow(
     }
 
     fun markChatAsRead(chatId: Long) {
+        markSingleChatAsRead(chatId)
+        flushChatListNow()
+    }
+
+    fun markChatsAsRead(chatIds: Collection<Long>): Int {
+        val uniqueIds = chatIds.distinct()
+        uniqueIds.forEach { chatId -> markSingleChatAsRead(chatId) }
+        if (uniqueIds.isNotEmpty()) {
+            flushChatListNow()
+        }
+        return uniqueIds.size
+    }
+
+    private fun markSingleChatAsRead(chatId: Long) {
+        val chat = synchronized(chatMap) { chatMap[chatId] }
         val chatMsgs = messages.value[chatId] ?: emptyList()
         val unreadIds = chatMsgs.filter { !it.isOutbound }.map { it.id }.toLongArray()
         if (unreadIds.isNotEmpty()) {
             // Explicit user action from the chat-list menu on a closed
             // chat: force-read is correct here (see markMessagesAsRead).
             markMessagesAsRead(chatId, unreadIds, forceRead = true)
+        } else if (chat != null && chat.lastMessageId != 0L && chat.unreadCount > 0) {
+            // Closed chat with no cached messages loaded in memory: view the
+            // latest message with forceRead = true so TDLib clears the unread count.
+            markMessagesAsRead(chatId, longArrayOf(chat.lastMessageId), forceRead = true)
         }
-        mutateChat(chatId) { it.copy(unreadCount = 0) }
+        if (chat?.isMarkedUnread == true) {
+            tdClient()?.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, false), resultHandler)
+        }
+        mutateChat(chatId) { it.copy(unreadCount = 0, isMarkedUnread = false) }
     }
 
     fun loadSponsoredMessages(chatId: Long) {

@@ -766,10 +766,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     syncCurrentScreenSoftkeys = { syncCurrentScreenSoftkeys() },
                     focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
                     loadFolderChats = { folderId -> telegramManager.loadFolderChats(folderId) },
-                    applyChatFilterAndDebounce = { filter, archivedMode, foldersMode ->
-                        applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
+                    applyChatFilterAndDebounce = { filter, archivedMode, foldersMode, unreadMode ->
+                        applyChatFilterAndDebounce(filter, archivedMode, foldersMode, unreadMode)
                     },
                 ),
+            isUnreadTabSelected = { isUnreadTabSelected },
         )
     }
 
@@ -825,6 +826,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ),
             callsScreen = { callsScreen },
             showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed) },
+            notify = { text, error -> showToast(text, error) },
         )
     }
 
@@ -863,6 +865,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     filterChatsForCurrentTab = { allChats ->
                         filterChatsForCurrentTab(allChats)
                     },
+                    onChatListUpdated = { allChats ->
+                        chatListTabFilter.updateUnreadTabBadge(allChats)
+                        chatListTabFilter.updateEmptyStateText()
+                    },
+                    focusSelectedTabView = { focusSelectedTabView() },
                 ),
         )
     }
@@ -1393,6 +1400,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     onPaidMessageSendError = { err ->
                         paidMessageSendCoordinator.handlePaidMessageSendError(err)
                     },
+                    onChatListUpdated = { allChats ->
+                        chatListTabFilter.updateUnreadTabBadge(allChats)
+                        chatListTabFilter.updateEmptyStateText()
+                    },
+                    focusSelectedTabView = { focusSelectedTabView() },
                 ),
             siblings =
                 TelegramStateSiblings(
@@ -1528,8 +1540,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             currentChatTypeFilter,
                             archivedMode = isArchivedTabSelected,
                             foldersMode = isFoldersTabSelected,
+                            unreadMode = isUnreadTabSelected,
                         )
                     }
+
+                    override fun focusSelectedTabView(): Boolean = chatListTabFilter.findSelectedTabView()?.requestFocus() == true
                 },
         )
     }
@@ -2279,6 +2294,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
 
                             override fun activeChatListTarget(): ChatListTarget = chatListTabFilter.activeChatListTarget()
+
+                            override fun unreadChatsInActiveTab(): List<ChatModel> =
+                                filterChatsForCurrentTab(telegramManager.chats.value)
+                                    .filter { com.teleflip.app.ui.UnreadJumpPolicy.isUnread(it) }
+
+                            override fun activeTabName(): String = chatListTabFilter.activeTabDisplayName()
                         },
                     showCalls = { onlyMissed -> showCallsScreen(onlyMissed) },
                 ),
@@ -2892,10 +2913,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     override fun selectTab(
                         filter: ChatType?,
                         archivedMode: Boolean,
+                        unreadMode: Boolean,
                     ) {
                         activeFolderId = null
                         activeFolderFilter = null
-                        applyChatFilterAndDebounce(filter, archivedMode = archivedMode)
+                        applyChatFilterAndDebounce(filter, archivedMode = archivedMode, unreadMode = unreadMode)
                     }
 
                     override fun showFolderFilterMenu() {
@@ -3505,6 +3527,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
         set(value) {
             chatListTabFilter.currentChatTypeFilter = value
         }
+    private var isUnreadTabSelected: Boolean
+        get() = chatListTabFilter.isUnreadTabSelected
+        set(value) {
+            chatListTabFilter.isUnreadTabSelected = value
+        }
     private var isArchivedTabSelected: Boolean
         get() = chatListTabFilter.isArchivedTabSelected
         set(value) {
@@ -3855,8 +3882,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
         filter: ChatType?,
         archivedMode: Boolean = false,
         foldersMode: Boolean = false,
+        unreadMode: Boolean = false,
     ) {
-        chatListTabFilter.applyChatFilterAndDebounce(filter, archivedMode, foldersMode)
+        chatListTabFilter.applyChatFilterAndDebounce(filter, archivedMode, foldersMode, unreadMode)
     }
 
     // CODE-01 slice 64: chat-list folder cluster + shared toast

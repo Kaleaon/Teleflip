@@ -23,6 +23,8 @@ class ChatDeleteRefreshActions(
     val commitActiveInputEngines: () -> Unit,
     val showChatListScreen: () -> Unit,
     val filterChatsForCurrentTab: (List<ChatModel>) -> List<ChatModel>,
+    val onChatListUpdated: (List<ChatModel>) -> Unit = {},
+    val focusSelectedTabView: () -> Unit = {},
 )
 
 /**
@@ -65,10 +67,15 @@ class ChatDeleteRefreshFlow(
 
     fun refreshVisibleChats() {
         if (state.currentScreen() != Screen.CHAT_LIST) return
-        val filtered = actions.filterChatsForCurrentTab(state.telegramManager().chats.value)
+        val allChats = state.telegramManager().chats.value
+        actions.onChatListUpdated(allChats)
+        val filtered = actions.filterChatsForCurrentTab(allChats)
         state.chatListAdapter()?.submitList(filtered)
         val emptyView = activity.findViewById<View>(R.id.layout_empty_state)
         emptyView?.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        if (filtered.isEmpty()) {
+            actions.focusSelectedTabView()
+        }
     }
 
     fun refreshVisibleConversationMessages(chatId: Long) {

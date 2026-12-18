@@ -17,6 +17,7 @@ class TabCycleTest {
     @Test
     fun indexForAllStates() {
         assertEquals(TabCycle.INDEX_ALL, TabCycle.indexFor(null, archivedMode = false, foldersMode = false))
+        assertEquals(TabCycle.INDEX_UNREAD, TabCycle.indexFor(null, archivedMode = false, foldersMode = false, unreadMode = true))
         assertEquals(TabCycle.INDEX_DIRECT, TabCycle.indexFor(ChatType.DIRECT, archivedMode = false, foldersMode = false))
         assertEquals(TabCycle.INDEX_GROUP, TabCycle.indexFor(ChatType.GROUP, archivedMode = false, foldersMode = false))
         assertEquals(TabCycle.INDEX_CHANNEL, TabCycle.indexFor(ChatType.CHANNEL, archivedMode = false, foldersMode = false))
@@ -27,14 +28,16 @@ class TabCycleTest {
 
     @Test
     fun indexForModePrecedence() {
-        // Archived beats folders beats the chat-type filter, as in cycleTabs.
-        assertEquals(TabCycle.INDEX_ARCHIVED, TabCycle.indexFor(ChatType.GROUP, archivedMode = true, foldersMode = true))
-        assertEquals(TabCycle.INDEX_FOLDERS, TabCycle.indexFor(ChatType.GROUP, archivedMode = false, foldersMode = true))
+        // Archived beats folders beats unread beats the chat-type filter, as in cycleTabs.
+        assertEquals(TabCycle.INDEX_ARCHIVED, TabCycle.indexFor(ChatType.GROUP, archivedMode = true, foldersMode = true, unreadMode = true))
+        assertEquals(TabCycle.INDEX_FOLDERS, TabCycle.indexFor(ChatType.GROUP, archivedMode = false, foldersMode = true, unreadMode = true))
+        assertEquals(TabCycle.INDEX_UNREAD, TabCycle.indexFor(ChatType.GROUP, archivedMode = false, foldersMode = false, unreadMode = true))
     }
 
     @Test
     fun selectionForAllIndices() {
         assertEquals(TabCycle.TabSelection(null), TabCycle.selectionForIndex(TabCycle.INDEX_ALL))
+        assertEquals(TabCycle.TabSelection(null, unreadMode = true), TabCycle.selectionForIndex(TabCycle.INDEX_UNREAD))
         assertEquals(TabCycle.TabSelection(ChatType.DIRECT), TabCycle.selectionForIndex(TabCycle.INDEX_DIRECT))
         assertEquals(TabCycle.TabSelection(ChatType.GROUP), TabCycle.selectionForIndex(TabCycle.INDEX_GROUP))
         assertEquals(TabCycle.TabSelection(ChatType.CHANNEL), TabCycle.selectionForIndex(TabCycle.INDEX_CHANNEL))
@@ -53,13 +56,14 @@ class TabCycleTest {
     fun indexAndSelectionRoundTrip() {
         for (index in 0 until TabCycle.TAB_COUNT) {
             val selection = TabCycle.selectionForIndex(index)
-            assertEquals(index, TabCycle.indexFor(selection.filter, selection.archivedMode, selection.foldersMode))
+            assertEquals(index, TabCycle.indexFor(selection.filter, selection.archivedMode, selection.foldersMode, selection.unreadMode))
         }
     }
 
     @Test
     fun nextIndexWrapsBothDirections() {
-        assertEquals(TabCycle.INDEX_DIRECT, TabCycle.nextIndex(TabCycle.INDEX_ALL, 1))
+        assertEquals(TabCycle.INDEX_UNREAD, TabCycle.nextIndex(TabCycle.INDEX_ALL, 1))
+        assertEquals(TabCycle.INDEX_DIRECT, TabCycle.nextIndex(TabCycle.INDEX_UNREAD, 1))
         assertEquals(TabCycle.INDEX_ARCHIVED, TabCycle.nextIndex(TabCycle.INDEX_ALL, -1))
         assertEquals(TabCycle.INDEX_ALL, TabCycle.nextIndex(TabCycle.INDEX_ARCHIVED, 1))
         assertEquals(TabCycle.INDEX_FOLDERS, TabCycle.nextIndex(TabCycle.INDEX_ARCHIVED, -1))
@@ -80,8 +84,9 @@ class TabCycleTest {
     }
 
     @Test
-    fun emptyFolderListMatchesFixedSevenTabs() {
+    fun emptyFolderListMatchesFixedEightTabs() {
         val empty = emptyList<ChatFolderModel>()
+        assertEquals(8, TabCycle.TAB_COUNT)
         assertEquals(TabCycle.TAB_COUNT, TabCycle.tabCount(empty))
         for (index in 0 until TabCycle.TAB_COUNT) {
             val fixedSelection = TabCycle.selectionForIndex(index)
@@ -95,6 +100,7 @@ class TabCycleTest {
                     folderSelection.foldersMode,
                     folderSelection.folderId,
                     empty,
+                    folderSelection.unreadMode,
                 ),
             )
             assertEquals(TabCycle.nextIndex(index, 1), TabCycle.nextIndex(index, 1, empty))
@@ -110,23 +116,24 @@ class TabCycleTest {
                 ChatFolderModel(id = 20, title = "Family"),
                 ChatFolderModel(id = 30, title = "News"),
             )
-        assertEquals(9, TabCycle.tabCount(folders))
+        assertEquals(10, TabCycle.tabCount(folders))
 
-        assertEquals(TabCycle.TabSelection(ChatType.BOT), TabCycle.selectionForIndex(4, folders))
+        assertEquals(TabCycle.TabSelection(null, unreadMode = true), TabCycle.selectionForIndex(1, folders))
+        assertEquals(TabCycle.TabSelection(ChatType.BOT), TabCycle.selectionForIndex(5, folders))
         assertEquals(
             TabCycle.TabSelection(null, foldersMode = true, folderId = 10, folderTitle = "Work"),
-            TabCycle.selectionForIndex(5, folders),
-        )
-        assertEquals(
-            TabCycle.TabSelection(null, foldersMode = true, folderId = 20, folderTitle = "Family"),
             TabCycle.selectionForIndex(6, folders),
         )
         assertEquals(
-            TabCycle.TabSelection(null, foldersMode = true, folderId = 30, folderTitle = "News"),
+            TabCycle.TabSelection(null, foldersMode = true, folderId = 20, folderTitle = "Family"),
             TabCycle.selectionForIndex(7, folders),
         )
-        assertEquals(TabCycle.TabSelection(null, archivedMode = true), TabCycle.selectionForIndex(8, folders))
-        assertEquals(TabCycle.TabSelection(null), TabCycle.selectionForIndex(9, folders))
+        assertEquals(
+            TabCycle.TabSelection(null, foldersMode = true, folderId = 30, folderTitle = "News"),
+            TabCycle.selectionForIndex(8, folders),
+        )
+        assertEquals(TabCycle.TabSelection(null, archivedMode = true), TabCycle.selectionForIndex(9, folders))
+        assertEquals(TabCycle.TabSelection(null), TabCycle.selectionForIndex(10, folders))
         assertEquals(TabCycle.TabSelection(null), TabCycle.selectionForIndex(-1, folders))
     }
 
@@ -138,17 +145,17 @@ class TabCycleTest {
                 ChatFolderModel(id = 20, title = "Family"),
             )
         val count = TabCycle.tabCount(folders)
-        assertEquals(8, count)
+        assertEquals(9, count)
 
-        // Wrap left from All -> Archived (index 7) -> Family (6) -> Work (5) -> Bots (4)
+        // Wrap left from All -> Archived (index 8) -> Family (7) -> Work (6) -> Bots (5)
         val fromAllLeft = TabCycle.nextIndex(TabCycle.INDEX_ALL, -1, folders)
-        assertEquals(7, fromAllLeft)
-        assertEquals(6, TabCycle.nextIndex(fromAllLeft, -1, folders))
-        assertEquals(5, TabCycle.nextIndex(6, -1, folders))
-        assertEquals(TabCycle.INDEX_BOT, TabCycle.nextIndex(5, -1, folders))
+        assertEquals(8, fromAllLeft)
+        assertEquals(7, TabCycle.nextIndex(fromAllLeft, -1, folders))
+        assertEquals(6, TabCycle.nextIndex(7, -1, folders))
+        assertEquals(TabCycle.INDEX_BOT, TabCycle.nextIndex(6, -1, folders))
 
-        // Wrap right from Archived (index 7) -> All (0)
-        assertEquals(TabCycle.INDEX_ALL, TabCycle.nextIndex(7, 1, folders))
+        // Wrap right from Archived (index 8) -> All (0)
+        assertEquals(TabCycle.INDEX_ALL, TabCycle.nextIndex(8, 1, folders))
 
         // Full cycle right and left return to start
         var rightIndex = TabCycle.INDEX_ALL
@@ -177,6 +184,7 @@ class TabCycleTest {
                     selection.foldersMode,
                     selection.folderId,
                     folders,
+                    selection.unreadMode,
                 )
             assertEquals(index, resolved)
         }

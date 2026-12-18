@@ -87,9 +87,11 @@ class CustomFolderTabDpadTest {
                     override fun selectTab(
                         filter: ChatType?,
                         archivedMode: Boolean,
+                        unreadMode: Boolean,
                     ) {
                         tabFilter.currentChatTypeFilter = filter
                         tabFilter.isArchivedTabSelected = archivedMode
+                        tabFilter.isUnreadTabSelected = unreadMode
                         tabFilter.isFoldersTabSelected = false
                         tabFilter.activeFolderId = null
                         tabFilter.activeFolderFilter = null
@@ -115,6 +117,7 @@ class CustomFolderTabDpadTest {
         createFolderTabs().renderChatFolderTabs(rootView, folders)
 
         assertTrue(tabFilter.isTabView(rootView.findViewById(R.id.tab_all)))
+        assertTrue(tabFilter.isTabView(rootView.findViewById(R.id.tab_unread)))
         assertTrue(tabFilter.isTabView(rootView.findViewById(R.id.tab_direct)))
         assertTrue(tabFilter.isTabView(rootView.findViewById(R.id.tab_groups)))
         assertTrue(tabFilter.isTabView(rootView.findViewById(R.id.tab_channels)))

@@ -109,6 +109,8 @@ class TelegramStateActionsC(
     val stopVoiceIfExpired: (List<MessageModel>) -> Unit = {},
     val updatePaidMessageBanner: (Long) -> Unit = {},
     val onPaidMessageSendError: (com.teleflip.app.telegram.PaidMessageSendError) -> Unit = {},
+    val onChatListUpdated: (List<ChatModel>) -> Unit = {},
+    val focusSelectedTabView: () -> Unit = {},
 )
 
 /** Sibling flows the Telegram-state collectors reach. */
@@ -404,6 +406,7 @@ class TelegramStateFlow(
         }
         if (stateA.currentScreen() != Screen.CHAT_LIST) return
 
+        actionsC.onChatListUpdated(chats)
         val filtered = actionsB.filterChatsForCurrentTab(chats)
         val wasEmpty = (stateB.chatListAdapter()?.itemCount ?: 0) == 0
         val rv = stateB.rvChats()
@@ -431,7 +434,13 @@ class TelegramStateFlow(
         anchorChatId: Long?,
         anchorTop: Int?,
     ) {
-        if (stateA.currentScreen() != Screen.CHAT_LIST || filtered.isEmpty()) return
+        if (stateA.currentScreen() != Screen.CHAT_LIST) return
+        if (filtered.isEmpty()) {
+            if (!actionsB.isTabViewFocused()) {
+                actionsC.focusSelectedTabView()
+            }
+            return
+        }
         if (!isListFocused || actionsB.isTabViewFocused()) return
 
         val targetPos = resolveChatListTargetPosition(wasAtTop, anchorChatId)
@@ -504,6 +513,9 @@ class TelegramStateFlow(
             } else {
                 progressView?.visibility = View.GONE
                 emptyView?.visibility = View.VISIBLE
+                if (!actionsB.isTabViewFocused()) {
+                    actionsC.focusSelectedTabView()
+                }
             }
         }
     }

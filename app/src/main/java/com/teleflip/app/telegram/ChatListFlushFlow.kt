@@ -123,6 +123,10 @@ class ChatListFlushFlow(
         }
     }
 
+    fun flushChatListNow() {
+        flushPendingChatList(allowExit = false)
+    }
+
     @VisibleForTesting
     internal fun flushChatListNowForTesting() {
         flushPendingChatList(allowExit = false)
