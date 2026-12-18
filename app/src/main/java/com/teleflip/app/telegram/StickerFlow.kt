@@ -7,6 +7,7 @@ import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.storage.AutoDownloadMediaType
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,7 @@ class StickerFlow(
     private val dispatchMessage: (TdApi.SendMessage) -> Unit,
     private val createSendOptions: (Boolean, TdApi.MessageSchedulingState?) -> TdApi.MessageSendOptions,
     private val requestFileDownload: (Int, Int) -> Unit,
-    private val resolveFile: (TdApi.File?) -> Pair<Int, String?>,
+    private val resolveFile: (TdApi.File?, AutoDownloadMediaType) -> Pair<Int, String?>,
     private val registerCustomEmojiSticker: (String, StickerItem) -> Unit,
     private val reportOperationError: (String) -> Unit,
 ) {
@@ -230,7 +231,7 @@ class StickerFlow(
                             resultList.add(item)
                         }
                         if (!st.sticker.local.isDownloadingCompleted) {
-                            resolveFile(st.sticker)
+                            resolveFile(st.sticker, AutoDownloadMediaType.STICKERS_AND_ANIMATIONS)
                         }
                     }
                 }
@@ -265,7 +266,7 @@ class StickerFlow(
                                                 resultList.add(item)
                                             }
                                             if (!st.sticker.local.isDownloadingCompleted) {
-                                                resolveFile(st.sticker)
+                                                resolveFile(st.sticker, AutoDownloadMediaType.STICKERS_AND_ANIMATIONS)
                                             }
                                         }
                                     }

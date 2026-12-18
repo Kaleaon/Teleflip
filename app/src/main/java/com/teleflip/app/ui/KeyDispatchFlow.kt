@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
 import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.CallState
@@ -104,7 +105,7 @@ class KeyDispatchFlow(
 
         // Passcode Unlock Screen Key Routing
         if (state.currentScreen() == Screen.PASSCODE_LOCK &&
-            event.action == KeyEvent.ACTION_DOWN &&
+            isDownOrUpAction(event.action) &&
             actions.handlePasscodeLockKeyDown(keyCode, event)
         ) {
             return true
@@ -276,9 +277,16 @@ class KeyDispatchFlow(
                     }
                     return true
                 }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP && flows.overlaySoftkeySync().focusActiveCallOverlayIfVisible()) {
+                if (keyCode == KeyEvent.KEYCODE_DPAD_UP &&
+                    (
+                        flows.overlaySoftkeySync().focusConnectionStatusIfVisible() ||
+                            flows.overlaySoftkeySync().focusActiveCallOverlayIfVisible()
+                    )
+                ) {
                     return true
                 }
+            } else if ((views.currentFocus() ?: views.decorFindFocus())?.id == R.id.tv_connection_status) {
+                if (handleConnectionStatusKeyDown(keyCode)) return true
             } else {
                 // Left/Right D-pad keys cycle filter tabs when list is focused
                 if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -333,6 +341,25 @@ class KeyDispatchFlow(
 
         return actions.superDispatch(event)
     }
+
+    private fun handleConnectionStatusKeyDown(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            -> true
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                flows.focusNavigationFlow().focusSelectedTabView()
+                if (!flows.chatListTabFilter().isTabViewFocused() && (state.chatListAdapter()?.itemCount ?: 0) > 0) {
+                    flows.focusNavigationFlow().focusChatAt(0)
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                flows.overlaySoftkeySync().focusActiveCallOverlayIfVisible()
+                true
+            }
+            else -> false
+        }
 
     private fun isLoginTypingKey(keyCode: Int): Boolean =
         (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
@@ -389,6 +416,8 @@ class KeyDispatchFlow(
         }
         return engine?.handleKeyEvent(keyCode, event) == true
     }
+
+    private fun isDownOrUpAction(action: Int): Boolean = action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP
 
     private fun isDpadDirectionKey(keyCode: Int): Boolean =
         when (keyCode) {

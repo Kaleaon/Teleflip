@@ -102,6 +102,13 @@ class ChatListRenderFlow(
                 telegramManager = telegramManager(),
             )
         }
+        tvConnectionStatus?.setOnFocusChangeListener { _, _ ->
+            if (state.currentScreen() == Screen.CHAT_LIST &&
+                activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() != true
+            ) {
+                tabs.applyChatListSoftkeys()
+            }
+        }
 
         val rvChats = binding.rvChats
         rvChats?.layoutManager = LinearLayoutManager(activity)

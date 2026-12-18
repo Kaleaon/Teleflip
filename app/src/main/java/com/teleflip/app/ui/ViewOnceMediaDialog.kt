@@ -14,16 +14,21 @@ import android.widget.TextView
 import android.widget.VideoView
 import coil.dispose
 import coil.load
+import coil.request.CachePolicy
 import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.report.CoroutineFailureHandler
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
@@ -40,12 +45,22 @@ class ViewOnceMediaDialog(
     private val onOpenContent: (chatId: Long, messageId: Long) -> Unit,
     private val onRequestDownload: (Int) -> Unit,
     private val messageUpdates: StateFlow<Map<Long, List<MessageModel>>>? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : BaseDialog(context) {
-    private val dialogJob = SupervisorJob()
+    internal val dialogJob = SupervisorJob()
     private val dialogScope =
         CoroutineScope(
             Dispatchers.Main + dialogJob +
                 CoroutineFailureHandler.handler("ViewOnceMediaDialog"),
+        )
+    private var mediaResolveJob: Job? = null
+
+    internal val videoAudioController =
+        VideoAudioController(
+            context = context,
+            onTransientLoss = { pauseVideoPlayback() },
+            onFullLoss = { stopVideoForFocusLoss() },
+            onAnnounce = { text -> window?.decorView?.announceForAccessibility(text) },
         )
 
     private var tvSender: TextView? = null
@@ -109,9 +124,6 @@ class ViewOnceMediaDialog(
                 val pathChanged = latest.mediaFilePath != message.mediaFilePath
                 message = latest
                 if (latest.isExpiredMedia) {
-                    stopVideoPlayback()
-                    ivPhoto?.dispose()
-                    ivPhoto?.setImageDrawable(null)
                     dismiss()
                 } else if (pathChanged && !latest.mediaFilePath.isNullOrBlank()) {
                     bindMedia()
@@ -121,35 +133,61 @@ class ViewOnceMediaDialog(
     }
 
     private fun bindMedia() {
-        if (message.isExpiredMedia) {
+        mediaResolveJob?.cancel()
+        mediaResolveJob = null
+        val currentMessage = message
+        val path = currentMessage.mediaFilePath
+        if (currentMessage.isExpiredMedia) {
             showStatus("This view-once media has expired")
-            return
-        }
-        val path = message.mediaFilePath
-        if (path.isNullOrBlank() || !File(path).isFile) {
-            showStatus("Downloading view-once media…")
-            if (!downloadRequested && message.mediaFileId > 0) {
-                downloadRequested = true
-                onRequestDownload(message.mediaFileId)
-            }
-            return
-        }
-
-        tvStatus?.visibility = View.GONE
-        if (isVideoMedia) {
-            ivPhoto?.visibility = View.GONE
-            bindVideo(path)
+        } else if (path.isNullOrBlank()) {
+            showDownloadingAndRequestIfNeeded(currentMessage)
         } else {
-            vvVideo?.visibility = View.GONE
-            bindPhoto(path)
+            mediaResolveJob =
+                dialogScope.launch {
+                    val fileExists = withContext(ioDispatcher) { File(path).isFile }
+                    if (!isActive || isStaleMessage(currentMessage)) return@launch
+                    if (!fileExists) {
+                        showDownloadingAndRequestIfNeeded(currentMessage)
+                        return@launch
+                    }
+
+                    tvStatus?.visibility = View.GONE
+                    if (isVideoMedia) {
+                        ivPhoto?.visibility = View.GONE
+                        bindVideo(path)
+                    } else {
+                        vvVideo?.visibility = View.GONE
+                        bindPhoto(path)
+                    }
+                    notifyContentOpenedOnce()
+                }
         }
-        notifyContentOpenedOnce()
+    }
+
+    private fun isStaleMessage(expected: MessageModel): Boolean =
+        message.id != expected.id ||
+            message.mediaFilePath != expected.mediaFilePath ||
+            message.isExpiredMedia
+
+    private fun showDownloadingAndRequestIfNeeded(currentMessage: MessageModel) {
+        showStatus("Downloading view-once media…")
+        if (!downloadRequested && currentMessage.mediaFileId > 0) {
+            downloadRequested = true
+            onRequestDownload(currentMessage.mediaFileId)
+        }
     }
 
     private fun bindPhoto(path: String) {
         val photoView = ivPhoto ?: return
+        val metrics = context.resources.displayMetrics
         photoView.visibility = View.VISIBLE
         photoView.load(File(path)) {
+            size(
+                metrics.widthPixels.coerceAtLeast(1),
+                metrics.heightPixels.coerceAtLeast(1),
+            )
+            memoryCachePolicy(CachePolicy.DISABLED)
+            diskCachePolicy(CachePolicy.DISABLED)
             allowHardware(false)
         }
         applyTransform()
@@ -162,17 +200,21 @@ class ViewOnceMediaDialog(
         videoView.setVideoURI(Uri.fromFile(File(path)))
         videoView.setOnPreparedListener { mp ->
             mp.isLooping = false
+            videoAudioController.requestVideoAudioFocus()
             isVideoPlaying = true
             videoView.start()
             updateSoftkeys()
         }
         videoView.setOnCompletionListener {
             isVideoPlaying = false
+            videoAudioController.abandonVideoAudioFocus()
             updateSoftkeys()
         }
         videoView.setOnErrorListener { _, _, _ ->
             isVideoPlaying = false
+            videoAudioController.abandonVideoAudioFocus()
             showStatus("Unable to play view-once video")
+            updateSoftkeys()
             true
         }
         updateSoftkeys()
@@ -277,6 +319,19 @@ class ViewOnceMediaDialog(
         updateSoftkeys()
     }
 
+    private fun pauseVideoPlayback() {
+        if (!isVideoPlaying) return
+        vvVideo?.pause()
+        isVideoPlaying = false
+        updateSoftkeys()
+    }
+
+    private fun stopVideoForFocusLoss() {
+        stopVideoPlayback()
+        videoAudioController.abandonVideoAudioFocus()
+        updateSoftkeys()
+    }
+
     private fun stopVideoPlayback() {
         isVideoPlaying = false
         try {
@@ -284,6 +339,19 @@ class ViewOnceMediaDialog(
         } catch (ignored: Exception) {
             android.util.Log.d("ViewOnceMediaDialog", "stopPlayback ignored: ${ignored.message}")
         }
+    }
+
+    private fun releaseResources() {
+        mediaResolveJob?.cancel()
+        mediaResolveJob = null
+        vvVideo?.setOnPreparedListener(null)
+        vvVideo?.setOnCompletionListener(null)
+        vvVideo?.setOnErrorListener(null)
+        stopVideoPlayback()
+        videoAudioController.abandonVideoAudioFocus()
+        ivPhoto?.dispose()
+        ivPhoto?.setImageDrawable(null)
+        dialogJob.cancelChildren()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -314,11 +382,13 @@ class ViewOnceMediaDialog(
         return if (handled) true else super.dispatchKeyEvent(event)
     }
 
+    public override fun onStop() {
+        releaseResources()
+        super.onStop()
+    }
+
     override fun dismiss() {
-        stopVideoPlayback()
-        ivPhoto?.dispose()
-        ivPhoto?.setImageDrawable(null)
-        dialogJob.cancelChildren()
+        releaseResources()
         super.dismiss()
     }
 }

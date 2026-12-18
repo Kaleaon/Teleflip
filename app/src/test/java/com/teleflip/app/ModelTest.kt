@@ -158,7 +158,7 @@ class ModelTest {
     fun testEnumValues() {
         assertEquals(4, ChatType.values().size)
         assertEquals(4, MessageStatus.values().size)
-        assertEquals(16, MediaType.values().size)
+        assertEquals(17, MediaType.values().size)
     }
 
     @Test

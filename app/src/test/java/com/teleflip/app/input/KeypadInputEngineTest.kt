@@ -661,4 +661,47 @@ class KeypadInputEngineTest {
             assertEquals("23456789", editable.toString())
         }
     }
+
+    @Test
+    fun testFocusGatedModeIndicatorUpdatesAndAnnouncesOnlyWhenFocused() {
+        val modeIndicator = mock(android.widget.TextView::class.java)
+        `when`(editText.hasFocus()).thenReturn(false)
+
+        val engine =
+            KeypadInputEngine(
+                editText = editText,
+                modeIndicator = modeIndicator,
+                showModeIndicatorOnlyWhenFocused = true,
+            )
+
+        org.mockito.Mockito.verify(modeIndicator).visibility = View.GONE
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).visibility = View.VISIBLE
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).announceForAccessibility(org.mockito.Mockito.any())
+
+        // Unfocused setMode and isModeSwitchingEnabled must not show or announce
+        engine.setMode(InputMode.LOWER)
+        engine.isModeSwitchingEnabled = true
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).visibility = View.VISIBLE
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).announceForAccessibility(org.mockito.Mockito.any())
+
+        // Gaining focus shows badge and announces current mode once
+        `when`(editText.hasFocus()).thenReturn(true)
+        focusChangeListener?.onFocusChange(editText, true)
+        org.mockito.Mockito.verify(modeIndicator).visibility = View.VISIBLE
+        org.mockito.Mockito.verify(modeIndicator).text = "[#] abc"
+        org.mockito.Mockito.verify(modeIndicator).announceForAccessibility("Input mode abc")
+
+        // Pressing '#' while focused updates text and announces
+        engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, createDownEvent(KeyEvent.KEYCODE_POUND))
+        org.mockito.Mockito.verify(modeIndicator).text = "[#] ABC"
+        org.mockito.Mockito.verify(modeIndicator).announceForAccessibility("Input mode ABC")
+
+        // Pending char + focus loss commits char and hides badge
+        engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+        assertTrue(engine.hasPendingInput)
+        `when`(editText.hasFocus()).thenReturn(false)
+        focusChangeListener?.onFocusChange(editText, false)
+        assertFalse(engine.hasPendingInput)
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.atLeast(2)).visibility = View.GONE
+    }
 }

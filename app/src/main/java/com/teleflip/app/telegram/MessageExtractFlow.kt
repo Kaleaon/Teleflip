@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.calls.CallLabels
+import com.teleflip.app.model.ChecklistTask
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
@@ -179,6 +180,7 @@ class MessageExtractFlow {
             TdApi.MessagePremiumGiftCode.CONSTRUCTOR to MediaType.PREMIUM_GIFT_CODE,
             TdApi.MessageGift.CONSTRUCTOR to MediaType.STAR_GIFT,
             TdApi.MessageUpgradedGift.CONSTRUCTOR to MediaType.STAR_GIFT,
+            TdApi.MessageChecklist.CONSTRUCTOR to MediaType.CHECKLIST,
         )
 
     // Refresh coordinates/live state on a content update; other
@@ -259,6 +261,29 @@ class MessageExtractFlow {
             else -> model
         }
 
+    fun applyChecklistFields(
+        model: MessageModel,
+        content: TdApi.MessageContent?,
+    ): MessageModel {
+        val list = (content as? TdApi.MessageChecklist)?.list ?: return model
+        val tasks =
+            list.tasks.orEmpty().map { task ->
+                ChecklistTask(
+                    id = task.id,
+                    text = task.text?.text.orEmpty(),
+                    isDone = task.completedBy != null,
+                )
+            }
+        return model.copy(
+            checklistTitle = list.title?.text.orEmpty(),
+            checklistTasks = tasks,
+            checklistOthersCanAddTasks = list.othersCanAddTasks,
+            checklistCanAddTasks = list.canAddTasks,
+            checklistOthersCanMarkTasksAsDone = list.othersCanMarkTasksAsDone,
+            checklistCanMarkTasksAsDone = list.canMarkTasksAsDone,
+        )
+    }
+
     fun isExpiredMediaContent(content: TdApi.MessageContent?): Boolean =
         when (content) {
             is TdApi.MessageExpiredPhoto,
@@ -279,6 +304,7 @@ class MessageExtractFlow {
             is TdApi.MessageExpiredVideo,
             is TdApi.MessageExpiredVoiceNote,
             is TdApi.MessageExpiredVideoNote,
+            is TdApi.MessageChecklist,
             -> true
             else -> false
         }

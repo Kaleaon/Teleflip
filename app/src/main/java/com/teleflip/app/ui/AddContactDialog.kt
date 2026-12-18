@@ -71,7 +71,6 @@ class AddContactDialog(
 
         tvError = findViewById(R.id.tv_add_contact_error)
         val tvTitle = findViewById<TextView>(R.id.tv_add_contact_title)
-        val tvMode = findViewById<TextView>(R.id.tv_add_contact_input_mode)
         val livFirstName = findViewById<LabeledInputView>(R.id.liv_contact_first_name)
         val livLastName = findViewById<LabeledInputView>(R.id.liv_contact_last_name)
         val livPhone = findViewById<LabeledInputView>(R.id.liv_contact_phone)
@@ -105,17 +104,19 @@ class AddContactDialog(
                 updateSoftkeys()
             }
 
-        val editTexts = listOfNotNull(etFirstName, etLastName, etPhone)
-        editTexts.forEach { field ->
+        val labeledInputs = listOfNotNull(livFirstName, livLastName, livPhone)
+        labeledInputs.forEach { liv ->
+            val field = liv.editText
             field.onFocusChangeListener = focusChangeListener
             val engine =
                 KeypadInputEngine(
                     editText = field,
-                    modeIndicator = tvMode,
+                    modeIndicator = liv.modeView,
                     timeoutMs = timeoutMs,
                     onSymbolRequested = {
                         SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
                     },
+                    showModeIndicatorOnlyWhenFocused = true,
                 )
             engines[field.id] = engine
             registerKeypadInput(field, engine)
@@ -141,10 +142,6 @@ class AddContactDialog(
         btnCancel?.setOnClickListener { dismiss() }
 
         etFirstName?.requestFocus()
-        // Sync mode indicator to the initially focused first-name field.
-        etFirstName?.id?.let { firstId ->
-            engines[firstId]?.setMode(InputMode.CAP_FIRST)
-        }
         updateSoftkeys()
     }
 

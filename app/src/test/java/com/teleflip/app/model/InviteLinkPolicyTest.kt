@@ -1,6 +1,7 @@
 package com.teleflip.app.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -90,5 +91,74 @@ class InviteLinkPolicyTest {
             InviteLinkPolicy.revokeConfirmTitle(plain)
                 .contains("can no longer join"),
         )
+    }
+
+    @Test
+    fun canEditBlocksPrimaryLinksOnly() {
+        val primary = InviteLinkPolicy.InviteLinkInfo(link = "l", isPrimary = true)
+        val secondary = InviteLinkPolicy.InviteLinkInfo(link = "l", isPrimary = false)
+        assertFalse(InviteLinkPolicy.canEdit(primary))
+        assertTrue(InviteLinkPolicy.canEdit(secondary))
+    }
+
+    @Test
+    fun memberLimitValidationAndParsingRespectBounds() {
+        assertTrue(InviteLinkPolicy.isValidMemberLimit(0))
+        assertTrue(InviteLinkPolicy.isValidMemberLimit(1))
+        assertTrue(InviteLinkPolicy.isValidMemberLimit(99_999))
+        assertFalse(InviteLinkPolicy.isValidMemberLimit(-1))
+        assertFalse(InviteLinkPolicy.isValidMemberLimit(100_000))
+
+        assertEquals(0, InviteLinkPolicy.parseMemberLimit(""))
+        assertEquals(0, InviteLinkPolicy.parseMemberLimit("   "))
+        assertEquals(0, InviteLinkPolicy.parseMemberLimit("0"))
+        assertEquals(25, InviteLinkPolicy.parseMemberLimit(" 25 "))
+        assertEquals(99_999, InviteLinkPolicy.parseMemberLimit("99999"))
+        assertNull(InviteLinkPolicy.parseMemberLimit("-1"))
+        assertNull(InviteLinkPolicy.parseMemberLimit("100000"))
+        assertNull(InviteLinkPolicy.parseMemberLimit("abc"))
+    }
+
+    @Test
+    fun effectiveMemberLimitEnforcesMutualExclusionWithApproval() {
+        assertEquals(25, InviteLinkPolicy.effectiveMemberLimit(25, createsJoinRequest = false))
+        assertEquals(0, InviteLinkPolicy.effectiveMemberLimit(0, createsJoinRequest = false))
+        assertEquals(0, InviteLinkPolicy.effectiveMemberLimit(25, createsJoinRequest = true))
+        assertEquals(0, InviteLinkPolicy.effectiveMemberLimit(99_999, createsJoinRequest = true))
+    }
+
+    @Test
+    fun expirationTimestampAndCustomDaysCalculation() {
+        val now = 1_750_000_000L
+        assertEquals(0, InviteLinkPolicy.expirationTimestamp(0L, now))
+        assertEquals(0, InviteLinkPolicy.expirationTimestamp(-100L, now))
+        assertEquals(
+            1_750_003_600,
+            InviteLinkPolicy.expirationTimestamp(InviteLinkPolicy.SECONDS_PER_HOUR, now),
+        )
+        assertEquals(
+            1_750_086_400,
+            InviteLinkPolicy.expirationTimestamp(InviteLinkPolicy.SECONDS_PER_DAY, now),
+        )
+        assertEquals(
+            1_750_604_800,
+            InviteLinkPolicy.expirationTimestamp(InviteLinkPolicy.SECONDS_PER_WEEK, now),
+        )
+        assertEquals(
+            Int.MAX_VALUE,
+            InviteLinkPolicy.expirationTimestamp(Long.MAX_VALUE / 4, now),
+        )
+
+        assertEquals(1, InviteLinkPolicy.parseCustomExpirationDays("1"))
+        assertEquals(14, InviteLinkPolicy.parseCustomExpirationDays(" 14 "))
+        assertEquals(
+            InviteLinkPolicy.MAX_EXPIRATION_DAYS,
+            InviteLinkPolicy.parseCustomExpirationDays(InviteLinkPolicy.MAX_EXPIRATION_DAYS.toString()),
+        )
+        assertNull(InviteLinkPolicy.parseCustomExpirationDays("0"))
+        assertNull(InviteLinkPolicy.parseCustomExpirationDays("-5"))
+        assertNull(InviteLinkPolicy.parseCustomExpirationDays("3651"))
+        assertNull(InviteLinkPolicy.parseCustomExpirationDays(""))
+        assertNull(InviteLinkPolicy.parseCustomExpirationDays("two"))
     }
 }

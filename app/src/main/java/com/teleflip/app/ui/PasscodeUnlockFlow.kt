@@ -137,37 +137,61 @@ class PasscodeUnlockFlow(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        return when {
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> {
-                state.passcodeLockDialogs().focusForgotButton()
-                true
-            }
-            keyCode == KeyEvent.KEYCODE_DPAD_UP -> {
-                state.passcodeLockDialogs().focusPasscodeDots()
-                true
-            }
+        val action = event.action
+        val isSupportedAction = action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP
+        if (!isSupportedAction || !isHandledPasscodeLockKey(keyCode)) return false
+        if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            dispatchPasscodeLockKeyDown(keyCode, event)
+        }
+        return true
+    }
+
+    private fun isHandledPasscodeLockKey(keyCode: Int): Boolean =
+        when {
+            keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> true
+            keyCode == KeyEvent.KEYCODE_DPAD_UP -> true
+            keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> true
+            keyCode == KeyEvent.KEYCODE_DEL -> true
+            keyCode == KeyEvent.KEYCODE_STAR -> true
+            SoftkeyUtils.isCenterKey(keyCode) -> true
+            else -> false
+        }
+
+    private fun dispatchPasscodeLockKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+    ) {
+        when {
+            keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> state.passcodeLockDialogs().focusForgotButton()
+            keyCode == KeyEvent.KEYCODE_DPAD_UP -> state.passcodeLockDialogs().focusPasscodeDots()
             keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
                 state.passcodeLockDialogs().focusPasscodeDots()
                 val digit = (keyCode - KeyEvent.KEYCODE_0).toString()
                 state.passcodeLockDialogs().onDigitPressed(digit)
-                true
             }
             keyCode == KeyEvent.KEYCODE_DEL -> {
                 state.passcodeLockDialogs().focusPasscodeDots()
                 state.passcodeLockDialogs().onBackspacePressed()
-                true
             }
-            SoftkeyUtils.isCenterKey(keyCode) -> {
-                if (state.passcodeLockDialogs().isForgotButtonFocused()) {
-                    state.passcodeLockDialogs().performForgotClick()
-                } else if (state.passcodeEntryLength() == passcodePinLength) {
-                    actions.attemptPasscodeUnlock()
-                } else {
-                    actions.softkeyHandleKeyEvent(keyCode, event)
+            keyCode == KeyEvent.KEYCODE_STAR -> {
+                if (state.passcodeLockDialogs().isBiometricAvailable()) {
+                    state.passcodeLockDialogs().triggerBiometricUnlock()
                 }
-                true
             }
-            else -> false
+            SoftkeyUtils.isCenterKey(keyCode) -> handlePasscodeCenterKey(keyCode, event)
+        }
+    }
+
+    private fun handlePasscodeCenterKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ) {
+        if (state.passcodeLockDialogs().isForgotButtonFocused()) {
+            state.passcodeLockDialogs().performForgotClick()
+        } else if (state.passcodeEntryLength() == passcodePinLength) {
+            actions.attemptPasscodeUnlock()
+        } else {
+            actions.softkeyHandleKeyEvent(keyCode, event)
         }
     }
 }

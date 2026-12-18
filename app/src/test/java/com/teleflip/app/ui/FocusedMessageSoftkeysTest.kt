@@ -40,6 +40,7 @@ class FocusedMessageSoftkeysTest {
     private var centerLabel: String = ""
     private var rightLabel: String = ""
     private var captureMode: AudioCaptureMode = AudioCaptureMode.NONE
+    private val openedChecklistMessages = mutableListOf<MessageModel>()
 
     private val chat =
         ChatModel(
@@ -131,6 +132,7 @@ class FocusedMessageSoftkeysTest {
                         readAloud = { readAloudDialogs },
                         voicePlayback = { voicePlaybackFlow },
                         paidMedia = { paidMediaDialogs },
+                        showChecklistMenu = { openedChecklistMessages.add(it) },
                     ),
                 views =
                     FocusedMessageSoftkeyViews(
@@ -408,5 +410,17 @@ class FocusedMessageSoftkeysTest {
         `when`(messageAdapter.isMediaSpoilerRevealed(41L)).thenReturn(true)
         softkeys.updateSoftkeysForFocusedMessage(chat, spoilerVideo)
         assertEquals("Play", leftLabel)
+    }
+
+    @Test
+    fun checklistMessageShowsTasksSoftkeyAndOpensChecklistMenu() {
+        val checklistMsg = message(id = 42L, mediaType = MediaType.CHECKLIST)
+        softkeys.updateSoftkeysForFocusedMessage(chat, checklistMsg)
+
+        assertEquals("Tasks", leftLabel)
+        assertEquals("Options", centerLabel)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        assertEquals(listOf(checklistMsg), openedChecklistMessages)
     }
 }
