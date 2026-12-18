@@ -319,6 +319,19 @@
                     android:layout_marginBottom="6dp" />
 
                 <Button
+                    android:id="@+id/btn_folder_share_links"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="🔗 Share Links"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:visibility="gone"
+                    android:layout_marginBottom="6dp" />
+
+                <Button
                     android:id="@+id/btn_folder_delete"
                     android:layout_width="match_parent"
                     android:layout_height="40dp"
@@ -378,6 +391,55 @@
                     android:focusable="true"
                     android:focusableInTouchMode="true"
                     android:layout_marginTop="8dp" />
+            </LinearLayout>
+
+            <!-- SHARE LINKS SECTION -->
+            <LinearLayout
+                android:id="@+id/layout_folder_share_links_section"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/btn_share_link_create"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="+ Create Invite Link"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginBottom="10dp" />
+
+                <TextView
+                    android:id="@+id/tv_share_links_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="No invite links yet. Create one to share this folder."
+                    android:textColor="?attr/tfTextSecondary"
+                    android:textSize="12sp"
+                    android:visibility="gone"
+                    android:layout_marginBottom="10dp" />
+
+                <LinearLayout
+                    android:id="@+id/layout_share_links_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <Button
+                    android:id="@+id/btn_share_links_back"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="Back"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:layout_marginTop="6dp" />
             </LinearLayout>
 
         </LinearLayout>

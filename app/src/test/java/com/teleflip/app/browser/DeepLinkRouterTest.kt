@@ -121,6 +121,26 @@ class DeepLinkRouterTest {
     }
 
     @Test
+    fun testTgAddlistAndHttpsAddlistAreTelegramInternal() {
+        assertEquals(
+            DeepLinkDestination.TelegramInternal,
+            DeepLinkRouter.classify("tg://addlist?slug=workTeam26"),
+        )
+        assertEquals(
+            DeepLinkDestination.TelegramInternal,
+            DeepLinkRouter.classify("TG://ADDLIST?slug=workTeam26"),
+        )
+        assertEquals(
+            DeepLinkDestination.TelegramInternal,
+            DeepLinkRouter.classify("https://t.me/addlist/workTeam26"),
+        )
+        assertEquals(
+            DeepLinkDestination.TelegramInternal,
+            DeepLinkRouter.classify("t.me/addlist/workTeam26"),
+        )
+    }
+
+    @Test
     fun testTgLoginIsQrLogin() {
         assertEquals(
             DeepLinkDestination.QrLogin,

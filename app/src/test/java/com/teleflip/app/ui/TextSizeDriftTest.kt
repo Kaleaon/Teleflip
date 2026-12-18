@@ -283,9 +283,12 @@ class TextSizeDriftTest {
                     "@+id/btn_folder_included_chats" to minPrimarySp,
                     "@+id/btn_folder_excluded_chats" to minPrimarySp,
                     "@+id/btn_folder_save" to minPrimarySp,
+                    "@+id/btn_folder_share_links" to minPrimarySp,
                     "@+id/btn_folder_delete" to minPrimarySp,
                     "@+id/btn_folder_cancel" to minPrimarySp,
                     "@+id/btn_chat_picker_done" to minPrimarySp,
+                    "@+id/btn_share_link_create" to minPrimarySp,
+                    "@+id/btn_share_links_back" to minPrimarySp,
                 ),
             "app/src/main/res/layout/dialog_destructive_action.xml" to
                 listOf(
@@ -311,6 +314,11 @@ class TextSizeDriftTest {
                 ),
             "app/src/main/res/layout/view_call_log_item.xml" to
                 listOf("@+id/tv_call_peer_name" to minPrimarySp),
+            "app/src/main/res/layout/dialog_qr_scanner.xml" to
+                listOf(
+                    "@+id/tv_qr_scanner_title" to minPrimarySp,
+                    "@+id/tv_qr_scanner_status" to minPrimarySp,
+                ),
             "app/src/main/res/layout/dialog_encryption_key.xml" to
                 listOf("@+id/tv_encryption_key_fingerprint" to minPrimarySp),
         )

@@ -16,10 +16,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.ChatFolderInvitePolicy
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatFolderRules
 import com.teleflip.app.telegram.TelegramManager
+import org.drinkless.tdlib.TdApi
 
 /**
  * Dedicated keypad-first Chat Folders Manager dialog extending [BaseDialog].
@@ -28,7 +30,7 @@ import com.teleflip.app.telegram.TelegramManager
  * chat inclusions/exclusions, reordering, and deleting custom folders using
  * only the 5-way D-pad, softkeys, and physical multi-tap keypad.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 class ChatFoldersDialog(
     context: Context,
     private val telegramManager: TelegramManager,
@@ -43,6 +45,13 @@ class ChatFoldersDialog(
         LIST,
         EDITOR,
         CHAT_PICKER,
+        SHARE_LINKS,
+    }
+
+    private enum class PickerPurpose {
+        INCLUDED_CHATS,
+        EXCLUDED_CHATS,
+        INVITE_LINK_CHATS,
     }
 
     private var mode: Mode = Mode.LIST
@@ -54,8 +63,13 @@ class ChatFoldersDialog(
     private var editingRules: ChatFolderRules = ChatFolderRules()
     private val editingIncludedIds = linkedSetOf<Long>()
     private val editingExcludedIds = linkedSetOf<Long>()
-    private var pickingIncludedChats: Boolean = true
+    private var pickerPurpose: PickerPurpose = PickerPurpose.INCLUDED_CHATS
     private var isSaving: Boolean = false
+    private val shareInviteLinks = mutableListOf<TdApi.ChatFolderInviteLink>()
+    private val eligibleShareChatIds = mutableListOf<Long>()
+    private val editingLinkChatIds = linkedSetOf<Long>()
+    private var editingInviteLinkUrl: String? = null
+    private var editingInviteLinkName: String = ""
 
     private var titleEngine: KeypadInputEngine? = null
     private var etTitle: EditText? = null
@@ -67,10 +81,13 @@ class ChatFoldersDialog(
     private var listSection: View? = null
     private var editorSection: View? = null
     private var pickerSection: View? = null
+    private var shareLinksSection: View? = null
     private var foldersContainer: LinearLayout? = null
     private var pickerContainer: LinearLayout? = null
+    private var shareLinksContainer: LinearLayout? = null
     private var tvEmpty: TextView? = null
     private var tvPickerHeading: TextView? = null
+    private var tvShareLinksEmpty: TextView? = null
 
     private var btnNewFolder: Button? = null
     private var btnClose: Button? = null
@@ -85,9 +102,12 @@ class ChatFoldersDialog(
     private var btnIncludedChats: Button? = null
     private var btnExcludedChats: Button? = null
     private var btnSave: Button? = null
+    private var btnShareLinks: Button? = null
     private var btnDelete: Button? = null
     private var btnCancel: Button? = null
     private var btnPickerDone: Button? = null
+    private var btnCreateInviteLink: Button? = null
+    private var btnShareLinksBack: Button? = null
 
     override fun getErrorTextView(): TextView? = tvError
 
@@ -104,6 +124,7 @@ class ChatFoldersDialog(
         bindListListeners()
         bindEditorListeners()
         bindPickerListeners()
+        bindShareLinksListeners()
 
         if (startInCreateMode) {
             openEditor(null)
@@ -120,10 +141,13 @@ class ChatFoldersDialog(
         listSection = findViewById(R.id.layout_folders_list_section)
         editorSection = findViewById(R.id.layout_folder_editor_section)
         pickerSection = findViewById(R.id.layout_folder_chat_picker_section)
+        shareLinksSection = findViewById(R.id.layout_folder_share_links_section)
         foldersContainer = findViewById(R.id.layout_folders_container)
         pickerContainer = findViewById(R.id.layout_chat_picker_container)
+        shareLinksContainer = findViewById(R.id.layout_share_links_container)
         tvEmpty = findViewById(R.id.tv_folders_empty)
         tvPickerHeading = findViewById(R.id.tv_chat_picker_heading)
+        tvShareLinksEmpty = findViewById(R.id.tv_share_links_empty)
 
         btnNewFolder = findViewById(R.id.btn_folder_new)
         btnClose = findViewById(R.id.btn_folders_close)
@@ -139,9 +163,12 @@ class ChatFoldersDialog(
         btnIncludedChats = findViewById(R.id.btn_folder_included_chats)
         btnExcludedChats = findViewById(R.id.btn_folder_excluded_chats)
         btnSave = findViewById(R.id.btn_folder_save)
+        btnShareLinks = findViewById(R.id.btn_folder_share_links)
         btnDelete = findViewById(R.id.btn_folder_delete)
         btnCancel = findViewById(R.id.btn_folder_cancel)
         btnPickerDone = findViewById(R.id.btn_chat_picker_done)
+        btnCreateInviteLink = findViewById(R.id.btn_share_link_create)
+        btnShareLinksBack = findViewById(R.id.btn_share_links_back)
     }
 
     private fun setupTitleInput() {
@@ -196,15 +223,21 @@ class ChatFoldersDialog(
             editingRules = editingRules.copy(excludeArchived = !editingRules.excludeArchived)
             updateEditorLabels()
         }
-        btnIncludedChats?.setOnClickListener { openChatPicker(included = true) }
-        btnExcludedChats?.setOnClickListener { openChatPicker(included = false) }
+        btnIncludedChats?.setOnClickListener { openChatPicker(PickerPurpose.INCLUDED_CHATS) }
+        btnExcludedChats?.setOnClickListener { openChatPicker(PickerPurpose.EXCLUDED_CHATS) }
         btnSave?.setOnClickListener { saveCurrentFolder() }
+        btnShareLinks?.setOnClickListener { openShareLinksMode() }
         btnDelete?.setOnClickListener { deleteEditingFolder() }
         btnCancel?.setOnClickListener { handleBackNavigation() }
     }
 
     private fun bindPickerListeners() {
-        btnPickerDone?.setOnClickListener { returnFromChatPicker() }
+        btnPickerDone?.setOnClickListener { confirmChatPicker() }
+    }
+
+    private fun bindShareLinksListeners() {
+        btnCreateInviteLink?.setOnClickListener { startInviteLinkChatSelection(existingLink = null) }
+        btnShareLinksBack?.setOnClickListener { returnFromShareLinks() }
     }
 
     internal fun commitTitleInput() {
@@ -213,6 +246,7 @@ class ChatFoldersDialog(
 
     private fun showListMode() {
         commitTitleInput()
+        clearShareLinksState()
         clearDialogError()
         mode = Mode.LIST
         tvTitle?.text = "📁 Chat Folders"
@@ -220,6 +254,7 @@ class ChatFoldersDialog(
         listSection?.visibility = View.VISIBLE
         editorSection?.visibility = View.GONE
         pickerSection?.visibility = View.GONE
+        shareLinksSection?.visibility = View.GONE
         renderFolderList()
         updateSoftkeys()
         scrollView?.scrollTo(0, 0)
@@ -406,6 +441,8 @@ class ChatFoldersDialog(
         listSection?.visibility = View.GONE
         editorSection?.visibility = View.VISIBLE
         pickerSection?.visibility = View.GONE
+        shareLinksSection?.visibility = View.GONE
+        btnShareLinks?.visibility = if (editingFolderId > 0) View.VISIBLE else View.GONE
         btnDelete?.visibility = if (editingFolderId > 0) View.VISIBLE else View.GONE
 
         etTitle?.setText(folder?.title.orEmpty())
@@ -434,21 +471,28 @@ class ChatFoldersDialog(
         label: String,
     ): String = if (checked) "☑ $label" else "☐ $label"
 
-    private fun openChatPicker(included: Boolean) {
+    private fun openChatPicker(purpose: PickerPurpose) {
         commitTitleInput()
         clearDialogError()
-        pickingIncludedChats = included
+        pickerPurpose = purpose
         mode = Mode.CHAT_PICKER
-        tvTitle?.text = if (included) "➕ Included Chats" else "🚫 Excluded Chats"
+        tvTitle?.text =
+            when (purpose) {
+                PickerPurpose.INCLUDED_CHATS -> "➕ Included Chats"
+                PickerPurpose.EXCLUDED_CHATS -> "🚫 Excluded Chats"
+                PickerPurpose.INVITE_LINK_CHATS ->
+                    if (editingInviteLinkUrl == null) "🔗 Select Chats to Share" else "✏ Edit Link Chats"
+            }
         tvInputMode?.visibility = View.GONE
         tvPickerHeading?.text =
-            if (included) {
-                "Toggle chats to always include:"
-            } else {
-                "Toggle chats to always exclude:"
+            when (purpose) {
+                PickerPurpose.INCLUDED_CHATS -> "Toggle chats to always include:"
+                PickerPurpose.EXCLUDED_CHATS -> "Toggle chats to always exclude:"
+                PickerPurpose.INVITE_LINK_CHATS -> "Toggle eligible chats to include in this invite link:"
             }
         listSection?.visibility = View.GONE
         editorSection?.visibility = View.GONE
+        shareLinksSection?.visibility = View.GONE
         pickerSection?.visibility = View.VISIBLE
         renderChatPicker()
         updateSoftkeys()
@@ -460,6 +504,10 @@ class ChatFoldersDialog(
     private fun renderChatPicker() {
         val container = pickerContainer ?: return
         container.removeAllViews()
+        if (pickerPurpose == PickerPurpose.INVITE_LINK_CHATS) {
+            renderInviteLinkChatPicker(container)
+            return
+        }
         val chats = telegramManager.chats.value
         val density = context.resources.displayMetrics.density
         if (chats.isEmpty()) {
@@ -472,8 +520,9 @@ class ChatFoldersDialog(
             )
             return
         }
-        val targetSet = if (pickingIncludedChats) editingIncludedIds else editingExcludedIds
-        val oppositeSet = if (pickingIncludedChats) editingExcludedIds else editingIncludedIds
+        val pickingIncluded = pickerPurpose == PickerPurpose.INCLUDED_CHATS
+        val targetSet = if (pickingIncluded) editingIncludedIds else editingExcludedIds
+        val oppositeSet = if (pickingIncluded) editingExcludedIds else editingIncludedIds
         chats.forEach { chat ->
             val btn =
                 Button(context).apply {
@@ -503,18 +552,290 @@ class ChatFoldersDialog(
         }
     }
 
+    private fun renderInviteLinkChatPicker(container: LinearLayout) {
+        val density = context.resources.displayMetrics.density
+        val titleById = telegramManager.chats.value.associate { it.id to it.title }
+        eligibleShareChatIds.forEach { chatId ->
+            val chatTitle = titleById[chatId]?.ifBlank { null } ?: "Chat #$chatId"
+            val btn =
+                Button(context).apply {
+                    text = toggleLabel(chatId in editingLinkChatIds, chatTitle)
+                    textSize = 14f
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setTextColor(resolveThemeColor(R.attr.tfTextPrimary))
+                    setBackgroundResource(R.drawable.bg_item_selector)
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                    layoutParams =
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            (38 * density).toInt(),
+                        ).apply { bottomMargin = (4 * density).toInt() }
+                    setOnClickListener {
+                        if (!editingLinkChatIds.add(chatId)) {
+                            editingLinkChatIds.remove(chatId)
+                        }
+                        text = toggleLabel(chatId in editingLinkChatIds, chatTitle)
+                    }
+                }
+            container.addView(btn)
+        }
+    }
+
+    private fun confirmChatPicker() {
+        if (pickerPurpose == PickerPurpose.INVITE_LINK_CHATS) {
+            if (editingLinkChatIds.isEmpty()) {
+                showDialogError("Select at least one chat to include in the invite link")
+                return
+            }
+            promptInviteLinkNameAndSave()
+            return
+        }
+        returnFromChatPicker()
+    }
+
     private fun returnFromChatPicker() {
+        if (pickerPurpose == PickerPurpose.INVITE_LINK_CHATS) {
+            editingLinkChatIds.clear()
+            editingInviteLinkUrl = null
+            editingInviteLinkName = ""
+            showShareLinksSection()
+            return
+        }
         mode = Mode.EDITOR
         tvTitle?.text = if (editingFolderId > 0) "✏ Edit Folder" else "➕ New Folder"
         tvInputMode?.visibility = View.VISIBLE
         listSection?.visibility = View.GONE
         editorSection?.visibility = View.VISIBLE
         pickerSection?.visibility = View.GONE
+        shareLinksSection?.visibility = View.GONE
         updateEditorLabels()
         updateSoftkeys()
-        val targetBtn = if (pickingIncludedChats) btnIncludedChats else btnExcludedChats
+        val targetBtn = if (pickerPurpose == PickerPurpose.INCLUDED_CHATS) btnIncludedChats else btnExcludedChats
         targetBtn?.post { targetBtn.requestFocus() }
     }
+
+    private fun openShareLinksMode() {
+        if (editingFolderId <= 0 || isSaving) return
+        commitTitleInput()
+        val snapshot = buildEditingFolderSnapshot()
+        val eligibilityIssue = ChatFolderInvitePolicy.checkShareabilityIssue(snapshot)
+        if (eligibilityIssue != null) {
+            showDialogError(eligibilityIssue, btnShareLinks)
+            return
+        }
+        clearDialogError()
+        showShareLinksSection()
+        loadShareInviteLinks()
+    }
+
+    private fun showShareLinksSection() {
+        val folderTitle = currentEditingFolderTitle()
+        mode = Mode.SHARE_LINKS
+        tvTitle?.text = "🔗 Share Links: $folderTitle"
+        tvInputMode?.visibility = View.GONE
+        listSection?.visibility = View.GONE
+        editorSection?.visibility = View.GONE
+        pickerSection?.visibility = View.GONE
+        shareLinksSection?.visibility = View.VISIBLE
+        renderShareLinks()
+        updateSoftkeys()
+        scrollView?.scrollTo(0, 0)
+        btnCreateInviteLink?.post { btnCreateInviteLink?.requestFocus() }
+    }
+
+    private fun loadShareInviteLinks() {
+        tvShareLinksEmpty?.text = "Loading invite links..."
+        tvShareLinksEmpty?.visibility = View.VISIBLE
+        shareLinksContainer?.removeAllViews()
+        telegramManager.getChatFolderInviteLinks(editingFolderId) { result ->
+            if (!isShowing || mode != Mode.SHARE_LINKS) return@getChatFolderInviteLinks
+            result.fold(
+                onSuccess = { links ->
+                    clearDialogError()
+                    shareInviteLinks.clear()
+                    shareInviteLinks.addAll(links)
+                    renderShareLinks()
+                },
+                onFailure = { error ->
+                    shareInviteLinks.clear()
+                    renderShareLinks()
+                    showDialogError(ChatFolderInvitePolicy.formatError(error.message))
+                },
+            )
+        }
+    }
+
+    private fun renderShareLinks() {
+        val container = shareLinksContainer ?: return
+        container.removeAllViews()
+        if (shareInviteLinks.isEmpty()) {
+            tvShareLinksEmpty?.text = "No invite links yet. Create one to share this folder."
+            tvShareLinksEmpty?.visibility = View.VISIBLE
+            return
+        }
+        tvShareLinksEmpty?.visibility = View.GONE
+        shareInviteLinks.forEach { link ->
+            val card =
+                buildShareLinkCard(
+                    context = context,
+                    link = link,
+                    onCopy = { copyFolderInviteLinkToClipboard(context, link.inviteLink.orEmpty()) },
+                    onEdit = { startInviteLinkChatSelection(existingLink = link) },
+                    onRevoke = { confirmRevokeInviteLink(link) },
+                )
+            container.addView(card)
+        }
+    }
+
+    private fun startInviteLinkChatSelection(existingLink: TdApi.ChatFolderInviteLink?) {
+        if (editingFolderId <= 0 || isSaving) return
+        clearDialogError()
+        isSaving = true
+        telegramManager.getChatsForChatFolderInviteLink(editingFolderId) { result ->
+            isSaving = false
+            if (!isShowing) return@getChatsForChatFolderInviteLink
+            result.fold(
+                onSuccess = { chatIds ->
+                    if (chatIds.isEmpty()) {
+                        showDialogError(ChatFolderInvitePolicy.noShareableChatsMessage(), btnCreateInviteLink)
+                        return@fold
+                    }
+                    eligibleShareChatIds.clear()
+                    eligibleShareChatIds.addAll(chatIds)
+                    editingInviteLinkUrl = existingLink?.inviteLink
+                    editingInviteLinkName = existingLink?.name.orEmpty()
+                    editingLinkChatIds.clear()
+                    val initialSelected =
+                        if (existingLink != null) {
+                            existingLink.chatIds?.filter { it in chatIds }.orEmpty()
+                        } else {
+                            chatIds
+                        }
+                    editingLinkChatIds.addAll(initialSelected.ifEmpty { chatIds })
+                    openChatPicker(PickerPurpose.INVITE_LINK_CHATS)
+                },
+                onFailure = { error ->
+                    showDialogError(ChatFolderInvitePolicy.formatError(error.message), btnCreateInviteLink)
+                },
+            )
+        }
+    }
+
+    private fun promptInviteLinkNameAndSave() {
+        val existingUrl = editingInviteLinkUrl
+        val isEdit = existingUrl != null
+        val selectedChatIds = editingLinkChatIds.toLongArray()
+        KeypadTextDialog(
+            context = context,
+            title = if (isEdit) "Edit Invite Link Label (optional)" else "Invite Link Label (optional)",
+            initial = editingInviteLinkName,
+            timeoutMs = timeoutMs,
+            submitLabel = if (isEdit) "Save" else "Create",
+            hint = "e.g. Team Onboarding",
+            onSubmit = { rawLabel ->
+                submitInviteLinkChange(existingUrl, rawLabel.trim(), selectedChatIds)
+            },
+        ).show()
+    }
+
+    private fun submitInviteLinkChange(
+        existingUrl: String?,
+        label: String,
+        chatIds: LongArray,
+    ) {
+        isSaving = true
+        val handleResult: (Result<TdApi.ChatFolderInviteLink>) -> Unit = { result ->
+            isSaving = false
+            if (isShowing) {
+                result.fold(
+                    onSuccess = {
+                        editingLinkChatIds.clear()
+                        editingInviteLinkUrl = null
+                        editingInviteLinkName = ""
+                        val statusMsg = if (existingUrl == null) "Created invite link" else "Updated invite link"
+                        StatusMessageDispatcher.showStatus(context, statusMsg, isError = false)
+                        showShareLinksSection()
+                        loadShareInviteLinks()
+                    },
+                    onFailure = { error ->
+                        showDialogError(ChatFolderInvitePolicy.formatError(error.message))
+                    },
+                )
+            }
+        }
+        if (existingUrl == null) {
+            telegramManager.createChatFolderInviteLink(editingFolderId, label, chatIds, handleResult)
+        } else {
+            telegramManager.editChatFolderInviteLink(editingFolderId, existingUrl, label, chatIds, handleResult)
+        }
+    }
+
+    private fun confirmRevokeInviteLink(link: TdApi.ChatFolderInviteLink) {
+        val linkUrl = link.inviteLink.orEmpty()
+        if (linkUrl.isBlank() || isSaving) return
+        val label = link.name?.trim().orEmpty().ifBlank { ChatFolderInvitePolicy.displayUrl(linkUrl) }
+        val spec = buildRevokeFolderInviteLinkSpec(label)
+        DestructiveActionDialog(
+            context = context,
+            spec = spec,
+            onConfirm = {
+                isSaving = true
+                telegramManager.deleteChatFolderInviteLink(editingFolderId, linkUrl) { result ->
+                    isSaving = false
+                    if (!isShowing) return@deleteChatFolderInviteLink
+                    result.fold(
+                        onSuccess = {
+                            clearDialogError()
+                            StatusMessageDispatcher.showStatus(context, "Revoked invite link", isError = false)
+                            loadShareInviteLinks()
+                        },
+                        onFailure = { error ->
+                            showDialogError(ChatFolderInvitePolicy.formatError(error.message))
+                        },
+                    )
+                }
+            },
+        ).show()
+    }
+
+    private fun returnFromShareLinks() {
+        clearShareLinksState()
+        clearDialogError()
+        mode = Mode.EDITOR
+        tvTitle?.text = "✏ Edit Folder"
+        tvInputMode?.visibility = View.VISIBLE
+        listSection?.visibility = View.GONE
+        editorSection?.visibility = View.VISIBLE
+        pickerSection?.visibility = View.GONE
+        shareLinksSection?.visibility = View.GONE
+        updateSoftkeys()
+        btnShareLinks?.post { btnShareLinks?.requestFocus() }
+    }
+
+    private fun clearShareLinksState() {
+        shareInviteLinks.clear()
+        eligibleShareChatIds.clear()
+        editingLinkChatIds.clear()
+        editingInviteLinkUrl = null
+        editingInviteLinkName = ""
+        shareLinksContainer?.removeAllViews()
+    }
+
+    private fun currentEditingFolderTitle(): String = etTitle?.text?.toString()?.trim().orEmpty().ifBlank { "Folder" }
+
+    private fun buildEditingFolderSnapshot(): ChatFolderModel =
+        ChatFolderModel(
+            id = editingFolderId,
+            title = etTitle?.text?.toString()?.trim().orEmpty(),
+            includedChatIds = editingIncludedIds.toSet(),
+            excludedChatIds = editingExcludedIds.toSet(),
+            pinnedChatIds = editingPinnedIds.filterNot { it in editingExcludedIds },
+            rules = editingRules,
+            colorId = editingColorId,
+            iconName = editingIconName,
+            isShareable = editingIsShareable,
+        )
 
     private fun saveCurrentFolder() {
         if (isSaving) return
@@ -577,6 +898,7 @@ class ChatFoldersDialog(
         commitTitleInput()
         when (mode) {
             Mode.CHAT_PICKER -> returnFromChatPicker()
+            Mode.SHARE_LINKS -> returnFromShareLinks()
             Mode.EDITOR -> if (startInCreateMode) dismiss() else showListMode()
             Mode.LIST -> dismiss()
         }
@@ -614,9 +936,18 @@ class ChatFoldersDialog(
                     left = "Done",
                     center = "Toggle",
                     right = "Back",
-                    onLeft = { returnFromChatPicker() },
+                    onLeft = { confirmChatPicker() },
                     onCenter = { currentFocus?.performClick() },
                     onRight = { returnFromChatPicker() },
+                )
+            Mode.SHARE_LINKS ->
+                setupSoftkeys(
+                    left = "New",
+                    center = "Select",
+                    right = "Back",
+                    onLeft = { startInviteLinkChatSelection(existingLink = null) },
+                    onCenter = { currentFocus?.performClick() },
+                    onRight = { returnFromShareLinks() },
                 )
         }
     }
@@ -628,6 +959,7 @@ class ChatFoldersDialog(
 
     override fun dismiss() {
         commitTitleInput()
+        clearShareLinksState()
         super.dismiss()
     }
 

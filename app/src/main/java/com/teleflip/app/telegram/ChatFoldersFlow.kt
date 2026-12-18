@@ -363,4 +363,127 @@ class ChatFoldersFlow(
             )
         folderUnreadCounts.update { current -> current + (folderId to count) }
     }
+
+    fun checkChatFolderInviteLink(
+        inviteLink: String,
+        onResult: (Result<TdApi.ChatFolderInviteLinkInfo>) -> Unit,
+    ) {
+        scope.launch {
+            val result =
+                runCatching {
+                    sendQuery(TdApi.CheckChatFolderInviteLink(inviteLink)) as TdApi.ChatFolderInviteLinkInfo
+                }
+            scope.launch(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    fun addChatFolderByInviteLink(
+        inviteLink: String,
+        chatIds: LongArray,
+        onResult: (Result<Unit>) -> Unit,
+    ) {
+        scope.launch {
+            val result =
+                runCatching {
+                    sendQuery(TdApi.AddChatFolderByInviteLink(inviteLink, chatIds))
+                    if (chatIds.isNotEmpty()) {
+                        dispatchChatBatches(chatIds, true)
+                    }
+                    loadChatFolders()
+                }
+            scope.launch(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    fun getChatFolderNewChats(
+        folderId: Int,
+        onResult: (Result<List<Long>>) -> Unit,
+    ) {
+        scope.launch {
+            val result =
+                runCatching {
+                    val chats = sendQuery(TdApi.GetChatFolderNewChats(folderId)) as TdApi.Chats
+                    chats.chatIds?.toList().orEmpty()
+                }
+            scope.launch(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    fun getChatsForChatFolderInviteLink(
+        folderId: Int,
+        onResult: (Result<List<Long>>) -> Unit,
+    ) {
+        scope.launch {
+            val result =
+                runCatching {
+                    val chats = sendQuery(TdApi.GetChatsForChatFolderInviteLink(folderId)) as TdApi.Chats
+                    chats.chatIds?.toList().orEmpty()
+                }
+            scope.launch(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    fun createChatFolderInviteLink(
+        folderId: Int,
+        name: String,
+        chatIds: LongArray,
+        onResult: (Result<TdApi.ChatFolderInviteLink>) -> Unit,
+    ) {
+        scope.launch {
+            val result =
+                runCatching {
+                    val link = sendQuery(TdApi.CreateChatFolderInviteLink(folderId, name, chatIds)) as TdApi.ChatFolderInviteLink
+                    chatFolders.update { current ->
+                        current.map { if (it.id == folderId) it.copy(isShareable = true) else it }
+                    }
+                    link
+                }
+            scope.launch(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    fun getChatFolderInviteLinks(
+        folderId: Int,
+        onResult: (Result<List<TdApi.ChatFolderInviteLink>>) -> Unit,
+    ) {
+        scope.launch {
+            val result =
+                runCatching {
+                    val links = sendQuery(TdApi.GetChatFolderInviteLinks(folderId)) as TdApi.ChatFolderInviteLinks
+                    links.inviteLinks.orEmpty().filterNotNull()
+                }
+            scope.launch(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    fun editChatFolderInviteLink(
+        folderId: Int,
+        inviteLink: String,
+        name: String,
+        chatIds: LongArray,
+        onResult: (Result<TdApi.ChatFolderInviteLink>) -> Unit,
+    ) {
+        scope.launch {
+            val result =
+                runCatching {
+                    sendQuery(TdApi.EditChatFolderInviteLink(folderId, inviteLink, name, chatIds)) as TdApi.ChatFolderInviteLink
+                }
+            scope.launch(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    fun deleteChatFolderInviteLink(
+        folderId: Int,
+        inviteLink: String,
+        onResult: (Result<Unit>) -> Unit,
+    ) {
+        scope.launch {
+            val result =
+                runCatching {
+                    sendQuery(TdApi.DeleteChatFolderInviteLink(folderId, inviteLink))
+                    Unit
+                }
+            scope.launch(Dispatchers.Main) { onResult(result) }
+        }
+    }
 }
