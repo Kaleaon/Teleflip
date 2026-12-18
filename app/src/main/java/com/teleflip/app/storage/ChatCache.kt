@@ -187,10 +187,6 @@ data class CachedChat(
     // keeps older lines decoding as no send-as
     // choice.
     val hasMessageSenderChoice: Boolean = false,
-    // Slice 299 read-only-group marker, persisted
-    // for the same cold-start reason. Default false
-    // keeps older lines decoding as writable.
-    val isReadOnlyGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -235,7 +231,6 @@ data class CachedChat(
             hasTextComposition = hasTextComposition,
             availableReactionsState = availableReactionsState,
             hasMessageSenderChoice = hasMessageSenderChoice,
-            isReadOnlyGroup = isReadOnlyGroup,
         )
 
     companion object {
@@ -287,7 +282,6 @@ data class CachedChat(
                     model.availableReactionsState,
                 hasMessageSenderChoice =
                     model.hasMessageSenderChoice,
-                isReadOnlyGroup = model.isReadOnlyGroup,
             )
     }
 }
@@ -352,6 +346,7 @@ data class CachedMessage(
     val senderUserId: Long = 0L,
     val isViewOnce: Boolean = false,
     val isExpiredMedia: Boolean = false,
+    val dateSeconds: Int = 0,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -404,6 +399,7 @@ data class CachedMessage(
             senderUserId = senderUserId,
             isViewOnce = isViewOnce,
             isExpiredMedia = isExpiredMedia,
+            dateSeconds = dateSeconds,
         )
 
     companion object {
@@ -458,6 +454,7 @@ data class CachedMessage(
                 senderUserId = model.senderUserId,
                 isViewOnce = model.isViewOnce,
                 isExpiredMedia = model.isExpiredMedia,
+                dateSeconds = model.dateSeconds,
             )
     }
 }
@@ -938,10 +935,6 @@ object ChatCacheCodec {
             "hasMessageSenderChoice",
             chat.hasMessageSenderChoice,
         )
-        w.booleanField(
-            "isReadOnlyGroup",
-            chat.isReadOnlyGroup,
-        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1025,12 +1018,6 @@ object ChatCacheCodec {
                     "hasMessageSenderChoice",
                     false,
                 ),
-            isReadOnlyGroup =
-                fieldBoolean(
-                    fields,
-                    "isReadOnlyGroup",
-                    false,
-                ),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
@@ -1100,6 +1087,7 @@ object ChatCacheCodec {
         w.booleanField("hasSpoiler", message.hasSpoiler)
         w.booleanField("isViewOnce", message.isViewOnce)
         w.booleanField("isExpiredMedia", message.isExpiredMedia)
+        w.intField("dateSeconds", message.dateSeconds)
         return w.build()
     }
 
@@ -1167,6 +1155,7 @@ object ChatCacheCodec {
             hasSpoiler = fieldBoolean(fields, "hasSpoiler", false),
             isViewOnce = fieldBoolean(fields, "isViewOnce", false),
             isExpiredMedia = fieldBoolean(fields, "isExpiredMedia", false),
+            dateSeconds = fieldInt(fields, "dateSeconds", 0),
         )
     }
 }

@@ -446,6 +446,7 @@ class MessageModelFlow(
                 senderName = getSenderDisplayName(msg),
                 text = messageExtractFlow.extractMessageTextForMessage(msg),
                 time = formatTime(msg.date.toLong() * 1000),
+                dateSeconds = msg.date,
                 isOutbound = msg.isOutgoing,
                 status = messageStatus(msg),
                 mediaType = mediaType,

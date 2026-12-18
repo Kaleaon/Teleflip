@@ -13,10 +13,16 @@ class EntityStylePolicyTest {
 
     @Test
     fun tappableEntitiesAreUnderlined() {
-        val kinds = listOf("underline", "url", "email", "phone", "bankcard", "ton", "timestamp", "datetime")
+        val kinds = listOf("underline", "url", "email", "phone", "bankcard", "ton")
         for (kind in kinds) {
             assertEquals(kind, EntityStylePolicy.Style.UNDERLINE, EntityStylePolicy.styleFor(kind))
         }
+    }
+
+    @Test
+    fun timestampsRenderPlainNotAsLinks() {
+        assertEquals(EntityStylePolicy.Style.NONE, EntityStylePolicy.styleFor("timestamp"))
+        assertEquals(EntityStylePolicy.Style.NONE, EntityStylePolicy.styleFor("datetime"))
     }
 
     @Test

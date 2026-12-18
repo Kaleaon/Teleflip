@@ -226,13 +226,6 @@ data class ChatModel(
     // about presence). 0 = none reported. Display
     // only.
     val onlineMemberCount: Int = 0,
-    // TdApi.Chat.permissions.canSendBasicMessages
-    // is false in a group chat (restricted or
-    // admin-only posting), kept live by
-    // UpdateChatPermissions. Groups only: channels
-    // would tag every broadcast the user does not
-    // own. Display only.
-    val isReadOnlyGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
@@ -485,6 +478,10 @@ data class MessageModel(
     val isExpiredMedia: Boolean = false,
     val storySenderChatId: Long = 0L,
     val storyId: Int = 0,
+    // Send date, epoch seconds (TDLib Message.date); 0 when
+    // unknown (local echo, legacy cache). Drives the date
+    // dividers between days; display only.
+    val dateSeconds: Int = 0,
 ) {
     @Transient
     @Volatile

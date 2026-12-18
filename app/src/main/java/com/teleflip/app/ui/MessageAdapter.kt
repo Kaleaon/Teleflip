@@ -31,6 +31,7 @@ import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
+import com.teleflip.app.model.DateDividerPolicy
 import com.teleflip.app.model.AutoDeleteLabel
 import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.DocumentMediaPolicy
@@ -68,6 +69,8 @@ import com.teleflip.app.telegram.DownloadProgressFormatter
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 class MessageAdapter(
@@ -173,6 +176,13 @@ class MessageAdapter(
                         focusRestorer.restoreFocusTo(rv, targetPos)
                     }
                 }
+                // Date-divider headers depend on the previous
+                // row, so rebind the head rows: a prepended
+                // older page changes the first old row's
+                // predecessor without changing the row itself.
+                if (currentList.isNotEmpty()) {
+                    notifyItemRangeChanged(0, minOf(2, currentList.size))
+                }
                 commitCallback?.run()
             },
         )
@@ -274,7 +284,19 @@ class MessageAdapter(
         holder: MessageViewHolder,
         position: Int,
     ) {
-        holder.bind(getItem(position))
+        val message = getItem(position)
+        val previousDateSeconds =
+            if (position > 0) getItem(position - 1).dateSeconds else 0
+        val dividerLabel =
+            DateDividerPolicy.dividerLabel(
+                previousDateSeconds,
+                message.dateSeconds,
+                LocalDate.now(),
+                ZoneId.systemDefault(),
+                Locale.getDefault(),
+            )
+        holder.bind(message)
+        holder.bindDivider(dividerLabel)
     }
 
     override fun onBindViewHolder(
@@ -358,6 +380,7 @@ class MessageAdapter(
 
     inner class MessageViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val rootLayout: LinearLayout = itemView.findViewById(R.id.layout_message_root)
+        private val tvDateDivider: TextView? = itemView.findViewById(R.id.tv_date_divider)
         private val bubbleLayout: LinearLayout = itemView.findViewById(R.id.layout_bubble)
         private val tvSender: TextView = itemView.findViewById(R.id.tv_sender_name)
         private val tvForwarded: TextView? = itemView.findViewById(R.id.tv_forwarded_header)
@@ -426,6 +449,18 @@ class MessageAdapter(
 
         fun clearDownloadProgress() {
             layoutDownloadProgress?.visibility = View.GONE
+        }
+
+        fun bindDivider(dividerLabel: String?) {
+            if (dividerLabel != null) {
+                tvDateDivider?.text = dividerLabel
+                tvDateDivider?.contentDescription = dividerLabel
+                tvDateDivider?.visibility = View.VISIBLE
+            } else {
+                tvDateDivider?.text = null
+                tvDateDivider?.contentDescription = null
+                tvDateDivider?.visibility = View.GONE
+            }
         }
 
         fun bind(message: MessageModel) {

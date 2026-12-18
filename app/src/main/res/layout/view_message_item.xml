@@ -9,6 +9,21 @@
     android:focusable="true"
     android:focusableInTouchMode="true">
 
+    <!-- Date divider header (first message of a day); never focusable -->
+    <TextView
+        android:id="@+id/tv_date_divider"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="8dp"
+        android:paddingBottom="4dp"
+        android:text="Today"
+        android:textColor="?attr/tfTextSecondary"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:focusable="false"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/layout_bubble"
         android:layout_width="wrap_content"
