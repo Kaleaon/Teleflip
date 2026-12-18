@@ -227,23 +227,15 @@ class GifStickerPickerDialog(
         if (isGif) {
             if (!gifsRemoteLoaded) {
                 gifsRemoteLoaded = true
-                loadRemoteGifs()
+                telegramManager.loadSavedGifs { gifs -> onSavedGifsLoaded(gifs) }
             }
         } else {
             if (!stickersRemoteLoaded) {
                 stickersRemoteLoaded = true
-                loadRemoteStickers()
+                telegramManager.loadSavedStickers { stickers -> onSavedStickersLoaded(stickers) }
+                telegramManager.loadInstalledStickers { sets -> onInstalledStickersLoaded(sets) }
             }
         }
-    }
-
-    private fun loadRemoteGifs() {
-        telegramManager.loadSavedGifs { gifs -> onSavedGifsLoaded(gifs) }
-    }
-
-    private fun loadRemoteStickers() {
-        telegramManager.loadSavedStickers { stickers -> onSavedStickersLoaded(stickers) }
-        telegramManager.loadInstalledStickers { sets -> onInstalledStickersLoaded(sets) }
     }
 
     internal fun onSavedGifsLoaded(gifs: List<SavedGifItem>) {
