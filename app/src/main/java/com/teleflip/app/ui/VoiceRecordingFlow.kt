@@ -8,6 +8,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.media.PlayerState
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
@@ -15,6 +17,7 @@ import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MessageListAnchorPolicy
 import org.drinkless.tdlib.TdApi
 import java.util.Locale
 
@@ -51,6 +54,7 @@ class VoiceRecordingViews(
     val layoutVoiceRecording: () -> LinearLayout?,
     val tvRecordTimer: () -> TextView?,
     val tvRecordStatus: () -> TextView?,
+    val rvMessages: () -> RecyclerView? = { null },
 )
 
 /**
@@ -81,6 +85,66 @@ class VoiceRecordingFlow(
         return String.format(Locale.US, "%02d:%02d", safeSeconds / 60, safeSeconds % 60)
     }
 
+    /*
+     * Swap compose box and recording bar without moving the
+     * message list (Joe, Dec 18 2026: tapping record shot the
+     * view randomly far up the previous messages). The swap
+     * resizes the RecyclerView and pulls focus out of it, and
+     * the stackFromEnd layout manager re-anchors on relayout.
+     * Capture the first visible message + offset first, swap,
+     * then pin that anchor back: immediately, so the pending
+     * layout lands on it, and once more after layout in case
+     * the relayout still drifted.
+     */
+    private fun swapRecordingBars(showRecording: Boolean) {
+        val rv = views.rvMessages()
+        val anchor = captureListAnchor(rv)
+        if (showRecording) {
+            views.layoutVoiceRecording()?.visibility = View.VISIBLE
+            views.layoutCompose()?.visibility = View.GONE
+            views.layoutVoiceRecording()?.requestFocus()
+        } else {
+            views.layoutVoiceRecording()?.visibility = View.GONE
+            views.layoutCompose()?.visibility = View.VISIBLE
+        }
+        restoreListAnchor(rv, anchor)
+        rv?.post { restoreListAnchor(rv, anchor, onlyIfDrifted = true) }
+    }
+
+    private fun captureListAnchor(rv: RecyclerView?): MessageListAnchorPolicy.Anchor? {
+        val lm = rv?.layoutManager as? LinearLayoutManager ?: return null
+        val position = lm.findFirstVisibleItemPosition()
+        if (position < 0) return null
+        val child = lm.findViewByPosition(position) ?: return null
+        return MessageListAnchorPolicy.Anchor(
+            position = position,
+            offsetPx = child.top - (rv?.paddingTop ?: 0),
+        )
+    }
+
+    private fun restoreListAnchor(
+        rv: RecyclerView?,
+        anchor: MessageListAnchorPolicy.Anchor?,
+        onlyIfDrifted: Boolean = false,
+    ) {
+        val lm = rv?.layoutManager as? LinearLayoutManager ?: return
+        val target =
+            MessageListAnchorPolicy.restoreTarget(anchor, lm.itemCount) ?: return
+        if (onlyIfDrifted) {
+            val current = captureListAnchor(rv)
+            if (current != null &&
+                !MessageListAnchorPolicy.drifted(
+                    target,
+                    current.position,
+                    current.offsetPx,
+                )
+            ) {
+                return
+            }
+        }
+        lm.scrollToPositionWithOffset(target.position, target.offsetPx)
+    }
+
     fun startVoiceRecordingFlow(chat: ChatModel) {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), reqAudioPerm)
@@ -91,9 +155,7 @@ class VoiceRecordingFlow(
             clearPendingVoiceRecording()
         }
 
-        views.layoutVoiceRecording()?.visibility = View.VISIBLE
-        views.layoutVoiceRecording()?.requestFocus()
-        views.layoutCompose()?.visibility = View.GONE
+        swapRecordingBars(showRecording = true)
         views.tvRecordTimer()?.text = "00:00"
         views.tvRecordStatus()?.text = "Recording… (Press OK to Stop)"
 
@@ -136,17 +198,14 @@ class VoiceRecordingFlow(
         host.onVoiceRecordingAction(chat, TdApi.ChatActionCancel())
         if (recording == null || !recording.file.exists() || recording.file.length() <= 0L) {
             recording?.file?.delete()
-            views.layoutVoiceRecording()?.visibility = View.GONE
-            views.layoutCompose()?.visibility = View.VISIBLE
+            swapRecordingBars(showRecording = false)
             notify("Recording was too short or empty", true)
             host.restoreConversationSoftkeys(chat)
             return
         }
 
         pendingRecording = recording
-        views.layoutVoiceRecording()?.visibility = View.VISIBLE
-        views.layoutVoiceRecording()?.requestFocus()
-        views.layoutCompose()?.visibility = View.GONE
+        swapRecordingBars(showRecording = true)
         views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
         views.tvRecordStatus()?.text = "Preview ready (OK: Play)"
         views.layoutVoiceRecording()?.announceForAccessibility("Voice recording ready for review")
@@ -296,8 +355,7 @@ class VoiceRecordingFlow(
         val recording = pendingRecording ?: return
         pendingRecording = null
         voicePlayer().stop()
-        views.layoutVoiceRecording()?.visibility = View.GONE
-        views.layoutCompose()?.visibility = View.VISIBLE
+        swapRecordingBars(showRecording = false)
 
         if (recording.file.exists() && recording.file.length() > 0L) {
             val replyId = host.activeReplyMessageId()
@@ -323,8 +381,7 @@ class VoiceRecordingFlow(
         showDiscardToast: Boolean = true,
     ) {
         clearPendingVoiceRecording()
-        views.layoutVoiceRecording()?.visibility = View.GONE
-        views.layoutCompose()?.visibility = View.VISIBLE
+        swapRecordingBars(showRecording = false)
         host.restoreConversationSoftkeys(chat)
         if (showDiscardToast) {
             notify("Recording discarded", false)
@@ -359,8 +416,7 @@ class VoiceRecordingFlow(
             voicePlayer().stop()
         }
         if (needsUiRestore) {
-            views.layoutVoiceRecording()?.visibility = View.GONE
-            views.layoutCompose()?.visibility = View.VISIBLE
+            swapRecordingBars(showRecording = false)
             (targetChat ?: host.activeChat())?.let { host.restoreConversationSoftkeys(it) }
         }
     }
@@ -377,8 +433,7 @@ class VoiceRecordingFlow(
         val wasRecordingUiVisible = views.layoutVoiceRecording()?.visibility == View.VISIBLE
         cancelActiveVoiceOperations(chat)
         if (wasRecordingUiVisible && views.layoutVoiceRecording()?.visibility == View.VISIBLE) {
-            views.layoutVoiceRecording()?.visibility = View.GONE
-            views.layoutCompose()?.visibility = View.VISIBLE
+            swapRecordingBars(showRecording = false)
             host.restoreConversationSoftkeys(chat)
         }
         notify(voiceRecorderErrorMessage(error), true)

@@ -2366,6 +2366,7 @@ class MainActivity : AppCompatActivity() {
                     layoutVoiceRecording = { layoutVoiceRecording },
                     tvRecordTimer = { tvRecordTimer },
                     tvRecordStatus = { tvRecordStatus },
+                    rvMessages = { rvMessages },
                 ),
             host =
                 object : VoiceRecordingHost {
