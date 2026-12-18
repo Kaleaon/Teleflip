@@ -936,7 +936,9 @@ object ChatCacheCodec {
                 fieldBoolean(fields, "hasGiftColors", false),
             hasEmojiBackground =
                 fieldBoolean(
-                    fields, "hasEmojiBackground", false,
+                    fields,
+                    "hasEmojiBackground",
+                    false,
                 ),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
