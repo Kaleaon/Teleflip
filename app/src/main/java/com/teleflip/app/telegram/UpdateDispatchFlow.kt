@@ -202,6 +202,12 @@ class UpdateDispatchFlow(
                     obj as TdApi.UpdateChatEmojiStatus,
                 )
             }
+            TdApi.UpdateChatReplyMarkup.CONSTRUCTOR -> {
+                applyReplyMarkup(
+                    mutateChat,
+                    obj as TdApi.UpdateChatReplyMarkup,
+                )
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -837,6 +843,21 @@ private fun applyEmojiStatus(
     mutateChat(update.chatId) {
         if (it.hasEmojiStatus != hasEmojiStatus) {
             it.copy(hasEmojiStatus = hasEmojiStatus)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyReplyMarkup(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatReplyMarkup,
+) {
+    val hasReplyKeyboard =
+        update.replyMarkupMessage != null
+    mutateChat(update.chatId) {
+        if (it.hasReplyKeyboard != hasReplyKeyboard) {
+            it.copy(hasReplyKeyboard = hasReplyKeyboard)
         } else {
             it
         }

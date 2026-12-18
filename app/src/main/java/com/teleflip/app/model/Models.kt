@@ -181,6 +181,9 @@ data class ChatModel(
     // TdApi.Chat.emojiStatus != null, kept live
     // by UpdateChatEmojiStatus. Display only.
     val hasEmojiStatus: Boolean = false,
+    // TdApi.Chat.replyMarkupMessageId != 0, kept
+    // live by UpdateChatReplyMarkup. Display only.
+    val hasReplyKeyboard: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

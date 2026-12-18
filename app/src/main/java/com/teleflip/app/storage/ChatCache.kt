@@ -148,6 +148,11 @@ data class CachedChat(
     // false keeps older lines decoding as no
     // emoji status.
     val hasEmojiStatus: Boolean = false,
+    // Slice 286 reply-keyboard marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as no
+    // reply keyboard.
+    val hasReplyKeyboard: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -184,6 +189,7 @@ data class CachedChat(
             videoChatState = videoChatState,
             pendingJoinRequestCount = pendingJoinRequestCount,
             hasEmojiStatus = hasEmojiStatus,
+            hasReplyKeyboard = hasReplyKeyboard,
         )
 
     companion object {
@@ -223,6 +229,7 @@ data class CachedChat(
                 pendingJoinRequestCount =
                     model.pendingJoinRequestCount,
                 hasEmojiStatus = model.hasEmojiStatus,
+                hasReplyKeyboard = model.hasReplyKeyboard,
             )
     }
 }
@@ -847,6 +854,10 @@ object ChatCacheCodec {
             chat.pendingJoinRequestCount,
         )
         w.booleanField("hasEmojiStatus", chat.hasEmojiStatus)
+        w.booleanField(
+            "hasReplyKeyboard",
+            chat.hasReplyKeyboard,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -899,6 +910,8 @@ object ChatCacheCodec {
                 fieldInt(fields, "pendingJoinRequestCount", 0),
             hasEmojiStatus =
                 fieldBoolean(fields, "hasEmojiStatus", false),
+            hasReplyKeyboard =
+                fieldBoolean(fields, "hasReplyKeyboard", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

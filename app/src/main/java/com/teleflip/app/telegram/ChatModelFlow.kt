@@ -218,6 +218,8 @@ class ChatModelFlow(
                 pendingJoinRequestCount =
                     chat.pendingJoinRequests?.totalCount ?: 0,
                 hasEmojiStatus = chat.emojiStatus != null,
+                hasReplyKeyboard =
+                    chat.replyMarkupMessageId != 0L,
             )
 
         synchronized(pendingChats) {
