@@ -33,6 +33,7 @@ import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.AutoDeleteLabel
 import com.teleflip.app.model.BusinessBotLabel
+import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.EphemeralLabel
 import com.teleflip.app.model.FactCheckLabel
 import com.teleflip.app.model.GuestBotLabel
@@ -572,11 +573,19 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
+                    val docKind =
+                        DocumentMediaPolicy.classify(
+                            message.mediaMimeType,
+                            message.mediaFilePath ?: message.text,
+                        )
                     tvMedia.text =
                         if (message.mediaCaption.isNotBlank()) {
-                            mediaTextWithCaption("📄 [File] ", message)
+                            mediaTextWithCaption(
+                                DocumentMediaPolicy.rowLabel(docKind) + " ",
+                                message,
+                            )
                         } else {
-                            "📄 [File]"
+                            DocumentMediaPolicy.rowLabel(docKind)
                         }
                 }
                 MediaType.STICKER -> {

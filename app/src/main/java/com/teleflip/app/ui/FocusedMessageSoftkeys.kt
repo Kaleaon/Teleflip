@@ -6,6 +6,7 @@ import com.teleflip.app.R
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -207,7 +208,13 @@ class FocusedMessageSoftkeys(
             MediaType.DOCUMENT -> {
                 softkeyManager().update(
                     left = "Options",
-                    center = "Open",
+                    center =
+                        DocumentMediaPolicy.centerLabel(
+                            DocumentMediaPolicy.classify(
+                                msg.mediaMimeType,
+                                msg.mediaFilePath ?: msg.text,
+                            ),
+                        ),
                     right = rightLabel,
                     onLeft = { host.showMessageOptionsMenu(msg) },
                     onCenter = { host.openDocument(msg) },

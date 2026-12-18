@@ -6,6 +6,7 @@ import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PollOption
@@ -311,12 +312,16 @@ class MediaMessageActions(
 
     fun openDocument(msg: MessageModel) {
         withDownloadedMedia(msg) { ready ->
-            // A GIF sent as a document gets the in-app popup viewer like every
-            // other GIF, not a hand-off to an external app that may not exist.
-            val readyPath = ready.mediaFilePath
-            if (ready.mediaMimeType.equals("image/gif", ignoreCase = true) ||
-                (readyPath != null && File(readyPath).extension.equals("gif", ignoreCase = true))
-            ) {
+            // A clip/GIF/photo sent as a document gets the in-app
+            // viewer like every other media message, not a hand-off
+            // to an external app that may not exist (Joe, Dec 17
+            // 2026: WebM/video/GIF load+play+download in-app).
+            val kind =
+                DocumentMediaPolicy.classify(
+                    ready.mediaMimeType,
+                    ready.mediaFilePath ?: ready.text,
+                )
+            if (DocumentMediaPolicy.opensInApp(kind)) {
                 openMediaViewer(ready)
                 return@withDownloadedMedia
             }

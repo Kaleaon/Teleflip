@@ -17,6 +17,7 @@ import coil.dispose
 import coil.load
 import com.teleflip.app.R
 import com.teleflip.app.media.ImageBrowserHelper
+import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.report.CoroutineFailureHandler
@@ -137,9 +138,27 @@ class MediaViewerDialog(
     private val playbackSpeedSteps = listOf(1.0f, 1.25f, 1.5f, 2.0f)
     private val panStepPx = 48f
     private var isVideoPlaying = false
+
+    /**
+     * A clip sent as a file is a DOCUMENT message; classify it
+     * so WebM/MP4 documents play here instead of being handed
+     * to an external app (Joe, Dec 17 2026).
+     */
+    private val documentKind: DocumentMediaPolicy.Kind
+        get() =
+            if (message.mediaType == MediaType.DOCUMENT) {
+                DocumentMediaPolicy.classify(
+                    message.mediaMimeType,
+                    message.mediaFilePath ?: message.text,
+                )
+            } else {
+                DocumentMediaPolicy.Kind.OTHER
+            }
+
     private val isVideoMedia: Boolean
         get() =
             message.mediaType == MediaType.VIDEO || message.mediaType == MediaType.ANIMATION ||
+                documentKind == DocumentMediaPolicy.Kind.VIDEO ||
                 (message.mediaType == MediaType.STICKER && message.stickerFormat == "webm") ||
                 (message.mediaType == MediaType.PAID_MEDIA && !message.isPaidMediaLocked && message.mediaMimeType.startsWith("video/"))
 
@@ -364,6 +383,24 @@ class MediaViewerDialog(
                 tvZoomBadge?.text = if (isGif) "LOOP" else formatSpeedLabel(playbackSpeed)
                 updateSoftkeysForVideo()
             }
+            MediaType.DOCUMENT -> {
+                when (documentKind) {
+                    DocumentMediaPolicy.Kind.VIDEO -> {
+                        tvTitle?.text = "📹 Video Player"
+                        tvZoomBadge?.text = formatSpeedLabel(playbackSpeed)
+                        updateSoftkeysForVideo()
+                    }
+                    DocumentMediaPolicy.Kind.GIF -> {
+                        tvTitle?.text = "🎞️ GIF Viewer"
+                        tvZoomBadge?.text = "LOOP"
+                        updateSoftkeysForPhoto()
+                    }
+                    else -> {
+                        tvTitle?.text = "📷 Photo Viewer"
+                        updateSoftkeysForPhoto()
+                    }
+                }
+            }
             MediaType.STICKER -> {
                 val emoji = currentMessage.stickerEmoji.ifBlank { "Sticker" }
                 tvTitle?.text = "🎨 $emoji Viewer"
@@ -404,6 +441,15 @@ class MediaViewerDialog(
                 MediaType.VIDEO, MediaType.ANIMATION -> {
                     val isGif = currentMessage.mediaType == MediaType.ANIMATION
                     setupVideoOrGif(filePath, fileExists, isGif)
+                }
+                MediaType.DOCUMENT -> {
+                    when (documentKind) {
+                        DocumentMediaPolicy.Kind.VIDEO ->
+                            setupVideoOrGif(filePath, fileExists, false)
+                        DocumentMediaPolicy.Kind.GIF ->
+                            setupVideoOrGif(filePath, fileExists, true)
+                        else -> setupPhoto(filePath, fileExists)
+                    }
                 }
                 MediaType.STICKER -> {
                     if (currentMessage.stickerFormat == "webm") {
@@ -562,7 +608,14 @@ class MediaViewerDialog(
             } else {
                 vvVideo?.visibility = View.GONE
                 tvStatus?.visibility = View.VISIBLE
-                tvStatus?.text = "Unable to play video stream on this device."
+                // Name the fallback instead of a dead end: the
+                // file is downloaded, Save (key 1) puts it in
+                // Downloads for an external player. Common cause
+                // on this device: Opus-audio WebM (needs API 29+)
+                // or a container MediaPlayer cannot demux.
+                tvStatus?.text =
+                    "This clip's codec can't play on this device.\n" +
+                    "Press [1] to save it to Downloads."
             }
             true
         }
