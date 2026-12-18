@@ -172,7 +172,7 @@ class FocusedMessageSoftkeysTest {
         )
 
     @Test
-    fun playingVoiceNoteUsesSpeedLeftSoftkeyAndPauseCenterSoftkey() {
+    fun playingVoiceNoteUsesSpeedLeftSoftkeyAndOptionsCenterSoftkey() {
         val path = "/tmp/voice.ogg"
         val msg = message(mediaType = MediaType.VOICE, mediaFilePath = path)
         `when`(voicePlayer.isPlayingPath(path)).thenReturn(true)
@@ -182,7 +182,7 @@ class FocusedMessageSoftkeysTest {
         softkeys.updateSoftkeysForFocusedMessage(chat, msg)
 
         assertEquals("Speed 1.0x", leftLabel)
-        assertEquals("Pause", centerLabel)
+        assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
         assertEquals(1, host.activeCallOverlayUpdates)
 
@@ -193,14 +193,14 @@ class FocusedMessageSoftkeysTest {
         assertTrue(host.optionsMessages.isEmpty())
 
         pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
-        verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
+        assertEquals(listOf(msg), host.optionsMessages)
 
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(1, host.rightSoftkeyClicks)
     }
 
     @Test
-    fun pausedVoiceNoteRestoresOptionsLeftSoftkeyAndResumeCenterSoftkey() {
+    fun pausedVoiceNoteUsesResumeLeftSoftkeyAndOptionsCenterSoftkey() {
         val path = "/tmp/voice.ogg"
         val msg = message(mediaType = MediaType.VOICE, mediaFilePath = path)
         `when`(voicePlayer.isPlayingPath(path)).thenReturn(false)
@@ -208,23 +208,23 @@ class FocusedMessageSoftkeysTest {
 
         softkeys.updateSoftkeysForFocusedMessage(chat, msg)
 
-        assertEquals("Options", leftLabel)
-        assertEquals("Resume", centerLabel)
+        assertEquals("Resume", leftLabel)
+        assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
 
         pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
-        assertEquals(listOf(msg), host.optionsMessages)
+        verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
         verify(voicePlayer, never()).cyclePlaybackSpeed()
 
         pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
-        verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
+        assertEquals(listOf(msg), host.optionsMessages)
 
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(1, host.rightSoftkeyClicks)
     }
 
     @Test
-    fun pausedAudioNoteRestoresOptionsLeftSoftkeyAndResumeCenterSoftkey() {
+    fun pausedAudioNoteUsesResumeLeftSoftkeyAndOptionsCenterSoftkey() {
         val path = "/tmp/audio.mp3"
         val msg = message(mediaType = MediaType.AUDIO, mediaFilePath = path)
         `when`(voicePlayer.isPlayingPath(path)).thenReturn(false)
@@ -232,16 +232,16 @@ class FocusedMessageSoftkeysTest {
 
         softkeys.updateSoftkeysForFocusedMessage(chat, msg)
 
-        assertEquals("Options", leftLabel)
-        assertEquals("Resume", centerLabel)
+        assertEquals("Resume", leftLabel)
+        assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
 
-        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf(msg), host.optionsMessages)
     }
 
     @Test
-    fun idleVoiceNoteUsesOptionsLeftSoftkeyAndPlayCenterSoftkey() {
+    fun idleVoiceNoteUsesPlayLeftSoftkeyAndOptionsCenterSoftkey() {
         val path = "/tmp/voice.ogg"
         val msg = message(mediaType = MediaType.VOICE, mediaFilePath = path)
         `when`(voicePlayer.isPlayingPath(path)).thenReturn(false)
@@ -249,28 +249,28 @@ class FocusedMessageSoftkeysTest {
 
         softkeys.updateSoftkeysForFocusedMessage(chat, msg)
 
-        assertEquals("Options", leftLabel)
-        assertEquals("Play", centerLabel)
+        assertEquals("Play", leftLabel)
+        assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
 
         pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
-        assertEquals(listOf(msg), host.optionsMessages)
+        verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
 
         pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
-        verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
+        assertEquals(listOf(msg), host.optionsMessages)
     }
 
     @Test
-    fun locationMessageRestoresOptionsLeftSoftkeyAndKeepsOrganicMapsCenterSoftkey() {
+    fun locationMessageUsesOrganicMapsLeftSoftkeyAndOptionsCenterSoftkey() {
         val msg = message(mediaType = MediaType.LOCATION, latitude = 37.7749, longitude = -122.4194)
 
         softkeys.updateSoftkeysForFocusedMessage(chat, msg)
 
-        assertEquals("Options", leftLabel)
-        assertEquals("Organic Maps", centerLabel)
+        assertEquals("Organic Maps", leftLabel)
+        assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
 
-        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf(msg), host.optionsMessages)
 
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
@@ -284,13 +284,13 @@ class FocusedMessageSoftkeysTest {
 
         softkeys.updateSoftkeysForFocusedMessage(chat, unpaidInvoice)
 
-        assertEquals("Options", leftLabel)
-        assertEquals("Pay", centerLabel)
+        assertEquals("Pay", leftLabel)
+        assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
-        assertEquals(listOf(unpaidInvoice), host.optionsMessages)
-        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
         verify(paymentMenus).openInvoice(unpaidInvoice)
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(unpaidInvoice), host.optionsMessages)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(1, host.rightSoftkeyClicks)
 
@@ -299,10 +299,10 @@ class FocusedMessageSoftkeysTest {
 
         softkeys.updateSoftkeysForFocusedMessage(chat, paidInvoice)
 
-        assertEquals("Options", leftLabel)
-        assertEquals("Receipt", centerLabel)
+        assertEquals("Receipt", leftLabel)
+        assertEquals("Options", centerLabel)
         assertEquals("Cancel", rightLabel)
-        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
         verify(paymentMenus).openInvoice(paidInvoice)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(2, host.rightSoftkeyClicks)
@@ -315,13 +315,13 @@ class FocusedMessageSoftkeysTest {
 
         softkeys.updateSoftkeysForFocusedMessage(chat, receipt)
 
-        assertEquals("Options", leftLabel)
-        assertEquals("Receipt", centerLabel)
+        assertEquals("Receipt", leftLabel)
+        assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
-        assertEquals(listOf(receipt), host.optionsMessages)
-        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
         verify(paymentMenus).showReceipt(receipt)
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(receipt), host.optionsMessages)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(1, host.rightSoftkeyClicks)
 
@@ -341,18 +341,20 @@ class FocusedMessageSoftkeysTest {
 
         softkeys.updateSoftkeysForFocusedMessage(chat, giftMsg)
 
-        assertEquals("Options", leftLabel)
-        assertEquals("Gift Code", centerLabel)
+        assertEquals("Gift Code", leftLabel)
+        assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
-        assertEquals(listOf(giftMsg), host.optionsMessages)
-        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
         verify(giftCodeDialogs).openFromMessage(giftMsg)
+        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(giftMsg), host.optionsMessages)
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(1, host.rightSoftkeyClicks)
 
+        // Row click / OK pulls up the message menu too.
         softkeys.handleMessageActionClick(giftMsg)
-        verify(giftCodeDialogs, org.mockito.Mockito.times(2)).openFromMessage(giftMsg)
+        assertEquals(listOf(giftMsg, giftMsg), host.optionsMessages)
+        verify(giftCodeDialogs, org.mockito.Mockito.times(1)).openFromMessage(giftMsg)
     }
 
     @Test
@@ -384,26 +386,27 @@ class FocusedMessageSoftkeysTest {
         `when`(messageAdapter.isMediaSpoilerRevealed(40L)).thenReturn(false)
 
         softkeys.updateSoftkeysForFocusedMessage(chat, spoilerPhoto)
-        assertEquals("Reveal", centerLabel)
+        assertEquals("Reveal", leftLabel)
+        assertEquals("Options", centerLabel)
 
-        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
         verify(messageAdapter).revealMediaSpoiler(40L)
         assertTrue(host.openedMediaViewerMessages.isEmpty())
 
         `when`(messageAdapter.isMediaSpoilerRevealed(40L)).thenReturn(true)
         softkeys.updateSoftkeysForFocusedMessage(chat, spoilerPhoto)
-        assertEquals("Zoom/View", centerLabel)
+        assertEquals("Zoom/View", leftLabel)
 
-        pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
         assertEquals(listOf(spoilerPhoto), host.openedMediaViewerMessages)
 
         val spoilerVideo = message(id = 41L, mediaType = MediaType.VIDEO, hasSpoiler = true)
         `when`(messageAdapter.isMediaSpoilerRevealed(41L)).thenReturn(false)
         softkeys.updateSoftkeysForFocusedMessage(chat, spoilerVideo)
-        assertEquals("Reveal", centerLabel)
+        assertEquals("Reveal", leftLabel)
 
         `when`(messageAdapter.isMediaSpoilerRevealed(41L)).thenReturn(true)
         softkeys.updateSoftkeysForFocusedMessage(chat, spoilerVideo)
-        assertEquals("Play", centerLabel)
+        assertEquals("Play", leftLabel)
     }
 }

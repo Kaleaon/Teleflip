@@ -9,8 +9,10 @@ import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageOptionsTitlePolicy
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.QuoteReplyPolicy
@@ -96,6 +98,7 @@ class MessageOptionsHosts(
  * holders. Behaviour unchanged: the same options in the same
  * order, D-pad rows with RSK back.
  */
+@Suppress("LongParameterList")
 class MessageOptionsDialogs(
     private val activity: AppCompatActivity,
     private val telegramManager: TelegramManager,
@@ -106,6 +109,7 @@ class MessageOptionsDialogs(
     private val reportStatsDialogs: ReportStatsDialogs,
     private val voicePlayer: () -> VoicePlayer,
     private val hosts: MessageOptionsHosts,
+    private val openDocument: (MessageModel) -> Unit = {},
 ) {
     fun showMessageOptionsMenu(msg: MessageModel) {
         commitInputEngines()
@@ -309,6 +313,27 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        if (msg.mediaType == MediaType.DOCUMENT) {
+            val documentKind =
+                DocumentMediaPolicy.classify(
+                    msg.mediaMimeType,
+                    msg.mediaFilePath ?: msg.text,
+                )
+            val documentLabel =
+                when (documentKind) {
+                    DocumentMediaPolicy.Kind.APK -> "📦 Install APK"
+                    DocumentMediaPolicy.Kind.VIDEO,
+                    DocumentMediaPolicy.Kind.GIF,
+                    -> "▶ Play File"
+                    DocumentMediaPolicy.Kind.IMAGE -> "🔍 View Photo File"
+                    DocumentMediaPolicy.Kind.OTHER -> "📂 Open File"
+                }
+            options.add(
+                MenuOption(options.size + 1, documentLabel) {
+                    openDocument(msg)
+                },
+            )
+        }
         if (msg.mediaType == MediaType.POLL) {
             options.add(
                 MenuOption(options.size + 1, "📊 Vote / Manage Poll") {
@@ -503,7 +528,11 @@ class MessageOptionsDialogs(
             },
         )
 
-        OptionsMenuDialog(activity, "Message Actions", options).show()
+        OptionsMenuDialog(
+            activity,
+            MessageOptionsTitlePolicy.title(msg.senderName, msg.text, msg.mediaCaption),
+            options,
+        ).show()
     }
 
     private fun showQuoteChunkPicker(msg: MessageModel) {

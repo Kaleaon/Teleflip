@@ -73,15 +73,15 @@ object DocumentMediaPolicy {
     /** Inline row label for a document message. */
     fun rowLabel(kind: Kind): String =
         when (kind) {
-            Kind.VIDEO -> "📹 [Video file] ▶ Press OK to Play"
-            Kind.GIF -> "🎞️ [GIF file] ▶ Press OK to Play"
-            Kind.IMAGE -> "📷 [Photo file] • OK to View"
-            Kind.APK -> "📦 [APK file] • OK to Install"
+            Kind.VIDEO -> "📹 [Video file]"
+            Kind.GIF -> "🎞️ [GIF file]"
+            Kind.IMAGE -> "📷 [Photo file]"
+            Kind.APK -> "📦 [APK file]"
             Kind.OTHER -> "📄 [File]"
         }
 
-    /** Center-softkey wording for a focused document. */
-    fun centerLabel(kind: Kind): String =
+    /** Primary-action (left softkey) wording for a focused document. */
+    fun actionLabel(kind: Kind): String =
         when (kind) {
             Kind.VIDEO, Kind.GIF -> "Play"
             Kind.IMAGE -> "View"

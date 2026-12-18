@@ -2174,6 +2174,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         },
                 ),
+            openDocument = { msg -> mediaMessageActions.openDocument(msg) },
         )
     }
 

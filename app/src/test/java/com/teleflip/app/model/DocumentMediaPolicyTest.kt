@@ -90,15 +90,15 @@ class DocumentMediaPolicyTest {
             DocumentMediaPolicy.classify("", "FlipPipe.APK"),
         )
         assertFalse(DocumentMediaPolicy.opensInApp(DocumentMediaPolicy.Kind.APK))
-        assertEquals("Install", DocumentMediaPolicy.centerLabel(DocumentMediaPolicy.Kind.APK))
+        assertEquals("Install", DocumentMediaPolicy.actionLabel(DocumentMediaPolicy.Kind.APK))
     }
 
     @Test
     fun labelsNameTheAction() {
-        assertEquals("Play", DocumentMediaPolicy.centerLabel(DocumentMediaPolicy.Kind.VIDEO))
-        assertEquals("Play", DocumentMediaPolicy.centerLabel(DocumentMediaPolicy.Kind.GIF))
-        assertEquals("View", DocumentMediaPolicy.centerLabel(DocumentMediaPolicy.Kind.IMAGE))
-        assertEquals("Open", DocumentMediaPolicy.centerLabel(DocumentMediaPolicy.Kind.OTHER))
+        assertEquals("Play", DocumentMediaPolicy.actionLabel(DocumentMediaPolicy.Kind.VIDEO))
+        assertEquals("Play", DocumentMediaPolicy.actionLabel(DocumentMediaPolicy.Kind.GIF))
+        assertEquals("View", DocumentMediaPolicy.actionLabel(DocumentMediaPolicy.Kind.IMAGE))
+        assertEquals("Open", DocumentMediaPolicy.actionLabel(DocumentMediaPolicy.Kind.OTHER))
         assertTrue(DocumentMediaPolicy.loops(DocumentMediaPolicy.Kind.GIF))
         assertFalse(DocumentMediaPolicy.loops(DocumentMediaPolicy.Kind.VIDEO))
     }
