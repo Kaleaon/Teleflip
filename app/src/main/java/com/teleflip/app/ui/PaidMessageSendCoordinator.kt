@@ -135,14 +135,15 @@ class PaidMessageSendCoordinator(
         telegramManager().refreshOutgoingPaidMessageStarCount(error.chatId) { refreshedPrice ->
             if (activity.isFinishing || activity.isDestroyed) return@refreshOutgoingPaidMessageStarCount
             val effectivePrice =
-                refreshedPrice.takeIf { it > 0L }
-                    ?: error.requiredStars.takeIf { it > 0L }
-                    ?: 0L
+                maxOf(
+                    refreshedPrice.coerceAtLeast(0L),
+                    error.requiredStars.coerceAtLeast(0L),
+                )
             if (effectivePrice <= 0L) {
                 notify("This chat requires Telegram Stars to send messages.", true)
                 return@refreshOutgoingPaidMessageStarCount
             }
-            if (refreshedPrice <= 0L) {
+            if (effectivePrice != refreshedPrice || refreshedPrice <= 0L) {
                 telegramManager().updateOutgoingPaidMessageStarCount(error.chatId, effectivePrice)
             }
             if (activeChat()?.id == error.chatId) {
