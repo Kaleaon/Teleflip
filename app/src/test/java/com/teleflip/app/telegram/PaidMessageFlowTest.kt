@@ -1,6 +1,5 @@
 package com.teleflip.app.telegram
 
-import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import kotlinx.coroutines.CoroutineScope
@@ -126,7 +125,7 @@ class PaidMessageFlowTest {
     }
 
     @Test
-    fun paidMessagePriceFlowRefreshesUserAndSupergroupPrices() =
+    fun paidMessagePriceFlowRefreshesDirectPriceWithoutGetChatAndKeepsCachedGroupPrice() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)
@@ -152,38 +151,24 @@ class PaidMessageFlowTest {
                                 unreadCount = 0,
                                 chatType = ChatType.GROUP,
                                 avatarLetters = "VG",
+                                paidMessageStarCount = 15L,
                             ),
                     )
-                val supergroupMap = BoundedCache<Long, Long>(maxEntries = 32)
-                supergroupMap[200L] = 20L
+                val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
 
                 val priceFlow =
                     PaidMessagePriceFlow(
                         scope = CoroutineScope(SupervisorJob() + dispatcher),
                         sendQuery = { req ->
+                            requests.add(req)
                             when (req) {
-                                is TdApi.GetChat -> {
-                                    TdApi.Chat().apply {
-                                        id = req.chatId
-                                        type =
-                                            if (req.chatId == 10L) {
-                                                TdApi.ChatTypePrivate(10L)
-                                            } else {
-                                                TdApi.ChatTypeSupergroup(200L, false)
-                                            }
-                                    }
-                                }
                                 is TdApi.GetUserFullInfo -> {
                                     TdApi.UserFullInfo().apply { outgoingPaidMessageStarCount = 30L }
-                                }
-                                is TdApi.GetSupergroupFullInfo -> {
-                                    TdApi.SupergroupFullInfo().apply { outgoingPaidMessageStarCount = 15L }
                                 }
                                 else -> TdApi.Ok()
                             }
                         },
                         chatMap = chatMap,
-                        supergroupToChatIdMap = supergroupMap,
                         mutateChat = { id, transform ->
                             val cur = chatMap[id] ?: return@PaidMessagePriceFlow false
                             chatMap[id] = transform(cur)
@@ -205,6 +190,7 @@ class PaidMessageFlowTest {
                 assertEquals(15L, groupPrice)
                 assertEquals(15L, priceFlow.getOutgoingPaidMessageStarCount(20L))
                 assertEquals(15L, chatMap[20L]?.paidMessageStarCount)
+                assertTrue(requests.none { it is TdApi.GetChat })
 
                 priceFlow.clear()
                 assertEquals(0, priceFlow.outgoingPaidMessageStarCounts.value.size)
