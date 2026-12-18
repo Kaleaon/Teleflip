@@ -2737,6 +2737,18 @@ class TelegramManager(
         onResult: (totalCount: Int, results: List<MessageSearchResult>, nextFromMessageId: Long) -> Unit,
     ) = searchFlow.searchChatMessagesFiltered(params, onResult)
 
+    fun findNextUnreadMention(
+        chatId: Long,
+        fromMessageId: Long = 0L,
+        onResult: (Long?) -> Unit,
+    ) = searchFlow.findNextUnreadMention(chatId, fromMessageId, onResult)
+
+    fun findNextUnreadReaction(
+        chatId: Long,
+        fromMessageId: Long = 0L,
+        onResult: (Long?) -> Unit,
+    ) = searchFlow.findNextUnreadReaction(chatId, fromMessageId, onResult)
+
     // =========================================================================
     // Shared-Media Browser (parity queue B9)
     // =========================================================================
@@ -2996,6 +3008,16 @@ class TelegramManager(
         chatId: Long,
         messageId: Long,
     ) = chatOpsFlow.openMessageContent(chatId, messageId)
+
+    fun readAllChatMentions(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = chatOpsFlow.readAllChatMentions(chatId, onResult)
+
+    fun readAllChatReactions(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = chatOpsFlow.readAllChatReactions(chatId, onResult)
 
     // Chat actions live in ChatActionFlow (CODE-01 slice 70);
     // these stubs keep every call site and signature unchanged.

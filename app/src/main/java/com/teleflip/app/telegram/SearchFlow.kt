@@ -549,9 +549,72 @@ class SearchFlow(
         }
     }
 
+    fun findNextUnreadMention(
+        chatId: Long,
+        fromMessageId: Long = 0L,
+        onResult: (Long?) -> Unit,
+    ) = findNextUnreadFilteredMessage(
+        chatId = chatId,
+        fromMessageId = fromMessageId,
+        filter = TdApi.SearchMessagesFilterUnreadMention(),
+        offlinePredicate = { it.containsUnreadMention },
+        onResult = onResult,
+    )
+
+    fun findNextUnreadReaction(
+        chatId: Long,
+        fromMessageId: Long = 0L,
+        onResult: (Long?) -> Unit,
+    ) = findNextUnreadFilteredMessage(
+        chatId = chatId,
+        fromMessageId = fromMessageId,
+        filter = TdApi.SearchMessagesFilterUnreadReaction(),
+        offlinePredicate = { it.unreadReactionCount > 0 },
+        onResult = onResult,
+    )
+
+    private fun findNextUnreadFilteredMessage(
+        chatId: Long,
+        fromMessageId: Long,
+        filter: TdApi.SearchMessagesFilter,
+        offlinePredicate: (MessageModel) -> Boolean,
+        onResult: (Long?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(findOfflineUnreadMessageId(messages()[chatId].orEmpty(), fromMessageId, offlinePredicate))
+            return
+        }
+        val req =
+            TdApi.SearchChatMessages().apply {
+                this.chatId = chatId
+                this.query = ""
+                this.fromMessageId = fromMessageId
+                this.offset = 0
+                this.limit = 1
+                this.filter = filter
+            }
+        client.send(req) { obj ->
+            val msgId = (obj as? TdApi.FoundChatMessages)?.messages?.firstOrNull()?.id
+            scope.launch(Dispatchers.Main) {
+                onResult(msgId)
+            }
+        }
+    }
+
     private companion object {
         const val SEARCH_PAGE_LIMIT = 20
         const val MAX_SEARCH_RESULTS = 50
         const val SEARCH_RESOLVE_TIMEOUT_MS = 2000L
     }
+}
+
+private fun findOfflineUnreadMessageId(
+    localMessages: List<MessageModel>,
+    fromMessageId: Long,
+    predicate: (MessageModel) -> Boolean,
+): Long? {
+    val matching = localMessages.filter(predicate)
+    val beforeCursor = if (fromMessageId != 0L) matching.lastOrNull { it.id < fromMessageId } else null
+    return beforeCursor?.id ?: matching.lastOrNull()?.id
 }

@@ -272,6 +272,9 @@ import com.teleflip.app.ui.ThemeApplier
 import com.teleflip.app.ui.UndoFlow
 import com.teleflip.app.ui.UndoHost
 import com.teleflip.app.ui.UndoViews
+import com.teleflip.app.ui.UnreadJumpBarFlow
+import com.teleflip.app.ui.UnreadJumpBarHost
+import com.teleflip.app.ui.UnreadJumpBarViews
 import com.teleflip.app.ui.VoiceModelSettings
 import com.teleflip.app.ui.VoicePlaybackFlow
 import com.teleflip.app.ui.VoicePlaybackHost
@@ -648,6 +651,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     btnCancelReplyEdit = { btnCancelReplyEdit },
                     layoutReplyEditBar = { layoutReplyEditBar },
                     layoutPinnedBanner = { layoutPinnedBanner },
+                    btnJumpUnreadMention = { btnJumpUnreadMention },
+                    btnJumpUnreadReaction = { btnJumpUnreadReaction },
                     layoutSavedFilterBanner = { layoutSavedFilterBanner },
                 ),
             actions =
@@ -662,6 +667,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     requestOlderMessagesFromTop = { requestOlderMessagesFromTop() },
                     clearFocusedMessageId = { focusedMessageId = null },
+                    focusConversationZoneAboveUnreadJumpBar = { count ->
+                        focusConversationZoneAboveCompose(
+                            count = count,
+                            includeReplyEditBar = false,
+                            includeJumpToBottom = true,
+                            includeInlineDrawer = false,
+                            includeUnreadJumpBar = false,
+                        )
+                    },
                 ),
         )
     }
@@ -703,6 +717,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ConversationFocusViews(
                     layoutPinnedBanner = { layoutPinnedBanner },
                     btnJumpToBottom = { btnJumpToBottom },
+                    btnJumpUnreadMention = { btnJumpUnreadMention },
+                    btnJumpUnreadReaction = { btnJumpUnreadReaction },
                     layoutReplyEditBar = { layoutReplyEditBar },
                     btnCancelReplyEdit = { btnCancelReplyEdit },
                     btnSendMessage = { btnSendMessage },
@@ -729,6 +745,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showAttachMenu = { chat -> showAttachMenu(chat) },
                     focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
                     focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    clearAllUnreadMentions = { chat -> unreadJumpBarFlow.clearAllMentions(chat) },
+                    clearAllUnreadReactions = { chat -> unreadJumpBarFlow.clearAllReactions(chat) },
                     clearSavedMessagesFilter = { chat -> savedMessagesDialogs.clearTagOrQueryFilter(chat) },
                 ),
         )
@@ -1314,6 +1332,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     starsTopUpRecovery = { starsTopUpRecovery },
                     softkeyManager = { softkeyManager },
                     swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
+                    unreadJumpBarFlow = { unreadJumpBarFlow },
                     savedMessagesDialogs = { savedMessagesDialogs },
                 ),
         )
@@ -1404,6 +1423,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     onPaidMessageSendError = { err ->
                         paidMessageSendCoordinator.handlePaidMessageSendError(err)
+                    },
+                    updateUnreadJumpBar = { chat ->
+                        unreadJumpBarFlow.updateUnreadJumpBar(chat)
                     },
                 ),
             siblings =
@@ -2761,6 +2783,38 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
+    private val unreadJumpBarFlow by lazy {
+        UnreadJumpBarFlow(
+            telegramManager = telegramManager,
+            views =
+                UnreadJumpBarViews(
+                    layoutUnreadJumpBar = { layoutUnreadJumpBar },
+                    btnJumpUnreadMention = { btnJumpUnreadMention },
+                    btnJumpUnreadReaction = { btnJumpUnreadReaction },
+                    messageAdapter = { messageAdapter },
+                ),
+            host =
+                object : UnreadJumpBarHost {
+                    override fun isActiveConversation(chatId: Long): Boolean = currentScreen == Screen.CONVERSATION && activeChat?.id == chatId
+
+                    override fun focusConversationMessage(messageId: Long) {
+                        this@MainActivity.focusConversationMessage(messageId)
+                    }
+
+                    override fun restoreFocusAfterPillHidden() {
+                        restoreFocusAfterConversationControlHidden(preferTopMessage = false)
+                    }
+
+                    override fun showToast(
+                        message: String,
+                        isError: Boolean,
+                    ) {
+                        this@MainActivity.showToast(message, isError)
+                    }
+                },
+        )
+    }
+
     // CODE-01 slice 39: focused-message softkeys + center
     // action, extracted into ui/FocusedMessageSoftkeys.
     private val focusedMessageSoftkeys by lazy {
@@ -3628,6 +3682,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
         get() = screenBindingHost.current<ConversationBinding>()?.btnCancelReplyEdit
     private val btnJumpToBottom: Button?
         get() = screenBindingHost.current<ConversationBinding>()?.btnJumpToBottom
+    private val layoutUnreadJumpBar: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutUnreadJumpBar
+    private val btnJumpUnreadMention: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnJumpUnreadMention
+    private val btnJumpUnreadReaction: Button?
+        get() = screenBindingHost.current<ConversationBinding>()?.btnJumpUnreadReaction
     private val btnSendMessage: Button?
         get() = screenBindingHost.current<ConversationBinding>()?.btnSendMessage
     private var focusedMessageId: Long? = null
@@ -4713,12 +4773,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
         includeReplyEditBar: Boolean,
         includeJumpToBottom: Boolean,
         includeInlineDrawer: Boolean = false,
+        includeUnreadJumpBar: Boolean = includeJumpToBottom,
     ): Boolean =
         conversationFocusFlow.focusConversationZoneAboveCompose(
             count,
             includeReplyEditBar,
             includeJumpToBottom,
             includeInlineDrawer,
+            includeUnreadJumpBar,
         )
 
     private fun handleConversationDpadKey(keyCode: Int): Boolean = conversationDpadFlow.handleConversationDpadKey(keyCode)
