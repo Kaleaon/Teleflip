@@ -17,7 +17,6 @@ import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 class TelegramFeatureMenus(
     private val activity: AppCompatActivity,
@@ -491,7 +490,7 @@ class TelegramFeatureMenus(
     }
 
     fun translate(message: MessageModel) {
-        input("Translate to language code (en, es, fr…)", Locale.getDefault().language) { language ->
+        input("Translate to language code (en, es, fr…)", manager.translationTargetLanguage) { language ->
             api.translate(message.chatId, message.id, language.trim()) {
                 display(it) { text ->
                     input("Translation • LSK copies text", text.text, submitLabel = "Copy") { copy(it) }

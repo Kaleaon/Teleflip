@@ -109,6 +109,8 @@ class TelegramStateActionsC(
     val stopVoiceIfExpired: (List<MessageModel>) -> Unit = {},
     val updatePaidMessageBanner: (Long) -> Unit = {},
     val onPaidMessageSendError: (com.teleflip.app.telegram.PaidMessageSendError) -> Unit = {},
+    val updateTranslationBanner: (ChatModel) -> Unit = {},
+    val requestVisibleTranslationsIfActive: (ChatModel, List<MessageModel>) -> Unit = { _, _ -> },
 )
 
 /** Sibling flows the Telegram-state collectors reach. */
@@ -400,6 +402,7 @@ class TelegramStateFlow(
             if (updatedActive != null) {
                 stateB.setActiveChat(updatedActive)
                 activity.findViewById<TextView>(R.id.tv_conv_star_badge)?.visibility = if (updatedActive.isPremium) View.VISIBLE else View.GONE
+                actionsC.updateTranslationBanner(updatedActive)
             }
         }
         if (stateA.currentScreen() != Screen.CHAT_LIST) return
@@ -608,6 +611,7 @@ class TelegramStateFlow(
             )
         }
         actionsB.updatePinnedMessageBanner(chat, list)
+        actionsC.requestVisibleTranslationsIfActive(chat, list)
         actionsB.markVisibleConversationRead()
         maybeAutoLoadOlderMessages(chat.id, list)
     }

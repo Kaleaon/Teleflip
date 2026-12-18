@@ -88,6 +88,7 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_theme,
                 R.id.btn_night_mode,
                 R.id.btn_font_size,
+                R.id.btn_translation_language,
                 R.id.btn_keypad,
                 R.id.btn_auto_download,
                 R.id.btn_downloads,

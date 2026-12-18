@@ -99,6 +99,9 @@ class ConversationRenderActions(
     val onComposeTextChanged: (Int, Int, Int, CharSequence?) -> Unit = { _, _, _, _ -> },
     val onComposeAfterTextChanged: (ChatModel) -> Unit = {},
     val updatePaidMessageBanner: (Long) -> Unit = {},
+    val translationResolver: (MessageModel) -> Pair<String, String>? = { null },
+    val updateTranslationBanner: (ChatModel) -> Unit = {},
+    val onConversationScrolledForTranslation: (ChatModel) -> Unit = {},
 )
 
 /** Sibling flows the conversation render reaches (first group). */
@@ -274,12 +277,14 @@ class ConversationRenderFlow(
                     siblingsB.conversationKeypadSoftkeyFlow().updateSoftkeysForInlineControl(focusedMsg, controlId)
                 },
             )
+        adapter.translationResolver = actions.translationResolver
         viewsC.setMessageAdapter(adapter)
         viewsA.rvMessages()?.adapter = adapter
 
         val currentMsgs =
             siblingsA.conversationPresenceReadFlow().visibleTopicMessages(chat, state.telegramManager().messages.value[chat.id] ?: emptyList())
         viewsC.messageAdapter()?.submitList(currentMsgs)
+        actions.updateTranslationBanner(chat)
         siblingsA.pinnedBannerFlow().updatePinnedMessageBanner(chat, currentMsgs)
         // Fresh open: forget the watermark so a chat Joe marked
         // unread by hand is marked read again on opening.
@@ -350,6 +355,7 @@ class ConversationRenderFlow(
                             }
                         }
                     }
+                    actions.onConversationScrolledForTranslation(chat)
                 }
             },
         )

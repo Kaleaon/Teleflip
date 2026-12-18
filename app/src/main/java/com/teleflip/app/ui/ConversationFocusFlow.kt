@@ -28,6 +28,7 @@ class ConversationFocusViews(
     val etComposeInput: () -> EditText?,
     val rvMessages: () -> RecyclerView?,
     val messageAdapter: () -> MessageAdapter?,
+    val layoutTranslationBanner: () -> View? = { null },
 )
 
 class ConversationFocusState(
@@ -47,6 +48,8 @@ class ConversationFocusActions(
     val showAttachMenu: (ChatModel) -> Unit,
     val focusMessageAt: (Int, Int) -> Unit,
     val focusActiveCallOverlayIfVisible: () -> Boolean,
+    val isChatTranslationActive: (Long) -> Boolean = { false },
+    val showTranslationOptionsMenu: (ChatModel) -> Unit = {},
 )
 
 class ConversationFocusFlow(
@@ -66,7 +69,10 @@ class ConversationFocusFlow(
 
     private fun isCallsTabView(view: View): Boolean = view.id == R.id.tab_calls_all || view.id == R.id.tab_calls_missed
 
-    private fun isConversationBannerView(view: View): Boolean = view.id == R.id.layout_pinned_banner || view.id == R.id.layout_reply_edit_bar
+    private fun isConversationBannerView(view: View): Boolean =
+        view.id == R.id.layout_translation_banner ||
+            view.id == R.id.layout_pinned_banner ||
+            view.id == R.id.layout_reply_edit_bar
 
     private fun isMessageInlineControlView(view: View): Boolean =
         when (view.id) {
@@ -79,6 +85,7 @@ class ConversationFocusFlow(
 
     fun isConversationControlFocused(view: View? = state.currentFocus()): Boolean =
         when (view?.id) {
+            R.id.layout_translation_banner,
             R.id.layout_pinned_banner,
             R.id.btn_jump_to_bottom,
             R.id.layout_reply_edit_bar,
@@ -88,7 +95,29 @@ class ConversationFocusFlow(
             else -> state.isViewInsideDrawer(view)
         }
 
+    fun updateTranslationBannerSoftkeys(chat: ChatModel) {
+        if (state.audioCaptureMode() != AudioCaptureMode.NONE) return
+        val centerLabel = if (actions.isChatTranslationActive(chat.id)) "Original" else "Translate"
+        actions.softkeyManager().update(
+            left = "Options",
+            center = centerLabel,
+            right = actions.conversationRightSoftkeyLabel(),
+            onLeft = { actions.showTranslationOptionsMenu(chat) },
+            onCenter = {
+                views.layoutTranslationBanner()?.performClick()
+                Unit
+            },
+            onRight = { actions.handleConversationRightSoftkey() },
+        )
+    }
+
     fun bindConversationControlFocusListeners(chat: ChatModel) {
+        views.layoutTranslationBanner()?.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
+                state.clearFocusedMessageId()
+                updateTranslationBannerSoftkeys(chat)
+            }
+        }
         views.layoutPinnedBanner()?.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus && state.audioCaptureMode() == AudioCaptureMode.NONE) {
                 state.clearFocusedMessageId()
@@ -237,6 +266,11 @@ class ConversationFocusFlow(
             isViewVisible(views.layoutPinnedBanner()) -> {
                 state.clearFocusedMessageId()
                 views.layoutPinnedBanner()?.requestFocus()
+                true
+            }
+            isViewVisible(views.layoutTranslationBanner()) -> {
+                state.clearFocusedMessageId()
+                views.layoutTranslationBanner()?.requestFocus()
                 true
             }
             actions.focusActiveCallOverlayIfVisible() -> {

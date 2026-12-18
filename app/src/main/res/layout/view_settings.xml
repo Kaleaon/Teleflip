@@ -414,6 +414,20 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_night_mode"
+            android:nextFocusDown="@id/btn_translation_language"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Translation Target Language -->
+        <Button
+            android:id="@+id/btn_translation_language"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="🌐 Translation Language: English (EN)"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_font_size"
             android:nextFocusDown="@id/btn_keypad"
             android:layout_marginBottom="12dp" />
 
@@ -427,7 +441,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_font_size"
+            android:nextFocusUp="@id/btn_translation_language"
             android:nextFocusDown="@id/btn_auto_download"
             android:layout_marginBottom="12dp" />
 
