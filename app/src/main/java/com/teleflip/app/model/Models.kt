@@ -377,6 +377,16 @@ data class ChatModel(
     // TdApi.Supergroup.signMessages, kept live
     // via PresenceFlow. Display only.
     val signMessages: Boolean = false,
+    // True when sender names are shown on
+    // messages in this group, from
+    // TdApi.Supergroup.showMessageSender, kept
+    // live via PresenceFlow. Display only.
+    val showMessageSender: Boolean = false,
+    // True when this forum group shows its topic
+    // sidebar, from
+    // TdApi.Supergroup.hasForumSidebar, kept
+    // live via PresenceFlow. Display only.
+    val hasForumSidebar: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
