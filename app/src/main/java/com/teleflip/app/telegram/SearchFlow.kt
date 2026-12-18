@@ -94,6 +94,33 @@ class SearchFlow(
         }
     }
 
+    fun getRecentlyOpenedChats(
+        limit: Int = SEARCH_PAGE_LIMIT,
+        onResult: (List<ChatModel>) -> Unit,
+    ) {
+        val clampedLimit = limit.coerceIn(1, MAX_SEARCH_RESULTS)
+        val cachedChats = synchronized(chatMap) { chatMap.values.take(clampedLimit) }
+        val client = tdClient()
+        if (client == null) {
+            onResult(cachedChats)
+            return
+        }
+        client.send(TdApi.GetRecentlyOpenedChats(clampedLimit)) { obj ->
+            if (obj !is TdApi.Chats || obj.chatIds.isEmpty()) {
+                scope.launch(Dispatchers.Main) {
+                    onResult(emptyList())
+                }
+                return@send
+            }
+            resolveChatsById(obj.chatIds.distinct().take(clampedLimit), emptyList(), onResult)
+        }
+    }
+
+    fun addRecentlyFoundChat(chatId: Long) {
+        if (chatId == 0L) return
+        tdClient()?.send(TdApi.AddRecentlyFoundChat(chatId)) { }
+    }
+
     private fun resolveChatsById(
         ids: List<Long>,
         localFallback: List<ChatModel>,
