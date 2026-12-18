@@ -3,7 +3,10 @@ package com.teleflip.app.ui
 import android.app.Application
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -632,4 +635,117 @@ class NewChatDialogTest {
 
         dialog.dismiss()
     }
+
+    @Test
+    fun testWindowSizingAndWeightedScrollLayoutPinSoftkeys() {
+        val dialog = createNewChatDialog(context)
+        dialog.show()
+        assertWindowSizingAndWeightedScrollLayout(dialog)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testQvga240x320MeasurePassKeepsSoftkeysPinnedAndScrollsOnValidationError() {
+        var openSavedCalled = false
+        val dialog = createNewChatDialog(context, onOpenSavedMessages = { openSavedCalled = true })
+        dialog.show()
+        assertQvga240x320LayoutAndValidationScroll(dialog) { openSavedCalled }
+    }
+}
+
+private fun createNewChatDialog(
+    context: Application,
+    onOpenSavedMessages: () -> Unit = {},
+): NewChatDialog =
+    NewChatDialog(
+        context = context,
+        onStartChatByQuery = {},
+        onOpenSavedMessages = onOpenSavedMessages,
+        onCreateGroup = {},
+        onCreateChannel = {},
+        onStartSecretChat = {},
+    )
+
+private fun assertWindowSizingAndWeightedScrollLayout(dialog: NewChatDialog) {
+    assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dialog.window?.attributes?.width)
+    assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dialog.window?.attributes?.height)
+
+    val scrollView = dialog.findViewById<ScrollView>(R.id.scroll_new_chat)
+    val softkeyBar = dialog.findViewById<View>(R.id.softkey_bar)
+    assertNotNull("Expected scroll_new_chat ScrollView", scrollView)
+    assertNotNull("Expected softkey_bar outside scroll view", softkeyBar)
+
+    val scrollParams = scrollView.layoutParams as LinearLayout.LayoutParams
+    assertEquals(0, scrollParams.height)
+    assertEquals(1f, scrollParams.weight, 0.001f)
+    assertTrue("Expected fillViewport=true on scroll_new_chat", scrollView.isFillViewport)
+    assertTrue(
+        "scroll_new_chat must allow descendant focus for input and buttons",
+        scrollView.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS,
+    )
+
+    val root = scrollView.parent as LinearLayout
+    assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, root.layoutParams.height)
+    assertEquals("softkey_bar must be pinned outside scroll_new_chat", root, softkeyBar.parent)
+    assertNull("softkey_bar must not be inside scroll_new_chat", scrollView.findViewById<View>(R.id.softkey_bar))
+
+    val expectedInsideScroll =
+        listOf(
+            R.id.tv_new_chat_title,
+            R.id.liv_new_chat_input,
+            R.id.btn_start_direct_chat,
+            R.id.btn_open_saved_messages,
+            R.id.btn_create_group,
+            R.id.btn_create_channel,
+            R.id.btn_start_secret_chat,
+            R.id.btn_cancel_new_chat,
+        )
+    expectedInsideScroll.forEach { id ->
+        assertNotNull("Expected view $id inside scroll_new_chat", scrollView.findViewById<View>(id))
+    }
+}
+
+private fun assertQvga240x320LayoutAndValidationScroll(
+    dialog: NewChatDialog,
+    wasSavedMessagesOpened: () -> Boolean,
+) {
+    val scrollView = dialog.findViewById<ScrollView>(R.id.scroll_new_chat)
+    val softkeyBar = dialog.findViewById<View>(R.id.softkey_bar)
+    val root = scrollView.parent as LinearLayout
+    val widthSpec = View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY)
+    val heightSpec = View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY)
+    root.measure(widthSpec, heightSpec)
+    root.layout(0, 0, 240, 320)
+
+    val scrollChild = scrollView.getChildAt(0)
+    assertEquals(320, root.height)
+    assertTrue("Softkey bar should stay visible within 320px height", softkeyBar.bottom == 320 && softkeyBar.top < 320)
+    assertEquals("ScrollView should end directly above softkey bar", softkeyBar.top, scrollView.bottom)
+    assertTrue(
+        "Dialog body (${scrollChild.height}px) should exceed 240x320 viewport (${scrollView.height}px)",
+        scrollChild.height > scrollView.height,
+    )
+
+    val btnDirect = dialog.findViewById<Button>(R.id.btn_start_direct_chat)
+    val btnSecret = dialog.findViewById<Button>(R.id.btn_start_secret_chat)
+    val livInput = dialog.findViewById<LabeledInputView>(R.id.liv_new_chat_input)
+    val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+    assertTrue(btnDirect.hasFocus())
+    assertEquals("Select", tvCenter.text.toString())
+
+    scrollView.scrollTo(0, scrollChild.height - scrollView.height)
+    assertTrue("Expected scroll_new_chat to be scrolled down", scrollView.scrollY > 0)
+    btnSecret.requestFocus()
+    btnSecret.performClick()
+
+    assertTrue("Dialog should remain open on blank submission", dialog.isShowing)
+    assertTrue("Input should be focused on validation error", livInput.editText.hasFocus())
+    assertEquals(View.VISIBLE, livInput.errorView.visibility)
+    assertEquals("scroll_new_chat should scroll upward so input and error remain visible", 0, scrollView.scrollY)
+    assertEquals("Start", tvCenter.text.toString())
+
+    btnDirect.requestFocus()
+    assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+    assertTrue(wasSavedMessagesOpened())
+    assertFalse(dialog.isShowing)
 }

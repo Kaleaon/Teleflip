@@ -27,17 +27,17 @@ import org.drinkless.tdlib.TdApi
 class MessageExtractFlow {
     private val remainingContent = RemainingContentFlow()
 
-    fun extractStickerInfo(content: TdApi.MessageContent?): Pair<String, Boolean> {
-        if (content == null) return Pair("", false)
+    fun extractStickerInfo(content: TdApi.MessageContent?): Triple<String, Boolean, Long> {
+        if (content == null) return Triple("", false, 0L)
         if (content.constructor == TdApi.MessageSticker.CONSTRUCTOR) {
             val sticker = (content as TdApi.MessageSticker).sticker
             if (sticker != null) {
                 val emoji = sticker.emoji ?: ""
                 val isPremium = sticker.fullType?.javaClass?.simpleName?.contains("Premium") == true
-                return Pair(emoji, isPremium)
+                return Triple(emoji, isPremium, sticker.setId)
             }
         }
-        return Pair("", false)
+        return Triple("", false, 0L)
     }
 
     fun extractVoiceTranscript(content: TdApi.MessageContent?): String {

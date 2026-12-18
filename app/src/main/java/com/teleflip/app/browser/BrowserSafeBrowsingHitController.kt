@@ -42,6 +42,8 @@ class BrowserSafeBrowsingHitController(
     private val activity: Activity,
 ) {
     private var showing = false
+    private var activeDialog: OptionsMenuDialog? = null
+    private var pendingCallback: SafeBrowsingResponse? = null
 
     /** A page was flagged by Safe Browsing (API 27+ only). */
     @RequiresApi(Build.VERSION_CODES.O_MR1)
@@ -58,18 +60,33 @@ class BrowserSafeBrowsingHitController(
             callback.backToSafety(false)
             return
         }
+        pendingCallback = callback
         val options =
             BrowserSafeBrowsingHit.choices.mapIndexed { index, choice ->
                 MenuOption(index + 1, label(choice)) {
                     answer(choice, callback)
                 }
             }
-        OptionsMenuDialog(
-            activity,
-            title(url, threatType),
-            options,
-            onCancel = { answer(BrowserSafeBrowsingHit.choiceForCancel(), callback) },
-        ).show()
+        activeDialog =
+            OptionsMenuDialog(
+                activity,
+                title(url, threatType),
+                options,
+                onCancel = { answer(BrowserSafeBrowsingHit.choiceForCancel(), callback) },
+            ).also { it.show() }
+    }
+
+    /** WebView teardown/rebuild: dismiss any open warning dialog and send back-to-safety once. */
+    fun destroy() {
+        val dialog = activeDialog
+        val callback = pendingCallback
+        showing = false
+        activeDialog = null
+        pendingCallback = null
+        dialog?.dismiss()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            callback?.backToSafety(false)
+        }
     }
 
     private fun label(choice: BrowserSafeBrowsingHit.Choice): String =
@@ -116,6 +133,8 @@ class BrowserSafeBrowsingHitController(
     ) {
         if (!showing) return
         showing = false
+        activeDialog = null
+        pendingCallback = null
         if (BrowserSafeBrowsingHit.shouldProceed(activityGone(), choice)) {
             callback.proceed(false)
         } else {

@@ -25,6 +25,9 @@ data class GroupMember(
     // C2: set only for rows from the banned-members list.
     val isBanned: Boolean = false,
     val bannedUntilDate: Int = 0,
+    // Set for rows from the restricted-members list.
+    val isRestricted: Boolean = false,
+    val restrictedUntilDate: Int = 0,
 )
 
 data class ForumTopicModel(
@@ -36,6 +39,7 @@ data class ForumTopicModel(
     val isPinned: Boolean = false,
     val isGeneral: Boolean = false,
     val isHidden: Boolean = false,
+    val isOutgoing: Boolean = false,
 )
 
 data class ChatFolderPosition(
@@ -339,6 +343,21 @@ data class ChatModel(
     // live via PresenceFlow. Supergroups only.
     // Display only.
     val joinToSendMessages: Boolean = false,
+    // True when this supergroup is tied to a
+    // location (a nearby/location group), from
+    // TdApi.Supergroup.hasLocation, kept live
+    // via PresenceFlow. Supergroups only.
+    // Display only.
+    val hasLocation: Boolean = false,
+    // True when this supergroup is a channel's
+    // direct-messages group, from
+    // TdApi.Supergroup.isDirectMessagesGroup,
+    // kept live via PresenceFlow. Display only.
+    val isDirectMessagesGroup: Boolean = false,
+    // True when this supergroup is a broadcast
+    // group, from TdApi.Supergroup.isBroadcastGroup,
+    // kept live via PresenceFlow. Display only.
+    val isBroadcastGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
@@ -442,6 +461,7 @@ data class MessageModel(
     val venueAddress: String = "",
     val stickerEmoji: String = "",
     val isPremiumSticker: Boolean = false,
+    val stickerSetId: Long = 0L,
     val replyToMessageId: Long = 0L,
     val replyToPreview: String = "",
     val isEdited: Boolean = false,
@@ -745,6 +765,10 @@ data class StickerSetModel(
     val id: Long,
     val title: String,
     val stickers: List<StickerItem> = emptyList(),
+    val name: String = "",
+    val isInstalled: Boolean = false,
+    val isCustomEmoji: Boolean = false,
+    val isMask: Boolean = false,
 )
 
 data class SavedGifItem(

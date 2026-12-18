@@ -1,20 +1,60 @@
 package com.teleflip.app.ui
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Bundle
+import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(AndroidJUnit4::class)
 class StatusMessageDispatcherTest {
+    private class RecordingRootView(context: Context) : FrameLayout(context) {
+        val announcements = mutableListOf<String>()
+
+        @Suppress("DEPRECATION")
+        override fun announceForAccessibility(text: CharSequence?) {
+            announcements.add(text?.toString().orEmpty())
+            super.announceForAccessibility(text)
+        }
+    }
+
+    private class RecordingContentActivity : AppCompatActivity() {
+        lateinit var recordingRoot: RecordingRootView
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            setTheme(R.style.Theme_TeleFlip)
+            super.onCreate(savedInstanceState)
+            recordingRoot = RecordingRootView(this)
+            setContentView(recordingRoot)
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : View?> findViewById(id: Int): T {
+            if (id == android.R.id.content && ::recordingRoot.isInitialized) {
+                return recordingRoot as T
+            }
+            return super.findViewById(id)
+        }
+    }
+
     private lateinit var activity: AppCompatActivity
 
     @Before
     fun setUp() {
+        ShadowToast.reset()
         activity = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume().get()
         activity.setTheme(R.style.Theme_TeleFlip)
     }
@@ -28,6 +68,25 @@ class StatusMessageDispatcherTest {
     @Test
     fun testShowStatusWithContextDoesNotCrash() {
         StatusMessageDispatcher.showStatus(activity.applicationContext, "Test context message", isError = false)
+        assertEquals("Test context message", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun testShowStatusWithNonMainActivityContextDispatchesAccessibilityAnnouncement() {
+        val controller = Robolectric.buildActivity(RecordingContentActivity::class.java).setup()
+        val hostActivity = controller.get()
+
+        val wrappedContext: Context = ContextWrapper(hostActivity)
+        StatusMessageDispatcher.showStatus(wrappedContext, "Search engine: DuckDuckGo", isError = false)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(
+            "Expected accessibility announcement for non-MainActivity Context, got: ${hostActivity.recordingRoot.announcements}",
+            hostActivity.recordingRoot.announcements.contains("Search engine: DuckDuckGo"),
+        )
+        assertNull("Expected Snackbar instead of Toast fallback for Activity context", ShadowToast.getLatestToast())
+
+        controller.destroy()
     }
 
     @Test

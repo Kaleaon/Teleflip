@@ -33,6 +33,7 @@ class TelegramFeatureMenus(
     private val api get() = manager.features
 
     var onSwitchInline: (ChatModel?, String) -> Unit = { _, _ -> }
+    var currentChatProvider: () -> ChatModel? = { null }
 
     // Mini Apps (B11): confirm + resolve + open, own holder.
     val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
@@ -70,6 +71,9 @@ class TelegramFeatureMenus(
 
     // Privacy settings & account auto-delete TTL coordinator.
     val privacyMenus by lazy { PrivacyMenus(activity, manager, { api }, ::menu, ::confirm, notify) }
+
+    // Sticker and custom emoji pack preview & install/uninstall flows.
+    val stickerPacks by lazy { StickerPackDialogs(activity, manager, notify) { currentChatProvider() } }
 
     private fun <T> display(
         result: Result<T>,
@@ -147,7 +151,7 @@ class TelegramFeatureMenus(
         // either. Normalise first; BrowserUrl only prepends https:// for
         // dotted input, which a routed Telegram link always is, and leaves
         // tg:// links untouched.
-        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink, folderInvites::tryOpenLink).any { it(url) }) return
+        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink, folderInvites::tryOpenLink, stickerPacks::tryOpenLink).any { it(url) }) return
         val normalizedUrl = BrowserUrl.normalize(url) ?: url
         MiniAppPolicy.parseAppLink(normalizedUrl)?.let {
             miniApps.openLink(it)
