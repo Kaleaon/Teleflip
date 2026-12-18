@@ -20,8 +20,10 @@ class AdbReporterLogTailingTest {
     @Test
     fun testOverTenMegabyteLogFileReverseReading() {
         val largeFile = tempFolder.newFile("over_10mb_teleflip_reports.log")
-        // Attach before writing so setLogFile's startup trim does not shrink the >10MB file.
+        // Attach before writing and wait for setLogFile's async startup trim to finish so it
+        // cannot race and shrink the >10MB file after we populate it.
         AdbReporter.setLogFile(largeFile)
+        AdbReporter.awaitWorkerForTest()
 
         val totalLines = 160_000
         largeFile.bufferedWriter(Charsets.UTF_8).use { writer ->

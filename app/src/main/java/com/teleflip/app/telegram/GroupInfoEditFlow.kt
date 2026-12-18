@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.GroupInfoEditPolicy
+import com.teleflip.app.model.GroupSettingsPolicy
 import com.teleflip.app.model.PaidMessageSettingsPolicy
 import com.teleflip.app.model.SlowModePolicy
 import kotlinx.coroutines.CoroutineScope
@@ -87,20 +88,7 @@ class GroupInfoEditFlow(
                 }
                 else -> error("Only groups and channels have editable info")
             }
-        val me = sendQuery(TdApi.GetMe()) as TdApi.User
-        val self =
-            sendQuery(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)))
-                as TdApi.ChatMember
-        val status =
-            when (self.status) {
-                is TdApi.ChatMemberStatusCreator -> GroupInfoEditPolicy.SelfStatus.CREATOR
-                is TdApi.ChatMemberStatusAdministrator ->
-                    GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
-                is TdApi.ChatMemberStatusMember -> GroupInfoEditPolicy.SelfStatus.MEMBER
-                else -> GroupInfoEditPolicy.SelfStatus.OTHER
-            }
-        val adminRights =
-            (self.status as? TdApi.ChatMemberStatusAdministrator)?.rights
+        val (status, adminRights) = loadSelfStatus(chatId)
         val isSupergroup = chat.type is TdApi.ChatTypeSupergroup
         val isChannel =
             (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true
@@ -137,6 +125,14 @@ class GroupInfoEditFlow(
                     currentStarCount = paidMessageStarCount ?: 0L,
                 ),
             paidMessageStarCount = paidMessageStarCount,
+            isChannel = isChannel,
+            canManageGroupSettings =
+                GroupSettingsPolicy.canOpenSettings(
+                    status = status,
+                    adminCanChangeInfo = adminRights?.canChangeInfo == true,
+                    isSupergroup = isSupergroup,
+                    isChannel = isChannel,
+                ),
             canToggleAutomaticTranslation =
                 GroupInfoEditPolicy.canToggleAutomaticTranslation(
                     status = status,
@@ -145,6 +141,24 @@ class GroupInfoEditFlow(
                 ),
             hasAutomaticTranslation = hasAutomaticTranslation,
         )
+    }
+
+    private suspend fun loadSelfStatus(chatId: Long): Pair<GroupInfoEditPolicy.SelfStatus, TdApi.ChatAdministratorRights?> {
+        val me = sendQuery(TdApi.GetMe()) as TdApi.User
+        val self =
+            sendQuery(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)))
+                as TdApi.ChatMember
+        val status =
+            when (self.status) {
+                is TdApi.ChatMemberStatusCreator -> GroupInfoEditPolicy.SelfStatus.CREATOR
+                is TdApi.ChatMemberStatusAdministrator ->
+                    GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR
+                is TdApi.ChatMemberStatusMember -> GroupInfoEditPolicy.SelfStatus.MEMBER
+                else -> GroupInfoEditPolicy.SelfStatus.OTHER
+            }
+        val adminRights =
+            (self.status as? TdApi.ChatMemberStatusAdministrator)?.rights
+        return status to adminRights
     }
 
     // Flag order matches GroupInfoEditPolicy.PermissionKey order.

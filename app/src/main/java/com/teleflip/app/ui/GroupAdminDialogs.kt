@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupInfoEditPolicy
+import com.teleflip.app.model.GroupSettingsLabels
 import com.teleflip.app.model.MemberBanPolicy
 import com.teleflip.app.model.MemberRestrictionPolicy
 import com.teleflip.app.model.ModerationDuration
@@ -54,6 +55,14 @@ class GroupAdminDialogs(
 ) {
     private val moderationDialogs =
         MemberModerationDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+        )
+
+    private val settingsDialogs =
+        GroupSettingsDialogs(
             activity = activity,
             telegramManager = telegramManager,
             notify = notify,
@@ -127,11 +136,7 @@ class GroupAdminDialogs(
         telegramManager.loadGroupInfo(chat.id) { info, error ->
             when {
                 info == null -> notify(error ?: "Could not load group info", true)
-                !info.canEdit &&
-                    !info.canManagePermissions &&
-                    !info.canSetSlowMode &&
-                    !info.canSetPaidMessages &&
-                    !info.canToggleAutomaticTranslation ->
+                !info.hasAnyEditableControl ->
                     notify(
                         "You need the Change info permission to edit this chat",
                         true,
@@ -154,6 +159,16 @@ class GroupAdminDialogs(
             } else {
                 mutableListOf()
             }
+        if (info.canManageGroupSettings) {
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    GroupSettingsLabels.entryRowLabel(info.isChannel),
+                ) {
+                    settingsDialogs.showGroupSettingsMenu(chat)
+                },
+            )
+        }
         if (info.canManagePermissions && info.permissions != null) {
             options.add(
                 MenuOption(options.size + 1, "🔐 Member Permissions...") {
