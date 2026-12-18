@@ -400,6 +400,11 @@ data class ChatModel(
     // TdApi.Supergroup.memberCount, kept live via
     // PresenceFlow. 0 when unknown. Display only.
     val memberCount: Int = 0,
+    // Creation time (Unix seconds) of this
+    // supergroup/channel, from TdApi.Supergroup.date,
+    // kept live via PresenceFlow. 0 when unknown.
+    // Display only.
+    val supergroupCreatedDate: Int = 0,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

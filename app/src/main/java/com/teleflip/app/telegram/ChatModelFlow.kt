@@ -237,6 +237,7 @@ class ChatModelFlow(
                     existingModel?.isSlowModeEnabled ?: false,
                 boostLevel = existingModel?.boostLevel ?: 0,
                 memberCount = existingModel?.memberCount ?: 0,
+                supergroupCreatedDate = existingModel?.supergroupCreatedDate ?: 0,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
