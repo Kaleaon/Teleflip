@@ -7,6 +7,7 @@ import com.teleflip.app.input.InputMode
 import com.teleflip.app.ui.KeypadTextDialog
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.findDialogHost
 
 /**
  * Coordinates web form control activation in link-jump mode.
@@ -62,7 +63,9 @@ class BrowserFormController(
                 BrowserFocusIndexer.setValue(webView, index, submitted)
             },
         ).apply {
-            setOnDismissListener { onReturnFocus() }
+            if (context.findDialogHost() == null) {
+                setOnDismissListener { onReturnFocus() }
+            }
             show()
         }
     }
@@ -83,7 +86,9 @@ class BrowserFormController(
             options = menuOptions,
             initialPage = action.initialPage,
         ).apply {
-            setOnDismissListener { onReturnFocus() }
+            if (context.findDialogHost() == null) {
+                setOnDismissListener { onReturnFocus() }
+            }
             show()
         }
     }

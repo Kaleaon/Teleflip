@@ -948,7 +948,7 @@ private fun showDialogStatus(
     message: String,
     isError: Boolean,
 ) {
-    val root = dialog.window?.decorView ?: dialog.context.findMainActivity()?.window?.decorView ?: return
+    val root = dialog.window?.decorView ?: dialog.context.findActivity()?.window?.decorView ?: return
     StatusMessageDispatcher.showStatus(root, message, isError = isError)
 }
 

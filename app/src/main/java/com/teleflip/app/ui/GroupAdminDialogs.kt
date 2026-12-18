@@ -4,6 +4,8 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.MemberBanPolicy
+import com.teleflip.app.model.MemberRestrictionPolicy
+import com.teleflip.app.model.ModerationDuration
 import com.teleflip.app.model.SlowModePolicy
 import com.teleflip.app.telegram.TelegramManager
 
@@ -47,6 +49,14 @@ class GroupAdminDialogs(
     private val commitInputEngines: () -> Unit,
     private val host: GroupAdminHost,
 ) {
+    private val moderationDialogs =
+        MemberModerationDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+        )
+
     fun showGroupMembersMenu(chat: ChatModel) {
         commitInputEngines()
         telegramManager.loadGroupMembers(chat.id) { members, error ->
@@ -63,22 +73,27 @@ class GroupAdminDialogs(
                 },
             )
             options.add(
-                MenuOption(3, "🔗 Invite Links") {
+                MenuOption(3, "🔇 Restricted Members") {
+                    moderationDialogs.showRestrictedMembersMenu(chat)
+                },
+            )
+            options.add(
+                MenuOption(4, "🔗 Invite Links") {
                     host.showInviteLinks(chat)
                 },
             )
             options.add(
-                MenuOption(4, "🙋 Join Requests") {
+                MenuOption(5, "🙋 Join Requests") {
                     host.showJoinRequests(chat)
                 },
             )
             options.add(
-                MenuOption(5, "📊 Statistics") {
+                MenuOption(6, "📊 Statistics") {
                     host.showChatStatistics(chat)
                 },
             )
             options.add(
-                MenuOption(6, "🚀 Boosts & Giveaways") {
+                MenuOption(7, "🚀 Boosts & Giveaways") {
                     host.showChatBoost(chat)
                 },
             )
@@ -90,7 +105,7 @@ class GroupAdminDialogs(
                         else -> "👤 Member"
                     }
                 options.add(
-                    MenuOption(idx + 7, "${member.name} ($badge • ${member.status})") {
+                    MenuOption(idx + 8, "${member.name} ($badge • ${member.status})") {
                         showMemberAdminActionsMenu(chat, member)
                     },
                 )
@@ -304,69 +319,86 @@ class GroupAdminDialogs(
         chat: ChatModel,
         member: com.teleflip.app.model.GroupMember,
     ) {
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(1, "💬 Message ${member.name}") {
-                // By user id, not display name: name resolution
-                // (SearchPublicChat) only finds public usernames,
-                // so this silently did nothing for most members.
-                telegramManager.openDirectChat(member.userId) { directChat, error ->
-                    if (directChat != null) {
-                        host.openConversation(directChat)
-                    } else {
-                        notify(error ?: "Could not open a chat with ${member.name}", true)
+        telegramManager.loadMemberModerationContext(chat.id, member.userId) { context, error ->
+            val options = mutableListOf<MenuOption>()
+            options.add(
+                MenuOption(1, "💬 Message ${member.name}") {
+                    // By user id, not display name: name resolution
+                    // (SearchPublicChat) only finds public usernames,
+                    // so this silently did nothing for most members.
+                    telegramManager.openDirectChat(member.userId) { directChat, openError ->
+                        if (directChat != null) {
+                            host.openConversation(directChat)
+                        } else {
+                            notify(openError ?: "Could not open a chat with ${member.name}", true)
+                        }
                     }
+                },
+            )
+            if (!member.isCreator && context?.targetIsSelf != true) {
+                if (context != null && context.canRestrictMembers) {
+                    options.add(
+                        MenuOption(options.size + 1, "🔇 Restrict / Mute...") {
+                            moderationDialogs.openRestrictMemberEditor(chat, member, context)
+                        },
+                    )
                 }
-            },
-        )
-        if (!member.isCreator) {
-            val adminActionLabel = if (member.isAdmin) "🛡️ Demote from Admin" else "🛡️ Promote to Admin"
-            options.add(
-                MenuOption(options.size + 1, adminActionLabel) {
-                    telegramManager.setChatMemberAdminRole(chat.id, member.userId, !member.isAdmin) { success ->
-                        notify(
-                            if (success) "Member role updated" else "Could not change member role",
-                            !success,
-                        )
-                    }
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "🚫 Remove from ${chat.title}") {
-                    telegramManager.removeChatMember(chat.id, member.userId) { success ->
-                        notify(
-                            if (success) "Removed ${member.name}" else "Could not remove member",
-                            !success,
-                        )
-                    }
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "⛔ Ban from ${chat.title}...") {
-                    showBanConfirmMenu(chat, member)
-                },
-            )
+                val adminActionLabel = if (member.isAdmin) "🛡️ Edit Admin Rights..." else "🛡️ Promote to Admin..."
+                options.add(
+                    MenuOption(options.size + 1, adminActionLabel) {
+                        if (context != null) {
+                            moderationDialogs.openAdminRightsEditor(chat, member, context)
+                        } else {
+                            notify(error ?: "Could not load administrator permissions", true)
+                        }
+                    },
+                )
+                options.add(
+                    MenuOption(options.size + 1, "🚫 Remove from ${chat.title}") {
+                        telegramManager.removeChatMember(chat.id, member.userId) { success ->
+                            notify(
+                                if (success) "Removed ${member.name}" else "Could not remove member",
+                                !success,
+                            )
+                        }
+                    },
+                )
+                options.add(
+                    MenuOption(options.size + 1, "⛔ Ban from ${chat.title}...") {
+                        showBanConfirmMenu(chat, member)
+                    },
+                )
+            }
+            OptionsMenuDialog(activity, member.name, options).show()
         }
-        OptionsMenuDialog(activity, member.name, options).show()
     }
 
-    /** C2: D-pad confirm before a ban, since it blocks rejoining. */
+    /** C2: D-pad timed or permanent ban confirm, since it blocks rejoining. */
     private fun showBanConfirmMenu(
         chat: ChatModel,
         member: com.teleflip.app.model.GroupMember,
     ) {
-        val options =
-            listOf(
-                MenuOption(1, "⛔ Ban ${member.name} permanently") {
-                    telegramManager.banChatMember(chat.id, member.userId) { ok, err ->
+        val options = mutableListOf<MenuOption>()
+        ModerationDuration.values().forEachIndexed { idx, duration ->
+            options.add(
+                MenuOption(idx + 1, MemberBanPolicy.timedBanMenuLabel(duration)) {
+                    val untilDate = MemberRestrictionPolicy.expiryTimestamp(duration)
+                    telegramManager.banChatMember(chat.id, member.userId, untilDate) { ok, err ->
+                        val successMsg =
+                            if (duration == ModerationDuration.FOREVER) {
+                                "Banned ${member.name}"
+                            } else {
+                                "Banned ${member.name} for ${duration.label}"
+                            }
                         notify(
-                            if (ok) "Banned ${member.name}" else err ?: "Could not ban member",
+                            if (ok) successMsg else err ?: "Could not ban member",
                             !ok,
                         )
                     }
                 },
-                MenuOption(2, "Cancel") {},
             )
+        }
+        options.add(MenuOption(options.size + 1, "Cancel") {})
         OptionsMenuDialog(
             activity,
             MemberBanPolicy.banConfirmTitle(member.name, chat.title),

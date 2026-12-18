@@ -396,6 +396,8 @@ class TelegramManager(
     // never blocks a send into a closed topic.
     private val forumManageRightsCache =
         BoundedCache<Long, Boolean>(FORUM_TOPICS_CACHE_LIMIT)
+    private val forumDeleteRightsCache =
+        BoundedCache<Long, Boolean>(FORUM_TOPICS_CACHE_LIMIT)
 
     // Message effects (B13): effectId -> (emoji, isPremium), resolved
     // via GetMessageEffect; pending guards duplicate lookups.
@@ -826,6 +828,7 @@ class TelegramManager(
             subscriberCache = subscriberCache,
             forumTopicsCache = forumTopicsCache,
             forumManageRightsCache = forumManageRightsCache,
+            forumDeleteRightsCache = forumDeleteRightsCache,
             messageEffectCache = messageEffectCache,
             messageEffectPending = messageEffectPending,
             groupMembersCache = groupMembersCache,
@@ -1636,6 +1639,11 @@ class TelegramManager(
         onResult: (ChatModel?, String?) -> Unit,
     ) = secretChatFlow.startSecretChat(targetQueryOrName, userId, onResult)
 
+    fun getSecretChatKeyHash(
+        secretChatId: Int,
+        onResult: (ByteArray?, String?) -> Unit,
+    ) = secretChatFlow.getSecretChatKeyHash(secretChatId, onResult)
+
     fun setSelfDestructTimer(
         chatId: Long,
         seconds: Int,
@@ -1699,6 +1707,28 @@ class TelegramManager(
         topicName: String,
     ) = forumTopicsFlow.selectForumTopic(chatId, topicId, topicName)
 
+    fun forumTopicRights(chatId: Long) = forumTopicsFlow.forumTopicRights(chatId)
+
+    fun renameForumTopic(
+        chatId: Long,
+        topicId: Long,
+        newName: String,
+        onResult: (String?, String?) -> Unit,
+    ) = forumTopicsFlow.renameForumTopic(chatId, topicId, newName, onResult)
+
+    fun toggleForumTopicClosed(
+        chatId: Long,
+        topicId: Long,
+        currentClosed: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = forumTopicsFlow.toggleForumTopicClosed(chatId, topicId, currentClosed, onResult)
+
+    fun deleteForumTopic(
+        chatId: Long,
+        topicId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = forumTopicsFlow.deleteForumTopic(chatId, topicId, onResult)
+
     fun getGroupMembers(chatId: Long): List<GroupMember> = groupMembersFlow.getGroupMembers(chatId)
 
     fun loadGroupMembers(
@@ -1742,12 +1772,59 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupMembersFlow.banChatMember(chatId, userId, onResult)
 
+    /** Ban a member until [bannedUntilDate] (Unix seconds, 0 = permanent). */
+    fun banChatMember(
+        chatId: Long,
+        userId: Long,
+        bannedUntilDate: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.banChatMember(chatId, userId, bannedUntilDate, onResult)
+
     /** C2: unban to left, so they may rejoin but are not re-added. */
     fun unbanChatMember(
         chatId: Long,
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
     ) = groupMembersFlow.unbanChatMember(chatId, userId, onResult)
+
+    fun loadMemberModerationContext(
+        chatId: Long,
+        userId: Long,
+        onResult: (com.teleflip.app.model.MemberModerationContext?, String?) -> Unit,
+    ) = groupMembersFlow.loadMemberModerationContext(chatId, userId, onResult)
+
+    fun loadRestrictedMembers(
+        chatId: Long,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) = groupMembersFlow.loadRestrictedMembers(chatId, onResult)
+
+    fun restrictChatMember(
+        chatId: Long,
+        userId: Long,
+        permissions: GroupInfoEditPolicy.MemberPermissions,
+        restrictedUntilDate: Int,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.restrictChatMember(chatId, userId, permissions, restrictedUntilDate, onResult)
+
+    fun unrestrictChatMember(
+        chatId: Long,
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.unrestrictChatMember(chatId, userId, onResult)
+
+    fun setChatMemberAdminRights(
+        chatId: Long,
+        userId: Long,
+        rights: com.teleflip.app.model.AdminRightsPolicy.AdminRights,
+        customTitle: String? = null,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.setChatMemberAdminRights(chatId, userId, rights, customTitle, onResult)
+
+    fun demoteChatMember(
+        chatId: Long,
+        userId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupMembersFlow.demoteChatMember(chatId, userId, onResult)
 
     /**
      * C3: invite links Joe created for this group/channel. The
@@ -2348,6 +2425,7 @@ class TelegramManager(
             chatIdToUserId.clear()
             userPhoneCache.clear()
             forumManageRightsCache.clear()
+            forumDeleteRightsCache.clear()
             replacedMessageIds.clear()
             pollMessageIds.clear()
             messageLoadFlow.clearPinnedSeedRequested()
@@ -3567,6 +3645,7 @@ class TelegramManager(
             reportOperationError = { message -> reportOperationError(message) },
             topicsCache = forumTopicsCache,
             manageRightsCache = forumManageRightsCache,
+            deleteRightsCache = forumDeleteRightsCache,
             activeTopicId = { chatId -> chatMap[chatId]?.activeTopicId ?: 0L },
             updateChat = { chatId, transform ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)

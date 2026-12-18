@@ -116,6 +116,7 @@ import com.teleflip.app.ui.ConversationRenderViewsB
 import com.teleflip.app.ui.ConversationRenderViewsC
 import com.teleflip.app.ui.DevicePhoneHelpers
 import com.teleflip.app.ui.DialogFocusFlow
+import com.teleflip.app.ui.DialogHost
 import com.teleflip.app.ui.DictationFlow
 import com.teleflip.app.ui.DictationHost
 import com.teleflip.app.ui.DictationViews
@@ -289,7 +290,7 @@ enum class Screen {
     PASSCODE_LOCK,
 }
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), DialogHost {
     private lateinit var mainContainer: FrameLayout
     private lateinit var softkeyManager: SoftkeyManager
     internal lateinit var telegramManager: TelegramManager
@@ -602,7 +603,7 @@ class MainActivity : AppCompatActivity() {
     // CODE-01 slice 47: dialog focus capture / restore, extracted
     // into ui/DialogFocusFlow (providers force nothing early; the
     // test-visible count / saved view delegate to the holder).
-    private val dialogFocusFlow by lazy {
+    override val dialogFocusFlow by lazy {
         DialogFocusFlow(
             activity = this,
             softkeyManager = { softkeyManager },
