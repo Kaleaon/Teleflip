@@ -1,19 +1,20 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.QuoteReplyPolicy
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Chat draft save / cloud-sync handling, extracted verbatim from
- * TelegramManager (CODE-01 slice 96). TelegramManager keeps
- * delegating stubs; the draft map, coalesced chat-mutation hook,
- * formatted-text parser, TDLib client provider, and result
- * handler arrive as seams so behaviour is unchanged.
+ * Chat draft save / cloud-sync handling, extracted from
+ * TelegramManager (CODE-01 slice 96). Stores both draft text
+ * and active reply targets (including optional quoted snippets)
+ * in [ChatDraft] and syncs them via [TdApi.DraftMessage].
  */
 class DraftFlow(
-    private val chatDrafts: ConcurrentHashMap<Long, String>,
+    private val chatDrafts: ConcurrentHashMap<Long, ChatDraft>,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val parseFormattedText: (String) -> TdApi.FormattedText,
     private val tdClient: () -> Client?,
@@ -22,22 +23,26 @@ class DraftFlow(
     fun saveChatDraft(
         chatId: Long,
         draftText: String,
+        replyToMessageId: Long = 0L,
+        quoteText: String? = null,
+        quotePosition: Int = 0,
     ) {
-        val trimmed = draftText.trim()
-        if (trimmed.isEmpty()) {
+        val draft = normalizeDraft(draftText, replyToMessageId, quoteText, quotePosition)
+        if (draft.isEmpty) {
             chatDrafts.remove(chatId)
         } else {
-            chatDrafts[chatId] = trimmed
+            chatDrafts[chatId] = draft
         }
-        mutateChat(chatId) { it.copy(draftText = trimmed) }
+        mutateChat(chatId) { it.copy(draftText = draft.text) }
 
         val draftMessage =
-            if (trimmed.isNotEmpty()) {
+            if (!draft.isEmpty) {
+                val replyTo = buildReplyTo(draft)
                 TdApi.DraftMessage(
-                    null,
+                    replyTo,
                     (System.currentTimeMillis() / 1000).toInt(),
                     TdApi.DraftMessageContentText(
-                        parseFormattedText(trimmed),
+                        parseFormattedText(draft.text),
                         null,
                     ),
                     0L,
@@ -52,16 +57,77 @@ class DraftFlow(
 
     fun handleChatDraftUpdated(
         chatId: Long,
-        draftText: String,
+        draft: ChatDraft,
     ) {
-        val trimmed = draftText.trim()
-        if (trimmed.isEmpty()) {
+        val normalized = normalizeDraft(draft.text, draft.replyToMessageId, draft.quoteText, draft.quotePosition)
+        if (normalized.isEmpty) {
             chatDrafts.remove(chatId)
         } else {
-            chatDrafts[chatId] = trimmed
+            chatDrafts[chatId] = normalized
         }
-        mutateChat(chatId) { it.copy(draftText = trimmed) }
+        mutateChat(chatId) { it.copy(draftText = normalized.text) }
     }
 
-    fun getChatDraft(chatId: Long): String = chatDrafts[chatId] ?: ""
+    fun handleChatDraftUpdated(
+        chatId: Long,
+        draftText: String,
+    ) = handleChatDraftUpdated(chatId, ChatDraft(text = draftText))
+
+    fun getChatDraft(chatId: Long): String = chatDrafts[chatId]?.text ?: ""
+
+    fun getChatDraftState(chatId: Long): ChatDraft? = chatDrafts[chatId]
+
+    private fun normalizeDraft(
+        draftText: String,
+        replyToMessageId: Long,
+        quoteText: String?,
+        quotePosition: Int,
+    ): ChatDraft {
+        val trimmed = draftText.trim()
+        val normalizedReplyId = if (replyToMessageId > 0L) replyToMessageId else 0L
+        val normalizedQuote =
+            quoteText
+                ?.takeIf { normalizedReplyId != 0L && it.isNotEmpty() }
+                ?.let { QuoteReplyPolicy.clampQuoteText(it) }
+        val normalizedQuotePos = if (normalizedQuote != null) quotePosition.coerceAtLeast(0) else 0
+        return ChatDraft(
+            text = trimmed,
+            replyToMessageId = normalizedReplyId,
+            quoteText = normalizedQuote,
+            quotePosition = normalizedQuotePos,
+        )
+    }
+
+    private fun buildReplyTo(draft: ChatDraft): TdApi.InputMessageReplyTo? {
+        if (draft.replyToMessageId == 0L) return null
+        val quote =
+            draft.quoteText?.takeIf { it.isNotEmpty() }?.let { text ->
+                TdApi.InputTextQuote(
+                    TdApi.FormattedText(text, emptyArray()),
+                    emptyArray(),
+                    draft.quotePosition,
+                )
+            }
+        return TdApi.InputMessageReplyToMessage(draft.replyToMessageId, quote, 0, "")
+    }
+
+    companion object {
+        fun fromTdDraft(draftMessage: TdApi.DraftMessage?): ChatDraft {
+            if (draftMessage == null) return ChatDraft()
+            val text = (draftMessage.content as? TdApi.DraftMessageContentText)?.text?.text.orEmpty().trim()
+            val replyTo = draftMessage.replyTo as? TdApi.InputMessageReplyToMessage
+            val replyToMessageId = replyTo?.messageId?.takeIf { it > 0L } ?: 0L
+            val quoteText =
+                replyTo?.quote?.text?.text
+                    ?.takeIf { replyToMessageId != 0L && it.isNotEmpty() }
+                    ?.let { QuoteReplyPolicy.clampQuoteText(it) }
+            val quotePosition = if (quoteText != null) (replyTo?.quote?.position ?: 0).coerceAtLeast(0) else 0
+            return ChatDraft(
+                text = text,
+                replyToMessageId = replyToMessageId,
+                quoteText = quoteText,
+                quotePosition = quotePosition,
+            )
+        }
+    }
 }

@@ -125,7 +125,7 @@ class PaidMessageFlowTest {
     }
 
     @Test
-    fun paidMessagePriceFlowRefreshesUserAndSupergroupPrices() =
+    fun paidMessagePriceFlowRefreshesDirectPriceAndKeepsCachedGroupPrice() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)
@@ -151,14 +151,16 @@ class PaidMessageFlowTest {
                                 unreadCount = 0,
                                 chatType = ChatType.GROUP,
                                 avatarLetters = "VG",
+                                paidMessageStarCount = 15L,
                             ),
                     )
-                val sentRequests = mutableListOf<TdApi.Function<*>>()
+                val requests = mutableListOf<TdApi.Function<*>>()
+
                 val priceFlow =
                     PaidMessagePriceFlow(
                         scope = CoroutineScope(SupervisorJob() + dispatcher),
                         sendQuery = { req ->
-                            sentRequests.add(req)
+                            requests.add(req)
                             when (req) {
                                 is TdApi.GetUserFullInfo -> {
                                     TdApi.UserFullInfo().apply { outgoingPaidMessageStarCount = 30L }
@@ -182,18 +184,17 @@ class PaidMessageFlowTest {
                 assertEquals(30L, priceFlow.getOutgoingPaidMessageStarCount(10L))
                 assertEquals(30L, chatMap[10L]?.paidMessageStarCount)
 
-                // Group/channel prices arrive via UpdateSupergroupFullInfo /
-                // MessagePaidMessagePriceChanged; refresh keeps the cached price
-                // without issuing GetChat or GetSupergroupFullInfo.
-                priceFlow.updateOutgoingPaidMessageStarCount(20L, 15L)
+                // Group prices arrive via full-info/price-changed
+                // updates, never a GetChat round-trip on open:
+                // refresh keeps the cached price and queries nothing.
                 var groupPrice = -1L
                 priceFlow.refreshOutgoingPaidMessageStarCount(20L) { groupPrice = it }
                 advanceUntilIdle()
                 assertEquals(15L, groupPrice)
                 assertEquals(15L, priceFlow.getOutgoingPaidMessageStarCount(20L))
                 assertEquals(15L, chatMap[20L]?.paidMessageStarCount)
-                assertTrue(sentRequests.none { it is TdApi.GetChat })
-                assertTrue(sentRequests.none { it is TdApi.GetSupergroupFullInfo })
+                assertTrue(requests.none { it is TdApi.GetChat })
+                assertEquals(1, requests.filterIsInstance<TdApi.GetUserFullInfo>().size)
 
                 priceFlow.clear()
                 assertEquals(0, priceFlow.outgoingPaidMessageStarCounts.value.size)

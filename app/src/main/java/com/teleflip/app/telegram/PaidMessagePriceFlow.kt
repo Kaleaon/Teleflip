@@ -76,14 +76,21 @@ class PaidMessagePriceFlow(
         // radio and races the notification gate's own GetChat
         // lookup (ChatNotificationDismissalTest: an open chat must
         // never trigger a GetChat). A private/bot chat id is the
-        // user id in TDLib, so known direct chats refresh straight
-        // from GetUserFullInfo. Group/channel prices arrive via
+        // user id in TDLib, so direct chats refresh straight from
+        // GetUserFullInfo. Group/channel prices arrive via
         // UpdateSupergroupFullInfo and
-        // MessagePaidMessagePriceChanged, already wired; unknown
-        // chats keep the cached price until they are known.
+        // MessagePaidMessagePriceChanged, already wired. A chat
+        // not yet in the map with a positive id is still a
+        // private chat (group/supergroup ids are negative), so
+        // it refreshes the same way instead of keeping a stale
+        // cached price after ALLOW_PAYMENT_REQUIRED.
         val chatType = synchronized(chatMap) { chatMap[chatId]?.chatType }
+        val isDirectChat =
+            chatType == ChatType.DIRECT ||
+                chatType == ChatType.BOT ||
+                (chatType == null && chatId > 0L)
         val fetched =
-            if (chatType == ChatType.DIRECT || chatType == ChatType.BOT) {
+            if (isDirectChat) {
                 val fullInfo =
                     withTimeoutOrNull(3000L) {
                         sendQuery(TdApi.GetUserFullInfo(chatId))

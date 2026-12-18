@@ -134,16 +134,16 @@ class PaidMessageSendCoordinator(
     ) {
         telegramManager().refreshOutgoingPaidMessageStarCount(error.chatId) { refreshedPrice ->
             if (activity.isFinishing || activity.isDestroyed) return@refreshOutgoingPaidMessageStarCount
-            val effectivePrice =
-                maxOf(
-                    refreshedPrice.coerceAtLeast(0L),
-                    error.requiredStars.coerceAtLeast(0L),
-                )
+            // The server's required-Stars hint is a floor: a
+            // stale cached refresh below it would reconfirm at
+            // a price the server just refused, looping the
+            // error. Take whichever is higher.
+            val effectivePrice = maxOf(refreshedPrice, error.requiredStars)
             if (effectivePrice <= 0L) {
                 notify("This chat requires Telegram Stars to send messages.", true)
                 return@refreshOutgoingPaidMessageStarCount
             }
-            if (effectivePrice != refreshedPrice || refreshedPrice <= 0L) {
+            if (refreshedPrice < effectivePrice) {
                 telegramManager().updateOutgoingPaidMessageStarCount(error.chatId, effectivePrice)
             }
             if (activeChat()?.id == error.chatId) {
