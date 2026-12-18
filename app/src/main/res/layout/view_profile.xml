@@ -225,7 +225,22 @@
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:nextFocusUp="@id/btn_profile_cell_call"
+            android:nextFocusDown="@id/btn_profile_encryption_key"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_encryption_key"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:text="🔑 Encryption Key"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_secret_chat"
             android:nextFocusDown="@id/btn_profile_self_destruct"
+            android:visibility="gone"
             android:layout_marginBottom="6dp" />
 
         <Button
@@ -238,7 +253,7 @@
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
-            android:nextFocusUp="@id/btn_profile_secret_chat"
+            android:nextFocusUp="@id/btn_profile_encryption_key"
             android:nextFocusDown="@id/btn_profile_members"
             android:layout_marginBottom="6dp" />
 

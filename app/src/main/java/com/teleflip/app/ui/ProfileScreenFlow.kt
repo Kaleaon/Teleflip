@@ -99,6 +99,7 @@ class ProfileScreenFlow(
         val btnTgCall = view.findViewById<Button>(R.id.btn_profile_tg_call)
         val btnCellCall = view.findViewById<Button>(R.id.btn_profile_cell_call)
         val btnSecretChat = view.findViewById<Button>(R.id.btn_profile_secret_chat)
+        val btnEncryptionKey = view.findViewById<Button>(R.id.btn_profile_encryption_key)
         val btnSelfDestruct = view.findViewById<Button>(R.id.btn_profile_self_destruct)
         val btnMembers = view.findViewById<Button>(R.id.btn_profile_members)
         val btnForumTopics = view.findViewById<Button>(R.id.btn_profile_forum_topics)
@@ -170,6 +171,7 @@ class ProfileScreenFlow(
                 btnTgCall,
                 btnCellCall,
                 btnSecretChat,
+                btnEncryptionKey,
                 btnSelfDestruct,
                 btnMembers,
                 btnForumTopics,
@@ -234,6 +236,7 @@ class ProfileScreenFlow(
                         ProfileSoftkeyAction("Call", "Call", callAction)
                     }
                     R.id.btn_profile_secret_chat -> ProfileSoftkeyAction("Start", "Start", { btnSecretChat.performClick() })
+                    R.id.btn_profile_encryption_key -> ProfileSoftkeyAction("Verify", "Verify", { btnEncryptionKey.performClick() })
                     R.id.btn_profile_self_destruct -> ProfileSoftkeyAction("Timer", "Timer", { btnSelfDestruct.performClick() })
                     R.id.btn_profile_members -> ProfileSoftkeyAction("Members", "Members", { btnMembers.performClick() })
                     R.id.btn_profile_forum_topics -> ProfileSoftkeyAction("Topics", "Topics", { btnForumTopics.performClick() })
@@ -290,11 +293,13 @@ class ProfileScreenFlow(
 
         if (chat.chatType == ChatType.DIRECT) {
             btnSecretChat?.visibility = if (chat.isSecretChat) View.GONE else View.VISIBLE
+            btnEncryptionKey?.visibility = if (chat.isSecretChat && chat.secretChatId != 0) View.VISIBLE else View.GONE
             btnMembers?.visibility = View.GONE
             btnForumTopics?.visibility = View.GONE
             btnBlock?.visibility = View.VISIBLE
         } else {
             btnSecretChat?.visibility = View.GONE
+            btnEncryptionKey?.visibility = View.GONE
             btnMembers?.visibility = View.VISIBLE
             btnForumTopics?.visibility = View.VISIBLE
             btnBlock?.visibility = View.GONE
@@ -345,6 +350,9 @@ class ProfileScreenFlow(
                     actions.notify(err ?: "Unable to start Secret Chat", true)
                 }
             }
+        }
+        btnEncryptionKey?.setOnClickListener {
+            openEncryptionKeyDialog(chat, binding)
         }
         btnSelfDestruct?.setOnClickListener {
             actions.showSelfDestructTimerMenu(chat)
@@ -624,6 +632,26 @@ class ProfileScreenFlow(
         target?.let {
             updateSoftkeys(it)
             it.requestFocus()
+        }
+    }
+
+    private fun openEncryptionKeyDialog(
+        chat: ChatModel,
+        binding: ProfileBinding,
+    ) {
+        state.telegramManager().getSecretChatKeyHash(chat.secretChatId) { keyHash, err ->
+            if (binding.isUnbound || activity.isFinishing || activity.isDestroyed) return@getSecretChatKeyHash
+            if (keyHash != null && keyHash.isNotEmpty()) {
+                actions.commitActiveInputEngines()
+                EncryptionKeyDialog(
+                    context = activity,
+                    contactName = chat.title,
+                    keyHash = keyHash,
+                    onCopied = { actions.notify("Fingerprint copied", false) },
+                ).show()
+            } else {
+                actions.notify(err ?: "Unable to load encryption key", true)
+            }
         }
     }
 }
