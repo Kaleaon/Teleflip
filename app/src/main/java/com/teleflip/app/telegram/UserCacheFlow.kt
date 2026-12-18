@@ -96,12 +96,14 @@ class UserCacheFlow(
         val changed =
             chat.isPremium != user.isPremium ||
                 chat.isCloseFriend != user.isCloseFriend ||
-                chat.restrictsNewChats != user.restrictsNewChats
+                chat.restrictsNewChats != user.restrictsNewChats ||
+                chat.isSupport != user.isSupport
         if (!changed) return null
         return chat.copy(
             isPremium = user.isPremium,
             isCloseFriend = user.isCloseFriend,
             restrictsNewChats = user.restrictsNewChats,
+            isSupport = user.isSupport,
         )
     }
 

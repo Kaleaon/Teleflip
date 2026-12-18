@@ -454,6 +454,12 @@ data class ChatModel(
     // UserCacheFlow. A warning to see before
     // opening/messaging. Display only.
     val restrictsNewChats: Boolean = false,
+    // True when this direct chat's user is an
+    // official Telegram support account, from
+    // TdApi.User.isSupport, kept live via
+    // UserCacheFlow. Helps tell real support from
+    // an impostor. Display only.
+    val isSupport: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

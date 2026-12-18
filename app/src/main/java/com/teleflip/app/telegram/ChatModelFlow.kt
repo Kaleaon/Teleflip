@@ -250,6 +250,7 @@ class ChatModelFlow(
                 // supergroup fields above.
                 isCloseFriend = existingModel?.isCloseFriend ?: false,
                 restrictsNewChats = existingModel?.restrictsNewChats ?: false,
+                isSupport = existingModel?.isSupport ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
