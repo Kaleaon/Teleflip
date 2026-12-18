@@ -117,6 +117,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_view_once_media.xml",
             "app/src/main/res/layout/dialog_video_note_record.xml",
             "app/src/main/res/layout/dialog_create_checklist.xml",
+            "app/src/main/res/layout/dialog_qr_scanner.xml",
         )
 
     /**
@@ -309,6 +310,11 @@ class TextSizeDriftTest {
                 ),
             "app/src/main/res/layout/view_call_log_item.xml" to
                 listOf("@+id/tv_call_peer_name" to minPrimarySp),
+            "app/src/main/res/layout/dialog_qr_scanner.xml" to
+                listOf(
+                    "@+id/tv_qr_scanner_title" to minPrimarySp,
+                    "@+id/tv_qr_scanner_status" to minPrimarySp,
+                ),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */
