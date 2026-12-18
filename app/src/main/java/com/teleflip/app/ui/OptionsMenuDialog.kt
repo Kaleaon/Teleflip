@@ -2,11 +2,13 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
@@ -14,8 +16,15 @@ import com.teleflip.app.R
 data class MenuOption(
     val id: Int,
     val title: String,
+    val isDestructive: Boolean = false,
     val action: () -> Unit,
-)
+) {
+    constructor(
+        id: Int,
+        title: String,
+        action: () -> Unit,
+    ) : this(id = id, title = title, isDestructive = false, action = action)
+}
 
 class OptionsMenuDialog(
     context: Context,
@@ -218,10 +227,23 @@ class OptionsMenuDialog(
             val opt = visibleOptions[position]
             holder.tvShortcut.text = "${position + 1}."
             holder.tvLabel.text = opt.title
+            holder.tvLabel.setTextColor(resolveOptionTextColor(opt.isDestructive))
             holder.itemView.contentDescription = "${position + 1}. ${opt.title}"
             holder.itemView.setOnClickListener {
                 dismiss()
                 opt.action.invoke()
+            }
+        }
+
+        private fun resolveOptionTextColor(isDestructive: Boolean): Int {
+            if (isDestructive) {
+                return ContextCompat.getColor(context, R.color.text_error)
+            }
+            val typedValue = TypedValue()
+            return if (context.theme.resolveAttribute(R.attr.tfTextPrimary, typedValue, true)) {
+                typedValue.data
+            } else {
+                android.graphics.Color.WHITE
             }
         }
 
