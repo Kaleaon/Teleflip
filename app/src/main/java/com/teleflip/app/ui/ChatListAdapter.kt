@@ -33,6 +33,7 @@ import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ReactionsOffLabel
 import com.teleflip.app.model.ReadOnlyGroupLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
+import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.TextOnlyGroupLabel
@@ -313,14 +314,8 @@ class ChatListAdapter(
                 AvailableReactionsLabel.metaSuffix(
                     chat.availableReactionsState,
                 )
-            val messageSenderSuffix =
-                MessageSenderLabel.metaSuffix(
-                    chat.hasMessageSenderChoice,
-                )
-            val onlineMembersSuffix =
-                OnlineMembersLabel.metaSuffix(
-                    chat.onlineMemberCount,
-                )
+            val messageSenderSuffix = MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice)
+            val onlineMembersSuffix = OnlineMembersLabel.metaSuffix(chat.onlineMemberCount)
             val readOnlyGroupSuffix = ReadOnlyGroupLabel.metaSuffix(chat.isReadOnlyGroup)
             val textOnlyGroupSuffix = TextOnlyGroupLabel.metaSuffix(chat.isTextOnlyGroup)
             val reactionsOffSuffix = ReactionsOffLabel.metaSuffix(chat.isReactionsOffGroup)
@@ -333,9 +328,13 @@ class ChatListAdapter(
             val topicsLockedSuffix = TopicsLockedLabel.metaSuffix(chat.isTopicsLockedGroup)
             val verificationWarningSuffix =
                 VerificationWarningLabel.metaSuffix(chat.verificationWarningState)
-            // Scam/fake warning first: it is the one
-            // suffix a user must see before opening.
+            val restrictionSuffix =
+                RestrictedChatLabel.metaSuffix(chat.restrictionState)
+            // Scam/fake warning first, restriction
+            // second: the suffixes a user must see
+            // before opening.
             return verificationWarningSuffix.orEmpty() +
+                restrictionSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -368,6 +367,9 @@ class ChatListAdapter(
             listOfNotNull(
                 VerificationWarningLabel.contentDescription(
                     chat.verificationWarningState,
+                ),
+                RestrictedChatLabel.contentDescription(
+                    chat.restrictionState,
                 ),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(

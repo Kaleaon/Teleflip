@@ -202,6 +202,8 @@ class ChatModelFlow(
                 // isForum above (slice 309).
                 verificationWarningState =
                     existingModel?.verificationWarningState ?: 0,
+                restrictionState =
+                    existingModel?.restrictionState ?: 0,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

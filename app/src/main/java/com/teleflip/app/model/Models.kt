@@ -300,6 +300,14 @@ data class ChatModel(
     // private chats and basic groups stay 0.
     // Display only.
     val verificationWarningState: Int = 0,
+    // Telegram restriction marking from
+    // TdApi.Supergroup.restrictionInfo (0 none,
+    // 1 restricted, 2 sensitive content), kept
+    // live by UpdateSupergroup/GetSupergroup via
+    // PresenceFlow. Supergroups/channels only;
+    // private chats and basic groups stay 0.
+    // Display only.
+    val restrictionState: Int = 0,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

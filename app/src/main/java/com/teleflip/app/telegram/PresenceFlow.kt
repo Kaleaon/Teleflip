@@ -5,6 +5,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.StatusRefreshPolicy
 import com.teleflip.app.model.VerificationWarningLabel
@@ -51,8 +52,9 @@ class PresenceFlow(
      * never read before: ChatModel.isForum stayed false for every
      * real forum supergroup, so topic navigation never engaged
      * from the chat list (Joe, Dec 10 2026). Slice 309 also
-     * records the scam/fake verification warning from the same
-     * object, which was likewise never read. Display only;
+     * records the scam/fake verification warning and the
+     * restriction/sensitive-content marking from the same
+     * object, which were likewise never read. Display only;
      * never marks anything read.
      */
     fun applySupergroupForumState(supergroup: TdApi.Supergroup) {
@@ -63,38 +65,59 @@ class PresenceFlow(
                 isScam = supergroup.verificationStatus?.isScam ?: false,
                 isFake = supergroup.verificationStatus?.isFake ?: false,
             )
-        var changed = false
-        synchronized(pendingChats) {
-            pendingChats[chatId]?.let {
-                if (it.isForum != isForum ||
-                    it.verificationWarningState != verificationWarningState
-                ) {
-                    pendingChats[chatId] =
-                        it.copy(
-                            isForum = isForum,
-                            verificationWarningState = verificationWarningState,
-                        )
-                    changed = true
-                }
-            }
-        }
-        synchronized(chatMap) {
-            chatMap[chatId]?.let {
-                if (it.isForum != isForum ||
-                    it.verificationWarningState != verificationWarningState
-                ) {
-                    chatMap[chatId] =
-                        it.copy(
-                            isForum = isForum,
-                            verificationWarningState = verificationWarningState,
-                        )
-                    changed = true
-                }
-            }
-        }
-        if (changed) {
+        val restrictionState =
+            RestrictedChatLabel.stateOf(
+                hasRestriction = supergroup.restrictionInfo != null,
+                hasSensitiveContent =
+                    supergroup.restrictionInfo?.hasSensitiveContent
+                        ?: false,
+            )
+        val changedPending =
+            applySupergroupStateTo(
+                pendingChats,
+                chatId,
+                isForum,
+                verificationWarningState,
+                restrictionState,
+            )
+        val changedLive =
+            applySupergroupStateTo(
+                chatMap,
+                chatId,
+                isForum,
+                verificationWarningState,
+                restrictionState,
+            )
+        if (changedPending || changedLive) {
             scheduleChatListFlush()
         }
+    }
+
+    private fun applySupergroupStateTo(
+        chatsById: MutableMap<Long, ChatModel>,
+        chatId: Long,
+        isForum: Boolean,
+        verificationWarningState: Int,
+        restrictionState: Int,
+    ): Boolean {
+        var changed = false
+        synchronized(chatsById) {
+            chatsById[chatId]?.let {
+                if (it.isForum != isForum ||
+                    it.verificationWarningState != verificationWarningState ||
+                    it.restrictionState != restrictionState
+                ) {
+                    chatsById[chatId] =
+                        it.copy(
+                            isForum = isForum,
+                            verificationWarningState = verificationWarningState,
+                            restrictionState = restrictionState,
+                        )
+                    changed = true
+                }
+            }
+        }
+        return changed
     }
 
     private val _slowModeStates = MutableStateFlow<Map<Long, SlowModeState>>(emptyMap())

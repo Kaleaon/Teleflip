@@ -89,6 +89,7 @@ class ChatCacheTest {
             isInfoLockedGroup = true,
             isTopicsLockedGroup = true,
             verificationWarningState = 1,
+            restrictionState = 2,
         )
 
     private fun sampleMessage(
@@ -224,6 +225,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isInfoLockedGroup)
         assertEquals(false, legacy?.isTopicsLockedGroup)
         assertEquals(0, legacy?.verificationWarningState)
+        assertEquals(0, legacy?.restrictionState)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -338,6 +340,7 @@ class ChatCacheTest {
                 isInfoLockedGroup = true,
                 isTopicsLockedGroup = true,
                 verificationWarningState = 1,
+                restrictionState = 2,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =

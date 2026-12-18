@@ -242,6 +242,11 @@ data class CachedChat(
     // Default 0 keeps older lines decoding as
     // unmarked.
     val verificationWarningState: Int = 0,
+    // Slice 310 restriction marker, persisted
+    // for the same cold-start reason. Default
+    // 0 keeps older lines decoding as
+    // unrestricted.
+    val restrictionState: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -297,6 +302,7 @@ data class CachedChat(
             isInfoLockedGroup = isInfoLockedGroup,
             isTopicsLockedGroup = isTopicsLockedGroup,
             verificationWarningState = verificationWarningState,
+            restrictionState = restrictionState,
         )
 
     companion object {
@@ -359,6 +365,7 @@ data class CachedChat(
                 isInfoLockedGroup = model.isInfoLockedGroup,
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
                 verificationWarningState = model.verificationWarningState,
+                restrictionState = model.restrictionState,
             )
     }
 }
@@ -1017,6 +1024,10 @@ object ChatCacheCodec {
             "verificationWarningState",
             chat.verificationWarningState,
         )
+        w.intField(
+            "restrictionState",
+            chat.restrictionState,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1158,6 +1169,8 @@ object ChatCacheCodec {
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
             verificationWarningState =
                 fieldInt(fields, "verificationWarningState", 0),
+            restrictionState =
+                fieldInt(fields, "restrictionState", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
