@@ -166,6 +166,7 @@ class ConversationRenderFlow(
         state.setPendingTargetMessageId(targetMessageId)
         state.setCurrentScreen(Screen.CONVERSATION)
         state.telegramManager().openChat(chat.id)
+        state.telegramManager().refreshOutgoingPaidMessageStarCount(chat.id)
         if (chat.chatType == ChatType.CHANNEL) {
             state.telegramManager().loadSponsoredMessages(chat.id)
         }

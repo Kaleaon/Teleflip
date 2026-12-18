@@ -4206,11 +4206,6 @@ class TelegramManager(
             tdClient = { tdClient },
             resultHandler = this,
             retainSavedFingerprints = { keys -> chatCacheFlow.retainSavedFingerprints(keys) },
-            onChatOpened = { chatId ->
-                if (tdClient != null) {
-                    paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
-                }
-            },
             replaceIndexedMessages = { retained -> fileReferenceIndex.replaceMessages(retained) },
             compactIndexedMessagesIfNeeded = { retained -> fileReferenceIndex.compactIfNeeded(retained) },
         )
