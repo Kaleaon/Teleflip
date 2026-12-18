@@ -266,6 +266,11 @@ data class CachedChat(
     // reason. Default false keeps older lines
     // decoding as instant join.
     val joinByRequest: Boolean = false,
+    // Slice 315 join-to-send flag, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // send-without-joining.
+    val joinToSendMessages: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -326,6 +331,7 @@ data class CachedChat(
             hasAutomaticTranslation = hasAutomaticTranslation,
             hasLinkedChat = hasLinkedChat,
             joinByRequest = joinByRequest,
+            joinToSendMessages = joinToSendMessages,
         )
 
     companion object {
@@ -393,6 +399,7 @@ data class CachedChat(
                 hasAutomaticTranslation = model.hasAutomaticTranslation,
                 hasLinkedChat = model.hasLinkedChat,
                 joinByRequest = model.joinByRequest,
+                joinToSendMessages = model.joinToSendMessages,
             )
     }
 }
@@ -1067,10 +1074,8 @@ object ChatCacheCodec {
             "hasLinkedChat",
             chat.hasLinkedChat,
         )
-        w.booleanField(
-            "joinByRequest",
-            chat.joinByRequest,
-        )
+        w.booleanField("joinByRequest", chat.joinByRequest)
+        w.booleanField("joinToSendMessages", chat.joinToSendMessages)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1161,8 +1166,7 @@ object ChatCacheCodec {
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false),
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false),
-            defaultDisableNotification =
-                fieldBoolean(fields, "defaultDisableNotification", false),
+            defaultDisableNotification = fieldBoolean(fields, "defaultDisableNotification", false),
             blockListState = fieldInt(fields, "blockListState", 0),
             videoChatState = fieldInt(fields, "videoChatState", 0),
             pendingJoinRequestCount =
@@ -1196,6 +1200,7 @@ object ChatCacheCodec {
             hasAutomaticTranslation = fieldBoolean(fields, "hasAutomaticTranslation", false),
             hasLinkedChat = fieldBoolean(fields, "hasLinkedChat", false),
             joinByRequest = fieldBoolean(fields, "joinByRequest", false),
+            joinToSendMessages = fieldBoolean(fields, "joinToSendMessages", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

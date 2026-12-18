@@ -333,6 +333,12 @@ data class ChatModel(
     // via PresenceFlow. Supergroups only.
     // Display only.
     val joinByRequest: Boolean = false,
+    // True when users must join this supergroup
+    // before sending messages to it, from
+    // TdApi.Supergroup.joinToSendMessages, kept
+    // live via PresenceFlow. Supergroups only.
+    // Display only.
+    val joinToSendMessages: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
