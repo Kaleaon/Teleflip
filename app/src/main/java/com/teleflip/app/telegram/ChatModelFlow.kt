@@ -251,6 +251,7 @@ class ChatModelFlow(
                 isCloseFriend = existingModel?.isCloseFriend ?: false,
                 restrictsNewChats = existingModel?.restrictsNewChats ?: false,
                 isSupport = existingModel?.isSupport ?: false,
+                isMutualContact = existingModel?.isMutualContact ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

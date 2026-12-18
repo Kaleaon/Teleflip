@@ -97,13 +97,15 @@ class UserCacheFlow(
             chat.isPremium != user.isPremium ||
                 chat.isCloseFriend != user.isCloseFriend ||
                 chat.restrictsNewChats != user.restrictsNewChats ||
-                chat.isSupport != user.isSupport
+                chat.isSupport != user.isSupport ||
+                chat.isMutualContact != user.isMutualContact
         if (!changed) return null
         return chat.copy(
             isPremium = user.isPremium,
             isCloseFriend = user.isCloseFriend,
             restrictsNewChats = user.restrictsNewChats,
             isSupport = user.isSupport,
+            isMutualContact = user.isMutualContact,
         )
     }
 

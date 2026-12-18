@@ -460,6 +460,11 @@ data class ChatModel(
     // UserCacheFlow. Helps tell real support from
     // an impostor. Display only.
     val isSupport: Boolean = false,
+    // True when this direct chat's user is a
+    // mutual contact (in Joe's contacts and Joe
+    // in theirs), from TdApi.User.isMutualContact,
+    // kept live via UserCacheFlow. Display only.
+    val isMutualContact: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

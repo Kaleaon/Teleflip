@@ -39,6 +39,7 @@ import com.teleflip.app.model.LinkedChatLabel
 import com.teleflip.app.model.LocationGroupLabel
 import com.teleflip.app.model.MemberCountLabel
 import com.teleflip.app.model.MessageSenderLabel
+import com.teleflip.app.model.MutualContactLabel
 import com.teleflip.app.model.MyRoleLabel
 import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.OtherMessagesOffLabel
@@ -326,8 +327,7 @@ class ChatListAdapter(
                 BusinessBotLabel.metaSuffix(
                     chat.hasBusinessBotManageBar,
                 )
-            val actionBarSuffix =
-                ChatActionBarLabel.metaSuffix(chat.actionBarState)
+            val actionBarSuffix = ChatActionBarLabel.metaSuffix(chat.actionBarState)
             val textCompositionSuffix = TextCompositionLabel.metaSuffix(chat.hasTextComposition)
             val availableReactionsSuffix = AvailableReactionsLabel.metaSuffix(chat.availableReactionsState)
             val messageSenderSuffix = MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice)
@@ -368,6 +368,7 @@ class ChatListAdapter(
             val closeFriendSuffix = CloseFriendLabel.metaSuffix(chat.isCloseFriend)
             val restrictsNewChatsSuffix = RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats)
             val supportSuffix = SupportAccountLabel.metaSuffix(chat.isSupport)
+            val mutualContactSuffix = MutualContactLabel.metaSuffix(chat.isMutualContact)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
@@ -378,7 +379,7 @@ class ChatListAdapter(
                 slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() +
                 memberCountSuffix.orEmpty() + createdSuffix.orEmpty() + myRoleSuffix.orEmpty() + publicUsernameSuffix.orEmpty() + activeStorySuffix.orEmpty() +
                 closeFriendSuffix.orEmpty() + unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
-                supportSuffix.orEmpty() + translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() + silentSuffix.orEmpty() +
+                supportSuffix.orEmpty() + mutualContactSuffix.orEmpty() + translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() + silentSuffix.orEmpty() +
                 blockedSuffix.orEmpty() + videoChatSuffix.orEmpty() + joinRequestsSuffix.orEmpty() +
                 emojiStatusSuffix.orEmpty() + replyKeyboardSuffix.orEmpty() + giftColorsSuffix.orEmpty() + emojiBackgroundSuffix.orEmpty() +
                 businessBotSuffix.orEmpty() + actionBarSuffix.orEmpty() + textCompositionSuffix.orEmpty() + availableReactionsSuffix.orEmpty() +
@@ -413,6 +414,7 @@ class ChatListAdapter(
                 PublicUsernameLabel.contentDescription(chat.publicUsername), ActiveStoryLabel.contentDescription(chat.activeStoryState),
                 CloseFriendLabel.contentDescription(chat.isCloseFriend),
                 SupportAccountLabel.contentDescription(chat.isSupport),
+                MutualContactLabel.contentDescription(chat.isMutualContact),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(canBeSaved = !chat.hasProtectedContent),
                 ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
