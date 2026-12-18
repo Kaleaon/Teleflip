@@ -105,7 +105,7 @@ class KeyDispatchFlow(
 
         // Passcode Unlock Screen Key Routing
         if (state.currentScreen() == Screen.PASSCODE_LOCK &&
-            event.action == KeyEvent.ACTION_DOWN &&
+            isDownOrUpAction(event.action) &&
             actions.handlePasscodeLockKeyDown(keyCode, event)
         ) {
             return true
@@ -416,6 +416,8 @@ class KeyDispatchFlow(
         }
         return engine?.handleKeyEvent(keyCode, event) == true
     }
+
+    private fun isDownOrUpAction(action: Int): Boolean = action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP
 
     private fun isDpadDirectionKey(keyCode: Int): Boolean =
         when (keyCode) {
