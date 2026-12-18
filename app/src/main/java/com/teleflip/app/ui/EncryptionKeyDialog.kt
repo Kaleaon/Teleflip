@@ -1,12 +1,15 @@
 package com.teleflip.app.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ScrollView
@@ -68,11 +71,26 @@ class EncryptionKeyDialog(
         if (onCopied != null) {
             onCopied.invoke()
         } else {
-            val root = window?.decorView ?: context.findMainActivity()?.window?.decorView
+            val root = window?.decorView ?: activityDecorView()
             if (root != null) {
                 StatusMessageDispatcher.showStatus(root, "Fingerprint copied", isError = false)
             }
         }
+    }
+
+    // Unwrap the context chain to the hosting
+    // activity's decor view (findMainActivity
+    // was referenced but never defined, which
+    // broke compileDebugKotlin on main).
+    private fun activityDecorView(): View? {
+        var current: Context? = context
+        while (current is ContextWrapper) {
+            if (current is Activity) {
+                return current.window?.decorView
+            }
+            current = current.baseContext
+        }
+        return null
     }
 
     companion object {

@@ -276,6 +276,11 @@ data class CachedChat(
     // false keeps older lines decoding as an
     // ordinary group.
     val hasLocation: Boolean = false,
+    // Slice 317 direct-messages-group flag,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding
+    // as an ordinary group.
+    val isDirectMessagesGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -338,6 +343,7 @@ data class CachedChat(
             joinByRequest = joinByRequest,
             joinToSendMessages = joinToSendMessages,
             hasLocation = hasLocation,
+            isDirectMessagesGroup = isDirectMessagesGroup,
         )
 
     companion object {
@@ -407,6 +413,7 @@ data class CachedChat(
                 joinByRequest = model.joinByRequest,
                 joinToSendMessages = model.joinToSendMessages,
                 hasLocation = model.hasLocation,
+                isDirectMessagesGroup = model.isDirectMessagesGroup,
             )
     }
 }
@@ -1084,6 +1091,7 @@ object ChatCacheCodec {
         w.booleanField("joinByRequest", chat.joinByRequest)
         w.booleanField("joinToSendMessages", chat.joinToSendMessages)
         w.booleanField("hasLocation", chat.hasLocation)
+        w.booleanField("isDirectMessagesGroup", chat.isDirectMessagesGroup)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1210,6 +1218,7 @@ object ChatCacheCodec {
             joinByRequest = fieldBoolean(fields, "joinByRequest", false),
             joinToSendMessages = fieldBoolean(fields, "joinToSendMessages", false),
             hasLocation = fieldBoolean(fields, "hasLocation", false),
+            isDirectMessagesGroup = fieldBoolean(fields, "isDirectMessagesGroup", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

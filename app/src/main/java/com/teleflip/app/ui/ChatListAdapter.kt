@@ -18,6 +18,7 @@ import com.teleflip.app.model.ChatActionBarLabel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
 import com.teleflip.app.model.DefaultSilentLabel
+import com.teleflip.app.model.DirectMessagesGroupLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftColorsLabel
@@ -25,9 +26,9 @@ import com.teleflip.app.model.InfoLockedLabel
 import com.teleflip.app.model.InvitesOffLabel
 import com.teleflip.app.model.JoinByRequestLabel
 import com.teleflip.app.model.JoinToSendLabel
-import com.teleflip.app.model.LocationGroupLabel
 import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.LinkedChatLabel
+import com.teleflip.app.model.LocationGroupLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.OtherMessagesOffLabel
@@ -340,11 +341,13 @@ class ChatListAdapter(
             val joinByRequestSuffix = JoinByRequestLabel.metaSuffix(chat.joinByRequest)
             val joinToSendSuffix = JoinToSendLabel.metaSuffix(chat.joinToSendMessages)
             val locationGroupSuffix = LocationGroupLabel.metaSuffix(chat.hasLocation)
+            val directMessagesSuffix =
+                DirectMessagesGroupLabel.metaSuffix(chat.isDirectMessagesGroup)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
                 linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
-                locationGroupSuffix.orEmpty() +
+                locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -364,18 +367,10 @@ class ChatListAdapter(
 
         private fun metaContentDescription(chat: ChatModel): String? =
             listOfNotNull(
-                VerificationWarningLabel.contentDescription(
-                    chat.verificationWarningState,
-                ),
-                RestrictedChatLabel.contentDescription(
-                    chat.restrictionState,
-                ),
-                PaidMessagesLabel.contentDescription(
-                    chat.paidMessageStarCount,
-                ),
-                AutomaticTranslationLabel.contentDescription(
-                    chat.hasAutomaticTranslation,
-                ),
+                VerificationWarningLabel.contentDescription(chat.verificationWarningState),
+                RestrictedChatLabel.contentDescription(chat.restrictionState),
+                PaidMessagesLabel.contentDescription(chat.paidMessageStarCount),
+                AutomaticTranslationLabel.contentDescription(chat.hasAutomaticTranslation),
                 LinkedChatLabel.contentDescription(
                     chat.hasLinkedChat,
                 ),
@@ -386,6 +381,7 @@ class ChatListAdapter(
                     chat.joinToSendMessages,
                 ),
                 LocationGroupLabel.contentDescription(chat.hasLocation),
+                DirectMessagesGroupLabel.contentDescription(chat.isDirectMessagesGroup),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,
