@@ -190,6 +190,12 @@ class UpdateDispatchFlow(
             TdApi.UpdateChatVideoChat.CONSTRUCTOR -> {
                 applyVideoChat(mutateChat, obj as TdApi.UpdateChatVideoChat)
             }
+            TdApi.UpdateChatPendingJoinRequests.CONSTRUCTOR -> {
+                applyPendingJoinRequests(
+                    mutateChat,
+                    obj as TdApi.UpdateChatPendingJoinRequests,
+                )
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -797,6 +803,20 @@ private fun applyVideoChat(
     mutateChat(update.chatId) {
         if (it.videoChatState != state) {
             it.copy(videoChatState = state)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyPendingJoinRequests(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatPendingJoinRequests,
+) {
+    val count = update.pendingJoinRequests?.totalCount ?: 0
+    mutateChat(update.chatId) {
+        if (it.pendingJoinRequestCount != count) {
+            it.copy(pendingJoinRequestCount = count)
         } else {
             it
         }

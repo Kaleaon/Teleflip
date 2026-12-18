@@ -174,6 +174,10 @@ data class ChatModel(
     // 0 none, 1 video chat, 2 live with
     // participants. Display only.
     val videoChatState: Int = 0,
+    // TdApi.Chat.pendingJoinRequests.totalCount,
+    // kept live by UpdateChatPendingJoinRequests.
+    // 0 when none. Display only.
+    val pendingJoinRequestCount: Int = 0,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

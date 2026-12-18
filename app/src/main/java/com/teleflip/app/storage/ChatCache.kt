@@ -138,6 +138,11 @@ data class CachedChat(
     // the same cold-start reason. Default 0 keeps
     // older lines decoding as no video chat.
     val videoChatState: Int = 0,
+    // Slice 284 pending-join-requests marker,
+    // persisted for the same cold-start reason.
+    // Default 0 keeps older lines decoding as
+    // no pending requests.
+    val pendingJoinRequestCount: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -172,6 +177,7 @@ data class CachedChat(
             defaultDisableNotification = defaultDisableNotification,
             blockListState = blockListState,
             videoChatState = videoChatState,
+            pendingJoinRequestCount = pendingJoinRequestCount,
         )
 
     companion object {
@@ -208,6 +214,8 @@ data class CachedChat(
                 defaultDisableNotification = model.defaultDisableNotification,
                 blockListState = model.blockListState,
                 videoChatState = model.videoChatState,
+                pendingJoinRequestCount =
+                    model.pendingJoinRequestCount,
             )
     }
 }
@@ -827,6 +835,10 @@ object ChatCacheCodec {
         )
         w.intField("blockListState", chat.blockListState)
         w.intField("videoChatState", chat.videoChatState)
+        w.intField(
+            "pendingJoinRequestCount",
+            chat.pendingJoinRequestCount,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -875,6 +887,8 @@ object ChatCacheCodec {
                 fieldBoolean(fields, "defaultDisableNotification", false),
             blockListState = fieldInt(fields, "blockListState", 0),
             videoChatState = fieldInt(fields, "videoChatState", 0),
+            pendingJoinRequestCount =
+                fieldInt(fields, "pendingJoinRequestCount", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

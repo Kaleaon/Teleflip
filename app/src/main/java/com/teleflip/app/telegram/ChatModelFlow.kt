@@ -215,6 +215,8 @@ class ChatModelFlow(
                 defaultDisableNotification = chat.defaultDisableNotification,
                 blockListState = blockListStateOf(chat.blockList),
                 videoChatState = videoChatStateOf(chat.videoChat),
+                pendingJoinRequestCount =
+                    chat.pendingJoinRequests?.totalCount ?: 0,
             )
 
         synchronized(pendingChats) {
