@@ -24,6 +24,7 @@ import com.teleflip.app.model.GiftColorsLabel
 import com.teleflip.app.model.InfoLockedLabel
 import com.teleflip.app.model.InvitesOffLabel
 import com.teleflip.app.model.LinkPreviewsOffLabel
+import com.teleflip.app.model.LinkedChatLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.OtherMessagesOffLabel
@@ -332,12 +333,13 @@ class ChatListAdapter(
             val restrictionSuffix = RestrictedChatLabel.metaSuffix(chat.restrictionState)
             val paidMessagesSuffix = PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount)
             val autoTranslationSuffix = AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation)
+            val linkedChatSuffix = LinkedChatLabel.metaSuffix(chat.hasLinkedChat)
             // Scam/fake warning first, restriction
             // second, paid-message cost third: the
             // suffixes a user must see before opening.
             return verificationWarningSuffix.orEmpty() +
                 restrictionSuffix.orEmpty() + paidMessagesSuffix.orEmpty() +
-                autoTranslationSuffix.orEmpty() +
+                autoTranslationSuffix.orEmpty() + linkedChatSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -379,6 +381,9 @@ class ChatListAdapter(
                 ),
                 AutomaticTranslationLabel.contentDescription(
                     chat.hasAutomaticTranslation,
+                ),
+                LinkedChatLabel.contentDescription(
+                    chat.hasLinkedChat,
                 ),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(

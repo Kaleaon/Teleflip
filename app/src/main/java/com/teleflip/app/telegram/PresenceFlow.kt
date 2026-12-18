@@ -54,8 +54,9 @@ class PresenceFlow(
      * from the chat list (Joe, Dec 10 2026). Slice 309 also
      * records the scam/fake verification warning, the
      * restriction/sensitive-content marking, the
-     * paid-message star cost, and the automatic-
-     * translation flag from the same object, which
+     * paid-message star cost, the automatic-
+     * translation flag, and the linked-chat flag
+     * from the same object, which
      * were likewise never read. Display only;
      * never marks anything read.
      */
@@ -85,6 +86,7 @@ class PresenceFlow(
                 restrictionState,
                 paidMessageStarCount,
                 supergroup.hasAutomaticTranslation,
+                supergroup.hasLinkedChat,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -95,6 +97,7 @@ class PresenceFlow(
                 restrictionState,
                 paidMessageStarCount,
                 supergroup.hasAutomaticTranslation,
+                supergroup.hasLinkedChat,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -109,6 +112,7 @@ class PresenceFlow(
         restrictionState: Int,
         paidMessageStarCount: Long,
         hasAutomaticTranslation: Boolean,
+        hasLinkedChat: Boolean,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -120,6 +124,7 @@ class PresenceFlow(
                         restrictionState = restrictionState,
                         paidMessageStarCount = paidMessageStarCount,
                         hasAutomaticTranslation = hasAutomaticTranslation,
+                        hasLinkedChat = hasLinkedChat,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

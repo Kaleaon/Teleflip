@@ -256,6 +256,11 @@ data class CachedChat(
     // reason. Default false keeps older lines
     // decoding as not auto-translated.
     val hasAutomaticTranslation: Boolean = false,
+    // Slice 313 linked-discussion flag,
+    // persisted for the same cold-start
+    // reason. Default false keeps older lines
+    // decoding as no linked chat.
+    val hasLinkedChat: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -314,6 +319,7 @@ data class CachedChat(
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
             hasAutomaticTranslation = hasAutomaticTranslation,
+            hasLinkedChat = hasLinkedChat,
         )
 
     companion object {
@@ -379,6 +385,7 @@ data class CachedChat(
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
                 hasAutomaticTranslation = model.hasAutomaticTranslation,
+                hasLinkedChat = model.hasLinkedChat,
             )
     }
 }
@@ -1049,6 +1056,10 @@ object ChatCacheCodec {
             "hasAutomaticTranslation",
             chat.hasAutomaticTranslation,
         )
+        w.booleanField(
+            "hasLinkedChat",
+            chat.hasLinkedChat,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1196,6 +1207,8 @@ object ChatCacheCodec {
                 fieldLong(fields, "paidMessageStarCount", 0L),
             hasAutomaticTranslation =
                 fieldBoolean(fields, "hasAutomaticTranslation", false),
+            hasLinkedChat =
+                fieldBoolean(fields, "hasLinkedChat", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

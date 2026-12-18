@@ -321,6 +321,12 @@ data class ChatModel(
     // kept live via PresenceFlow. Supergroups
     // only. Display only.
     val hasAutomaticTranslation: Boolean = false,
+    // True when this supergroup/channel has a
+    // linked discussion chat, from
+    // TdApi.Supergroup.hasLinkedChat, kept live
+    // via PresenceFlow. Supergroups only.
+    // Display only.
+    val hasLinkedChat: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

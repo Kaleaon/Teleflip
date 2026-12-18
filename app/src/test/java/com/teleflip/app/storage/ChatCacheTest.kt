@@ -92,6 +92,7 @@ class ChatCacheTest {
             restrictionState = 2,
             paidMessageStarCount = 25L,
             hasAutomaticTranslation = true,
+            hasLinkedChat = true,
         )
 
     private fun sampleMessage(
@@ -230,6 +231,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.restrictionState)
         assertEquals(0L, legacy?.paidMessageStarCount)
         assertEquals(false, legacy?.hasAutomaticTranslation)
+        assertEquals(false, legacy?.hasLinkedChat)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -347,6 +349,7 @@ class ChatCacheTest {
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
                 hasAutomaticTranslation = true,
+                hasLinkedChat = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =
