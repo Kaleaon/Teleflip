@@ -17,6 +17,7 @@ import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.TranslatableChatLabel
+import com.teleflip.app.model.VideoChatLabel
 import com.teleflip.app.model.ViewAsTopicsLabel
 import com.teleflip.app.model.WelcomeMessagesLabel
 
@@ -247,11 +248,14 @@ class ChatListAdapter(
                 DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification)
             val blockedSuffix =
                 BlockedChatLabel.metaSuffix(chat.blockListState)
+            val videoChatSuffix =
+                VideoChatLabel.metaSuffix(chat.videoChatState)
             val metaSuffix =
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                     protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                     translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
-                    silentSuffix.orEmpty() + blockedSuffix.orEmpty()
+                    silentSuffix.orEmpty() + blockedSuffix.orEmpty() +
+                    videoChatSuffix.orEmpty()
             tvTime.text =
                 if (chat.time.isBlank()) {
                     metaSuffix.removePrefix(" · ")
@@ -271,6 +275,7 @@ class ChatListAdapter(
                         chat.defaultDisableNotification,
                     ),
                     BlockedChatLabel.contentDescription(chat.blockListState),
+                    VideoChatLabel.contentDescription(chat.videoChatState),
                 ).joinToString(", ").ifEmpty { null }
         }
 

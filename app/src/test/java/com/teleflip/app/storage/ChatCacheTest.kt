@@ -67,6 +67,7 @@ class ChatCacheTest {
             hasWelcomeMessages = true,
             defaultDisableNotification = true,
             blockListState = 1,
+            videoChatState = 2,
         )
 
     private fun sampleMessage(
@@ -180,6 +181,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasWelcomeMessages)
         assertEquals(false, legacy?.defaultDisableNotification)
         assertEquals(0, legacy?.blockListState)
+        assertEquals(0, legacy?.videoChatState)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -272,6 +274,7 @@ class ChatCacheTest {
                 hasWelcomeMessages = true,
                 defaultDisableNotification = true,
                 blockListState = 2,
+                videoChatState = 1,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =

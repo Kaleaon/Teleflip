@@ -169,6 +169,11 @@ data class ChatModel(
     // 0 not blocked, 1 blocked, 2 stories blocked.
     // Display only.
     val blockListState: Int = 0,
+    // TdApi.Chat.videoChat, kept live by
+    // UpdateChatVideoChat. VideoChatLabel codes:
+    // 0 none, 1 video chat, 2 live with
+    // participants. Display only.
+    val videoChatState: Int = 0,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

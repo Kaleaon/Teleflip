@@ -134,6 +134,10 @@ data class CachedChat(
     // same cold-start reason. Default 0 keeps older
     // lines decoding as not blocked.
     val blockListState: Int = 0,
+    // Slice 283 video-chat marker, persisted for
+    // the same cold-start reason. Default 0 keeps
+    // older lines decoding as no video chat.
+    val videoChatState: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -167,6 +171,7 @@ data class CachedChat(
             hasWelcomeMessages = hasWelcomeMessages,
             defaultDisableNotification = defaultDisableNotification,
             blockListState = blockListState,
+            videoChatState = videoChatState,
         )
 
     companion object {
@@ -202,6 +207,7 @@ data class CachedChat(
                 hasWelcomeMessages = model.hasWelcomeMessages,
                 defaultDisableNotification = model.defaultDisableNotification,
                 blockListState = model.blockListState,
+                videoChatState = model.videoChatState,
             )
     }
 }
@@ -820,6 +826,7 @@ object ChatCacheCodec {
             chat.defaultDisableNotification,
         )
         w.intField("blockListState", chat.blockListState)
+        w.intField("videoChatState", chat.videoChatState)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -867,6 +874,7 @@ object ChatCacheCodec {
             defaultDisableNotification =
                 fieldBoolean(fields, "defaultDisableNotification", false),
             blockListState = fieldInt(fields, "blockListState", 0),
+            videoChatState = fieldInt(fields, "videoChatState", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

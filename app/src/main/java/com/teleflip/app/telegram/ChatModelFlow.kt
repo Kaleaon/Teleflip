@@ -6,6 +6,7 @@ import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.VideoChatLabel
 import kotlinx.coroutines.flow.StateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -213,6 +214,7 @@ class ChatModelFlow(
                 hasWelcomeMessages = chat.hasWelcomeMessages,
                 defaultDisableNotification = chat.defaultDisableNotification,
                 blockListState = blockListStateOf(chat.blockList),
+                videoChatState = videoChatStateOf(chat.videoChat),
             )
 
         synchronized(pendingChats) {
@@ -229,4 +231,13 @@ internal fun blockListStateOf(blockList: TdApi.BlockList?): Int =
         is TdApi.BlockListMain -> BlockedChatLabel.MAIN
         is TdApi.BlockListStories -> BlockedChatLabel.STORIES
         else -> BlockedChatLabel.NONE
+    }
+
+/** VideoChatLabel code for a TDLib video chat. */
+internal fun videoChatStateOf(videoChat: TdApi.VideoChat?): Int =
+    when {
+        videoChat == null || videoChat.groupCallId == 0 ->
+            VideoChatLabel.NONE
+        videoChat.hasParticipants -> VideoChatLabel.LIVE
+        else -> VideoChatLabel.EMPTY
     }

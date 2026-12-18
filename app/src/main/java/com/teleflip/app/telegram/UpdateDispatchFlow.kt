@@ -187,6 +187,9 @@ class UpdateDispatchFlow(
             TdApi.UpdateChatBlockList.CONSTRUCTOR -> {
                 applyBlockList(mutateChat, obj as TdApi.UpdateChatBlockList)
             }
+            TdApi.UpdateChatVideoChat.CONSTRUCTOR -> {
+                applyVideoChat(mutateChat, obj as TdApi.UpdateChatVideoChat)
+            }
             TdApi.UpdateNewCallSignalingData.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateNewCallSignalingData
                 handleCallSignalingData(update.callId, update.data)
@@ -780,6 +783,20 @@ private fun applyBlockList(
     mutateChat(update.chatId) {
         if (it.blockListState != state) {
             it.copy(blockListState = state)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyVideoChat(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatVideoChat,
+) {
+    val state = videoChatStateOf(update.videoChat)
+    mutateChat(update.chatId) {
+        if (it.videoChatState != state) {
+            it.copy(videoChatState = state)
         } else {
             it
         }
