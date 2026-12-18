@@ -35,6 +35,7 @@ class SearchDialog(
     initialAttachmentFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
     private val onJumpToDate: ((epochSec: Int) -> Unit)? = null,
     private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
+    private val initialQuery: String = "",
 ) : BaseDialog(context) {
     enum class SearchTab {
         CHATS,
@@ -142,13 +143,14 @@ class SearchDialog(
         attachMessagePagination(rvResults, { currentTab == SearchDialog.SearchTab.MESSAGES }, ::canLoadMoreMessages, ::loadMoreMessageResults)
         keyRouter = SearchDialogKeyRouter(this)
 
-        val initialTab =
-            if (isChatScoped || currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL) {
-                SearchTab.MESSAGES
-            } else {
-                SearchTab.CHATS
-            }
-        selectTab(initialTab)
+        val openMessagesTab = isChatScoped || initialQuery.isNotBlank() || currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL
+        selectTab(if (openMessagesTab) SearchTab.MESSAGES else SearchTab.CHATS)
+        if (initialQuery.isNotBlank()) {
+            currentQuery = initialQuery
+            etSearchInput.setText(initialQuery)
+            etSearchInput.setSelection(initialQuery.length)
+            triggerImmediateSearch()
+        }
         etSearchInput.requestFocus()
     }
 
