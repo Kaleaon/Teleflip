@@ -214,6 +214,8 @@ class ChatModelFlow(
                     existingModel?.joinByRequest ?: false,
                 joinToSendMessages =
                     existingModel?.joinToSendMessages ?: false,
+                hasLocation =
+                    existingModel?.hasLocation ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

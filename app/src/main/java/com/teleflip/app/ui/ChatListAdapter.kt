@@ -25,6 +25,7 @@ import com.teleflip.app.model.InfoLockedLabel
 import com.teleflip.app.model.InvitesOffLabel
 import com.teleflip.app.model.JoinByRequestLabel
 import com.teleflip.app.model.JoinToSendLabel
+import com.teleflip.app.model.LocationGroupLabel
 import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.LinkedChatLabel
 import com.teleflip.app.model.MessageSenderLabel
@@ -338,10 +339,12 @@ class ChatListAdapter(
             val linkedChatSuffix = LinkedChatLabel.metaSuffix(chat.hasLinkedChat)
             val joinByRequestSuffix = JoinByRequestLabel.metaSuffix(chat.joinByRequest)
             val joinToSendSuffix = JoinToSendLabel.metaSuffix(chat.joinToSendMessages)
+            val locationGroupSuffix = LocationGroupLabel.metaSuffix(chat.hasLocation)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
                 linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
+                locationGroupSuffix.orEmpty() +
                 unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -382,6 +385,7 @@ class ChatListAdapter(
                 JoinToSendLabel.contentDescription(
                     chat.joinToSendMessages,
                 ),
+                LocationGroupLabel.contentDescription(chat.hasLocation),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,
