@@ -184,10 +184,11 @@ class TelegramManager(
 
     private val _missedCallCount = MutableStateFlow(0)
     val missedCallCount: StateFlow<Int> = _missedCallCount.asStateFlow()
-    private val missedNotifiedCallIds = java.util.Collections.synchronizedSet(HashSet<Int>())
+    private val missedNotifiedCallIds = BoundedSet<Int>(MISSED_CALL_NOTIFY_CACHE_LIMIT)
 
     fun clearMissedCallCount() {
         _missedCallCount.value = 0
+        missedNotifiedCallIds.clear()
         NotificationHelper.cancelMissedCallNotifications(context)
     }
 
@@ -636,6 +637,12 @@ class TelegramManager(
 
         /** Chats whose pinned seed was requested (heap slice 6). */
         const val PINNED_SEED_CACHE_LIMIT = 2048
+
+        /** Missed call ids already notified this session. */
+        const val MISSED_CALL_NOTIFY_CACHE_LIMIT = 512
+
+        /** Pending sender-name backfill user ids kept resident. */
+        const val PENDING_SENDER_CACHE_LIMIT = 512
         const val DEFAULT_MUTE_DURATION_SECONDS = 31_536_000
         const val PREMIUM_BOT_USERNAME = "PremiumBot"
 
@@ -801,6 +808,15 @@ class TelegramManager(
             activeLiveShares = _activeLiveShares,
             emojiChatThemes = _emojiChatThemes,
             downloadProgress = _downloadProgress,
+            downloadProgressSizes = downloadProgressSizes,
+            lastProgressEmittedAtMs = lastProgressEmittedAtMs,
+            lastProgressEmittedPercent = lastProgressEmittedPercent,
+            pausedDownloadIds = pausedDownloadIds,
+            avatarDownloadsInFlight = avatarDownloadsInFlight,
+            fileDownloadWaiters = fileDownloadWaiters,
+            missedNotifiedCallIds = missedNotifiedCallIds,
+            chatDrafts = chatDrafts,
+            chatIdToUserId = chatIdToUserId,
             availableMessageEffectIds = _availableMessageEffectIds,
             chatMap = chatMap,
             pendingChats = pendingChats,
@@ -836,6 +852,7 @@ class TelegramManager(
             clearSlowModeStates = { presenceFlow.clearSlowModeStates() },
             clearRequestedReplyPreviews = { messageAppendFlow.clearRequestedReplyPreviews() },
             clearPinnedSeedRequested = { messageLoadFlow.clearPinnedSeedRequested() },
+            clearPendingSenderRefs = { messageLoadFlow.clearPendingSenderRefs() },
             resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
         )
     }
@@ -2216,6 +2233,33 @@ class TelegramManager(
             pollMessageIds.clear()
             messageLoadFlow.clearPinnedSeedRequested()
             messageAppendFlow.clearRequestedReplyPreviews()
+            lastProgressEmittedAtMs.clear()
+            lastProgressEmittedPercent.clear()
+            avatarDownloadsInFlight.clear()
+            missedNotifiedCallIds.clear()
+            messageLoadFlow.clearPendingSenderRefs()
+            trimInactiveDownloadProgressSizes()
+        }
+    }
+
+    internal fun clearDownloadTracking(fileId: Int) {
+        downloadProgressSizes.remove(fileId)
+        lastProgressEmittedAtMs.remove(fileId)
+        lastProgressEmittedPercent.remove(fileId)
+        pausedDownloadIds.remove(fileId)
+        avatarDownloadsInFlight.remove(fileId)
+    }
+
+    private fun trimInactiveDownloadProgressSizes() {
+        val activeIds =
+            _downloadProgress.value.values
+                .filter { it.isActive || it.isPaused }
+                .map { it.fileId }
+                .toSet()
+        downloadProgressSizes.keys.removeIf { fileId ->
+            fileId !in activeIds &&
+                fileId !in pausedDownloadIds &&
+                !fileDownloadWaiters.containsKey(fileId)
         }
     }
 
@@ -3716,6 +3760,7 @@ class TelegramManager(
             chatMap = chatMap,
             userCache = userCache,
             pinnedSeedCacheLimit = PINNED_SEED_CACHE_LIMIT,
+            pendingSenderCacheLimit = PENDING_SENDER_CACHE_LIMIT,
         )
     }
 
@@ -3789,11 +3834,11 @@ class TelegramManager(
             pausedDownloadIds = pausedDownloadIds,
             fileDownloadWaiters = fileDownloadWaiters,
             downloadProgressSizes = downloadProgressSizes,
-            avatarDownloadsInFlight = avatarDownloadsInFlight,
             sendQuery = { query -> sendQuery(query) },
             localFilePath = { file -> localFilePath(file) },
             handleFileUpdate = { file -> handleFileUpdate(file) },
             removeDownloadProgress = { fileId -> removeDownloadProgress(fileId) },
+            clearDownloadTracking = { fileId -> clearDownloadTracking(fileId) },
             reportOperationError = { message -> reportOperationError(message) },
         )
     }
