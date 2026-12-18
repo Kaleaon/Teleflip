@@ -312,6 +312,10 @@ data class CachedChat(
     // the same cold-start reason. Default false
     // keeps older lines decoding as no sidebar.
     val hasForumSidebar: Boolean = false,
+    // Slice 326 slow-mode flag, persisted for
+    // the same cold-start reason. Default false
+    // keeps older lines decoding as no slow mode.
+    val isSlowModeEnabled: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -382,6 +386,7 @@ data class CachedChat(
             signMessages = signMessages,
             showMessageSender = showMessageSender,
             hasForumSidebar = hasForumSidebar,
+            isSlowModeEnabled = isSlowModeEnabled,
         )
 
     companion object {
@@ -459,6 +464,7 @@ data class CachedChat(
                 signMessages = model.signMessages,
                 showMessageSender = model.showMessageSender,
                 hasForumSidebar = model.hasForumSidebar,
+                isSlowModeEnabled = model.isSlowModeEnabled,
             )
     }
 }
@@ -1209,6 +1215,7 @@ object ChatCacheCodec {
         w.trueBooleanField("signMessages", chat.signMessages)
         w.trueBooleanField("showMessageSender", chat.showMessageSender)
         w.trueBooleanField("hasForumSidebar", chat.hasForumSidebar)
+        w.trueBooleanField("isSlowModeEnabled", chat.isSlowModeEnabled)
     }
 
     private fun writePermissionFlags(
@@ -1296,6 +1303,7 @@ object ChatCacheCodec {
             signMessages = fieldBoolean(fields, "signMessages", false),
             showMessageSender = fieldBoolean(fields, "showMessageSender", false),
             hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false),
+            isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

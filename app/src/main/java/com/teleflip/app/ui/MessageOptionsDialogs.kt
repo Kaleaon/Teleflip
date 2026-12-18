@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.browser.MessageEntities
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
@@ -473,10 +474,10 @@ class MessageOptionsDialogs(
             )
         }
 
-        if (msg.formatting.orEmpty().any { it.kind == "url" }) {
+        if (MessageEntities.extract(msg).isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "Open a link in this message") {
-                    featureMenus.links(msg)
+                MenuOption(options.size + 1, "Items in this message") {
+                    featureMenus.entities(msg)
                 },
             )
         }

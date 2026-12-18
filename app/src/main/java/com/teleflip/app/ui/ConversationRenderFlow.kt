@@ -14,9 +14,11 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Job
@@ -46,6 +48,7 @@ class ConversationRenderComposeState(
     val setDraftSyncJob: (Job?) -> Unit,
     val audioCaptureMode: () -> AudioCaptureMode,
     val setComposeInputEngine: (KeypadInputEngine?) -> Unit,
+    val activeReplyQuote: () -> QuoteChunk? = { null },
 )
 
 /** Conversation views (header, message list, recording bar). */
@@ -127,6 +130,7 @@ class ConversationRenderSiblingsB(
     val starsTopUpRecovery: () -> StarsTopUpRecoveryCoordinator,
     val softkeyManager: () -> SoftkeyManager,
     val swapScreenBinding: (ConversationBinding) -> Unit = {},
+    val unreadJumpBarFlow: () -> UnreadJumpBarFlow,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
 )
 
@@ -290,6 +294,8 @@ class ConversationRenderFlow(
             siblingsA.conversationPresenceReadFlow().visibleTopicMessages(chat, state.telegramManager().messages.value[chat.id] ?: emptyList())
         viewsC.messageAdapter()?.submitList(currentMsgs)
         siblingsA.pinnedBannerFlow().updatePinnedMessageBanner(chat, currentMsgs)
+        siblingsB.unreadJumpBarFlow().bindClickListeners(chat)
+        siblingsB.unreadJumpBarFlow().updateUnreadJumpBar(chat)
         // Fresh open: forget the watermark so a chat Joe marked
         // unread by hand is marked read again on opening.
         siblingsA.conversationPresenceReadFlow().resetReadMark()
@@ -381,11 +387,13 @@ class ConversationRenderFlow(
             )
         binding.composeInputEngine = engine
 
-        val savedDraft = state.telegramManager().getChatDraft(chat.id)
+        val savedDraftState = state.telegramManager().getChatDraftState(chat.id)
+        val savedDraft = savedDraftState?.text ?: state.telegramManager().getChatDraft(chat.id)
         if (savedDraft.isNotBlank()) {
             viewsC.etComposeInput()?.setText(savedDraft)
             viewsC.etComposeInput()?.setSelection(savedDraft.length)
         }
+        restoreSavedReplyDraft(chat, savedDraftState)
 
         val doSend = {
             actions.dispatchOutboundMessageWithOptions(chat)
@@ -420,13 +428,24 @@ class ConversationRenderFlow(
                 override fun afterTextChanged(s: android.text.Editable?) {
                     siblingsB.inlineBotDrawerController().onComposeTextChanged(s?.toString().orEmpty())
                     composeState.draftSyncJob()?.cancel()
-                    composeState.setDraftSyncJob(
-                        activity.lifecycleScope.launch {
-                            delay(500L)
-                            val text = s?.toString()?.trim().orEmpty()
-                            state.telegramManager().saveChatDraft(chat.id, text)
-                        },
-                    )
+                    if (composeState.activeEditMessage() == null) {
+                        composeState.setDraftSyncJob(
+                            activity.lifecycleScope.launch {
+                                delay(500L)
+                                if (composeState.activeEditMessage() != null) return@launch
+                                val text = s?.toString()?.trim().orEmpty()
+                                val replyMsg = composeState.activeReplyMessage()
+                                val replyQuote = if (replyMsg != null) composeState.activeReplyQuote() else null
+                                state.telegramManager().saveChatDraft(
+                                    chatId = chat.id,
+                                    draftText = text,
+                                    replyToMessageId = replyMsg?.id ?: 0L,
+                                    quoteText = replyQuote?.text,
+                                    quotePosition = replyQuote?.position ?: 0,
+                                )
+                            },
+                        )
+                    }
                     actions.onComposeAfterTextChanged(chat)
                 }
             },
@@ -464,6 +483,40 @@ class ConversationRenderFlow(
         viewsC.etComposeInput()?.requestFocus()
         siblingsB.overlaySoftkeySync().updateActiveCallOverlay()
         siblingsB.starsTopUpRecovery().maybePromptRetry(chat)
+    }
+
+    private fun restoreSavedReplyDraft(
+        chat: ChatModel,
+        savedDraft: ChatDraft?,
+    ) {
+        val replyToId = savedDraft?.replyToMessageId ?: 0L
+        if (replyToId == 0L) return
+        val restoredQuote =
+            savedDraft?.quoteText?.takeIf { it.isNotEmpty() }?.let {
+                QuoteChunk(it, savedDraft.quotePosition)
+            }
+        val cached =
+            state.telegramManager().messages.value[chat.id]
+                .orEmpty()
+                .find { it.id == replyToId }
+        if (cached != null) {
+            siblingsA.replyEditComposeFlow().startReplyToMessage(cached, restoredQuote, persistDraft = false)
+            return
+        }
+        state.telegramManager().fetchMessage(chat.id, replyToId) { fetched ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (state.activeChat()?.id != chat.id) return@runOnUiThread
+                if (composeState.activeEditMessage() != null) return@runOnUiThread
+                if (composeState.activeReplyMessage() != null) return@runOnUiThread
+                if (fetched != null) {
+                    siblingsA.replyEditComposeFlow().startReplyToMessage(fetched, restoredQuote, persistDraft = false)
+                } else {
+                    val currentText = viewsC.etComposeInput()?.text?.toString()?.trim().orEmpty()
+                    state.telegramManager().saveChatDraft(chat.id, currentText)
+                }
+            }
+        }
     }
 
     private fun isSavedMessagesScoped(chat: ChatModel): Boolean =
