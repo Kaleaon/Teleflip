@@ -57,7 +57,6 @@ data class PickerPack(
     val kind: PickerPackKind = PickerPackKind.BUILTIN,
 )
 
-@Suppress("TooManyFunctions")
 class GifStickerPickerDialog(
     context: Context,
     private val chat: ChatModel,
