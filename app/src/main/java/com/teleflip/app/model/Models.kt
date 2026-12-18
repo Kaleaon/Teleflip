@@ -247,6 +247,12 @@ data class ChatModel(
     // channels use availableReactions instead.
     // Display only.
     val isReactionsOffGroup: Boolean = false,
+    // Group permissions bar adding link previews
+    // (canAddLinkPreviews false) while basic
+    // messages are allowed, kept live by
+    // UpdateChatPermissions. Groups only.
+    // Display only.
+    val isLinkPreviewsOffGroup: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

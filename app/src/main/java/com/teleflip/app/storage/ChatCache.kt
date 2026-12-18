@@ -201,6 +201,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // reactions allowed.
     val isReactionsOffGroup: Boolean = false,
+    // Slice 302 link-previews-off marker,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding
+    // as link previews allowed.
+    val isLinkPreviewsOffGroup: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -248,6 +253,7 @@ data class CachedChat(
             isReadOnlyGroup = isReadOnlyGroup,
             isTextOnlyGroup = isTextOnlyGroup,
             isReactionsOffGroup = isReactionsOffGroup,
+            isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
         )
 
     companion object {
@@ -302,6 +308,7 @@ data class CachedChat(
                 isReadOnlyGroup = model.isReadOnlyGroup,
                 isTextOnlyGroup = model.isTextOnlyGroup,
                 isReactionsOffGroup = model.isReactionsOffGroup,
+                isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
             )
     }
 }
@@ -967,6 +974,10 @@ object ChatCacheCodec {
             "isReactionsOffGroup",
             chat.isReactionsOffGroup,
         )
+        w.booleanField(
+            "isLinkPreviewsOffGroup",
+            chat.isLinkPreviewsOffGroup,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1050,24 +1061,10 @@ object ChatCacheCodec {
                     "hasMessageSenderChoice",
                     false,
                 ),
-            isReadOnlyGroup =
-                fieldBoolean(
-                    fields,
-                    "isReadOnlyGroup",
-                    false,
-                ),
-            isTextOnlyGroup =
-                fieldBoolean(
-                    fields,
-                    "isTextOnlyGroup",
-                    false,
-                ),
-            isReactionsOffGroup =
-                fieldBoolean(
-                    fields,
-                    "isReactionsOffGroup",
-                    false,
-                ),
+            isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false),
+            isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
+            isReactionsOffGroup = fieldBoolean(fields, "isReactionsOffGroup", false),
+            isLinkPreviewsOffGroup = fieldBoolean(fields, "isLinkPreviewsOffGroup", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

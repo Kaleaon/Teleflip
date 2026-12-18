@@ -247,6 +247,8 @@ class ChatModelFlow(
                     textOnlyGroupOf(type, chat.permissions),
                 isReactionsOffGroup =
                     reactionsOffGroupOf(type, chat.permissions),
+                isLinkPreviewsOffGroup =
+                    linkPreviewsOffGroupOf(type, chat.permissions),
             )
 
         synchronized(pendingChats) {
@@ -361,3 +363,23 @@ internal fun reactionsOffGroupOf(
         permissions != null &&
         permissions.canSendBasicMessages &&
         !permissions.canReactToMessages
+
+/**
+ * True when a group chat's permissions bar
+ * adding link previews while basic messages
+ * are allowed (see ChatModel.isLinkPreviewsOffGroup).
+ * A read-only group is not link-previews-off:
+ * basic messages must be allowed, so the marker
+ * never piles onto the read-only one. Channels
+ * are excluded for the same reason as
+ * readOnlyGroupOf. Shared by populate and
+ * UpdateChatPermissions dispatch.
+ */
+internal fun linkPreviewsOffGroupOf(
+    type: ChatType,
+    permissions: TdApi.ChatPermissions?,
+): Boolean =
+    type == ChatType.GROUP &&
+        permissions != null &&
+        permissions.canSendBasicMessages &&
+        !permissions.canAddLinkPreviews

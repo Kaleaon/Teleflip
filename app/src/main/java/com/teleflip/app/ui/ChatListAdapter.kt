@@ -20,6 +20,7 @@ import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftColorsLabel
+import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.PendingJoinRequestsLabel
@@ -325,6 +326,10 @@ class ChatListAdapter(
                 ReactionsOffLabel.metaSuffix(
                     chat.isReactionsOffGroup,
                 )
+            val linkPreviewsOffSuffix =
+                LinkPreviewsOffLabel.metaSuffix(
+                    chat.isLinkPreviewsOffGroup,
+                )
             return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -343,7 +348,8 @@ class ChatListAdapter(
                 onlineMembersSuffix.orEmpty() +
                 readOnlyGroupSuffix.orEmpty() +
                 textOnlyGroupSuffix.orEmpty() +
-                reactionsOffSuffix.orEmpty()
+                reactionsOffSuffix.orEmpty() +
+                linkPreviewsOffSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -401,6 +407,9 @@ class ChatListAdapter(
                 ),
                 ReactionsOffLabel.contentDescription(
                     chat.isReactionsOffGroup,
+                ),
+                LinkPreviewsOffLabel.contentDescription(
+                    chat.isLinkPreviewsOffGroup,
                 ),
             ).joinToString(", ").ifEmpty { null }
 
