@@ -46,8 +46,12 @@ class UserCacheFlow(
         synchronized(chatMap) {
             for ((id, chat) in chatMap) {
                 val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
-                if (uId == user.id && chat.isPremium != user.isPremium) {
-                    chatMap[id] = chat.copy(isPremium = user.isPremium)
+                if (uId == user.id && (chat.isPremium != user.isPremium || chat.isCloseFriend != user.isCloseFriend)) {
+                    chatMap[id] =
+                        chat.copy(
+                            isPremium = user.isPremium,
+                            isCloseFriend = user.isCloseFriend,
+                        )
                     updated = true
                 }
             }
@@ -58,8 +62,12 @@ class UserCacheFlow(
         synchronized(pendingChats) {
             for ((id, chat) in pendingChats) {
                 val uId = chatIdToUserId[id] ?: if (chat.chatType == ChatType.DIRECT) id else null
-                if (uId == user.id && chat.isPremium != user.isPremium) {
-                    pendingChats[id] = chat.copy(isPremium = user.isPremium)
+                if (uId == user.id && (chat.isPremium != user.isPremium || chat.isCloseFriend != user.isCloseFriend)) {
+                    pendingChats[id] =
+                        chat.copy(
+                            isPremium = user.isPremium,
+                            isCloseFriend = user.isCloseFriend,
+                        )
                 }
             }
         }

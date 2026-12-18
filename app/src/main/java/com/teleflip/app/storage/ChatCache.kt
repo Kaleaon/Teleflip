@@ -336,6 +336,10 @@ data class CachedChat(
     // the same cold-start reason. Default ""
     // keeps older lines decoding as private.
     val publicUsername: String = "",
+    // Slice 333 close-friend flag, persisted for
+    // the same cold-start reason. Default false
+    // keeps older lines decoding as not close.
+    val isCloseFriend: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -412,6 +416,7 @@ data class CachedChat(
             supergroupCreatedDate = supergroupCreatedDate,
             myRoleState = myRoleState,
             publicUsername = publicUsername,
+            isCloseFriend = isCloseFriend,
         )
 
     companion object {
@@ -495,6 +500,7 @@ data class CachedChat(
                 supergroupCreatedDate = model.supergroupCreatedDate,
                 myRoleState = model.myRoleState,
                 publicUsername = model.publicUsername,
+                isCloseFriend = model.isCloseFriend,
             )
     }
 }
@@ -1251,6 +1257,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("supergroupCreatedDate", chat.supergroupCreatedDate)
         w.nonZeroIntField("myRoleState", chat.myRoleState)
         w.nonEmptyStringField("publicUsername", chat.publicUsername)
+        w.trueBooleanField("isCloseFriend", chat.isCloseFriend)
     }
 
     private fun writePermissionFlags(
@@ -1344,6 +1351,7 @@ object ChatCacheCodec {
             supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0),
             myRoleState = fieldInt(fields, "myRoleState", 0),
             publicUsername = fieldString(fields, "publicUsername", ""),
+            isCloseFriend = fieldBoolean(fields, "isCloseFriend", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

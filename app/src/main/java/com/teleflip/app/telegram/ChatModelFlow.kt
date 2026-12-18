@@ -245,6 +245,10 @@ class ChatModelFlow(
                 // carry over so a refresh does not wipe
                 // the last reported story state.
                 activeStoryState = existingModel?.activeStoryState ?: 0,
+                // User-side flag (TdApi.User), not in
+                // TdApi.Chat: carry over like the
+                // supergroup fields above.
+                isCloseFriend = existingModel?.isCloseFriend ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
