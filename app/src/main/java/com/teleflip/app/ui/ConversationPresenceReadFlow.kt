@@ -11,6 +11,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.userStatusText
 import kotlinx.coroutines.Job
@@ -74,6 +75,9 @@ class ConversationPresenceReadFlow(
             chat.isSecretChat -> {
                 val ttl = if (chat.selfDestructTimerSec > 0) " • ⏱️ ${chat.selfDestructTimerSec}s TTL" else ""
                 "🔒 Secret Chat (E2E)$ttl"
+            }
+            chat.isSavedMessages || telegramManager().isSavedMessagesChat(chat.id) -> {
+                SavedMessagesPolicy.conversationSubtitle(telegramManager().activeSavedMessagesFilter.value)
             }
             chat.isForum && chat.activeTopicName.isNotBlank() -> "🧵 Topic: ${chat.activeTopicName}"
             chat.chatType == ChatType.CHANNEL -> "Channel"
@@ -149,16 +153,21 @@ class ConversationPresenceReadFlow(
         }
     }
 
-    /** Messages visible in [chat]'s active topic (all of them outside a chosen topic). */
+    /** Messages visible in [chat]'s active topic or Saved Messages scope. */
     fun visibleTopicMessages(
         chat: ChatModel,
         rawList: List<MessageModel>,
-    ): List<MessageModel> =
-        if (chat.isForum && chat.activeTopicId != 0L) {
-            rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
-        } else {
-            rawList
+    ): List<MessageModel> {
+        val isSavedScoped =
+            (chat.isSavedMessages || telegramManager().isSavedMessagesChat(chat.id)) &&
+                telegramManager().activeSavedMessagesFilter.value.isActive
+        return when {
+            isSavedScoped -> telegramManager().savedMessagesScopedMessages.value
+            chat.isForum && chat.activeTopicId != 0L ->
+                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
+            else -> rawList
         }
+    }
 
     /**
      * Mark the open conversation's unread messages as read — but only

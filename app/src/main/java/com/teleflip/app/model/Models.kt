@@ -387,6 +387,8 @@ data class ChatModel(
     // TdApi.Supergroup.hasForumSidebar, kept
     // live via PresenceFlow. Display only.
     val hasForumSidebar: Boolean = false,
+    // True when this chat is the user's Saved Messages private chat.
+    val isSavedMessages: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

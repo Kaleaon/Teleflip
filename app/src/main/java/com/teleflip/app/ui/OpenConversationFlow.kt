@@ -6,8 +6,11 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
+import com.teleflip.app.model.SavedMessagesFilter
+import com.teleflip.app.model.SavedMessagesRecallPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.storage.ForumTopicMemory
+import com.teleflip.app.storage.SavedMessagesMemory
 import com.teleflip.app.telegram.TelegramManager
 
 /** Live MainActivity state the open-conversation flow reads. */
@@ -17,6 +20,7 @@ class OpenConversationState(
     val chatListAdapter: () -> ChatListAdapter?,
     val telegramManager: () -> TelegramManager,
     val forumTopicDialogs: () -> ForumTopicDialogs,
+    val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
 )
 
 /** MainActivity actions the open-conversation flow calls back into. */
@@ -103,8 +107,44 @@ class OpenConversationFlow(
             }
             return
         }
+        if (shouldInterceptSavedMessages(chat, targetMessageId, forceConversation) && handleSavedMessagesEntry(chat)) {
+            return
+        }
         actions.navigateToConversation {
             actions.renderConversation(chat, targetMessageId)
         }
+    }
+
+    private fun shouldInterceptSavedMessages(
+        chat: ChatModel,
+        targetMessageId: Long?,
+        forceConversation: Boolean,
+    ): Boolean = !forceConversation && targetMessageId == null && isSavedMessages(chat)
+
+    private fun isSavedMessages(chat: ChatModel): Boolean = chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id)
+
+    private fun handleSavedMessagesEntry(chat: ChatModel): Boolean {
+        val dialogs = state.savedMessagesDialogs() ?: return false
+        val remembered = SavedMessagesMemory.remembered(activity)
+        if (remembered == null || remembered.mode == SavedMessagesRecallPolicy.Mode.HUB) {
+            dialogs.showSavedMessagesHub(chat)
+            return true
+        }
+        when (remembered.mode) {
+            SavedMessagesRecallPolicy.Mode.ALL -> {
+                state.telegramManager().clearActiveSavedMessagesFilter()
+            }
+            SavedMessagesRecallPolicy.Mode.TOPIC -> {
+                state.telegramManager().setActiveSavedMessagesFilter(
+                    SavedMessagesFilter(
+                        topicId = remembered.topicId,
+                        topicTitle = remembered.topicTitle,
+                    ),
+                )
+                state.telegramManager().loadSavedMessagesTopicHistory(remembered.topicId)
+            }
+            SavedMessagesRecallPolicy.Mode.HUB -> Unit
+        }
+        return false
     }
 }

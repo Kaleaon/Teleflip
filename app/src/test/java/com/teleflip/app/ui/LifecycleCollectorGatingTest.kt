@@ -17,6 +17,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.SavedMessagesFilter
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.WallpaperOption
 import com.teleflip.app.telegram.AuthState
@@ -70,6 +71,8 @@ class LifecycleCollectorGatingTest {
         val activeCall = MutableStateFlow<ActiveCall?>(null)
         val chatActions = MutableStateFlow<Map<Long, String>>(emptyMap())
         val userStatuses = MutableStateFlow<Map<Long, TdApi.UserStatus>>(emptyMap())
+        val activeSavedMessagesFilter = MutableStateFlow(SavedMessagesFilter())
+        val savedMessagesScopedMessages = MutableStateFlow<List<MessageModel>>(emptyList())
         val outgoingPaidMessageStarCounts = MutableStateFlow<Map<Long, Long>>(emptyMap())
         val paidMessageSendError = MutableStateFlow<PaidMessageSendError?>(null)
 
@@ -92,6 +95,8 @@ class LifecycleCollectorGatingTest {
             `when`(tm.activeCall).thenReturn(activeCall)
             `when`(tm.chatActions).thenReturn(chatActions)
             `when`(tm.userStatuses).thenReturn(userStatuses)
+            `when`(tm.activeSavedMessagesFilter).thenReturn(activeSavedMessagesFilter)
+            `when`(tm.savedMessagesScopedMessages).thenReturn(savedMessagesScopedMessages)
             `when`(tm.outgoingPaidMessageStarCounts).thenReturn(outgoingPaidMessageStarCounts)
             `when`(tm.paidMessageSendError).thenReturn(paidMessageSendError)
             return tm
