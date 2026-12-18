@@ -38,6 +38,9 @@ class OptionsMenuDialog(
     private val onLeft: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private var options: List<MenuOption> = options
+    var subtitleBanner: String? = null
+    var secondaryHint: String? = null
+    var hintActionLabel: String? = null
     private var recyclerView: RecyclerView? = null
     private var headerScrollView: MaxHeightScrollView? = null
     private var headerScrollController: DialogDpadScrollController? = null
@@ -83,10 +86,18 @@ class OptionsMenuDialog(
         if (resetHeaderScroll) {
             headerScrollController?.resetScroll()
         }
-        val actionHint = if (dismissOnSelect) "Select" else "Toggle"
+        val actionHint = hintActionLabel ?: if (dismissOnSelect) "Select" else "Toggle"
         val leftHint = if (leftLabel.isNotBlank()) " • LSK: $leftLabel" else ""
         val pageHint = if (pageCount > 1) "◄/►: Pages • " else ""
         findViewById<TextView>(R.id.tv_menu_hint)?.text = "${pageHint}1–9: $actionHint$leftHint • RSK: Back"
+        val bannerText = subtitleBanner?.trim().orEmpty()
+        findViewById<View>(R.id.layout_menu_banner)?.visibility = if (bannerText.isNotEmpty()) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.tv_menu_banner)?.text = bannerText
+        val subHintText = secondaryHint?.trim().orEmpty()
+        findViewById<TextView>(R.id.tv_menu_subhint)?.apply {
+            text = subHintText
+            visibility = if (subHintText.isNotEmpty()) View.VISIBLE else View.GONE
+        }
         findViewById<RecyclerView>(R.id.rv_menu_options)?.let { rv ->
             rv.adapter?.notifyDataSetChanged()
             val targetPos = (focusPosition ?: 0).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))

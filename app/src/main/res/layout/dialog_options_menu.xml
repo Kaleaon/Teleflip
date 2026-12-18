@@ -37,12 +37,58 @@
         android:background="?attr/tfSoftkeyDivider"
         android:layout_marginBottom="8dp" />
 
+    <LinearLayout
+        android:id="@+id/layout_menu_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="?attr/tfSurfaceFocused"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="3dp"
+            android:layout_height="match_parent"
+            android:background="?attr/tfFocusGold" />
+
+        <TextView
+            android:id="@+id/tv_menu_banner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textColor="?attr/tfFocusGold"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+    </LinearLayout>
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_menu_options"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
-    <TextView android:id="@+id/tv_menu_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="?attr/tfTextSecondary" android:textSize="12sp" android:layout_marginBottom="8dp" />
+    <TextView
+        android:id="@+id/tv_menu_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="?attr/tfTextSecondary"
+        android:textSize="12sp"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:id="@+id/tv_menu_subhint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="?attr/tfTextHint"
+        android:textSize="11sp"
+        android:layout_marginBottom="6dp"
+        android:visibility="gone" />
 
     <include layout="@layout/layout_softkeys" />
 

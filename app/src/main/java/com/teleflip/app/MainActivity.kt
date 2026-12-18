@@ -674,6 +674,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     composeInputEngine = { composeInputEngine },
                     inlineDrawerVisible = { inlineBotDrawerController.isVisible() },
                     replyOrEditActive = { activeReplyMessage != null || activeEditMessage != null },
+                    isMediaCaptionEditActive = { replyEditComposeFlow.isCaptionableMedia(activeEditMessage) },
                 ),
             actions =
                 ConversationKeypadActions(
@@ -685,6 +686,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     handleTranscribeVoiceMessage = { msg -> handleTranscribeVoiceMessage(msg) },
                     showReactionPickerDialog = { msg -> showReactionPickerDialog(msg) },
                     showMessageOptionsMenu = { msg -> showMessageOptionsMenu(msg) },
+                    showQuickReplies = { chat -> showQuickRepliesMenu(chat) },
                 ),
         )
     }
@@ -947,6 +949,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             state =
                 SmallDialogsState(
                     telegramManager = { telegramManager },
+                    activeReplyMessage = { activeReplyMessage },
+                    activeReplyQuote = { activeReplyQuote },
+                    layoutSlowModeBanner = { layoutSlowModeBanner },
                 ),
             actions =
                 SmallDialogsActions(
@@ -954,6 +959,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     confirmPaidSend = { chat, onConfirm ->
                         paidMessageSendCoordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
                     },
+                    clearReplyOrEditMode = { clearReplyOrEditMode() },
+                    notify = { msg, isError -> showToast(msg, isError) },
                 ),
         )
     }
