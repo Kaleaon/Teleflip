@@ -17,6 +17,7 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.model.UnreadDividerPolicy
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Job
@@ -119,6 +120,7 @@ class ConversationRenderSiblingsA(
 )
 
 /** Sibling flows the conversation render reaches (second group). */
+@Suppress("LongParameterList")
 class ConversationRenderSiblingsB(
     val inlineBotDrawerController: () -> InlineBotDrawerController,
     val smallDialogsFlow: () -> SmallDialogsFlow,
@@ -129,6 +131,7 @@ class ConversationRenderSiblingsB(
     val starsTopUpRecovery: () -> StarsTopUpRecoveryCoordinator,
     val softkeyManager: () -> SoftkeyManager,
     val swapScreenBinding: (ConversationBinding) -> Unit = {},
+    val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
 )
 
 /**
@@ -232,6 +235,12 @@ class ConversationRenderFlow(
         }
         binding.layoutPinnedBanner?.isFocusable = true
         binding.layoutPinnedBanner?.isClickable = true
+        binding.layoutSavedFilterBanner?.isFocusable = true
+        binding.layoutSavedFilterBanner?.isClickable = true
+        binding.layoutSavedFilterBanner?.setOnClickListener {
+            siblingsB.savedMessagesDialogs()?.showActiveFilterBannerMenu(chat)
+        }
+        updateSavedFilterBanner(binding, chat)
         siblingsA.slowModeResendFlow().startSlowModeTicker(chat.id)
         binding.btnCancelReplyEdit?.setOnClickListener {
             siblingsA.replyEditComposeFlow().clearReplyOrEditMode()
@@ -339,10 +348,14 @@ class ConversationRenderFlow(
                                     state.telegramManager().messages.value[active.id] ?: emptyList(),
                                 )
                             if (msgs.isNotEmpty()) {
-                                state.telegramManager().loadMessages(active.id, fromMessageId = msgs.first().id)
+                                if (isSavedMessagesScoped(active)) {
+                                    state.telegramManager().loadOlderSavedMessagesScoped(msgs.first().id)
+                                } else {
+                                    state.telegramManager().loadMessages(active.id, fromMessageId = msgs.first().id)
+                                }
                             }
                         }
-                    } else if (dy > 0) {
+                    } else if (dy > 0 && !isSavedMessagesScoped(active)) {
                         val lastVisible = lm.findLastVisibleItemPosition()
                         val totalCount = lm.itemCount
                         if (totalCount > 0 && lastVisible >= totalCount - 2) {
@@ -471,7 +484,10 @@ class ConversationRenderFlow(
         val totalCount = lm.itemCount
         val lastVisible = lm.findLastVisibleItemPosition()
         val lastLoadedId = viewsC.messageAdapter()?.getItemAt(totalCount - 1)?.id ?: 0L
-        val hasUnloadedNewer = active.lastMessageId > 0L && lastLoadedId in 1L until active.lastMessageId
+        val hasUnloadedNewer =
+            !isSavedMessagesScoped(active) &&
+                active.lastMessageId > 0L &&
+                lastLoadedId in 1L until active.lastMessageId
         val scrolledAboveBottom = totalCount > 0 && lastVisible >= 0 && lastVisible < totalCount - 2
         val btn = viewsC.btnJumpToBottom() ?: return
         if (scrolledAboveBottom || hasUnloadedNewer) {
@@ -490,7 +506,10 @@ class ConversationRenderFlow(
         val adapter = viewsC.messageAdapter()
         val count = adapter?.itemCount ?: 0
         val lastLoadedId = if (count > 0) adapter?.getItemAt(count - 1)?.id ?: 0L else 0L
-        val hasUnloadedNewer = chat.lastMessageId > 0L && lastLoadedId in 1L until chat.lastMessageId
+        val hasUnloadedNewer =
+            !isSavedMessagesScoped(chat) &&
+                chat.lastMessageId > 0L &&
+                lastLoadedId in 1L until chat.lastMessageId
         if (hasUnloadedNewer) {
             state.setFocusedMessageId(null)
             state.setPendingUnreadAnchorFetch(false)
@@ -513,11 +532,12 @@ class ConversationRenderFlow(
         sessionLastReadId: Long,
         sessionUnreadCount: Int,
     ) {
+        val isSavedScoped = isSavedMessagesScoped(chat)
         if (targetMessageId != null) {
-            anchorToTargetMessage(chat, targetMessageId)
+            anchorToTargetMessage(chat, targetMessageId, isSavedScoped)
             return
         }
-        if (shouldAnchorUnread) {
+        if (shouldAnchorUnread && !isSavedScoped) {
             anchorToUnreadMessage(chat, currentMsgs, sessionLastReadId, sessionUnreadCount)
             return
         }
@@ -526,12 +546,15 @@ class ConversationRenderFlow(
             state.setInitialConversationScrollDone(true)
             postViewportSync(chat)
         }
-        state.telegramManager().loadMessages(chat.id)
+        if (!isSavedScoped) {
+            state.telegramManager().loadMessages(chat.id)
+        }
     }
 
     private fun anchorToTargetMessage(
         chat: ChatModel,
         targetMessageId: Long,
+        isSavedScoped: Boolean,
     ) {
         val pos = viewsC.messageAdapter()?.getPositionForMessageId(targetMessageId) ?: -1
         if (pos != -1) {
@@ -539,7 +562,9 @@ class ConversationRenderFlow(
             postFocusAndViewportSync(chat, pos)
             state.setPendingTargetMessageId(null)
             state.setInitialConversationScrollDone(true)
-            state.telegramManager().loadMessages(chat.id)
+            if (!isSavedScoped) {
+                state.telegramManager().loadMessages(chat.id)
+            }
         } else {
             state.setPendingTargetMessageId(targetMessageId)
             state.setInitialConversationScrollDone(true)
@@ -596,6 +621,29 @@ class ConversationRenderFlow(
         viewsA.rvMessages()?.post {
             updateJumpToBottomButton(state.activeChat() ?: chat)
             siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
+        }
+    }
+
+    private fun isSavedMessagesScoped(chat: ChatModel): Boolean =
+        (chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id)) &&
+            state.telegramManager().activeSavedMessagesFilter.value.isActive
+
+    private fun updateSavedFilterBanner(
+        binding: ConversationBinding,
+        chat: ChatModel,
+    ) {
+        val isSaved = chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id)
+        val bannerText =
+            if (isSaved) {
+                SavedMessagesPolicy.filterBannerText(state.telegramManager().activeSavedMessagesFilter.value)
+            } else {
+                null
+            }
+        if (bannerText != null) {
+            binding.tvSavedFilterBannerText?.text = bannerText
+            binding.layoutSavedFilterBanner?.visibility = View.VISIBLE
+        } else {
+            binding.layoutSavedFilterBanner?.visibility = View.GONE
         }
     }
 }

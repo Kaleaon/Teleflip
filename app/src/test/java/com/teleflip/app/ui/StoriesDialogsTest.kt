@@ -1,18 +1,26 @@
 package com.teleflip.app.ui
 
+import android.app.Activity
+import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import android.view.KeyEvent
 import android.widget.Button
 import android.widget.TextView
+import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,9 +32,19 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
+import org.robolectric.Shadows
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
+@OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
 @RunWith(AndroidJUnit4::class)
 class StoriesDialogsTest {
     private lateinit var activity: AppCompatActivity
@@ -494,6 +512,263 @@ class StoriesDialogsTest {
         dialogs.openSharedStory(99L, 11, "Bob")
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertTrue(notifications.any { it.first.contains("expired", ignoreCase = true) && it.second })
+    }
+
+    @Test
+    fun handleStoryPickerResultCopiesOffMainThreadAndSweepsStaleStoryFiles() {
+        val cacheDir = StorageManager.getCacheDirectory(activity)
+        cacheDir.listFiles()?.forEach { it.delete() }
+        val staleStory =
+            File(cacheDir, "story_old.jpg").apply {
+                writeBytes(byteArrayOf(1, 2))
+                setLastModified(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(25))
+            }
+        val freshStory =
+            File(cacheDir, "story_fresh.jpg").apply {
+                writeBytes(byteArrayOf(3, 4))
+                setLastModified(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1))
+            }
+        val chatCache =
+            File(cacheDir, "chat_cache_entry.json").apply {
+                writeBytes(byteArrayOf(5, 6))
+                setLastModified(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(48))
+            }
+
+        val ranOffMainThread = AtomicBoolean(false)
+        val permissionLatch = CountDownLatch(1)
+        val ioDialogs =
+            StoriesDialogs(
+                activity = activity,
+                telegramManager = telegramManager,
+                notify = { msg, isErr -> notifications.add(msg to isErr) },
+                commitInputEngines = {},
+                host =
+                    object : StoriesHost {
+                        override fun launchStoryPicker(mimeType: String) = Unit
+
+                        override fun takePickerUriPermission(uri: Uri): Boolean {
+                            ranOffMainThread.set(Thread.currentThread() !== Looper.getMainLooper().thread)
+                            permissionLatch.countDown()
+                            return true
+                        }
+
+                        override fun openMediaViewer(
+                            msg: MessageModel,
+                            onStepAdjacent: ((Int) -> Boolean)?,
+                            onOptions: (() -> Unit)?,
+                        ): MediaViewerDialog = error("Not expected")
+                    },
+                ioDispatcher = Dispatchers.IO,
+            )
+
+        val uri = Uri.parse("content://com.teleflip.test/picked_photo.jpg")
+        Shadows.shadowOf(activity.contentResolver).registerInputStream(uri, ByteArrayInputStream(byteArrayOf(10, 20, 30)))
+
+        ioDialogs.handleStoryPickerResult(ActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
+        assertTrue("Expected picker copy to run on background thread", permissionLatch.await(5, TimeUnit.SECONDS))
+        assertTrue("Expected takePickerUriPermission off main thread", ranOffMainThread.get())
+
+        val captionDialog = awaitLatestDialog<KeypadTextDialog>()
+        assertNotNull("Expected KeypadTextDialog after background copy", captionDialog)
+        assertTrue(captionDialog!!.isShowing)
+        assertFalse("Stale story_* file (>24h) should be swept", staleStory.exists())
+        assertTrue("Fresh story_* file (<24h) should be kept", freshStory.exists())
+        assertTrue("Non-story cache file must not be swept", chatCache.exists())
+
+        val copiedFiles =
+            cacheDir.listFiles()?.filter { it.name.startsWith("story_") && it.name != freshStory.name }.orEmpty()
+        assertEquals(1, copiedFiles.size)
+        assertEquals(3L, copiedFiles.single().length())
+
+        // Clean up copied file by cancelling the caption dialog
+        captionDialog.dismiss()
+        awaitCondition { !copiedFiles.single().exists() }
+        assertFalse("Copied story file should be deleted when caption dialog is cancelled", copiedFiles.single().exists())
+    }
+
+    @Test
+    fun handleStoryPickerResultDeletesPartialFileOnReadFailure() {
+        val cacheDir = StorageManager.getCacheDirectory(activity)
+        cacheDir.listFiles()?.forEach { it.delete() }
+
+        val syncDialogs =
+            StoriesDialogs(
+                activity = activity,
+                telegramManager = telegramManager,
+                notify = { msg, isErr -> notifications.add(msg to isErr) },
+                commitInputEngines = {},
+                host = host,
+                ioDispatcher = UnconfinedTestDispatcher(),
+            )
+        val uri = Uri.parse("content://com.teleflip.test/broken_video.mp4")
+        val failingStream =
+            object : InputStream() {
+                private var reads = 0
+
+                override fun read(): Int {
+                    reads++
+                    if (reads == 1) return 0x42
+                    throw IOException("read boom")
+                }
+            }
+        Shadows.shadowOf(activity.contentResolver).registerInputStream(uri, failingStream)
+
+        syncDialogs.handleStoryPickerResult(ActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val leftover = cacheDir.listFiles()?.filter { it.name.startsWith("story_") }.orEmpty()
+        assertTrue("Partial story file must be deleted on read failure", leftover.isEmpty())
+        assertTrue(notifications.any { it.first.contains("Failed to load story file") && it.second })
+    }
+
+    @Test
+    fun handleStoryPickerResultDeletesCopiedFileWhenActivityIsFinishing() {
+        val cacheDir = StorageManager.getCacheDirectory(activity)
+        cacheDir.listFiles()?.forEach { it.delete() }
+
+        val copyStarted = CountDownLatch(1)
+        val allowFinishCopy = CountDownLatch(1)
+        val ioDialogs =
+            StoriesDialogs(
+                activity = activity,
+                telegramManager = telegramManager,
+                notify = { msg, isErr -> notifications.add(msg to isErr) },
+                commitInputEngines = {},
+                host =
+                    object : StoriesHost {
+                        override fun launchStoryPicker(mimeType: String) = Unit
+
+                        override fun takePickerUriPermission(uri: Uri): Boolean {
+                            copyStarted.countDown()
+                            allowFinishCopy.await(5, TimeUnit.SECONDS)
+                            return true
+                        }
+
+                        override fun openMediaViewer(
+                            msg: MessageModel,
+                            onStepAdjacent: ((Int) -> Boolean)?,
+                            onOptions: (() -> Unit)?,
+                        ): MediaViewerDialog = error("Not expected")
+                    },
+                ioDispatcher = Dispatchers.IO,
+            )
+
+        val uri = Uri.parse("content://com.teleflip.test/late_photo.jpg")
+        Shadows.shadowOf(activity.contentResolver).registerInputStream(uri, ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)))
+
+        ioDialogs.handleStoryPickerResult(ActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
+        assertTrue(copyStarted.await(5, TimeUnit.SECONDS))
+        activity.finish()
+        allowFinishCopy.countDown()
+
+        awaitCondition {
+            cacheDir.listFiles()?.none { it.name.startsWith("story_") } == true
+        }
+        val leftover = cacheDir.listFiles()?.filter { it.name.startsWith("story_") }.orEmpty()
+        assertTrue("Copied story file must be deleted when activity is finishing", leftover.isEmpty())
+    }
+
+    @Test
+    fun showStoryCaptionAndPrivacyDialogsDeleteFileOnCancelAndPostFailureOnly() {
+        val syncDialogs =
+            StoriesDialogs(
+                activity = activity,
+                telegramManager = telegramManager,
+                notify = { msg, isErr -> notifications.add(msg to isErr) },
+                commitInputEngines = {},
+                host = host,
+                ioDispatcher = UnconfinedTestDispatcher(),
+            )
+        val captionMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "showStoryCaptionDialog",
+                String::class.java,
+                StorySummary.StoryKind::class.java,
+            ).apply { isAccessible = true }
+
+        // 1. Caption cancel deletes temp file
+        val cancelledCaptionFile = File.createTempFile("story_cap_cancel_", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        captionMethod.invoke(syncDialogs, cancelledCaptionFile.absolutePath, StorySummary.StoryKind.PHOTO)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        (ShadowDialog.getLatestDialog() as KeypadTextDialog).dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertFalse("Caption cancel must delete story file", cancelledCaptionFile.exists())
+
+        // 2. Privacy cancel deletes temp file
+        val cancelledPrivacyFile = File.createTempFile("story_priv_cancel_", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        captionMethod.invoke(syncDialogs, cancelledPrivacyFile.absolutePath, StorySummary.StoryKind.PHOTO)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        (ShadowDialog.getLatestDialog() as KeypadTextDialog).findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("Submitting caption must keep story file for privacy menu", cancelledPrivacyFile.exists())
+        (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onBackPressed()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertFalse("Privacy cancel must delete story file", cancelledPrivacyFile.exists())
+
+        // 3. postStory failure deletes temp file, success preserves temp file
+        var postResult = false
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument<(Boolean, String?) -> Unit>(4)
+            cb(postResult, if (postResult) null else "Blocked")
+            null
+        }.`when`(telegramManager).postStory(
+            org.mockito.Mockito.anyString(),
+            anyKotlin(),
+            org.mockito.Mockito.anyString(),
+            anyKotlin(),
+            anyKotlin(),
+        )
+
+        val failedPostFile = File.createTempFile("story_post_fail_", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        captionMethod.invoke(syncDialogs, failedPostFile.absolutePath, StorySummary.StoryKind.PHOTO)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        (ShadowDialog.getLatestDialog() as KeypadTextDialog).findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val failPrivacyMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        failPrivacyMenu.findViewById<RecyclerView>(R.id.rv_menu_options).findViewHolderForAdapterPosition(0)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertFalse("Failed postStory callback must delete story file", failedPostFile.exists())
+
+        postResult = true
+        val succeededPostFile = File.createTempFile("story_post_ok_", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        try {
+            captionMethod.invoke(syncDialogs, succeededPostFile.absolutePath, StorySummary.StoryKind.PHOTO)
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            (ShadowDialog.getLatestDialog() as KeypadTextDialog).findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val okPrivacyMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            okPrivacyMenu.findViewById<RecyclerView>(R.id.rv_menu_options).findViewHolderForAdapterPosition(0)?.itemView?.performClick()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            assertTrue("Successful postStory callback must keep story file for async TDLib upload", succeededPostFile.exists())
+        } finally {
+            succeededPostFile.delete()
+        }
+    }
+
+    private inline fun <reified T> awaitLatestDialog(timeoutMs: Long = 5_000L): T? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val latest = ShadowDialog.getLatestDialog()
+            if (latest is T) return latest
+            Thread.sleep(10)
+        }
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        return ShadowDialog.getLatestDialog() as? T
+    }
+
+    private fun awaitCondition(
+        timeoutMs: Long = 5_000L,
+        predicate: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            if (predicate()) return
+            Thread.sleep(10)
+        }
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
     }
 
     private fun optionLabels(dialog: OptionsMenuDialog): List<String> {

@@ -144,6 +144,8 @@ class ConversationBinding(
     val tvReplyEditPreview: TextView? = rootView.findViewById(R.id.tv_reply_edit_preview)
     val layoutPinnedBanner: View? = rootView.findViewById(R.id.layout_pinned_banner)
     val tvPinnedBannerText: TextView? = rootView.findViewById(R.id.tv_pinned_banner_text)
+    val layoutSavedFilterBanner: View? = rootView.findViewById(R.id.layout_saved_filter_banner)
+    val tvSavedFilterBannerText: TextView? = rootView.findViewById(R.id.tv_saved_filter_banner_text)
     val layoutSlowModeBanner: View? = rootView.findViewById(R.id.layout_slow_mode_banner)
     val tvSlowModeBannerText: TextView? = rootView.findViewById(R.id.tv_slow_mode_banner_text)
     val layoutPaidMessageBanner: View? = rootView.findViewById(R.id.layout_paid_message_banner)

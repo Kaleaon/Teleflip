@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,7 +109,14 @@ class PrivacyMenusTest {
 
         pressKey(dialog, KeyEvent.KEYCODE_DPAD_RIGHT)
         val page2 = optionLabels(dialog)
-        assertEquals(listOf("Forwarded-message link", "Voice and video messages"), page2)
+        assertEquals(
+            listOf(
+                "Forwarded-message link",
+                "Voice and video messages",
+                "Archive & mute non-contacts",
+            ),
+            page2,
+        )
     }
 
     private fun exceptionTestHandler(sentRequests: MutableList<TdApi.Function<*>>): (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit =
@@ -271,5 +279,89 @@ class PrivacyMenusTest {
         pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_4)
         assertEquals(listOf(30, 365), sentTtlDays)
         assertEquals(365, updatedCallbackDays)
+    }
+
+    @Test
+    fun archiveAndMuteToggleFromPrivacyMenuPreservesOtherFieldsAndShowsToast() {
+        val activity = createActivity()
+        val sentRequests = mutableListOf<TdApi.Function<*>>()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        val menus =
+            createMenus(activity, toasts = toasts) { req, done ->
+                sentRequests += req
+                when (req) {
+                    is TdApi.GetOption -> done(TdApi.OptionValueBoolean(true))
+                    is TdApi.GetArchiveChatListSettings -> done(TdApi.ArchiveChatListSettings(false, true, true))
+                    is TdApi.SetArchiveChatListSettings -> done(TdApi.Ok())
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        menus.privacy()
+        val dialog = latestOptionsDialog()
+        pressKey(dialog, KeyEvent.KEYCODE_DPAD_RIGHT)
+        pressKey(dialog, KeyEvent.KEYCODE_3)
+
+        val setReq = sentRequests.filterIsInstance<TdApi.SetArchiveChatListSettings>().single()
+        assertTrue(setReq.settings.archiveAndMuteNewChatsFromUnknownUsers)
+        assertTrue(setReq.settings.keepUnmutedChatsArchived)
+        assertTrue(setReq.settings.keepChatsFromFoldersArchived)
+        assertEquals("Archive & mute non-contacts enabled" to false, toasts.last())
+    }
+
+    @Test
+    fun archiveAndMuteToggleSkipsSetWhenOptionGateIsFalse() {
+        val activity = createActivity()
+        val sentRequests = mutableListOf<TdApi.Function<*>>()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        var unavailableCalled = false
+        var doneCalled = false
+        val menus =
+            createMenus(activity, toasts = toasts) { req, done ->
+                sentRequests += req
+                when (req) {
+                    is TdApi.GetOption -> done(TdApi.OptionValueBoolean(false))
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        menus.privacyMenus.toggleArchiveAndMuteNonContacts(
+            onUnavailable = { unavailableCalled = true },
+            onDone = { doneCalled = true },
+        )
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(unavailableCalled)
+        assertTrue(doneCalled)
+        assertTrue(sentRequests.filterIsInstance<TdApi.SetArchiveChatListSettings>().isEmpty())
+        assertTrue(sentRequests.filterIsInstance<TdApi.GetArchiveChatListSettings>().isEmpty())
+        assertEquals("Archive & mute non-contacts is unavailable for this account" to false, toasts.last())
+    }
+
+    @Test
+    fun archiveAndMuteToggleShowsTdLibErrorToastOnSaveFailureAndKeepsState() {
+        val activity = createActivity()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        var updatedCalled = false
+        var doneCalled = false
+        val menus =
+            createMenus(activity, toasts = toasts) { req, done ->
+                when (req) {
+                    is TdApi.SetArchiveChatListSettings -> done(TdApi.Error(500, "Server unavailable"))
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        menus.privacyMenus.toggleArchiveAndMuteNonContacts(
+            cachedSettings = TdApi.ArchiveChatListSettings(true, false, false),
+            available = true,
+            onUpdated = { updatedCalled = true },
+            onDone = { doneCalled = true },
+        )
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(updatedCalled)
+        assertTrue(doneCalled)
+        assertEquals("Server unavailable" to true, toasts.last())
     }
 }

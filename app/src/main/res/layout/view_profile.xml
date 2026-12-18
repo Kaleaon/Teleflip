@@ -20,8 +20,17 @@
             android:layout_marginBottom="16dp">
 
             <FrameLayout
-                android:layout_width="80dp"
-                android:layout_height="80dp"
+                android:id="@+id/layout_profile_avatar_container"
+                android:layout_width="88dp"
+                android:layout_height="88dp"
+                android:padding="4dp"
+                android:background="@drawable/bg_avatar_focus_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:clickable="true"
+                android:nextFocusUp="@id/layout_profile_avatar_container"
+                android:nextFocusDown="@id/layout_profile_phone_row"
+                android:contentDescription="View profile photo"
                 android:layout_marginBottom="10dp">
 
                 <ImageView
@@ -91,7 +100,7 @@
             android:padding="10dp"
             android:focusable="true"
             android:focusableInTouchMode="true"
-            android:nextFocusUp="@id/layout_profile_phone_row"
+            android:nextFocusUp="@id/layout_profile_avatar_container"
             android:nextFocusDown="@id/layout_profile_username_row"
             android:layout_marginBottom="8dp">
 

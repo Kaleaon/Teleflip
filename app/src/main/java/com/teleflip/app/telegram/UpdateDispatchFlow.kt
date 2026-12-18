@@ -29,7 +29,7 @@ import org.drinkless.tdlib.TdApi
  * arrive as lambdas; the manager itself arrives as
  * resultHandler for the UpdateChatPhoto GetChat re-fetch.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LargeClass")
 class UpdateDispatchFlow(
     private val scope: CoroutineScope,
     private val tag: String,
@@ -99,6 +99,11 @@ class UpdateDispatchFlow(
     private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
     private val updateOutgoingPaidMessageStarCount: (Long, Long) -> Unit = { _, _ -> },
     private val compactIndexedMessagesIfNeeded: (Map<Long, List<MessageModel>>) -> Unit = {},
+    private val applySavedMessagesTopic: (TdApi.UpdateSavedMessagesTopic) -> Unit = {},
+    private val applySavedMessagesTopicCount: (TdApi.UpdateSavedMessagesTopicCount) -> Unit = {},
+    private val applySavedMessagesTags: (TdApi.UpdateSavedMessagesTags) -> Unit = {},
+    private val syncSavedMessageReactions: (Long, List<com.teleflip.app.model.MessageReactionSummary>, Boolean) -> Unit = { _, _, _ -> },
+    private val removeSavedMessagesDeleted: (Set<Long>) -> Unit = {},
 ) {
     fun onResult(obj: TdApi.Object?) {
         if (obj == null) return
@@ -108,7 +113,13 @@ class UpdateDispatchFlow(
         // under detekt's LargeClass limit). Reflects TDLib state
         // only; never marks anything read itself.
         if (applyChatCountUpdate(mutateChat, obj) ||
-            applyChatFlagUpdate(mutateChat, obj)
+            applyChatFlagUpdate(mutateChat, obj) ||
+            applySavedMessagesUpdate(
+                obj,
+                applySavedMessagesTopic,
+                applySavedMessagesTopicCount,
+                applySavedMessagesTags,
+            )
         ) {
             return
         }
@@ -364,6 +375,7 @@ class UpdateDispatchFlow(
                 val forwards = update.interactionInfo?.forwardCount ?: 0
                 val replies = update.interactionInfo?.replyInfo?.replyCount ?: 0
                 val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(update.interactionInfo)
+                syncSavedMessageReactions(update.messageId, mappedReactions, canGetAdded)
                 val mappedPaidReactors =
                     ReactionMapper.fromPaidReactors(update.interactionInfo, resolveCachedSenderName)
                 messages.update { current ->
@@ -405,6 +417,7 @@ class UpdateDispatchFlow(
                 val update = obj as TdApi.UpdateDeleteMessages
                 if (update.isPermanent) {
                     val deleted = update.messageIds.toSet()
+                    removeSavedMessagesDeleted(deleted)
                     var removed = false
                     messages.update { current ->
                         removed = false
@@ -660,6 +673,24 @@ class UpdateDispatchFlow(
             }
         }
     }
+}
+
+private fun applySavedMessagesUpdate(
+    obj: TdApi.Object,
+    applyTopic: (TdApi.UpdateSavedMessagesTopic) -> Unit,
+    applyTopicCount: (TdApi.UpdateSavedMessagesTopicCount) -> Unit,
+    applyTags: (TdApi.UpdateSavedMessagesTags) -> Unit,
+): Boolean {
+    when (obj.constructor) {
+        TdApi.UpdateSavedMessagesTopic.CONSTRUCTOR ->
+            applyTopic(obj as TdApi.UpdateSavedMessagesTopic)
+        TdApi.UpdateSavedMessagesTopicCount.CONSTRUCTOR ->
+            applyTopicCount(obj as TdApi.UpdateSavedMessagesTopicCount)
+        TdApi.UpdateSavedMessagesTags.CONSTRUCTOR ->
+            applyTags(obj as TdApi.UpdateSavedMessagesTags)
+        else -> return false
+    }
+    return true
 }
 
 private fun applyChatCountUpdate(

@@ -26,6 +26,7 @@ class ChatResolveFlow(
     private val chats: StateFlow<List<ChatModel>>,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val cacheCreatedChat: (TdApi.Chat) -> ChatModel,
+    private val onSavedMessagesResolved: (Long) -> Unit = {},
 ) {
     fun openSavedMessages(onResult: (ChatModel?, String?) -> Unit) {
         if (tdClient() == null) {
@@ -36,7 +37,8 @@ class ChatResolveFlow(
             try {
                 val me = sendQuery(TdApi.GetMe()) as TdApi.User
                 val chat = sendQuery(TdApi.CreatePrivateChat(me.id, false)) as TdApi.Chat
-                val model = cacheCreatedChat(chat).copy(title = "Saved Messages")
+                onSavedMessagesResolved(chat.id)
+                val model = cacheCreatedChat(chat).copy(title = "Saved Messages", isSavedMessages = true)
                 withContext(Dispatchers.Main) { onResult(model, null) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { onResult(null, e.message ?: "Could not open Saved Messages") }

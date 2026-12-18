@@ -17,6 +17,7 @@ import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.SavedMessagesRecallPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
@@ -66,6 +67,7 @@ class ActivityCreateDialogs(
     val forumTopicDialogs: () -> ForumTopicDialogs,
     val inCallScreen: () -> InCallScreen,
     val shareDeepLinkDialogs: () -> ShareDeepLinkDialogs,
+    val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
 )
 
 /** MainActivity request-code / intent-extra constants. */
@@ -171,7 +173,29 @@ class ActivityCreateFlow(
                             // topic list (slice 4); the chat list goes
                             // underneath first so dismissing the list
                             // cannot trap Back in the conversation.
-                            if (chat != null &&
+                            val savedDialogs = dialogs.savedMessagesDialogs()
+                            val isSaved =
+                                chat != null &&
+                                    (chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id))
+                            if (chat != null && isSaved && savedDialogs != null) {
+                                when (
+                                    SavedMessagesRecallPolicy.backAction(
+                                        isSavedMessages = true,
+                                        hasActiveTagOrQueryFilter = state.telegramManager().activeSavedMessagesFilter.value.isTagOrQueryActive,
+                                    )
+                                ) {
+                                    SavedMessagesRecallPolicy.BackAction.CLEAR_FILTER -> {
+                                        savedDialogs.clearTagOrQueryFilter(chat)
+                                    }
+                                    SavedMessagesRecallPolicy.BackAction.RETURN_TO_HUB -> {
+                                        actions.showChatListScreen()
+                                        savedDialogs.showSavedMessagesHub(chat)
+                                    }
+                                    SavedMessagesRecallPolicy.BackAction.EXIT_TO_CHAT_LIST -> {
+                                        actions.showChatListScreen()
+                                    }
+                                }
+                            } else if (chat != null &&
                                 ForumTopicRecallPolicy.backTarget(chat.isForum) ==
                                 ForumTopicRecallPolicy.BackTarget.TOPIC_LIST
                             ) {
