@@ -1502,6 +1502,39 @@ class TelegramManager(
         messageId: Long,
     ) = pollDiceFlow.stopPoll(chatId, messageId)
 
+    @Suppress("LongParameterList")
+    fun sendChecklist(
+        chatId: Long,
+        title: String,
+        tasks: List<String>,
+        othersCanAddTasks: Boolean = true,
+        othersCanMarkTasksAsDone: Boolean = true,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+    ) = checklistFlow.sendChecklist(
+        chatId,
+        title,
+        tasks,
+        othersCanAddTasks,
+        othersCanMarkTasksAsDone,
+        disableNotification,
+        schedulingState,
+    )
+
+    fun markChecklistTasksAsDone(
+        chatId: Long,
+        messageId: Long,
+        markedAsDoneTaskIds: IntArray = intArrayOf(),
+        markedAsNotDoneTaskIds: IntArray = intArrayOf(),
+    ) = checklistFlow.markChecklistTasksAsDone(chatId, messageId, markedAsDoneTaskIds, markedAsNotDoneTaskIds)
+
+    fun addChecklistTasks(
+        chatId: Long,
+        messageId: Long,
+        tasks: List<String>,
+        nextTaskId: Int = 1,
+    ) = checklistFlow.addChecklistTasks(chatId, messageId, tasks, nextTaskId)
+
     fun toggleChatArchived(
         chatId: Long,
         currentArchived: Boolean,
@@ -3405,6 +3438,17 @@ class TelegramManager(
             reportOperationError = { message -> reportOperationError(message) },
             sendQuery = { query -> sendQuery(query) },
             resolveSenderName = { sender -> resolveSenderName(sender) },
+        )
+    }
+
+    private val checklistFlow by lazy {
+        ChecklistFlow(
+            tdClient = { tdClient },
+            createSendOptions = { disableNotification, schedulingState ->
+                createSendOptions(disableNotification, schedulingState)
+            },
+            dispatchMessage = { request -> dispatchMessage(request) },
+            reportOperationError = { message -> reportOperationError(message) },
         )
     }
 

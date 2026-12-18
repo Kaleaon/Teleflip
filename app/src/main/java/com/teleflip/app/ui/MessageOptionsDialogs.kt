@@ -88,6 +88,7 @@ class MessageOptionsHosts(
     val compose: MessageComposeHost,
     val assist: MessageAssistHost,
     val media: MessageMediaHost,
+    val showChecklistMenu: (MessageModel) -> Unit = {},
 )
 
 /**
@@ -348,6 +349,13 @@ class MessageOptionsDialogs(
             options.add(
                 MenuOption(options.size + 1, "📊 Vote / Manage Poll") {
                     hosts.media.showPollVote(msg)
+                },
+            )
+        }
+        if (msg.mediaType == MediaType.CHECKLIST) {
+            options.add(
+                MenuOption(options.size + 1, "☑️ Open / Manage Checklist") {
+                    hosts.showChecklistMenu(msg)
                 },
             )
         }
