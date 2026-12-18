@@ -38,6 +38,7 @@ import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.TextOnlyGroupLabel
 import com.teleflip.app.model.TopicsLockedLabel
 import com.teleflip.app.model.TranslatableChatLabel
+import com.teleflip.app.model.VerificationWarningLabel
 import com.teleflip.app.model.VideoChatLabel
 import com.teleflip.app.model.ViewAsTopicsLabel
 import com.teleflip.app.model.WelcomeMessagesLabel
@@ -330,7 +331,12 @@ class ChatListAdapter(
             val pollsOffSuffix = PollsOffLabel.metaSuffix(chat.isPollsOffGroup)
             val infoLockedSuffix = InfoLockedLabel.metaSuffix(chat.isInfoLockedGroup)
             val topicsLockedSuffix = TopicsLockedLabel.metaSuffix(chat.isTopicsLockedGroup)
-            return unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
+            val verificationWarningSuffix =
+                VerificationWarningLabel.metaSuffix(chat.verificationWarningState)
+            // Scam/fake warning first: it is the one
+            // suffix a user must see before opening.
+            return verificationWarningSuffix.orEmpty() +
+                unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() +
                 protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
                 silentSuffix.orEmpty() + blockedSuffix.orEmpty() +
@@ -360,6 +366,9 @@ class ChatListAdapter(
 
         private fun metaContentDescription(chat: ChatModel): String? =
             listOfNotNull(
+                VerificationWarningLabel.contentDescription(
+                    chat.verificationWarningState,
+                ),
                 ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
                 ProtectedContentLabel.contentDescription(
                     canBeSaved = !chat.hasProtectedContent,

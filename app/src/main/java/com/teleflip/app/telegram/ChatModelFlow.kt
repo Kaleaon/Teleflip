@@ -74,9 +74,12 @@ class ChatModelFlow(
         if (chat.type is TdApi.ChatTypeSupergroup) {
             val supergroupType = chat.type as TdApi.ChatTypeSupergroup
             supergroupToChatIdMap[supergroupType.supergroupId] = chat.id
-            if (!supergroupType.isChannel &&
-                forumCheckedSupergroups.add(supergroupType.supergroupId)
-            ) {
+            // Channels included since slice 309: the
+            // scam/fake warning lives on the same
+            // Supergroup object as forum state, and
+            // channels are where it matters most.
+            // Still once per supergroup per session.
+            if (forumCheckedSupergroups.add(supergroupType.supergroupId)) {
                 tdClient()?.send(TdApi.GetSupergroup(supergroupType.supergroupId), resultHandler)
             }
         }
@@ -195,6 +198,10 @@ class ChatModelFlow(
                 // reset isForum/activeTopic and the chat fell back
                 // to the flattened view mid-conversation.
                 isForum = existingModel?.isForum ?: false,
+                // Same supergroup-side carry-over as
+                // isForum above (slice 309).
+                verificationWarningState =
+                    existingModel?.verificationWarningState ?: 0,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

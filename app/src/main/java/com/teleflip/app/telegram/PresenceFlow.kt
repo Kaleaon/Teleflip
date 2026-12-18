@@ -7,6 +7,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.StatusRefreshPolicy
+import com.teleflip.app.model.VerificationWarningLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,24 +50,44 @@ class PresenceFlow(
      * state lives on TdApi.Supergroup, not TdApi.Chat, and was
      * never read before: ChatModel.isForum stayed false for every
      * real forum supergroup, so topic navigation never engaged
-     * from the chat list (Joe, Dec 10 2026).
+     * from the chat list (Joe, Dec 10 2026). Slice 309 also
+     * records the scam/fake verification warning from the same
+     * object, which was likewise never read. Display only;
+     * never marks anything read.
      */
     fun applySupergroupForumState(supergroup: TdApi.Supergroup) {
         val chatId = supergroupToChatIdMap[supergroup.id] ?: return
         val isForum = supergroup.isForum && !supergroup.isChannel
+        val verificationWarningState =
+            VerificationWarningLabel.stateOf(
+                isScam = supergroup.verificationStatus?.isScam ?: false,
+                isFake = supergroup.verificationStatus?.isFake ?: false,
+            )
         var changed = false
         synchronized(pendingChats) {
             pendingChats[chatId]?.let {
-                if (it.isForum != isForum) {
-                    pendingChats[chatId] = it.copy(isForum = isForum)
+                if (it.isForum != isForum ||
+                    it.verificationWarningState != verificationWarningState
+                ) {
+                    pendingChats[chatId] =
+                        it.copy(
+                            isForum = isForum,
+                            verificationWarningState = verificationWarningState,
+                        )
                     changed = true
                 }
             }
         }
         synchronized(chatMap) {
             chatMap[chatId]?.let {
-                if (it.isForum != isForum) {
-                    chatMap[chatId] = it.copy(isForum = isForum)
+                if (it.isForum != isForum ||
+                    it.verificationWarningState != verificationWarningState
+                ) {
+                    chatMap[chatId] =
+                        it.copy(
+                            isForum = isForum,
+                            verificationWarningState = verificationWarningState,
+                        )
                     changed = true
                 }
             }

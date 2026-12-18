@@ -292,6 +292,14 @@ data class ChatModel(
     // (isForum or viewAsTopics), so a plain
     // group never shows it. Display only.
     val isTopicsLockedGroup: Boolean = false,
+    // Telegram scam/fake marking from
+    // TdApi.Supergroup.verificationStatus
+    // (0 none, 1 scam, 2 fake), kept live by
+    // UpdateSupergroup/GetSupergroup via
+    // PresenceFlow. Supergroups/channels only;
+    // private chats and basic groups stay 0.
+    // Display only.
+    val verificationWarningState: Int = 0,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

@@ -1,0 +1,42 @@
+package com.teleflip.app.model
+
+/**
+ * Display label for a supergroup/channel Telegram
+ * has marked as a scam or fake.
+ * `TdApi.Supergroup.verificationStatus` was not
+ * read anywhere, so a keypad user got no warning
+ * before opening a chat Telegram itself flags.
+ * The model stores a code (0 none, 1 scam,
+ * 2 fake; scam wins if both are set, as the
+ * stronger warning); other codes render
+ * nothing. Display only; rendering it never
+ * marks anything read.
+ */
+object VerificationWarningLabel {
+    /** Model code for a verification status. */
+    fun stateOf(
+        isScam: Boolean,
+        isFake: Boolean,
+    ): Int =
+        when {
+            isScam -> 1
+            isFake -> 2
+            else -> 0
+        }
+
+    /** Meta-line suffix after the chat-list time, or null. */
+    fun metaSuffix(verificationWarningState: Int): String? =
+        when (verificationWarningState) {
+            1 -> " · scam warning"
+            2 -> " · fake warning"
+            else -> null
+        }
+
+    /** Spoken form for accessibility, or null when unmarked. */
+    fun contentDescription(verificationWarningState: Int): String? =
+        when (verificationWarningState) {
+            1 -> "warning, Telegram marked this chat as a scam"
+            2 -> "warning, Telegram marked this chat as fake"
+            else -> null
+        }
+}

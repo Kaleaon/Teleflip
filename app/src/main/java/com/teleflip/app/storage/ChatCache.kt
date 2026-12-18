@@ -236,6 +236,12 @@ data class CachedChat(
     // false keeps older lines decoding as
     // topics allowed.
     val isTopicsLockedGroup: Boolean = false,
+    // Slice 309 scam/fake warning marker,
+    // persisted so the warning shows on cold
+    // start before GetSupergroup answers.
+    // Default 0 keeps older lines decoding as
+    // unmarked.
+    val verificationWarningState: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -290,6 +296,7 @@ data class CachedChat(
             isPollsOffGroup = isPollsOffGroup,
             isInfoLockedGroup = isInfoLockedGroup,
             isTopicsLockedGroup = isTopicsLockedGroup,
+            verificationWarningState = verificationWarningState,
         )
 
     companion object {
@@ -351,6 +358,7 @@ data class CachedChat(
                 isPollsOffGroup = model.isPollsOffGroup,
                 isInfoLockedGroup = model.isInfoLockedGroup,
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
+                verificationWarningState = model.verificationWarningState,
             )
     }
 }
@@ -1005,6 +1013,10 @@ object ChatCacheCodec {
             chat.hasMessageSenderChoice,
         )
         writePermissionFlags(w, chat)
+        w.intField(
+            "verificationWarningState",
+            chat.verificationWarningState,
+        )
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
         w.booleanField("isPinned", chat.isPinned)
@@ -1144,6 +1156,8 @@ object ChatCacheCodec {
             isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false),
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
+            verificationWarningState =
+                fieldInt(fields, "verificationWarningState", 0),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
