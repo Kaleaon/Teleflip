@@ -195,6 +195,7 @@ import com.teleflip.app.ui.OverlaySoftkeyState
 import com.teleflip.app.ui.OverlaySoftkeySync
 import com.teleflip.app.ui.OverlaySoftkeyViews
 import com.teleflip.app.ui.PaidMediaDialogs
+import com.teleflip.app.ui.PaidMessageSendCoordinator
 import com.teleflip.app.ui.PasscodeLockBinding
 import com.teleflip.app.ui.PasscodeLockDialogs
 import com.teleflip.app.ui.PasscodeLockHost
@@ -319,6 +320,20 @@ class MainActivity : AppCompatActivity() {
                 openConversation(chat, targetMessageId)
             },
             showChatList = { showChatListScreen() },
+        )
+    }
+
+    private val paidMessageSendCoordinator by lazy {
+        PaidMessageSendCoordinator(
+            activity = this,
+            telegramManager = { telegramManager },
+            starsTopUpRecovery = { starsTopUpRecovery },
+            notify = { text, error -> showToast(text, error) },
+            layoutPaidMessageBanner = { layoutPaidMessageBanner },
+            tvPaidMessageBannerText = { tvPaidMessageBannerText },
+            btnSendMessage = { btnSendMessage },
+            activeChat = { activeChat },
+            isEditing = { activeEditMessage != null },
         )
     }
 
@@ -934,6 +949,9 @@ class MainActivity : AppCompatActivity() {
             actions =
                 SmallDialogsActions(
                     commitActiveInputEngines = { commitActiveInputEngines() },
+                    confirmPaidSend = { chat, onConfirm ->
+                        paidMessageSendCoordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
+                    },
                 ),
         )
     }
@@ -1255,6 +1273,9 @@ class MainActivity : AppCompatActivity() {
                             maybeOpenMentionPickerForCompose(chat)
                         }
                     },
+                    updatePaidMessageBanner = { chatId ->
+                        paidMessageSendCoordinator.updateBannerAndSendButton(chatId)
+                    },
                 ),
             siblingsA =
                 ConversationRenderSiblingsA(
@@ -1362,6 +1383,12 @@ class MainActivity : AppCompatActivity() {
                     updateActiveCallOverlay = { updateActiveCallOverlay() },
                     restoreCurrentScreenSoftkeys = { restoreCurrentScreenSoftkeys() },
                     stopVoiceIfExpired = { voicePlaybackFlow.stopIfExpired(it) },
+                    updatePaidMessageBanner = { chatId ->
+                        paidMessageSendCoordinator.updateBannerAndSendButton(chatId)
+                    },
+                    onPaidMessageSendError = { err ->
+                        paidMessageSendCoordinator.handlePaidMessageSendError(err)
+                    },
                 ),
             siblings =
                 TelegramStateSiblings(
@@ -1669,6 +1696,7 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.clearReplyOrEditMode()
                     }
                 },
+            paidMessageSendCoordinator = { paidMessageSendCoordinator },
         )
     }
 
@@ -2270,6 +2298,7 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity.openConversation(chat)
                     }
                 },
+            paidMessageSendCoordinator = { paidMessageSendCoordinator },
         )
     }
 
@@ -2353,13 +2382,27 @@ class MainActivity : AppCompatActivity() {
             voicePlayer = { voicePlayer },
             softkeyManager = { softkeyManager },
             sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId, isViewOnce ->
-                telegramManager.sendVoiceNote(
-                    chatId,
-                    path,
-                    durationSeconds,
-                    replyToMessageId = replyToMessageId,
-                    isViewOnce = isViewOnce,
-                )
+                val targetChat = activeChat?.takeIf { it.id == chatId }
+                if (targetChat != null) {
+                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
+                        telegramManager.sendVoiceNote(
+                            chatId,
+                            path,
+                            durationSeconds,
+                            replyToMessageId = replyToMessageId,
+                            isViewOnce = isViewOnce,
+                            paidMessageStarCount = paidStarCount,
+                        )
+                    }
+                } else {
+                    telegramManager.sendVoiceNote(
+                        chatId,
+                        path,
+                        durationSeconds,
+                        replyToMessageId = replyToMessageId,
+                        isViewOnce = isViewOnce,
+                    )
+                }
             },
             views =
                 VoiceRecordingViews(
@@ -2723,6 +2766,7 @@ class MainActivity : AppCompatActivity() {
             },
             activeReplyMessageId = { activeReplyMessage?.id ?: 0L },
             clearReplyOrEditMode = { clearReplyOrEditMode() },
+            paidMessageSendCoordinator = { paidMessageSendCoordinator },
         )
     }
 
@@ -2801,6 +2845,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
             mentionDraftTracker = mentionDraftTracker,
+            paidMessageSendCoordinator = { paidMessageSendCoordinator },
         )
     }
 
@@ -2945,6 +2990,7 @@ class MainActivity : AppCompatActivity() {
                 },
             sendOptionsDialogs = { sendOptionsDialogs },
             starsTopUpRecovery = { starsTopUpRecovery },
+            paidMessageSendCoordinator = { paidMessageSendCoordinator },
         )
     }
 
@@ -3052,6 +3098,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
             sendOptionsDialogs = { sendOptionsDialogs },
+            paidMessageSendCoordinator = { paidMessageSendCoordinator },
         )
     }
 
@@ -3168,6 +3215,7 @@ class MainActivity : AppCompatActivity() {
             locationHelper = { locationHelper },
             scope = { lifecycleScope },
             locationPermissionRequestCode = REQ_LOC_PERM,
+            paidMessageSendCoordinator = { paidMessageSendCoordinator },
         )
     }
 
@@ -3181,15 +3229,31 @@ class MainActivity : AppCompatActivity() {
                 allowSpoiler = true,
                 itemKind = "photo",
             ) { id, path, caption, replyId, selection ->
-                telegramManager.sendPhoto(
-                    id,
-                    path,
-                    caption,
-                    disableNotification = selection.disableNotification,
-                    schedulingState = selection.schedulingState,
-                    hasSpoiler = selection.hasSpoiler,
-                    replyToMessageId = replyId,
-                )
+                val targetChat = activeChat?.takeIf { it.id == id }
+                if (targetChat != null) {
+                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
+                        telegramManager.sendPhoto(
+                            id,
+                            path,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = replyId,
+                            paidMessageStarCount = paidStarCount,
+                        )
+                    }
+                } else {
+                    telegramManager.sendPhoto(
+                        id,
+                        path,
+                        caption,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                        hasSpoiler = selection.hasSpoiler,
+                        replyToMessageId = replyId,
+                    )
+                }
             }
         }
 
@@ -3203,16 +3267,33 @@ class MainActivity : AppCompatActivity() {
                 allowSpoiler = true,
                 itemKind = "video",
             ) { id, path, caption, replyId, selection ->
-                telegramManager.sendVideo(
-                    id,
-                    path,
-                    0,
-                    caption,
-                    disableNotification = selection.disableNotification,
-                    schedulingState = selection.schedulingState,
-                    hasSpoiler = selection.hasSpoiler,
-                    replyToMessageId = replyId,
-                )
+                val targetChat = activeChat?.takeIf { it.id == id }
+                if (targetChat != null) {
+                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
+                        telegramManager.sendVideo(
+                            id,
+                            path,
+                            0,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = replyId,
+                            paidMessageStarCount = paidStarCount,
+                        )
+                    }
+                } else {
+                    telegramManager.sendVideo(
+                        id,
+                        path,
+                        0,
+                        caption,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                        hasSpoiler = selection.hasSpoiler,
+                        replyToMessageId = replyId,
+                    )
+                }
             }
         }
 
@@ -3226,21 +3307,43 @@ class MainActivity : AppCompatActivity() {
                 allowSpoiler = false,
                 itemKind = "file",
             ) { id, path, caption, replyId, selection ->
-                telegramManager.sendDocument(
-                    id,
-                    path,
-                    caption,
-                    disableNotification = selection.disableNotification,
-                    schedulingState = selection.schedulingState,
-                    replyToMessageId = replyId,
-                )
+                val targetChat = activeChat?.takeIf { it.id == id }
+                if (targetChat != null) {
+                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
+                        telegramManager.sendDocument(
+                            id,
+                            path,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            replyToMessageId = replyId,
+                            paidMessageStarCount = paidStarCount,
+                        )
+                    }
+                } else {
+                    telegramManager.sendDocument(
+                        id,
+                        path,
+                        caption,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                        replyToMessageId = replyId,
+                    )
+                }
             }
         }
 
     private val stickerPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             pickerResultHandlers.handlePickerResult(result, "webp", "") { id, path, _, replyId ->
-                telegramManager.sendLocalSticker(id, path, replyId)
+                val targetChat = activeChat?.takeIf { it.id == id }
+                if (targetChat != null) {
+                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
+                        telegramManager.sendLocalSticker(id, path, replyId, paidMessageStarCount = paidStarCount)
+                    }
+                } else {
+                    telegramManager.sendLocalSticker(id, path, replyId)
+                }
             }
         }
 
@@ -3460,6 +3563,10 @@ class MainActivity : AppCompatActivity() {
         get() = screenBindingHost.current<ConversationBinding>()?.layoutSlowModeBanner
     private val tvSlowModeBannerText: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvSlowModeBannerText
+    private val layoutPaidMessageBanner: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutPaidMessageBanner
+    private val tvPaidMessageBannerText: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvPaidMessageBannerText
 
     // Voice Recording Views (live in ConversationBinding)
     private val layoutVoiceRecording: LinearLayout?

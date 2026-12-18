@@ -56,6 +56,7 @@ class GifStickerPickerDialog(
     private val onSendGif: ((SavedGifItem) -> Unit)? = null,
     private val replyToMessageId: Long = 0L,
     private val onReplyConsumed: () -> Unit = {},
+    private val paidMessageSendCoordinator: PaidMessageSendCoordinator? = null,
 ) : BaseDialog(context) {
     internal val packs = mutableListOf<PickerPack>()
     internal var currentPackIndex: Int = 0
@@ -561,40 +562,88 @@ class GifStickerPickerDialog(
                 fileId = item.fileId,
                 filePath = item.filePath,
             )
-        when (route) {
-            MediaSearchPolicy.GifSendRoute.INLINE_RESULT ->
-                telegramManager.sendInlineQueryResult(
-                    chat.id,
-                    item.rawGif?.queryId ?: 0L,
-                    item.rawGif?.resultId.orEmpty(),
-                    replyToMessageId = replyToMessageId,
-                )
-            MediaSearchPolicy.GifSendRoute.SAVED_ANIMATION ->
-                telegramManager.sendSavedAnimation(
-                    chat.id,
-                    item.fileId,
-                    item.rawGif?.durationSeconds ?: 0,
-                    item.title,
-                    replyToMessageId = replyToMessageId,
-                )
-            MediaSearchPolicy.GifSendRoute.DOCUMENT ->
-                telegramManager.sendDocument(chat.id, item.filePath.orEmpty(), item.title, replyToMessageId = replyToMessageId)
-            MediaSearchPolicy.GifSendRoute.TEXT ->
-                telegramManager.sendMessage(chat.id, "🎞️ [${item.title}]", replyToMessageId = replyToMessageId)
+        confirmPaidSend { paidStarCount ->
+            when (route) {
+                MediaSearchPolicy.GifSendRoute.INLINE_RESULT ->
+                    telegramManager.sendInlineQueryResult(
+                        chat.id,
+                        item.rawGif?.queryId ?: 0L,
+                        item.rawGif?.resultId.orEmpty(),
+                        replyToMessageId = replyToMessageId,
+                        paidMessageStarCount = paidStarCount,
+                    )
+                MediaSearchPolicy.GifSendRoute.SAVED_ANIMATION ->
+                    telegramManager.sendSavedAnimation(
+                        chat.id,
+                        item.fileId,
+                        item.rawGif?.durationSeconds ?: 0,
+                        item.title,
+                        replyToMessageId = replyToMessageId,
+                        paidMessageStarCount = paidStarCount,
+                    )
+                MediaSearchPolicy.GifSendRoute.DOCUMENT ->
+                    telegramManager.sendDocument(
+                        chat.id,
+                        item.filePath.orEmpty(),
+                        item.title,
+                        replyToMessageId = replyToMessageId,
+                        paidMessageStarCount = paidStarCount,
+                    )
+                MediaSearchPolicy.GifSendRoute.TEXT ->
+                    telegramManager.sendMessage(
+                        chat.id,
+                        "🎞️ [${item.title}]",
+                        replyToMessageId = replyToMessageId,
+                        paidMessageStarCount = paidStarCount,
+                    )
+            }
         }
     }
 
     private fun sendStickerItem(item: PickerItem) {
         if (onSendSticker != null) {
             onSendSticker.invoke(item.rawSticker ?: StickerItem(item.fileId, item.emoji, item.filePath, item.title))
-        } else if (item.fileId > 0) {
-            telegramManager.sendSticker(chat.id, item.fileId, item.emoji, replyToMessageId = replyToMessageId)
-        } else if (item.emoji.isNotBlank()) {
-            telegramManager.sendStickerEmoji(chat.id, item.emoji, replyToMessageId = replyToMessageId)
-        } else if (!item.filePath.isNullOrBlank()) {
-            telegramManager.sendLocalSticker(chat.id, item.filePath, replyToMessageId)
+            return
+        }
+        confirmPaidSend { paidStarCount ->
+            if (item.fileId > 0) {
+                telegramManager.sendSticker(
+                    chat.id,
+                    item.fileId,
+                    item.emoji,
+                    replyToMessageId = replyToMessageId,
+                    paidMessageStarCount = paidStarCount,
+                )
+            } else if (item.emoji.isNotBlank()) {
+                telegramManager.sendStickerEmoji(
+                    chat.id,
+                    item.emoji,
+                    replyToMessageId = replyToMessageId,
+                    paidMessageStarCount = paidStarCount,
+                )
+            } else if (!item.filePath.isNullOrBlank()) {
+                telegramManager.sendLocalSticker(
+                    chat.id,
+                    item.filePath,
+                    replyToMessageId,
+                    paidMessageStarCount = paidStarCount,
+                )
+            } else {
+                telegramManager.sendMessage(
+                    chat.id,
+                    item.title,
+                    replyToMessageId = replyToMessageId,
+                    paidMessageStarCount = paidStarCount,
+                )
+            }
+        }
+    }
+
+    private fun confirmPaidSend(onConfirm: (Long) -> Unit) {
+        if (paidMessageSendCoordinator != null) {
+            paidMessageSendCoordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
         } else {
-            telegramManager.sendMessage(chat.id, item.title, replyToMessageId = replyToMessageId)
+            onConfirm(0L)
         }
     }
 

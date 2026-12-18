@@ -51,6 +51,7 @@ class ShareDeepLinkDialogs(
     private val telegramManager: TelegramManager,
     private val notify: (String, Boolean) -> Unit,
     private val host: ShareDeepLinkHost,
+    private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
     // Share-menu entry (1.1.0 scope, bug (g)): a share held while the
     // user is not signed in, opened once Ready fires. In-memory only —
@@ -383,18 +384,22 @@ class ShareDeepLinkDialogs(
     ) {
         when (parsed) {
             is ShareIntentParser.ParsedShare.TextShare -> {
-                telegramManager.sendMessage(targetChat.id, parsed.text)
-                shareSendSucceeded(targetChat)
+                confirmPaidSend(targetChat, 1) { paidStarCount ->
+                    telegramManager.sendMessage(targetChat.id, parsed.text, paidMessageStarCount = paidStarCount)
+                    shareSendSucceeded(targetChat)
+                }
             }
             is ShareIntentParser.ParsedShare.SingleFileShare -> {
                 val path = files.singleOrNull()?.absolutePath ?: return
-                when (parsed.kind) {
-                    ShareIntentParser.ShareFileKind.Image ->
-                        telegramManager.sendPhoto(targetChat.id, path, parsed.caption)
-                    else ->
-                        telegramManager.sendDocument(targetChat.id, path, parsed.caption)
+                confirmPaidSend(targetChat, 1, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
+                    when (parsed.kind) {
+                        ShareIntentParser.ShareFileKind.Image ->
+                            telegramManager.sendPhoto(targetChat.id, path, parsed.caption, paidMessageStarCount = paidStarCount)
+                        else ->
+                            telegramManager.sendDocument(targetChat.id, path, parsed.caption, paidMessageStarCount = paidStarCount)
+                    }
+                    shareSendSucceeded(targetChat)
                 }
-                shareSendSucceeded(targetChat)
             }
             is ShareIntentParser.ParsedShare.MultiFileShare -> {
                 when (parsed.kind) {
@@ -417,17 +422,52 @@ class ShareDeepLinkDialogs(
     ) {
         val paths = files.map { it.absolutePath }
         if (paths.size == 1) {
-            telegramManager.sendPhoto(targetChat.id, paths.single(), parsed.caption)
-            shareSendSucceeded(targetChat)
+            confirmPaidSend(targetChat, 1, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
+                telegramManager.sendPhoto(targetChat.id, paths.single(), parsed.caption, paidMessageStarCount = paidStarCount)
+                shareSendSucceeded(targetChat)
+            }
         } else {
-            telegramManager.features.sendAlbum(targetChat.id, paths, parsed.caption, 0L) { result ->
-                files.forEach { it.delete() }
-                activity.runOnUiThread {
-                    if (activity.isDestroyed || activity.isFinishing) return@runOnUiThread
-                    if (result.isSuccess) {
-                        shareSendSucceeded(targetChat)
-                    } else {
-                        notify(result.exceptionOrNull()?.message ?: "Album could not be sent", true)
+            confirmPaidSend(targetChat, paths.size, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
+                sendSharedAlbum(targetChat, files, paths, parsed.caption, paidStarCount)
+            }
+        }
+    }
+
+    private fun sendSharedAlbum(
+        targetChat: ChatModel,
+        files: List<File>,
+        paths: List<String>,
+        caption: String,
+        paidStarCount: Long,
+    ) {
+        telegramManager.features.sendAlbum(
+            chatId = targetChat.id,
+            paths = paths,
+            caption = caption,
+            replyId = 0L,
+            paidMessageStarCount = paidStarCount,
+        ) { result ->
+            activity.runOnUiThread {
+                if (activity.isDestroyed || activity.isFinishing) {
+                    files.forEach { it.delete() }
+                    return@runOnUiThread
+                }
+                if (result.isSuccess) {
+                    files.forEach { it.delete() }
+                    shareSendSucceeded(targetChat)
+                } else {
+                    val errMsg = result.exceptionOrNull()?.message
+                    val handled =
+                        paidMessageSendCoordinator?.invoke()?.handleAlbumSendFailure(
+                            chat = targetChat,
+                            messageCount = paths.size,
+                            errorMessage = errMsg,
+                        ) { retryStarCount ->
+                            sendSharedAlbum(targetChat, files, paths, caption, retryStarCount)
+                        } == true
+                    if (!handled) {
+                        files.forEach { it.delete() }
+                        notify(errMsg ?: "Album could not be sent", true)
                     }
                 }
             }
@@ -442,10 +482,31 @@ class ShareDeepLinkDialogs(
         targetChat: ChatModel,
     ) {
         val paths = files.map { it.absolutePath }
-        paths.forEachIndexed { index, path ->
-            telegramManager.sendDocument(targetChat.id, path, if (index == 0) parsed.caption else "")
+        confirmPaidSend(targetChat, paths.size, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
+            paths.forEachIndexed { index, path ->
+                telegramManager.sendDocument(
+                    targetChat.id,
+                    path,
+                    if (index == 0) parsed.caption else "",
+                    paidMessageStarCount = paidStarCount,
+                )
+            }
+            shareSendSucceeded(targetChat)
         }
-        shareSendSucceeded(targetChat)
+    }
+
+    private fun confirmPaidSend(
+        chat: ChatModel,
+        messageCount: Int,
+        onCancel: () -> Unit = {},
+        onConfirm: (Long) -> Unit,
+    ) {
+        val coordinator = paidMessageSendCoordinator?.invoke()
+        if (coordinator != null) {
+            coordinator.confirmAndSend(chat = chat, messageCount = messageCount, onCancel = onCancel, onConfirm = onConfirm)
+        } else {
+            onConfirm(0L)
+        }
     }
 
     private fun shareSendSucceeded(targetChat: ChatModel) {

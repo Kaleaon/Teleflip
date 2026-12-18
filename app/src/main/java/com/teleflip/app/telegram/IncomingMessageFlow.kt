@@ -42,12 +42,22 @@ class IncomingMessageFlow(
     private val persistChatMuted: (Long, Boolean) -> Unit,
     private val shouldShowChatPreview: (Long) -> Boolean = { true },
     private val isNotificationSettingsShowPreview: (TdApi.ChatNotificationSettings?, ChatType) -> Boolean = { _, _ -> true },
+    private val updateOutgoingPaidMessageStarCount: (Long, Long) -> Unit = { _, _ -> },
 ) {
     fun handleIncomingMessage(msg: TdApi.Message) {
         if (msg.schedulingState != null) return
         if (replacedMessageIds.containsKey(msg.chatId to msg.id)) return
         if (!msg.isOutgoing) {
             clearChatActionForSender(msg.chatId, msg.senderId)
+        }
+        when (val content = msg.content) {
+            is TdApi.MessagePaidMessagePriceChanged ->
+                updateOutgoingPaidMessageStarCount(msg.chatId, content.paidMessageStarCount)
+            is TdApi.MessageDirectMessagePriceChanged ->
+                updateOutgoingPaidMessageStarCount(
+                    msg.chatId,
+                    if (content.isEnabled) content.paidMessageStarCount else 0L,
+                )
         }
         val alreadyPresent = messages.value[msg.chatId].orEmpty().any { it.id == msg.id }
         val model = toMessageModel(msg)

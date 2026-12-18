@@ -28,6 +28,7 @@ import java.io.File
  * behind [requestVideoNotePermissions] (it owns the request
  * code and the permission-result handling).
  */
+@Suppress("LongParameterList")
 class MediaMessageActions(
     private val activity: AppCompatActivity,
     private val telegramManager: TelegramManager,
@@ -40,6 +41,7 @@ class MediaMessageActions(
     },
     private val activeReplyMessageId: () -> Long = { 0L },
     private val clearReplyOrEditMode: () -> Unit = {},
+    private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
     fun openChatMedia(msg: MessageModel) {
         if (msg.isExpiredMedia) {
@@ -393,34 +395,52 @@ class MediaMessageActions(
             chatTitle = chat.title,
             onSend = { recording ->
                 val replyId = activeReplyMessageId()
-                telegramManager.sendVideoNote(
-                    chat.id,
-                    recording.file.absolutePath,
-                    recording.durationSeconds,
-                    recording.length,
-                    replyToMessageId = replyId,
-                    isViewOnce = false,
-                )
-                if (replyId != 0L) clearReplyOrEditMode()
-                notify("Sending video note (${recording.durationSeconds}s)…", false)
+                confirmPaidSend(chat) { paidStarCount ->
+                    telegramManager.sendVideoNote(
+                        chat.id,
+                        recording.file.absolutePath,
+                        recording.durationSeconds,
+                        recording.length,
+                        replyToMessageId = replyId,
+                        isViewOnce = false,
+                        paidMessageStarCount = paidStarCount,
+                    )
+                    if (replyId != 0L) clearReplyOrEditMode()
+                    notify("Sending video note (${recording.durationSeconds}s)…", false)
+                }
             },
             onStatus = { message, isError -> notify(message, isError) },
             onChatAction = { action -> telegramManager.sendChatAction(chat.id, action, chat.activeTopicId) },
             canSendViewOnce = canSendViewOnce,
             onSendViewOnce = { recording ->
                 val replyId = activeReplyMessageId()
-                telegramManager.sendVideoNote(
-                    chat.id,
-                    recording.file.absolutePath,
-                    recording.durationSeconds,
-                    recording.length,
-                    replyToMessageId = replyId,
-                    isViewOnce = true,
-                )
-                if (replyId != 0L) clearReplyOrEditMode()
-                notify("Sending view-once video note (${recording.durationSeconds}s)…", false)
+                confirmPaidSend(chat) { paidStarCount ->
+                    telegramManager.sendVideoNote(
+                        chat.id,
+                        recording.file.absolutePath,
+                        recording.durationSeconds,
+                        recording.length,
+                        replyToMessageId = replyId,
+                        isViewOnce = true,
+                        paidMessageStarCount = paidStarCount,
+                    )
+                    if (replyId != 0L) clearReplyOrEditMode()
+                    notify("Sending view-once video note (${recording.durationSeconds}s)…", false)
+                }
             },
         ).show()
+    }
+
+    private fun confirmPaidSend(
+        chat: ChatModel,
+        onConfirm: (Long) -> Unit,
+    ) {
+        val coordinator = paidMessageSendCoordinator?.invoke()
+        if (coordinator != null) {
+            coordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
+        } else {
+            onConfirm(0L)
+        }
     }
 
     companion object {

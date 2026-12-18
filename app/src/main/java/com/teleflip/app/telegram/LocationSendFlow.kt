@@ -18,6 +18,7 @@ class LocationSendFlow(
     private val createSendOptions: (
         Boolean,
         TdApi.MessageSchedulingState?,
+        Long,
     ) -> TdApi.MessageSendOptions,
     private val dispatchMessage: (TdApi.SendMessage) -> Unit,
     private val reportOperationError: (String) -> Unit,
@@ -31,6 +32,7 @@ class LocationSendFlow(
         accuracy: Float,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        paidMessageStarCount: Long = 0L,
     ) {
         // Live TDLib Send Location
         try {
@@ -42,7 +44,7 @@ class LocationSendFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = locContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             dispatchMessage(sendReq)
         } catch (e: Exception) {
@@ -64,6 +66,7 @@ class LocationSendFlow(
         accuracy: Float,
         title: String,
         address: String,
+        paidMessageStarCount: Long = 0L,
     ) {
         val error = VenuePolicy.sendError(title, latitude, longitude)
         if (error != null) {
@@ -84,7 +87,7 @@ class LocationSendFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = TdApi.InputMessageVenue(venue)
-                    this.options = createSendOptions(false, null)
+                    this.options = createSendOptions(false, null, paidMessageStarCount)
                 }
             dispatchMessage(sendReq)
         } catch (e: Exception) {
@@ -106,6 +109,7 @@ class LocationSendFlow(
         longitude: Double,
         accuracy: Float,
         livePeriodSeconds: Int,
+        paidMessageStarCount: Long = 0L,
     ) {
         try {
             val content =
@@ -121,7 +125,7 @@ class LocationSendFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = content
-                    this.options = createSendOptions(false, null)
+                    this.options = createSendOptions(false, null, paidMessageStarCount)
                 }
             dispatchMessage(sendReq)
         } catch (e: Exception) {

@@ -65,6 +65,7 @@ class SendOptionsDialogs(
     private val notify: (String, Boolean) -> Unit,
     private val commitInputEngines: () -> Unit,
     private val host: SendOptionsHost,
+    private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
     fun showSendOptionsMenu(chat: ChatModel) {
         val options = mutableListOf<MenuOption>()
@@ -265,8 +266,10 @@ class SendOptionsDialogs(
         val options =
             DiceGamePolicy.games.mapIndexed { index, game ->
                 MenuOption(index + 1, DiceGamePolicy.menuLabel(game)) {
-                    telegramManager.sendDice(chat.id, game.emoji)
-                    notify("${game.emoji} ${game.name} sent — rolling!", false)
+                    confirmPaidSend(chat) { paidStarCount ->
+                        telegramManager.sendDice(chat.id, game.emoji, paidMessageStarCount = paidStarCount)
+                        notify("${game.emoji} ${game.name} sent — rolling!", false)
+                    }
                 }
             }
         OptionsMenuDialog(activity, "Dice / Games", options).show()
@@ -285,26 +288,29 @@ class SendOptionsDialogs(
                     normalLabel = "📊 Send $kind",
                     allowSpoiler = false,
                 ) { selection ->
-                    telegramManager.sendPoll(
-                        chatId = chat.id,
-                        question = question,
-                        options = pollOptions,
-                        isAnonymous = isAnonymous,
-                        isQuiz = isQuiz,
-                        correctOptionIndex = correctIndex,
-                        explanation = explanation,
-                        allowsMultipleAnswers = allowsMultipleAnswers,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                    )
-                    val toast =
-                        when {
-                            selection.schedulingState is TdApi.MessageSchedulingStateSendWhenOnline -> "$kind scheduled for when online!"
-                            selection.schedulingState != null -> "$kind scheduled!"
-                            selection.disableNotification -> "$kind sent silently!"
-                            else -> "$kind published!"
-                        }
-                    notify(toast, false)
+                    confirmPaidSend(chat) { paidStarCount ->
+                        telegramManager.sendPoll(
+                            chatId = chat.id,
+                            question = question,
+                            options = pollOptions,
+                            isAnonymous = isAnonymous,
+                            isQuiz = isQuiz,
+                            correctOptionIndex = correctIndex,
+                            explanation = explanation,
+                            allowsMultipleAnswers = allowsMultipleAnswers,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            paidMessageStarCount = paidStarCount,
+                        )
+                        val toast =
+                            when {
+                                selection.schedulingState is TdApi.MessageSchedulingStateSendWhenOnline -> "$kind scheduled for when online!"
+                                selection.schedulingState != null -> "$kind scheduled!"
+                                selection.disableNotification -> "$kind sent silently!"
+                                else -> "$kind published!"
+                            }
+                        notify(toast, false)
+                    }
                 }
             },
         ).show()
@@ -364,34 +370,50 @@ class SendOptionsDialogs(
         val normalLabel = if (isGif) "🎞️ Send GIF" else "📹 Send Video"
         val title = if (isGif) "Send GIF" else "Send Video"
         showMediaDeliveryMenu(chat, title, normalLabel, allowSpoiler = true, allowViewOnce = !isGif) { selection ->
-            if (isGif) {
-                telegramManager.sendAnimation(
-                    chat.id,
-                    filePath,
-                    caption,
-                    disableNotification = selection.disableNotification,
-                    schedulingState = selection.schedulingState,
-                    hasSpoiler = selection.hasSpoiler,
-                    replyToMessageId = host.activeReplyMessageId(),
-                )
-            } else {
-                telegramManager.sendVideo(
-                    chat.id,
-                    filePath,
-                    0,
-                    caption,
-                    disableNotification = selection.disableNotification,
-                    schedulingState = selection.schedulingState,
-                    hasSpoiler = selection.hasSpoiler,
-                    replyToMessageId = host.activeReplyMessageId(),
-                    isViewOnce = selection.isViewOnce,
-                )
+            confirmPaidSend(chat) { paidStarCount ->
+                if (isGif) {
+                    telegramManager.sendAnimation(
+                        chat.id,
+                        filePath,
+                        caption,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                        hasSpoiler = selection.hasSpoiler,
+                        replyToMessageId = host.activeReplyMessageId(),
+                        paidMessageStarCount = paidStarCount,
+                    )
+                } else {
+                    telegramManager.sendVideo(
+                        chat.id,
+                        filePath,
+                        0,
+                        caption,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                        hasSpoiler = selection.hasSpoiler,
+                        replyToMessageId = host.activeReplyMessageId(),
+                        isViewOnce = selection.isViewOnce,
+                        paidMessageStarCount = paidStarCount,
+                    )
+                }
+                notify(formatMediaDeliveryToast(kind, fileName, selection), false)
+                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                if (caption.isNotEmpty()) {
+                    host.clearDraft()
+                }
             }
-            notify(formatMediaDeliveryToast(kind, fileName, selection), false)
-            if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-            if (caption.isNotEmpty()) {
-                host.clearDraft()
-            }
+        }
+    }
+
+    private fun confirmPaidSend(
+        chat: ChatModel,
+        onConfirm: (Long) -> Unit,
+    ) {
+        val coordinator = paidMessageSendCoordinator?.invoke()
+        if (coordinator != null) {
+            coordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
+        } else {
+            onConfirm(0L)
         }
     }
 }
