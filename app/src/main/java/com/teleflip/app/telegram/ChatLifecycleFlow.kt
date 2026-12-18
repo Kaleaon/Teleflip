@@ -29,6 +29,7 @@ class ChatLifecycleFlow(
     private val tdClient: () -> Client?,
     private val resultHandler: Client.ResultHandler,
     private val retainSavedFingerprints: (Set<Long>) -> Unit,
+    private val onChatOpened: (Long) -> Unit = {},
     private val replaceIndexedMessages: (Map<Long, List<MessageModel>>) -> Unit = {},
     private val compactIndexedMessagesIfNeeded: (Map<Long, List<MessageModel>>) -> Unit = {},
 ) {
@@ -91,6 +92,7 @@ class ChatLifecycleFlow(
         touchMessageChat(chatId)
         if (synchronized(chatMap) { chatMap[chatId]?.isMarkedUnread == true }) markChatUnread(chatId, false) { }
         tdClient()?.send(TdApi.OpenChat(chatId), resultHandler)
+        onChatOpened(chatId)
     }
 
     fun closeChat(chatId: Long) {

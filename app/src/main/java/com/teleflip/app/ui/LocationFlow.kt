@@ -33,6 +33,7 @@ class LocationFlow(
     private val locationHelper: () -> LocationHelper,
     private val scope: () -> CoroutineScope,
     private val locationPermissionRequestCode: Int,
+    private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
     // B3 step 2: refresh loop for Joe's own live shares. Runs only
     // while TDLib reports an active share; cancelled in onDestroy.
@@ -107,15 +108,18 @@ class LocationFlow(
                     notify("Acquiring GPS position from hardware...", false)
                     locationHelper().fetchCurrentLocation(
                         onSuccess = { locInfo ->
-                            telegramManager.sendVenue(
-                                chat.id,
-                                locInfo.latitude,
-                                locInfo.longitude,
-                                locInfo.accuracyMeters,
-                                title,
-                                address,
-                            )
-                            notify("Sending venue…", false)
+                            confirmPaidSend(chat) { paidStarCount ->
+                                telegramManager.sendVenue(
+                                    chat.id,
+                                    locInfo.latitude,
+                                    locInfo.longitude,
+                                    locInfo.accuracyMeters,
+                                    title,
+                                    address,
+                                    paidMessageStarCount = paidStarCount,
+                                )
+                                notify("Sending venue…", false)
+                            }
                         },
                         onError = { errMsg ->
                             notify(errMsg, true)
@@ -133,26 +137,47 @@ class LocationFlow(
         notify("Acquiring GPS position from hardware...", false)
         locationHelper().fetchCurrentLocation(
             onSuccess = { locInfo ->
-                if (livePeriodSeconds > 0) {
-                    telegramManager.sendLiveLocation(
-                        chat.id,
-                        locInfo.latitude,
-                        locInfo.longitude,
-                        locInfo.accuracyMeters,
-                        livePeriodSeconds,
-                    )
-                    liveLocationLastSentAtMillis = System.currentTimeMillis()
-                    ensureLiveLocationRefreshLoop()
-                    notify("Sharing live location…", false)
-                } else {
-                    telegramManager.sendLocation(chat.id, locInfo.latitude, locInfo.longitude, locInfo.accuracyMeters)
-                    notify("Sending GPS location…", false)
+                confirmPaidSend(chat) { paidStarCount ->
+                    if (livePeriodSeconds > 0) {
+                        telegramManager.sendLiveLocation(
+                            chat.id,
+                            locInfo.latitude,
+                            locInfo.longitude,
+                            locInfo.accuracyMeters,
+                            livePeriodSeconds,
+                            paidMessageStarCount = paidStarCount,
+                        )
+                        liveLocationLastSentAtMillis = System.currentTimeMillis()
+                        ensureLiveLocationRefreshLoop()
+                        notify("Sharing live location…", false)
+                    } else {
+                        telegramManager.sendLocation(
+                            chat.id,
+                            locInfo.latitude,
+                            locInfo.longitude,
+                            locInfo.accuracyMeters,
+                            paidMessageStarCount = paidStarCount,
+                        )
+                        notify("Sending GPS location…", false)
+                    }
                 }
             },
             onError = { errMsg ->
                 notify(errMsg, true)
             },
         )
+    }
+
+    private fun confirmPaidSend(
+        chat: ChatModel,
+        onConfirm: (Long) -> Unit,
+    ) {
+        val coordinator = paidMessageSendCoordinator?.invoke()
+        if (coordinator != null) {
+            coordinator.confirmAndSend(chat = chat, messageCount = 1, onConfirm = onConfirm)
+        } else {
+            onConfirm(0L)
+        }
     }
 
     /**

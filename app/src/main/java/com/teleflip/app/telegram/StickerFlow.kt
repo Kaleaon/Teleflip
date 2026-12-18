@@ -38,7 +38,7 @@ class StickerFlow(
     private val tdClient: () -> Client?,
     private val tag: String,
     private val dispatchMessage: (TdApi.SendMessage) -> Unit,
-    private val createSendOptions: (Boolean, TdApi.MessageSchedulingState?) -> TdApi.MessageSendOptions,
+    private val createSendOptions: (Boolean, TdApi.MessageSchedulingState?, Long) -> TdApi.MessageSendOptions,
     private val requestFileDownload: (Int, Int) -> Unit,
     private val resolveFile: (TdApi.File?, AutoDownloadMediaType) -> Pair<Int, String?>,
     private val registerCustomEmojiSticker: (String, StickerItem) -> Unit,
@@ -55,6 +55,7 @@ class StickerFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
     ) {
         if (stickerEmoji.isBlank()) return
         val client = tdClient()
@@ -65,7 +66,15 @@ class StickerFlow(
         client.send(TdApi.GetStickers(TdApi.StickerTypeRegular(), stickerEmoji, 1, chatId)) { result ->
             val sticker = (result as? TdApi.Stickers)?.stickers?.firstOrNull()
             if (sticker != null) {
-                sendSticker(chatId, sticker.sticker.id, stickerEmoji, disableNotification, schedulingState, replyToMessageId)
+                sendSticker(
+                    chatId,
+                    sticker.sticker.id,
+                    stickerEmoji,
+                    disableNotification,
+                    schedulingState,
+                    replyToMessageId,
+                    paidMessageStarCount,
+                )
             } else {
                 reportOperationError((result as? TdApi.Error)?.message ?: "No Telegram sticker found for $stickerEmoji")
             }
@@ -76,6 +85,7 @@ class StickerFlow(
         chatId: Long,
         filePath: String,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
     ) {
         scope.launch {
             try {
@@ -102,7 +112,7 @@ class StickerFlow(
                 dispatchMessage(
                     TdApi.SendMessage().apply {
                         this.chatId = chatId
-                        this.options = createSendOptions(false, null)
+                        this.options = createSendOptions(false, null, paidMessageStarCount)
                         if (replyToMessageId != 0L) {
                             replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyToMessageId }
                         }
@@ -131,6 +141,7 @@ class StickerFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
     ) {
         try {
             val inputSticker =
@@ -146,7 +157,7 @@ class StickerFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = content
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             dispatchMessage(req.withReplyTo(replyToMessageId))
         } catch (e: Exception) {

@@ -15,7 +15,7 @@ import org.drinkless.tdlib.TdApi
  */
 class PollDiceFlow(
     private val tdClient: () -> Client?,
-    private val createSendOptions: (Boolean, TdApi.MessageSchedulingState?) -> TdApi.MessageSendOptions,
+    private val createSendOptions: (Boolean, TdApi.MessageSchedulingState?, Long) -> TdApi.MessageSendOptions,
     private val dispatchMessage: (TdApi.SendMessage) -> Unit,
     private val reportOperationError: (String) -> Unit,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
@@ -35,6 +35,7 @@ class PollDiceFlow(
         allowsMultipleAnswers: Boolean = false,
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
+        paidMessageStarCount: Long = 0L,
     ) {
         val trimmedQuestion = question.trim()
         val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
@@ -59,7 +60,7 @@ class PollDiceFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = pollContent
-                    this.options = createSendOptions(disableNotification, schedulingState)
+                    this.options = createSendOptions(disableNotification, schedulingState, paidMessageStarCount)
                 }
             dispatchMessage(sendReq)
         } catch (e: Throwable) {
@@ -76,6 +77,7 @@ class PollDiceFlow(
     fun sendDice(
         chatId: Long,
         emoji: String,
+        paidMessageStarCount: Long = 0L,
     ) {
         val game = DiceGamePolicy.gameFor(emoji)
         if (game == null) {
@@ -87,7 +89,7 @@ class PollDiceFlow(
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
                     this.inputMessageContent = TdApi.InputMessageDice(game.emoji, true)
-                    this.options = createSendOptions(false, null)
+                    this.options = createSendOptions(false, null, paidMessageStarCount)
                 }
             dispatchMessage(sendReq)
         } catch (e: Throwable) {

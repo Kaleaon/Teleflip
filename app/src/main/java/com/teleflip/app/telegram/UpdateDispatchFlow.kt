@@ -97,6 +97,7 @@ class UpdateDispatchFlow(
     private val clearAuthTimeoutSafeguard: () -> Unit,
     private val retryConnection: () -> Unit,
     private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
+    private val updateOutgoingPaidMessageStarCount: (Long, Long) -> Unit = { _, _ -> },
     private val compactIndexedMessagesIfNeeded: (Map<Long, List<MessageModel>>) -> Unit = {},
 ) {
     fun onResult(obj: TdApi.Object?) {
@@ -130,7 +131,21 @@ class UpdateDispatchFlow(
                             fullInfo.slowModeDelay,
                             fullInfo.slowModeDelayExpiresIn,
                         )
+                        updateOutgoingPaidMessageStarCount(
+                            chatId,
+                            fullInfo.outgoingPaidMessageStarCount,
+                        )
                     }
+                }
+            }
+            TdApi.UpdateUserFullInfo.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateUserFullInfo
+                val fullInfo = update.userFullInfo
+                if (fullInfo != null && update.userId != 0L) {
+                    updateOutgoingPaidMessageStarCount(
+                        update.userId,
+                        fullInfo.outgoingPaidMessageStarCount,
+                    )
                 }
             }
             TdApi.UpdateForumTopicInfo.CONSTRUCTOR -> {
