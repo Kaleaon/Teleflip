@@ -465,6 +465,7 @@ class MessageModelFlow(
                 stickerFormat = stickerFormatName(content),
                 stickerEmoji = stickerInfo.first,
                 isPremiumSticker = stickerInfo.second,
+                stickerSetId = stickerInfo.third,
                 starCount = messageExtractFlow.extractStarCount(content),
                 isPaidMediaLocked = messageExtractFlow.extractIsPaidMediaLocked(content),
                 paidMediaCount = paidMediaCount,

@@ -339,6 +339,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             { session -> browserImageMcpLaunchers.openMiniApp(session) },
             starsTopUpRecovery,
         ).apply {
+            currentChatProvider = { activeChat }
             onSwitchInline = { targetChat, prefill ->
                 if (targetChat != null && (currentScreen != Screen.CONVERSATION || activeChat?.id != targetChat.id)) {
                     openConversation(targetChat)
