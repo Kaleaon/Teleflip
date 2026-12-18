@@ -10,9 +10,12 @@ import com.teleflip.app.telegram.PrivacyRulePolicy
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.accountTtl
+import com.teleflip.app.telegram.archiveChatListSettings
+import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
 import com.teleflip.app.telegram.privacy
 import com.teleflip.app.telegram.privacyUser
 import com.teleflip.app.telegram.setAccountTtl
+import com.teleflip.app.telegram.setArchiveChatListSettings
 import com.teleflip.app.telegram.setPrivacyRules
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
@@ -42,14 +45,111 @@ class PrivacyMenus(
     )
 
     fun open() {
-        menu(
-            "Privacy",
+        val options =
             PRIVACY_CATEGORIES.mapIndexed { index, category ->
                 MenuOption(index + 1, category.name) {
                     openCategory(category)
                 }
-            },
-        )
+            } +
+                MenuOption(PRIVACY_CATEGORIES.size + 1, "Archive & mute non-contacts") {
+                    toggleArchiveAndMuteNonContacts()
+                }
+        menu("Privacy", options)
+    }
+
+    fun toggleArchiveAndMuteNonContacts(
+        cachedSettings: TdApi.ArchiveChatListSettings? = null,
+        available: Boolean? = null,
+        onUpdated: (TdApi.ArchiveChatListSettings) -> Unit = {},
+        onUnavailable: () -> Unit = {},
+        onDone: () -> Unit = {},
+    ) {
+        when (available) {
+            false -> {
+                notify("Archive & mute non-contacts is unavailable for this account", false)
+                onUnavailable()
+                onDone()
+            }
+            true -> toggleAvailableArchiveSettings(cachedSettings, onUpdated, onDone)
+            null -> {
+                api().canArchiveAndMuteNonContacts { canResult ->
+                    activity.runOnUiThread {
+                        if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                        canResult.fold(
+                            onSuccess = { canArchive ->
+                                if (canArchive) {
+                                    toggleAvailableArchiveSettings(cachedSettings, onUpdated, onDone)
+                                } else {
+                                    notify("Archive & mute non-contacts is unavailable for this account", false)
+                                    onUnavailable()
+                                    onDone()
+                                }
+                            },
+                            onFailure = { error ->
+                                notify(error.message ?: "Unable to check archive settings", true)
+                                onDone()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun toggleAvailableArchiveSettings(
+        cachedSettings: TdApi.ArchiveChatListSettings?,
+        onUpdated: (TdApi.ArchiveChatListSettings) -> Unit,
+        onDone: () -> Unit,
+    ) {
+        if (cachedSettings != null) {
+            saveArchiveChatListSettings(
+                PrivacyRulePolicy.toggleArchiveAndMuteNonContacts(cachedSettings),
+                onUpdated,
+                onDone,
+            )
+            return
+        }
+        api().archiveChatListSettings { result ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { current ->
+                        saveArchiveChatListSettings(
+                            PrivacyRulePolicy.toggleArchiveAndMuteNonContacts(current),
+                            onUpdated,
+                            onDone,
+                        )
+                    },
+                    onFailure = { error ->
+                        notify(error.message ?: "Unable to load archive settings", true)
+                        onDone()
+                    },
+                )
+            }
+        }
+    }
+
+    private fun saveArchiveChatListSettings(
+        updated: TdApi.ArchiveChatListSettings,
+        onUpdated: (TdApi.ArchiveChatListSettings) -> Unit,
+        onDone: () -> Unit,
+    ) {
+        api().setArchiveChatListSettings(updated) { result ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = {
+                        val stateLabel = if (updated.archiveAndMuteNewChatsFromUnknownUsers) "enabled" else "disabled"
+                        notify("Archive & mute non-contacts $stateLabel", false)
+                        onUpdated(updated)
+                    },
+                    onFailure = { error ->
+                        notify(error.message ?: "Unable to update archive settings", true)
+                    },
+                )
+                onDone()
+            }
+        }
     }
 
     internal fun openCategory(category: PrivacyCategory) {

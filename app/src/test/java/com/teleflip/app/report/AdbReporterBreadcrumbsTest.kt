@@ -34,6 +34,7 @@ class AdbReporterBreadcrumbsTest {
     fun testRecordBreadcrumbAttachesToQueuedReport() {
         AdbReporter.recordBreadcrumb("lifecycle", "app start")
         AdbReporter.reportError("ErrorComponent", "Error for queue", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         val queued = ReportQueue(tempFolder.root).pending()
         assertEquals(1, queued.size)
@@ -55,6 +56,7 @@ class AdbReporterBreadcrumbsTest {
         AdbReporter.resetForTest()
         AdbReporter.setLogFile(testLogFile)
         AdbReporter.reportError("ErrorComponent", "Error for queue", throwable = null)
+        AdbReporter.awaitWorkerForTest()
 
         val queued = ReportQueue(tempFolder.root).pending()
         assertEquals(1, queued.size)

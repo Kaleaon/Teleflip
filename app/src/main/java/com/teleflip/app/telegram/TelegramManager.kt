@@ -17,6 +17,7 @@ import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.CallAudioRoute
+import com.teleflip.app.model.ChatEventLogPolicy
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
@@ -181,6 +182,21 @@ class TelegramManager(
     // this getter is the render-ready unseen-first poster list.
     val storyPosters: StateFlow<List<StorySummary.PosterSummary>>
         get() = storiesFlow.storyPosters
+
+    val savedMessagesTopics: StateFlow<List<com.teleflip.app.model.SavedMessagesTopicModel>>
+        get() = savedMessagesFlow.topics
+
+    val savedMessagesTopicCount: StateFlow<Int>
+        get() = savedMessagesFlow.topicCount
+
+    val savedMessagesTags: StateFlow<Map<Long, List<com.teleflip.app.model.SavedMessagesTagModel>>>
+        get() = savedMessagesFlow.tagsByTopic
+
+    val activeSavedMessagesFilter: StateFlow<com.teleflip.app.model.SavedMessagesFilter>
+        get() = savedMessagesFlow.activeFilter
+
+    val savedMessagesScopedMessages: StateFlow<List<MessageModel>>
+        get() = savedMessagesFlow.scopedMessages
 
     private val _missedCallCount = MutableStateFlow(0)
     val missedCallCount: StateFlow<Int> = _missedCallCount.asStateFlow()
@@ -879,6 +895,7 @@ class TelegramManager(
             clearPinnedSeedRequested = { messageLoadFlow.clearPinnedSeedRequested() },
             clearPendingSenderRefs = { messageLoadFlow.clearPendingSenderRefs() },
             resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
+            clearSavedMessages = { savedMessagesFlow.clear() },
         )
     }
 
@@ -1885,6 +1902,54 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = forumTopicsFlow.deleteForumTopic(chatId, topicId, onResult)
 
+    fun isSavedMessagesChat(chatId: Long): Boolean = savedMessagesFlow.isSavedMessagesChat(chatId, _currentUser.value?.userId)
+
+    fun loadSavedMessagesTopics(
+        limit: Int = 100,
+        onResult: ((List<com.teleflip.app.model.SavedMessagesTopicModel>, String?) -> Unit)? = null,
+    ) = savedMessagesFlow.loadTopics(limit, onResult)
+
+    fun loadSavedMessagesTags(
+        topicId: Long = 0L,
+        onResult: ((List<com.teleflip.app.model.SavedMessagesTagModel>, String?) -> Unit)? = null,
+    ) = savedMessagesFlow.loadTags(topicId, onResult)
+
+    fun setSavedMessagesTagLabel(
+        reactionKey: String,
+        label: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) = savedMessagesFlow.setTagLabel(reactionKey, label, onResult)
+
+    fun toggleSavedMessagesTopicPin(
+        topicId: Long,
+        currentPinned: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = savedMessagesFlow.toggleTopicPin(topicId, currentPinned, onResult)
+
+    fun loadSavedMessagesTopicHistory(
+        topicId: Long,
+        fromMessageId: Long = 0L,
+        limit: Int = 30,
+        onResult: ((List<MessageModel>, String?) -> Unit)? = null,
+    ) = savedMessagesFlow.loadTopicHistory(topicId, fromMessageId, limit, onResult)
+
+    fun searchSavedMessages(
+        topicId: Long = 0L,
+        tagKey: String? = null,
+        query: String = "",
+        fromMessageId: Long = 0L,
+        limit: Int = 30,
+        onResult: ((List<MessageModel>, Long, String?) -> Unit)? = null,
+    ) = savedMessagesFlow.searchSavedMessages(topicId, tagKey, query, fromMessageId, limit, onResult)
+
+    fun setActiveSavedMessagesFilter(filter: com.teleflip.app.model.SavedMessagesFilter) = savedMessagesFlow.setActiveFilter(filter)
+
+    fun clearActiveSavedMessagesFilter() = savedMessagesFlow.clearActiveFilter()
+
+    fun clearSavedMessagesTagAndQueryFilter(): com.teleflip.app.model.SavedMessagesFilter = savedMessagesFlow.clearTagAndQueryFilter()
+
+    fun loadOlderSavedMessagesScoped(oldestMessageId: Long) = savedMessagesFlow.loadOlderScopedMessages(oldestMessageId)
+
     fun getGroupMembers(chatId: Long): List<GroupMember> = groupMembersFlow.getGroupMembers(chatId)
 
     fun loadGroupMembers(
@@ -2197,6 +2262,17 @@ class TelegramManager(
         chatId: Long,
         onResult: (Boolean, String?) -> Unit,
     ) = groupInfoEditFlow.removeGroupPhoto(chatId, onResult)
+
+    fun loadChatEventLog(
+        chatId: Long,
+        request: ChatEventLogPolicy.Request = ChatEventLogPolicy.Request(),
+        onResult: (ChatEventLogPolicy.Page?, String?) -> Unit,
+    ) = chatEventLogFlow.loadChatEventLog(chatId, request, onResult)
+
+    fun loadChatEventLogAdmins(
+        chatId: Long,
+        onResult: (List<ChatEventLogPolicy.AdminOption>, String?) -> Unit,
+    ) = chatEventLogFlow.loadChatAdministrators(chatId, onResult)
 
     private fun applyChatTitle(
         chatId: Long,
@@ -3140,6 +3216,14 @@ class TelegramManager(
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) = notificationMuteFlow.setScopeNotificationSettings(scope, muteFor, showPreview, onResult)
 
+    fun getChatNotificationSettingsExceptions(
+        scope: TdApi.NotificationSettingsScope,
+        compareSound: Boolean = true,
+        onResult: (List<NotificationExceptionChat>, String?) -> Unit,
+    ) = notificationMuteFlow.getChatNotificationSettingsExceptions(scope, compareSound, onResult)
+
+    fun resetAllNotificationSettings(onResult: ((Boolean, String?) -> Unit)? = null) = notificationMuteFlow.resetAllNotificationSettings(onResult)
+
     fun isNotificationSettingsShowPreview(
         settings: TdApi.ChatNotificationSettings?,
         chatType: ChatType = ChatType.DIRECT,
@@ -3341,6 +3425,13 @@ class TelegramManager(
                 paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
             },
             compactIndexedMessagesIfNeeded = { retained -> fileReferenceIndex.compactIfNeeded(retained) },
+            applySavedMessagesTopic = { update -> savedMessagesFlow.applyTopicUpdate(update) },
+            applySavedMessagesTopicCount = { update -> savedMessagesFlow.applyTopicCountUpdate(update) },
+            applySavedMessagesTags = { update -> savedMessagesFlow.applyTagsUpdate(update) },
+            syncSavedMessageReactions = { msgId, reactions, canGetAdded ->
+                savedMessagesFlow.updateScopedMessageReactions(msgId, reactions, canGetAdded)
+            },
+            removeSavedMessagesDeleted = { deletedIds -> savedMessagesFlow.removeDeletedScopedMessages(deletedIds) },
         )
     }
 
@@ -3861,6 +3952,19 @@ class TelegramManager(
         )
     }
 
+    private val savedMessagesFlow by lazy {
+        SavedMessagesFlow(
+            scope = scope,
+            hasClient = { tdClient != null },
+            sendQuery = { query -> sendQuery(query) },
+            chatMap = chatMap,
+            toMessageModel = { msg -> toMessageModel(msg) },
+            extractMessageText = { msg -> extractMessageTextForMessage(msg) },
+            formatTime = { millis -> formatTime(millis) },
+            reportOperationError = { message -> reportOperationError(message) },
+        )
+    }
+
     private val reactionsFlow by lazy {
         ReactionsFlow(
             scope = scope,
@@ -3870,6 +3974,14 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             resolveSenderName = { sender -> resolveSenderName(sender) },
             reportOperationError = { message -> reportOperationError(message) },
+            findFallbackMessage = { chatId, messageId ->
+                if (isSavedMessagesChat(chatId)) savedMessagesFlow.findScopedMessage(messageId) else null
+            },
+            onOptimisticReactionsChanged = { chatId, messageId, updatedReactions ->
+                if (isSavedMessagesChat(chatId)) {
+                    savedMessagesFlow.updateScopedMessageReactions(messageId, updatedReactions)
+                }
+            },
         )
     }
 
@@ -3893,6 +4005,7 @@ class TelegramManager(
             updateOutgoingPaidMessageStarCount = { chatId, starCount ->
                 paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
             },
+            localFilePath = { file -> localFilePath(file) },
         )
     }
 
@@ -4266,6 +4379,15 @@ class TelegramManager(
         )
     }
 
+    private val chatEventLogFlow by lazy {
+        ChatEventLogFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            sendQuery = { query -> sendQuery(query) },
+            userCache = userCache,
+        )
+    }
+
     private val notificationMuteFlow by lazy {
         NotificationMuteFlow(
             context = context,
@@ -4466,6 +4588,7 @@ class TelegramManager(
             chats = _chats,
             sendQuery = { query -> sendQuery(query) },
             cacheCreatedChat = { chat -> cacheCreatedChat(chat) },
+            onSavedMessagesResolved = { chatId -> savedMessagesFlow.recordSavedMessagesChatId(chatId) },
         )
     }
 
