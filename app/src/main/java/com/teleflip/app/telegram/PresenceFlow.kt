@@ -55,8 +55,9 @@ class PresenceFlow(
      * records the scam/fake verification warning, the
      * restriction/sensitive-content marking, the
      * paid-message star cost, the automatic-
-     * translation flag, and the linked-chat flag
-     * from the same object, which
+     * translation flag, the linked-chat flag, the
+     * join-by-request flag, and the join-to-send
+     * flag from the same object, which
      * were likewise never read. Display only;
      * never marks anything read.
      */
@@ -87,6 +88,8 @@ class PresenceFlow(
                 paidMessageStarCount,
                 supergroup.hasAutomaticTranslation,
                 supergroup.hasLinkedChat,
+                supergroup.joinByRequest,
+                supergroup.joinToSendMessages,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -98,6 +101,8 @@ class PresenceFlow(
                 paidMessageStarCount,
                 supergroup.hasAutomaticTranslation,
                 supergroup.hasLinkedChat,
+                supergroup.joinByRequest,
+                supergroup.joinToSendMessages,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -113,6 +118,8 @@ class PresenceFlow(
         paidMessageStarCount: Long,
         hasAutomaticTranslation: Boolean,
         hasLinkedChat: Boolean,
+        joinByRequest: Boolean,
+        joinToSendMessages: Boolean,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -125,6 +132,8 @@ class PresenceFlow(
                         paidMessageStarCount = paidMessageStarCount,
                         hasAutomaticTranslation = hasAutomaticTranslation,
                         hasLinkedChat = hasLinkedChat,
+                        joinByRequest = joinByRequest,
+                        joinToSendMessages = joinToSendMessages,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

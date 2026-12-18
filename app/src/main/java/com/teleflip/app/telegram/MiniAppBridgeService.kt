@@ -212,6 +212,10 @@ class MiniAppBridgeService : Service() {
             onClosed: (status: String) -> Unit,
         ) {
             val requestId = MiniAppInvoiceBridge.register(onClosed)
+            if (requestId == null) {
+                onClosed(MiniAppBridge.INVOICE_STATUS_FAILED)
+                return
+            }
             try {
                 appContext.startActivity(MiniAppInvoiceActivity.buildIntent(appContext, slug, requestId))
             } catch (e: Exception) {

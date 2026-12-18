@@ -28,6 +28,7 @@ class MessageLoadFlow(
     private val chatMap: MutableMap<Long, ChatModel>,
     private val userCache: BoundedCache<Long, TdApi.User>,
     private val pinnedSeedCacheLimit: Int,
+    private val pendingSenderCacheLimit: Int = TelegramManager.PENDING_SENDER_CACHE_LIMIT,
 ) {
     /**
      * Chats whose pinned-message seed was already requested this
@@ -178,7 +179,8 @@ class MessageLoadFlow(
         }
     }
 
-    private val pendingSenderUserIds = java.util.concurrent.ConcurrentHashMap<Long, MutableSet<Pair<Long, Long>>>()
+    private val pendingSenderUserIds =
+        BoundedCache<Long, MutableSet<Pair<Long, Long>>>(pendingSenderCacheLimit)
 
     fun getSenderDisplayName(message: TdApi.Message): String {
         if (message.isOutgoing) return "You"
@@ -189,12 +191,7 @@ class MessageLoadFlow(
                     val fullName = "${user.firstName} ${user.lastName.orEmpty()}".trim()
                     return if (fullName.isNotBlank()) fullName else "Contact"
                 } else if (sender.userId > 0L) {
-                    if (message.chatId != 0L && message.id != 0L) {
-                        pendingSenderUserIds.computeIfAbsent(sender.userId) {
-                            java.util.concurrent.ConcurrentHashMap.newKeySet()
-                        }.add(message.chatId to message.id)
-                    }
-                    tdClient()?.send(TdApi.GetUser(sender.userId), resultHandler)
+                    enqueuePendingSenderLookup(sender.userId, message.chatId, message.id)
                 }
             }
             is TdApi.MessageSenderChat -> {
@@ -205,8 +202,52 @@ class MessageLoadFlow(
         return "Contact"
     }
 
+    private fun enqueuePendingSenderLookup(
+        userId: Long,
+        chatId: Long,
+        messageId: Long,
+    ) {
+        val client = tdClient() ?: return
+        val shouldFetch =
+            synchronized(pendingSenderUserIds) {
+                val existing = pendingSenderUserIds[userId]
+                if (existing != null) {
+                    if (chatId != 0L && messageId != 0L) {
+                        existing.add(chatId to messageId)
+                    }
+                    false
+                } else {
+                    val refs = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
+                    if (chatId != 0L && messageId != 0L) {
+                        refs.add(chatId to messageId)
+                    }
+                    pendingSenderUserIds[userId] = refs
+                    true
+                }
+            }
+        if (!shouldFetch) return
+        try {
+            client.send(TdApi.GetUser(userId)) { obj ->
+                if (obj is TdApi.Error) {
+                    pendingSenderUserIds.remove(userId)
+                } else {
+                    if (obj !is TdApi.User) {
+                        pendingSenderUserIds.remove(userId)
+                    }
+                    resultHandler.onResult(obj)
+                }
+            }
+        } catch (_: Exception) {
+            pendingSenderUserIds.remove(userId)
+        }
+    }
+
     fun clearPinnedSeedRequested() {
         pinnedSeedRequested.clear()
+    }
+
+    fun clearPendingSenderRefs() {
+        pendingSenderUserIds.clear()
     }
 
     fun removePendingSenderRefs(userId: Long): MutableSet<Pair<Long, Long>>? = pendingSenderUserIds.remove(userId)

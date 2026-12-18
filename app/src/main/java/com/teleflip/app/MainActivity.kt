@@ -2119,6 +2119,8 @@ class MainActivity : AppCompatActivity() {
 
                             override fun startEditing(msg: MessageModel) = startEditingMessage(msg)
 
+                            override fun startReplacingMedia(msg: MessageModel) = pickerResultHandlers.startReplacingMedia(msg)
+
                             override fun currentChat(): ChatModel? = activeChat
 
                             override fun openConversation(chat: ChatModel) {
@@ -3045,6 +3047,10 @@ class MainActivity : AppCompatActivity() {
                         albumPickerLauncher.launch(pickerIntent("image/*", allowMultiple = true))
                     }
 
+                    override fun launchReplaceMediaPicker(mimeType: String) {
+                        replaceMediaPickerLauncher.launch(pickerIntent(mimeType))
+                    }
+
                     override fun takePickerUriPermission(uri: Uri): Boolean = this@MainActivity.takePickerUriPermission(uri)
 
                     override fun clearReplyOrEditMode() {
@@ -3273,6 +3279,11 @@ class MainActivity : AppCompatActivity() {
     private val albumPickerLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             pickerResultHandlers.receivePhotoAlbum(result.resultCode, result.data)
+        }
+
+    private val replaceMediaPickerLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            pickerResultHandlers.handleReplaceMediaPickerResult(result)
         }
 
     /**

@@ -63,23 +63,21 @@ class UserCacheFlow(
                 }
             }
         }
+        val pendingRefs = removePendingSenderRefs(user.id)
         val fullName = "${user.firstName} ${user.lastName.orEmpty()}".trim()
-        if (fullName.isNotBlank()) {
-            val pendingRefs = removePendingSenderRefs(user.id)
-            if (!pendingRefs.isNullOrEmpty()) {
-                messages.update { current ->
-                    current.mapValues { (cId, msgList) ->
-                        if (pendingRefs.any { it.first == cId }) {
-                            msgList.map { m ->
-                                if (pendingRefs.contains(cId to m.id) && !m.isOutbound) {
-                                    m.copy(senderName = fullName)
-                                } else {
-                                    m
-                                }
+        if (fullName.isNotBlank() && !pendingRefs.isNullOrEmpty()) {
+            messages.update { current ->
+                current.mapValues { (cId, msgList) ->
+                    if (pendingRefs.any { it.first == cId }) {
+                        msgList.map { m ->
+                            if (pendingRefs.contains(cId to m.id) && !m.isOutbound) {
+                                m.copy(senderName = fullName)
+                            } else {
+                                m
                             }
-                        } else {
-                            msgList
                         }
+                    } else {
+                        msgList
                     }
                 }
             }
