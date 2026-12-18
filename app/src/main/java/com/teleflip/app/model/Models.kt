@@ -377,6 +377,11 @@ data class ChatModel(
     // TdApi.Supergroup.signMessages, kept live
     // via PresenceFlow. Display only.
     val signMessages: Boolean = false,
+    // True when sender names are shown on
+    // messages in this group, from
+    // TdApi.Supergroup.showMessageSender, kept
+    // live via PresenceFlow. Display only.
+    val showMessageSender: Boolean = false,
 ) {
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

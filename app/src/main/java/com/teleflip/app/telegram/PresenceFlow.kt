@@ -97,6 +97,7 @@ class PresenceFlow(
                 supergroup.hasForumTabs,
                 supergroup.isAdministeredDirectMessagesGroup,
                 supergroup.signMessages,
+                supergroup.showMessageSender,
             )
         val changedLive =
             applySupergroupStateTo(
@@ -117,6 +118,7 @@ class PresenceFlow(
                 supergroup.hasForumTabs,
                 supergroup.isAdministeredDirectMessagesGroup,
                 supergroup.signMessages,
+                supergroup.showMessageSender,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -141,6 +143,7 @@ class PresenceFlow(
         hasForumTabs: Boolean,
         isAdministeredDirectMessagesGroup: Boolean,
         signMessages: Boolean,
+        showMessageSender: Boolean,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -162,6 +165,7 @@ class PresenceFlow(
                         hasForumTabs = hasForumTabs,
                         isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
                         signMessages = signMessages,
+                        showMessageSender = showMessageSender,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated
