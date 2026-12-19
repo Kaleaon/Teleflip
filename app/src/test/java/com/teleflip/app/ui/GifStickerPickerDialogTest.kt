@@ -28,10 +28,12 @@ import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
+import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -1173,5 +1175,70 @@ class GifStickerPickerDialogTest {
         assertEquals(packIndexBefore, dialog.currentPackIndex)
         assertTrue(dialog.packs.first { it.title == "Saved GIFs" }.items.isEmpty())
         assertTrue(dialog.packs.first { it.title == "Saved Stickers" }.items.isEmpty())
+    }
+
+    @Test
+    fun testAsyncThumbnailUpdatePreservesNonZeroGridFocusInPlace() {
+        val sampleFile = File(context.cacheDir, "picker_thumb_953.png")
+        val bmp = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+        FileOutputStream(sampleFile).use { out ->
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        try {
+            telegramManager.saveSticker(fileId = 951, emoji = "😀", setName = "Focus", filePath = null)
+            telegramManager.saveSticker(fileId = 952, emoji = "🔥", setName = "Focus", filePath = null)
+            telegramManager.saveSticker(fileId = 953, emoji = "🎯", setName = "Focus", filePath = null)
+
+            var sentSticker: StickerItem? = null
+            val dialog =
+                GifStickerPickerDialog(
+                    context = context,
+                    chat = testChat,
+                    telegramManager = telegramManager,
+                    initialIsGif = false,
+                    onSendSticker = { sentSticker = it },
+                )
+            dialog.show()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val rv = layoutPicker(dialog)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertNull("Picker grid must disable RecyclerView itemAnimator", rv.itemAnimator)
+
+            val holderBefore = rv.findViewHolderForAdapterPosition(2)
+            assertNotNull("Cell 2 ViewHolder should be bound", holderBefore)
+            assertTrue(holderBefore!!.itemView.requestFocus())
+            assertEquals(2, focusedAdapterPosition(rv))
+
+            telegramManager.onResult(
+                TdApi.UpdateFile(
+                    TdApi.File().apply {
+                        id = 953
+                        local =
+                            TdApi.LocalFile().apply {
+                                isDownloadingCompleted = true
+                                path = sampleFile.absolutePath
+                            }
+                    },
+                ),
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            layoutPicker(dialog)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals("Focus must stay on cell 2 after thumbnail update", 2, focusedAdapterPosition(rv))
+            assertSame(
+                "Payload binding must reuse existing ViewHolder without swapping it",
+                holderBefore,
+                rv.findViewHolderForAdapterPosition(2),
+            )
+
+            dialog.activateFocusedItem()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(953, sentSticker?.fileId)
+            assertEquals(sampleFile.absolutePath, sentSticker?.filePath)
+        } finally {
+            sampleFile.delete()
+        }
     }
 }
