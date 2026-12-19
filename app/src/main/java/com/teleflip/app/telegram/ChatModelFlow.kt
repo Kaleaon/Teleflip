@@ -370,6 +370,7 @@ class ChatModelFlow(
                 hasAggressiveAntiSpamEnabled =
                     existingModel?.hasAggressiveAntiSpamEnabled ?: false,
                 usesUnofficialApp = existingModel?.usesUnofficialApp ?: false,
+                groupInCommonCount = existingModel?.groupInCommonCount ?: 0,
             )
 
         synchronized(pendingChats) {

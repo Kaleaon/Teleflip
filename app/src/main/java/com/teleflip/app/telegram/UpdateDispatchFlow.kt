@@ -184,7 +184,10 @@ class UpdateDispatchFlow(
                     // same assumption the paid-star
                     // fold above already makes.
                     mutateChat(update.userId) {
-                        it.copy(usesUnofficialApp = fullInfo.usesUnofficialApp)
+                        it.copy(
+                            usesUnofficialApp = fullInfo.usesUnofficialApp,
+                            groupInCommonCount = fullInfo.groupInCommonCount,
+                        )
                     }
                 }
             }

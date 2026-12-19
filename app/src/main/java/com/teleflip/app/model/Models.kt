@@ -353,6 +353,13 @@ data class ChatModel(
     // Telegram flags as potentially unsafe.
     // Direct chats only. Display only.
     val usesUnofficialApp: Boolean = false,
+    // Groups shared with a direct-chat partner,
+    // from TdApi.UserFullInfo.groupInCommonCount
+    // via UpdateUserFullInfo (slice 356). Zero
+    // or unknown renders nothing; a positive
+    // count is identity context before opening
+    // the chat. Direct chats only. Display only.
+    val groupInCommonCount: Int = 0,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

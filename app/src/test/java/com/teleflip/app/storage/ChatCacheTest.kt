@@ -170,6 +170,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasHiddenMembers)
         assertEquals(false, legacy?.hasAggressiveAntiSpamEnabled)
         assertEquals(false, legacy?.usesUnofficialApp)
+        assertEquals(0, legacy?.groupInCommonCount)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -314,6 +315,7 @@ class ChatCacheTest {
                 hasHiddenMembers = true,
                 hasAggressiveAntiSpamEnabled = true,
                 usesUnofficialApp = true,
+                groupInCommonCount = 3,
                 verificationWarningState = 1,
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
@@ -387,12 +389,7 @@ class ChatCacheTest {
 
     @Test
     fun totalBytesCountsCacheAndEnforceLimitEvictsOldestUnpinnedFirst() {
-        val chats =
-            listOf(
-                sampleChat(1L).copy(isPinned = false),
-                sampleChat(2L).copy(isPinned = false),
-                sampleChat(3L).copy(isPinned = true),
-            )
+        val chats = listOf(sampleChat(1L).copy(isPinned = false), sampleChat(2L).copy(isPinned = false), sampleChat(3L).copy(isPinned = true))
         store.saveChats(chats)
         store.saveMessages(1L, listOf(sampleMessage(10L, 1L)))
         store.saveMessages(2L, listOf(sampleMessage(20L, 2L)))
@@ -676,6 +673,7 @@ class ChatCacheTest {
             "hasHiddenMembers",
             "hasAggressiveAntiSpamEnabled",
             "usesUnofficialApp",
+            "groupInCommonCount",
             "publicUsername",
             "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -765,6 +763,7 @@ private fun sampleChat(id: Long): CachedChat =
         hasHiddenMembers = true,
         hasAggressiveAntiSpamEnabled = true,
         usesUnofficialApp = true,
+        groupInCommonCount = 3,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,
