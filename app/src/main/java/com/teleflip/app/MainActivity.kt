@@ -2564,7 +2564,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             voiceRecorder = { voiceRecorder },
             voicePlayer = { voicePlayer },
             softkeyManager = { softkeyManager },
-            sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId, isViewOnce ->
+            sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId, isViewOnce, disableNotification, schedulingState ->
                 val targetChat = activeChat?.takeIf { it.id == chatId }
                 if (targetChat != null) {
                     paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
@@ -2572,6 +2572,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             chatId,
                             path,
                             durationSeconds,
+                            disableNotification = disableNotification,
+                            schedulingState = schedulingState,
                             replyToMessageId = replyToMessageId,
                             isViewOnce = isViewOnce,
                             paidMessageStarCount = paidStarCount,
@@ -2582,6 +2584,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         chatId,
                         path,
                         durationSeconds,
+                        disableNotification = disableNotification,
+                        schedulingState = schedulingState,
                         replyToMessageId = replyToMessageId,
                         isViewOnce = isViewOnce,
                     )
@@ -2594,6 +2598,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     tvRecordTimer = { tvRecordTimer },
                     tvRecordStatus = { tvRecordStatus },
                     rvMessages = { rvMessages },
+                    tvRecordIcon = { tvRecordIcon },
                 ),
             host =
                 object : VoiceRecordingHost {
@@ -2622,6 +2627,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         this@MainActivity.clearReplyOrEditMode()
                     }
                 },
+            sendOptionsDialogs = { sendOptionsDialogs },
         )
     }
 
@@ -3960,6 +3966,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
         get() = screenBindingHost.current<ConversationBinding>()?.layoutVoiceRecording
     private val layoutCompose: LinearLayout?
         get() = screenBindingHost.current<ConversationBinding>()?.layoutCompose
+    private val tvRecordIcon: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvRecordIcon
     private val tvRecordTimer: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvRecordTimer
     private val tvRecordStatus: TextView?
@@ -4523,7 +4531,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // ui/VoiceRecordingFlow; these delegating stubs keep the
     // existing call sites (keypad routing, dictation host, tests)
     // unchanged.
-    private fun startVoiceRecordingFlow(chat: ChatModel): Unit = voiceRecordingFlow.startVoiceRecordingFlow(chat)
+    internal fun startVoiceRecordingFlow(chat: ChatModel): Unit = voiceRecordingFlow.startVoiceRecordingFlow(chat)
+
+    internal fun toggleVoiceRecordingPause(chat: ChatModel): Unit = voiceRecordingFlow.toggleVoiceRecordingPause(chat)
 
     internal fun stopVoiceRecordingForReview(chat: ChatModel): Unit = voiceRecordingFlow.stopVoiceRecordingForReview(chat)
 
