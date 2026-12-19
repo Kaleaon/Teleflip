@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
@@ -134,8 +133,8 @@ class CallLogAdapter(
 
             val isMissedOrDeclined =
                 entry.outcome == CallOutcome.MISSED || entry.outcome == CallOutcome.DECLINED
-            val statusColorRes = if (isMissedOrDeclined) R.color.text_error else R.color.text_secondary
-            tvStatus.setTextColor(ContextCompat.getColor(context, statusColorRes))
+            val statusColorAttr = if (isMissedOrDeclined) R.attr.tfTextError else R.attr.tfTextSecondary
+            tvStatus.setTextColor(ThemeApplier.resolveColor(context, statusColorAttr))
 
             itemView.setOnClickListener {
                 onCallSelected(entry)

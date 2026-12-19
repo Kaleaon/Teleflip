@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionListener
@@ -287,15 +286,15 @@ class ChatListAdapter(
             when {
                 chat.activeChatAction.isNotBlank() -> {
                     tvLastMsg.text = chat.activeChatAction
-                    tvLastMsg.setTextColor(ContextCompat.getColor(context, R.color.text_accent))
+                    tvLastMsg.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextAccent))
                 }
                 chat.draftText.isNotBlank() -> {
                     tvLastMsg.text = "Draft: ${chat.draftText}"
-                    tvLastMsg.setTextColor(ContextCompat.getColor(context, R.color.focus_highlight_gold))
+                    tvLastMsg.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfFocusGold))
                 }
                 else -> {
                     tvLastMsg.text = chat.lastMessage
-                    tvLastMsg.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                    tvLastMsg.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
                 }
             }
 

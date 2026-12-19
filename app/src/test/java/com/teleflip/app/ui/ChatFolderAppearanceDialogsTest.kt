@@ -373,6 +373,45 @@ class ChatFolderAppearanceDialogsTest {
     }
 
     @Test
+    fun applyChatWallpaper_whenNightModeForcesDarkOverLightPalette_usesDarkVariants() {
+        ThemeApplier.storePalette(activity, ThemePalettes.TELEFLIP_LIGHT.id)
+        ThemeApplier.storeNightMode(activity, NightModePolicy.ON.id)
+
+        val emojiTheme =
+            ChatThemeOption(
+                name = "❤️",
+                lightAccent = 0xFF0000,
+                darkAccent = 0x990000,
+            )
+        emojiThemes.value = listOf(emojiTheme)
+        themes.value = mapOf(55L to "❤️")
+
+        dialogs.applyChatWallpaper(55L)
+        val expectedDarkEmojiColor = ChatThemePolicy.paintFallbackColors(emojiTheme, forDarkTheme = true)[0]
+        val bg = rv.background as? ColorDrawable
+        assertNotNull(bg)
+        assertEquals(expectedDarkEmojiColor, bg!!.color)
+
+        val option =
+            WallpaperOption(
+                id = 99L,
+                name = "Dimmed",
+                isDark = false,
+                kind = WallpaperKind.FILL,
+                colors = listOf(0x8899AA),
+                darkThemeDimming = 50,
+            )
+        wallpapers.value = mapOf(56L to option)
+        dialogs.applyChatWallpaper(56L)
+        val expectedDarkWallpaperColor = ChatWallpaperPolicy.paintColors(option, forDarkTheme = true)[0]
+        val wpBg = rv.background as? ColorDrawable
+        assertNotNull(wpBg)
+        assertEquals(expectedDarkWallpaperColor, wpBg!!.color)
+
+        ThemeApplier.storeNightMode(activity, NightModePolicy.OFF.id)
+    }
+
+    @Test
     fun applyChatWallpaper_onRapidChatSwitch_disposesPriorRequestAndIgnoresStaleCallback() {
         val gate = CompletableDeferred<Unit>()
         installMainDispatcherImageLoader(

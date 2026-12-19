@@ -2,13 +2,11 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
@@ -281,17 +279,11 @@ class OptionsMenuDialog(
             }
         }
 
-        private fun resolveOptionTextColor(isDestructive: Boolean): Int {
-            if (isDestructive) {
-                return ContextCompat.getColor(context, R.color.text_error)
-            }
-            val typedValue = TypedValue()
-            return if (context.theme.resolveAttribute(R.attr.tfTextPrimary, typedValue, true)) {
-                typedValue.data
-            } else {
-                android.graphics.Color.WHITE
-            }
-        }
+        private fun resolveOptionTextColor(isDestructive: Boolean): Int =
+            ThemeApplier.resolveColor(
+                context,
+                if (isDestructive) R.attr.tfTextError else R.attr.tfTextPrimary,
+            )
 
         override fun getItemCount(): Int = visibleOptions.size
 

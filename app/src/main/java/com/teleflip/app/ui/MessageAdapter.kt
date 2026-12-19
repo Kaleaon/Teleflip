@@ -1024,19 +1024,19 @@ class MessageAdapter(
                 when (message.status) {
                     MessageStatus.SENDING -> {
                         tvStatus.text = " 🕒"
-                        tvStatus.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
                     }
                     MessageStatus.SENT -> {
                         tvStatus.text = " ✓"
-                        tvStatus.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
                     }
                     MessageStatus.READ -> {
                         tvStatus.text = " ✓✓"
-                        tvStatus.setTextColor(ContextCompat.getColor(context, R.color.focus_highlight))
+                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfFocus))
                     }
                     MessageStatus.FAILED -> {
                         tvStatus.text = " ⚠️"
-                        tvStatus.setTextColor(ContextCompat.getColor(context, R.color.text_error))
+                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextError))
                     }
                 }
             } else {
@@ -1115,7 +1115,7 @@ class MessageAdapter(
             if (key == ReactionMapper.PAID_KEY) {
                 ssb.setSpan(
                     android.text.style.ForegroundColorSpan(
-                        ContextCompat.getColor(context, R.color.focus_highlight_gold),
+                        ThemeApplier.resolveColor(context, R.attr.tfFocusGold),
                     ),
                     chipStart,
                     ssb.length,
