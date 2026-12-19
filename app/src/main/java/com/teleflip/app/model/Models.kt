@@ -484,6 +484,12 @@ data class ChatModel(
     // accessible. A warning to see before
     // opening. Display only.
     val isInaccessibleUser: Boolean = false,
+    // True when this direct chat's user (a bot)
+    // is added to the attachment menu, from
+    // TdApi.User.addedToAttachmentMenu, kept
+    // live via UserCacheFlow (slice 340).
+    // Display only; never marks anything read.
+    val addedToAttachmentMenu: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

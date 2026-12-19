@@ -363,6 +363,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // accessible.
     val isInaccessibleUser: Boolean = false,
+    // Slice 340 attachment-menu flag, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as not
+    // added to the attachment menu.
+    val addedToAttachmentMenu: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -445,6 +450,7 @@ data class CachedChat(
             isMutualContact = isMutualContact,
             isContact = isContact,
             isInaccessibleUser = isInaccessibleUser,
+            addedToAttachmentMenu = addedToAttachmentMenu,
         )
 
     companion object {
@@ -534,6 +540,7 @@ data class CachedChat(
                 isMutualContact = model.isMutualContact,
                 isContact = model.isContact,
                 isInaccessibleUser = model.isInaccessibleUser,
+                addedToAttachmentMenu = model.addedToAttachmentMenu,
             )
     }
 }
@@ -1296,6 +1303,7 @@ object ChatCacheCodec {
         w.trueBooleanField("isMutualContact", chat.isMutualContact)
         w.trueBooleanField("isContact", chat.isContact)
         w.trueBooleanField("isInaccessibleUser", chat.isInaccessibleUser)
+        w.trueBooleanField("addedToAttachmentMenu", chat.addedToAttachmentMenu)
     }
 
     private fun writePermissionFlags(
@@ -1395,6 +1403,7 @@ object ChatCacheCodec {
             isMutualContact = fieldBoolean(fields, "isMutualContact", false),
             isContact = fieldBoolean(fields, "isContact", false),
             isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false),
+            addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

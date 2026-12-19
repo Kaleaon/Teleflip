@@ -108,6 +108,7 @@ class UserCacheFlow(
                 chat.isMutualContact != user.isMutualContact ||
                 chat.isContact != user.isContact ||
                 chat.isInaccessibleUser != !user.haveAccess ||
+                chat.addedToAttachmentMenu != user.addedToAttachmentMenu ||
                 chat.paidMessageStarCount != paidStars
         if (!changed) return null
         return chat.copy(
@@ -118,6 +119,7 @@ class UserCacheFlow(
             isMutualContact = user.isMutualContact,
             isContact = user.isContact,
             isInaccessibleUser = !user.haveAccess,
+            addedToAttachmentMenu = user.addedToAttachmentMenu,
             paidMessageStarCount = paidStars,
         )
     }
