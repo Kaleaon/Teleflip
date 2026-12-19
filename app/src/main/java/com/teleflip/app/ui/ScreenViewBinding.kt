@@ -164,6 +164,7 @@ class ConversationBinding(
     val tvPaidMessageBannerText: TextView? = rootView.findViewById(R.id.tv_paid_message_banner_text)
     val layoutVoiceRecording: LinearLayout? = rootView.findViewById(R.id.layout_voice_recording)
     val layoutCompose: LinearLayout? = rootView.findViewById(R.id.layout_compose)
+    val tvRecordIcon: TextView? = rootView.findViewById(R.id.tv_record_icon)
     val tvRecordTimer: TextView? = rootView.findViewById(R.id.tv_record_timer)
     val tvRecordStatus: TextView? = rootView.findViewById(R.id.tv_record_status)
 
