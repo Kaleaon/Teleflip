@@ -4048,6 +4048,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_passcode_lock to "Open",
                 R.id.btn_proxy_settings to "Open",
                 R.id.btn_mcp_settings to "Open",
+                R.id.btn_mcp_control to "Open",
                 R.id.btn_voice_model to "Open",
                 R.id.btn_storage_location to "Select",
                 R.id.btn_theme to "Switch",
@@ -4088,6 +4089,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
         ThemeApplier.applyTheme(this)
         super.onCreate(savedInstanceState)
         activityCreateFlow.onCreate()
+        // MCP controls (Joe, Dec 18 2026): an agent Joe pasted the
+        // connection block to may read status and navigate in-app.
+        // No message reading/sending, nothing outside TeleFlip.
+        com.teleflip.app.mcp.control.McpControl.registerHost(mcpControlHost)
     }
 
     private fun handleInitialNotificationTargets(): Boolean = intentTargetFlow.handleInitialNotificationTargets()
@@ -4131,9 +4136,32 @@ class MainActivity : AppCompatActivity(), DialogHost {
     }
 
     override fun onDestroy() {
+        com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
         super.onDestroy()
         lifecycleFlow.onDestroy()
     }
+
+    private val mcpControlHost =
+        object : com.teleflip.app.mcp.control.McpControl.Host {
+            override fun screenName(): String = currentScreen.name
+
+            override fun navigate(action: String): Boolean =
+                when (action) {
+                    "open_chats", "back" -> {
+                        showChatListScreen()
+                        true
+                    }
+                    "open_settings" -> {
+                        showSettingsScreen()
+                        true
+                    }
+                    "open_calls" -> {
+                        showCallsScreen()
+                        true
+                    }
+                    else -> false
+                }
+        }
 
     // CODE-01 slice 66: the Telegram-state collectors live in
     // ui/TelegramStateFlow; this delegating stub keeps the

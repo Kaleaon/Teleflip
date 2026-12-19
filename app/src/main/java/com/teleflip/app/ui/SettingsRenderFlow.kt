@@ -17,6 +17,7 @@ import com.teleflip.app.Screen
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.McpConfig
+import com.teleflip.app.mcp.control.McpControl
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.TranslationLanguagePolicy
@@ -152,6 +153,7 @@ class SettingsRenderFlow(
         val btnPasscodeLock = view.findViewById<Button>(R.id.btn_passcode_lock)
         val btnProxySettings = view.findViewById<Button>(R.id.btn_proxy_settings)
         val btnMcpSettings = view.findViewById<Button>(R.id.btn_mcp_settings)
+        val btnMcpControl = view.findViewById<Button>(R.id.btn_mcp_control)
         val btnVoiceModel = view.findViewById<Button>(R.id.btn_voice_model)
         val btnStorageLocation = view.findViewById<Button>(R.id.btn_storage_location)
         val btnTheme = view.findViewById<Button>(R.id.btn_theme)
@@ -321,6 +323,22 @@ class SettingsRenderFlow(
         btnMcpSettings?.setOnClickListener {
             McpSettingsDialog(activity, stateA.telegramManager().keypadTimeoutMs) {
                 updateMcpLabel()
+            }.show()
+        }
+
+        fun updateMcpControlLabel() {
+            btnMcpControl?.text =
+                when {
+                    !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
+                    McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
+                    McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
+                    else -> "\uD83D\uDD79 MCP Controls: On, connecting"
+                }
+        }
+        updateMcpControlLabel()
+        btnMcpControl?.setOnClickListener {
+            McpControlDialog(activity) {
+                updateMcpControlLabel()
             }.show()
         }
 
@@ -631,6 +649,7 @@ class SettingsRenderFlow(
                 btnPasscodeLock,
                 btnProxySettings,
                 btnMcpSettings,
+                btnMcpControl,
                 btnVoiceModel,
                 btnStorageLocation,
                 btnTheme,

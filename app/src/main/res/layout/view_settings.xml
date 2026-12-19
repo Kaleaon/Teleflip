@@ -357,6 +357,20 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_proxy_settings"
+            android:nextFocusDown="@id/btn_mcp_control"
+            android:layout_marginBottom="12dp" />
+
+        <!-- MCP Controls (Joe, Dec 18 2026): agent control of TeleFlip itself -->
+        <Button
+            android:id="@+id/btn_mcp_control"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="🕹 MCP Controls: Off"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_mcp_settings"
             android:nextFocusDown="@id/btn_voice_model"
             android:layout_marginBottom="12dp" />
 
@@ -370,7 +384,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_mcp_settings"
+            android:nextFocusUp="@id/btn_mcp_control"
             android:nextFocusDown="@id/btn_storage_location"
             android:layout_marginBottom="12dp" />
 
