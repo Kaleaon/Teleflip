@@ -81,18 +81,31 @@ class ManagerSettingsFlow(
             prefs.edit()?.putBoolean("bg_push_enabled", value)?.apply()
         }
 
+    @Volatile
+    private var cachedTranslationTargetLanguage: String? = null
+
     var translationTargetLanguage: String
-        get() =
-            try {
-                val stored = prefs.getString(KEY_TRANSLATION_TARGET_LANGUAGE, null)
-                TranslationLanguagePolicy.normalizeCode(stored)
-            } catch (_: Exception) {
-                TranslationLanguagePolicy.defaultSystemLanguage()
-            }
+        get() {
+            cachedTranslationTargetLanguage?.let { return it }
+            val resolved =
+                try {
+                    val stored = prefs.getString(KEY_TRANSLATION_TARGET_LANGUAGE, null)
+                    TranslationLanguagePolicy.normalizeCode(stored)
+                } catch (_: Exception) {
+                    TranslationLanguagePolicy.defaultSystemLanguage()
+                }
+            cachedTranslationTargetLanguage = resolved
+            return resolved
+        }
         set(value) {
             val normalized = TranslationLanguagePolicy.normalizeCode(value)
+            cachedTranslationTargetLanguage = normalized
             prefs.edit()?.putString(KEY_TRANSLATION_TARGET_LANGUAGE, normalized)?.apply()
         }
+
+    fun resetTranslationTargetLanguageCache() {
+        cachedTranslationTargetLanguage = null
+    }
 
     companion object {
         const val KEY_TRANSLATION_TARGET_LANGUAGE = "translation_target_language"

@@ -10,6 +10,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
@@ -156,6 +157,33 @@ class SoftkeyManagerTest {
         softkeyManager.clearLeftOverride()
         assertTrue(softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, event))
         assertTrue(baseLeftClicked)
+    }
+
+    @Test
+    fun testClearRightOverrideRestoresBaseRightUpdatedDuringOverride() {
+        var clearClicks = 0
+        var undoClicks = 0
+        softkeyManager.update(
+            right = "Exit",
+            onRight = {},
+        )
+        softkeyManager.setRightOverride("Undo (5s)") { undoClicks++ }
+
+        softkeyManager.update(
+            left = "Forgot",
+            center = "",
+            right = "Clear",
+            onRight = { clearClicks++ },
+        )
+        verify(tvRight, times(2)).text = "Undo (5s)"
+
+        softkeyManager.clearRightOverride()
+        verify(tvRight).text = "Clear"
+
+        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)
+        assertTrue(softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, event))
+        assertEquals(1, clearClicks)
+        assertEquals(0, undoClicks)
     }
 
     private fun mockKeyEvent(

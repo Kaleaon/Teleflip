@@ -801,6 +801,10 @@ class TelegramManager(
             managerSettingsFlow.translationTargetLanguage = value
         }
 
+    fun resetTranslationTargetLanguageCache() {
+        managerSettingsFlow.resetTranslationTargetLanguageCache()
+    }
+
     init {
         if (instance == null) {
             instance = this

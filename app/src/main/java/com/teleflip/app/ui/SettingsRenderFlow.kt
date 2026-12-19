@@ -147,7 +147,7 @@ class SettingsRenderFlow(
         btnStarSubscriptions?.setOnClickListener { dialogsA.featureMenus().starSubscriptions.openSubscriptions() }
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
         bindArchiveMuteNonContactsButton(activity, stateA, dialogsA, btnArchiveMuteNonContacts, binding)
-        bindAccountTtlButton(btnAccountTtl, binding)
+        bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
         val btnBlockedUsers = view.findViewById<Button>(R.id.btn_blocked_users)
@@ -338,9 +338,20 @@ class SettingsRenderFlow(
         }
         updateMcpControlLabel()
         btnMcpControl?.setOnClickListener {
-            McpControlDialog(activity) {
-                updateMcpControlLabel()
-            }.show()
+            binding.mcpControlDialog?.let { existing ->
+                if (existing.isShowing) existing.dismiss()
+            }
+            val dialog =
+                McpControlDialog(activity) {
+                    updateMcpControlLabel()
+                }
+            dialog.setOnDismissListener {
+                if (binding.mcpControlDialog == dialog) {
+                    binding.mcpControlDialog = null
+                }
+            }
+            binding.mcpControlDialog = dialog
+            dialog.show()
         }
 
         // On-device voice model (parity B10 slice 2): label carries
@@ -707,40 +718,6 @@ class SettingsRenderFlow(
         actionsA.updateActiveCallOverlay()
     }
 
-    private fun bindAccountTtlButton(
-        btnAccountTtl: Button?,
-        binding: SettingsBinding,
-    ) {
-        if (btnAccountTtl == null) return
-        var currentTtlDays: Int? = null
-        stateA.telegramManager().features.accountTtl { result ->
-            result.onSuccess { ttl ->
-                activity.runOnUiThread {
-                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
-                    currentTtlDays = ttl.days
-                    btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
-                }
-            }
-        }
-        btnAccountTtl.setOnClickListener {
-            dialogsA.featureMenus().privacyMenus.openAccountTtl(
-                cachedDays = currentTtlDays,
-                onUpdated = { updatedDays ->
-                    currentTtlDays = updatedDays
-                    if (!binding.isUnbound && !activity.isDestroyed) {
-                        btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
-                        btnAccountTtl.post { btnAccountTtl.requestFocus() }
-                    }
-                },
-                onCancel = {
-                    if (!binding.isUnbound && !activity.isDestroyed) {
-                        btnAccountTtl.post { btnAccountTtl.requestFocus() }
-                    }
-                },
-            )
-        }
-    }
-
     private fun keypadTimeoutLabel(timeoutMs: Long): String =
         when (timeoutMs) {
             TIMEOUT_FAST_MS -> "300 ms (Fast)"
@@ -789,6 +766,43 @@ class SettingsRenderFlow(
                 TIMEOUT_NORMAL_MS to "500 ms (Normal)",
                 TIMEOUT_SLOW_MS to "900 ms (Slow)",
             )
+    }
+}
+
+private fun bindAccountTtlButton(
+    activity: AppCompatActivity,
+    stateA: SettingsRenderStateA,
+    dialogsA: SettingsRenderDialogsA,
+    btnAccountTtl: Button?,
+    binding: SettingsBinding,
+) {
+    if (btnAccountTtl == null) return
+    var currentTtlDays: Int? = null
+    stateA.telegramManager().features.accountTtl { result ->
+        result.onSuccess { ttl ->
+            activity.runOnUiThread {
+                if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                currentTtlDays = ttl.days
+                btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
+            }
+        }
+    }
+    btnAccountTtl.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.openAccountTtl(
+            cachedDays = currentTtlDays,
+            onUpdated = { updatedDays ->
+                currentTtlDays = updatedDays
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
+                    btnAccountTtl.post { btnAccountTtl.requestFocus() }
+                }
+            },
+            onCancel = {
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnAccountTtl.post { btnAccountTtl.requestFocus() }
+                }
+            },
+        )
     }
 }
 

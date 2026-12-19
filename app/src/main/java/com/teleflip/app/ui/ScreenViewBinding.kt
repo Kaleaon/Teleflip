@@ -204,6 +204,7 @@ class SettingsBinding(
     var storageLabelsJob: Job? = null
     var proxyLabelJob: Job? = null
     var mcpLabelJob: Job? = null
+    var mcpControlDialog: McpControlDialog? = null
 
     override fun commitInputEngines() {
         settingsInputEngines.values.forEach { it.commitCurrentChar() }
@@ -212,6 +213,12 @@ class SettingsBinding(
     override fun unbind() {
         if (isUnbound) return
         isUnbound = true
+        mcpControlDialog?.let { dialog ->
+            if (dialog.isShowing) {
+                dialog.dismiss()
+            }
+        }
+        mcpControlDialog = null
         currentUserJob?.cancel()
         currentUserJob = null
         storageLabelsJob?.cancel()
