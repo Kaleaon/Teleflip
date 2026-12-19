@@ -378,7 +378,7 @@ class ChatModelFlow(
                 sponsoredMessagesEnabled = existingModel?.sponsoredMessagesEnabled ?: false, mainProfileTabState = existingModel?.mainProfileTabState ?: 0,
                 voiceNotesRestricted = existingModel?.voiceNotesRestricted ?: false, privateForwards = existingModel?.privateForwards ?: false,
                 privateCalls = existingModel?.privateCalls ?: false, phonePrivacyException = existingModel?.phonePrivacyException ?: false,
-                cannotBeCalled = existingModel?.cannotBeCalled ?: false,
+                cannotBeCalled = existingModel?.cannotBeCalled ?: false, memberListUnavailable = existingModel?.memberListUnavailable ?: false,
             )
 
         synchronized(pendingChats) {

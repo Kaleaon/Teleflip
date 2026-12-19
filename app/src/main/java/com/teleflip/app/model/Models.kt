@@ -651,6 +651,15 @@ data class ChatModel(
     // suppressed at display. Positive-
     // only. Display only.
     val cannotBeCalled: Boolean = false,
+    // Supergroup member list cannot be
+    // fetched, stored inverted from
+    // TdApi.SupergroupFullInfo
+    // .canGetMembers (slice 391):
+    // false is unknown (no FullInfo
+    // yet) or fetchable and renders
+    // nothing. Positive-only.
+    // Display only.
+    val memberListUnavailable: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

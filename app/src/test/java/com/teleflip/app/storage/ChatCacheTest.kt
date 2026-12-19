@@ -202,7 +202,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasAutomaticTranslation)
         assertEquals(false, legacy?.hasLinkedChat)
         assertTrue(legacy?.joinByRequest == false && legacy?.joinToSendMessages == false && legacy?.cannotBeCalled == false)
-        assertEquals(false, legacy?.phonePrivacyException)
+        assertTrue(legacy?.phonePrivacyException == false && legacy?.memberListUnavailable == false)
         assertEquals(false, legacy?.hasLocation)
         assertEquals(false, legacy?.isDirectMessagesGroup)
         assertEquals(false, legacy?.isBroadcastGroup)
@@ -341,7 +341,7 @@ class ChatCacheTest {
                 restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
                 verificationWarningState = 1, restrictionState = 2, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
                 paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true,
-                hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true,
+                hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true, memberListUnavailable = true,
                 joinByRequest = true, joinToSendMessages = true, hasLocation = true, canSetStickerSet = true,
                 isDirectMessagesGroup = true, isBroadcastGroup = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true,
                 hasDirectMessagesGroup = true, hasForumTabs = true, isAdministeredDirectMessagesGroup = true, cannotBeCalled = true,
@@ -672,7 +672,7 @@ class ChatCacheTest {
             "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction",
             "usesUnofficialApp", "setChatBackground", "hasPersonalChat", "hasSharedTheme", "botVerified", "sponsoredMessagesEnabled",
             "groupInCommonCount", "mainProfileTabState", "hasProfileAccentColor", "voiceNotesRestricted", "privateForwards", "privateCalls",
-            "hasPinnedStories", "phonePrivacyException", "cannotBeCalled",
+            "hasPinnedStories", "phonePrivacyException", "cannotBeCalled", "memberListUnavailable",
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
             "publicUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity",

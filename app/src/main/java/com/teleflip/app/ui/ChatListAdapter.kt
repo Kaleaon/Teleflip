@@ -57,6 +57,7 @@ import com.teleflip.app.model.LinkedChatLabel
 import com.teleflip.app.model.LocationGroupLabel
 import com.teleflip.app.model.MainProfileTabLabel
 import com.teleflip.app.model.MemberCountLabel
+import com.teleflip.app.model.MemberListUnavailableLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.MutualContactLabel
 import com.teleflip.app.model.MyBoostLabel
@@ -378,6 +379,7 @@ class ChatListAdapter(
                 PrivateCallsLabel.metaSuffix(chat.privateCalls).orEmpty() +
                 PhonePrivacyExceptionLabel.metaSuffix(chat.phonePrivacyException).orEmpty() +
                 CannotBeCalledLabel.metaSuffix(chat.cannotBeCalled && !chat.isBot).orEmpty() +
+                MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
@@ -421,6 +423,7 @@ class ChatListAdapter(
                 PrivateCallsLabel.contentDescription(chat.privateCalls),
                 PhonePrivacyExceptionLabel.contentDescription(chat.phonePrivacyException),
                 CannotBeCalledLabel.contentDescription(chat.cannotBeCalled && !chat.isBot),
+                MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
             ).joinToString(", ").ifEmpty { null }
 

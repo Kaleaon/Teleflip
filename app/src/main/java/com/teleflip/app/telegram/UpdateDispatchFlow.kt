@@ -170,7 +170,7 @@ class UpdateDispatchFlow(
                                 restrictedCount = fullInfo.restrictedCount, isInCommunity = fullInfo.communityId != 0L, canSendGift = fullInfo.canSendGift,
                                 bannedCount = fullInfo.bannedCount, wasUpgradedFromBasicGroup = fullInfo.upgradedFromBasicGroupId != 0L,
                                 administratorCount = fullInfo.administratorCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
-                                mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
+                                mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab), memberListUnavailable = !fullInfo.canGetMembers,
                             )
                         }
                     }
