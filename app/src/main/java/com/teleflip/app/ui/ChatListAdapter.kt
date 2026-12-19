@@ -344,62 +344,6 @@ class ChatListAdapter(
             tvTime.contentDescription = metaContentDescription(chat)
         }
 
-        // Public handle, user language and active
-        // story, in that order; extracted so the
-        // meta functions stay under detekt's
-        // LongMethod limit as markers accumulate.
-        private fun profileMetaSuffix(chat: ChatModel): String =
-            PublicUsernameLabel.metaSuffix(chat.publicUsername).orEmpty() +
-                UserLanguageLabel.metaSuffix(chat.userLanguageCode).orEmpty() +
-                ActiveStoryLabel.metaSuffix(chat.activeStoryState).orEmpty() +
-                HiddenMembersLabel.metaSuffix(chat.hasHiddenMembers).orEmpty() +
-                AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled).orEmpty() +
-                UnofficialAppLabel.metaSuffix(chat.usesUnofficialApp).orEmpty() +
-                GroupsInCommonLabel.metaSuffix(chat.groupInCommonCount).orEmpty() +
-                PinnedStoriesLabel.metaSuffix(chat.hasPinnedStories).orEmpty() +
-                GiftCountLabel.metaSuffix(chat.giftCount).orEmpty() +
-                MyBoostLabel.metaSuffix(chat.myBoostCount).orEmpty() +
-                ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories).orEmpty() +
-                UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount).orEmpty() +
-                RestrictedMembersLabel.metaSuffix(chat.restrictedCount).orEmpty() +
-                BannedMembersLabel.metaSuffix(chat.bannedCount).orEmpty() +
-                AdministratorCountLabel.metaSuffix(chat.administratorCount).orEmpty() +
-                GiftAcceptedLabel.metaSuffix(chat.canSendGift).orEmpty() +
-                SponsoredMessagesLabel.metaSuffix(chat.canHaveSponsoredMessages).orEmpty() +
-                PaidMediaAllowedLabel.metaSuffix(chat.hasPaidMediaAllowed).orEmpty() +
-                GuardBotLabel.metaSuffix(chat.hasGuardBot).orEmpty() +
-                CommunityLabel.metaSuffix(chat.isInCommunity).orEmpty() +
-                UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup).orEmpty() +
-                HideMembersLabel.metaSuffix(chat.canHideMembers).orEmpty() +
-                SetLocationLabel.metaSuffix(chat.canSetLocation).orEmpty() +
-                StickerSetLabel.metaSuffix(chat.canSetStickerSet).orEmpty() +
-                AntiSpamToggleLabel.metaSuffix(chat.canToggleAggressiveAntiSpam).orEmpty() +
-                StatisticsAccessLabel.metaSuffix(chat.canGetStatistics).orEmpty() +
-                RevenueStatisticsLabel.metaSuffix(chat.canGetRevenueStatistics).orEmpty() +
-                StarRevenueStatisticsLabel.metaSuffix(chat.canGetStarRevenueStatistics).orEmpty() +
-                PaidReactionEnableLabel.metaSuffix(chat.canEnablePaidReaction).orEmpty() +
-                PartnerSetBackgroundLabel.metaSuffix(chat.setChatBackground).orEmpty() +
-                PersonalChatLabel.metaSuffix(chat.hasPersonalChat).orEmpty() +
-                SharedThemeLabel.metaSuffix(chat.hasSharedTheme).orEmpty() +
-                BotVerificationLabel.metaSuffix(chat.botVerified).orEmpty() +
-                SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled).orEmpty() +
-                RestrictedVoiceNotesLabel.metaSuffix(chat.voiceNotesRestricted).orEmpty() +
-                PrivateForwardsLabel.metaSuffix(chat.privateForwards).orEmpty() +
-                PrivateCallsLabel.metaSuffix(chat.privateCalls).orEmpty() +
-                PhonePrivacyExceptionLabel.metaSuffix(chat.phonePrivacyException).orEmpty() +
-                CannotBeCalledLabel.metaSuffix(chat.cannotBeCalled && !chat.isBot).orEmpty() +
-                NoVideoCallsLabel.metaSuffix(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled).orEmpty() +
-                ProfileAudioLabel.metaSuffix(chat.hasProfileAudio).orEmpty() +
-                TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard).orEmpty() +
-                BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo).orEmpty() +
-                PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto).orEmpty() +
-                PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto).orEmpty() +
-                GiftButtonLabel.metaSuffix(chat.showsGiftButton).orEmpty() +
-                UserRatingLabel.metaSuffix(chat.userRatingLevel).orEmpty() +
-                MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
-                CannotBeReportedLabel.metaSuffix(chat.cannotBeReported).orEmpty() +
-                MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
-
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
                 PublicUsernameLabel.contentDescription(chat.publicUsername),
@@ -454,107 +398,7 @@ class ChatListAdapter(
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
             ).joinToString(", ").ifEmpty { null }
 
-        private fun metaSuffix(chat: ChatModel): String {
-            val unreadSuffix = ChatUnreadCountsLabel.metaSuffix(chat.unreadMentionCount, chat.unreadReactionCount, chat.unreadPollVoteCount)
-            val scheduledSuffix = ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages)
-            // Chat-level protected content reuses the message-level
-            // label: hasProtectedContent means content cannot be saved.
-            val protectedSuffix = ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent)
-            val topicsSuffix = ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics)
-            val translatableSuffix = TranslatableChatLabel.metaSuffix(chat.isTranslatable)
-            val welcomeSuffix = WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages)
-            val silentSuffix = DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification)
-            val blockedSuffix = BlockedChatLabel.metaSuffix(chat.blockListState)
-            val videoChatSuffix = VideoChatLabel.metaSuffix(chat.videoChatState)
-            val joinRequestsSuffix = PendingJoinRequestsLabel.metaSuffix(chat.pendingJoinRequestCount)
-            val emojiStatusSuffix =
-                EmojiStatusLabel.metaSuffix(chat.hasEmojiStatus)
-            val replyKeyboardSuffix =
-                ReplyKeyboardLabel.metaSuffix(
-                    chat.hasReplyKeyboard,
-                )
-            val giftColorsSuffix = GiftColorsLabel.metaSuffix(chat.hasGiftColors)
-            val profileAccentColorSuffix = ProfileAccentColorLabel.metaSuffix(chat.hasProfileAccentColor)
-            val emojiBackgroundSuffix =
-                EmojiBackgroundLabel.metaSuffix(
-                    chat.hasEmojiBackground,
-                )
-            val businessBotSuffix =
-                BusinessBotLabel.metaSuffix(
-                    chat.hasBusinessBotManageBar,
-                )
-            val actionBarSuffix = ChatActionBarLabel.metaSuffix(chat.actionBarState)
-            val textCompositionSuffix = TextCompositionLabel.metaSuffix(chat.hasTextComposition)
-            val availableReactionsSuffix = AvailableReactionsLabel.metaSuffix(chat.availableReactionsState)
-            val messageSenderSuffix = MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice)
-            val onlineMembersSuffix = OnlineMembersLabel.metaSuffix(chat.onlineMemberCount)
-            val readOnlyGroupSuffix = ReadOnlyGroupLabel.metaSuffix(chat.isReadOnlyGroup)
-            val textOnlyGroupSuffix = TextOnlyGroupLabel.metaSuffix(chat.isTextOnlyGroup)
-            val reactionsOffSuffix = ReactionsOffLabel.metaSuffix(chat.isReactionsOffGroup)
-            val linkPreviewsOffSuffix = LinkPreviewsOffLabel.metaSuffix(chat.isLinkPreviewsOffGroup)
-            val pinningOffSuffix = PinningOffLabel.metaSuffix(chat.isPinningOffGroup)
-            val invitesOffSuffix = InvitesOffLabel.metaSuffix(chat.isInvitesOffGroup)
-            val otherMessagesOffSuffix = OtherMessagesOffLabel.metaSuffix(chat.isOtherMessagesOffGroup)
-            val pollsOffSuffix = PollsOffLabel.metaSuffix(chat.isPollsOffGroup)
-            val infoLockedSuffix = InfoLockedLabel.metaSuffix(chat.isInfoLockedGroup)
-            val topicsLockedSuffix = TopicsLockedLabel.metaSuffix(chat.isTopicsLockedGroup)
-            val tagEditableSuffix = TagEditableLabel.metaSuffix(chat.isTagEditableGroup)
-            val verificationWarningSuffix = VerificationWarningLabel.metaSuffix(chat.verificationWarningState)
-            val restrictionSuffix = RestrictedChatLabel.metaSuffix(chat.restrictionState)
-            val paidMessagesSuffix = PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount)
-            val autoTranslationSuffix = AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation)
-            val linkedChatSuffix = LinkedChatLabel.metaSuffix(chat.hasLinkedChat)
-            val joinByRequestSuffix = JoinByRequestLabel.metaSuffix(chat.joinByRequest)
-            val joinToSendSuffix = JoinToSendLabel.metaSuffix(chat.joinToSendMessages)
-            val locationGroupSuffix = LocationGroupLabel.metaSuffix(chat.hasLocation)
-            val directMessagesSuffix = DirectMessagesGroupLabel.metaSuffix(chat.isDirectMessagesGroup)
-            val broadcastGroupSuffix = BroadcastGroupLabel.metaSuffix(chat.isBroadcastGroup)
-            val hasDirectMessagesSuffix = HasDirectMessagesLabel.metaSuffix(chat.hasDirectMessagesGroup)
-            val hasForumTabsSuffix = HasForumTabsLabel.metaSuffix(chat.hasForumTabs)
-            val administeredSuffix = AdministeredDirectMessagesLabel.metaSuffix(chat.isAdministeredDirectMessagesGroup)
-            val signedPostsSuffix = SignedPostsLabel.metaSuffix(chat.signMessages)
-            val senderNamesSuffix = ShowMessageSenderLabel.metaSuffix(chat.showMessageSender)
-            val forumSidebarSuffix = HasForumSidebarLabel.metaSuffix(chat.hasForumSidebar)
-            val slowModeSuffix = SlowModeLabel.metaSuffix(chat.isSlowModeEnabled)
-            val boostLevelSuffix = BoostLevelLabel.metaSuffix(chat.boostLevel)
-            val memberCountSuffix = MemberCountLabel.metaSuffix(chat.memberCount)
-            val createdSuffix = SupergroupCreatedLabel.metaSuffix(chat.supergroupCreatedDate)
-            val myRoleSuffix = MyRoleLabel.metaSuffix(chat.myRoleState)
-            val profileSuffix = profileMetaSuffix(chat)
-            val closeFriendSuffix = CloseFriendLabel.metaSuffix(chat.isCloseFriend)
-            val restrictsNewChatsSuffix = RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats)
-            val supportSuffix = SupportAccountLabel.metaSuffix(chat.isSupport)
-            val mutualContactSuffix = MutualContactLabel.metaSuffix(chat.isMutualContact)
-            val contactSuffix = ContactLabel.metaSuffix(chat.isContact, chat.isMutualContact)
-            val userAccessSuffix = UserAccessLabel.metaSuffix(chat.isInaccessibleUser)
-            val attachmentMenuSuffix = AttachmentMenuLabel.metaSuffix(chat.addedToAttachmentMenu)
-            val deletedAccountSuffix = DeletedAccountLabel.metaSuffix(chat.isDeletedAccount)
-            val verifiedSuffix = VerifiedLabel.metaSuffix(chat.isVerified)
-            val botSuffix = BotLabel.metaSuffix(chat.isBot)
-            // Warnings/costs first: see before opening.
-            return BasicGroupStateLabel.metaSuffix(chat.basicGroupState).orEmpty() +
-                SecretChatStateLabel.metaSuffix(chat.secretChatState).orEmpty() +
-                verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
-                paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + userAccessSuffix.orEmpty() +
-                deletedAccountSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
-                linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
-                locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() + broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
-                hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
-                signedPostsSuffix.orEmpty() + senderNamesSuffix.orEmpty() + forumSidebarSuffix.orEmpty() +
-                slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() +
-                memberCountSuffix.orEmpty() + createdSuffix.orEmpty() + myRoleSuffix.orEmpty() + profileSuffix +
-                closeFriendSuffix.orEmpty() + unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
-                supportSuffix.orEmpty() + verifiedSuffix.orEmpty() + botSuffix.orEmpty() + mutualContactSuffix.orEmpty() +
-                contactSuffix.orEmpty() + translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
-                attachmentMenuSuffix.orEmpty() + silentSuffix.orEmpty() + blockedSuffix.orEmpty() + videoChatSuffix.orEmpty() + joinRequestsSuffix.orEmpty() +
-                emojiStatusSuffix.orEmpty() + replyKeyboardSuffix.orEmpty() + giftColorsSuffix.orEmpty() + emojiBackgroundSuffix.orEmpty() +
-                profileAccentColorSuffix.orEmpty() +
-                businessBotSuffix.orEmpty() + actionBarSuffix.orEmpty() + textCompositionSuffix.orEmpty() + availableReactionsSuffix.orEmpty() +
-                messageSenderSuffix.orEmpty() + onlineMembersSuffix.orEmpty() + readOnlyGroupSuffix.orEmpty() + textOnlyGroupSuffix.orEmpty() +
-                reactionsOffSuffix.orEmpty() + linkPreviewsOffSuffix.orEmpty() +
-                pinningOffSuffix.orEmpty() + invitesOffSuffix.orEmpty() + otherMessagesOffSuffix.orEmpty() + pollsOffSuffix.orEmpty() +
-                infoLockedSuffix.orEmpty() + topicsLockedSuffix.orEmpty() + tagEditableSuffix.orEmpty()
-        }
+        private fun metaSuffix(chat: ChatModel): String = selectVisibleMetaSuffix(chat)
 
         private fun metaContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -657,3 +501,178 @@ class ChatListAdapter(
         }
     }
 }
+
+private const val MAX_VISIBLE_META_SUFFIXES_WITH_TIME = 1
+private const val MAX_VISIBLE_META_SUFFIXES_WITHOUT_TIME = 2
+
+private fun selectVisibleMetaSuffix(chat: ChatModel): String {
+    val maxSuffixes =
+        if (chat.time.isBlank()) {
+            MAX_VISIBLE_META_SUFFIXES_WITHOUT_TIME
+        } else {
+            MAX_VISIBLE_META_SUFFIXES_WITH_TIME
+        }
+    val selected = ArrayList<String>(maxSuffixes)
+    collectVisibleSuffixes(selected, maxSuffixes, warningMetaSuffixes(chat))
+    if (selected.size < maxSuffixes) {
+        collectVisibleSuffixes(selected, maxSuffixes, actionableMetaSuffixes(chat))
+    }
+    if (selected.size < maxSuffixes) {
+        collectVisibleSuffixes(selected, maxSuffixes, identityAndGroupMetaSuffixes(chat))
+    }
+    if (selected.size < maxSuffixes) {
+        collectVisibleSuffixes(selected, maxSuffixes, secondaryGroupMetaSuffixes(chat))
+    }
+    if (selected.size < maxSuffixes) {
+        collectVisibleSuffixes(selected, maxSuffixes, secondaryProfileMetaSuffixes(chat))
+    }
+    return selected.joinToString(separator = "")
+}
+
+private fun collectVisibleSuffixes(
+    destination: MutableList<String>,
+    limit: Int,
+    candidates: List<String>,
+) {
+    for (suffix in candidates) {
+        if (destination.size >= limit) break
+        if (suffix.isNotBlank()) {
+            destination += suffix
+        }
+    }
+}
+
+private fun warningMetaSuffixes(chat: ChatModel): List<String> =
+    listOfNotNull(
+        VerificationWarningLabel.metaSuffix(chat.verificationWarningState),
+        RestrictedChatLabel.metaSuffix(chat.restrictionState),
+        PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount),
+        RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats),
+        UserAccessLabel.metaSuffix(chat.isInaccessibleUser),
+        DeletedAccountLabel.metaSuffix(chat.isDeletedAccount),
+        BlockedChatLabel.metaSuffix(chat.blockListState),
+        SecretChatStateLabel.metaSuffix(chat.secretChatState),
+        BasicGroupStateLabel.metaSuffix(chat.basicGroupState),
+    )
+
+private fun actionableMetaSuffixes(chat: ChatModel): List<String> =
+    listOfNotNull(
+        ChatUnreadCountsLabel.metaSuffix(chat.unreadMentionCount, chat.unreadReactionCount, chat.unreadPollVoteCount),
+        VideoChatLabel.metaSuffix(chat.videoChatState),
+        PendingJoinRequestsLabel.metaSuffix(chat.pendingJoinRequestCount),
+        ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages),
+    )
+
+private fun identityAndGroupMetaSuffixes(chat: ChatModel): List<String> =
+    listOfNotNull(
+        PublicUsernameLabel.metaSuffix(chat.publicUsername),
+        ActiveStoryLabel.metaSuffix(chat.activeStoryState),
+        CloseFriendLabel.metaSuffix(chat.isCloseFriend),
+        MutualContactLabel.metaSuffix(chat.isMutualContact),
+        ContactLabel.metaSuffix(chat.isContact, chat.isMutualContact),
+        VerifiedLabel.metaSuffix(chat.isVerified),
+        SupportAccountLabel.metaSuffix(chat.isSupport),
+        BotLabel.metaSuffix(chat.isBot),
+        MemberCountLabel.metaSuffix(chat.memberCount),
+        SupergroupCreatedLabel.metaSuffix(chat.supergroupCreatedDate),
+        MyRoleLabel.metaSuffix(chat.myRoleState),
+    )
+
+private fun secondaryGroupMetaSuffixes(chat: ChatModel): List<String> =
+    listOfNotNull(
+        ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent),
+        ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics),
+        HasForumTabsLabel.metaSuffix(chat.hasForumTabs),
+        HasForumSidebarLabel.metaSuffix(chat.hasForumSidebar),
+        SlowModeLabel.metaSuffix(chat.isSlowModeEnabled),
+        ReadOnlyGroupLabel.metaSuffix(chat.isReadOnlyGroup),
+        TextOnlyGroupLabel.metaSuffix(chat.isTextOnlyGroup),
+        ReactionsOffLabel.metaSuffix(chat.isReactionsOffGroup),
+        LinkPreviewsOffLabel.metaSuffix(chat.isLinkPreviewsOffGroup),
+        PinningOffLabel.metaSuffix(chat.isPinningOffGroup),
+        InvitesOffLabel.metaSuffix(chat.isInvitesOffGroup),
+        OtherMessagesOffLabel.metaSuffix(chat.isOtherMessagesOffGroup),
+        PollsOffLabel.metaSuffix(chat.isPollsOffGroup),
+        InfoLockedLabel.metaSuffix(chat.isInfoLockedGroup),
+        TopicsLockedLabel.metaSuffix(chat.isTopicsLockedGroup),
+        TagEditableLabel.metaSuffix(chat.isTagEditableGroup),
+        AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation),
+        TranslatableChatLabel.metaSuffix(chat.isTranslatable),
+        LinkedChatLabel.metaSuffix(chat.hasLinkedChat),
+        JoinByRequestLabel.metaSuffix(chat.joinByRequest),
+        JoinToSendLabel.metaSuffix(chat.joinToSendMessages),
+        LocationGroupLabel.metaSuffix(chat.hasLocation),
+        DirectMessagesGroupLabel.metaSuffix(chat.isDirectMessagesGroup),
+        BroadcastGroupLabel.metaSuffix(chat.isBroadcastGroup),
+        HasDirectMessagesLabel.metaSuffix(chat.hasDirectMessagesGroup),
+        AdministeredDirectMessagesLabel.metaSuffix(chat.isAdministeredDirectMessagesGroup),
+        SignedPostsLabel.metaSuffix(chat.signMessages),
+        ShowMessageSenderLabel.metaSuffix(chat.showMessageSender),
+        BoostLevelLabel.metaSuffix(chat.boostLevel),
+        WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages),
+        AttachmentMenuLabel.metaSuffix(chat.addedToAttachmentMenu),
+        DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification),
+        EmojiStatusLabel.metaSuffix(chat.hasEmojiStatus),
+        ReplyKeyboardLabel.metaSuffix(chat.hasReplyKeyboard),
+        GiftColorsLabel.metaSuffix(chat.hasGiftColors),
+        EmojiBackgroundLabel.metaSuffix(chat.hasEmojiBackground),
+        ProfileAccentColorLabel.metaSuffix(chat.hasProfileAccentColor),
+        BusinessBotLabel.metaSuffix(chat.hasBusinessBotManageBar),
+        ChatActionBarLabel.metaSuffix(chat.actionBarState),
+        TextCompositionLabel.metaSuffix(chat.hasTextComposition),
+        AvailableReactionsLabel.metaSuffix(chat.availableReactionsState),
+        MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice),
+        OnlineMembersLabel.metaSuffix(chat.onlineMemberCount),
+    )
+
+private fun secondaryProfileMetaSuffixes(chat: ChatModel): List<String> =
+    listOfNotNull(
+        UserLanguageLabel.metaSuffix(chat.userLanguageCode),
+        HiddenMembersLabel.metaSuffix(chat.hasHiddenMembers),
+        AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled),
+        UnofficialAppLabel.metaSuffix(chat.usesUnofficialApp),
+        GroupsInCommonLabel.metaSuffix(chat.groupInCommonCount),
+        PinnedStoriesLabel.metaSuffix(chat.hasPinnedStories),
+        GiftCountLabel.metaSuffix(chat.giftCount),
+        MyBoostLabel.metaSuffix(chat.myBoostCount),
+        ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories),
+        UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount),
+        RestrictedMembersLabel.metaSuffix(chat.restrictedCount),
+        BannedMembersLabel.metaSuffix(chat.bannedCount),
+        AdministratorCountLabel.metaSuffix(chat.administratorCount),
+        GiftAcceptedLabel.metaSuffix(chat.canSendGift),
+        SponsoredMessagesLabel.metaSuffix(chat.canHaveSponsoredMessages),
+        PaidMediaAllowedLabel.metaSuffix(chat.hasPaidMediaAllowed),
+        GuardBotLabel.metaSuffix(chat.hasGuardBot),
+        CommunityLabel.metaSuffix(chat.isInCommunity),
+        UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup),
+        HideMembersLabel.metaSuffix(chat.canHideMembers),
+        SetLocationLabel.metaSuffix(chat.canSetLocation),
+        StickerSetLabel.metaSuffix(chat.canSetStickerSet),
+        AntiSpamToggleLabel.metaSuffix(chat.canToggleAggressiveAntiSpam),
+        StatisticsAccessLabel.metaSuffix(chat.canGetStatistics),
+        RevenueStatisticsLabel.metaSuffix(chat.canGetRevenueStatistics),
+        StarRevenueStatisticsLabel.metaSuffix(chat.canGetStarRevenueStatistics),
+        PaidReactionEnableLabel.metaSuffix(chat.canEnablePaidReaction),
+        PartnerSetBackgroundLabel.metaSuffix(chat.setChatBackground),
+        PersonalChatLabel.metaSuffix(chat.hasPersonalChat),
+        SharedThemeLabel.metaSuffix(chat.hasSharedTheme),
+        BotVerificationLabel.metaSuffix(chat.botVerified),
+        SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled),
+        RestrictedVoiceNotesLabel.metaSuffix(chat.voiceNotesRestricted),
+        PrivateForwardsLabel.metaSuffix(chat.privateForwards),
+        PrivateCallsLabel.metaSuffix(chat.privateCalls),
+        PhonePrivacyExceptionLabel.metaSuffix(chat.phonePrivacyException),
+        CannotBeCalledLabel.metaSuffix(chat.cannotBeCalled && !chat.isBot),
+        NoVideoCallsLabel.metaSuffix(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled),
+        ProfileAudioLabel.metaSuffix(chat.hasProfileAudio),
+        TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard),
+        BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo),
+        PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto),
+        PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto),
+        GiftButtonLabel.metaSuffix(chat.showsGiftButton),
+        UserRatingLabel.metaSuffix(chat.userRatingLevel),
+        MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable),
+        CannotBeReportedLabel.metaSuffix(chat.cannotBeReported),
+        MainProfileTabLabel.metaSuffix(chat.mainProfileTabState),
+    )
