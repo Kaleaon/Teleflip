@@ -106,6 +106,7 @@ class UpdateDispatchFlow(
     private val applySavedMessagesTags: (TdApi.UpdateSavedMessagesTags) -> Unit = {},
     private val syncSavedMessageReactions: (Long, List<com.teleflip.app.model.MessageReactionSummary>, Boolean) -> Unit = { _, _, _ -> },
     private val removeSavedMessagesDeleted: (Set<Long>) -> Unit = {},
+    private val applyBasicGroupState: (TdApi.BasicGroup) -> Unit = {},
 ) {
     fun onResult(obj: TdApi.Object?) {
         if (obj == null) return
@@ -132,6 +133,12 @@ class UpdateDispatchFlow(
             }
             TdApi.Supergroup.CONSTRUCTOR -> {
                 applySupergroupForumState(obj as TdApi.Supergroup)
+            }
+            TdApi.UpdateBasicGroup.CONSTRUCTOR -> {
+                applyBasicGroupState((obj as TdApi.UpdateBasicGroup).basicGroup)
+            }
+            TdApi.BasicGroup.CONSTRUCTOR -> {
+                applyBasicGroupState(obj as TdApi.BasicGroup)
             }
             TdApi.UpdateSupergroupFullInfo.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateSupergroupFullInfo

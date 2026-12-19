@@ -413,18 +413,22 @@ data class ChatModel(
     // TdApi.Supergroup.boostLevel, kept live via
     // PresenceFlow. 0 when unboosted. Display only.
     val boostLevel: Int = 0,
-    // Member count of this supergroup/channel, from
-    // TdApi.Supergroup.memberCount, kept live via
-    // PresenceFlow. 0 when unknown. Display only.
+    // Member count of this group/channel, from
+    // TdApi.Supergroup.memberCount or, for a basic
+    // group, TdApi.BasicGroup.memberCount (slice
+    // 349), kept live via PresenceFlow. 0 when
+    // unknown. Display only.
     val memberCount: Int = 0,
     // Creation time (Unix seconds) of this
     // supergroup/channel, from TdApi.Supergroup.date,
     // kept live via PresenceFlow. 0 when unknown.
     // Display only.
     val supergroupCreatedDate: Int = 0,
-    // Joe's own role in this supergroup/channel,
-    // from TdApi.Supergroup.status (0 member or
-    // unknown, 1 administrator, 2 creator), kept
+    // Joe's own role in this group/channel, from
+    // TdApi.Supergroup.status or, for a basic
+    // group, TdApi.BasicGroup.status (slice 349):
+    // 0 member or unknown, 1 administrator,
+    // 2 creator, kept
     // live via PresenceFlow. Only admin/creator
     // render, so plain membership stays silent.
     // Display only.

@@ -48,6 +48,12 @@ class PresenceFlow(
     private val updateUserCache: (TdApi.User) -> Unit,
     private val scheduleChatListFlush: () -> Unit,
     private val tag: String,
+    // Basic-group id map (slice 349), mirroring
+    // supergroupToChatIdMap; the default keeps
+    // older constructions compiling, the manager
+    // passes the shared one.
+    private val basicGroupToChatIdMap: BoundedCache<Long, Long> =
+        BoundedCache(2048),
 ) {
     /**
      * Record a supergroup's forum state on its chat model. Forum
@@ -220,6 +226,58 @@ class PresenceFlow(
                         myRoleState = myRoleState,
                         publicUsername = publicUsername,
                         activeStoryState = activeStoryState,
+                    )
+                if (updated != it) {
+                    chatsById[chatId] = updated
+                    changed = true
+                }
+            }
+        }
+        return changed
+    }
+
+    /**
+     * Record a basic group's member count and Joe's
+     * role on its chat model (slice 349). Both live
+     * on TdApi.BasicGroup, not TdApi.Chat, and were
+     * never read: a basic group showed no member
+     * count and no admin/creator marker, unlike a
+     * supergroup. They reuse the same ChatModel
+     * fields, so populate carry-over, ChatCache
+     * persistence and the chat-list markers cover
+     * basic groups unchanged. Display only; never
+     * marks anything read.
+     */
+    fun applyBasicGroupState(basicGroup: TdApi.BasicGroup) {
+        val chatId = basicGroupToChatIdMap[basicGroup.id] ?: return
+        val memberCount = basicGroup.memberCount.coerceAtLeast(0)
+        val myRoleState =
+            MyRoleLabel.stateOf(
+                isCreator = basicGroup.status is TdApi.ChatMemberStatusCreator,
+                isAdministrator = basicGroup.status is TdApi.ChatMemberStatusAdministrator,
+            )
+        val changedPending =
+            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState)
+        val changedLive =
+            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState)
+        if (changedPending || changedLive) {
+            scheduleChatListFlush()
+        }
+    }
+
+    private fun applyBasicGroupStateTo(
+        chatsById: MutableMap<Long, ChatModel>,
+        chatId: Long,
+        memberCount: Int,
+        myRoleState: Int,
+    ): Boolean {
+        var changed = false
+        synchronized(chatsById) {
+            chatsById[chatId]?.let {
+                val updated =
+                    it.copy(
+                        memberCount = memberCount,
+                        myRoleState = myRoleState,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

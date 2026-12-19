@@ -268,11 +268,19 @@ class TelegramManager(
     // chat refresh. UpdateSupergroup keeps the state current.
     private val forumCheckedSupergroups = BoundedSet<Long>(USER_SIDE_CACHE_LIMIT)
 
+    // Basic-group counterparts (slice 349): id map
+    // plus the once-per-session GetBasicGroup check
+    // set, bounded the same way.
+    private val basicGroupToChatIdMap = BoundedCache<Long, Long>(USER_SIDE_CACHE_LIMIT)
+    private val checkedBasicGroups = BoundedSet<Long>(USER_SIDE_CACHE_LIMIT)
+
     // Presence / slow-mode state lives in PresenceFlow (CODE-01
     // slice 108); these stubs keep the original signatures. The
     // supergroup id maps above stay here (cache-bounds tests
     // reflect on them) and reach the flow as a seam.
     private fun applySupergroupForumState(supergroup: TdApi.Supergroup) = presenceFlow.applySupergroupForumState(supergroup)
+
+    private fun applyBasicGroupState(basicGroup: TdApi.BasicGroup) = presenceFlow.applyBasicGroupState(basicGroup)
 
     val slowModeStates: StateFlow<Map<Long, SlowModeState>>
         get() = presenceFlow.slowModeStates
@@ -3452,6 +3460,7 @@ class TelegramManager(
             resultHandler = this,
             setAuthQueryInProgress = { inProgress -> isAuthQueryInProgress = inProgress },
             applySupergroupForumState = { supergroup -> applySupergroupForumState(supergroup) },
+            applyBasicGroupState = { basicGroup -> applyBasicGroupState(basicGroup) },
             getChatIdForSupergroup = { supergroupId -> getChatIdForSupergroup(supergroupId) },
             updateSlowModeStateFromSupergroupInfo = { chatId, delaySeconds, expiresInSeconds ->
                 updateSlowModeStateFromSupergroupInfo(chatId, delaySeconds, expiresInSeconds)
@@ -4205,6 +4214,8 @@ class TelegramManager(
         ChatModelFlow(
             supergroupToChatIdMap = supergroupToChatIdMap,
             forumCheckedSupergroups = forumCheckedSupergroups,
+            basicGroupToChatIdMap = basicGroupToChatIdMap,
+            checkedBasicGroups = checkedBasicGroups,
             lastReadOutboxIds = lastReadOutboxIds,
             chatIdToUserId = chatIdToUserId,
             subscriberCache = subscriberCache,
@@ -4336,6 +4347,7 @@ class TelegramManager(
             chatMap = chatMap,
             pendingChats = pendingChats,
             supergroupToChatIdMap = supergroupToChatIdMap,
+            basicGroupToChatIdMap = basicGroupToChatIdMap,
             userCache = userCache,
             sendQuery = { query -> sendQuery(query) },
             updateUserCache = { user -> updateUserCache(user) },

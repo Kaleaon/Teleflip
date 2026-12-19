@@ -55,6 +55,14 @@ class ChatModelFlow(
     private val getPersistedMutedChatIds: () -> MutableSet<String>,
     private val persistChatMuted: (Long, Boolean) -> Unit,
     private val scheduleChatListFlush: () -> Unit,
+    // Basic-group id map + once-per-session check set
+    // (slice 349), mirroring the supergroup pair
+    // above; defaults keep older constructions
+    // compiling, the manager passes the shared ones.
+    private val basicGroupToChatIdMap: BoundedCache<Long, Long> =
+        BoundedCache(2048),
+    private val checkedBasicGroups: BoundedSet<Long> =
+        BoundedSet(2048),
 ) {
     fun cacheCreatedChat(chat: TdApi.Chat): ChatModel {
         addOrUpdateChat(chat)
@@ -83,6 +91,20 @@ class ChatModelFlow(
             // Still once per supergroup per session.
             if (forumCheckedSupergroups.add(supergroupType.supergroupId)) {
                 tdClient()?.send(TdApi.GetSupergroup(supergroupType.supergroupId), resultHandler)
+            }
+        }
+        if (chat.type is TdApi.ChatTypeBasicGroup) {
+            val basicGroupType = chat.type as TdApi.ChatTypeBasicGroup
+            basicGroupToChatIdMap[basicGroupType.basicGroupId] = chat.id
+            // Member count and Joe's role live on
+            // TdApi.BasicGroup, not TdApi.Chat, and
+            // were never read (slice 349): a basic
+            // group showed neither, unlike a
+            // supergroup. Once per group per
+            // session; UpdateBasicGroup keeps it
+            // current.
+            if (checkedBasicGroups.add(basicGroupType.basicGroupId)) {
+                tdClient()?.send(TdApi.GetBasicGroup(basicGroupType.basicGroupId), resultHandler)
             }
         }
         lastReadOutboxIds[chat.id] = chat.lastReadOutboxMessageId
