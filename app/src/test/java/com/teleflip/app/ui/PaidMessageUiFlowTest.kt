@@ -33,6 +33,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowToast
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -40,7 +41,7 @@ class PaidMessageUiFlowTest {
     private lateinit var controller: ActivityController<MainActivity>
     private lateinit var activity: MainActivity
     private lateinit var telegramManager: TelegramManager
-    private val requests = mutableListOf<TdApi.Function<*>>()
+    private val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
     private var sendMessageResponse: TdApi.Object = TdApi.Message()
     private var refreshedUserStarPrice: Long = 50L
     private val botChatId = 5314653481L
@@ -123,12 +124,26 @@ class PaidMessageUiFlowTest {
             else -> TdApi.Ok()
         }
 
+    private fun awaitCondition(
+        timeoutMs: Long = 2_000L,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            ShadowLooper.idleMainLooper()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        ShadowLooper.idleMainLooper()
+    }
+
     private fun openChat(chat: ChatModel) {
         if (chat.paidMessageStarCount > 0L) {
             telegramManager.updateOutgoingPaidMessageStarCount(chat.id, chat.paidMessageStarCount)
         }
+        val priorUserInfoCount = requests.count { it is TdApi.GetUserFullInfo }
         activity.openConversation(chat)
-        ShadowLooper.idleMainLooper()
+        awaitCondition { requests.count { it is TdApi.GetUserFullInfo } > priorUserInfoCount }
     }
 
     @Test
@@ -249,7 +264,10 @@ class PaidMessageUiFlowTest {
         // Confirm initial 50-Star send
         val initialDialog = ShadowDialog.getLatestDialog() as PromptDialog
         initialDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
-        ShadowLooper.idleMainLooper()
+        awaitCondition {
+            val latest = ShadowDialog.getLatestDialog()
+            latest is PromptDialog && latest !== initialDialog
+        }
 
         // Should have sent once with 50, NOT auto-retried with 75
         assertEquals(1, requests.filterIsInstance<TdApi.SendMessage>().size)
