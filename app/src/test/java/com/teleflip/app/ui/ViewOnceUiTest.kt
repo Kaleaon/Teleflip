@@ -14,6 +14,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
@@ -624,4 +625,180 @@ class ViewOnceUiTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(videoDialog.dialogJob.children.any())
     }
+
+    @Test
+    fun viewOnceVideoSoftkeysAndProgressBarVisibilityAndFormatting() {
+        val videoFile = tempFolder.newFile("vo_progress.mp4").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val photoFile = tempFolder.newFile("vo_progress_photo.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+
+        val photoDialog = createViewOnceDialog(context, MediaType.PHOTO, photoFile.absolutePath, id = 710L)
+        photoDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, photoDialog.findViewById<View>(R.id.layout_view_once_progress).visibility)
+        photoDialog.dismiss()
+
+        val videoDialog = createViewOnceDialog(context, MediaType.VIDEO, videoFile.absolutePath, id = 711L)
+        videoDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val flags = videoDialog.window!!.attributes.flags
+        assertTrue((flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
+        assertEquals(View.VISIBLE, videoDialog.findViewById<View>(R.id.layout_view_once_progress).visibility)
+        assertEquals("Restart", videoDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertEquals("Play", videoDialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+        assertEquals("Close", videoDialog.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
+
+        val videoView = videoDialog.findViewById<VideoView>(R.id.vv_view_once_video)
+        val shadowVideo = shadowOf(videoView)
+        shadowVideo.setDuration(65_000)
+        shadowVideo.onPreparedListener.onPrepared(mock(MediaPlayer::class.java))
+        assertEquals("Pause", videoDialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+
+        assertEquals("00:00", videoDialog.formatTimeMs(0))
+        assertEquals("01:05", videoDialog.formatTimeMs(65_000))
+        assertEquals("00:00", videoDialog.formatTimeMs(-500))
+
+        val pb = videoDialog.findViewById<ProgressBar>(R.id.pb_view_once_progress)
+        val tvTime = videoDialog.findViewById<TextView>(R.id.tv_view_once_time)
+        videoDialog.updateProgressUI(currentMs = 15_000, totalMs = 65_000)
+        assertEquals(65_000, pb.max)
+        assertEquals(15_000, pb.progress)
+        assertEquals("00:15 / 01:05", tvTime.text.toString())
+
+        videoDialog.updateProgressUI(currentMs = 5_000, totalMs = 0)
+        assertEquals(100, pb.max)
+        assertEquals(0, pb.progress)
+        assertEquals("0:00 / 0:00", tvTime.text.toString())
+
+        videoDialog.findViewById<TextView>(R.id.tv_softkey_center).performClick()
+        assertEquals("Play", videoDialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+        videoDialog.findViewById<TextView>(R.id.tv_softkey_left).performClick()
+        assertEquals("Pause", videoDialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+        assertEquals(0, videoView.currentPosition)
+
+        shadowVideo.onErrorListener.onError(mock(MediaPlayer::class.java), MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+        assertEquals(View.GONE, videoDialog.findViewById<View>(R.id.layout_view_once_progress).visibility)
+        videoDialog.dismiss()
+    }
+
+    @Test
+    fun viewOnceVideoDpadAndKeypadControlsSeekVolumeMuteRestartAndConsumeUp() {
+        val videoFile = tempFolder.newFile("vo_keys.mp4").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val mockAudioManager = mock(AudioManager::class.java)
+        `when`(mockAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).thenReturn(10)
+        `when`(mockAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)).thenReturn(5)
+
+        val dialog = createViewOnceDialog(context, MediaType.VIDEO, videoFile.absolutePath, id = 712L)
+        dialog.videoAudioController.audioManager = mockAudioManager
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val videoView = dialog.findViewById<VideoView>(R.id.vv_view_once_video)
+        val shadowVideo = shadowOf(videoView)
+        val tvTime = dialog.findViewById<TextView>(R.id.tv_view_once_time)
+
+        // Guarded seek before duration is prepared
+        shadowVideo.setDuration(0)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertEquals("0:00 / 0:00", tvTime.text.toString())
+
+        // Prepared video seek with D-pad Left/Right and 4/6
+        shadowVideo.setDuration(30_000)
+        shadowVideo.onPreparedListener.onPrepared(mock(MediaPlayer::class.java))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertEquals(5_000, videoView.currentPosition)
+        assertEquals("00:05 / 00:30", tvTime.text.toString())
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_6)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_6)))
+        assertEquals(10_000, videoView.currentPosition)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_4)))
+        assertEquals(5_000, videoView.currentPosition)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertEquals(0, videoView.currentPosition)
+
+        // Volume Up/Down, Mute (5), and Restart (0)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_UP)))
+        verify(mockAudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN)))
+        verify(mockAudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_5)))
+        verify(mockAudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+
+        videoView.seekTo(12_000)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0)))
+        assertEquals(0, videoView.currentPosition)
+        assertTrue(dialog.isShowing)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun viewOncePhotoDigitZoomShortcutsAndDpadPanConsumeUp() {
+        val photoFile = tempFolder.newFile("vo_photo_keys.jpg").apply { writeBytes(byteArrayOf(7, 8, 9)) }
+        val dialog = createViewOnceDialog(context, MediaType.PHOTO, photoFile.absolutePath, id = 713L)
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1.0f, dialog.zoomLevel, 0.001f)
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
+        assertEquals(1.5f, dialog.zoomLevel, 0.001f)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals(2.0f, dialog.zoomLevel, 0.001f)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertEquals(48f, dialog.panX, 0.001f)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_8)))
+        assertEquals(1.5f, dialog.zoomLevel, 0.001f)
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_5)))
+        assertEquals(1.0f, dialog.zoomLevel, 0.001f)
+        assertEquals(0f, dialog.panX, 0.001f)
+        assertTrue(dialog.isShowing)
+        dialog.dismiss()
+    }
 }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun createViewOnceDialog(
+    context: Context,
+    mediaType: MediaType,
+    path: String,
+    id: Long,
+): ViewOnceMediaDialog =
+    ViewOnceMediaDialog(
+        context = context,
+        message =
+            MessageModel(
+                id = id,
+                chatId = 42L,
+                senderName = "Alex",
+                text = if (mediaType == MediaType.VIDEO) "📹 [Video]" else "📷 [Photo]",
+                time = "19:50",
+                isOutbound = false,
+                mediaType = mediaType,
+                mediaFileId = id.toInt(),
+                mediaFilePath = path,
+                isViewOnce = true,
+            ),
+        onOpenContent = { _, _ -> },
+        onRequestDownload = {},
+        ioDispatcher = UnconfinedTestDispatcher(),
+    )
