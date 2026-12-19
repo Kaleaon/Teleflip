@@ -165,12 +165,12 @@ class UpdateDispatchFlow(
                                 hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled, canSetStickerSet = fullInfo.canSetStickerSet,
                                 hasPinnedStories = fullInfo.hasPinnedStories, canHideMembers = fullInfo.canHideMembers,
                                 canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam, canGetStatistics = fullInfo.canGetStatistics,
-                                giftCount = fullInfo.giftCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
+                                giftCount = fullInfo.giftCount, canGetRevenueStatistics = fullInfo.canGetRevenueStatistics,
                                 myBoostCount = fullInfo.myBoostCount, hasPaidMediaAllowed = fullInfo.hasPaidMediaAllowed,
                                 unrestrictBoostCount = fullInfo.unrestrictBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,
-                                restrictedCount = fullInfo.restrictedCount, isInCommunity = fullInfo.communityId != 0L,
+                                restrictedCount = fullInfo.restrictedCount, isInCommunity = fullInfo.communityId != 0L, canSendGift = fullInfo.canSendGift,
                                 bannedCount = fullInfo.bannedCount, wasUpgradedFromBasicGroup = fullInfo.upgradedFromBasicGroupId != 0L,
-                                administratorCount = fullInfo.administratorCount, canSendGift = fullInfo.canSendGift,
+                                administratorCount = fullInfo.administratorCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
                             )
                         }
                     }

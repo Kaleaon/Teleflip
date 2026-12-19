@@ -366,7 +366,7 @@ class ChatModelFlow(
                 // TdApi.Chat: carry over so a
                 // refresh does not wipe the last
                 // reported hidden-members state.
-                hasHiddenMembers = existingModel?.hasHiddenMembers ?: false,
+                hasHiddenMembers = existingModel?.hasHiddenMembers ?: false, canGetRevenueStatistics = existingModel?.canGetRevenueStatistics ?: false,
                 hasAggressiveAntiSpamEnabled = existingModel?.hasAggressiveAntiSpamEnabled ?: false,
                 usesUnofficialApp = existingModel?.usesUnofficialApp ?: false, canGetStatistics = existingModel?.canGetStatistics ?: false,
                 canToggleAggressiveAntiSpam = existingModel?.canToggleAggressiveAntiSpam ?: false,
