@@ -511,7 +511,21 @@ class TelegramManager(
     private val _currentUser = MutableStateFlow<UserProfileModel?>(null)
     val currentUser: StateFlow<UserProfileModel?> = _currentUser.asStateFlow()
 
-    private var tdClient: Client? = null
+    private val networkTypeLock = Any()
+    private var lastNetworkTypeClass: Class<out TdApi.NetworkType>? = null
+
+    @Volatile
+    private var activeTdClient: Client? = null
+    private var tdClient: Client?
+        get() = activeTdClient
+        set(value) {
+            synchronized(networkTypeLock) {
+                if (activeTdClient !== value) {
+                    activeTdClient = value
+                    lastNetworkTypeClass = null
+                }
+            }
+        }
 
     @androidx.annotation.VisibleForTesting
     internal fun setTdClientForTesting(client: Client?) {
@@ -828,7 +842,12 @@ class TelegramManager(
     // (CODE-01 slice 125); stubs keep the original signatures.
     fun start() = clientLifecycleFlow.start()
 
-    fun stop() = clientLifecycleFlow.stop()
+    fun stop() {
+        synchronized(networkTypeLock) {
+            lastNetworkTypeClass = null
+        }
+        clientLifecycleFlow.stop()
+    }
 
     fun quiesceForSessionBackupBlocking(timeoutMs: Long): Boolean = clientLifecycleFlow.quiesceForSessionBackupBlocking(timeoutMs)
 
@@ -3367,7 +3386,15 @@ class TelegramManager(
     fun shouldShowChatPreview(chatId: Long): Boolean = notificationMuteFlow.shouldShowChatPreview(chatId)
 
     fun setNetworkType(type: TdApi.NetworkType) {
-        tdClient?.send(TdApi.SetNetworkType(type)) { /* no-op */ }
+        val typeClass = type.javaClass
+        val client =
+            synchronized(networkTypeLock) {
+                val current = activeTdClient ?: return
+                if (lastNetworkTypeClass == typeClass) return
+                lastNetworkTypeClass = typeClass
+                current
+            }
+        client.send(TdApi.SetNetworkType(type)) { /* no-op */ }
     }
 
     fun toggleChatMute(

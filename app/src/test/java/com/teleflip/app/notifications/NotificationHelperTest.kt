@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
@@ -22,11 +23,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentCaptor
+import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
@@ -35,6 +38,9 @@ import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowPowerManager
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
@@ -43,6 +49,7 @@ class NotificationHelperTest {
     @Before
     fun setUp() {
         NotificationHelper.resetChannelsCreatedForTests()
+        NotificationHelper.resetCustomChannelsAndWakeLockForTests()
         NotificationHelper.clearMessageBufferForTests()
         val context = ApplicationProvider.getApplicationContext<Context>()
         PasscodeManager.disablePasscode(context)
@@ -50,6 +57,7 @@ class NotificationHelperTest {
 
     @After
     fun tearDown() {
+        NotificationHelper.resetCustomChannelsAndWakeLockForTests()
         NotificationHelper.clearMessageBufferForTests()
         val context = ApplicationProvider.getApplicationContext<Context>()
         PasscodeManager.disablePasscode(context)
@@ -683,5 +691,88 @@ class NotificationHelperTest {
         val lockedNotif = shadowOf(nm).getNotification(950053)!!
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, lockedNotif.visibility)
         assertTrue(lockedNotif.actions == null || lockedNotif.actions.isEmpty())
+    }
+
+    @Test
+    fun testCustomSoundChannelIsCreatedOncePerChatAndSoundUri() {
+        verifyCustomSoundChannelCaching()
+    }
+
+    @Test
+    fun testSharedWakeLockReusesSingleInstanceAndPreservesLongerCallHold() {
+        verifySharedWakeLockReuseAndCallHoldPreservation()
+    }
+}
+
+private fun verifyCustomSoundChannelCaching() {
+    val mockNm = mock(NotificationManager::class.java)
+    val wrappedContext = contextWithService(Context.NOTIFICATION_SERVICE, mockNm)
+    val soundA = "content://settings/system/notification_sound_a"
+    val soundB = "content://settings/system/notification_sound_b"
+
+    repeat(3) { i ->
+        NotificationHelper.showIncomingMessageNotification(
+            wrappedContext,
+            9101L,
+            "Alice",
+            "Alice",
+            "Msg $i",
+            customSoundUri = soundA,
+        )
+    }
+    verify(mockNm, times(1)).createNotificationChannel(any(NotificationChannel::class.java))
+
+    repeat(2) { i ->
+        NotificationHelper.showIncomingMessageNotification(
+            wrappedContext,
+            9101L,
+            "Alice",
+            "Alice",
+            "Updated $i",
+            customSoundUri = soundB,
+        )
+    }
+    verify(mockNm, times(2)).createNotificationChannel(any(NotificationChannel::class.java))
+}
+
+private fun verifySharedWakeLockReuseAndCallHoldPreservation() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    NotificationHelper.showIncomingCallNotification(context, callId = 71, callerName = "Alice")
+    val firstWakeLock = ShadowPowerManager.getLatestWakeLock()
+    assertNotNull(firstWakeLock)
+    val shadowWl = shadowOf(firstWakeLock)
+    assertFalse(shadowWl.isReferenceCounted)
+    assertEquals(1, shadowWl.timesHeld)
+    assertTrue(firstWakeLock.isHeld)
+
+    // Burst of messages and missed call within the 10000 ms window must reuse the WakeLock and not shorten hold
+    ShadowSystemClock.advanceBy(Duration.ofMillis(1000L))
+    NotificationHelper.showIncomingMessageNotification(context, 9201L, "Bob", "Bob", "Hey 1")
+    NotificationHelper.showIncomingMessageNotification(context, 9201L, "Bob", "Bob", "Hey 2")
+    NotificationHelper.showMissedCallNotification(context, callId = 72, callerName = "Charlie")
+    assertSame(firstWakeLock, ShadowPowerManager.getLatestWakeLock())
+    assertEquals(1, shadowWl.timesHeld)
+
+    // Advance past 1000 + 3000 ms; the 10000 ms call hold is still active and was not shortened
+    ShadowSystemClock.advanceBy(Duration.ofMillis(4000L))
+    assertTrue(firstWakeLock.isHeld)
+
+    // Advance near the end of the 10000 ms window (8500 ms total) so a 3000 ms message extends the deadline
+    ShadowSystemClock.advanceBy(Duration.ofMillis(3500L))
+    NotificationHelper.showIncomingMessageNotification(context, 9201L, "Bob", "Bob", "Hey 3")
+    assertSame(firstWakeLock, ShadowPowerManager.getLatestWakeLock())
+    assertEquals(2, shadowWl.timesHeld)
+}
+
+private fun contextWithService(
+    serviceName: String,
+    service: Any,
+): Context {
+    val baseContext = ApplicationProvider.getApplicationContext<Context>()
+    return object : ContextWrapper(baseContext) {
+        override fun getApplicationContext(): Context = this
+
+        override fun getSystemService(name: String): Any? = if (name == serviceName) service else super.getSystemService(name)
     }
 }
