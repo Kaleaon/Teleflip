@@ -196,6 +196,7 @@ class UpdateDispatchFlow(
                             sponsoredMessagesEnabled = fullInfo.hasSponsoredMessagesEnabled,
                             voiceNotesRestricted = fullInfo.hasRestrictedVoiceAndVideoNoteMessages,
                             privateForwards = fullInfo.hasPrivateForwards,
+                            privateCalls = fullInfo.hasPrivateCalls,
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )

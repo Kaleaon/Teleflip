@@ -629,6 +629,12 @@ data class ChatModel(
     // to them. Positive-only: false is
     // unknown or linkable. Display only.
     val privateForwards: Boolean = false,
+    // Direct-chat partner keeps calls
+    // private, from TdApi.UserFullInfo
+    // .hasPrivateCalls (slice 388).
+    // Positive-only: false is unknown or
+    // not private. Display only.
+    val privateCalls: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

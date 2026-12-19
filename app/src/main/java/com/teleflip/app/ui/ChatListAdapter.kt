@@ -71,6 +71,7 @@ import com.teleflip.app.model.PersonalChatLabel
 import com.teleflip.app.model.PinnedStoriesLabel
 import com.teleflip.app.model.PinningOffLabel
 import com.teleflip.app.model.PollsOffLabel
+import com.teleflip.app.model.PrivateCallsLabel
 import com.teleflip.app.model.PrivateForwardsLabel
 import com.teleflip.app.model.ProfileAccentColorLabel
 import com.teleflip.app.model.ProfileStoriesLabel
@@ -372,6 +373,7 @@ class ChatListAdapter(
                 SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled).orEmpty() +
                 RestrictedVoiceNotesLabel.metaSuffix(chat.voiceNotesRestricted).orEmpty() +
                 PrivateForwardsLabel.metaSuffix(chat.privateForwards).orEmpty() +
+                PrivateCallsLabel.metaSuffix(chat.privateCalls).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
@@ -412,6 +414,7 @@ class ChatListAdapter(
                 SponsoredMessagesEnabledLabel.contentDescription(chat.sponsoredMessagesEnabled),
                 RestrictedVoiceNotesLabel.contentDescription(chat.voiceNotesRestricted),
                 PrivateForwardsLabel.contentDescription(chat.privateForwards),
+                PrivateCallsLabel.contentDescription(chat.privateCalls),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
             ).joinToString(", ").ifEmpty { null }
 
