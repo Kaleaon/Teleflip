@@ -3,7 +3,9 @@ package com.teleflip.app.ui
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.PaidMessagePolicy
 import com.teleflip.app.model.StarsPaymentErrorMatcher
@@ -35,7 +37,20 @@ class PaidMessageSendCoordinator(
         val onSendWithPrice: (Long) -> Unit,
     )
 
-    private val lastSendByChatId = mutableMapOf<Long, PendingPaidSend>()
+    private val lastSendByChatId = BoundedCache<Long, PendingPaidSend>(MAX_PENDING_SENDS)
+
+    fun clear() {
+        lastSendByChatId.clear()
+    }
+
+    @VisibleForTesting
+    internal fun pendingSendCountForTesting(): Int = lastSendByChatId.size()
+
+    @VisibleForTesting
+    internal fun hasPendingSendForTesting(chatId: Long): Boolean = lastSendByChatId.containsKey(chatId)
+
+    @VisibleForTesting
+    internal fun pendingSendActionForTesting(chatId: Long): ((Long) -> Unit)? = lastSendByChatId[chatId]?.onSendWithPrice
 
     fun updateBannerAndSendButton(
         chatId: Long,
@@ -119,6 +134,7 @@ class PaidMessageSendCoordinator(
                     val currentPrice =
                         telegramManager().getOutgoingPaidMessageStarCount(error.chatId)
                             .takeIf { it > 0L } ?: starCount
+                    lastSendByChatId.remove(error.chatId)
                     retry(currentPrice)
                 },
             ),
@@ -132,7 +148,7 @@ class PaidMessageSendCoordinator(
         recipientName: String,
         messageCount: Int,
     ) {
-        telegramManager().refreshOutgoingPaidMessageStarCount(error.chatId) { refreshedPrice ->
+        telegramManager().refreshOutgoingPaidMessageStarCount(error.chatId, forceRefresh = true) { refreshedPrice ->
             if (activity.isFinishing || activity.isDestroyed) return@refreshOutgoingPaidMessageStarCount
             // The server's required-Stars hint is a floor: a
             // stale cached refresh below it would reconfirm at
@@ -243,9 +259,24 @@ class PaidMessageSendCoordinator(
                             PendingPaidSend(chat, messageCount, onRestoreDraft, onConfirm)
                         onConfirm(starCountPerMessage)
                     },
-                negative = PromptAction("Cancel") { onCancel() },
-                onCancel = onCancel,
+                negative =
+                    PromptAction("Cancel") {
+                        if (isPriceUpdate) {
+                            lastSendByChatId.remove(chat.id)
+                        }
+                        onCancel()
+                    },
+                onCancel = {
+                    if (isPriceUpdate) {
+                        lastSendByChatId.remove(chat.id)
+                    }
+                    onCancel()
+                },
             ),
         ).show()
+    }
+
+    companion object {
+        internal const val MAX_PENDING_SENDS = 8
     }
 }
