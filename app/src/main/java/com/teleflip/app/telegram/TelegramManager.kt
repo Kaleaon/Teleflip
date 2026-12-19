@@ -944,6 +944,11 @@ class TelegramManager(
             clearPendingSenderRefs = { messageLoadFlow.clearPendingSenderRefs() },
             resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
             clearSavedMessages = { savedMessagesFlow.clear() },
+            resetNotificationMuteState = {
+                notificationMuteFlow.onAccountSlotSwitched(
+                    com.teleflip.app.storage.AccountSlots.activeSlot(context),
+                )
+            },
         )
     }
 
@@ -3344,6 +3349,8 @@ class TelegramManager(
 
     fun getPersistedMutedChatIds(): MutableSet<String> = notificationMuteFlow.getPersistedMutedChatIds()
 
+    internal fun flushNotificationMuteWritesForTesting() = notificationMuteFlow.flushPendingWrites()
+
     fun persistChatMuted(
         chatId: Long,
         isMuted: Boolean,
@@ -3494,6 +3501,7 @@ class TelegramManager(
             clearAllChatActions = { clearAllChatActions() },
             clearAccountScopedState = { clearAccountScopedState() },
             start = { start() },
+            clearMutePrefsForSlot = { slot -> notificationMuteFlow.clearSlotOnLogout(slot) },
         )
     }
 
@@ -4079,6 +4087,7 @@ class TelegramManager(
             getSenderDisplayName = { message -> getSenderDisplayName(message) },
             extractMessageTextForMessage = { message -> extractMessageTextForMessage(message) },
             formatTime = { millis -> formatTime(millis) },
+            addPublicSearchChat = { chat -> chatModelFlow.addOrUpdatePublicSearchChat(chat) },
         )
     }
 
@@ -4328,6 +4337,7 @@ class TelegramManager(
             getPersistedMutedChatIds = { getPersistedMutedChatIds() },
             persistChatMuted = { chatId, isMuted -> persistChatMuted(chatId, isMuted) },
             scheduleChatListFlush = { scheduleChatListFlush() },
+            isPersistedChatMuted = { chatId -> notificationMuteFlow.isPersistedChatMuted(chatId) },
         )
     }
 

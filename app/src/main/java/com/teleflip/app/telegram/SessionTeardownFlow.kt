@@ -33,6 +33,7 @@ internal class SessionTeardownFlow(
     private val clearAllChatActions: () -> Unit,
     private val clearAccountScopedState: () -> Unit,
     private val start: () -> Unit,
+    private val clearMutePrefsForSlot: (Int) -> Unit = {},
 ) {
     fun clearCallSession() {
         clearCallFlowSession()
@@ -54,6 +55,7 @@ internal class SessionTeardownFlow(
         // take over automatically.
         com.teleflip.app.storage.AccountSlots.clearLabel(context, loggedOutSlot)
         com.teleflip.app.storage.AccountSlots.unmarkOccupied(context, loggedOutSlot)
+        clearMutePrefsForSlot(loggedOutSlot)
         if (fallbackSlot != null) {
             com.teleflip.app.storage.AccountSlots.setActiveSlot(context, fallbackSlot)
             clearAccountScopedState()
