@@ -563,6 +563,14 @@ data class ChatModel(
     // cannot enable and renders nothing.
     // Groups only. Display only.
     val canEnablePaidReaction: Boolean = false,
+    // Direct-chat partner set a custom chat
+    // background for both sides, from TdApi
+    // .UserFullInfo.setChatBackground via
+    // UpdateUserFullInfo (slice 379).
+    // Positive-only: false is unknown or not
+    // set and renders nothing. Direct chats
+    // only. Display only.
+    val setChatBackground: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

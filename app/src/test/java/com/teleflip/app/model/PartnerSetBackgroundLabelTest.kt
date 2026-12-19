@@ -1,0 +1,25 @@
+package com.teleflip.app.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PartnerSetBackgroundLabelTest {
+    @Test
+    fun setShowsSuffixAndSpokenHint() {
+        assertEquals(
+            " · set chat background",
+            PartnerSetBackgroundLabel.metaSuffix(true),
+        )
+        assertEquals(
+            "they set the chat background",
+            PartnerSetBackgroundLabel.contentDescription(true),
+        )
+    }
+
+    @Test
+    fun notSetOrUnknownRendersNothing() {
+        assertNull(PartnerSetBackgroundLabel.metaSuffix(false))
+        assertNull(PartnerSetBackgroundLabel.contentDescription(false))
+    }
+}

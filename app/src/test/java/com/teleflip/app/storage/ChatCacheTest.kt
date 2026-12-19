@@ -193,6 +193,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.canGetRevenueStatistics)
         assertEquals(false, legacy?.canGetStarRevenueStatistics)
         assertEquals(false, legacy?.canEnablePaidReaction)
+        assertEquals(false, legacy?.setChatBackground)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -346,8 +347,7 @@ class ChatCacheTest {
                 hasDirectMessagesGroup = true, hasForumTabs = true, isAdministeredDirectMessagesGroup = true,
                 signMessages = true, showMessageSender = true, hasForumSidebar = true, isSlowModeEnabled = true, canGetRevenueStatistics = true,
                 canGetStarRevenueStatistics = true, boostLevel = 3, memberCount = 42, supergroupCreatedDate = 1577836800, canEnablePaidReaction = true,
-                myRoleState = 2,
-                basicGroupState = 2,
+                myRoleState = 2, basicGroupState = 2, setChatBackground = true,
                 publicUsername = "linkpoint_flip",
                 userLanguageCode = "en",
                 isVerified = true,
@@ -672,7 +672,7 @@ class ChatCacheTest {
             "secretChatState",
             "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics", "canGetStarRevenueStatistics",
             "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction",
-            "usesUnofficialApp",
+            "usesUnofficialApp", "setChatBackground",
             "groupInCommonCount",
             "hasPinnedStories",
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet",
@@ -772,7 +772,7 @@ private fun sampleChat(id: Long): CachedChat =
         paidMessageStarCount = 25L,
         hasAutomaticTranslation = true, hasLinkedChat = true, joinByRequest = true, joinToSendMessages = true,
         hasLocation = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true, canGetRevenueStatistics = true,
-        canGetStarRevenueStatistics = true, canEnablePaidReaction = true,
+        canGetStarRevenueStatistics = true, canEnablePaidReaction = true, setChatBackground = true,
         isDirectMessagesGroup = true, isBroadcastGroup = true,
         hasDirectMessagesGroup = true, hasForumTabs = true,
         isAdministeredDirectMessagesGroup = true,

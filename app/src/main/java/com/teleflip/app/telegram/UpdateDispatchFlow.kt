@@ -177,10 +177,7 @@ class UpdateDispatchFlow(
                 val update = obj as TdApi.UpdateUserFullInfo
                 val fullInfo = update.userFullInfo
                 if (fullInfo != null && update.userId != 0L) {
-                    updateOutgoingPaidMessageStarCount(
-                        update.userId,
-                        fullInfo.outgoingPaidMessageStarCount,
-                    )
+                    updateOutgoingPaidMessageStarCount(update.userId, fullInfo.outgoingPaidMessageStarCount)
                     // Private chat id == user id, the
                     // same assumption the paid-star
                     // fold above already makes.
@@ -189,6 +186,7 @@ class UpdateDispatchFlow(
                             usesUnofficialApp = fullInfo.usesUnofficialApp,
                             groupInCommonCount = fullInfo.groupInCommonCount,
                             giftCount = fullInfo.giftCount,
+                            setChatBackground = fullInfo.setChatBackground,
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )
                     }
