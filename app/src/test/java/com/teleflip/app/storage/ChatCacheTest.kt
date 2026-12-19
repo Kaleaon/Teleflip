@@ -177,6 +177,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasPostedToProfileStories)
         assertEquals(0, legacy?.unrestrictBoostCount)
         assertEquals(0, legacy?.restrictedCount)
+        assertEquals(0, legacy?.bannedCount)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -325,9 +326,8 @@ class ChatCacheTest {
                 hasPinnedStories = true,
                 giftCount = 4, myBoostCount = 2,
                 hasPostedToProfileStories = true, unrestrictBoostCount = 3,
-                restrictedCount = 2,
-                verificationWarningState = 1,
-                restrictionState = 2,
+                restrictedCount = 2, bannedCount = 5,
+                verificationWarningState = 1, restrictionState = 2,
                 paidMessageStarCount = 25L,
                 hasAutomaticTranslation = true,
                 hasLinkedChat = true,
@@ -676,7 +676,7 @@ class ChatCacheTest {
             "groupInCommonCount",
             "hasPinnedStories",
             "giftCount", "myBoostCount",
-            "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount",
+            "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount",
             "publicUsername", "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
@@ -768,9 +768,8 @@ private fun sampleChat(id: Long): CachedChat =
         groupInCommonCount = 3,
         hasPinnedStories = true,
         giftCount = 4, myBoostCount = 2,
-        hasPostedToProfileStories = true,
-        unrestrictBoostCount = 3,
-        restrictedCount = 2,
+        hasPostedToProfileStories = true, unrestrictBoostCount = 3,
+        restrictedCount = 2, bannedCount = 5,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,

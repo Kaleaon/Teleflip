@@ -377,6 +377,7 @@ class ChatModelFlow(
                 hasPostedToProfileStories = existingModel?.hasPostedToProfileStories ?: false,
                 unrestrictBoostCount = existingModel?.unrestrictBoostCount ?: 0,
                 restrictedCount = existingModel?.restrictedCount ?: 0,
+                bannedCount = existingModel?.bannedCount ?: 0,
             )
 
         synchronized(pendingChats) {

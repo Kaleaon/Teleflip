@@ -422,6 +422,15 @@ data class ChatModel(
     // are in force -- otherwise invisible.
     // Groups/channels only. Display only.
     val restrictedCount: Int = 0,
+    // Members currently banned in a
+    // supergroup, from TdApi
+    // .SupergroupFullInfo.bannedCount
+    // via UpdateSupergroupFullInfo (slice
+    // 363). Zero or unknown renders nothing;
+    // a positive count means bans
+    // are in force -- otherwise invisible.
+    // Groups/channels only. Display only.
+    val bannedCount: Int = 0,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

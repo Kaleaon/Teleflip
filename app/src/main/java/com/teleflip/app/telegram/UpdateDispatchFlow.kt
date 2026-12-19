@@ -172,6 +172,7 @@ class UpdateDispatchFlow(
                                 myBoostCount = fullInfo.myBoostCount,
                                 unrestrictBoostCount = fullInfo.unrestrictBoostCount,
                                 restrictedCount = fullInfo.restrictedCount,
+                                bannedCount = fullInfo.bannedCount,
                             )
                         }
                     }

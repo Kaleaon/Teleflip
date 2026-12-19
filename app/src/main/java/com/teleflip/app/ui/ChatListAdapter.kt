@@ -16,6 +16,7 @@ import com.teleflip.app.model.AggressiveAntiSpamLabel
 import com.teleflip.app.model.AttachmentMenuLabel
 import com.teleflip.app.model.AutomaticTranslationLabel
 import com.teleflip.app.model.AvailableReactionsLabel
+import com.teleflip.app.model.BannedMembersLabel
 import com.teleflip.app.model.BasicGroupStateLabel
 import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoostLevelLabel
@@ -323,7 +324,8 @@ class ChatListAdapter(
                 MyBoostLabel.metaSuffix(chat.myBoostCount).orEmpty() +
                 ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories).orEmpty() +
                 UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount).orEmpty() +
-                RestrictedMembersLabel.metaSuffix(chat.restrictedCount).orEmpty()
+                RestrictedMembersLabel.metaSuffix(chat.restrictedCount).orEmpty() +
+                BannedMembersLabel.metaSuffix(chat.bannedCount).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -340,6 +342,7 @@ class ChatListAdapter(
                 ProfileStoriesLabel.contentDescription(chat.hasPostedToProfileStories),
                 UnrestrictBoostLabel.contentDescription(chat.unrestrictBoostCount),
                 RestrictedMembersLabel.contentDescription(chat.restrictedCount),
+                BannedMembersLabel.contentDescription(chat.bannedCount),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {
