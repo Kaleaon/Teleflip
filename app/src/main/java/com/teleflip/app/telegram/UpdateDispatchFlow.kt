@@ -169,7 +169,7 @@ class UpdateDispatchFlow(
                                     fullInfo.hasAggressiveAntiSpamEnabled,
                                 hasPinnedStories = fullInfo.hasPinnedStories,
                                 giftCount = fullInfo.giftCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
-                                myBoostCount = fullInfo.myBoostCount,
+                                myBoostCount = fullInfo.myBoostCount, hasPaidMediaAllowed = fullInfo.hasPaidMediaAllowed,
                                 unrestrictBoostCount = fullInfo.unrestrictBoostCount,
                                 restrictedCount = fullInfo.restrictedCount,
                                 bannedCount = fullInfo.bannedCount,

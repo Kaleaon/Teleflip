@@ -458,6 +458,15 @@ data class ChatModel(
     // not eligible and renders nothing.
     // Groups/channels only. Display only.
     val canHaveSponsoredMessages: Boolean = false,
+    // Whether paid media posts are allowed
+    // in this supergroup/channel, from
+    // TdApi.SupergroupFullInfo
+    // .hasPaidMediaAllowed via
+    // UpdateSupergroupFullInfo (slice 367).
+    // Positive-only: false is unknown or
+    // not allowed and renders nothing.
+    // Groups/channels only. Display only.
+    val hasPaidMediaAllowed: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
