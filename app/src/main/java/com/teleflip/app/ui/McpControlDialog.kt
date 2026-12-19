@@ -21,10 +21,18 @@ import com.teleflip.app.mcp.control.McpControl
  */
 class McpControlDialog(
     context: Context,
-    private val onChanged: (() -> Unit)? = null,
+    private var onChanged: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private val handler = Handler(Looper.getMainLooper())
-    private var refresh: Runnable? = null
+    private var refreshAction: (() -> Unit)? = null
+    private val refreshTicker =
+        object : Runnable {
+            override fun run() {
+                val action = refreshAction ?: return
+                action.invoke()
+                handler.postDelayed(this, REFRESH_INTERVAL_MS)
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,25 +102,41 @@ class McpControlDialog(
             onRight = { dismiss() },
         )
 
+        refreshAction = ::refreshViews
         refreshViews()
         btnToggle?.requestFocus()
+    }
 
-        val ticker =
-            object : Runnable {
-                override fun run() {
-                    refreshViews()
-                    handler.postDelayed(this, 2_000)
-                }
-            }
-        refresh = ticker
-        handler.postDelayed(ticker, 2_000)
+    override fun onStart() {
+        super.onStart()
+        refreshAction?.invoke()
+        startRefreshTicker()
+    }
+
+    override fun onStop() {
+        stopRefreshTicker()
+        super.onStop()
     }
 
     override fun dismiss() {
-        refresh?.let { handler.removeCallbacks(it) }
-        refresh = null
+        stopRefreshTicker()
+        refreshAction = null
+        onChanged = null
         super.dismiss()
     }
+
+    private fun startRefreshTicker() {
+        handler.removeCallbacks(refreshTicker)
+        if (refreshAction != null) {
+            handler.postDelayed(refreshTicker, REFRESH_INTERVAL_MS)
+        }
+    }
+
+    private fun stopRefreshTicker() {
+        handler.removeCallbacks(refreshTicker)
+    }
+
+    internal fun hasPendingRefreshForTesting(): Boolean = handler.hasMessages(0)
 
     override fun onKeyDown(
         keyCode: Int,
@@ -126,5 +150,9 @@ class McpControlDialog(
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    private companion object {
+        const val REFRESH_INTERVAL_MS = 2_000L
     }
 }

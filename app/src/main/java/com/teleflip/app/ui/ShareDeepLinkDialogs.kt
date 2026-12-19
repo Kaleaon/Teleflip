@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
 import com.teleflip.app.browser.DeepLinkDestination
@@ -189,12 +190,11 @@ class ShareDeepLinkDialogs(
     // already running — singleTask delivers the new intent there).
     // Shares and deep links never overlap; the handlers stay separate
     // so a share can never be mistaken for a proxy link.
-    @Suppress("DEPRECATION")
     fun handleShareIntent(intent: Intent?) {
         if (!ShareIntentParser.isShareAction(intent?.action)) return
         intent ?: return
         val streamUris =
-            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+            IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
         val parsed =
             ShareIntentParser.parse(
                 ShareIntentParser.ShareIntentInput(
@@ -203,7 +203,7 @@ class ShareDeepLinkDialogs(
                     text = intent.getStringExtra(Intent.EXTRA_TEXT),
                     subject = intent.getStringExtra(Intent.EXTRA_SUBJECT),
                     streamUri =
-                        intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.toString(),
+                        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.toString(),
                     streamUris = streamUris?.map { it.toString() },
                     streamMimeTypes = streamUris?.map { activity.contentResolver.getType(it) },
                 ),

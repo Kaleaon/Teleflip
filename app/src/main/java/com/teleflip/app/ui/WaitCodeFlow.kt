@@ -6,7 +6,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
@@ -84,11 +83,11 @@ class WaitCodeFlow(
         if (state.errorMessage != null) {
             val errorMessage = "⚠️ Error: ${state.errorMessage}"
             tvStatus.text = errorMessage
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             tvStatus.announceForAccessibility(errorMessage)
         } else {
             tvStatus.text = formatWaitCodeStatus(state)
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
 
         btnEditPhone?.visibility = View.VISIBLE

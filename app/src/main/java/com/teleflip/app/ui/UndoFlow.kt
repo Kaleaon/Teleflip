@@ -169,11 +169,15 @@ class UndoFlow(
     fun updateUndoBannerAndSoftkey(state: PendingUndoState? = controller.state.value) {
         val banner = activity.findViewById<View>(R.id.layout_undo_banner)
         val tvText = activity.findViewById<TextView>(R.id.tv_undo_banner_text)
+        val screen = host.currentScreen()
+        val isProtectedScreen =
+            screen == Screen.PASSCODE_LOCK ||
+                screen == Screen.LOGIN ||
+                screen == Screen.IN_CALL
         val shouldShow =
             state != null &&
                 host.activeDialogCount() <= 0 &&
-                host.currentScreen() != Screen.PASSCODE_LOCK &&
-                host.currentScreen() != Screen.LOGIN
+                !isProtectedScreen
 
         if (shouldShow && state != null) {
             banner?.visibility = View.VISIBLE
@@ -185,9 +189,7 @@ class UndoFlow(
             }
         } else {
             banner?.visibility = View.GONE
-            if (state == null) {
-                softkeyManager().clearRightOverride()
-            }
+            softkeyManager().clearRightOverride()
         }
     }
 

@@ -26,6 +26,7 @@ class McpSettingsDialog(
     context: Context,
     private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val onChanged: (() -> Unit)? = null,
+    private val onOpenSpeechTest: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private val engines = mutableMapOf<Int, KeypadInputEngine>()
     private var tvError: TextView? = null
@@ -45,6 +46,7 @@ class McpSettingsDialog(
         val etToken = livToken?.editText
         val btnSave = findViewById<Button>(R.id.btn_mcp_save)
         val btnDisable = findViewById<Button>(R.id.btn_mcp_disable)
+        val btnSpeechTest = findViewById<Button>(R.id.btn_mcp_speech_test)
         val btnClose = findViewById<Button>(R.id.btn_mcp_close)
         val btnTtsSource = findViewById<Button>(R.id.btn_mcp_tts_source)
 
@@ -71,7 +73,7 @@ class McpSettingsDialog(
             registerKeypadInput(field, engine)
         }
 
-        listOfNotNull(btnSave, btnDisable, btnClose, btnTtsSource).forEach {
+        listOfNotNull(btnSave, btnDisable, btnSpeechTest, btnClose, btnTtsSource).forEach {
             it.onFocusChangeListener = focusChangeListener
         }
 
@@ -88,8 +90,17 @@ class McpSettingsDialog(
         btnSave?.nextFocusUpId = R.id.btn_mcp_tts_source
         btnSave?.nextFocusDownId = R.id.btn_mcp_disable
         btnDisable?.nextFocusUpId = R.id.btn_mcp_save
-        btnDisable?.nextFocusDownId = R.id.btn_mcp_close
-        btnClose?.nextFocusUpId = R.id.btn_mcp_disable
+        if (onOpenSpeechTest != null) {
+            btnSpeechTest?.visibility = View.VISIBLE
+            btnDisable?.nextFocusDownId = R.id.btn_mcp_speech_test
+            btnSpeechTest?.nextFocusUpId = R.id.btn_mcp_disable
+            btnSpeechTest?.nextFocusDownId = R.id.btn_mcp_close
+            btnClose?.nextFocusUpId = R.id.btn_mcp_speech_test
+        } else {
+            btnSpeechTest?.visibility = View.GONE
+            btnDisable?.nextFocusDownId = R.id.btn_mcp_close
+            btnClose?.nextFocusUpId = R.id.btn_mcp_disable
+        }
 
         fun refreshStatus() {
             val config = McpStorage.getConfig(context)
@@ -160,6 +171,12 @@ class McpSettingsDialog(
             StatusMessageDispatcher.showStatus(context, "Speech server disabled", isError = false)
             refreshStatus()
             onChanged?.invoke()
+        }
+
+        btnSpeechTest?.setOnClickListener {
+            commitAllKeypadEngines()
+            dismiss()
+            onOpenSpeechTest?.invoke()
         }
 
         btnClose?.setOnClickListener {

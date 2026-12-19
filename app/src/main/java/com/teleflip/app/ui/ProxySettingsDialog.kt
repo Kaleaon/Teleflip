@@ -62,7 +62,12 @@ class ProxySettingsDialog(
         fun updateAutoFailoverButton() {
             val autoEnabled = ProxyStorage.isAutoProxyFailoverEnabled(context)
             btnAutoFailoverToggle?.text = if (autoEnabled) "🔄 Auto Failover: Enabled" else "⏸️ Auto Failover: Disabled (Manual)"
-            btnAutoFailoverToggle?.setTextColor(context.getColor(if (autoEnabled) R.color.focus_highlight_gold else R.color.text_secondary))
+            btnAutoFailoverToggle?.setTextColor(
+                ThemeApplier.resolveColor(
+                    context,
+                    if (autoEnabled) R.attr.tfFocusGold else R.attr.tfTextSecondary,
+                ),
+            )
             AccessibilitySemantics.applyToggle(
                 view = btnAutoFailoverToggle,
                 checked = autoEnabled,
@@ -200,7 +205,7 @@ class ProxySettingsDialog(
                 val emptyTv =
                     TextView(context).apply {
                         text = "No proxy servers configured."
-                        setTextColor(context.getColor(R.color.text_hint))
+                        setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextHint))
                         textSize = 12f
                         setPadding(0, 8, 0, 8)
                     }
@@ -237,7 +242,12 @@ class ProxySettingsDialog(
                     TextView(context).apply {
                         val statusText = if (proxy.isEnabled) " [ACTIVE]" else ""
                         text = "• [${proxy.type.name}] ${proxy.server}:${proxy.port}$statusText"
-                        setTextColor(context.getColor(if (proxy.isEnabled) R.color.focus_highlight_gold else R.color.text_primary))
+                        setTextColor(
+                            ThemeApplier.resolveColor(
+                                context,
+                                if (proxy.isEnabled) R.attr.tfFocusGold else R.attr.tfTextPrimary,
+                            ),
+                        )
                         textSize = 13f
                     }
                 row.addView(titleTv)
@@ -265,7 +275,7 @@ class ProxySettingsDialog(
                         id = View.generateViewId()
                         text = if (proxy.isEnabled) "Disable" else "Enable"
                         textSize = 11f
-                        setTextColor(context.getColor(R.color.text_primary))
+                        setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextPrimary))
                         setBackgroundResource(if (proxy.isEnabled) R.drawable.bg_item_selector else R.drawable.bg_button_selector)
                         isFocusable = true
                         isFocusableInTouchMode = true
@@ -297,7 +307,7 @@ class ProxySettingsDialog(
                         id = View.generateViewId()
                         text = "Delete"
                         textSize = 11f
-                        setTextColor(context.getColor(R.color.text_error))
+                        setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextError))
                         setBackgroundResource(R.drawable.bg_item_selector)
                         isFocusable = true
                         isFocusableInTouchMode = true

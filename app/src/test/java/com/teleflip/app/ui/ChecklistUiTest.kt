@@ -5,8 +5,10 @@ package com.teleflip.app.ui
 import android.app.Application
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -228,5 +231,170 @@ class ChecklistUiTest {
         )
         assertEquals("Only the checklist creator can mark tasks done", toasts.last().first)
         restrictedDialog.dismiss()
+    }
+
+    @Test
+    fun testChecklistDialogPerFieldModeBadgesHideOnButtonsAndStep2AndRestoreOnBack() {
+        val dialog = ChecklistDialog(context) { _, _, _, _ -> }
+        dialog.show()
+
+        val livTitle = dialog.findViewById<LabeledInputView>(R.id.liv_checklist_title)
+        val livTask1 = dialog.findViewById<LabeledInputView>(R.id.liv_checklist_task1)
+        val livTask2 = dialog.findViewById<LabeledInputView>(R.id.liv_checklist_task2)
+        val livTask3 = dialog.findViewById<LabeledInputView>(R.id.liv_checklist_task3)
+        val livTask4 = dialog.findViewById<LabeledInputView>(R.id.liv_checklist_task4)
+        val allInputs = listOf(livTitle, livTask1, livTask2, livTask3, livTask4)
+        val btnNext = dialog.findViewById<Button>(R.id.btn_checklist_next)
+        val btnBack = dialog.findViewById<Button>(R.id.btn_checklist_back)
+
+        // Initially title is focused -> only title mode badge is visible
+        assertTrue(livTitle.editText.isFocused)
+        assertEquals(View.VISIBLE, livTitle.modeView.visibility)
+        assertEquals(View.GONE, livTask1.modeView.visibility)
+        assertEquals(View.GONE, livTask2.modeView.visibility)
+        assertEquals(View.GONE, livTask3.modeView.visibility)
+        assertEquals(View.GONE, livTask4.modeView.visibility)
+
+        // Moving focus to task 1 moves the visible mode badge to task 1
+        livTask1.editText.requestFocus()
+        assertEquals(View.GONE, livTitle.modeView.visibility)
+        assertEquals(View.VISIBLE, livTask1.modeView.visibility)
+
+        // Moving focus to a Step 1 button hides all mode badges
+        btnNext.requestFocus()
+        allInputs.forEach { assertEquals(View.GONE, it.modeView.visibility) }
+
+        // Advancing to Step 2 keeps all mode badges hidden
+        livTitle.editText.setText("Weekend Groceries")
+        livTask1.editText.setText("Buy milk")
+        btnNext.performClick()
+        assertEquals(View.VISIBLE, dialog.findViewById<LinearLayout>(R.id.layout_checklist_step2).visibility)
+        allInputs.forEach { assertEquals(View.GONE, it.modeView.visibility) }
+
+        // Returning to Step 1 refocuses title and restores only its mode badge
+        btnBack.performClick()
+        assertEquals(View.VISIBLE, dialog.findViewById<LinearLayout>(R.id.layout_checklist_step1).visibility)
+        assertTrue(livTitle.editText.isFocused)
+        assertEquals(View.VISIBLE, livTitle.modeView.visibility)
+        assertEquals(View.GONE, livTask1.modeView.visibility)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testChecklistDialogMatchParentSizingAndStepScrollResets() {
+        val dialog = ChecklistDialog(context) { _, _, _, _ -> }
+        dialog.show()
+
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dialog.window?.attributes?.width)
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, dialog.window?.attributes?.height)
+
+        val scrollView = dialog.findViewById<ScrollView>(R.id.scroll_checklist_content)
+        assertNotNull(scrollView)
+        val rootLayout = scrollView.parent as View
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, rootLayout.layoutParams.height)
+
+        val livTitle = dialog.findViewById<LabeledInputView>(R.id.liv_checklist_title)
+        val livTask1 = dialog.findViewById<LabeledInputView>(R.id.liv_checklist_task1)
+        val btnNext = dialog.findViewById<Button>(R.id.btn_checklist_next)
+        val btnBack = dialog.findViewById<Button>(R.id.btn_checklist_back)
+
+        livTitle.editText.setText("Trip Packing")
+        livTask1.editText.setText("Charger")
+
+        val scrollContent = scrollView.getChildAt(0)
+        scrollView.layout(0, 0, 240, 260)
+        scrollContent.layout(0, 0, 240, 600)
+
+        scrollView.scrollTo(0, 120)
+        assertEquals(120, scrollView.scrollY)
+        btnNext.performClick()
+        assertEquals(0, scrollView.scrollY)
+
+        scrollView.scrollTo(0, 80)
+        assertEquals(80, scrollView.scrollY)
+        btnBack.performClick()
+        assertEquals(0, scrollView.scrollY)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testShowChecklistMenuContextualCenterSoftkeyLabelsAndLiveRefresh() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume().visible().get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        val tm = mock(TelegramManager::class.java)
+        val writableMsg =
+            MessageModel(
+                id = 600L,
+                chatId = 42L,
+                senderName = "Alice",
+                text = "",
+                time = "12:00",
+                isOutbound = false,
+                mediaType = MediaType.CHECKLIST,
+                checklistTitle = "Weekend Groceries",
+                checklistTasks =
+                    listOf(
+                        ChecklistTask(1, "Buy milk", isDone = false),
+                        ChecklistTask(2, "Coffee beans", isDone = true),
+                    ),
+                checklistOthersCanAddTasks = true,
+                checklistOthersCanMarkTasksAsDone = true,
+            )
+        val messagesFlow = MutableStateFlow(mapOf(42L to listOf(writableMsg)))
+        `when`(tm.messages).thenReturn(messagesFlow)
+
+        val actions =
+            MediaMessageActions(
+                activity = activity,
+                telegramManager = tm,
+                notify = { _, _ -> },
+                commitInputEngines = {},
+                saveMessageToDevice = {},
+                requestVideoNotePermissions = {},
+            )
+
+        val dialog = actions.showChecklistMenu(writableMsg)
+        shadowOf(activity.mainLooper).idle()
+
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        assertEquals("Toggle", tvCenter.text.toString())
+
+        // Focus "+ Add Task" row -> center softkey switches to "Add"
+        val addRow = rv.findViewHolderForAdapterPosition(2)?.itemView
+        assertNotNull(addRow)
+        addRow!!.requestFocus()
+        assertEquals("Add", tvCenter.text.toString())
+
+        // Focus task row 1 -> center softkey returns to "Toggle"
+        val secondTaskRow = rv.findViewHolderForAdapterPosition(1)?.itemView
+        assertNotNull(secondTaskRow)
+        secondTaskRow!!.requestFocus()
+        assertEquals("Toggle", tvCenter.text.toString())
+
+        // Live permission update removes marking permission while preserving focus -> center softkey becomes "Select"
+        val readOnlyUpdate =
+            writableMsg.copy(
+                checklistOthersCanMarkTasksAsDone = false,
+                checklistCanMarkTasksAsDone = false,
+            )
+        messagesFlow.value = mapOf(42L to listOf(readOnlyUpdate))
+        shadowOf(activity.mainLooper).idle()
+        assertEquals("Select", tvCenter.text.toString())
+        dialog.dismiss()
+
+        // Initially read-only checklist shows "Select" instead of "Toggle"
+        val readOnlyMsg =
+            writableMsg.copy(
+                id = 601L,
+                checklistOthersCanAddTasks = false,
+                checklistCanAddTasks = false,
+                checklistOthersCanMarkTasksAsDone = false,
+                checklistCanMarkTasksAsDone = false,
+            )
+        val readOnlyDialog = actions.showChecklistMenu(readOnlyMsg)
+        shadowOf(activity.mainLooper).idle()
+        assertEquals("Select", readOnlyDialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+        readOnlyDialog.dismiss()
     }
 }

@@ -109,6 +109,39 @@ class TelegramFeaturesTest {
     }
 
     @Test
+    fun testBatchForwardPassesPrivacyFlagsAndEnforcesBatchLimit() {
+        val sentRequests = mutableListOf<TdApi.Function<*>>()
+        val features =
+            TelegramFeatures { req, cb ->
+                sentRequests.add(req)
+                cb(TdApi.Messages(0, emptyArray()))
+            }
+
+        var emptyResult: Result<TdApi.Messages>? = null
+        features.forward(fromChatId = 2L, destinationId = 5L, ids = longArrayOf()) { emptyResult = it }
+        assertTrue("Empty batch must fail", emptyResult?.isFailure == true)
+
+        var tooManyResult: Result<TdApi.Messages>? = null
+        features.forward(fromChatId = 2L, destinationId = 5L, ids = LongArray(101) { it.toLong() + 1L }) { tooManyResult = it }
+        assertTrue("Batch > 100 must fail", tooManyResult?.isFailure == true)
+
+        features.forward(
+            fromChatId = 2L,
+            destinationId = 5L,
+            ids = longArrayOf(30L, 10L, 20L, 10L),
+            sendCopy = true,
+            removeCaption = true,
+        ) {}
+
+        val req = sentRequests.filterIsInstance<TdApi.ForwardMessages>().single()
+        assertEquals(5L, req.chatId)
+        assertEquals(2L, req.fromChatId)
+        assertEquals(listOf(10L, 20L, 30L), req.messageIds.toList())
+        assertTrue("sendCopy should be true", req.sendCopy)
+        assertTrue("removeCaption should be true", req.removeCaption)
+    }
+
+    @Test
     fun testTelegramToSComplianceMethods() {
         // Calling ToS methods without active native client should be safe and no-op without crashing
         telegramManager.openChat(1L)

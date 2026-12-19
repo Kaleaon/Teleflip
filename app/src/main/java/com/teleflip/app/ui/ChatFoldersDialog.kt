@@ -234,6 +234,11 @@ class ChatFoldersDialog(
 
     private fun bindPickerListeners() {
         btnPickerDone?.setOnClickListener { confirmChatPicker() }
+        btnPickerDone?.setOnFocusChangeListener { _, _ ->
+            if (mode == Mode.CHAT_PICKER) {
+                updateSoftkeys()
+            }
+        }
     }
 
     private fun bindShareLinksListeners() {
@@ -513,7 +518,7 @@ class ChatFoldersDialog(
         renderChatPicker()
         updateSoftkeys()
         scrollView?.scrollTo(0, 0)
-        val first = pickerContainer?.getChildAt(0) ?: btnPickerDone
+        val first = findFirstFocusable(pickerContainer) ?: btnPickerDone
         first?.post { first.requestFocus() }
     }
 
@@ -554,6 +559,11 @@ class ChatFoldersDialog(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             (38 * density).toInt(),
                         ).apply { bottomMargin = (4 * density).toInt() }
+                    setOnFocusChangeListener { _, hasFocus ->
+                        if (hasFocus && mode == Mode.CHAT_PICKER) {
+                            updateSoftkeys()
+                        }
+                    }
                     setOnClickListener {
                         if (chat.id in targetSet) {
                             targetSet.remove(chat.id)
@@ -587,6 +597,11 @@ class ChatFoldersDialog(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             (38 * density).toInt(),
                         ).apply { bottomMargin = (4 * density).toInt() }
+                    setOnFocusChangeListener { _, hasFocus ->
+                        if (hasFocus && mode == Mode.CHAT_PICKER) {
+                            updateSoftkeys()
+                        }
+                    }
                     setOnClickListener {
                         if (!editingLinkChatIds.add(chatId)) {
                             editingLinkChatIds.remove(chatId)
@@ -660,10 +675,12 @@ class ChatFoldersDialog(
         btnCreateInviteLink?.post { btnCreateInviteLink?.requestFocus() }
     }
 
-    private fun loadShareInviteLinks() {
+    private fun loadShareInviteLinks(focusFirstLinkWhenLoaded: Boolean = false) {
+        val focusWasInLinks = isFocusInside(shareLinksContainer)
         tvShareLinksEmpty?.text = "Loading invite links..."
         tvShareLinksEmpty?.visibility = View.VISIBLE
         shareLinksContainer?.removeAllViews()
+        ensureShareLinksFocus(preferFirstLinkAction = false)
         telegramManager.getChatFolderInviteLinks(editingFolderId) { result ->
             if (!isShowing || mode != Mode.SHARE_LINKS) return@getChatFolderInviteLinks
             result.fold(
@@ -671,23 +688,24 @@ class ChatFoldersDialog(
                     clearDialogError()
                     shareInviteLinks.clear()
                     shareInviteLinks.addAll(links)
-                    renderShareLinks()
+                    renderShareLinks(preferFirstLinkAction = focusFirstLinkWhenLoaded || focusWasInLinks)
                 },
                 onFailure = { error ->
                     shareInviteLinks.clear()
                     renderShareLinks()
-                    showDialogError(ChatFolderInvitePolicy.formatError(error.message))
+                    showDialogError(ChatFolderInvitePolicy.formatError(error.message), btnCreateInviteLink)
                 },
             )
         }
     }
 
-    private fun renderShareLinks() {
+    private fun renderShareLinks(preferFirstLinkAction: Boolean = false) {
         val container = shareLinksContainer ?: return
         container.removeAllViews()
         if (shareInviteLinks.isEmpty()) {
             tvShareLinksEmpty?.text = "No invite links yet. Create one to share this folder."
             tvShareLinksEmpty?.visibility = View.VISIBLE
+            ensureShareLinksFocus(preferFirstLinkAction = false)
             return
         }
         tvShareLinksEmpty?.visibility = View.GONE
@@ -702,6 +720,54 @@ class ChatFoldersDialog(
                 )
             container.addView(card)
         }
+        ensureShareLinksFocus(preferFirstLinkAction = preferFirstLinkAction)
+    }
+
+    private fun ensureShareLinksFocus(preferFirstLinkAction: Boolean) {
+        if (mode != Mode.SHARE_LINKS) return
+        val firstLinkAction = findFirstFocusable(shareLinksContainer)
+        if (preferFirstLinkAction) {
+            (firstLinkAction ?: btnCreateInviteLink)?.requestFocus()
+            return
+        }
+        if (!hasValidShareLinksFocus()) {
+            (firstLinkAction ?: btnCreateInviteLink)?.requestFocus()
+        }
+    }
+
+    private fun hasValidShareLinksFocus(): Boolean {
+        val focused = currentFocus ?: return false
+        val section = shareLinksSection ?: return false
+        return focused.isAttachedToWindow && focused.isShown && isDescendantOf(focused, section)
+    }
+
+    private fun isFocusInside(container: View?): Boolean {
+        val focused = currentFocus ?: return false
+        val target = container ?: return false
+        return isDescendantOf(focused, target)
+    }
+
+    private fun isDescendantOf(
+        view: View,
+        ancestor: View,
+    ): Boolean {
+        var current: View? = view
+        while (current != null) {
+            if (current === ancestor) return true
+            current = current.parent as? View
+        }
+        return false
+    }
+
+    private fun findFirstFocusable(view: View?): View? {
+        if (view == null || view.visibility != View.VISIBLE) return null
+        if (view.isFocusable && view.isEnabled) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findFirstFocusable(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun startInviteLinkChatSelection(existingLink: TdApi.ChatFolderInviteLink?) {
@@ -804,7 +870,7 @@ class ChatFoldersDialog(
                         onSuccess = {
                             clearDialogError()
                             StatusMessageDispatcher.showStatus(context, "Revoked invite link", isError = false)
-                            loadShareInviteLinks()
+                            loadShareInviteLinks(focusFirstLinkWhenLoaded = true)
                         },
                         onFailure = { error ->
                             showDialogError(ChatFolderInvitePolicy.formatError(error.message))
@@ -947,15 +1013,17 @@ class ChatFoldersDialog(
                     },
                     onRight = { handleBackNavigation() },
                 )
-            Mode.CHAT_PICKER ->
+            Mode.CHAT_PICKER -> {
+                val centerLabel = if (btnPickerDone?.hasFocus() == true || currentFocus === btnPickerDone) "Done" else "Toggle"
                 setupSoftkeys(
                     left = "Done",
-                    center = "Toggle",
+                    center = centerLabel,
                     right = "Back",
                     onLeft = { confirmChatPicker() },
                     onCenter = { currentFocus?.performClick() },
                     onRight = { returnFromChatPicker() },
                 )
+            }
             Mode.SHARE_LINKS ->
                 setupSoftkeys(
                     left = "New",

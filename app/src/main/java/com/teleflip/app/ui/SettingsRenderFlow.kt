@@ -89,9 +89,10 @@ class SettingsRenderActionsA(
     val updateActiveCallOverlay: () -> Unit,
 )
 
-/** Focus-chain action the settings render calls. */
+/** Focus-chain and diagnostics/test actions the settings render calls. */
 class SettingsRenderActionsB(
     val rebuildProfileFocusChain: (List<View>) -> Unit,
+    val showMcpTestDialog: () -> Unit = {},
 )
 
 /**
@@ -175,6 +176,7 @@ class SettingsRenderFlow(
         val btnAskQuestion = view.findViewById<Button>(R.id.btn_ask_question)
         val btnTelegramFaq = view.findViewById<Button>(R.id.btn_telegram_faq)
         val btnSendBugReports = view.findViewById<Button>(R.id.btn_send_bug_reports)
+        val btnDiagnostics = view.findViewById<Button>(R.id.btn_diagnostics)
         val btnSave = view.findViewById<Button>(R.id.btn_save_config)
         val btnLogout = view.findViewById<Button>(R.id.btn_logout)
         val btnBack = view.findViewById<Button>(R.id.btn_back_to_chats)
@@ -323,9 +325,12 @@ class SettingsRenderFlow(
         }
         updateMcpLabel()
         btnMcpSettings?.setOnClickListener {
-            McpSettingsDialog(activity, stateA.telegramManager().keypadTimeoutMs) {
-                updateMcpLabel()
-            }.show()
+            McpSettingsDialog(
+                context = activity,
+                timeoutMs = stateA.telegramManager().keypadTimeoutMs,
+                onChanged = { updateMcpLabel() },
+                onOpenSpeechTest = { actionsB.showMcpTestDialog() },
+            ).show()
         }
 
         fun updateMcpControlLabel() {
@@ -339,9 +344,20 @@ class SettingsRenderFlow(
         }
         updateMcpControlLabel()
         btnMcpControl?.setOnClickListener {
-            McpControlDialog(activity) {
-                updateMcpControlLabel()
-            }.show()
+            binding.mcpControlDialog?.let { existing ->
+                if (existing.isShowing) existing.dismiss()
+            }
+            val dialog =
+                McpControlDialog(activity) {
+                    updateMcpControlLabel()
+                }
+            dialog.setOnDismissListener {
+                if (binding.mcpControlDialog == dialog) {
+                    binding.mcpControlDialog = null
+                }
+            }
+            binding.mcpControlDialog = dialog
+            dialog.show()
         }
 
         // On-device voice model (parity B10 slice 2): label carries
@@ -483,21 +499,13 @@ class SettingsRenderFlow(
         btnSendBugReports?.setOnClickListener {
             dialogsB.selfUpdateReportFlow().sendOldestQueuedReport { updateBugReportsLabel() }
         }
+        btnDiagnostics?.setOnClickListener { DiagnosticsDialog(activity).show() }
 
-        fun updateBgPushLabel(enabled: Boolean) {
-            btnBgPush?.text =
-                if (enabled) {
-                    "🔔 Closed-Flip Background Push: ON"
-                } else {
-                    "🔕 Closed-Flip Background Push: OFF"
-                }
-            applySettingsSwitch(btnBgPush, enabled, "Closed-Flip Background Push")
-        }
-        updateBgPushLabel(stateA.telegramManager().backgroundPushEnabled)
+        updateBgPushButton(btnBgPush, stateA.telegramManager().backgroundPushEnabled)
         btnBgPush?.setOnClickListener {
             val newState = !stateA.telegramManager().backgroundPushEnabled
             stateA.telegramManager().backgroundPushEnabled = newState
-            updateBgPushLabel(newState)
+            updateBgPushButton(btnBgPush, newState)
             TeleFlipNotificationService.startOrStop(activity, newState)
             actionsA.showToast(if (newState) "Closed-flip background notifications enabled" else "Background notifications disabled", false)
         }
@@ -505,15 +513,11 @@ class SettingsRenderFlow(
             dialogsA.chatMuteBlockedUsersDialogs().showNotificationScopesMenu()
         }
 
-        fun updateSyncContactsLabel(enabled: Boolean) {
-            btnSyncContacts?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
-            applySettingsSwitch(btnSyncContacts, enabled, "Sync Contacts")
-        }
-        updateSyncContactsLabel(stateA.telegramManager().syncContactsEnabled)
+        updateSyncContactsButton(btnSyncContacts, stateA.telegramManager().syncContactsEnabled)
         btnSyncContacts?.setOnClickListener {
             val newState = !stateA.telegramManager().syncContactsEnabled
             stateA.telegramManager().syncContactsEnabled = newState
-            updateSyncContactsLabel(newState)
+            updateSyncContactsButton(btnSyncContacts, newState)
             if (newState) {
                 val hasPerm =
                     ContextCompat.checkSelfPermission(
@@ -674,6 +678,7 @@ class SettingsRenderFlow(
                 btnAskQuestion,
                 btnTelegramFaq,
                 btnSendBugReports,
+                btnDiagnostics,
                 btnSave,
                 btnLogout,
                 btnBack,
@@ -799,6 +804,27 @@ private fun applySettingsSwitch(
         role = AccessibilitySemantics.ToggleRole.SWITCH,
         label = label,
     )
+}
+
+private fun updateBgPushButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text =
+        if (enabled) {
+            "🔔 Closed-Flip Background Push: ON"
+        } else {
+            "🔕 Closed-Flip Background Push: OFF"
+        }
+    applySettingsSwitch(button, enabled, "Closed-Flip Background Push")
+}
+
+private fun updateSyncContactsButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
+    applySettingsSwitch(button, enabled, "Sync Contacts")
 }
 
 private fun bindTranslationLanguageButton(

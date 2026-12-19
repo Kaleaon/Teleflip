@@ -140,7 +140,7 @@ class ChatFolderAppearanceDialogs(
      */
     fun showWallpaperPicker(chat: ChatModel) {
         commitInputEngines()
-        val forDark = ThemePalettes.byId(ThemeApplier.currentPaletteId(activity)).isDark
+        val forDark = ThemePalettes.byId(ThemeApplier.effectivePaletteId(activity)).isDark
         notify("Loading wallpapers...", false)
         telegramManager.loadInstalledWallpapers(forDark) { installed ->
             if (installed.isEmpty()) {
@@ -298,7 +298,7 @@ class ChatFolderAppearanceDialogs(
         // D2: no explicit wallpaper, but an emoji theme still
         // tints the conversation with its washed accent.
         val theme = telegramManager.emojiChatThemes.value.firstOrNull { it.name == themeName }
-        val forDarkTheme = ThemePalettes.byId(ThemeApplier.currentPaletteId(activity)).isDark
+        val forDarkTheme = ThemePalettes.byId(ThemeApplier.effectivePaletteId(activity)).isDark
         val themeColors = theme?.let { ChatThemePolicy.paintFallbackColors(it, forDarkTheme) }.orEmpty()
         rv.background =
             if (themeColors.isEmpty()) {
@@ -312,7 +312,7 @@ class ChatFolderAppearanceDialogs(
         rv: RecyclerView,
         option: WallpaperOption,
     ) {
-        val forDark = ThemePalettes.byId(ThemeApplier.currentPaletteId(activity)).isDark
+        val forDark = ThemePalettes.byId(ThemeApplier.effectivePaletteId(activity)).isDark
         val colors = ChatWallpaperPolicy.paintColors(option, forDark)
         rv.background =
             when {

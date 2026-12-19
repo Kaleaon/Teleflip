@@ -41,6 +41,7 @@ class ConversationKeypadActions(
     val showMessageOptionsMenu: (MessageModel) -> Unit,
     val showQuickReplies: (ChatModel) -> Unit = {},
     val jumpToBottom: () -> Boolean = { false },
+    val toggleFocusedVoiceMessage: () -> Boolean = { false },
 )
 
 class ConversationKeypadSoftkeyFlow(
@@ -49,6 +50,7 @@ class ConversationKeypadSoftkeyFlow(
     private val actions: ConversationKeypadActions,
 ) {
     private val activeVoiceSeekKeys: MutableSet<Int> = mutableSetOf()
+    private var activeVoiceToggleKey: Boolean = false
     private var activeJumpToBottomKey: Boolean = false
 
     private fun isVoiceCaptureOrReviewActive(): Boolean = state.audioCaptureMode() != AudioCaptureMode.NONE
@@ -72,6 +74,26 @@ class ConversationKeypadSoftkeyFlow(
             return false
         }
         return event.action == KeyEvent.ACTION_UP && activeVoiceSeekKeys.remove(keyCode)
+    }
+
+    private fun handleVoiceToggleKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_5) return false
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.repeatCount > 0) return activeVoiceToggleKey
+            if (state.etComposeInput()?.hasFocus() != true && actions.toggleFocusedVoiceMessage()) {
+                activeVoiceToggleKey = true
+                return true
+            }
+            return false
+        }
+        val wasActive = event.action == KeyEvent.ACTION_UP && activeVoiceToggleKey
+        if (wasActive) {
+            activeVoiceToggleKey = false
+        }
+        return wasActive
     }
 
     private fun handleJumpToBottomKey(
@@ -100,6 +122,7 @@ class ConversationKeypadSoftkeyFlow(
         val isKeypadKey = isConversationKeypadKey(keyCode)
         if (isVoiceCaptureOrReviewActive()) {
             activeVoiceSeekKeys.clear()
+            activeVoiceToggleKey = false
             activeJumpToBottomKey = false
             return isKeypadKey
         }
@@ -109,6 +132,10 @@ class ConversationKeypadSoftkeyFlow(
         // compose engine below, which owns the digits as T9 input while
         // typing; when no seek runs, the keys fall through unchanged.
         if (handleVoiceSeekKey(keyCode, event)) return true
+
+        // In Conversation: `5` pauses or resumes the focused voice/audio row
+        // while it is playing or paused and compose is unfocused.
+        if (handleVoiceToggleKey(keyCode, event)) return true
 
         // In Conversation: `0` triggers Jump to Bottom when scrolled up
         // and the compose input is not focused.

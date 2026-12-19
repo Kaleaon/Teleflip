@@ -6,9 +6,11 @@ import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
@@ -35,19 +37,25 @@ class ChecklistDialog(
 
     override fun getErrorTextView(): TextView? = tvError
 
+    override fun onStart() {
+        super.onStart()
+        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_create_checklist)
         setupDismissKeys()
 
         tvError = findViewById(R.id.tv_checklist_error)
-        val tvMode = findViewById<TextView>(R.id.tv_checklist_input_mode)
 
-        val etTitle = findViewById<LabeledInputView>(R.id.liv_checklist_title)?.editText
-        val etTask1 = findViewById<LabeledInputView>(R.id.liv_checklist_task1)?.editText
-        val etTask2 = findViewById<LabeledInputView>(R.id.liv_checklist_task2)?.editText
-        val etTask3 = findViewById<LabeledInputView>(R.id.liv_checklist_task3)?.editText
-        val etTask4 = findViewById<LabeledInputView>(R.id.liv_checklist_task4)?.editText
+        val livTitle = findViewById<LabeledInputView>(R.id.liv_checklist_title)
+        val livTask1 = findViewById<LabeledInputView>(R.id.liv_checklist_task1)
+        val livTask2 = findViewById<LabeledInputView>(R.id.liv_checklist_task2)
+        val livTask3 = findViewById<LabeledInputView>(R.id.liv_checklist_task3)
+        val livTask4 = findViewById<LabeledInputView>(R.id.liv_checklist_task4)
+
+        val etTitle = livTitle?.editText
 
         val btnNext = findViewById<Button>(R.id.btn_checklist_next)
         val btnCancel = findViewById<Button>(R.id.btn_checklist_cancel)
@@ -58,7 +66,10 @@ class ChecklistDialog(
 
         val focusChangeListener = View.OnFocusChangeListener { _, _ -> updateSoftkeys() }
 
-        bindInputEngines(listOfNotNull(etTitle, etTask1, etTask2, etTask3, etTask4), tvMode, focusChangeListener)
+        bindInputEngines(
+            listOfNotNull(livTitle, livTask1, livTask2, livTask3, livTask4),
+            focusChangeListener,
+        )
 
         listOfNotNull(btnNext, btnCancel, btnOthersMark, btnOthersAdd, btnSubmit, btnBack).forEach {
             it.onFocusChangeListener = focusChangeListener
@@ -121,11 +132,11 @@ class ChecklistDialog(
     }
 
     private fun bindInputEngines(
-        editFields: List<EditText>,
-        tvMode: TextView?,
+        labeledInputs: List<LabeledInputView>,
         focusChangeListener: View.OnFocusChangeListener,
     ) {
-        editFields.forEach { field ->
+        labeledInputs.forEach { liv ->
+            val field = liv.editText
             field.onFocusChangeListener = focusChangeListener
             field.doAfterTextChanged {
                 if (field.error != null) {
@@ -135,11 +146,12 @@ class ChecklistDialog(
             val engine =
                 KeypadInputEngine(
                     editText = field,
-                    modeIndicator = tvMode,
+                    modeIndicator = liv.modeView,
                     timeoutMs = timeoutMs,
                     onSymbolRequested = {
                         SymbolsDialog(context) { sym -> engines[field.id]?.insertSymbol(sym) }.show()
                     },
+                    showModeIndicatorOnlyWhenFocused = true,
                 )
             engines[field.id] = engine
             registerKeypadInput(field, engine)
@@ -218,6 +230,7 @@ class ChecklistDialog(
             val taskCount = getValidTasks().size
             tvSummary?.text = "List: $title ($taskCount task${if (taskCount == 1) "" else "s"})"
         }
+        findViewById<ScrollView>(R.id.scroll_checklist_content)?.scrollTo(0, 0)
         updateSoftkeys()
     }
 
