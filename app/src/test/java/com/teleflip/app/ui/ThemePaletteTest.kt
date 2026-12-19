@@ -43,6 +43,8 @@ class ThemePaletteTest {
             palette.badgeUnreadText,
             palette.online,
             palette.offline,
+            palette.recordBannerBg,
+            palette.slowModeBannerBg,
         )
 
     @Test
@@ -75,6 +77,8 @@ class ThemePaletteTest {
         assertEquals(0xFF0D1117.toInt(), dark.badgeUnreadText)
         assertEquals(0xFF4CAF50.toInt(), dark.online)
         assertEquals(0xFF8B95A1.toInt(), dark.offline)
+        assertEquals(0xFF2E1111.toInt(), dark.recordBannerBg)
+        assertEquals(0xFF1E2A38.toInt(), dark.slowModeBannerBg)
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.ui.BrowserImageMcpLaunchers
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.FontSizePolicy
+import com.teleflip.app.ui.NightModePolicy
 import com.teleflip.app.ui.ThemeApplier
 import com.teleflip.app.ui.ThemePalettes
 import org.junit.After
@@ -81,5 +82,15 @@ class BrowserIntentHandoffTest {
 
         controller.pause().stop().destroy()
         customDownloadDir.deleteRecursively()
+    }
+
+    @Test
+    fun testBuildBrowserIntentUsesEffectivePaletteWhenNightModeForcesDark() {
+        ThemeApplier.storePalette(context, ThemePalettes.TELEFLIP_LIGHT.id)
+        ThemeApplier.storeNightMode(context, NightModePolicy.ON.id)
+
+        val intent = BrowserImageMcpLaunchers.buildBrowserIntent(context, url = "https://example.com")
+
+        assertEquals(ThemePalettes.TELEFLIP_DARK.id, intent.getStringExtra(BrowserActivity.EXTRA_THEME_PALETTE_ID))
     }
 }

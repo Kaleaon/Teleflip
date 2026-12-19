@@ -40,6 +40,9 @@
         <item name="tfBadgeText">#0D1117</item>
         <item name="tfOnline">#4CAF50</item>
         <item name="tfOffline">#8B95A1</item>
+        <item name="tfRecordBannerBg">#2E1111</item>
+        <item name="tfSlowModeBannerBg">#1E2A38</item>
+        <item name="android:dialogTheme">@style/Theme.TeleFlip</item>
     </style>
 
     <!-- TeleFlip Dark — values verbatim from ThemePalettes.kt (teleflip-dark); the default theme is Theme.TeleFlip itself. -->
@@ -66,10 +69,13 @@
         <item name="tfBadgeText">#0D1117</item>
         <item name="tfOnline">#4CAF50</item>
         <item name="tfOffline">#8B95A1</item>
+        <item name="tfRecordBannerBg">#2E1111</item>
+        <item name="tfSlowModeBannerBg">#1E2A38</item>
         <item name="android:windowBackground">?attr/tfBackground</item>
         <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
         <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
         <item name="android:colorAccent">?attr/tfAccent</item>
+        <item name="android:dialogTheme">@style/Theme.TeleFlip.Dark</item>
     </style>
 
     <!-- TeleFlip Light — values verbatim from ThemePalettes.kt (teleflip-light); the default theme is Theme.TeleFlip itself. -->
@@ -96,10 +102,13 @@
         <item name="tfBadgeText">#FFFFFF</item>
         <item name="tfOnline">#2E7D32</item>
         <item name="tfOffline">#6B7B8C</item>
+        <item name="tfRecordBannerBg">#FFDAD6</item>
+        <item name="tfSlowModeBannerBg">#E3EFFF</item>
         <item name="android:windowBackground">?attr/tfBackground</item>
         <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
         <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
         <item name="android:colorAccent">?attr/tfAccent</item>
+        <item name="android:dialogTheme">@style/Theme.TeleFlip.Light</item>
     </style>
 
     <!-- LCARS — TNG — values verbatim from ThemePalettes.kt (lcars-tng); the default theme is Theme.TeleFlip itself. -->
@@ -126,10 +135,13 @@
         <item name="tfBadgeText">#000000</item>
         <item name="tfOnline">#4CAF50</item>
         <item name="tfOffline">#8B95A1</item>
+        <item name="tfRecordBannerBg">#330D0D</item>
+        <item name="tfSlowModeBannerBg">#241D3D</item>
         <item name="android:windowBackground">?attr/tfBackground</item>
         <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
         <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
         <item name="android:colorAccent">?attr/tfAccent</item>
+        <item name="android:dialogTheme">@style/Theme.TeleFlip.LcarsTng</item>
     </style>
 
     <!-- LCARS — Blue — values verbatim from ThemePalettes.kt (lcars-blue); the default theme is Theme.TeleFlip itself. -->
@@ -156,10 +168,13 @@
         <item name="tfBadgeText">#0C0814</item>
         <item name="tfOnline">#4CAF50</item>
         <item name="tfOffline">#8B95A1</item>
+        <item name="tfRecordBannerBg">#2E111D</item>
+        <item name="tfSlowModeBannerBg">#1D1B38</item>
         <item name="android:windowBackground">?attr/tfBackground</item>
         <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
         <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
         <item name="android:colorAccent">?attr/tfAccent</item>
+        <item name="android:dialogTheme">@style/Theme.TeleFlip.LcarsBlue</item>
     </style>
 
     <!-- Metro — Zune — values verbatim from ThemePalettes.kt (metro-zune); the default theme is Theme.TeleFlip itself. -->
@@ -186,10 +201,13 @@
         <item name="tfBadgeText">#000000</item>
         <item name="tfOnline">#4CAF50</item>
         <item name="tfOffline">#8B95A1</item>
+        <item name="tfRecordBannerBg">#2E1111</item>
+        <item name="tfSlowModeBannerBg">#1A1A1A</item>
         <item name="android:windowBackground">?attr/tfBackground</item>
         <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
         <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
         <item name="android:colorAccent">?attr/tfAccent</item>
+        <item name="android:dialogTheme">@style/Theme.TeleFlip.MetroZune</item>
     </style>
 
     <!-- Metro — Magenta — values verbatim from ThemePalettes.kt (metro-magenta); the default theme is Theme.TeleFlip itself. -->
@@ -216,9 +234,12 @@
         <item name="tfBadgeText">#FFFFFF</item>
         <item name="tfOnline">#4CAF50</item>
         <item name="tfOffline">#8B95A1</item>
+        <item name="tfRecordBannerBg">#330D1A</item>
+        <item name="tfSlowModeBannerBg">#1F141C</item>
         <item name="android:windowBackground">?attr/tfBackground</item>
         <item name="android:textColorPrimary">?attr/tfTextPrimary</item>
         <item name="android:textColorSecondary">?attr/tfTextSecondary</item>
         <item name="android:colorAccent">?attr/tfAccent</item>
+        <item name="android:dialogTheme">@style/Theme.TeleFlip.MetroMagenta</item>
     </style>
 </resources>
