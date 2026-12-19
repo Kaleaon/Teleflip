@@ -108,9 +108,7 @@ class MediaViewerDialog(
     private var progressJob: Job? = null
     private var mediaResolveJob: Job? = null
 
-    private var btnZoomIn: Button? = null
-    private var btnZoomOut: Button? = null
-    private var btnReset: Button? = null
+    private var layoutViewerControls: View? = null
     private var btnPlayPause: Button? = null
     private var btnRewind: Button? = null
     private var btnFastForward: Button? = null
@@ -268,9 +266,7 @@ class MediaViewerDialog(
                 }
             }
 
-        btnZoomIn = findViewById(R.id.btn_viewer_zoom_in)
-        btnZoomOut = findViewById(R.id.btn_viewer_zoom_out)
-        btnReset = findViewById(R.id.btn_viewer_reset)
+        layoutViewerControls = findViewById(R.id.layout_viewer_controls)
         btnPlayPause = findViewById(R.id.btn_viewer_play_pause)
         btnRewind = findViewById(R.id.btn_viewer_rewind)
         btnFastForward = findViewById(R.id.btn_viewer_fast_forward)
@@ -278,9 +274,6 @@ class MediaViewerDialog(
         btnSave = findViewById(R.id.btn_viewer_save)
 
         listOf(
-            Triple(btnZoomIn, "Zoom in") { cycleZoomIn() },
-            Triple(btnZoomOut, "Zoom out") { zoomOut() },
-            Triple(btnReset, "Reset zoom and position") { resetZoomAndPan() },
             Triple(btnSave, "Save media") { onSaveMedia(message) },
             Triple(btnPlayPause, "Play or pause video") { toggleVideoPlayback() },
             Triple(btnRewind, "Rewind 5 seconds") { seekVideoBy(-5000) },
@@ -295,7 +288,7 @@ class MediaViewerDialog(
             mediaViewerButtonFocus(
                 rows =
                     listOf(
-                        listOfNotNull(btnZoomIn, btnZoomOut, btnReset, btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave),
+                        listOfNotNull(btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave),
                         footerButtons,
                     ),
                 currentFocus = { currentFocus },
@@ -828,17 +821,14 @@ class MediaViewerDialog(
 
     private fun updatePhotoControlsState() {
         val zoomDesc = ContentDescriptionFormatter.getZoomDescription(context, zoomLevel)
-        btnZoomIn?.let { ViewCompat.setStateDescription(it, zoomDesc) }
-        btnZoomOut?.let { ViewCompat.setStateDescription(it, zoomDesc) }
-        btnReset?.let { ViewCompat.setStateDescription(it, zoomDesc) }
+        footerButtons
+            .filter { it.id == R.id.btn_zoom_in || it.id == R.id.btn_zoom_out || it.id == R.id.btn_reset }
+            .forEach { ViewCompat.setStateDescription(it, zoomDesc) }
     }
 
     private fun setupControlBarButtons() {
         if (isVideoMedia) {
-            btnZoomIn?.visibility = View.GONE
-            btnZoomOut?.visibility = View.GONE
-            btnReset?.visibility = View.GONE
-
+            layoutViewerControls?.visibility = View.VISIBLE
             btnPlayPause?.visibility = View.VISIBLE
             btnRewind?.visibility = View.VISIBLE
             btnFastForward?.visibility = View.VISIBLE
@@ -848,15 +838,12 @@ class MediaViewerDialog(
             footerButtons.forEach { it.visibility = View.GONE }
             updateVideoControlsState()
         } else {
-            btnZoomIn?.visibility = View.VISIBLE
-            btnZoomOut?.visibility = View.VISIBLE
-            btnReset?.visibility = View.VISIBLE
-
+            layoutViewerControls?.visibility = View.GONE
             btnPlayPause?.visibility = View.GONE
             btnRewind?.visibility = View.GONE
             btnFastForward?.visibility = View.GONE
             btnSpeed?.visibility = View.GONE
-            btnSave?.visibility = View.VISIBLE
+            btnSave?.visibility = View.GONE
             layoutFooterActions?.visibility = View.VISIBLE
             footerButtons.forEach { it.visibility = View.VISIBLE }
             updatePhotoControlsState()

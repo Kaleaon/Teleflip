@@ -224,6 +224,13 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        if (activeChat != null && activeChat.id == msg.chatId) {
+            options.add(
+                MenuOption(options.size + 1, "Select Messages") {
+                    featureMenus.selectMessages(activeChat, initialSelectedIds = setOf(msg.id))
+                },
+            )
+        }
         if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
             options.add(
                 MenuOption(options.size + 1, activity.getString(R.string.mcp_read_aloud)) {

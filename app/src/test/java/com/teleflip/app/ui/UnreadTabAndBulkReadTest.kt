@@ -188,18 +188,28 @@ class UnreadTabAndBulkReadTest {
         assertTrue(tabUnread.isSelected)
         assertEquals("Unread (2)", tabUnread.text.toString())
 
-        // Open Chat Options and verify Mark all read is on page 1 (first 9 items)
+        // Open Chat Options -> More Tools and verify Mark all read is on page 1 (first 9 items)
         extractOptionsDialogs(activity).showChatListOptionsMenu()
         shadowOf(Looper.getMainLooper()).idle()
 
-        val menuDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-        assertNotNull("Expected OptionsMenuDialog to open", menuDialog)
+        val rootMenuDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected Chat Options dialog to open", rootMenuDialog)
         val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
         optionsField.isAccessible = true
         @Suppress("UNCHECKED_CAST")
+        val rootOptions = optionsField.get(rootMenuDialog) as List<MenuOption>
+        val moreToolsOption = rootOptions.firstOrNull { it.title.contains("More Tools") }
+        assertNotNull("Expected More Tools option in Chat Options", moreToolsOption)
+        moreToolsOption!!.action()
+        rootMenuDialog?.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val menuDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected More Tools OptionsMenuDialog to open", menuDialog)
+        @Suppress("UNCHECKED_CAST")
         val options = optionsField.get(menuDialog) as List<MenuOption>
         val markAllIdx = options.indexOfFirst { it.title.contains("Mark all read", ignoreCase = true) }
-        assertTrue("Mark all read must be on page 1 (index 0..8), was $markAllIdx", markAllIdx in 0..8)
+        assertTrue("Mark all read must be on page 1 of More Tools (index 0..8), was $markAllIdx", markAllIdx in 0..8)
 
         // Trigger Mark all read -> opens confirmation dialog listing tab name and count
         options[markAllIdx].action()

@@ -154,6 +154,7 @@ class SettingsSoftkeyFocusTest {
                     R.id.btn_ask_question,
                     R.id.btn_telegram_faq,
                     R.id.btn_send_bug_reports,
+                    R.id.btn_diagnostics,
                 )
             SettingsCategory.DEVELOPER_API -> {
                 val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText

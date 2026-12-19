@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.content.ClipboardManager
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -45,6 +46,7 @@ class ChatFoldersDialogShareLinksTest {
     private val sentQueries = CopyOnWriteArrayList<TdApi.Function<*>>()
     private val activeLinks = mutableListOf<TdApi.ChatFolderInviteLink>()
     private var eligibleChatIds: LongArray = longArrayOf(102L, 103L)
+    private var getLinksError: TdApi.Error? = null
 
     @Before
     fun setUp() {
@@ -56,6 +58,7 @@ class ChatFoldersDialogShareLinksTest {
         activeLinks.clear()
         activeLinks.add(TdApi.ChatFolderInviteLink("https://t.me/addlist/workTeam26", "Team Onboarding", longArrayOf(102L, 103L)))
         eligibleChatIds = longArrayOf(102L, 103L)
+        getLinksError = null
 
         doAnswer { invocation ->
             val query = invocation.getArgument<TdApi.Function<*>>(0)
@@ -63,7 +66,7 @@ class ChatFoldersDialogShareLinksTest {
             sentQueries.add(query)
             when (query) {
                 is TdApi.GetChatFolderInviteLinks ->
-                    handler?.onResult(TdApi.ChatFolderInviteLinks(activeLinks.toTypedArray()))
+                    handler?.onResult(getLinksError ?: TdApi.ChatFolderInviteLinks(activeLinks.toTypedArray()))
                 is TdApi.GetChatsForChatFolderInviteLink ->
                     handler?.onResult(TdApi.Chats(eligibleChatIds.size, eligibleChatIds))
                 is TdApi.CreateChatFolderInviteLink -> {
@@ -220,6 +223,143 @@ class ChatFoldersDialogShareLinksTest {
         assertNotNull(deleteCall)
         assertEquals("https://t.me/addlist/workTeam26", deleteCall?.inviteLink)
         assertEquals(1, linksContainer.childCount)
+
+        dialog.dismiss()
+    }
+
+    private fun openWorkShareLinks(dialog: ChatFoldersDialog) {
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val foldersContainer = dialog.findViewById<LinearLayout>(R.id.layout_folders_container)
+        val firstCard = foldersContainer.getChildAt(0) as LinearLayout
+        (firstCard.getChildAt(0) as Button).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        dialog.findViewById<Button>(R.id.btn_folder_share_links).performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun revokingInviteLinkRestoresFocusToRemainingLinkOrCreateButtonAndCenterSoftkeyWorks() {
+        activeLinks.add(TdApi.ChatFolderInviteLink("https://t.me/addlist/secondLink", "Second Link", longArrayOf(102L)))
+        val dialog = ChatFoldersDialog(activity, telegramManager)
+        openWorkShareLinks(dialog)
+
+        val linksContainer = dialog.findViewById<LinearLayout>(R.id.layout_share_links_container)
+        assertEquals(2, linksContainer.childCount)
+
+        // Focus first link's Revoke button and confirm revocation
+        val firstActions = (linksContainer.getChildAt(0) as LinearLayout).getChildAt(2) as LinearLayout
+        val firstRevokeBtn = firstActions.getChildAt(2) as Button
+        firstRevokeBtn.requestFocus()
+        firstRevokeBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val firstConfirm = ShadowDialog.getLatestDialog() as DestructiveActionDialog
+        firstConfirm.findViewById<Button>(R.id.btn_destructive_confirm).performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, linksContainer.childCount)
+        val remainingActions = (linksContainer.getChildAt(0) as LinearLayout).getChildAt(2) as LinearLayout
+        val remainingCopyBtn = remainingActions.getChildAt(0) as Button
+        assertEquals("Focus should move to first remaining link's Copy button", remainingCopyBtn, dialog.currentFocus)
+        assertTrue("Focused control must remain attached", dialog.currentFocus?.isAttachedToWindow == true)
+
+        // Pressing Center softkey activates the focused Copy button
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        shadowOf(Looper.getMainLooper()).idle()
+        val clipboard = activity.getSystemService(ClipboardManager::class.java)
+        assertEquals("https://t.me/addlist/secondLink", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+
+        // Revoke the last remaining link -> focus falls back to btn_share_link_create
+        val lastRevokeBtn = remainingActions.getChildAt(2) as Button
+        lastRevokeBtn.requestFocus()
+        lastRevokeBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val lastConfirm = ShadowDialog.getLatestDialog() as DestructiveActionDialog
+        lastConfirm.findViewById<Button>(R.id.btn_destructive_confirm).performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(0, linksContainer.childCount)
+        val createBtn = dialog.findViewById<Button>(R.id.btn_share_link_create)
+        assertEquals("Revoking last link should focus btn_share_link_create", createBtn, dialog.currentFocus)
+
+        // Center softkey on btn_share_link_create should open invite link chat picker
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_folder_chat_picker_section).visibility)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun failedShareLinkReloadShowsErrorBannerAndKeepsFocusOnCreateButton() {
+        val dialog = ChatFoldersDialog(activity, telegramManager)
+        openWorkShareLinks(dialog)
+
+        val linksContainer = dialog.findViewById<LinearLayout>(R.id.layout_share_links_container)
+        val firstActions = (linksContainer.getChildAt(0) as LinearLayout).getChildAt(2) as LinearLayout
+        val revokeBtn = firstActions.getChildAt(2) as Button
+        revokeBtn.requestFocus()
+
+        getLinksError = TdApi.Error(500, "NETWORK_ERROR")
+        revokeBtn.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val confirmDialog = ShadowDialog.getLatestDialog() as DestructiveActionDialog
+        confirmDialog.findViewById<Button>(R.id.btn_destructive_confirm).performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val errorView = dialog.findViewById<TextView>(R.id.tv_folder_error)
+        val createBtn = dialog.findViewById<Button>(R.id.btn_share_link_create)
+        assertEquals(View.VISIBLE, errorView.visibility)
+        assertTrue(errorView.text.toString().isNotBlank())
+        assertEquals("Failed reload should keep focus on btn_share_link_create", createBtn, dialog.currentFocus)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun chatPickerCenterSoftkeyUpdatesBetweenToggleAndDoneOnFocusChange() {
+        val dialog = ChatFoldersDialog(activity, telegramManager)
+        openWorkShareLinks(dialog)
+
+        dialog.findViewById<Button>(R.id.btn_share_link_create).performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val pickerContainer = dialog.findViewById<LinearLayout>(R.id.layout_chat_picker_container)
+        val firstChatRow = pickerContainer.getChildAt(0) as Button
+        val btnPickerDone = dialog.findViewById<Button>(R.id.btn_chat_picker_done)
+        val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertEquals(firstChatRow, dialog.currentFocus)
+        assertEquals("Toggle", centerSoftkey.text.toString())
+
+        btnPickerDone.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(btnPickerDone, dialog.currentFocus)
+        assertEquals("Done", centerSoftkey.text.toString())
+
+        firstChatRow.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(firstChatRow, dialog.currentFocus)
+        assertEquals("Toggle", centerSoftkey.text.toString())
+
+        // Focus Done again and press Center softkey to confirm
+        btnPickerDone.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Done", centerSoftkey.text.toString())
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull("Center softkey on Done should open KeypadTextDialog", ShadowDialog.getLatestDialog() as? KeypadTextDialog)
 
         dialog.dismiss()
     }

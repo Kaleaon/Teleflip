@@ -239,14 +239,19 @@ class LayoutAccessibilityXmlTest {
 
         val buttonIds =
             listOf(
-                "@+id/btn_viewer_zoom_in",
-                "@+id/btn_viewer_zoom_out",
-                "@+id/btn_viewer_reset",
                 "@+id/btn_viewer_play_pause",
                 "@+id/btn_viewer_rewind",
                 "@+id/btn_viewer_fast_forward",
                 "@+id/btn_viewer_speed",
                 "@+id/btn_viewer_save",
+                "@+id/btn_zoom_in",
+                "@+id/btn_zoom_out",
+                "@+id/btn_pan_left",
+                "@+id/btn_pan_right",
+                "@+id/btn_pan_up",
+                "@+id/btn_pan_down",
+                "@+id/btn_reset",
+                "@+id/btn_save",
             )
 
         for (btnId in buttonIds) {

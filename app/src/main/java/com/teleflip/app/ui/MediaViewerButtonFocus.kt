@@ -12,11 +12,8 @@ import com.teleflip.app.R
  */
 private val STATIC_BUTTON_LABELS =
     mapOf(
-        R.id.btn_viewer_zoom_in to "Zoom +",
         R.id.btn_zoom_in to "Zoom +",
-        R.id.btn_viewer_zoom_out to "Zoom -",
         R.id.btn_zoom_out to "Zoom -",
-        R.id.btn_viewer_reset to "Reset",
         R.id.btn_reset to "Reset",
         R.id.btn_viewer_save to "Save",
         R.id.btn_save to "Save",

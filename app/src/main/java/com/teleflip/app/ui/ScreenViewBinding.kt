@@ -164,6 +164,7 @@ class ConversationBinding(
     val tvPaidMessageBannerText: TextView? = rootView.findViewById(R.id.tv_paid_message_banner_text)
     val layoutVoiceRecording: LinearLayout? = rootView.findViewById(R.id.layout_voice_recording)
     val layoutCompose: LinearLayout? = rootView.findViewById(R.id.layout_compose)
+    val tvRecordIcon: TextView? = rootView.findViewById(R.id.tv_record_icon)
     val tvRecordTimer: TextView? = rootView.findViewById(R.id.tv_record_timer)
     val tvRecordStatus: TextView? = rootView.findViewById(R.id.tv_record_status)
 
@@ -207,6 +208,7 @@ class SettingsBinding(
     var storageLabelsJob: Job? = null
     var proxyLabelJob: Job? = null
     var mcpLabelJob: Job? = null
+    var mcpControlDialog: McpControlDialog? = null
 
     override fun commitInputEngines() {
         settingsInputEngines.values.forEach { it.commitCurrentChar() }
@@ -215,6 +217,12 @@ class SettingsBinding(
     override fun unbind() {
         if (isUnbound) return
         isUnbound = true
+        mcpControlDialog?.let { dialog ->
+            if (dialog.isShowing) {
+                dialog.dismiss()
+            }
+        }
+        mcpControlDialog = null
         currentUserJob?.cancel()
         currentUserJob = null
         storageLabelsJob?.cancel()

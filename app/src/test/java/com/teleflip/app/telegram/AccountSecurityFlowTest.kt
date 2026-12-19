@@ -1,5 +1,7 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.SessionModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,9 +21,12 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AccountSecurityFlowTest {
@@ -207,5 +212,79 @@ class AccountSecurityFlowTest {
         var ttlErr: String? = null
         disconnected.setInactiveSessionTtl(30) { _, err -> ttlErr = err }
         assertEquals("Not connected", ttlErr)
+    }
+
+    @Test
+    fun loadBlockedUsersUsesUserCacheFirstAndBoundsGetUserConcurrency() {
+        val cache = BoundedCache<Long, TdApi.User>(TelegramManager.USER_CACHE_LIMIT)
+        cache[1L] =
+            TdApi.User().apply {
+                id = 1L
+                firstName = "Cached"
+                lastName = "Blocked"
+                phoneNumber = "+111"
+            }
+
+        val cap = 3
+        val fetchedIds = mutableListOf<Long>()
+        val pendingGetUsers = ArrayDeque<Pair<Long, Client.ResultHandler>>()
+        val inFlight = AtomicInteger(0)
+        var peakInFlight = 0
+
+        doAnswer { invocation ->
+            val fn = invocation.arguments[0] as TdApi.Function<*>
+            val handler = invocation.arguments[1] as Client.ResultHandler
+            when (fn) {
+                is TdApi.GetBlockedMessageSenders -> {
+                    val senders =
+                        Array<TdApi.MessageSender>(10) { idx ->
+                            TdApi.MessageSenderUser((idx + 1).toLong())
+                        }
+                    handler.onResult(TdApi.MessageSenders(senders.size, senders))
+                }
+                is TdApi.GetUser -> {
+                    fetchedIds.add(fn.userId)
+                    val current = inFlight.incrementAndGet()
+                    if (current > peakInFlight) peakInFlight = current
+                    pendingGetUsers.addLast(fn.userId to handler)
+                }
+            }
+            null
+        }.`when`(mockClient).send(any(), any())
+
+        val boundedFlow =
+            AccountSecurityFlow(
+                scope = CoroutineScope(SupervisorJob() + testDispatcher),
+                tdClient = { mockClient },
+                formatTime = { "2026-12-18" },
+                userCache = cache,
+                maxConcurrentUserFetches = cap,
+            )
+
+        var blockedResult: List<ContactModel>? = null
+        boundedFlow.loadBlockedUsers { blockedResult = it }
+
+        assertEquals(cap, pendingGetUsers.size)
+        assertFalse("Cached user 1L must not trigger GetUser", fetchedIds.contains(1L))
+
+        while (pendingGetUsers.isNotEmpty()) {
+            val (uid, handler) = pendingGetUsers.removeFirst()
+            inFlight.decrementAndGet()
+            handler.onResult(
+                TdApi.User().apply {
+                    id = uid
+                    firstName = "Blocked$uid"
+                    lastName = ""
+                    phoneNumber = ""
+                },
+            )
+            assertTrue("Expected in-flight <= $cap, was ${inFlight.get()}", inFlight.get() <= cap)
+        }
+
+        assertEquals(cap, peakInFlight)
+        assertEquals(9, fetchedIds.size)
+        assertEquals(10, blockedResult?.size)
+        assertEquals("Cached", blockedResult?.first()?.firstName)
+        assertNotNull(cache[10L])
     }
 }
