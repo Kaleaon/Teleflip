@@ -403,6 +403,16 @@ data class ChatModel(
     // never know exists. Direct chats
     // only. Display only.
     val hasPostedToProfileStories: Boolean = false,
+    // Boosts still needed to unrestrict a
+    // restricted supergroup, from TdApi
+    // .SupergroupFullInfo.unrestrictBoostCount
+    // via UpdateSupergroupFullInfo (slice
+    // 361). Zero or unknown renders nothing;
+    // a positive count means the group is
+    // restricted and this many boosts would
+    // lift it -- otherwise invisible.
+    // Groups/channels only. Display only.
+    val unrestrictBoostCount: Int = 0,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

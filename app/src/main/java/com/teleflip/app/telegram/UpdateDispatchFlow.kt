@@ -170,6 +170,7 @@ class UpdateDispatchFlow(
                                 hasPinnedStories = fullInfo.hasPinnedStories,
                                 giftCount = fullInfo.giftCount,
                                 myBoostCount = fullInfo.myBoostCount,
+                                unrestrictBoostCount = fullInfo.unrestrictBoostCount,
                             )
                         }
                     }

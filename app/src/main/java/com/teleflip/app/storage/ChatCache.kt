@@ -289,6 +289,12 @@ data class CachedChat(
     // Default false keeps older lines
     // decoding as no profile stories.
     val hasPostedToProfileStories: Boolean = false,
+    // Slice 361 unrestrict-boost count,
+    // persisted so it shows on cold start
+    // before UpdateSupergroupFullInfo
+    // answers. Default 0 keeps older lines
+    // decoding as none known.
+    val unrestrictBoostCount: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -507,6 +513,7 @@ data class CachedChat(
             giftCount = giftCount,
             myBoostCount = myBoostCount,
             hasPostedToProfileStories = hasPostedToProfileStories,
+            unrestrictBoostCount = unrestrictBoostCount,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -585,10 +592,8 @@ data class CachedChat(
                 hasBusinessBotManageBar = model.hasBusinessBotManageBar,
                 actionBarState = model.actionBarState,
                 hasTextComposition = model.hasTextComposition,
-                availableReactionsState =
-                    model.availableReactionsState,
-                hasMessageSenderChoice =
-                    model.hasMessageSenderChoice,
+                availableReactionsState = model.availableReactionsState,
+                hasMessageSenderChoice = model.hasMessageSenderChoice,
                 isReadOnlyGroup = model.isReadOnlyGroup,
                 isTextOnlyGroup = model.isTextOnlyGroup,
                 isReactionsOffGroup = model.isReactionsOffGroup,
@@ -609,6 +614,7 @@ data class CachedChat(
                 giftCount = model.giftCount,
                 myBoostCount = model.myBoostCount,
                 hasPostedToProfileStories = model.hasPostedToProfileStories,
+                unrestrictBoostCount = model.unrestrictBoostCount,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1383,6 +1389,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("giftCount", chat.giftCount)
         w.nonZeroIntField("myBoostCount", chat.myBoostCount)
         w.trueBooleanField("hasPostedToProfileStories", chat.hasPostedToProfileStories)
+        w.nonZeroIntField("unrestrictBoostCount", chat.unrestrictBoostCount)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1487,9 +1494,9 @@ object ChatCacheCodec {
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false),
-            giftCount = fieldInt(fields, "giftCount", 0),
-            myBoostCount = fieldInt(fields, "myBoostCount", 0),
+            giftCount = fieldInt(fields, "giftCount", 0), myBoostCount = fieldInt(fields, "myBoostCount", 0),
             hasPostedToProfileStories = fieldBoolean(fields, "hasPostedToProfileStories", false),
+            unrestrictBoostCount = fieldInt(fields, "unrestrictBoostCount", 0),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),

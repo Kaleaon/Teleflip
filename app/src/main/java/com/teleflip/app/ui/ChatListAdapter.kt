@@ -79,6 +79,7 @@ import com.teleflip.app.model.TextOnlyGroupLabel
 import com.teleflip.app.model.TopicsLockedLabel
 import com.teleflip.app.model.TranslatableChatLabel
 import com.teleflip.app.model.UnofficialAppLabel
+import com.teleflip.app.model.UnrestrictBoostLabel
 import com.teleflip.app.model.UserAccessLabel
 import com.teleflip.app.model.UserLanguageLabel
 import com.teleflip.app.model.VerificationWarningLabel
@@ -319,7 +320,8 @@ class ChatListAdapter(
                 PinnedStoriesLabel.metaSuffix(chat.hasPinnedStories).orEmpty() +
                 GiftCountLabel.metaSuffix(chat.giftCount).orEmpty() +
                 MyBoostLabel.metaSuffix(chat.myBoostCount).orEmpty() +
-                ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories).orEmpty()
+                ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories).orEmpty() +
+                UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -334,6 +336,7 @@ class ChatListAdapter(
                 GiftCountLabel.contentDescription(chat.giftCount),
                 MyBoostLabel.contentDescription(chat.myBoostCount),
                 ProfileStoriesLabel.contentDescription(chat.hasPostedToProfileStories),
+                UnrestrictBoostLabel.contentDescription(chat.unrestrictBoostCount),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {
