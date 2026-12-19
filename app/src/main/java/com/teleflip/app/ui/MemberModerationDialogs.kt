@@ -71,7 +71,12 @@ internal class MemberModerationDialogs(
                 MenuOption(1, "✏️ Edit Restrictions...") {
                     telegramManager.loadMemberModerationContext(chat.id, member.userId) { context, error ->
                         if (context != null) {
-                            openRestrictMemberEditor(chat, member, context)
+                            openRestrictMemberEditor(
+                                chat = chat,
+                                member = member,
+                                context = context,
+                                onBack = { showRestrictedMemberActionsMenu(chat, member) },
+                            )
                         } else {
                             notify(error ?: "Could not load member restrictions", true)
                         }
@@ -83,9 +88,10 @@ internal class MemberModerationDialogs(
                 MenuOption(3, "Cancel") {},
             )
         OptionsMenuDialog(
-            activity,
-            "${member.name} (${MemberRestrictionPolicy.restrictedUntilLabel(member.restrictedUntilDate)})",
-            options,
+            context = activity,
+            title = "${member.name} (${MemberRestrictionPolicy.restrictedUntilLabel(member.restrictedUntilDate)})",
+            options = options,
+            onCancel = { showRestrictedMembersMenu(chat) },
         ).show()
     }
 
@@ -93,6 +99,7 @@ internal class MemberModerationDialogs(
         chat: ChatModel,
         member: GroupMember,
         context: MemberModerationContext,
+        onBack: (() -> Unit)? = null,
     ) {
         val refusal =
             MemberRestrictionPolicy.refusalReason(
@@ -121,7 +128,7 @@ internal class MemberModerationDialogs(
                 existingUntilDate = context.targetRestrictedUntilDate,
                 isCurrentlyRestricted = context.targetIsRestricted,
             )
-        showRestrictMemberMenu(chat, member, context, draft, page = 0)
+        showRestrictMemberMenu(chat, member, context, draft, page = 0, onBack = onBack)
     }
 
     private fun showRestrictMemberMenu(
@@ -130,66 +137,81 @@ internal class MemberModerationDialogs(
         context: MemberModerationContext,
         draft: RestrictionDraft,
         page: Int,
+        onBack: (() -> Unit)? = null,
     ) {
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(
-                options.size + 1,
-                MemberRestrictionPolicy.durationRowLabel(draft.duration, draft.existingUntilDate),
-            ) {
-                showRestrictionDurationMenu(chat, member, context, draft, page)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🔇 Mute all messages") {
-                val muted = draft.copy(permissions = MemberRestrictionPolicy.allMutedPermissions())
-                showRestrictMemberMenu(chat, member, context, muted, page = 0)
-            },
-        )
+        var currentDraft = draft
+        var dialogRef: OptionsMenuDialog? = null
+
+        fun saveDraft() {
+            dialogRef?.dismiss()
+            saveRestrictions(chat, member, currentDraft)
+        }
 
         val primaryKeys = MemberRestrictionPolicy.PRIMARY_PERMISSION_KEYS
         val secondaryKeys = GroupInfoEditPolicy.PermissionKey.values().filterNot { it in primaryKeys }
         val page1PermissionCount = if (draft.isCurrentlyRestricted) primaryKeys.size else primaryKeys.size + 1
         val orderedKeys = primaryKeys + secondaryKeys
 
-        orderedKeys.take(page1PermissionCount).forEach { key ->
-            options.add(restrictionToggleOption(options.size, chat, member, context, draft, key))
-        }
-        options.add(
-            MenuOption(options.size + 1, "✅ Save Restrictions") {
-                saveRestrictions(chat, member, draft)
-            },
-        )
-        if (draft.isCurrentlyRestricted) {
+        fun buildOptions(): List<MenuOption> {
+            val options = mutableListOf<MenuOption>()
+
+            fun addToggleOption(key: GroupInfoEditPolicy.PermissionKey) {
+                val allowed = currentDraft.permissions.isAllowed(key)
+                options.add(
+                    MenuOption(options.size + 1, GroupInfoEditPolicy.permissionMenuLabel(key, allowed)) {
+                        currentDraft = currentDraft.copy(permissions = currentDraft.permissions.withPermission(key, !allowed))
+                        dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
+                    },
+                )
+            }
+
             options.add(
-                MenuOption(options.size + 1, "🔓 Remove Restrictions") {
-                    liftRestrictions(chat, member)
+                MenuOption(
+                    options.size + 1,
+                    MemberRestrictionPolicy.durationRowLabel(currentDraft.duration, currentDraft.existingUntilDate),
+                ) {
+                    val returnPage = dialogRef?.currentPage ?: page
+                    dialogRef?.dismiss()
+                    showRestrictionDurationMenu(chat, member, context, currentDraft, returnPage, onBack)
                 },
             )
-        }
-        orderedKeys.drop(page1PermissionCount).forEach { key ->
-            options.add(restrictionToggleOption(options.size, chat, member, context, draft, key))
+            options.add(
+                MenuOption(options.size + 1, "🔇 Mute all messages") {
+                    currentDraft = currentDraft.copy(permissions = MemberRestrictionPolicy.allMutedPermissions())
+                    dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
+                },
+            )
+            orderedKeys.take(page1PermissionCount).forEach(::addToggleOption)
+            options.add(
+                MenuOption(options.size + 1, "✅ Save Restrictions") {
+                    saveDraft()
+                },
+            )
+            if (currentDraft.isCurrentlyRestricted) {
+                options.add(
+                    MenuOption(options.size + 1, "🔓 Remove Restrictions") {
+                        dialogRef?.dismiss()
+                        liftRestrictions(chat, member)
+                    },
+                )
+            }
+            orderedKeys.drop(page1PermissionCount).forEach(::addToggleOption)
+            return options
         }
 
-        OptionsMenuDialog(activity, "Restrict: ${member.name}", options, initialPage = page).show()
-    }
-
-    private fun restrictionToggleOption(
-        index: Int,
-        chat: ChatModel,
-        member: GroupMember,
-        context: MemberModerationContext,
-        draft: RestrictionDraft,
-        key: GroupInfoEditPolicy.PermissionKey,
-    ): MenuOption {
-        val allowed = draft.permissions.isAllowed(key)
-        return MenuOption(
-            index + 1,
-            GroupInfoEditPolicy.permissionMenuLabel(key, allowed),
-        ) {
-            val updated = draft.copy(permissions = draft.permissions.withPermission(key, !allowed))
-            showRestrictMemberMenu(chat, member, context, updated, page = index / PAGE_SIZE)
-        }
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Restrict: ${member.name}",
+                options = buildOptions(),
+                initialPage = page,
+                onCancel = onBack,
+                dismissOnSelect = false,
+                leftLabel = "Save",
+                onLeft = { saveDraft() },
+            )
+        dialogRef = dialog
+        dialog.show()
     }
 
     private fun showRestrictionDurationMenu(
@@ -198,6 +220,7 @@ internal class MemberModerationDialogs(
         context: MemberModerationContext,
         draft: RestrictionDraft,
         returnPage: Int,
+        onBack: (() -> Unit)? = null,
     ) {
         val options =
             ModerationDuration.values().mapIndexed { idx, duration ->
@@ -206,14 +229,14 @@ internal class MemberModerationDialogs(
                     MemberRestrictionPolicy.durationMenuLabel(duration, draft.duration),
                 ) {
                     val updated = draft.copy(duration = duration)
-                    showRestrictMemberMenu(chat, member, context, updated, page = returnPage)
+                    showRestrictMemberMenu(chat, member, context, updated, page = returnPage, onBack = onBack)
                 }
             }
         OptionsMenuDialog(
             activity,
             "Restriction Duration: ${member.name}",
             options,
-            onCancel = { showRestrictMemberMenu(chat, member, context, draft, page = returnPage) },
+            onCancel = { showRestrictMemberMenu(chat, member, context, draft, page = returnPage, onBack = onBack) },
         ).show()
     }
 
@@ -254,6 +277,7 @@ internal class MemberModerationDialogs(
         chat: ChatModel,
         member: GroupMember,
         context: MemberModerationContext,
+        onBack: (() -> Unit)? = null,
     ) {
         val refusal = context.adminRightsRefusal
         if (refusal != null) {
@@ -275,7 +299,7 @@ internal class MemberModerationDialogs(
                 customTitle = context.targetCustomTitle,
                 targetIsAdmin = context.targetIsAdmin,
             )
-        showAdminRightsMenu(chat, member, context, editableKeys, draft, page = 0)
+        showAdminRightsMenu(chat, member, context, editableKeys, draft, page = 0, onBack = onBack)
     }
 
     private fun showAdminRightsMenu(
@@ -285,38 +309,65 @@ internal class MemberModerationDialogs(
         editableKeys: List<AdminRightsPolicy.AdminRightKey>,
         draft: AdminRightsDraft,
         page: Int,
+        onBack: (() -> Unit)? = null,
     ) {
-        val options = mutableListOf<MenuOption>()
-        if (!context.isChannel) {
+        var currentDraft = draft
+        var dialogRef: OptionsMenuDialog? = null
+
+        fun saveDraft() {
+            dialogRef?.dismiss()
+            saveAdminRights(chat, member, context, currentDraft)
+        }
+
+        fun buildOptions(): List<MenuOption> {
+            val options = mutableListOf<MenuOption>()
+            if (!context.isChannel) {
+                options.add(
+                    MenuOption(options.size + 1, AdminRightsPolicy.customTitleRowLabel(currentDraft.customTitle)) {
+                        val returnPage = dialogRef?.currentPage ?: page
+                        dialogRef?.dismiss()
+                        openCustomTitleDialog(chat, member, context, editableKeys, currentDraft, returnPage, onBack)
+                    },
+                )
+            }
             options.add(
-                MenuOption(options.size + 1, AdminRightsPolicy.customTitleRowLabel(draft.customTitle)) {
-                    openCustomTitleDialog(chat, member, context, editableKeys, draft, page)
+                MenuOption(options.size + 1, "✅ Save Admin Rights") {
+                    saveDraft()
                 },
             )
+            if (currentDraft.targetIsAdmin) {
+                options.add(
+                    MenuOption(options.size + 1, "⬇️ Demote to Member") {
+                        dialogRef?.dismiss()
+                        demoteAdmin(chat, member)
+                    },
+                )
+            }
+            editableKeys.forEach { key ->
+                val granted = currentDraft.rights.isGranted(key)
+                options.add(
+                    MenuOption(options.size + 1, AdminRightsPolicy.rightMenuLabel(key, granted)) {
+                        currentDraft = currentDraft.copy(rights = currentDraft.rights.withRight(key, !granted))
+                        dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
+                    },
+                )
+            }
+            return options
         }
-        options.add(
-            MenuOption(options.size + 1, "✅ Save Admin Rights") {
-                saveAdminRights(chat, member, context, draft)
-            },
-        )
-        if (draft.targetIsAdmin) {
-            options.add(
-                MenuOption(options.size + 1, "⬇️ Demote to Member") {
-                    demoteAdmin(chat, member)
-                },
+
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Admin Rights: ${member.name}",
+                options = buildOptions(),
+                initialPage = page,
+                onCancel = onBack,
+                dismissOnSelect = false,
+                leftLabel = "Save",
+                onLeft = { saveDraft() },
             )
-        }
-        editableKeys.forEach { key ->
-            val idx = options.size
-            val granted = draft.rights.isGranted(key)
-            options.add(
-                MenuOption(idx + 1, AdminRightsPolicy.rightMenuLabel(key, granted)) {
-                    val updated = draft.copy(rights = draft.rights.withRight(key, !granted))
-                    showAdminRightsMenu(chat, member, context, editableKeys, updated, page = idx / PAGE_SIZE)
-                },
-            )
-        }
-        OptionsMenuDialog(activity, "Admin Rights: ${member.name}", options, initialPage = page).show()
+        dialogRef = dialog
+        dialog.show()
     }
 
     private fun openCustomTitleDialog(
@@ -326,22 +377,23 @@ internal class MemberModerationDialogs(
         editableKeys: List<AdminRightsPolicy.AdminRightKey>,
         draft: AdminRightsDraft,
         returnPage: Int,
+        onBack: (() -> Unit)? = null,
     ) {
         KeypadTextDialog(
             activity,
             "Custom title (max ${AdminRightsPolicy.MAX_CUSTOM_TITLE_LENGTH} chars, empty clears)",
             initial = draft.customTitle,
             onCancel = {
-                showAdminRightsMenu(chat, member, context, editableKeys, draft, page = returnPage)
+                showAdminRightsMenu(chat, member, context, editableKeys, draft, page = returnPage, onBack = onBack)
             },
         ) { rawValue ->
             val cleaned = AdminRightsPolicy.cleanCustomTitle(rawValue)
             if (cleaned == null) {
                 notify("Custom title must be ${AdminRightsPolicy.MAX_CUSTOM_TITLE_LENGTH} characters or fewer", true)
-                showAdminRightsMenu(chat, member, context, editableKeys, draft, page = returnPage)
+                showAdminRightsMenu(chat, member, context, editableKeys, draft, page = returnPage, onBack = onBack)
             } else {
                 val updated = draft.copy(customTitle = cleaned)
-                showAdminRightsMenu(chat, member, context, editableKeys, updated, page = returnPage)
+                showAdminRightsMenu(chat, member, context, editableKeys, updated, page = returnPage, onBack = onBack)
             }
         }.show()
     }
@@ -376,9 +428,5 @@ internal class MemberModerationDialogs(
                 !ok,
             )
         }
-    }
-
-    companion object {
-        private const val PAGE_SIZE = 9
     }
 }

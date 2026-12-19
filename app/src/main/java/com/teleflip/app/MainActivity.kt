@@ -2418,19 +2418,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                             override fun showSettings() = showSettingsScreen()
 
-                            override fun showChatFoldersManager(openerView: View?) {
-                                showChatFoldersManagerDialog(openerView = openerView)
-                            }
-
-                            override fun folderOpenerView(): View? = savedFocusView ?: currentFocus
-
                             override fun openBrowser() = this@MainActivity.openBrowser()
 
                             override fun showImageBrowser() = this@MainActivity.showImageBrowser()
-
-                            override fun showMcpTest() = showMcpTestDialog()
-
-                            override fun showLogoutConfirmation() = showLogoutConfirmationDialog()
                         },
                     chat =
                         object : ChatListChatHost {
@@ -2564,7 +2554,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             voiceRecorder = { voiceRecorder },
             voicePlayer = { voicePlayer },
             softkeyManager = { softkeyManager },
-            sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId, isViewOnce ->
+            sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId, isViewOnce, disableNotification, schedulingState ->
                 val targetChat = activeChat?.takeIf { it.id == chatId }
                 if (targetChat != null) {
                     paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
@@ -2572,6 +2562,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             chatId,
                             path,
                             durationSeconds,
+                            disableNotification = disableNotification,
+                            schedulingState = schedulingState,
                             replyToMessageId = replyToMessageId,
                             isViewOnce = isViewOnce,
                             paidMessageStarCount = paidStarCount,
@@ -2582,6 +2574,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         chatId,
                         path,
                         durationSeconds,
+                        disableNotification = disableNotification,
+                        schedulingState = schedulingState,
                         replyToMessageId = replyToMessageId,
                         isViewOnce = isViewOnce,
                     )
@@ -2594,6 +2588,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     tvRecordTimer = { tvRecordTimer },
                     tvRecordStatus = { tvRecordStatus },
                     rvMessages = { rvMessages },
+                    tvRecordIcon = { tvRecordIcon },
                 ),
             host =
                 object : VoiceRecordingHost {
@@ -2622,6 +2617,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         this@MainActivity.clearReplyOrEditMode()
                     }
                 },
+            sendOptionsDialogs = { sendOptionsDialogs },
         )
     }
 
@@ -2839,6 +2835,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 actionsB =
                     SettingsRenderActionsB(
                         rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
+                        showMcpTestDialog = { showMcpTestDialog() },
                     ),
             )
         }
@@ -2881,28 +2878,30 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
-    private val chatTranslationCoordinator: ChatTranslationCoordinator by lazy {
-        ChatTranslationCoordinator(
-            translateMessage = { chatId, messageId, language, done ->
-                telegramManager.features.translate(chatId, messageId, language, done)
-            },
-            getTargetLanguage = { telegramManager.translationTargetLanguage },
-            setTargetLanguage = { lang -> telegramManager.translationTargetLanguage = lang },
-            postToMain = { action -> runOnUiThread(action) },
-            onMessageTranslated = { chatId, messageId ->
-                if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
-                    messageAdapter?.notifyTranslationChanged(messageId)
-                }
-            },
-            onChatTranslationStateChanged = { chatId ->
-                if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
-                    messageAdapter?.notifyAllTranslationsChanged()
-                    activeChat?.let { translationBannerFlow.updateBanner(it) }
-                }
-            },
-            onShowToast = { msg, isError -> showToast(msg, isError) },
-        )
-    }
+    private val chatTranslationCoordinatorLazy =
+        lazy {
+            ChatTranslationCoordinator(
+                translateMessage = { chatId, messageId, language, done ->
+                    telegramManager.features.translate(chatId, messageId, language, done)
+                },
+                getTargetLanguage = { telegramManager.translationTargetLanguage },
+                setTargetLanguage = { lang -> telegramManager.translationTargetLanguage = lang },
+                postToMain = { action -> runOnUiThread(action) },
+                onMessageTranslated = { chatId, messageId ->
+                    if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
+                        messageAdapter?.notifyTranslationChanged(messageId)
+                    }
+                },
+                onChatTranslationStateChanged = { chatId ->
+                    if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
+                        messageAdapter?.notifyAllTranslationsChanged()
+                        activeChat?.let { translationBannerFlow.updateBanner(it) }
+                    }
+                },
+                onShowToast = { msg, isError -> showToast(msg, isError) },
+            )
+        }
+    private val chatTranslationCoordinator: ChatTranslationCoordinator by chatTranslationCoordinatorLazy
 
     private val translationBannerFlow: TranslationBannerFlow by lazy {
         TranslationBannerFlow(
@@ -3746,6 +3745,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
     }
 
     internal var currentScreen: Screen = Screen.CHAT_LIST
+        set(value) {
+            field = value
+            if (::softkeyManager.isInitialized && ::telegramManager.isInitialized) {
+                undoFlow.updateUndoBannerAndSoftkey()
+            }
+        }
     internal var activeChat: ChatModel? = null
 
     internal var pendingTargetChatId: Long = 0L
@@ -3952,6 +3957,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
         get() = screenBindingHost.current<ConversationBinding>()?.layoutVoiceRecording
     private val layoutCompose: LinearLayout?
         get() = screenBindingHost.current<ConversationBinding>()?.layoutCompose
+    private val tvRecordIcon: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvRecordIcon
     private val tvRecordTimer: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvRecordTimer
     private val tvRecordStatus: TextView?
@@ -4096,6 +4103,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_ask_question to "Open",
                 R.id.btn_telegram_faq to "Open",
                 R.id.btn_send_bug_reports to "Send",
+                R.id.btn_diagnostics to "Open",
                 R.id.btn_save_config to "Save",
                 R.id.btn_logout to "Log Out",
                 R.id.btn_back_to_chats to "Back",
@@ -4159,11 +4167,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
             if (chatFolderAppearanceDialogsLazy.isInitialized()) {
                 chatFolderAppearanceDialogs.clearWallpaperState()
             }
+            if (chatTranslationCoordinatorLazy.isInitialized()) {
+                chatTranslationCoordinator.trimMemory(level)
+            }
         }
     }
 
     override fun onDestroy() {
         com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
+        if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
+            com.teleflip.app.mcp.control.McpControl.disable()
+        }
         super.onDestroy()
         lifecycleFlow.onDestroy()
     }
@@ -4509,7 +4523,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // ui/VoiceRecordingFlow; these delegating stubs keep the
     // existing call sites (keypad routing, dictation host, tests)
     // unchanged.
-    private fun startVoiceRecordingFlow(chat: ChatModel): Unit = voiceRecordingFlow.startVoiceRecordingFlow(chat)
+    internal fun startVoiceRecordingFlow(chat: ChatModel): Unit = voiceRecordingFlow.startVoiceRecordingFlow(chat)
+
+    internal fun toggleVoiceRecordingPause(chat: ChatModel): Unit = voiceRecordingFlow.toggleVoiceRecordingPause(chat)
 
     internal fun stopVoiceRecordingForReview(chat: ChatModel): Unit = voiceRecordingFlow.stopVoiceRecordingForReview(chat)
 

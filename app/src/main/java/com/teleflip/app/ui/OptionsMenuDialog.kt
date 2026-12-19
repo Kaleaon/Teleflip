@@ -18,13 +18,21 @@ data class MenuOption(
     val title: String,
     val isDestructive: Boolean = false,
     val subtitle: String = "",
+    val centerSoftkeyLabel: String? = null,
     val action: () -> Unit,
 ) {
     constructor(
         id: Int,
         title: String,
         action: () -> Unit,
-    ) : this(id = id, title = title, isDestructive = false, subtitle = "", action = action)
+    ) : this(
+        id = id,
+        title = title,
+        isDestructive = false,
+        subtitle = "",
+        centerSoftkeyLabel = null,
+        action = action,
+    )
 }
 
 class OptionsMenuDialog(
@@ -102,11 +110,17 @@ class OptionsMenuDialog(
         findViewById<RecyclerView>(R.id.rv_menu_options)?.let { rv ->
             rv.adapter?.notifyDataSetChanged()
             val targetPos = (focusPosition ?: 0).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
+            updateCenterSoftkeyForOption(visibleOptions.getOrNull(targetPos))
             if (focusPosition == null) {
                 rv.scrollToPosition(0)
             }
             rv.post { rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus() }
         }
+    }
+
+    private fun updateCenterSoftkeyForOption(option: MenuOption?) {
+        val label = option?.centerSoftkeyLabel ?: centerSoftkeyLabel
+        softkeyManager?.updateCenterLabel(label)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,7 +143,7 @@ class OptionsMenuDialog(
         updatePage()
         setupSoftkeys(
             left = leftLabel,
-            center = centerSoftkeyLabel,
+            center = visibleOptions.firstOrNull()?.centerSoftkeyLabel ?: centerSoftkeyLabel,
             right = "Back",
             onLeft = onLeft,
             onCenter = {
@@ -274,6 +288,15 @@ class OptionsMenuDialog(
                 holder.tvSubtitle?.text = ""
                 holder.tvSubtitle?.visibility = View.GONE
                 holder.itemView.contentDescription = "${position + 1}. ${opt.title}"
+            }
+            holder.itemView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    val focusedOpt = visibleOptions.getOrNull(holder.adapterPosition) ?: opt
+                    updateCenterSoftkeyForOption(focusedOpt)
+                }
+            }
+            if (holder.itemView.isFocused) {
+                updateCenterSoftkeyForOption(opt)
             }
             holder.itemView.setOnClickListener {
                 if (dismissOnSelect) dismiss()

@@ -478,7 +478,12 @@ class GroupAdminDialogs(
                 if (context != null && context.canRestrictMembers) {
                     options.add(
                         MenuOption(options.size + 1, "🔇 Restrict / Mute...") {
-                            moderationDialogs.openRestrictMemberEditor(chat, member, context)
+                            moderationDialogs.openRestrictMemberEditor(
+                                chat = chat,
+                                member = member,
+                                context = context,
+                                onBack = { showMemberAdminActionsMenu(chat, member) },
+                            )
                         },
                     )
                 }
@@ -486,7 +491,12 @@ class GroupAdminDialogs(
                 options.add(
                     MenuOption(options.size + 1, adminActionLabel) {
                         if (context != null) {
-                            moderationDialogs.openAdminRightsEditor(chat, member, context)
+                            moderationDialogs.openAdminRightsEditor(
+                                chat = chat,
+                                member = member,
+                                context = context,
+                                onBack = { showMemberAdminActionsMenu(chat, member) },
+                            )
                         } else {
                             notify(
                                 UserErrorFormatter.formatCallbackError(error, "Could not load administrator permissions."),

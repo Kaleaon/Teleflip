@@ -5,12 +5,20 @@ import android.net.Uri
 import android.os.Environment
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.media.RecentAttachmentScanner
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ViewCountLabel
+import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Host seams back into `MainActivity` for [ConversationMenus]. */
 interface ConversationMenusHost {
@@ -65,6 +73,10 @@ class ConversationMenus(
     private val starsTopUpRecovery: (() -> StarsTopUpRecoveryCoordinator)? = null,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
+    internal var scanRecentAttachments: suspend (List<File?>, Set<String>?) -> List<File> = { dirs, allowedExts ->
+        RecentAttachmentScanner.scanRecentFiles(roots = dirs, allowedExtensions = allowedExts)
+    }
+
     private val paidReactionMenus by lazy {
         PaidReactionMenus(
             activity = activity,
@@ -182,43 +194,61 @@ class ConversationMenus(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
                 )
             }
-
-        val allowedExts =
-            if (isPhoto) {
-                setOf("jpg", "jpeg", "png", "webp", "gif")
-            } else {
-                setOf("pdf", "txt", "zip", "apk", "doc", "docx", "xls", "xlsx", "csv", "mp3", "mp4", "jpg", "png")
-            }
-
-        val recentFiles =
-            searchDirs
-                .filterNotNull()
-                .filter { it.exists() && it.isDirectory }
-                .flatMap { dir ->
-                    dir.walkTopDown().maxDepth(2).filter { file ->
-                        file.isFile && (isPhoto.not() || file.extension.lowercase() in allowedExts)
-                    }.toList()
-                }
-                .sortedByDescending { it.lastModified() }
-                .take(7)
-
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(1, if (isPhoto) "📂 Browse System Gallery..." else "📂 Browse System Files...") {
-                try {
-                    val intent = host.pickerIntent(if (isPhoto) "image/*" else "*/*")
-                    when {
-                        isSticker -> host.launchStickerPicker(intent)
-                        isPhoto -> host.launchPhotoPicker(intent)
-                        else -> host.launchDocumentPicker(intent)
-                    }
-                } catch (e: Exception) {
-                    notify("System file picker unavailable on this device", true)
-                }
-            },
-        )
-
+        val allowedExts = if (isPhoto) setOf("jpg", "jpeg", "png", "webp", "gif") else null
+        val browseOption = buildBrowseSystemOption(isPhoto, isSticker)
         val caption = views.etComposeInput()?.text?.toString()?.trim().orEmpty()
+        val title = if (isPhoto) "Send Photo / Image" else "Send File / Document"
+        val loadingOption = MenuOption(2, "⏳ Loading recent files...") {}
+        val dialog = OptionsMenuDialog(activity, title, listOf(browseOption, loadingOption))
+        var scanJob: Job? = null
+        dialog.setOnDismissListener { scanJob?.cancel() }
+        dialog.show()
+        scanJob =
+            activity.lifecycleScope.launch(CoroutineFailureHandler.handler("ConversationMenus")) {
+                val recentFiles =
+                    withContext(Dispatchers.IO) {
+                        scanRecentAttachments(searchDirs, allowedExts)
+                    }
+                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
+                val updated =
+                    buildRecentMediaOptions(
+                        chat = chat,
+                        isPhoto = isPhoto,
+                        isSticker = isSticker,
+                        caption = caption,
+                        browseOption = browseOption,
+                        recentFiles = recentFiles,
+                    )
+                dialog.updateOptions(updated, preserveFocus = true)
+            }
+    }
+
+    private fun buildBrowseSystemOption(
+        isPhoto: Boolean,
+        isSticker: Boolean,
+    ): MenuOption =
+        MenuOption(1, if (isPhoto) "📂 Browse System Gallery..." else "📂 Browse System Files...") {
+            try {
+                val intent = host.pickerIntent(if (isPhoto) "image/*" else "*/*")
+                when {
+                    isSticker -> host.launchStickerPicker(intent)
+                    isPhoto -> host.launchPhotoPicker(intent)
+                    else -> host.launchDocumentPicker(intent)
+                }
+            } catch (e: Exception) {
+                notify("System file picker unavailable on this device", true)
+            }
+        }
+
+    private fun buildRecentMediaOptions(
+        chat: ChatModel,
+        isPhoto: Boolean,
+        isSticker: Boolean,
+        caption: String,
+        browseOption: MenuOption,
+        recentFiles: List<File>,
+    ): List<MenuOption> {
+        val options = mutableListOf(browseOption)
         recentFiles.forEach { file ->
             val label = if (isPhoto) "📷 ${file.name}" else "📄 ${file.name}"
             options.add(
@@ -244,9 +274,7 @@ class ConversationMenus(
                 },
             )
         }
-
-        val title = if (isPhoto) "Send Photo / Image" else "Send File / Document"
-        OptionsMenuDialog(activity, title, options).show()
+        return options
     }
 
     private fun showPhotoSendOptions(
