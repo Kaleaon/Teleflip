@@ -3521,6 +3521,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         screenBindingHost.swapScreenBinding(binding)
                     }
                 },
+            activeDialogCount = { activeDialogCount },
         )
     }
 

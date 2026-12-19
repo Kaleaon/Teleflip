@@ -28,6 +28,7 @@ class CallLogDiffCallback : DiffUtil.ItemCallback<CallLogEntry>() {
 
 class CallLogAdapter(
     private val onCallFocused: ((CallLogEntry) -> Unit)? = null,
+    private val onCallFocusLost: (() -> Unit)? = null,
     private val onCallSelected: (CallLogEntry) -> Unit = {},
 ) : RecyclerView.Adapter<CallLogAdapter.CallLogViewHolder>() {
     private val differ = BoundedListDiffer(this, CallLogDiffCallback())
@@ -142,6 +143,8 @@ class CallLogAdapter(
             itemView.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
                     onCallFocused?.invoke(entry)
+                } else {
+                    onCallFocusLost?.invoke()
                 }
             }
         }
