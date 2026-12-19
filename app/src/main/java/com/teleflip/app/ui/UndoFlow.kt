@@ -1,6 +1,9 @@
 package com.teleflip.app.ui
 
+import android.content.Context
+import android.os.Build
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -64,7 +67,27 @@ class UndoFlow(
             scope = scope(),
             onCommit = { action -> executePendingUndoCommit(action) },
             onUndo = { action -> handlePendingUndoCancel(action) },
+            countdownSecondsProvider = { resolveEffectiveUndoTimeoutSeconds() },
         )
+    }
+
+    internal fun resolveEffectiveUndoTimeoutSeconds(): Int? {
+        val configuredSeconds = telegramManager.undoTimeoutSeconds
+        if (configuredSeconds <= 0) return null
+        val configuredMs = configuredSeconds * MILLIS_PER_SECOND
+        val effectiveMs =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val am = activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                val recommendedMs =
+                    am?.getRecommendedTimeoutMillis(
+                        configuredMs,
+                        AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS,
+                    ) ?: configuredMs
+                maxOf(configuredMs, recommendedMs)
+            } else {
+                configuredMs
+            }
+        return ((effectiveMs + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND).coerceAtLeast(1)
     }
 
     private var lastAnnouncedUndoAction: PendingUndoAction? = null
@@ -169,6 +192,7 @@ class UndoFlow(
     fun updateUndoBannerAndSoftkey(state: PendingUndoState? = controller.state.value) {
         val banner = activity.findViewById<View>(R.id.layout_undo_banner)
         val tvText = activity.findViewById<TextView>(R.id.tv_undo_banner_text)
+        val tvAction = activity.findViewById<TextView>(R.id.tv_undo_banner_action)
         val shouldShow =
             state != null &&
                 host.activeDialogCount() <= 0 &&
@@ -178,15 +202,24 @@ class UndoFlow(
         if (shouldShow && state != null) {
             banner?.visibility = View.VISIBLE
             tvText?.text = state.bannerText
+            tvAction?.text = if (state.isManualMode) "LSK: Confirm | RSK: Undo" else "RSK: Undo"
             banner?.contentDescription = state.initialAnnouncement
             banner?.setOnClickListener { controller.undo() }
             softkeyManager().setRightOverride(state.undoSoftkeyLabel) {
                 controller.undo()
             }
+            if (state.isManualMode) {
+                softkeyManager().setLeftOverride("Confirm") {
+                    controller.commitPendingImmediately()
+                }
+            } else {
+                softkeyManager().clearLeftOverride()
+            }
         } else {
             banner?.visibility = View.GONE
             if (state == null) {
                 softkeyManager().clearRightOverride()
+                softkeyManager().clearLeftOverride()
             }
         }
     }
@@ -198,5 +231,9 @@ class UndoFlow(
             Screen.CONVERSATION -> (views.etComposeInput() ?: views.rvMessages())?.requestFocus()
             else -> views.mainContainer().requestFocus()
         }
+    }
+
+    companion object {
+        private const val MILLIS_PER_SECOND = 1_000
     }
 }

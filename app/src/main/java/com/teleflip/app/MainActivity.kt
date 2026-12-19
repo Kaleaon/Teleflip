@@ -4057,6 +4057,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             mapOf(
                 R.id.layout_settings_profile_card to "Edit",
                 R.id.btn_keypad_timeout to "Select",
+                R.id.btn_undo_timeout to "Select",
                 R.id.btn_toggle_bg_notifications to "Toggle",
                 R.id.btn_notification_scopes to "Open",
                 R.id.btn_sync_contacts to "Toggle",

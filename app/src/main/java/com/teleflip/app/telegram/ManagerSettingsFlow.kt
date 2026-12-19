@@ -56,6 +56,20 @@ class ManagerSettingsFlow(
             prefs.edit().putLong("keypad_timeout_ms", validValue).apply()
         }
 
+    var undoTimeoutSeconds: Int
+        get() =
+            try {
+                val v = prefs.getInt(KEY_UNDO_TIMEOUT_SECONDS, DEFAULT_UNDO_TIMEOUT_SECONDS)
+                if (v in VALID_UNDO_TIMEOUT_SECONDS) v else DEFAULT_UNDO_TIMEOUT_SECONDS
+            } catch (_: Exception) {
+                DEFAULT_UNDO_TIMEOUT_SECONDS
+            }
+        set(value) {
+            val validValue =
+                if (value in VALID_UNDO_TIMEOUT_SECONDS) value else DEFAULT_UNDO_TIMEOUT_SECONDS
+            prefs.edit()?.putInt(KEY_UNDO_TIMEOUT_SECONDS, validValue)?.apply()
+        }
+
     var backgroundPushEnabled: Boolean
         get() =
             try {
@@ -82,5 +96,9 @@ class ManagerSettingsFlow(
 
     companion object {
         const val KEY_TRANSLATION_TARGET_LANGUAGE = "translation_target_language"
+        const val KEY_UNDO_TIMEOUT_SECONDS = "undo_timeout_seconds"
+        const val UNDO_TIMEOUT_MANUAL_SECONDS = 0
+        const val DEFAULT_UNDO_TIMEOUT_SECONDS = 5
+        val VALID_UNDO_TIMEOUT_SECONDS = setOf(UNDO_TIMEOUT_MANUAL_SECONDS, DEFAULT_UNDO_TIMEOUT_SECONDS, 15, 30, 60)
     }
 }

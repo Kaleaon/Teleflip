@@ -783,6 +783,12 @@ class TelegramManager(
             managerSettingsFlow.keypadTimeoutMs = value
         }
 
+    var undoTimeoutSeconds: Int
+        get() = managerSettingsFlow.undoTimeoutSeconds
+        set(value) {
+            managerSettingsFlow.undoTimeoutSeconds = value
+        }
+
     var backgroundPushEnabled: Boolean
         get() = managerSettingsFlow.backgroundPushEnabled
         set(value) {

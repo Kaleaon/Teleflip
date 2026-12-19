@@ -469,6 +469,7 @@ class LifecycleCollectorGatingTest {
         activity.setContentView(container)
 
         val tm = mock(TelegramManager::class.java)
+        `when`(tm.undoTimeoutSeconds).thenReturn(PendingActionUndoController.DEFAULT_COUNTDOWN_SECONDS)
         val softkeyManager = mock(SoftkeyManager::class.java)
         val undoHost =
             object : UndoHost {

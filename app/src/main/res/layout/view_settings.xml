@@ -110,6 +110,20 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/liv_api_hash"
+            android:nextFocusDown="@id/btn_undo_timeout"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Undo Timeout Setting -->
+        <Button
+            android:id="@+id/btn_undo_timeout"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:text="↩ Undo Timeout: 5s (Default)"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_keypad_timeout"
             android:nextFocusDown="@id/btn_toggle_bg_notifications"
             android:layout_marginBottom="12dp" />
 
@@ -123,7 +137,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_keypad_timeout"
+            android:nextFocusUp="@id/btn_undo_timeout"
             android:nextFocusDown="@id/btn_notification_scopes"
             android:layout_marginBottom="12dp" />
 

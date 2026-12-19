@@ -40,30 +40,53 @@ sealed class PendingUndoAction {
 
 data class PendingUndoState(
     val action: PendingUndoAction,
-    val remainingSeconds: Int,
+    val remainingSeconds: Int?,
 ) {
+    val isManualMode: Boolean
+        get() = remainingSeconds == null
+
     val bannerText: String
-        get() =
-            when (action) {
+        get() {
+            val seconds = remainingSeconds
+            return when (action) {
                 is PendingUndoAction.DeleteChat -> {
-                    val verb =
-                        if (action.chatType == ChatType.GROUP || action.chatType == ChatType.CHANNEL) {
-                            if (action.deleteForAllMembers) "Deleting" else "Leaving"
-                        } else {
-                            "Deleting"
-                        }
-                    "$verb ${action.chatTitle} in ${remainingSeconds}s"
+                    val verb = deleteChatVerb(action)
+                    if (seconds != null) "$verb ${action.chatTitle} in ${seconds}s" else "$verb ${action.chatTitle}"
                 }
-                is PendingUndoAction.ClearHistory -> "Clearing ${action.chatTitle} history in ${remainingSeconds}s"
-                is PendingUndoAction.ArchiveChat -> "Archived ${action.chatTitle} (${remainingSeconds}s)"
-                is PendingUndoAction.DeleteFolder -> "Deleting folder ${action.folderTitle} in ${remainingSeconds}s"
+                is PendingUndoAction.ClearHistory ->
+                    if (seconds != null) {
+                        "Clearing ${action.chatTitle} history in ${seconds}s"
+                    } else {
+                        "Clearing ${action.chatTitle} history"
+                    }
+                is PendingUndoAction.ArchiveChat ->
+                    if (seconds != null) "Archived ${action.chatTitle} (${seconds}s)" else "Archived ${action.chatTitle}"
+                is PendingUndoAction.DeleteFolder ->
+                    if (seconds != null) {
+                        "Deleting folder ${action.folderTitle} in ${seconds}s"
+                    } else {
+                        "Deleting folder ${action.folderTitle}"
+                    }
             }
+        }
 
     val undoSoftkeyLabel: String
-        get() = "Undo (${remainingSeconds}s)"
+        get() = if (remainingSeconds != null) "Undo (${remainingSeconds}s)" else "Undo"
 
     val initialAnnouncement: String
-        get() = "$bannerText. Press right softkey to undo."
+        get() =
+            if (remainingSeconds != null) {
+                "$bannerText. Undo available."
+            } else {
+                "$bannerText. Confirm or undo."
+            }
+
+    private fun deleteChatVerb(action: PendingUndoAction.DeleteChat): String =
+        if ((action.chatType == ChatType.GROUP || action.chatType == ChatType.CHANNEL) && !action.deleteForAllMembers) {
+            "Leaving"
+        } else {
+            "Deleting"
+        }
 }
 
 class PendingActionUndoController(
@@ -72,6 +95,7 @@ class PendingActionUndoController(
     private val onUndo: (PendingUndoAction) -> Unit,
     private val countdownSeconds: Int = DEFAULT_COUNTDOWN_SECONDS,
     private val tickDelayMs: Long = DEFAULT_TICK_DELAY_MS,
+    private val countdownSecondsProvider: () -> Int? = { countdownSeconds },
 ) {
     private val _state = MutableStateFlow<PendingUndoState?>(null)
     val state: StateFlow<PendingUndoState?> = _state.asStateFlow()
@@ -98,7 +122,13 @@ class PendingActionUndoController(
     fun schedule(action: PendingUndoAction) {
         commitPendingImmediately()
 
-        val initialSeconds = countdownSeconds.coerceAtLeast(1)
+        val resolvedSeconds = countdownSecondsProvider()
+        if (resolvedSeconds == null) {
+            _state.value = PendingUndoState(action = action, remainingSeconds = null)
+            return
+        }
+
+        val initialSeconds = resolvedSeconds.coerceAtLeast(1)
         _state.value = PendingUndoState(action = action, remainingSeconds = initialSeconds)
 
         countdownJob =

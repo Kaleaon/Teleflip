@@ -134,6 +134,30 @@ class SoftkeyManagerTest {
         assertTrue(baseRightClicked)
     }
 
+    @Test
+    fun testLeftOverrideSupersedesAndRestoresBaseLeftSoftkey() {
+        var baseLeftClicked = false
+        var overrideClicked = false
+        softkeyManager.update(
+            left = "Options",
+            center = "Open",
+            right = "Exit",
+            onLeft = { baseLeftClicked = true },
+        )
+
+        softkeyManager.setLeftOverride("Confirm") { overrideClicked = true }
+        verify(tvLeft).text = "Confirm"
+
+        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)
+        assertTrue(softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, event))
+        assertTrue(overrideClicked)
+        assertFalse(baseLeftClicked)
+
+        softkeyManager.clearLeftOverride()
+        assertTrue(softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, event))
+        assertTrue(baseLeftClicked)
+    }
+
     private fun mockKeyEvent(
         action: Int,
         keyCode: Int,
