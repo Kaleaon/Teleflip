@@ -2766,6 +2766,9 @@ class TelegramManager(
         if (chatCacheFlowDelegate.isInitialized()) {
             chatCacheFlow.onTrimMemory(level)
         }
+        if (savedMessagesFlowDelegate.isInitialized()) {
+            savedMessagesFlow.onTrimMemory(level)
+        }
         if (MemoryTrimPolicy.shouldClearHeavyCaches(level)) {
             if (callFlowDelegate.isInitialized()) {
                 callFlow.onTrimMemory(level)
@@ -4096,18 +4099,28 @@ class TelegramManager(
         )
     }
 
-    private val savedMessagesFlow by lazy {
-        SavedMessagesFlow(
-            scope = scope,
-            hasClient = { tdClient != null },
-            sendQuery = { query -> sendQuery(query) },
-            chatMap = chatMap,
-            toMessageModel = { msg -> toMessageModel(msg) },
-            extractMessageText = { msg -> extractMessageTextForMessage(msg) },
-            formatTime = { millis -> formatTime(millis) },
-            reportOperationError = { message -> reportOperationError(message) },
-        )
-    }
+    private val savedMessagesFlowDelegate =
+        lazy {
+            SavedMessagesFlow(
+                scope = scope,
+                hasClient = { tdClient != null },
+                sendQuery = { query -> sendQuery(query) },
+                chatMap = chatMap,
+                toMessageModel = { msg -> toMessageModel(msg) },
+                extractMessageText = { msg -> extractMessageTextForMessage(msg) },
+                formatTime = { millis -> formatTime(millis) },
+                reportOperationError = { message -> reportOperationError(message) },
+            )
+        }
+
+    private val savedMessagesFlow: SavedMessagesFlow
+        get() = savedMessagesFlowDelegate.value
+
+    internal val isSavedMessagesFlowInitializedForTesting: Boolean
+        get() = savedMessagesFlowDelegate.isInitialized()
+
+    internal val savedMessagesFlowForTesting: SavedMessagesFlow
+        get() = savedMessagesFlow
 
     private val reactionsFlow by lazy {
         ReactionsFlow(
