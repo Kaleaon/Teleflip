@@ -8,6 +8,8 @@ import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import org.drinkless.tdlib.TdApi
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,6 +25,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowDialog
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 class SendOptionsDialogsMediaTest {
@@ -189,5 +195,65 @@ class SendOptionsDialogsMediaTest {
         scheduleDialog.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, cancelled)
+    }
+
+    private fun awaitCondition(condition: () -> Boolean) {
+        repeat(100) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun videoPickerShowsImmediatelyAndUpdatesAsyncWhenScanCompletes() {
+        val gate = CompletableDeferred<List<File>>()
+        dialogs.scanRecentVideos = { _, _ -> gate.await() }
+
+        dialogs.showSendVideoOrGifPicker(chat(ChatType.DIRECT))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(dialog.isShowing)
+        assertEquals(
+            listOf("📂 Browse System Videos / GIFs...", "⏳ Loading recent videos..."),
+            visibleMenuLabels(dialog),
+        )
+
+        gate.complete(listOf(File("/tmp/clip.mp4"), File("/tmp/dance.gif")))
+        awaitCondition { visibleMenuLabels(dialog).any { it.contains("clip.mp4") } }
+
+        assertEquals(
+            listOf("📂 Browse System Videos / GIFs...", "📹 clip.mp4", "🎞️ dance.gif"),
+            visibleMenuLabels(dialog),
+        )
+    }
+
+    @Test
+    fun videoPickerCancelsInFlightScanWhenDismissed() {
+        val started = CountDownLatch(1)
+        val cancelled = AtomicBoolean(false)
+        val gate = CompletableDeferred<List<File>>()
+        dialogs.scanRecentVideos = { _, _ ->
+            started.countDown()
+            try {
+                gate.await()
+            } catch (e: CancellationException) {
+                cancelled.set(true)
+                throw e
+            }
+        }
+
+        dialogs.showSendVideoOrGifPicker(chat(ChatType.DIRECT))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        dialog.dismiss()
+        awaitCondition { cancelled.get() }
+
+        assertTrue(cancelled.get())
+        assertFalse(dialog.isShowing)
     }
 }

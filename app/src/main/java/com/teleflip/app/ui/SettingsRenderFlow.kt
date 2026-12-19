@@ -337,9 +337,20 @@ class SettingsRenderFlow(
         }
         updateMcpControlLabel()
         btnMcpControl?.setOnClickListener {
-            McpControlDialog(activity) {
-                updateMcpControlLabel()
-            }.show()
+            binding.mcpControlDialog?.let { existing ->
+                if (existing.isShowing) existing.dismiss()
+            }
+            val dialog =
+                McpControlDialog(activity) {
+                    updateMcpControlLabel()
+                }
+            dialog.setOnDismissListener {
+                if (binding.mcpControlDialog == dialog) {
+                    binding.mcpControlDialog = null
+                }
+            }
+            binding.mcpControlDialog = dialog
+            dialog.show()
         }
 
         // On-device voice model (parity B10 slice 2): label carries
