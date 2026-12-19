@@ -63,18 +63,73 @@
             android:layout_gravity="center"
             android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/tv_viewer_status"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/layout_viewer_download_status"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:text="Media file not yet downloaded"
-            android:textColor="?attr/tfTextSecondary"
-            android:textSize="14sp"
-            android:gravity="center"
-            android:padding="16dp"
-            android:visibility="gone"
-            android:accessibilityLiveRegion="polite" />
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:background="@drawable/bg_qr_scanner_card"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_viewer_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Media file not yet downloaded"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:gravity="start"
+                android:visibility="gone"
+                android:accessibilityLiveRegion="polite" />
+
+            <TextView
+                android:id="@+id/tv_viewer_download_detail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text=""
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <ProgressBar
+                android:id="@+id/pb_viewer_download_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:max="100"
+                android:progress="0"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_viewer_download_bytes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text=""
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="11sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_viewer_download_prompt"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text=""
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tv_viewer_prev_indicator"
