@@ -319,13 +319,13 @@ data class ChatModel(
     // (slice 342). Basic groups stay 0.
     // Display only.
     val verificationWarningState: Int = 0,
-    // Telegram restriction marking from
-    // TdApi.Supergroup.restrictionInfo (0 none,
-    // 1 restricted, 2 sensitive content), kept
-    // live by UpdateSupergroup/GetSupergroup via
-    // PresenceFlow. Supergroups/channels only;
-    // private chats and basic groups stay 0.
-    // Display only.
+    // Telegram restriction marking (0 none,
+    // 1 restricted, 2 sensitive content): from
+    // TdApi.Supergroup.restrictionInfo via
+    // PresenceFlow, or for a direct chat
+    // TdApi.User.restrictionInfo via
+    // UserCacheFlow (slice 345). Basic groups
+    // stay 0. Display only.
     val restrictionState: Int = 0,
     // Telegram Stars a general user must pay
     // per message sent here, from

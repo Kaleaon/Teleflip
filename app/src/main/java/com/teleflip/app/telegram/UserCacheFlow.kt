@@ -4,6 +4,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.VerificationWarningLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -114,6 +115,19 @@ class UserCacheFlow(
                 isScam = user.verificationStatus?.isScam ?: false,
                 isFake = user.verificationStatus?.isFake ?: false,
             )
+        // Restriction/sensitive-content marking
+        // (TdApi.User.restrictionInfo, slice 345);
+        // same chat field the supergroup fold
+        // fills, so the warning suffix/spoken
+        // form, populate carry-over and ChatCache
+        // persistence already cover direct chats.
+        // Unrestricted users stay 0 and silent.
+        val restrictionState =
+            RestrictedChatLabel.stateOf(
+                hasRestriction = user.restrictionInfo != null,
+                hasSensitiveContent =
+                    user.restrictionInfo?.hasSensitiveContent ?: false,
+            )
         // Candidate-copy comparison instead of a
         // per-flag changed chain: equal means no
         // flag moved (and keeps detekt complexity
@@ -133,6 +147,7 @@ class UserCacheFlow(
                 isBot = user.type is TdApi.UserTypeBot,
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
+                restrictionState = restrictionState,
             )
         return if (folded != chat) folded else null
     }

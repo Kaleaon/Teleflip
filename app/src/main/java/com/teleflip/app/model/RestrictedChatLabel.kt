@@ -1,12 +1,14 @@
 package com.teleflip.app.model
 
 /**
- * Display label for a supergroup/channel Telegram
- * has restricted. `TdApi.Supergroup.restrictionInfo`
- * was not read anywhere at chat level, so a keypad
- * user got no warning before opening a chat
- * Telegram restricts or marks as sensitive
- * content. The model stores a code (0 none,
+ * Display label for a chat Telegram has restricted.
+ * `TdApi.Supergroup.restrictionInfo` was not read
+ * anywhere at chat level, so a keypad user got no
+ * warning before opening a chat Telegram restricts
+ * or marks as sensitive content; the direct-chat
+ * half, `TdApi.User.restrictionInfo`, was likewise
+ * dropped until slice 345 folded it into the same
+ * chat field. The model stores a code (0 none,
  * 1 restricted, 2 sensitive content; sensitive
  * wins if both are set, as the more specific
  * warning); other codes render nothing. Display
