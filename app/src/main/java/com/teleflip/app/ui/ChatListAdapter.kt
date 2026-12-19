@@ -35,6 +35,7 @@ import com.teleflip.app.model.ChatUnreadCountsLabel
 import com.teleflip.app.model.CloseFriendLabel
 import com.teleflip.app.model.CommunityLabel
 import com.teleflip.app.model.ContactLabel
+import com.teleflip.app.model.CustomEmojiStickerSetLabel
 import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.DeletedAccountLabel
 import com.teleflip.app.model.DirectMessagesGroupLabel
@@ -396,6 +397,7 @@ class ChatListAdapter(
                 PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto).orEmpty() +
                 GiftButtonLabel.metaSuffix(chat.showsGiftButton).orEmpty() +
                 UserRatingLabel.metaSuffix(chat.userRatingLevel).orEmpty() +
+                CustomEmojiStickerSetLabel.metaSuffix(chat.hasCustomEmojiStickerSet).orEmpty() +
                 MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
                 CannotBeReportedLabel.metaSuffix(chat.cannotBeReported).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
@@ -449,6 +451,7 @@ class ChatListAdapter(
                 PersonalPhotoLabel.contentDescription(chat.hasPersonalPhoto),
                 GiftButtonLabel.contentDescription(chat.showsGiftButton),
                 UserRatingLabel.contentDescription(chat.userRatingLevel),
+                CustomEmojiStickerSetLabel.contentDescription(chat.hasCustomEmojiStickerSet),
                 MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
