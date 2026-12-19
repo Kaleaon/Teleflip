@@ -336,6 +336,10 @@ data class CachedChat(
     // the same cold-start reason. Default ""
     // keeps older lines decoding as private.
     val publicUsername: String = "",
+    // Slice 348 user language tag, persisted
+    // for the same cold-start reason. Default
+    // "" keeps older lines decoding as unknown.
+    val userLanguageCode: String = "",
     // Slice 333 close-friend flag, persisted for
     // the same cold-start reason. Default false
     // keeps older lines decoding as not close.
@@ -458,6 +462,7 @@ data class CachedChat(
             supergroupCreatedDate = supergroupCreatedDate,
             myRoleState = myRoleState,
             publicUsername = publicUsername,
+            userLanguageCode = userLanguageCode,
             isCloseFriend = isCloseFriend,
             restrictsNewChats = restrictsNewChats,
             isSupport = isSupport,
@@ -551,6 +556,7 @@ data class CachedChat(
                 supergroupCreatedDate = model.supergroupCreatedDate,
                 myRoleState = model.myRoleState,
                 publicUsername = model.publicUsername,
+                userLanguageCode = model.userLanguageCode,
                 isCloseFriend = model.isCloseFriend,
                 restrictsNewChats = model.restrictsNewChats,
                 isSupport = model.isSupport,
@@ -1317,6 +1323,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("supergroupCreatedDate", chat.supergroupCreatedDate)
         w.nonZeroIntField("myRoleState", chat.myRoleState)
         w.nonEmptyStringField("publicUsername", chat.publicUsername)
+        w.nonEmptyStringField("userLanguageCode", chat.userLanguageCode)
         w.trueBooleanField("isCloseFriend", chat.isCloseFriend)
         w.trueBooleanField("restrictsNewChats", chat.restrictsNewChats)
         w.trueBooleanField("isSupport", chat.isSupport)
@@ -1416,6 +1423,7 @@ object ChatCacheCodec {
             supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0),
             myRoleState = fieldInt(fields, "myRoleState", 0),
             publicUsername = fieldString(fields, "publicUsername", ""),
+            userLanguageCode = fieldString(fields, "userLanguageCode", ""),
             isCloseFriend = fieldBoolean(fields, "isCloseFriend", false),
             restrictsNewChats = fieldBoolean(fields, "restrictsNewChats", false),
             isSupport = fieldBoolean(fields, "isSupport", false),

@@ -7,6 +7,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
+import com.teleflip.app.model.UserLanguageLabel
 import com.teleflip.app.model.VerificationWarningLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -156,6 +157,15 @@ class UserCacheFlow(
             PublicUsernameLabel.normalize(
                 user.usernames?.activeUsernames,
             )
+        // User language (TdApi.User.languageCode,
+        // slice 348); folded into its own chat
+        // field so the language meta suffix,
+        // spoken form, populate carry-over and
+        // ChatCache persistence cover direct
+        // chats. No reported language stays
+        // empty and silent.
+        val userLanguageCode =
+            UserLanguageLabel.normalize(user.languageCode)
         // Candidate-copy comparison instead of a
         // per-flag changed chain: equal means no
         // flag moved (and keeps detekt complexity
@@ -178,6 +188,7 @@ class UserCacheFlow(
                 restrictionState = restrictionState,
                 activeStoryState = activeStoryState,
                 publicUsername = publicUsername,
+                userLanguageCode = userLanguageCode,
             )
         return if (folded != chat) folded else null
     }

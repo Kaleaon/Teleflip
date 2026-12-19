@@ -192,6 +192,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.supergroupCreatedDate)
         assertEquals(0, legacy?.myRoleState)
         assertEquals("", legacy?.publicUsername)
+        assertEquals("", legacy?.userLanguageCode)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =
             ChatCacheCodec.decodeChat(
@@ -327,6 +328,7 @@ class ChatCacheTest {
                 supergroupCreatedDate = 1577836800,
                 myRoleState = 2,
                 publicUsername = "linkpoint_flip",
+                userLanguageCode = "en",
                 isVerified = true,
                 isBot = true,
             )
@@ -659,6 +661,7 @@ class ChatCacheTest {
             "supergroupCreatedDate",
             "myRoleState",
             "publicUsername",
+            "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -763,6 +766,7 @@ private fun sampleChat(id: Long): CachedChat =
         supergroupCreatedDate = 1577836800,
         myRoleState = 2,
         publicUsername = "linkpoint_flip",
+        userLanguageCode = "en",
         isVerified = true,
         isBot = true,
     )

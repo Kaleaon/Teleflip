@@ -69,6 +69,7 @@ import com.teleflip.app.model.TextOnlyGroupLabel
 import com.teleflip.app.model.TopicsLockedLabel
 import com.teleflip.app.model.TranslatableChatLabel
 import com.teleflip.app.model.UserAccessLabel
+import com.teleflip.app.model.UserLanguageLabel
 import com.teleflip.app.model.VerificationWarningLabel
 import com.teleflip.app.model.VerifiedLabel
 import com.teleflip.app.model.VideoChatLabel
@@ -292,6 +293,22 @@ class ChatListAdapter(
             tvTime.contentDescription = metaContentDescription(chat)
         }
 
+        // Public handle, user language and active
+        // story, in that order; extracted so the
+        // meta functions stay under detekt's
+        // LongMethod limit as markers accumulate.
+        private fun profileMetaSuffix(chat: ChatModel): String =
+            PublicUsernameLabel.metaSuffix(chat.publicUsername).orEmpty() +
+                UserLanguageLabel.metaSuffix(chat.userLanguageCode).orEmpty() +
+                ActiveStoryLabel.metaSuffix(chat.activeStoryState).orEmpty()
+
+        private fun profileContentDescription(chat: ChatModel): String? =
+            listOfNotNull(
+                PublicUsernameLabel.contentDescription(chat.publicUsername),
+                UserLanguageLabel.contentDescription(chat.userLanguageCode),
+                ActiveStoryLabel.contentDescription(chat.activeStoryState),
+            ).joinToString(", ").ifEmpty { null }
+
         private fun metaSuffix(chat: ChatModel): String {
             val unreadSuffix = ChatUnreadCountsLabel.metaSuffix(chat.unreadMentionCount, chat.unreadReactionCount, chat.unreadPollVoteCount)
             val scheduledSuffix = ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages)
@@ -361,8 +378,7 @@ class ChatListAdapter(
             val memberCountSuffix = MemberCountLabel.metaSuffix(chat.memberCount)
             val createdSuffix = SupergroupCreatedLabel.metaSuffix(chat.supergroupCreatedDate)
             val myRoleSuffix = MyRoleLabel.metaSuffix(chat.myRoleState)
-            val publicUsernameSuffix = PublicUsernameLabel.metaSuffix(chat.publicUsername)
-            val activeStorySuffix = ActiveStoryLabel.metaSuffix(chat.activeStoryState)
+            val profileSuffix = profileMetaSuffix(chat)
             val closeFriendSuffix = CloseFriendLabel.metaSuffix(chat.isCloseFriend)
             val restrictsNewChatsSuffix = RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats)
             val supportSuffix = SupportAccountLabel.metaSuffix(chat.isSupport)
@@ -382,7 +398,7 @@ class ChatListAdapter(
                 hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
                 signedPostsSuffix.orEmpty() + senderNamesSuffix.orEmpty() + forumSidebarSuffix.orEmpty() +
                 slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() +
-                memberCountSuffix.orEmpty() + createdSuffix.orEmpty() + myRoleSuffix.orEmpty() + publicUsernameSuffix.orEmpty() + activeStorySuffix.orEmpty() +
+                memberCountSuffix.orEmpty() + createdSuffix.orEmpty() + myRoleSuffix.orEmpty() + profileSuffix +
                 closeFriendSuffix.orEmpty() + unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
                 supportSuffix.orEmpty() + verifiedSuffix.orEmpty() + botSuffix.orEmpty() + mutualContactSuffix.orEmpty() +
                 contactSuffix.orEmpty() + translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
@@ -419,7 +435,7 @@ class ChatListAdapter(
                 SlowModeLabel.contentDescription(chat.isSlowModeEnabled),
                 BoostLevelLabel.contentDescription(chat.boostLevel), MemberCountLabel.contentDescription(chat.memberCount),
                 SupergroupCreatedLabel.contentDescription(chat.supergroupCreatedDate), MyRoleLabel.contentDescription(chat.myRoleState),
-                PublicUsernameLabel.contentDescription(chat.publicUsername), ActiveStoryLabel.contentDescription(chat.activeStoryState),
+                profileContentDescription(chat),
                 CloseFriendLabel.contentDescription(chat.isCloseFriend),
                 SupportAccountLabel.contentDescription(chat.isSupport),
                 VerifiedLabel.contentDescription(chat.isVerified),

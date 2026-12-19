@@ -1,0 +1,28 @@
+package com.teleflip.app.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class UserLanguageLabelTest {
+    @Test
+    fun reportedLanguageShowsSuffixAndSpokenHint() {
+        assertEquals("en", UserLanguageLabel.normalize("en"))
+        assertEquals("pt-br", UserLanguageLabel.normalize(" PT-BR "))
+        assertEquals(" \u00b7 en", UserLanguageLabel.metaSuffix("en"))
+        assertEquals(
+            "language en",
+            UserLanguageLabel.contentDescription("en"),
+        )
+    }
+
+    @Test
+    fun unknownLanguageRendersNothing() {
+        assertEquals("", UserLanguageLabel.normalize(null))
+        assertEquals("", UserLanguageLabel.normalize(""))
+        assertEquals("", UserLanguageLabel.normalize("bad tag"))
+        assertEquals("", UserLanguageLabel.normalize("en_US"))
+        assertNull(UserLanguageLabel.metaSuffix(""))
+        assertNull(UserLanguageLabel.contentDescription("  "))
+    }
+}

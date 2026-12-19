@@ -437,6 +437,12 @@ data class ChatModel(
     // name, no @. Empty for private groups/users
     // with no public handle. Display only.
     val publicUsername: String = "",
+    // IETF language tag of this direct chat's
+    // user, from TdApi.User.languageCode
+    // (UserCacheFlow, slice 348); in practice
+    // reported for bot accounts. Empty when
+    // TDLib reports none. Display only.
+    val userLanguageCode: String = "",
     // Active-story state, from TdApi.Supergroup
     // .activeStoryState (PresenceFlow) or, for a
     // direct chat, TdApi.User.activeStoryState
