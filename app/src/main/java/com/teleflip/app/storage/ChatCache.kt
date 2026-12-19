@@ -349,6 +349,12 @@ data class CachedChat(
     // answers. Default false keeps older
     // lines decoding as not known.
     val wasUpgradedFromBasicGroup: Boolean = false,
+    // Slice 371 can-hide-members marker,
+    // persisted so it shows on cold start
+    // before UpdateSupergroupFullInfo
+    // answers. Default false keeps older
+    // lines decoding as not known.
+    val canHideMembers: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -559,7 +565,7 @@ data class CachedChat(
             isTopicsLockedGroup = isTopicsLockedGroup,
             isTagEditableGroup = isTagEditableGroup,
             secretChatState = secretChatState,
-            hasHiddenMembers = hasHiddenMembers,
+            hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers,
             hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
             usesUnofficialApp = usesUnofficialApp,
             groupInCommonCount = groupInCommonCount,
@@ -660,7 +666,7 @@ data class CachedChat(
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
                 isTagEditableGroup = model.isTagEditableGroup,
                 secretChatState = model.secretChatState,
-                hasHiddenMembers = model.hasHiddenMembers,
+                hasHiddenMembers = model.hasHiddenMembers, canHideMembers = model.canHideMembers,
                 hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled,
                 usesUnofficialApp = model.usesUnofficialApp,
                 groupInCommonCount = model.groupInCommonCount,
@@ -1453,6 +1459,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasGuardBot", chat.hasGuardBot)
         w.trueBooleanField("isInCommunity", chat.isInCommunity)
         w.trueBooleanField("wasUpgradedFromBasicGroup", chat.wasUpgradedFromBasicGroup)
+        w.trueBooleanField("canHideMembers", chat.canHideMembers)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1578,7 +1585,7 @@ object ChatCacheCodec {
             hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false),
             isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false),
             boostLevel = fieldInt(fields, "boostLevel", 0), wasUpgradedFromBasicGroup = fieldBoolean(fields, "wasUpgradedFromBasicGroup", false),
-            memberCount = fieldInt(fields, "memberCount", 0),
+            memberCount = fieldInt(fields, "memberCount", 0), canHideMembers = fieldBoolean(fields, "canHideMembers", false),
             supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0),
             myRoleState = fieldInt(fields, "myRoleState", 0),
             basicGroupState = fieldInt(fields, "basicGroupState", 0),

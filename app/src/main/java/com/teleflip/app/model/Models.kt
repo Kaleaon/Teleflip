@@ -494,6 +494,14 @@ data class ChatModel(
     // unknown or never upgraded and renders
     // nothing. Groups only. Display only.
     val wasUpgradedFromBasicGroup: Boolean = false,
+    // Whether the member list of this
+    // supergroup can be hidden, from TdApi
+    // .SupergroupFullInfo.canHideMembers via
+    // UpdateSupergroupFullInfo (slice 371).
+    // Positive-only: false is unknown or
+    // cannot hide and renders nothing.
+    // Groups only. Display only.
+    val canHideMembers: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
