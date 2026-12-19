@@ -355,7 +355,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
-    private val featureMenus by lazy {
+    private val featureMenus: TelegramFeatureMenus by lazy {
         TelegramFeatureMenus(
             this,
             telegramManager,
@@ -372,6 +372,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             starsTopUpRecovery,
         ).apply {
             currentChatProvider = { activeChat }
+            forwardSaveDialogsProvider = { forwardSaveDialogs }
             onSwitchInline = { targetChat, prefill ->
                 if (targetChat != null && (currentScreen != Screen.CONVERSATION || activeChat?.id != targetChat.id)) {
                     openConversation(targetChat)
@@ -2168,7 +2169,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     // CODE-01 slice 12: forward + save-to-device menus, extracted
     // into ui/ForwardSaveDialogs (same lazy-holder pattern).
-    private val forwardSaveDialogs by lazy {
+    private val forwardSaveDialogs: ForwardSaveDialogs by lazy {
         ForwardSaveDialogs(
             activity = this,
             telegramManager = telegramManager,
