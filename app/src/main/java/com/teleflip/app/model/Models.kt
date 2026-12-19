@@ -588,6 +588,16 @@ data class ChatModel(
     // none and renders nothing. Basic
     // groups stay false. Display only.
     val hasSharedTheme: Boolean = false,
+    // Chat is verified by a bot, from
+    // TdApi.UserFullInfo.botVerification
+    // or TdApi.SupergroupFullInfo
+    // .botVerification != null via the
+    // FullInfo updates (slice 382).
+    // Distinct from official isVerified.
+    // Positive-only: false is unknown or
+    // none and renders nothing. Basic
+    // groups stay false. Display only.
+    val botVerified: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

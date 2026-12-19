@@ -23,6 +23,7 @@ import com.teleflip.app.model.BasicGroupStateLabel
 import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoostLevelLabel
 import com.teleflip.app.model.BotLabel
+import com.teleflip.app.model.BotVerificationLabel
 import com.teleflip.app.model.BroadcastGroupLabel
 import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.ChatActionBarLabel
@@ -361,7 +362,8 @@ class ChatListAdapter(
                 PaidReactionEnableLabel.metaSuffix(chat.canEnablePaidReaction).orEmpty() +
                 PartnerSetBackgroundLabel.metaSuffix(chat.setChatBackground).orEmpty() +
                 PersonalChatLabel.metaSuffix(chat.hasPersonalChat).orEmpty() +
-                SharedThemeLabel.metaSuffix(chat.hasSharedTheme).orEmpty()
+                SharedThemeLabel.metaSuffix(chat.hasSharedTheme).orEmpty() +
+                BotVerificationLabel.metaSuffix(chat.botVerified).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -397,6 +399,7 @@ class ChatListAdapter(
                 PartnerSetBackgroundLabel.contentDescription(chat.setChatBackground),
                 PersonalChatLabel.contentDescription(chat.hasPersonalChat),
                 SharedThemeLabel.contentDescription(chat.hasSharedTheme),
+                BotVerificationLabel.contentDescription(chat.botVerified),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

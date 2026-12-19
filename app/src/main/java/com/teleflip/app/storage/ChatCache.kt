@@ -381,6 +381,7 @@ data class CachedChat(
     val setChatBackground: Boolean = false,
     val hasPersonalChat: Boolean = false,
     val hasSharedTheme: Boolean = false,
+    val botVerified: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -598,7 +599,7 @@ data class CachedChat(
             hasPinnedStories = hasPinnedStories, canGetStarRevenueStatistics = canGetStarRevenueStatistics, canEnablePaidReaction = canEnablePaidReaction,
             giftCount = giftCount, myBoostCount = myBoostCount, setChatBackground = setChatBackground, hasPersonalChat = hasPersonalChat,
             hasPostedToProfileStories = hasPostedToProfileStories, hasSharedTheme = hasSharedTheme,
-            unrestrictBoostCount = unrestrictBoostCount, canSendGift = canSendGift,
+            unrestrictBoostCount = unrestrictBoostCount, canSendGift = canSendGift, botVerified = botVerified,
             restrictedCount = restrictedCount, bannedCount = bannedCount, administratorCount = administratorCount,
             verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
             restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed,
@@ -705,7 +706,7 @@ data class CachedChat(
                 restrictionState = model.restrictionState, hasPaidMediaAllowed = model.hasPaidMediaAllowed,
                 paidMessageStarCount = model.paidMessageStarCount, hasGuardBot = model.hasGuardBot,
                 hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity,
-                hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup,
+                hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
                 joinByRequest = model.joinByRequest,
                 joinToSendMessages = model.joinToSendMessages,
                 hasLocation = model.hasLocation,
@@ -1496,6 +1497,7 @@ object ChatCacheCodec {
         w.trueBooleanField("setChatBackground", chat.setChatBackground)
         w.trueBooleanField("hasPersonalChat", chat.hasPersonalChat)
         w.trueBooleanField("hasSharedTheme", chat.hasSharedTheme)
+        w.trueBooleanField("botVerified", chat.botVerified)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1634,7 +1636,7 @@ object ChatCacheCodec {
             isContact = fieldBoolean(fields, "isContact", false), hasPersonalChat = fieldBoolean(fields, "hasPersonalChat", false),
             isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false), hasSharedTheme = fieldBoolean(fields, "hasSharedTheme", false),
             addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false),
-            isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false),
+            isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false), botVerified = fieldBoolean(fields, "botVerified", false),
             isVerified = fieldBoolean(fields, "isVerified", false), isBot = fieldBoolean(fields, "isBot", false),
             chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
