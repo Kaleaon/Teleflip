@@ -45,8 +45,9 @@
 
             <Button
                 android:id="@+id/btn_keypad_text_submit"
+                style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:text="OK"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -60,8 +61,9 @@
 
             <Button
                 android:id="@+id/btn_keypad_text_cancel"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="Cancel"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"

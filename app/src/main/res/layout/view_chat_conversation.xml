@@ -7,8 +7,9 @@
 
     <!-- Conversation Header -->
     <LinearLayout
+        style="@style/Widget.TeleFlip.HeaderBar.Bar48"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:background="?attr/tfSurface"
@@ -134,14 +135,12 @@
 
         <Button
             android:id="@+id/btn_action_banner_primary"
+            style="@style/Widget.TeleFlip.Button.Compact28"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
+            android:layout_height="wrap_content"
             android:minWidth="44dp"
-            android:minHeight="28dp"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
             android:text="Add"
             android:textAllCaps="false"
             android:textColor="?attr/tfTextPrimary"
@@ -153,15 +152,13 @@
 
         <Button
             android:id="@+id/btn_action_banner_secondary"
+            style="@style/Widget.TeleFlip.Button.Compact28"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
+            android:layout_height="wrap_content"
             android:minWidth="44dp"
-            android:minHeight="28dp"
             android:layout_marginStart="4dp"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
             android:text="Report/Block"
             android:textAllCaps="false"
             android:textColor="?attr/tfTextError"
@@ -173,15 +170,13 @@
 
         <Button
             android:id="@+id/btn_action_banner_dismiss"
+            style="@style/Widget.TeleFlip.Button.Compact28"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
+            android:layout_height="wrap_content"
             android:minWidth="32dp"
-            android:minHeight="28dp"
             android:layout_marginStart="4dp"
             android:paddingStart="6dp"
             android:paddingEnd="6dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
             android:text="✕"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp"
@@ -349,8 +344,9 @@
             <!-- Return to Previous Position Button -->
             <Button
                 android:id="@+id/btn_jump_back"
+                style="@style/Widget.TeleFlip.Button.Compact32"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="wrap_content"
                 android:layout_marginBottom="4dp"
                 android:background="@drawable/bg_button_selector"
                 android:clickable="true"
@@ -365,8 +361,9 @@
             <!-- Jump to Bottom Button -->
             <Button
                 android:id="@+id/btn_jump_to_bottom"
+                style="@style/Widget.TeleFlip.Button.Compact32"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="wrap_content"
                 android:background="@drawable/bg_button_selector"
                 android:clickable="true"
                 android:focusable="true"
@@ -384,8 +381,9 @@
     <!-- Unread Mention / Reaction Jump Bar (Shown when unreadMentionCount > 0 or unreadReactionCount > 0) -->
     <LinearLayout
         android:id="@+id/layout_unread_jump_bar"
+        style="@style/Widget.TeleFlip.HeaderBar.Bar34"
         android:layout_width="match_parent"
-        android:layout_height="34dp"
+        android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:background="?attr/tfSurface"
@@ -395,15 +393,14 @@
 
         <Button
             android:id="@+id/btn_jump_unread_mention"
+            style="@style/Widget.TeleFlip.Button.Compact26"
             android:layout_width="wrap_content"
-            android:layout_height="26dp"
+            android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:layout_marginEnd="6dp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
             android:background="@drawable/bg_unread_jump_pill_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
@@ -417,14 +414,13 @@
 
         <Button
             android:id="@+id/btn_jump_unread_reaction"
+            style="@style/Widget.TeleFlip.Button.Compact26"
             android:layout_width="wrap_content"
-            android:layout_height="26dp"
+            android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
             android:background="@drawable/bg_unread_jump_pill_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
@@ -467,8 +463,9 @@
 
         <Button
             android:id="@+id/btn_cancel_reply_edit"
+            style="@style/Widget.TeleFlip.Button.Compact28"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
+            android:layout_height="wrap_content"
             android:minWidth="40dp"
             android:text="✕"
             android:textColor="?attr/tfTextSecondary"
@@ -481,8 +478,9 @@
     <!-- Voice Recording Live Bar (Visible during Push-to-Talk) -->
     <LinearLayout
         android:id="@+id/layout_voice_recording"
+        style="@style/Widget.TeleFlip.HeaderBar.Bar48"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:background="#2E1111"
@@ -593,8 +591,9 @@
 
             <Button
                 android:id="@+id/btn_inline_switch_pm"
+                style="@style/Widget.TeleFlip.Button.Compact28"
                 android:layout_width="wrap_content"
-                android:layout_height="28dp"
+                android:layout_height="wrap_content"
                 android:minWidth="48dp"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
@@ -717,8 +716,9 @@
         <!-- Send Button -->
         <Button
             android:id="@+id/btn_send"
+            style="@style/Widget.TeleFlip.Button.Compact38"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="wrap_content"
             android:minWidth="54dp"
             android:text="Send"
             android:textColor="?attr/tfTextPrimary"

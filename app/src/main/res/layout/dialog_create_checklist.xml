@@ -122,8 +122,9 @@
 
                 <Button
                     android:id="@+id/btn_checklist_next"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="Next ➔ (Step 2)"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -137,8 +138,9 @@
 
                 <Button
                     android:id="@+id/btn_checklist_cancel"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:text="Cancel"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="14sp"
@@ -169,8 +171,9 @@
 
                 <Button
                     android:id="@+id/btn_checklist_others_mark_toggle"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:text="☑ Others Can Mark Done: ON"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -183,8 +186,9 @@
 
                 <Button
                     android:id="@+id/btn_checklist_others_add_toggle"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:text="☑ Others Can Add Tasks: ON"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -197,8 +201,9 @@
 
                 <Button
                     android:id="@+id/btn_checklist_submit"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="☑️ Send Checklist"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -212,8 +217,9 @@
 
                 <Button
                     android:id="@+id/btn_checklist_back"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:text="◀ Back to Tasks"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="14sp"

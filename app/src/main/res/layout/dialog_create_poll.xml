@@ -113,8 +113,9 @@
 
                 <Button
                     android:id="@+id/btn_poll_next"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="Next ➔ (Step 2)"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="13sp"
@@ -128,8 +129,9 @@
 
                 <Button
                     android:id="@+id/btn_poll_cancel"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:text="Cancel"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="14sp"
@@ -160,8 +162,9 @@
 
                 <Button
                     android:id="@+id/btn_poll_anonymous_toggle"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:text="☑ Anonymous Voting: ON"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -174,8 +177,9 @@
 
                 <Button
                     android:id="@+id/btn_poll_mode_toggle"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:text="Poll Type: 📊 Regular Survey"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -208,8 +212,9 @@
 
                     <Button
                         android:id="@+id/btn_poll_correct_choice"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="match_parent"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
                         android:text="Correct Answer: 1. Option 1"
                         android:textColor="?attr/tfTextPrimary"
                         android:textSize="14sp"
@@ -243,8 +248,9 @@
 
                     <Button
                         android:id="@+id/btn_poll_multiple_answers_toggle"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="match_parent"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
                         android:text="☐ Multiple Answers: OFF"
                         android:textColor="?attr/tfTextPrimary"
                         android:textSize="14sp"
@@ -258,8 +264,9 @@
 
                 <Button
                     android:id="@+id/btn_poll_submit"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="📊 Send Poll"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="13sp"
@@ -273,8 +280,9 @@
 
                 <Button
                     android:id="@+id/btn_poll_back"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:text="◀ Back to Question"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="14sp"

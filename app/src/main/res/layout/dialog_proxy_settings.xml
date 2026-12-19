@@ -72,13 +72,15 @@
                 android:layout_marginBottom="4dp" />
 
             <LinearLayout
+                style="@style/Widget.TeleFlip.ButtonRow.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginBottom="8dp">
 
                 <Button
                     android:id="@+id/btn_proxy_type_socks5"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
@@ -94,6 +96,7 @@
 
                 <Button
                     android:id="@+id/btn_proxy_type_mtproto"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
@@ -193,8 +196,9 @@
             <!-- Action Buttons -->
             <Button
                 android:id="@+id/btn_proxy_save_enable"
+                style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:text="⚡ Save &amp; Enable Proxy"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -208,8 +212,9 @@
 
             <Button
                 android:id="@+id/btn_proxy_disable"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="🚫 Disable Proxy"
                 android:textColor="?attr/tfTextError"
                 android:textSize="14sp"
@@ -222,8 +227,9 @@
 
             <Button
                 android:id="@+id/btn_auto_failover_toggle"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="🔄 Auto Failover: Enabled"
                 android:textColor="?attr/tfFocusGold"
                 android:textSize="14sp"
@@ -254,8 +260,9 @@
 
             <Button
                 android:id="@+id/btn_proxy_close"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="Close"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"

@@ -55,8 +55,9 @@
             <!-- Action Buttons: full-width, D-pad reachable, no key interception -->
             <Button
                 android:id="@+id/btn_mcp_record"
+                style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:text="@string/mcp_record_clip"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -70,8 +71,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_send_last"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="@string/mcp_send_last"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -84,8 +86,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_tts_test"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="@string/mcp_tts_test"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -98,8 +101,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_tts_device_test"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="@string/mcp_tts_test_device"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -113,8 +117,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_vision_test"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="@string/mcp_vision_test"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -127,8 +132,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_translate_test"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="@string/mcp_translate_test"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -141,8 +147,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_summarize_test"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="@string/mcp_summarize_test"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -155,8 +162,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_close"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="Close"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"

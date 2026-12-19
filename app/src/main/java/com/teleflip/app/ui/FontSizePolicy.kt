@@ -38,12 +38,12 @@ object FontSizePolicy {
     /*
      * Bounds for the effective scale. The floor keeps the smallest
      * metadata (12sp) from shrinking past legibility when a small
-     * system scale meets Small; the ceiling keeps Extra Large on
-     * top of a large system scale from blowing fixed-height rows
-     * (42dp Settings buttons, soft-key bar) apart entirely.
+     * system scale meets Small; the 2.0x ceiling satisfies WCAG 2.2
+     * SC 1.4.4 Resize Text (Level AA) at 200% scale now that text
+     * controls and containers expand via wrap_content and minHeight.
      */
     const val MIN_EFFECTIVE_SCALE: Float = 0.8f
-    const val MAX_EFFECTIVE_SCALE: Float = 1.75f
+    const val MAX_EFFECTIVE_SCALE: Float = 2.0f
 
     /** The option for a stored id; unknown/null falls back to Normal. */
     fun byId(id: String?): Option = OPTIONS.firstOrNull { it.id == id } ?: DEFAULT
