@@ -35,6 +35,7 @@ import com.teleflip.app.model.GiftColorsLabel
 import com.teleflip.app.model.HasDirectMessagesLabel
 import com.teleflip.app.model.HasForumSidebarLabel
 import com.teleflip.app.model.HasForumTabsLabel
+import com.teleflip.app.model.HiddenMembersLabel
 import com.teleflip.app.model.InfoLockedLabel
 import com.teleflip.app.model.InvitesOffLabel
 import com.teleflip.app.model.JoinByRequestLabel
@@ -303,13 +304,15 @@ class ChatListAdapter(
         private fun profileMetaSuffix(chat: ChatModel): String =
             PublicUsernameLabel.metaSuffix(chat.publicUsername).orEmpty() +
                 UserLanguageLabel.metaSuffix(chat.userLanguageCode).orEmpty() +
-                ActiveStoryLabel.metaSuffix(chat.activeStoryState).orEmpty()
+                ActiveStoryLabel.metaSuffix(chat.activeStoryState).orEmpty() +
+                HiddenMembersLabel.metaSuffix(chat.hasHiddenMembers).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
                 PublicUsernameLabel.contentDescription(chat.publicUsername),
                 UserLanguageLabel.contentDescription(chat.userLanguageCode),
                 ActiveStoryLabel.contentDescription(chat.activeStoryState),
+                HiddenMembersLabel.contentDescription(chat.hasHiddenMembers),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

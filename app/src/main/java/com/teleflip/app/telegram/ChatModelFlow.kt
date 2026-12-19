@@ -362,6 +362,11 @@ class ChatModelFlow(
                 // refresh does not wipe the last
                 // reported pending/closed state.
                 secretChatState = existingModel?.secretChatState ?: 0,
+                // FullInfo-side flag, not in
+                // TdApi.Chat: carry over so a
+                // refresh does not wipe the last
+                // reported hidden-members state.
+                hasHiddenMembers = existingModel?.hasHiddenMembers ?: false,
             )
 
         synchronized(pendingChats) {

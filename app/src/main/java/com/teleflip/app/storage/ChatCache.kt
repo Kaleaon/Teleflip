@@ -243,6 +243,12 @@ data class CachedChat(
     // Default 0 keeps older lines decoding as
     // unknown or ready.
     val secretChatState: Int = 0,
+    // Slice 353 hidden-members marker, persisted
+    // so it shows on cold start before
+    // UpdateSupergroupFullInfo answers. Default
+    // false keeps older lines decoding as
+    // members visible.
+    val hasHiddenMembers: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -453,6 +459,7 @@ data class CachedChat(
             isTopicsLockedGroup = isTopicsLockedGroup,
             isTagEditableGroup = isTagEditableGroup,
             secretChatState = secretChatState,
+            hasHiddenMembers = hasHiddenMembers,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -550,6 +557,7 @@ data class CachedChat(
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
                 isTagEditableGroup = model.isTagEditableGroup,
                 secretChatState = model.secretChatState,
+                hasHiddenMembers = model.hasHiddenMembers,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1316,6 +1324,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("availableReactionsState", chat.availableReactionsState)
         w.trueBooleanField("hasMessageSenderChoice", chat.hasMessageSenderChoice)
         w.nonZeroIntField("secretChatState", chat.secretChatState)
+        w.trueBooleanField("hasHiddenMembers", chat.hasHiddenMembers)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1421,6 +1430,7 @@ object ChatCacheCodec {
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false),
             secretChatState = fieldInt(fields, "secretChatState", 0),
+            hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),
@@ -1433,8 +1443,7 @@ object ChatCacheCodec {
             isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false),
             hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false),
             hasForumTabs = fieldBoolean(fields, "hasForumTabs", false),
-            isAdministeredDirectMessagesGroup =
-                fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
+            isAdministeredDirectMessagesGroup = fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
             signMessages = fieldBoolean(fields, "signMessages", false),
             showMessageSender = fieldBoolean(fields, "showMessageSender", false),
             hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false),

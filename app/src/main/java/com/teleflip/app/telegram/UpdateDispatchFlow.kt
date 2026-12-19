@@ -162,6 +162,9 @@ class UpdateDispatchFlow(
                             chatId,
                             fullInfo.outgoingPaidMessageStarCount,
                         )
+                        mutateChat(chatId) {
+                            it.copy(hasHiddenMembers = fullInfo.hasHiddenMembers)
+                        }
                     }
                 }
             }

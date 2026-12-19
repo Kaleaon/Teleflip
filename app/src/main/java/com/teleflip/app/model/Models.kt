@@ -326,6 +326,14 @@ data class ChatModel(
     // a ready secret chat is ordinary and renders
     // nothing. Display only.
     val secretChatState: Int = 0,
+    // Supergroup member list is hidden from
+    // ordinary members, from
+    // TdApi.SupergroupFullInfo.hasHiddenMembers
+    // via UpdateSupergroupFullInfo (slice 353).
+    // Positive-only: visible members are the
+    // ordinary case and render nothing.
+    // Supergroups only. Display only.
+    val hasHiddenMembers: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
