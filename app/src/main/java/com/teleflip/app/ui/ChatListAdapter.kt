@@ -61,6 +61,7 @@ import com.teleflip.app.model.LocationGroupLabel
 import com.teleflip.app.model.MainProfileTabLabel
 import com.teleflip.app.model.MemberCountLabel
 import com.teleflip.app.model.MemberListUnavailableLabel
+import com.teleflip.app.model.MentionNotificationsLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.MutualContactLabel
 import com.teleflip.app.model.MyBoostLabel
@@ -394,6 +395,7 @@ class ChatListAdapter(
                 GiftButtonLabel.contentDescription(chat.showsGiftButton),
                 UserRatingLabel.contentDescription(chat.userRatingLevel),
                 CustomEmojiStickerSetLabel.contentDescription(chat.hasCustomEmojiStickerSet),
+                MentionNotificationsLabel.contentDescription(chat.mentionAlertsOff),
                 MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
@@ -674,6 +676,7 @@ private fun secondaryProfileMetaSuffixes(chat: ChatModel): List<String> =
         GiftButtonLabel.metaSuffix(chat.showsGiftButton),
         UserRatingLabel.metaSuffix(chat.userRatingLevel),
         CustomEmojiStickerSetLabel.metaSuffix(chat.hasCustomEmojiStickerSet),
+        MentionNotificationsLabel.metaSuffix(chat.mentionAlertsOff),
         MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable),
         CannotBeReportedLabel.metaSuffix(chat.cannotBeReported),
         MainProfileTabLabel.metaSuffix(chat.mainProfileTabState),

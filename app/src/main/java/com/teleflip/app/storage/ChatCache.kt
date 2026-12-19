@@ -405,6 +405,7 @@ data class CachedChat(
     val showsGiftButton: Boolean = false,
     val userRatingLevel: Int = 0,
     val hasCustomEmojiStickerSet: Boolean = false,
+    val mentionAlertsOff: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -636,7 +637,7 @@ data class CachedChat(
             isDirectMessagesGroup = isDirectMessagesGroup, memberListUnavailable = memberListUnavailable, userRatingLevel = userRatingLevel,
             isBroadcastGroup = isBroadcastGroup, cannotBeReported = cannotBeReported, noVideoCalls = noVideoCalls, hasProfileAudio = hasProfileAudio,
             hasDirectMessagesGroup = hasDirectMessagesGroup, hasCustomEmojiStickerSet = hasCustomEmojiStickerSet,
-            hasForumTabs = hasForumTabs,
+            hasForumTabs = hasForumTabs, mentionAlertsOff = mentionAlertsOff,
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
             signMessages = signMessages,
             showMessageSender = showMessageSender,
@@ -738,7 +739,7 @@ data class CachedChat(
                 isBroadcastGroup = model.isBroadcastGroup, phonePrivacyException = model.phonePrivacyException, cannotBeCalled = model.cannotBeCalled,
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup, memberListUnavailable = model.memberListUnavailable,
                 hasForumTabs = model.hasForumTabs, cannotBeReported = model.cannotBeReported, noVideoCalls = model.noVideoCalls,
-                hasCustomEmojiStickerSet = model.hasCustomEmojiStickerSet,
+                hasCustomEmojiStickerSet = model.hasCustomEmojiStickerSet, mentionAlertsOff = model.mentionAlertsOff,
                 isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup,
                 signMessages = model.signMessages,
                 showMessageSender = model.showMessageSender,
@@ -1471,6 +1472,7 @@ object ChatCacheCodec {
         w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
+        w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1695,7 +1697,7 @@ object ChatCacheCodec {
             lastMessageDate = fieldLong(fields, "lastMessageDate", 0L), cannotBeReported = fieldBoolean(fields, "cannotBeReported", false),
             noVideoCalls = fieldBoolean(fields, "noVideoCalls", false), isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
             hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false), hasTonWalletCard = fieldBoolean(fields, "hasTonWalletCard", false),
-            avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null },
+            avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null }, mentionAlertsOff = fieldBoolean(fields, "mentionAlertsOff", false),
             folderPositions = ChatFolderPolicy.decodeFolderPositions(fieldStringList(fields, "folderPositions")),
         )
     }

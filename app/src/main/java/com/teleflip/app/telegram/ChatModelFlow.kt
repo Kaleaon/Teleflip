@@ -8,6 +8,7 @@ import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MentionNotificationsLabel
 import com.teleflip.app.model.VideoChatLabel
 import kotlinx.coroutines.flow.StateFlow
 import org.drinkless.tdlib.Client
@@ -204,6 +205,8 @@ class ChatModelFlow(
         if (suppressMutePersistence.get() != true) {
             persistChatMuted(chat.id, isMutedChat)
         }
+        val mentionAlertsOff =
+            chat.notificationSettings?.let { MentionNotificationsLabel.isOff(it) } ?: (existingModel?.mentionAlertsOff ?: false)
         val cloudDraft = DraftFlow.fromTdDraft(chat.draftMessage)
         if (!cloudDraft.isEmpty && !chatDrafts.containsKey(chat.id)) {
             chatDrafts[chat.id] = cloudDraft
@@ -398,7 +401,7 @@ class ChatModelFlow(
                 isInCommunity = existingModel?.isInCommunity ?: false, restrictedCount = existingModel?.restrictedCount ?: 0,
                 giftCount = existingModel?.giftCount ?: 0, hasGuardBot = existingModel?.hasGuardBot ?: false, canSendGift = existingModel?.canSendGift ?: false,
                 myBoostCount = existingModel?.myBoostCount ?: 0, bannedCount = existingModel?.bannedCount ?: 0,
-                hasCustomEmojiStickerSet = existingModel?.hasCustomEmojiStickerSet ?: false,
+                hasCustomEmojiStickerSet = existingModel?.hasCustomEmojiStickerSet ?: false, mentionAlertsOff = mentionAlertsOff,
                 hasPersonalPhoto = existingModel?.hasPersonalPhoto ?: false, showsGiftButton = existingModel?.showsGiftButton ?: false,
                 sponsoredMessagesEnabled = existingModel?.sponsoredMessagesEnabled ?: false, mainProfileTabState = existingModel?.mainProfileTabState ?: 0,
                 voiceNotesRestricted = existingModel?.voiceNotesRestricted ?: false, privateForwards = existingModel?.privateForwards ?: false,

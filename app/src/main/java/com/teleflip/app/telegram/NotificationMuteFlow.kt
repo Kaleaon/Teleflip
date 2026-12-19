@@ -6,6 +6,7 @@ import com.teleflip.app.model.AccountSlotPolicy
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MentionNotificationsLabel
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.storage.AccountSlots
 import kotlinx.coroutines.CoroutineDispatcher
@@ -303,7 +304,7 @@ class NotificationMuteFlow(
         if (isMuted) {
             NotificationHelper.cancelMessageNotification(context, chatId)
         }
-        mutateChat(chatId) { it.copy(isMuted = isMuted) }
+        mutateChat(chatId) { it.copy(isMuted = isMuted, mentionAlertsOff = MentionNotificationsLabel.isOff(notificationSettings)) }
     }
 
     private fun applyScopeNotificationSettings(
