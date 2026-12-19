@@ -740,6 +740,16 @@ data class ChatModel(
     // the rating score itself is
     // never stored. Display only.
     val userRatingLevel: Int = 0,
+    // Supergroup has a custom emoji
+    // sticker set, from TdApi
+    // .SupergroupFullInfo
+    // .customEmojiStickerSetId
+    // (slice 401): false is unknown
+    // (no FullInfo yet) or no set and
+    // renders nothing. Positive-only;
+    // the set id itself is never
+    // stored. Display only.
+    val hasCustomEmojiStickerSet: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

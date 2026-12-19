@@ -229,6 +229,7 @@ private fun groupCapabilityLabels(chat: ChatModel): List<String> =
         HideMembersLabel.metaSuffix(chat.canHideMembers),
         SetLocationLabel.metaSuffix(chat.canSetLocation),
         StickerSetLabel.metaSuffix(chat.canSetStickerSet),
+        CustomEmojiStickerSetLabel.metaSuffix(chat.hasCustomEmojiStickerSet),
         AntiSpamToggleLabel.metaSuffix(chat.canToggleAggressiveAntiSpam),
         StatisticsAccessLabel.metaSuffix(chat.canGetStatistics),
         RevenueStatisticsLabel.metaSuffix(chat.canGetRevenueStatistics),

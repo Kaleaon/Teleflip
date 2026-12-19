@@ -44,6 +44,7 @@ class ChatMetadataPolicyTest {
             canHideMembers = true,
             canSetLocation = true,
             canSetStickerSet = true,
+            hasCustomEmojiStickerSet = true,
             canToggleAggressiveAntiSpam = true,
             canGetStatistics = true,
             canGetRevenueStatistics = true,
@@ -220,6 +221,7 @@ class ChatMetadataPolicyTest {
         assertTrue(labels.any { it.contains("members") })
         assertTrue(labels.any { it.contains("boost level") })
         assertTrue(labels.any { it.contains("slow mode") })
+        assertTrue(labels.any { it.contains("custom emoji set") })
         assertTrue(labels.none { it.startsWith(" · ") })
     }
 }
