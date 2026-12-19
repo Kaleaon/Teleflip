@@ -49,6 +49,11 @@ class SoftkeyManager(
         applyRightSoftkey()
     }
 
+    fun updateCenterLabel(center: String) {
+        tvCenter.text = center
+        tvCenter.contentDescription = if (center.isNotBlank()) "$center softkey" else ""
+    }
+
     fun updateRightLabel(right: String) {
         baseRightLabel = right
         applyRightSoftkey()

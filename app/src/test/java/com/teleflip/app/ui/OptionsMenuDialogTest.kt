@@ -195,4 +195,63 @@ class OptionsMenuDialogTest {
         assertTrue("Focus should stay on option 0", firstOption.isFocused)
         dialog.dismiss()
     }
+
+    @Test
+    fun perRowCenterSoftkeyLabelUpdatesOnFocusAndLiveOptionRefresh() {
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Checklist",
+                options =
+                    listOf(
+                        MenuOption(1, "☐ Buy milk", centerSoftkeyLabel = "Toggle") {},
+                        MenuOption(2, "Plain action") {},
+                        MenuOption(3, "+ Add Task", centerSoftkeyLabel = "Add") {},
+                    ),
+                centerSoftkeyLabel = "Select",
+                dismissOnSelect = false,
+            )
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+
+        assertEquals("Toggle", tvCenter.text.toString())
+
+        val secondRow = rv.findViewHolderForAdapterPosition(1)?.itemView
+        assertNotNull(secondRow)
+        secondRow!!.requestFocus()
+        assertEquals("Select", tvCenter.text.toString())
+
+        val thirdRow = rv.findViewHolderForAdapterPosition(2)?.itemView
+        assertNotNull(thirdRow)
+        thirdRow!!.requestFocus()
+        assertEquals("Add", tvCenter.text.toString())
+
+        // Removing the focused last row clamps focus to row 1 and refreshes the Center softkey label
+        dialog.updateOptions(
+            newOptions =
+                listOf(
+                    MenuOption(1, "☐ Buy milk", centerSoftkeyLabel = "Select") {},
+                    MenuOption(2, "☐ Coffee beans", centerSoftkeyLabel = "Select") {},
+                ),
+            preserveFocus = true,
+        )
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals("Select", tvCenter.text.toString())
+
+        // Changing permissions on the same focused row refreshes the Center softkey label
+        dialog.updateOptions(
+            newOptions =
+                listOf(
+                    MenuOption(1, "☐ Buy milk", centerSoftkeyLabel = "Toggle") {},
+                    MenuOption(2, "☐ Coffee beans", centerSoftkeyLabel = "Toggle") {},
+                ),
+            preserveFocus = true,
+        )
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals("Toggle", tvCenter.text.toString())
+        dialog.dismiss()
+    }
 }
