@@ -4265,6 +4265,7 @@ class TelegramManager(
     private val chatPositionFlow by lazy {
         ChatPositionFlow(
             chatMap = chatMap,
+            pendingChats = pendingChats,
             extractMessageTextForMessage = { msg -> extractMessageTextForMessage(msg) },
             formatTime = { millis -> formatTime(millis) },
             scheduleChatListFlush = { scheduleChatListFlush() },

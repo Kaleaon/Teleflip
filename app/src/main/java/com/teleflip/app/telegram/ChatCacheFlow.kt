@@ -158,7 +158,11 @@ class ChatCacheFlow(
             if (cachedChats.isNotEmpty() &&
                 com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot
             ) {
-                val models = cachedChats.map { it.toModel() }
+                // Emit pinned-first like the live flush: the cache
+                // file order is whatever the last snapshot wrote,
+                // and restoring it raw put pinned chats wherever
+                // they happened to sit until live sync re-sorted.
+                val models = sortChatsPinnedFirst(cachedChats.map { it.toModel() })
                 // Restore now runs beside TDLib client creation (see
                 // start()), so live chats may have landed while the
                 // cache was loading: re-check under the lock and

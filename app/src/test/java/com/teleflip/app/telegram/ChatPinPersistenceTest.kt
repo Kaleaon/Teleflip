@@ -107,6 +107,38 @@ class ChatPinPersistenceTest {
     }
 
     @Test
+    fun positionUpdateInsideFlushWindowIsNotDropped() {
+        // Joe-reported Dec 19 2026: pinned groups fell out of the
+        // top of the list. During startup sync a chat is staged in
+        // pendingChats by its snapshot; the confirming
+        // UpdateChatPosition arrives inside the 120 ms flush window,
+        // before the chat reaches the live map. It must still land.
+        val manager = manager()
+        manager.onResult(chatSnapshot(104L, isPinned = false, order = 5L))
+        manager.onResult(TdApi.UpdateChatPosition(104L, mainPosition(isPinned = true, order = 900L)))
+        manager.flushChatListNowForTesting()
+
+        val updated = manager.chats.value.first { it.id == 104L }
+        assertTrue(updated.isPinned)
+        assertEquals(900L, updated.order)
+    }
+
+    @Test
+    fun staleSnapshotInsideFlushWindowDoesNotUnpinStagedChat() {
+        // Same window, other direction: the first snapshot stages a
+        // pinned chat, a stale second snapshot must carry the
+        // staged pin/order over instead of resetting them.
+        val manager = manager()
+        manager.onResult(chatSnapshot(105L, isPinned = true, order = 900L))
+        manager.onResult(chatSnapshot(105L, isPinned = false, order = 5L))
+        manager.flushChatListNowForTesting()
+
+        val updated = manager.chats.value.first { it.id == 105L }
+        assertTrue(updated.isPinned)
+        assertEquals(900L, updated.order)
+    }
+
+    @Test
     fun lastMessageUpdateWithoutMainPositionKeepsPinAndOrder() {
         val manager = manager()
         val chat = ChatModel(103L, "Group", "Hi", "10:00", 0, ChatType.GROUP, "G", isPinned = true, order = 7L)

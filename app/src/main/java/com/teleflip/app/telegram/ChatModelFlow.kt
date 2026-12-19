@@ -164,7 +164,11 @@ class ChatModelFlow(
             }
         }
 
-        val existingModel = chatMap[chat.id]
+        // The staged model is the newest known state: a snapshot
+        // arriving inside the flush window must carry its pin/order
+        // over, not reset them from a stale snapshot just because
+        // the chat has not reached the live map yet.
+        val existingModel = synchronized(pendingChats) { pendingChats[chat.id] } ?: chatMap[chat.id]
         val mainPosition = chat.positions?.let { mainListPosition(it) }
         // Snapshots can be stale: a GetChat response sent before a pin
         // toggle can arrive after the UpdateChatPosition that confirmed

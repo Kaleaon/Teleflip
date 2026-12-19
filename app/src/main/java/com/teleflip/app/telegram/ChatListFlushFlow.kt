@@ -179,11 +179,6 @@ class ChatListFlushFlow(
      */
     fun sortChatList(chats: List<ChatModel>): List<ChatModel> {
         sortChatListInvocations.incrementAndGet()
-        return chats.sortedWith(
-            compareByDescending<ChatModel> { it.isPinned }
-                .thenByDescending { it.order }
-                .thenByDescending { it.lastMessageDate }
-                .thenByDescending { it.lastMessageId },
-        )
+        return sortChatsPinnedFirst(chats)
     }
 }

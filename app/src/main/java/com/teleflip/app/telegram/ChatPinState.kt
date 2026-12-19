@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.ChatModel
+
 /*
  * Pin-state rules: decide what a chat's pinned flag, list order and
  * pinned-message ids should be when TDLib hands us a snapshot, a
@@ -79,6 +81,27 @@ fun applyMessagePin(
     } else {
         currentIds.filter { it != messageId }
     }
+
+/**
+ * Chat-list order, official-client style: pinned chats first, then
+ * by TDLib list order, then newest last message, with chat id as
+ * the final tie-break (TDLib sorts a list by (order, chat.id)
+ * descending). The id tie-break matters for stability: chats whose
+ * order has not synced yet all sit at order 0, and without a total
+ * order their relative places depended on map insertion order, so
+ * the list reshuffled under the D-pad cursor on every flush
+ * (Joe-reported Dec 19 2026: pinned groups not at the top, list
+ * jumping around). One pure function so the live flush and the
+ * cache restore emit the exact same order.
+ */
+fun sortChatsPinnedFirst(chats: List<ChatModel>): List<ChatModel> =
+    chats.sortedWith(
+        compareByDescending<ChatModel> { it.isPinned }
+            .thenByDescending { it.order }
+            .thenByDescending { it.lastMessageDate }
+            .thenByDescending { it.lastMessageId }
+            .thenByDescending { it.id },
+    )
 
 /**
  * Seed pinned-message ids from a server-truth search (pinned filter):
