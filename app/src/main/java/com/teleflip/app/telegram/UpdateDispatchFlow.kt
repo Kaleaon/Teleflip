@@ -191,6 +191,7 @@ class UpdateDispatchFlow(
                             hasPersonalChat = fullInfo.personalChatId != 0L,
                             hasSharedTheme = fullInfo.shareTheme != null,
                             botVerified = fullInfo.botVerification != null,
+                            sponsoredMessagesEnabled = fullInfo.hasSponsoredMessagesEnabled,
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )
                     }

@@ -308,8 +308,7 @@ class ChatModelFlow(
                 hasEmojiStatus = chat.emojiStatus != null,
                 hasReplyKeyboard =
                     chat.replyMarkupMessageId != 0L,
-                hasGiftColors =
-                    chat.upgradedGiftColors != null,
+                hasGiftColors = chat.upgradedGiftColors != null,
                 hasEmojiBackground =
                     chat.backgroundCustomEmojiId != 0L ||
                         chat.profileBackgroundCustomEmojiId != 0L,
@@ -378,6 +377,7 @@ class ChatModelFlow(
                 restrictedCount = existingModel?.restrictedCount ?: 0, wasUpgradedFromBasicGroup = existingModel?.wasUpgradedFromBasicGroup ?: false,
                 bannedCount = existingModel?.bannedCount ?: 0, canHideMembers = existingModel?.canHideMembers ?: false,
                 administratorCount = existingModel?.administratorCount ?: 0, canSendGift = existingModel?.canSendGift ?: false,
+                sponsoredMessagesEnabled = existingModel?.sponsoredMessagesEnabled ?: false,
             )
 
         synchronized(pendingChats) {

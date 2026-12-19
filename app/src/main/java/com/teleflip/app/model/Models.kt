@@ -598,6 +598,16 @@ data class ChatModel(
     // none and renders nothing. Basic
     // groups stay false. Display only.
     val botVerified: Boolean = false,
+    // Direct-chat partner has sponsored
+    // messages enabled, from TdApi
+    // .UserFullInfo
+    // .hasSponsoredMessagesEnabled via
+    // the FullInfo update (slice 383).
+    // Distinct from canHaveSponsored
+    // Messages (channels). Positive-only:
+    // false is unknown or off and renders
+    // nothing. Display only.
+    val sponsoredMessagesEnabled: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
