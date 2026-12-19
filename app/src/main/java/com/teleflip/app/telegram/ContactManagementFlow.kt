@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
@@ -24,6 +25,7 @@ import org.drinkless.tdlib.TdApi
  * as seams so behaviour is unchanged. The once-per-process
  * automatic-sync flag moved here with the cluster.
  */
+@Suppress("LongParameterList")
 class ContactManagementFlow(
     private val context: Context,
     private val prefs: SharedPreferences,
@@ -31,10 +33,19 @@ class ContactManagementFlow(
     private val tdClient: () -> Client?,
     private val chats: () -> List<ChatModel>,
     private val setContacts: (List<ContactModel>) -> Unit,
-    private val applyUserStatus: (Long, TdApi.UserStatus?) -> Unit,
+    private val applyUserStatus: (Long, TdApi.UserStatus?) -> Unit = { _, _ -> },
     private val syncContactsEnabled: () -> Boolean,
     private val tag: String,
+    private val userCache: BoundedCache<Long, TdApi.User> = BoundedCache(TelegramManager.USER_CACHE_LIMIT),
+    private val applyUserStatuses: (Map<Long, TdApi.UserStatus>) -> Unit = { statuses ->
+        statuses.forEach { (userId, status) -> applyUserStatus(userId, status) }
+    },
+    private val maxConcurrentUserFetches: Int = UserHydration.DEFAULT_MAX_CONCURRENCY,
 ) {
+    private val loadContactsLock = Any()
+    private var contactsLoadInFlight = false
+    private val pendingContactCallbacks = mutableListOf<(List<ContactModel>) -> Unit>()
+
     // =========================================================================
     // Contact Management
     // =========================================================================
@@ -57,42 +68,99 @@ class ContactManagementFlow(
             return
         }
 
-        client.send(TdApi.GetContacts()) { obj ->
-            if (obj is TdApi.Users) {
-                val userIds = obj.userIds
-                if (userIds.isEmpty()) {
-                    setContacts(emptyList())
-                    scope.launch(Dispatchers.Main) { onResult?.invoke(emptyList()) }
-                    return@send
+        val shouldStart =
+            synchronized(loadContactsLock) {
+                if (onResult != null) {
+                    pendingContactCallbacks.add(onResult)
                 }
-                val contacts = mutableListOf<ContactModel>()
-                val latch = java.util.concurrent.atomic.AtomicInteger(userIds.size)
-                for (uid in userIds) {
-                    client.send(TdApi.GetUser(uid)) { uObj ->
-                        if (uObj is TdApi.User) {
-                            applyUserStatus(uObj.id, uObj.status)
-                            contacts.add(
-                                ContactModel(
-                                    userId = uObj.id,
-                                    firstName = uObj.firstName,
-                                    lastName = uObj.lastName,
-                                    phoneNumber = uObj.phoneNumber,
-                                    username = uObj.usernames?.activeUsernames?.firstOrNull() ?: "",
-                                    isOnline = isUserOnline(uObj.status),
-                                    lastSeenMillis = lastSeenMillis(uObj.status),
-                                ),
-                            )
-                        }
-                        if (latch.decrementAndGet() == 0) {
-                            val sorted = contacts.sortedBy { "${it.firstName} ${it.lastName}".trim().lowercase() }
-                            setContacts(sorted)
-                            scope.launch(Dispatchers.Main) { onResult?.invoke(sorted) }
-                        }
+                if (contactsLoadInFlight) {
+                    false
+                } else {
+                    contactsLoadInFlight = true
+                    true
+                }
+            }
+        if (!shouldStart) return
+
+        try {
+            client.send(TdApi.GetContacts()) { obj ->
+                if (obj is TdApi.Users) {
+                    val userIds = obj.userIds
+                    if (userIds.isEmpty()) {
+                        setContacts(emptyList())
+                        finishContactsLoad(emptyList())
+                        return@send
                     }
+                    hydrateAndPublishContacts(client, userIds)
+                } else {
+                    setContacts(emptyList())
+                    finishContactsLoad(emptyList())
                 }
-            } else {
-                setContacts(emptyList())
-                scope.launch(Dispatchers.Main) { onResult?.invoke(emptyList()) }
+            }
+        } catch (_: Exception) {
+            setContacts(emptyList())
+            finishContactsLoad(emptyList())
+        }
+    }
+
+    private fun hydrateAndPublishContacts(
+        client: Client,
+        userIds: LongArray,
+    ) {
+        scope.launch {
+            var delivered = false
+            try {
+                val users =
+                    UserHydration.hydrateUsers(
+                        userIds = userIds.toList(),
+                        userCache = userCache,
+                        maxConcurrency = maxConcurrentUserFetches,
+                    ) { uid ->
+                        UserHydration.fetchUser(client, uid)
+                    }
+                val statusBatch = LinkedHashMap<Long, TdApi.UserStatus>(users.size)
+                val contacts = ArrayList<ContactModel>(users.size)
+                for (uObj in users) {
+                    uObj.status?.let { statusBatch[uObj.id] = it }
+                    contacts.add(
+                        ContactModel(
+                            userId = uObj.id,
+                            firstName = uObj.firstName,
+                            lastName = uObj.lastName,
+                            phoneNumber = uObj.phoneNumber,
+                            username = uObj.usernames?.activeUsernames?.firstOrNull() ?: "",
+                            isOnline = isUserOnline(uObj.status),
+                            lastSeenMillis = lastSeenMillis(uObj.status),
+                        ),
+                    )
+                }
+                if (statusBatch.isNotEmpty()) {
+                    applyUserStatuses(statusBatch)
+                }
+                val sorted = contacts.sortedBy { "${it.firstName} ${it.lastName}".trim().lowercase() }
+                setContacts(sorted)
+                delivered = true
+                finishContactsLoad(sorted)
+            } finally {
+                if (!delivered) {
+                    finishContactsLoad(emptyList())
+                }
+            }
+        }
+    }
+
+    private fun finishContactsLoad(result: List<ContactModel>) {
+        val callbacks =
+            synchronized(loadContactsLock) {
+                contactsLoadInFlight = false
+                val snapshot = pendingContactCallbacks.toList()
+                pendingContactCallbacks.clear()
+                snapshot
+            }
+        if (callbacks.isEmpty()) return
+        scope.launch(Dispatchers.Main) {
+            for (callback in callbacks) {
+                callback(result)
             }
         }
     }

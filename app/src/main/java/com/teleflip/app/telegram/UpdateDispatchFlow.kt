@@ -161,7 +161,7 @@ class UpdateDispatchFlow(
                                 hasHiddenMembers = fullInfo.hasHiddenMembers, canGetStarRevenueStatistics = fullInfo.canGetStarRevenueStatistics,
                                 canSetLocation = fullInfo.canSetLocation, hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled,
                                 canSetStickerSet = fullInfo.canSetStickerSet, canHideMembers = fullInfo.canHideMembers,
-                                botVerified = fullInfo.botVerification != null,
+                                botVerified = fullInfo.botVerification != null, hasCustomEmojiStickerSet = fullInfo.customEmojiStickerSetId != 0L,
                                 canEnablePaidReaction = fullInfo.canEnablePaidReaction, hasSharedTheme = fullInfo.shareTheme != null,
                                 hasPinnedStories = fullInfo.hasPinnedStories, canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam,
                                 canGetStatistics = fullInfo.canGetStatistics, canGetRevenueStatistics = fullInfo.canGetRevenueStatistics,

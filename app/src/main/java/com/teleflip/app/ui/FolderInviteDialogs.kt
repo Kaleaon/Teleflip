@@ -87,7 +87,7 @@ class FolderInviteDialogs(
         }
 
         if (uncachedIds.isEmpty()) {
-            showPreviewDialog(inviteLink, info, titles, missingIds.toCollection(linkedSetOf()), page = 0)
+            showPreviewDialog(inviteLink, info, titles, missingIds.toCollection(linkedSetOf()))
             return
         }
 
@@ -100,7 +100,7 @@ class FolderInviteDialogs(
                 }
                 if (remaining.decrementAndGet() == 0) {
                     onUi {
-                        showPreviewDialog(inviteLink, info, titles, missingIds.toCollection(linkedSetOf()), page = 0)
+                        showPreviewDialog(inviteLink, info, titles, missingIds.toCollection(linkedSetOf()))
                     }
                 }
             }
@@ -112,7 +112,6 @@ class FolderInviteDialogs(
         info: TdApi.ChatFolderInviteLinkInfo,
         chatTitles: Map<Long, String>,
         selectedNewIds: LinkedHashSet<Long>,
-        page: Int,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val folderTitle = info.chatFolderInfo?.name?.text?.text?.trim().orEmpty().ifBlank { "Shared Folder" }
@@ -122,7 +121,8 @@ class FolderInviteDialogs(
 
         val headerTitle = buildPreviewHeader(folderTitle, isUpdate, addedIds.size, missingIds.size)
         lateinit var dialog: OptionsMenuDialog
-        val options =
+
+        fun buildOptions(): List<MenuOption> =
             buildPreviewOptions(
                 isUpdate = isUpdate,
                 addedIds = addedIds,
@@ -130,14 +130,24 @@ class FolderInviteDialogs(
                 chatTitles = chatTitles,
                 selectedNewIds = selectedNewIds,
                 onConfirm = {
+                    dialog.dismiss()
                     submitAddOrUpdate(inviteLink, folderTitle, isUpdate, selectedNewIds.toLongArray())
                 },
                 onToggleChat = { chatId ->
                     if (!selectedNewIds.add(chatId)) selectedNewIds.remove(chatId)
-                    showPreviewDialog(inviteLink, info, chatTitles, selectedNewIds, dialog.currentPage)
+                    dialog.updateOptions(buildOptions(), preserveFocus = true)
                 },
+                onClose = { dialog.dismiss() },
             )
-        dialog = OptionsMenuDialog(activity, headerTitle, options, page)
+
+        dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = headerTitle,
+                options = buildOptions(),
+                initialPage = 0,
+                dismissOnSelect = false,
+            )
         dialog.show()
     }
 
@@ -192,6 +202,7 @@ private fun buildPreviewOptions(
     selectedNewIds: Set<Long>,
     onConfirm: () -> Unit,
     onToggleChat: (Long) -> Unit,
+    onClose: () -> Unit,
 ): List<MenuOption> {
     val options = mutableListOf<MenuOption>()
     if (!isUpdate || missingIds.isNotEmpty()) {
@@ -205,7 +216,7 @@ private fun buildPreviewOptions(
             }
         options.add(MenuOption(options.size + 1, confirmLabel, onConfirm))
     } else {
-        options.add(MenuOption(options.size + 1, "✓ All ${addedIds.size} chats already joined") {})
+        options.add(MenuOption(options.size + 1, "✓ All ${addedIds.size} chats already joined", onClose))
     }
 
     missingIds.forEach { chatId ->
@@ -225,6 +236,6 @@ private fun buildPreviewOptions(
         }
     }
 
-    options.add(MenuOption(options.size + 1, "Close") {})
+    options.add(MenuOption(options.size + 1, "Close", onClose))
     return options
 }

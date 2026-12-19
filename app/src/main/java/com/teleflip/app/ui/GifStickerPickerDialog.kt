@@ -146,6 +146,7 @@ class GifStickerPickerDialog(
         updateSoftkeys(currentPack?.items?.firstOrNull())
 
         val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
+        rv?.itemAnimator = null
         rv?.layoutManager = GridLayoutManager(context, GRID_COLUMNS)
         adapter =
             PickerGridAdapter(
@@ -747,6 +748,10 @@ private class PickerGridAdapter(
 ) : RecyclerView.Adapter<PickerGridAdapter.PickerViewHolder>() {
     private val items = mutableListOf<PickerItem>()
 
+    companion object {
+        const val PAYLOAD_THUMBNAIL = "PAYLOAD_THUMBNAIL"
+    }
+
     fun submitItems(newItems: List<PickerItem>) {
         items.clear()
         items.addAll(newItems)
@@ -763,7 +768,7 @@ private class PickerGridAdapter(
                 val updated = items[i].withFilePath(filePath)
                 items[i] = updated
                 updatedItem = updated
-                notifyItemChanged(i)
+                notifyItemChanged(i, PAYLOAD_THUMBNAIL)
             }
         }
         return updatedItem
@@ -775,6 +780,18 @@ private class PickerGridAdapter(
     ): PickerViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_gif_sticker_picker, parent, false)
         return PickerViewHolder(view, onItemClick, onItemFocused)
+    }
+
+    override fun onBindViewHolder(
+        holder: PickerViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.any { it == PAYLOAD_THUMBNAIL }) {
+            holder.bindThumbnail(items[position])
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
     }
 
     override fun onBindViewHolder(
@@ -800,10 +817,27 @@ private class PickerGridAdapter(
         private val ivThumb: ImageView = itemView.findViewById(R.id.iv_picker_thumb)
         private val tvEmoji: TextView = itemView.findViewById(R.id.tv_picker_emoji)
         private val tvCaption: TextView = itemView.findViewById(R.id.tv_picker_caption)
+        private var boundItem: PickerItem? = null
+
+        init {
+            itemView.setOnClickListener {
+                boundItem?.let(onItemClick)
+            }
+            itemView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    boundItem?.let(onItemFocused)
+                }
+            }
+        }
 
         fun bind(item: PickerItem) {
             tvCaption.text = item.title
+            itemView.contentDescription = item.title
+            bindThumbnail(item)
+        }
 
+        fun bindThumbnail(item: PickerItem) {
+            boundItem = item
             val path = item.filePath
             if (!path.isNullOrBlank()) {
                 val thumbPx = (PICKER_THUMB_SIZE_DP * itemView.resources.displayMetrics.density).toInt().coerceAtLeast(1)
@@ -822,16 +856,6 @@ private class PickerGridAdapter(
             } else {
                 clearImage()
                 showFallbackText(item)
-            }
-
-            itemView.contentDescription = item.title
-            itemView.setOnClickListener {
-                onItemClick(item)
-            }
-            itemView.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) {
-                    onItemFocused(item)
-                }
             }
         }
 

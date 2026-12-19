@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.ui
 
+import android.graphics.Bitmap
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
@@ -20,6 +23,9 @@ import org.drinkless.tdlib.TdApi
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +39,8 @@ import org.robolectric.Shadows
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi")
@@ -256,6 +264,327 @@ class StickerPackPreviewDialogTest {
         val menuWithoutSet = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertFalse(extractOptionTitles(menuWithoutSet).any { it.contains("View Sticker Pack") })
         menuWithoutSet.dismiss()
+    }
+
+    @Test
+    fun previewDialog_asyncThumbnailUpdatePreservesNonZeroFocusAndActionsTargetFocusedSticker() {
+        val sampleFile = File(activity.cacheDir, "preview_thumb_803.png")
+        val bmp = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+        FileOutputStream(sampleFile).use { out ->
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        try {
+            val savedFavoriteIds = mutableListOf<Int>()
+            doAnswer { invocation ->
+                val query = invocation.getArgument<TdApi.Function<*>>(0)
+                val handler = invocation.getArgument<Client.ResultHandler?>(1)
+                if (query is TdApi.AddFavoriteSticker) {
+                    val input = query.sticker as? TdApi.InputFileId
+                    if (input != null) savedFavoriteIds.add(input.id)
+                    handler?.onResult(TdApi.Ok())
+                }
+                null
+            }.`when`(client).send(any(), any())
+
+            val sentStickers = mutableListOf<StickerItem>()
+            val initialSet =
+                StickerSetModel(
+                    id = 501L,
+                    title = "Focus Pack",
+                    name = "FocusPack",
+                    isInstalled = false,
+                    stickers =
+                        listOf(
+                            StickerItem(fileId = 801, emoji = "😺", filePath = null, setName = "Focus Pack"),
+                            StickerItem(fileId = 802, emoji = "😹", filePath = null, setName = "Focus Pack"),
+                            StickerItem(fileId = 803, emoji = "😻", filePath = null, setName = "Focus Pack"),
+                        ),
+                )
+
+            val dialog =
+                StickerPackPreviewDialog(
+                    context = activity,
+                    initialSet = initialSet,
+                    telegramManager = manager,
+                    activeChat = testChat,
+                    onSendSticker = { sentStickers.add(it) },
+                )
+            dialog.show()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val rv = layoutPreviewDialog(dialog, widthPx = 240, heightPx = 320)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertNull("Preview grid must disable RecyclerView itemAnimator", rv.itemAnimator)
+
+            val holderBefore = rv.findViewHolderForAdapterPosition(2)
+            assertNotNull("Cell 2 ViewHolder should be bound", holderBefore)
+            assertTrue(holderBefore!!.itemView.requestFocus())
+            assertEquals(2, focusedAdapterPosition(rv))
+
+            // Async thumbnail completes for the focused cell (index 2, fileId = 803)
+            manager.onResult(
+                TdApi.UpdateFile(
+                    TdApi.File().apply {
+                        id = 803
+                        local =
+                            TdApi.LocalFile().apply {
+                                isDownloadingCompleted = true
+                                path = sampleFile.absolutePath
+                            }
+                    },
+                ),
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            layoutPreviewDialog(dialog, widthPx = 240, heightPx = 320)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals("Focus must remain on cell 2 after thumbnail update", 2, focusedAdapterPosition(rv))
+            assertSame(
+                "Payload binding must reuse existing ViewHolder without swapping it",
+                holderBefore,
+                rv.findViewHolderForAdapterPosition(2),
+            )
+
+            // '*' saves the focused sticker (803), never index 0 (801)
+            dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_STAR))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(803), savedFavoriteIds)
+
+            // Center sends the focused sticker (803) with its downloaded filePath
+            dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, sentStickers.size)
+            assertEquals(803, sentStickers[0].fileId)
+            assertEquals(sampleFile.absolutePath, sentStickers[0].filePath)
+        } finally {
+            sampleFile.delete()
+        }
+    }
+
+    @Test
+    fun previewDialog_unfocusedGridAndEmptyPackDoNotFallbackToIndexZero() {
+        val savedFavoriteIds = mutableListOf<Int>()
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            if (query is TdApi.AddFavoriteSticker) {
+                val input = query.sticker as? TdApi.InputFileId
+                if (input != null) savedFavoriteIds.add(input.id)
+                handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val sentStickers = mutableListOf<StickerItem>()
+        val nonEmptySet =
+            StickerSetModel(
+                id = 502L,
+                title = "Unfocused Pack",
+                name = "UnfocusedPack",
+                isInstalled = false,
+                stickers =
+                    listOf(
+                        StickerItem(fileId = 901, emoji = "😺", filePath = null, setName = "Unfocused Pack"),
+                        StickerItem(fileId = 902, emoji = "😹", filePath = null, setName = "Unfocused Pack"),
+                    ),
+            )
+
+        val dialog =
+            StickerPackPreviewDialog(
+                context = activity,
+                initialSet = nonEmptySet,
+                telegramManager = manager,
+                activeChat = testChat,
+                onSendSticker = { sentStickers.add(it) },
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        // Move focus to a non-grid view and clear tracked position to simulate an unfocused grid
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_pack_preview_grid)
+        val titleView = dialog.findViewById<TextView>(R.id.tv_pack_title)
+        assertNotNull(rv)
+        assertNotNull(titleView)
+        titleView.isFocusable = true
+        titleView.isFocusableInTouchMode = true
+        assertTrue(titleView.requestFocus())
+        assertNull("Grid should not have a focused child when title view holds focus", rv.findFocus())
+
+        val trackedField = StickerPackPreviewDialog::class.java.getDeclaredField("lastFocusedPosition")
+        trackedField.isAccessible = true
+        trackedField.setInt(dialog, RecyclerView.NO_POSITION)
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_STAR))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("'*' must not fall back to index 0 when unfocused", savedFavoriteIds.isEmpty())
+        assertTrue("Center must not fall back to index 0 when unfocused", sentStickers.isEmpty())
+        assertTrue("Dialog should remain open when Center has no focused sticker", dialog.isShowing)
+
+        // When a non-zero cell was tracked and focus temporarily leaves the grid, actions target the tracked cell, not 0
+        val cell1 = rv.findViewHolderForAdapterPosition(1)
+        assertNotNull(cell1)
+        assertTrue(cell1!!.itemView.requestFocus())
+        assertEquals(1, focusedAdapterPosition(rv))
+        assertTrue(titleView.requestFocus())
+        assertNull(rv.findFocus())
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_STAR))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(902), savedFavoriteIds)
+        savedFavoriteIds.clear()
+        dialog.dismiss()
+
+        // Empty pack keeps Center softkey blank and ignores Center / '*'
+        val emptySet =
+            StickerSetModel(
+                id = 503L,
+                title = "Empty Pack",
+                name = "EmptyPack",
+                isInstalled = false,
+                stickers = emptyList(),
+            )
+        val emptyDialog =
+            StickerPackPreviewDialog(
+                context = activity,
+                initialSet = emptySet,
+                telegramManager = manager,
+                activeChat = testChat,
+                onSendSticker = { sentStickers.add(it) },
+            )
+        emptyDialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("", emptyDialog.findViewById<TextView>(R.id.tv_softkey_center)?.text?.toString())
+        emptyDialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_STAR))
+        emptyDialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(savedFavoriteIds.isEmpty())
+        assertTrue(sentStickers.isEmpty())
+        emptyDialog.dismiss()
+    }
+
+    @Test
+    fun previewDialog_restoresTrackedGridFocusAfterUninstallConfirmationDismisses() {
+        val initialSet =
+            StickerSetModel(
+                id = 504L,
+                title = "Installed Cats",
+                name = "InstalledCats",
+                isInstalled = true,
+                stickers =
+                    listOf(
+                        StickerItem(fileId = 811, emoji = "😺", filePath = null, setName = "Installed Cats"),
+                        StickerItem(fileId = 812, emoji = "😹", filePath = null, setName = "Installed Cats"),
+                        StickerItem(fileId = 813, emoji = "😻", filePath = null, setName = "Installed Cats"),
+                    ),
+            )
+        val dialog =
+            StickerPackPreviewDialog(
+                context = activity,
+                initialSet = initialSet,
+                telegramManager = manager,
+                activeChat = testChat,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = layoutPreviewDialog(dialog, widthPx = 240, heightPx = 320)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val cell2 = rv.findViewHolderForAdapterPosition(2)
+        assertNotNull(cell2)
+        assertTrue(cell2!!.itemView.requestFocus())
+        assertEquals(2, focusedAdapterPosition(rv))
+
+        // Open uninstall confirmation dialog and simulate losing grid focus while confirmation is active
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_SOFT_LEFT))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val confirmDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        cell2.itemView.clearFocus()
+
+        // Cancel confirmation dialog; focus must return to cell 2
+        confirmDialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_1))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            "Focus should restore to last tracked cell 2 after confirmation closes",
+            2,
+            focusedAdapterPosition(rv),
+        )
+        dialog.dismiss()
+    }
+
+    @Test
+    fun previewDialog_softkeyBarHasZeroHorizontalRootInsetAndDividerAboveIt() {
+        val initialSet =
+            StickerSetModel(
+                id = 505L,
+                title = "Retro Cats",
+                name = "RetroCats",
+                isInstalled = false,
+                stickers =
+                    listOf(
+                        StickerItem(fileId = 821, emoji = "😺", filePath = null, setName = "Retro Cats"),
+                        StickerItem(fileId = 822, emoji = "😹", filePath = null, setName = "Retro Cats"),
+                        StickerItem(fileId = 823, emoji = "😻", filePath = null, setName = "Retro Cats"),
+                    ),
+            )
+        val dialog =
+            StickerPackPreviewDialog(
+                context = activity,
+                initialSet = initialSet,
+                telegramManager = manager,
+                activeChat = testChat,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        layoutPreviewDialog(dialog, widthPx = 240, heightPx = 320)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val root = dialog.findViewById<View>(R.id.layout_pack_preview_root)
+        val content = dialog.findViewById<View>(R.id.layout_pack_preview_content)
+        val divider = dialog.findViewById<View>(R.id.view_pack_preview_softkey_divider)
+        val softkeyBar = dialog.findViewById<View>(R.id.softkey_bar)
+
+        assertNotNull(root)
+        assertNotNull(content)
+        assertNotNull(divider)
+        assertNotNull(softkeyBar)
+
+        assertEquals("Root must have zero left padding", 0, root.paddingLeft)
+        assertEquals("Root must have zero right padding", 0, root.paddingRight)
+        assertEquals("Root must have zero bottom padding", 0, root.paddingBottom)
+        assertTrue("Inner content container should retain padding", content.paddingLeft > 0)
+
+        assertEquals("softkey_bar must align to left edge of dialog", 0, softkeyBar.left)
+        assertEquals("softkey_bar must span full dialog width", root.width, softkeyBar.right)
+        assertEquals("softkey_bar must sit flush at bottom edge", root.height, softkeyBar.bottom)
+        assertEquals("Divider must sit directly above softkey_bar", softkeyBar.top, divider.bottom)
+        assertTrue("Divider must have non-zero height", divider.height >= 1)
+        dialog.dismiss()
+    }
+
+    private fun layoutPreviewDialog(
+        dialog: StickerPackPreviewDialog,
+        widthPx: Int,
+        heightPx: Int,
+    ): RecyclerView {
+        val rootView = dialog.findViewById<View>(R.id.layout_pack_preview_root)
+        assertNotNull(rootView)
+        rootView.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+        )
+        rootView.layout(0, 0, widthPx, heightPx)
+        return dialog.findViewById(R.id.rv_pack_preview_grid)
+    }
+
+    private fun focusedAdapterPosition(rv: RecyclerView): Int {
+        val focused = rv.findFocus() ?: return RecyclerView.NO_POSITION
+        return rv.findContainingViewHolder(focused)?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
     }
 
     private fun extractOptionTitles(dialog: OptionsMenuDialog): List<String> {
