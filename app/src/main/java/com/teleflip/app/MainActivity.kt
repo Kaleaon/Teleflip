@@ -1909,10 +1909,6 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         chat: ChatModel,
                         initialIsGif: Boolean,
                     ) = showGifStickerPickerDialog(chat, initialIsGif)
-
-                    override fun showSymbols() {
-                        showSymbolsDialog { sym -> composeInputEngine?.insertSymbol(sym) }
-                    }
                 },
             chatHost =
                 @Suppress("TooManyFunctions")
