@@ -103,6 +103,14 @@ class UnreadTabAndBulkReadTest {
 
         val rv = activity.findViewById<RecyclerView>(R.id.rv_chats)
         val adapter = rv.adapter as ChatListAdapter
+        // ListAdapter diffs on a background executor; CI #1896
+        // read currentList before it landed. Wait like the
+        // pound-key test below already does.
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (adapter.currentList.map { it.id } != listOf(2L, 3L) && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
         assertEquals(listOf(2L, 3L), adapter.currentList.map { it.id })
     }
 

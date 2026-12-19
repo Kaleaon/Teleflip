@@ -571,6 +571,14 @@ data class ChatModel(
     // set and renders nothing. Direct chats
     // only. Display only.
     val setChatBackground: Boolean = false,
+    // Direct-chat partner has a personal
+    // chat, from TdApi.UserFullInfo
+    // .personalChatId != 0 via
+    // UpdateUserFullInfo (slice 380).
+    // Positive-only: false is unknown or
+    // none and renders nothing. Direct
+    // chats only. Display only.
+    val hasPersonalChat: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

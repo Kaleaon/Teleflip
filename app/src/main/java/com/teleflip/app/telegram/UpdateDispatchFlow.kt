@@ -187,6 +187,7 @@ class UpdateDispatchFlow(
                             groupInCommonCount = fullInfo.groupInCommonCount,
                             giftCount = fullInfo.giftCount,
                             setChatBackground = fullInfo.setChatBackground,
+                            hasPersonalChat = fullInfo.personalChatId != 0L,
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )
                     }
