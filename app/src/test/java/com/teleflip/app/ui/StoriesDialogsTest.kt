@@ -654,12 +654,35 @@ class StoriesDialogsTest {
             )
 
         val uri = Uri.parse("content://com.teleflip.test/late_photo.jpg")
-        Shadows.shadowOf(activity.contentResolver).registerInputStream(uri, ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)))
+        // Signal when the copy has read the stream to close: only then
+        // does "no story_ file" prove deletion -- before the copy creates
+        // the file that predicate is already true, so awaiting it alone
+        // races file creation (CI #1910 failure).
+        val copyRead = CountDownLatch(1)
+        val signallingStream =
+            object : InputStream() {
+                private val delegate = ByteArrayInputStream(byteArrayOf(1, 2, 3, 4))
+
+                override fun read(): Int = delegate.read()
+
+                override fun read(
+                    b: ByteArray,
+                    off: Int,
+                    len: Int,
+                ): Int = delegate.read(b, off, len)
+
+                override fun close() {
+                    copyRead.countDown()
+                    delegate.close()
+                }
+            }
+        Shadows.shadowOf(activity.contentResolver).registerInputStream(uri, signallingStream)
 
         ioDialogs.handleStoryPickerResult(ActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
         assertTrue(copyStarted.await(5, TimeUnit.SECONDS))
         activity.finish()
         allowFinishCopy.countDown()
+        assertTrue(copyRead.await(5, TimeUnit.SECONDS))
 
         awaitCondition {
             cacheDir.listFiles()?.none { it.name.startsWith("story_") } == true

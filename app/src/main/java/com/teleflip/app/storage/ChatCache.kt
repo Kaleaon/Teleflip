@@ -397,6 +397,7 @@ data class CachedChat(
     val memberListUnavailable: Boolean = false,
     val cannotBeReported: Boolean = false,
     val noVideoCalls: Boolean = false,
+    val hasProfileAudio: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -626,7 +627,7 @@ data class CachedChat(
             joinToSendMessages = joinToSendMessages, privateForwards = privateForwards, privateCalls = privateCalls,
             hasLocation = hasLocation, phonePrivacyException = phonePrivacyException, cannotBeCalled = cannotBeCalled,
             isDirectMessagesGroup = isDirectMessagesGroup, memberListUnavailable = memberListUnavailable,
-            isBroadcastGroup = isBroadcastGroup, cannotBeReported = cannotBeReported, noVideoCalls = noVideoCalls,
+            isBroadcastGroup = isBroadcastGroup, cannotBeReported = cannotBeReported, noVideoCalls = noVideoCalls, hasProfileAudio = hasProfileAudio,
             hasDirectMessagesGroup = hasDirectMessagesGroup,
             hasForumTabs = hasForumTabs,
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
@@ -725,7 +726,7 @@ data class CachedChat(
                 hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
                 joinByRequest = model.joinByRequest, sponsoredMessagesEnabled = model.sponsoredMessagesEnabled,
                 joinToSendMessages = model.joinToSendMessages, mainProfileTabState = model.mainProfileTabState,
-                hasLocation = model.hasLocation, voiceNotesRestricted = model.voiceNotesRestricted,
+                hasLocation = model.hasLocation, voiceNotesRestricted = model.voiceNotesRestricted, hasProfileAudio = model.hasProfileAudio,
                 isDirectMessagesGroup = model.isDirectMessagesGroup, privateForwards = model.privateForwards, privateCalls = model.privateCalls,
                 isBroadcastGroup = model.isBroadcastGroup, phonePrivacyException = model.phonePrivacyException, cannotBeCalled = model.cannotBeCalled,
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup, memberListUnavailable = model.memberListUnavailable,
@@ -1454,6 +1455,7 @@ object ChatCacheCodec {
         w.trueBooleanField("memberListUnavailable", chat.memberListUnavailable)
         w.trueBooleanField("cannotBeReported", chat.cannotBeReported)
         w.trueBooleanField("noVideoCalls", chat.noVideoCalls)
+        w.trueBooleanField("hasProfileAudio", chat.hasProfileAudio)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1677,7 +1679,7 @@ object ChatCacheCodec {
             order = fieldLong(fields, "order", 0L), memberListUnavailable = fieldBoolean(fields, "memberListUnavailable", false),
             lastMessageDate = fieldLong(fields, "lastMessageDate", 0L), cannotBeReported = fieldBoolean(fields, "cannotBeReported", false),
             lastMessageId = fieldLong(fields, "lastMessageId", 0L), noVideoCalls = fieldBoolean(fields, "noVideoCalls", false),
-            isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
+            isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false), hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false),
             avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null },
             folderPositions = ChatFolderPolicy.decodeFolderPositions(fieldStringList(fields, "folderPositions")),
         )

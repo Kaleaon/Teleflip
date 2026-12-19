@@ -679,6 +679,14 @@ data class ChatModel(
     // tags never double up. Positive-
     // only. Display only.
     val noVideoCalls: Boolean = false,
+    // Direct-chat partner has profile
+    // audio, from TdApi.UserFullInfo
+    // .firstProfileAudio (slice 394):
+    // false is unknown (no FullInfo
+    // yet) or no audio and renders
+    // nothing. Positive-only.
+    // Display only.
+    val hasProfileAudio: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),
