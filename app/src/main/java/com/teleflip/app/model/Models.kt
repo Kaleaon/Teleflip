@@ -527,6 +527,15 @@ data class ChatModel(
     // cannot toggle and renders nothing.
     // Groups only. Display only.
     val canToggleAggressiveAntiSpam: Boolean = false,
+    // Whether the user can view group
+    // statistics, from TdApi
+    // .SupergroupFullInfo
+    // .canGetStatistics via
+    // UpdateSupergroupFullInfo (375).
+    // Positive-only: false is unknown or
+    // no access and renders nothing.
+    // Groups only. Display only.
+    val canGetStatistics: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

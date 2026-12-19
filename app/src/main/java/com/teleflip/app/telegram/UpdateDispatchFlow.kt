@@ -164,7 +164,7 @@ class UpdateDispatchFlow(
                                 hasHiddenMembers = fullInfo.hasHiddenMembers, canSetLocation = fullInfo.canSetLocation,
                                 hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled, canSetStickerSet = fullInfo.canSetStickerSet,
                                 hasPinnedStories = fullInfo.hasPinnedStories, canHideMembers = fullInfo.canHideMembers,
-                                canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam,
+                                canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam, canGetStatistics = fullInfo.canGetStatistics,
                                 giftCount = fullInfo.giftCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
                                 myBoostCount = fullInfo.myBoostCount, hasPaidMediaAllowed = fullInfo.hasPaidMediaAllowed,
                                 unrestrictBoostCount = fullInfo.unrestrictBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,

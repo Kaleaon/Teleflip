@@ -189,6 +189,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.canSetLocation)
         assertEquals(false, legacy?.canSetStickerSet)
         assertEquals(false, legacy?.canToggleAggressiveAntiSpam)
+        assertEquals(false, legacy?.canGetStatistics)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -338,9 +339,8 @@ class ChatCacheTest {
                 paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true,
                 hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true,
                 joinByRequest = true, joinToSendMessages = true, hasLocation = true, canSetStickerSet = true,
-                isDirectMessagesGroup = true, isBroadcastGroup = true, canToggleAggressiveAntiSpam = true,
-                hasDirectMessagesGroup = true, hasForumTabs = true,
-                isAdministeredDirectMessagesGroup = true,
+                isDirectMessagesGroup = true, isBroadcastGroup = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true,
+                hasDirectMessagesGroup = true, hasForumTabs = true, isAdministeredDirectMessagesGroup = true,
                 signMessages = true, showMessageSender = true,
                 hasForumSidebar = true, isSlowModeEnabled = true,
                 boostLevel = 3,
@@ -670,7 +670,7 @@ class ChatCacheTest {
             "basicGroupState",
             "isTagEditableGroup",
             "secretChatState",
-            "hasHiddenMembers", "canToggleAggressiveAntiSpam",
+            "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics",
             "hasAggressiveAntiSpamEnabled",
             "usesUnofficialApp",
             "groupInCommonCount",
@@ -770,12 +770,10 @@ private fun sampleChat(id: Long): CachedChat =
         verificationWarningState = 1, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
         restrictionState = 2, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true, canSetLocation = true,
         paidMessageStarCount = 25L,
-        hasAutomaticTranslation = true, hasLinkedChat = true,
-        joinByRequest = true, joinToSendMessages = true,
-        hasLocation = true, canToggleAggressiveAntiSpam = true,
+        hasAutomaticTranslation = true, hasLinkedChat = true, joinByRequest = true, joinToSendMessages = true,
+        hasLocation = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true,
         isDirectMessagesGroup = true, isBroadcastGroup = true,
-        hasDirectMessagesGroup = true,
-        hasForumTabs = true,
+        hasDirectMessagesGroup = true, hasForumTabs = true,
         isAdministeredDirectMessagesGroup = true,
         signMessages = true,
         showMessageSender = true,

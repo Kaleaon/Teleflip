@@ -368,7 +368,7 @@ class ChatModelFlow(
                 // reported hidden-members state.
                 hasHiddenMembers = existingModel?.hasHiddenMembers ?: false,
                 hasAggressiveAntiSpamEnabled = existingModel?.hasAggressiveAntiSpamEnabled ?: false,
-                usesUnofficialApp = existingModel?.usesUnofficialApp ?: false,
+                usesUnofficialApp = existingModel?.usesUnofficialApp ?: false, canGetStatistics = existingModel?.canGetStatistics ?: false,
                 canToggleAggressiveAntiSpam = existingModel?.canToggleAggressiveAntiSpam ?: false,
                 groupInCommonCount = existingModel?.groupInCommonCount ?: 0, canSetStickerSet = existingModel?.canSetStickerSet ?: false,
                 hasPinnedStories = existingModel?.hasPinnedStories ?: false, canSetLocation = existingModel?.canSetLocation ?: false,
