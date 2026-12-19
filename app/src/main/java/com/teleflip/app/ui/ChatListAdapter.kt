@@ -12,6 +12,7 @@ import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.AdministeredDirectMessagesLabel
+import com.teleflip.app.model.AdministratorCountLabel
 import com.teleflip.app.model.AggressiveAntiSpamLabel
 import com.teleflip.app.model.AttachmentMenuLabel
 import com.teleflip.app.model.AutomaticTranslationLabel
@@ -325,7 +326,8 @@ class ChatListAdapter(
                 ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories).orEmpty() +
                 UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount).orEmpty() +
                 RestrictedMembersLabel.metaSuffix(chat.restrictedCount).orEmpty() +
-                BannedMembersLabel.metaSuffix(chat.bannedCount).orEmpty()
+                BannedMembersLabel.metaSuffix(chat.bannedCount).orEmpty() +
+                AdministratorCountLabel.metaSuffix(chat.administratorCount).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -343,6 +345,7 @@ class ChatListAdapter(
                 UnrestrictBoostLabel.contentDescription(chat.unrestrictBoostCount),
                 RestrictedMembersLabel.contentDescription(chat.restrictedCount),
                 BannedMembersLabel.contentDescription(chat.bannedCount),
+                AdministratorCountLabel.contentDescription(chat.administratorCount),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

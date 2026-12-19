@@ -431,6 +431,15 @@ data class ChatModel(
     // are in force -- otherwise invisible.
     // Groups/channels only. Display only.
     val bannedCount: Int = 0,
+    // Administrators of a supergroup, from
+    // TdApi.SupergroupFullInfo
+    // .administratorCount via
+    // UpdateSupergroupFullInfo (slice 364).
+    // One or fewer renders nothing; more
+    // means a team runs the group, not a
+    // single owner -- otherwise invisible.
+    // Groups/channels only. Display only.
+    val administratorCount: Int = 0,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
