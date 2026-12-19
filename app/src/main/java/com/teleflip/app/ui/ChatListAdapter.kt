@@ -76,6 +76,7 @@ import com.teleflip.app.model.RestrictedMembersLabel
 import com.teleflip.app.model.RestrictsNewChatsLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.SecretChatStateLabel
+import com.teleflip.app.model.SetLocationLabel
 import com.teleflip.app.model.ShowMessageSenderLabel
 import com.teleflip.app.model.SignedPostsLabel
 import com.teleflip.app.model.SlowModeLabel
@@ -341,7 +342,8 @@ class ChatListAdapter(
                 GuardBotLabel.metaSuffix(chat.hasGuardBot).orEmpty() +
                 CommunityLabel.metaSuffix(chat.isInCommunity).orEmpty() +
                 UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup).orEmpty() +
-                HideMembersLabel.metaSuffix(chat.canHideMembers).orEmpty()
+                HideMembersLabel.metaSuffix(chat.canHideMembers).orEmpty() +
+                SetLocationLabel.metaSuffix(chat.canSetLocation).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -367,6 +369,7 @@ class ChatListAdapter(
                 CommunityLabel.contentDescription(chat.isInCommunity),
                 UpgradedGroupLabel.contentDescription(chat.wasUpgradedFromBasicGroup),
                 HideMembersLabel.contentDescription(chat.canHideMembers),
+                SetLocationLabel.contentDescription(chat.canSetLocation),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

@@ -502,6 +502,14 @@ data class ChatModel(
     // cannot hide and renders nothing.
     // Groups only. Display only.
     val canHideMembers: Boolean = false,
+    // Whether this supergroup's location
+    // can be set by the user, from TdApi
+    // .SupergroupFullInfo.canSetLocation via
+    // UpdateSupergroupFullInfo (slice 372).
+    // Positive-only: false is unknown or
+    // cannot set and renders nothing.
+    // Groups only. Display only.
+    val canSetLocation: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

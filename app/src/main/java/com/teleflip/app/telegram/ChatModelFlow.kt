@@ -371,7 +371,7 @@ class ChatModelFlow(
                     existingModel?.hasAggressiveAntiSpamEnabled ?: false,
                 usesUnofficialApp = existingModel?.usesUnofficialApp ?: false,
                 groupInCommonCount = existingModel?.groupInCommonCount ?: 0,
-                hasPinnedStories = existingModel?.hasPinnedStories ?: false,
+                hasPinnedStories = existingModel?.hasPinnedStories ?: false, canSetLocation = existingModel?.canSetLocation ?: false,
                 giftCount = existingModel?.giftCount ?: 0, canHaveSponsoredMessages = existingModel?.canHaveSponsoredMessages ?: false,
                 myBoostCount = existingModel?.myBoostCount ?: 0, hasPaidMediaAllowed = existingModel?.hasPaidMediaAllowed ?: false,
                 hasPostedToProfileStories = existingModel?.hasPostedToProfileStories ?: false, hasGuardBot = existingModel?.hasGuardBot ?: false,
