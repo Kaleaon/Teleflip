@@ -44,7 +44,6 @@ class FocusSelectorDriftTest {
     private val focusableBackgroundAllowlist =
         setOf(
             "dialog_gif_sticker_picker.xml:@+id/rv_picker_grid",
-            "dialog_search_in_chat.xml:@+id/liv_search_in_chat_input",
             "dialog_sticker_pack_preview.xml:@+id/rv_pack_preview_grid",
             "view_chat_conversation.xml:@+id/layout_voice_recording",
             "view_passcode_lock.xml:@+id/tv_passcode_dots",
