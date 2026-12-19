@@ -2432,6 +2432,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                             override fun activeChatListTarget(): ChatListTarget = chatListTabFilter.activeChatListTarget()
 
+                            override fun isAllFoldersAggregateTab(): Boolean = chatListTabFilter.isAllFoldersAggregateTab()
+
                             override fun unreadChatsInActiveTab(): List<ChatModel> =
                                 filterChatsForCurrentTab(telegramManager.chats.value)
                                     .filter { com.teleflip.app.ui.UnreadJumpPolicy.isUnread(it) }

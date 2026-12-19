@@ -1291,6 +1291,12 @@ class TelegramManager(
         onResult: ((Boolean) -> Unit)? = null,
     ) = pinFlow.toggleChatPin(chatId, currentPinned, chatList, onResult)
 
+    fun setPinnedChats(
+        chatList: ChatListTarget,
+        chatIds: List<Long>,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = pinFlow.setPinnedChats(chatList, chatIds, onResult)
+
     fun togglePinMessage(
         chatId: Long,
         messageId: Long,
