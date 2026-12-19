@@ -161,13 +161,13 @@ class UpdateDispatchFlow(
                         updateOutgoingPaidMessageStarCount(chatId, fullInfo.outgoingPaidMessageStarCount)
                         mutateChat(chatId) {
                             it.copy(
-                                hasHiddenMembers = fullInfo.hasHiddenMembers, canSetLocation = fullInfo.canSetLocation,
-                                hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled, canSetStickerSet = fullInfo.canSetStickerSet,
-                                hasPinnedStories = fullInfo.hasPinnedStories, canHideMembers = fullInfo.canHideMembers,
-                                canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam, canGetStatistics = fullInfo.canGetStatistics,
-                                giftCount = fullInfo.giftCount, canGetRevenueStatistics = fullInfo.canGetRevenueStatistics,
-                                myBoostCount = fullInfo.myBoostCount, hasPaidMediaAllowed = fullInfo.hasPaidMediaAllowed,
-                                unrestrictBoostCount = fullInfo.unrestrictBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,
+                                hasHiddenMembers = fullInfo.hasHiddenMembers, canGetStarRevenueStatistics = fullInfo.canGetStarRevenueStatistics,
+                                canSetLocation = fullInfo.canSetLocation, hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled,
+                                canSetStickerSet = fullInfo.canSetStickerSet, canHideMembers = fullInfo.canHideMembers,
+                                hasPinnedStories = fullInfo.hasPinnedStories, canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam,
+                                canGetStatistics = fullInfo.canGetStatistics, canGetRevenueStatistics = fullInfo.canGetRevenueStatistics,
+                                giftCount = fullInfo.giftCount, myBoostCount = fullInfo.myBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,
+                                hasPaidMediaAllowed = fullInfo.hasPaidMediaAllowed, unrestrictBoostCount = fullInfo.unrestrictBoostCount,
                                 restrictedCount = fullInfo.restrictedCount, isInCommunity = fullInfo.communityId != 0L, canSendGift = fullInfo.canSendGift,
                                 bannedCount = fullInfo.bannedCount, wasUpgradedFromBasicGroup = fullInfo.upgradedFromBasicGroupId != 0L,
                                 administratorCount = fullInfo.administratorCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,

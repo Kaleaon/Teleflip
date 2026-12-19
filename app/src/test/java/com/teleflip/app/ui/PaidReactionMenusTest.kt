@@ -30,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowDialog
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 class PaidReactionMenusTest {
@@ -225,7 +226,7 @@ class PaidReactionMenusTest {
     @Test
     fun dpadFlowSendsPaidReactionWithOwnedChannelAfterConfirmation() {
         val mockClient = Mockito.mock(Client::class.java)
-        val requests = mutableListOf<TdApi.Function<*>>()
+        val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
         Mockito.doAnswer { invocation ->
             val fn = invocation.getArgument<TdApi.Function<*>>(0)
             val handler = invocation.getArgument<Client.ResultHandler>(1)
@@ -370,7 +371,7 @@ class PaidReactionMenusTest {
     @Test
     fun leaderboardShowsSupportersAnonymousAndYouMarkerAndAllowsPrivacyUpdate() {
         val mockClient = Mockito.mock(Client::class.java)
-        val requests = mutableListOf<TdApi.Function<*>>()
+        val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
         Mockito.doAnswer { invocation ->
             val fn = invocation.getArgument<TdApi.Function<*>>(0)
             val handler = invocation.getArgument<Client.ResultHandler>(1)
@@ -442,7 +443,7 @@ class PaidReactionMenusTest {
     fun lowBalanceRoutesToPremiumBotAndPromptsRetryOnReturn() {
         val mockClient = Mockito.mock(Client::class.java)
         var failLowBalance = true
-        val requests = mutableListOf<TdApi.Function<*>>()
+        val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
         Mockito.doAnswer { invocation ->
             val fn = invocation.getArgument<TdApi.Function<*>>(0)
             val handler = invocation.getArgument<Client.ResultHandler>(1)

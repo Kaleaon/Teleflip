@@ -191,6 +191,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.canToggleAggressiveAntiSpam)
         assertEquals(false, legacy?.canGetStatistics)
         assertEquals(false, legacy?.canGetRevenueStatistics)
+        assertEquals(false, legacy?.canGetStarRevenueStatistics)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -343,8 +344,7 @@ class ChatCacheTest {
                 isDirectMessagesGroup = true, isBroadcastGroup = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true,
                 hasDirectMessagesGroup = true, hasForumTabs = true, isAdministeredDirectMessagesGroup = true,
                 signMessages = true, showMessageSender = true, hasForumSidebar = true, isSlowModeEnabled = true, canGetRevenueStatistics = true,
-                boostLevel = 3,
-                memberCount = 42,
+                canGetStarRevenueStatistics = true, boostLevel = 3, memberCount = 42,
                 supergroupCreatedDate = 1577836800,
                 myRoleState = 2,
                 basicGroupState = 2,
@@ -670,7 +670,7 @@ class ChatCacheTest {
             "basicGroupState",
             "isTagEditableGroup",
             "secretChatState",
-            "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics",
+            "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics", "canGetStarRevenueStatistics",
             "hasAggressiveAntiSpamEnabled",
             "usesUnofficialApp",
             "groupInCommonCount",
@@ -772,6 +772,7 @@ private fun sampleChat(id: Long): CachedChat =
         paidMessageStarCount = 25L,
         hasAutomaticTranslation = true, hasLinkedChat = true, joinByRequest = true, joinToSendMessages = true,
         hasLocation = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true, canGetRevenueStatistics = true,
+        canGetStarRevenueStatistics = true,
         isDirectMessagesGroup = true, isBroadcastGroup = true,
         hasDirectMessagesGroup = true, hasForumTabs = true,
         isAdministeredDirectMessagesGroup = true,

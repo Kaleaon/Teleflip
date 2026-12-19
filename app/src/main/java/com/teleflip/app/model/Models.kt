@@ -545,6 +545,15 @@ data class ChatModel(
     // no access and renders nothing.
     // Groups only. Display only.
     val canGetRevenueStatistics: Boolean = false,
+    // Whether the user can view Star
+    // revenue statistics, from TdApi
+    // .SupergroupFullInfo
+    // .canGetStarRevenueStatistics via
+    // UpdateSupergroupFullInfo (377).
+    // Positive-only: false is unknown or
+    // no access and renders nothing.
+    // Groups only. Display only.
+    val canGetStarRevenueStatistics: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

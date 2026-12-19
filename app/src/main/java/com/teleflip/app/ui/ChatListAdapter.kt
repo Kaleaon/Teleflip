@@ -83,6 +83,7 @@ import com.teleflip.app.model.ShowMessageSenderLabel
 import com.teleflip.app.model.SignedPostsLabel
 import com.teleflip.app.model.SlowModeLabel
 import com.teleflip.app.model.SponsoredMessagesLabel
+import com.teleflip.app.model.StarRevenueStatisticsLabel
 import com.teleflip.app.model.StatisticsAccessLabel
 import com.teleflip.app.model.StickerSetLabel
 import com.teleflip.app.model.SupergroupCreatedLabel
@@ -351,7 +352,8 @@ class ChatListAdapter(
                 StickerSetLabel.metaSuffix(chat.canSetStickerSet).orEmpty() +
                 AntiSpamToggleLabel.metaSuffix(chat.canToggleAggressiveAntiSpam).orEmpty() +
                 StatisticsAccessLabel.metaSuffix(chat.canGetStatistics).orEmpty() +
-                RevenueStatisticsLabel.metaSuffix(chat.canGetRevenueStatistics).orEmpty()
+                RevenueStatisticsLabel.metaSuffix(chat.canGetRevenueStatistics).orEmpty() +
+                StarRevenueStatisticsLabel.metaSuffix(chat.canGetStarRevenueStatistics).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -382,6 +384,7 @@ class ChatListAdapter(
                 AntiSpamToggleLabel.contentDescription(chat.canToggleAggressiveAntiSpam),
                 StatisticsAccessLabel.contentDescription(chat.canGetStatistics),
                 RevenueStatisticsLabel.contentDescription(chat.canGetRevenueStatistics),
+                StarRevenueStatisticsLabel.contentDescription(chat.canGetStarRevenueStatistics),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {
