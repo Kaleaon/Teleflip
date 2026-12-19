@@ -5,6 +5,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.VerificationWarningLabel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -144,6 +145,17 @@ class UserCacheFlow(
                 isRead = user.activeStoryState is TdApi.ActiveStoryStateRead,
                 isLive = user.activeStoryState is TdApi.ActiveStoryStateLive,
             )
+        // Public @username (TdApi.User.usernames,
+        // slice 347); same chat field the
+        // supergroup fold fills, so the existing
+        // " · @name" suffix, spoken form, populate
+        // carry-over and ChatCache persistence
+        // cover direct chats. Users with no public
+        // handle stay empty and silent.
+        val publicUsername =
+            PublicUsernameLabel.normalize(
+                user.usernames?.activeUsernames,
+            )
         // Candidate-copy comparison instead of a
         // per-flag changed chain: equal means no
         // flag moved (and keeps detekt complexity
@@ -165,6 +177,7 @@ class UserCacheFlow(
                 verificationWarningState = verificationWarningState,
                 restrictionState = restrictionState,
                 activeStoryState = activeStoryState,
+                publicUsername = publicUsername,
             )
         return if (folded != chat) folded else null
     }

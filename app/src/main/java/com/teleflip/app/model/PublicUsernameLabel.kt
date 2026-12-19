@@ -1,12 +1,13 @@
 package com.teleflip.app.model
 
 /**
- * Display label for a supergroup/channel's
- * public @username. `TdApi.Supergroup.usernames`
- * was not read anywhere, so the chat list showed
- * only the title and Joe had no hint which public
- * handle a group or channel answers to. Only the
- * first active username renders; private chats
+ * Display label for a chat's public @username.
+ * `TdApi.Supergroup.usernames` (slice 331) and,
+ * for direct chats, `TdApi.User.usernames`
+ * (slice 347) feed the same chat field, so the
+ * chat list hints which public handle a group,
+ * channel or person answers to. Only the first
+ * active username renders; private chats/users
  * stay silent. Display only; rendering it never
  * marks anything read.
  */

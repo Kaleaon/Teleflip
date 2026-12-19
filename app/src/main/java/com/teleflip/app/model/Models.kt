@@ -429,11 +429,13 @@ data class ChatModel(
     // render, so plain membership stays silent.
     // Display only.
     val myRoleState: Int = 0,
-    // Public @username of this supergroup/channel,
-    // from TdApi.Supergroup.usernames
-    // .activeUsernames (first active name, no @),
-    // kept live via PresenceFlow. Empty for
-    // private groups/chats. Display only.
+    // Public @username of this chat, from
+    // TdApi.Supergroup.usernames.activeUsernames
+    // (PresenceFlow) or, for a direct chat,
+    // TdApi.User.usernames.activeUsernames
+    // (UserCacheFlow, slice 347); first active
+    // name, no @. Empty for private groups/users
+    // with no public handle. Display only.
     val publicUsername: String = "",
     // Active-story state, from TdApi.Supergroup
     // .activeStoryState (PresenceFlow) or, for a
