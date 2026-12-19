@@ -65,6 +65,7 @@ import com.teleflip.app.model.SignedPostsLabel
 import com.teleflip.app.model.SlowModeLabel
 import com.teleflip.app.model.SupergroupCreatedLabel
 import com.teleflip.app.model.SupportAccountLabel
+import com.teleflip.app.model.TagEditableLabel
 import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.TextOnlyGroupLabel
 import com.teleflip.app.model.TopicsLockedLabel
