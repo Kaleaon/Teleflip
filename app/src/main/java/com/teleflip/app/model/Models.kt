@@ -635,6 +635,13 @@ data class ChatModel(
     // Positive-only: false is unknown or
     // not private. Display only.
     val privateCalls: Boolean = false,
+    // A phone-number privacy exception
+    // is needed for this direct-chat
+    // partner, from TdApi.UserFullInfo
+    // .needPhoneNumberPrivacyException
+    // (slice 389). Positive-only: false
+    // is unknown or not needed.
+    val phonePrivacyException: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

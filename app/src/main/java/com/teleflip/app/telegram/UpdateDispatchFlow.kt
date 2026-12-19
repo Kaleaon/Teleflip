@@ -197,6 +197,7 @@ class UpdateDispatchFlow(
                             voiceNotesRestricted = fullInfo.hasRestrictedVoiceAndVideoNoteMessages,
                             privateForwards = fullInfo.hasPrivateForwards,
                             privateCalls = fullInfo.hasPrivateCalls,
+                            phonePrivacyException = fullInfo.needPhoneNumberPrivacyException,
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )
