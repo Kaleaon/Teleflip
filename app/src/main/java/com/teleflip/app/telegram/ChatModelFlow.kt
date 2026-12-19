@@ -367,9 +367,9 @@ class ChatModelFlow(
                 // refresh does not wipe the last
                 // reported hidden-members state.
                 hasHiddenMembers = existingModel?.hasHiddenMembers ?: false,
-                hasAggressiveAntiSpamEnabled =
-                    existingModel?.hasAggressiveAntiSpamEnabled ?: false,
+                hasAggressiveAntiSpamEnabled = existingModel?.hasAggressiveAntiSpamEnabled ?: false,
                 usesUnofficialApp = existingModel?.usesUnofficialApp ?: false,
+                canToggleAggressiveAntiSpam = existingModel?.canToggleAggressiveAntiSpam ?: false,
                 groupInCommonCount = existingModel?.groupInCommonCount ?: 0, canSetStickerSet = existingModel?.canSetStickerSet ?: false,
                 hasPinnedStories = existingModel?.hasPinnedStories ?: false, canSetLocation = existingModel?.canSetLocation ?: false,
                 giftCount = existingModel?.giftCount ?: 0, canHaveSponsoredMessages = existingModel?.canHaveSponsoredMessages ?: false,

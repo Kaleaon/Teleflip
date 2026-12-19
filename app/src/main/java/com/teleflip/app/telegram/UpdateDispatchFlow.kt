@@ -158,15 +158,13 @@ class UpdateDispatchFlow(
                             fullInfo.slowModeDelay,
                             fullInfo.slowModeDelayExpiresIn,
                         )
-                        updateOutgoingPaidMessageStarCount(
-                            chatId,
-                            fullInfo.outgoingPaidMessageStarCount,
-                        )
+                        updateOutgoingPaidMessageStarCount(chatId, fullInfo.outgoingPaidMessageStarCount)
                         mutateChat(chatId) {
                             it.copy(
                                 hasHiddenMembers = fullInfo.hasHiddenMembers, canSetLocation = fullInfo.canSetLocation,
                                 hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled, canSetStickerSet = fullInfo.canSetStickerSet,
                                 hasPinnedStories = fullInfo.hasPinnedStories, canHideMembers = fullInfo.canHideMembers,
+                                canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam,
                                 giftCount = fullInfo.giftCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
                                 myBoostCount = fullInfo.myBoostCount, hasPaidMediaAllowed = fullInfo.hasPaidMediaAllowed,
                                 unrestrictBoostCount = fullInfo.unrestrictBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,

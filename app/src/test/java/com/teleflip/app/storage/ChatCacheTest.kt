@@ -188,6 +188,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.canHideMembers)
         assertEquals(false, legacy?.canSetLocation)
         assertEquals(false, legacy?.canSetStickerSet)
+        assertEquals(false, legacy?.canToggleAggressiveAntiSpam)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -337,12 +338,11 @@ class ChatCacheTest {
                 paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true,
                 hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true,
                 joinByRequest = true, joinToSendMessages = true, hasLocation = true, canSetStickerSet = true,
-                isDirectMessagesGroup = true, isBroadcastGroup = true,
+                isDirectMessagesGroup = true, isBroadcastGroup = true, canToggleAggressiveAntiSpam = true,
                 hasDirectMessagesGroup = true, hasForumTabs = true,
                 isAdministeredDirectMessagesGroup = true,
                 signMessages = true, showMessageSender = true,
-                hasForumSidebar = true,
-                isSlowModeEnabled = true,
+                hasForumSidebar = true, isSlowModeEnabled = true,
                 boostLevel = 3,
                 memberCount = 42,
                 supergroupCreatedDate = 1577836800,
@@ -670,7 +670,7 @@ class ChatCacheTest {
             "basicGroupState",
             "isTagEditableGroup",
             "secretChatState",
-            "hasHiddenMembers",
+            "hasHiddenMembers", "canToggleAggressiveAntiSpam",
             "hasAggressiveAntiSpamEnabled",
             "usesUnofficialApp",
             "groupInCommonCount",
@@ -772,9 +772,8 @@ private fun sampleChat(id: Long): CachedChat =
         paidMessageStarCount = 25L,
         hasAutomaticTranslation = true, hasLinkedChat = true,
         joinByRequest = true, joinToSendMessages = true,
-        hasLocation = true,
-        isDirectMessagesGroup = true,
-        isBroadcastGroup = true,
+        hasLocation = true, canToggleAggressiveAntiSpam = true,
+        isDirectMessagesGroup = true, isBroadcastGroup = true,
         hasDirectMessagesGroup = true,
         hasForumTabs = true,
         isAdministeredDirectMessagesGroup = true,

@@ -14,6 +14,7 @@ import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.AdministeredDirectMessagesLabel
 import com.teleflip.app.model.AdministratorCountLabel
 import com.teleflip.app.model.AggressiveAntiSpamLabel
+import com.teleflip.app.model.AntiSpamToggleLabel
 import com.teleflip.app.model.AttachmentMenuLabel
 import com.teleflip.app.model.AutomaticTranslationLabel
 import com.teleflip.app.model.AvailableReactionsLabel
@@ -345,7 +346,8 @@ class ChatListAdapter(
                 UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup).orEmpty() +
                 HideMembersLabel.metaSuffix(chat.canHideMembers).orEmpty() +
                 SetLocationLabel.metaSuffix(chat.canSetLocation).orEmpty() +
-                StickerSetLabel.metaSuffix(chat.canSetStickerSet).orEmpty()
+                StickerSetLabel.metaSuffix(chat.canSetStickerSet).orEmpty() +
+                AntiSpamToggleLabel.metaSuffix(chat.canToggleAggressiveAntiSpam).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -373,6 +375,7 @@ class ChatListAdapter(
                 HideMembersLabel.contentDescription(chat.canHideMembers),
                 SetLocationLabel.contentDescription(chat.canSetLocation),
                 StickerSetLabel.contentDescription(chat.canSetStickerSet),
+                AntiSpamToggleLabel.contentDescription(chat.canToggleAggressiveAntiSpam),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

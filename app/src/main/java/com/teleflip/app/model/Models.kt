@@ -518,6 +518,15 @@ data class ChatModel(
     // cannot set and renders nothing.
     // Groups only. Display only.
     val canSetStickerSet: Boolean = false,
+    // Whether aggressive anti-spam can be
+    // toggled by the user, from TdApi
+    // .SupergroupFullInfo
+    // .canToggleAggressiveAntiSpam via
+    // UpdateSupergroupFullInfo (374).
+    // Positive-only: false is unknown or
+    // cannot toggle and renders nothing.
+    // Groups only. Display only.
+    val canToggleAggressiveAntiSpam: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

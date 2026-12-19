@@ -367,6 +367,13 @@ data class CachedChat(
     // answers. Default false keeps older
     // lines decoding as not known.
     val canSetStickerSet: Boolean = false,
+    // Slice 374 can-toggle-anti-spam
+    // marker, persisted so it shows on
+    // cold start before
+    // UpdateSupergroupFullInfo answers.
+    // Default false keeps older lines
+    // decoding as not known.
+    val canToggleAggressiveAntiSpam: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -579,7 +586,7 @@ data class CachedChat(
             secretChatState = secretChatState,
             hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers, canSetLocation = canSetLocation, canSetStickerSet = canSetStickerSet,
             hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
-            usesUnofficialApp = usesUnofficialApp,
+            usesUnofficialApp = usesUnofficialApp, canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
             groupInCommonCount = groupInCommonCount,
             hasPinnedStories = hasPinnedStories,
             giftCount = giftCount, myBoostCount = myBoostCount,
@@ -680,7 +687,7 @@ data class CachedChat(
                 secretChatState = model.secretChatState,
                 hasHiddenMembers = model.hasHiddenMembers, canHideMembers = model.canHideMembers, canSetLocation = model.canSetLocation,
                 hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled,
-                usesUnofficialApp = model.usesUnofficialApp,
+                usesUnofficialApp = model.usesUnofficialApp, canToggleAggressiveAntiSpam = model.canToggleAggressiveAntiSpam,
                 groupInCommonCount = model.groupInCommonCount,
                 hasPinnedStories = model.hasPinnedStories, canSetStickerSet = model.canSetStickerSet,
                 giftCount = model.giftCount, myBoostCount = model.myBoostCount,
@@ -1474,6 +1481,7 @@ object ChatCacheCodec {
         w.trueBooleanField("canHideMembers", chat.canHideMembers)
         w.trueBooleanField("canSetLocation", chat.canSetLocation)
         w.trueBooleanField("canSetStickerSet", chat.canSetStickerSet)
+        w.trueBooleanField("canToggleAggressiveAntiSpam", chat.canToggleAggressiveAntiSpam)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1602,7 +1610,7 @@ object ChatCacheCodec {
             memberCount = fieldInt(fields, "memberCount", 0), canHideMembers = fieldBoolean(fields, "canHideMembers", false),
             supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0), canSetLocation = fieldBoolean(fields, "canSetLocation", false),
             myRoleState = fieldInt(fields, "myRoleState", 0), canSetStickerSet = fieldBoolean(fields, "canSetStickerSet", false),
-            basicGroupState = fieldInt(fields, "basicGroupState", 0),
+            basicGroupState = fieldInt(fields, "basicGroupState", 0), canToggleAggressiveAntiSpam = fieldBoolean(fields, "canToggleAggressiveAntiSpam", false),
             publicUsername = fieldString(fields, "publicUsername", ""),
             userLanguageCode = fieldString(fields, "userLanguageCode", ""),
             isCloseFriend = fieldBoolean(fields, "isCloseFriend", false),
