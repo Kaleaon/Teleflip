@@ -4,14 +4,13 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.telegram.LoadState
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 /**
  * Chat-list tab state and filtering: which tab/folder is selected,
@@ -292,20 +291,16 @@ class ChatListTabFilter(
             emptyView?.visibility = View.GONE
             return
         }
-        progressView?.visibility = View.VISIBLE
-        emptyView?.visibility = View.GONE
-        setTabDebounceJob(
-            activity.lifecycleScope.launch {
-                kotlinx.coroutines.delay(200)
-                val reCheckedFiltered = filterChatsForCurrentTab(telegramManager().chats.value)
-                updateEmptyStateText()
-                activity.findViewById<View>(R.id.progress_chats)?.visibility = View.GONE
-                val showEmpty = reCheckedFiltered.isEmpty()
-                activity.findViewById<View>(R.id.layout_empty_state)?.visibility = if (showEmpty) View.VISIBLE else View.GONE
-                if (showEmpty && !isTabViewFocused()) {
-                    findSelectedTabView()?.requestFocus()
-                }
-            },
-        )
+        val isLoading = telegramManager().chatListLoadState.value == LoadState.LOADING
+        if (isLoading) {
+            progressView?.visibility = View.VISIBLE
+            emptyView?.visibility = View.GONE
+        } else {
+            progressView?.visibility = View.GONE
+            emptyView?.visibility = View.VISIBLE
+            if (!isTabViewFocused()) {
+                findSelectedTabView()?.requestFocus()
+            }
+        }
     }
 }

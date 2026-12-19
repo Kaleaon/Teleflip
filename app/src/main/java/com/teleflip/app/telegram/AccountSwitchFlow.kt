@@ -91,6 +91,8 @@ class AccountSwitchFlow(
     private val clearPendingSenderRefs: () -> Unit,
     private val resetChatCacheSavedState: () -> Unit,
     private val clearSavedMessages: () -> Unit = {},
+    private val resetChatListLoadState: () -> Unit = {},
+    private val clearMessageLoadStates: () -> Unit = {},
 ) {
     /**
      * Switch the active account slot (parity B12 slice 2). The
@@ -149,6 +151,8 @@ class AccountSwitchFlow(
         clearDeadChatIds()
         chats.value = emptyList()
         messages.value = emptyMap()
+        resetChatListLoadState()
+        clearMessageLoadStates()
         currentUser.value = null
         chatFolders.value = emptyList()
         folderChatIds.value = emptyMap()
