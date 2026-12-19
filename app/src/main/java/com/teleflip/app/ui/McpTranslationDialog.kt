@@ -1,10 +1,7 @@
 package com.teleflip.app.ui
 
 import android.content.Context
-import android.os.Bundle
-import android.view.KeyEvent
 import android.view.View
-import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.mcp.TranslationResult
@@ -25,16 +22,18 @@ import com.teleflip.app.mcp.TranslationResult
 class McpTranslationDialog(
     context: Context,
     private val result: TranslationResult,
-    private val onReadAloud: (text: String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
-    private val onStopReading: () -> Unit,
-) : BaseDialog(context) {
-    private var readingAloud = false
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.dialog_mcp_translation)
-        setupDismissKeys()
-
+    onReadAloud: (text: String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
+    onStopReading: () -> Unit,
+) : McpReadAloudResultDialog(
+        context = context,
+        layoutResId = R.layout.dialog_mcp_translation,
+        bodyTextViewId = R.id.tv_mcp_translation,
+        scrollViewId = R.id.scroll_mcp_translation,
+        bodyText = result.translation,
+        onReadAloud = onReadAloud,
+        onStopReading = onStopReading,
+    ) {
+    override fun onBindExtraViews() {
         val tvSource = findViewById<TextView>(R.id.tv_mcp_translation_source)
         val sourceLanguage = result.sourceLanguage
         if (sourceLanguage != null) {
@@ -43,63 +42,6 @@ class McpTranslationDialog(
         } else {
             tvSource?.visibility = View.GONE
         }
-        val tvTranslation = findViewById<TextView>(R.id.tv_mcp_translation)
-        tvTranslation?.text = result.translation
-        tvTranslation?.announceForAccessibility(result.translation)
-        findViewById<ScrollView>(R.id.scroll_mcp_translation)?.let {
-            registerDpadScroll(it, requestInitialFocus = true)
-        }
-        updateSoftkeys()
-    }
-
-    private fun startReading() {
-        readingAloud = true
-        updateSoftkeys()
-        onReadAloud(result.translation, ::onReadingFinished, { onReadingFinished() })
-    }
-
-    private fun onReadingFinished() {
-        readingAloud = false
-        updateSoftkeys()
-    }
-
-    private fun stopReading() {
-        onStopReading()
-        onReadingFinished()
-    }
-
-    private fun updateSoftkeys() {
-        setupSoftkeys(
-            left = if (readingAloud) "Stop" else "Read aloud",
-            center = "",
-            right = "Back",
-            onLeft = { if (readingAloud) stopReading() else startReading() },
-            onCenter = null,
-            onRight = { dismiss() },
-        )
-    }
-
-    override fun dismiss() {
-        onStopReading()
-        super.dismiss()
-    }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
-
-    override fun onKeyDown(
-        keyCode: Int,
-        event: KeyEvent,
-    ): Boolean {
-        if (softkeyManager?.handleKeyEvent(keyCode, event) == true) {
-            return true
-        }
-        if (isBackOrRightSoftKey(keyCode)) {
-            dismiss()
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
     }
 }
 
