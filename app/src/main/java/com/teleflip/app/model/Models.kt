@@ -485,6 +485,15 @@ data class ChatModel(
     // standalone and renders nothing.
     // Groups/channels only. Display only.
     val isInCommunity: Boolean = false,
+    // Whether this supergroup was upgraded
+    // from a basic group, from TdApi
+    // .SupergroupFullInfo
+    // .upgradedFromBasicGroupId (nonzero)
+    // via UpdateSupergroupFullInfo
+    // (slice 370). Positive-only: false is
+    // unknown or never upgraded and renders
+    // nothing. Groups only. Display only.
+    val wasUpgradedFromBasicGroup: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

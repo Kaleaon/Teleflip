@@ -88,6 +88,7 @@ import com.teleflip.app.model.TopicsLockedLabel
 import com.teleflip.app.model.TranslatableChatLabel
 import com.teleflip.app.model.UnofficialAppLabel
 import com.teleflip.app.model.UnrestrictBoostLabel
+import com.teleflip.app.model.UpgradedGroupLabel
 import com.teleflip.app.model.UserAccessLabel
 import com.teleflip.app.model.UserLanguageLabel
 import com.teleflip.app.model.VerificationWarningLabel
@@ -337,7 +338,8 @@ class ChatListAdapter(
                 SponsoredMessagesLabel.metaSuffix(chat.canHaveSponsoredMessages).orEmpty() +
                 PaidMediaAllowedLabel.metaSuffix(chat.hasPaidMediaAllowed).orEmpty() +
                 GuardBotLabel.metaSuffix(chat.hasGuardBot).orEmpty() +
-                CommunityLabel.metaSuffix(chat.isInCommunity).orEmpty()
+                CommunityLabel.metaSuffix(chat.isInCommunity).orEmpty() +
+                UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -361,6 +363,7 @@ class ChatListAdapter(
                 PaidMediaAllowedLabel.contentDescription(chat.hasPaidMediaAllowed),
                 GuardBotLabel.contentDescription(chat.hasGuardBot),
                 CommunityLabel.contentDescription(chat.isInCommunity),
+                UpgradedGroupLabel.contentDescription(chat.wasUpgradedFromBasicGroup),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

@@ -343,6 +343,12 @@ data class CachedChat(
     // answers. Default false keeps older
     // lines decoding as not known.
     val isInCommunity: Boolean = false,
+    // Slice 370 upgraded-group marker,
+    // persisted so it shows on cold start
+    // before UpdateSupergroupFullInfo
+    // answers. Default false keeps older
+    // lines decoding as not known.
+    val wasUpgradedFromBasicGroup: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -566,7 +572,7 @@ data class CachedChat(
             restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed,
             paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot,
             hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity,
-            hasLinkedChat = hasLinkedChat,
+            hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup,
             joinByRequest = joinByRequest,
             joinToSendMessages = joinToSendMessages,
             hasLocation = hasLocation,
@@ -667,7 +673,7 @@ data class CachedChat(
                 restrictionState = model.restrictionState, hasPaidMediaAllowed = model.hasPaidMediaAllowed,
                 paidMessageStarCount = model.paidMessageStarCount, hasGuardBot = model.hasGuardBot,
                 hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity,
-                hasLinkedChat = model.hasLinkedChat,
+                hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup,
                 joinByRequest = model.joinByRequest,
                 joinToSendMessages = model.joinToSendMessages,
                 hasLocation = model.hasLocation,
@@ -1446,6 +1452,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasPaidMediaAllowed", chat.hasPaidMediaAllowed)
         w.trueBooleanField("hasGuardBot", chat.hasGuardBot)
         w.trueBooleanField("isInCommunity", chat.isInCommunity)
+        w.trueBooleanField("wasUpgradedFromBasicGroup", chat.wasUpgradedFromBasicGroup)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1570,7 +1577,7 @@ object ChatCacheCodec {
             showMessageSender = fieldBoolean(fields, "showMessageSender", false),
             hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false),
             isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false),
-            boostLevel = fieldInt(fields, "boostLevel", 0),
+            boostLevel = fieldInt(fields, "boostLevel", 0), wasUpgradedFromBasicGroup = fieldBoolean(fields, "wasUpgradedFromBasicGroup", false),
             memberCount = fieldInt(fields, "memberCount", 0),
             supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0),
             myRoleState = fieldInt(fields, "myRoleState", 0),

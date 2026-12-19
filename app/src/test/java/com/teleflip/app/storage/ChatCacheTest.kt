@@ -184,6 +184,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasPaidMediaAllowed)
         assertEquals(false, legacy?.hasGuardBot)
         assertEquals(false, legacy?.isInCommunity)
+        assertEquals(false, legacy?.wasUpgradedFromBasicGroup)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -330,10 +331,9 @@ class ChatCacheTest {
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
                 restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
                 verificationWarningState = 1, restrictionState = 2, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
-                paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true,
+                paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true,
                 hasAutomaticTranslation = true, hasLinkedChat = true,
-                joinByRequest = true, joinToSendMessages = true,
-                hasLocation = true,
+                joinByRequest = true, joinToSendMessages = true, hasLocation = true,
                 isDirectMessagesGroup = true,
                 isBroadcastGroup = true,
                 hasDirectMessagesGroup = true,
@@ -675,7 +675,7 @@ class ChatCacheTest {
             "usesUnofficialApp",
             "groupInCommonCount",
             "hasPinnedStories",
-            "giftCount", "myBoostCount",
+            "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
             "publicUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -768,7 +768,7 @@ private fun sampleChat(id: Long): CachedChat =
         giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
         restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
         verificationWarningState = 1, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
-        restrictionState = 2, hasGuardBot = true, isInCommunity = true,
+        restrictionState = 2, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true,
         paidMessageStarCount = 25L,
         hasAutomaticTranslation = true, hasLinkedChat = true,
         joinByRequest = true,

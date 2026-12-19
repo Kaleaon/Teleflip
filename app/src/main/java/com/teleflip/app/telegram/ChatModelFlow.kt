@@ -376,7 +376,7 @@ class ChatModelFlow(
                 myBoostCount = existingModel?.myBoostCount ?: 0, hasPaidMediaAllowed = existingModel?.hasPaidMediaAllowed ?: false,
                 hasPostedToProfileStories = existingModel?.hasPostedToProfileStories ?: false, hasGuardBot = existingModel?.hasGuardBot ?: false,
                 unrestrictBoostCount = existingModel?.unrestrictBoostCount ?: 0, isInCommunity = existingModel?.isInCommunity ?: false,
-                restrictedCount = existingModel?.restrictedCount ?: 0,
+                restrictedCount = existingModel?.restrictedCount ?: 0, wasUpgradedFromBasicGroup = existingModel?.wasUpgradedFromBasicGroup ?: false,
                 bannedCount = existingModel?.bannedCount ?: 0,
                 administratorCount = existingModel?.administratorCount ?: 0, canSendGift = existingModel?.canSendGift ?: false,
             )

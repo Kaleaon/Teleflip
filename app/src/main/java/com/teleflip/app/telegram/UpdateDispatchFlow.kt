@@ -172,7 +172,7 @@ class UpdateDispatchFlow(
                                 myBoostCount = fullInfo.myBoostCount, hasPaidMediaAllowed = fullInfo.hasPaidMediaAllowed,
                                 unrestrictBoostCount = fullInfo.unrestrictBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,
                                 restrictedCount = fullInfo.restrictedCount, isInCommunity = fullInfo.communityId != 0L,
-                                bannedCount = fullInfo.bannedCount,
+                                bannedCount = fullInfo.bannedCount, wasUpgradedFromBasicGroup = fullInfo.upgradedFromBasicGroupId != 0L,
                                 administratorCount = fullInfo.administratorCount, canSendGift = fullInfo.canSendGift,
                             )
                         }
