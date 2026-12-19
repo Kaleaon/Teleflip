@@ -49,13 +49,14 @@ class FocusNavigationActions(
     val syncCurrentScreenSoftkeys: () -> Unit,
     val focusActiveCallOverlayIfVisible: () -> Boolean,
     val loadFolderChats: (Int) -> Unit,
-    val applyChatFilterAndDebounce: (ChatType?, Boolean, Boolean) -> Unit,
+    val applyChatFilterAndDebounce: (ChatType?, Boolean, Boolean, Boolean) -> Unit,
 )
 
 class FocusNavigationFlow(
     private val views: FocusNavigationViews,
     private val state: FocusNavigationState,
     private val actions: FocusNavigationActions,
+    private val isUnreadTabSelected: () -> Boolean = { false },
 ) {
     fun handleCallOverlayDpad(
         keyCode: Int,
@@ -204,6 +205,7 @@ class FocusNavigationFlow(
                 state.isFoldersTabSelected(),
                 state.activeFolderId(),
                 folders,
+                isUnreadTabSelected(),
             )
         val selection =
             TabCycle.selectionForIndex(
@@ -216,6 +218,7 @@ class FocusNavigationFlow(
             selection.filter,
             selection.archivedMode,
             selection.foldersMode,
+            selection.unreadMode,
         )
     }
 }

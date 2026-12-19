@@ -26,6 +26,7 @@ interface ChatFolderTabsHost {
     fun selectTab(
         filter: ChatType?,
         archivedMode: Boolean,
+        unreadMode: Boolean = false,
     )
 
     fun showFolderFilterMenu()
@@ -157,9 +158,43 @@ class ChatFolderTabs(
         }
     }
 
+    /**
+     * Updates the built-in Unread tab label and accessibility description in place
+     * without disturbing D-pad focus.
+     */
+    fun updateUnreadTabBadge(
+        rootView: View,
+        unreadCount: Int,
+    ) {
+        val tabUnread = rootView.findViewById<TextView>(R.id.tab_unread) ?: return
+        val newLabel = formatUnreadTabLabel(unreadCount)
+        val newDesc = formatUnreadTabContentDescription(unreadCount)
+        if (tabUnread.text.toString() != newLabel) {
+            tabUnread.text = newLabel
+        }
+        if (tabUnread.contentDescription?.toString() != newDesc) {
+            tabUnread.contentDescription = newDesc
+        }
+    }
+
     companion object {
         const val DYNAMIC_FOLDER_TAB_TAG = "dynamic_folder_tab"
         const val MAX_DISPLAY_UNREAD = 99
+
+        fun formatUnreadTabLabel(unreadCount: Int): String =
+            when {
+                unreadCount <= 0 -> "Unread"
+                unreadCount > MAX_DISPLAY_UNREAD -> "Unread ($MAX_DISPLAY_UNREAD+)"
+                else -> "Unread ($unreadCount)"
+            }
+
+        fun formatUnreadTabContentDescription(unreadCount: Int): String =
+            when {
+                unreadCount <= 0 -> "Unread, no unread chats"
+                unreadCount == 1 -> "Unread, 1 unread chat"
+                unreadCount > MAX_DISPLAY_UNREAD -> "Unread, $MAX_DISPLAY_UNREAD+ unread chats"
+                else -> "Unread, $unreadCount unread chats"
+            }
 
         fun formatFolderTabLabel(
             title: String,
@@ -206,6 +241,7 @@ class ChatFolderTabs(
 
     fun setupTabs(rootView: View) {
         val tabAll = rootView.findViewById<TextView>(R.id.tab_all)
+        val tabUnread = rootView.findViewById<TextView>(R.id.tab_unread)
         val tabDirect = rootView.findViewById<TextView>(R.id.tab_direct)
         val tabGroups = rootView.findViewById<TextView>(R.id.tab_groups)
         val tabChannels = rootView.findViewById<TextView>(R.id.tab_channels)
@@ -214,6 +250,7 @@ class ChatFolderTabs(
         val tabArchived = rootView.findViewById<TextView>(R.id.tab_archived)
 
         tabAll?.setOnClickListener { host.selectTab(null, archivedMode = false) }
+        tabUnread?.setOnClickListener { host.selectTab(null, archivedMode = false, unreadMode = true) }
         tabDirect?.setOnClickListener { host.selectTab(ChatType.DIRECT, archivedMode = false) }
         tabGroups?.setOnClickListener { host.selectTab(ChatType.GROUP, archivedMode = false) }
         tabChannels?.setOnClickListener { host.selectTab(ChatType.CHANNEL, archivedMode = false) }

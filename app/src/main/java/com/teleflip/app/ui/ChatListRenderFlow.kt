@@ -63,6 +63,8 @@ interface ChatListRenderTabs {
     fun applyChatListSoftkeys()
 
     fun applyChatFilterAndDebounce()
+
+    fun focusSelectedTabView(): Boolean = false
 }
 
 /**
@@ -165,7 +167,7 @@ class ChatListRenderFlow(
                         binding.chatListAdapter?.getPositionForChatId(id)?.takeIf { it in 0 until count }
                     } ?: 0
                 host.focusChatAt(targetPos)
-            } else {
+            } else if (!tabs.focusSelectedTabView()) {
                 view.findViewById<View>(R.id.tab_all)?.requestFocus()
             }
         }

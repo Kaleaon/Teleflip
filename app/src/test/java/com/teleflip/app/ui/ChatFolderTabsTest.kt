@@ -65,6 +65,7 @@ class ChatFolderTabsTest {
             override fun selectTab(
                 filter: ChatType?,
                 archivedMode: Boolean,
+                unreadMode: Boolean,
             ) = Unit
 
             override fun showFolderFilterMenu() = Unit

@@ -76,6 +76,7 @@ class KeyDispatchFlow(
     private val actions: KeyDispatchActions,
     private val callsScreen: () -> CallsScreen,
     private val showCallsScreen: (Boolean) -> Unit,
+    private val notify: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
@@ -250,6 +251,12 @@ class KeyDispatchFlow(
                 actions.showSettingsScreen()
                 return true
             }
+            if (keyCode == KeyEvent.KEYCODE_POUND) {
+                if (event.repeatCount == 0) {
+                    jumpToNextUnreadChat()
+                }
+                return true
+            }
             if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
                 val index = keyCode - KeyEvent.KEYCODE_1
                 val target = state.chatListAdapter()?.getItemAt(index)
@@ -340,6 +347,20 @@ class KeyDispatchFlow(
         }
 
         return actions.superDispatch(event)
+    }
+
+    private fun jumpToNextUnreadChat() {
+        val adapter = state.chatListAdapter()
+        val chats = adapter?.currentList.orEmpty()
+        val focused = views.currentFocus() ?: views.decorFindFocus()
+        val currentVh = focused?.let { views.rvChats()?.findContainingViewHolder(it) }
+        val currentPos = currentVh?.adapterPosition ?: -1
+        val nextIndex = UnreadJumpPolicy.findNextUnreadIndex(chats, currentPos)
+        if (nextIndex != null) {
+            flows.focusNavigationFlow().focusChatAt(nextIndex)
+        } else {
+            notify("No unread chats in this tab", false)
+        }
     }
 
     private fun handleConnectionStatusKeyDown(keyCode: Int): Boolean =

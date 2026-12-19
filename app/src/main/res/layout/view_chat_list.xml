@@ -81,6 +81,27 @@
                 android:focusable="true"
                 android:nextFocusDown="@id/rv_chats"
                 android:nextFocusLeft="@id/tab_archived"
+                android:nextFocusRight="@id/tab_unread"
+                android:layout_marginEnd="6dp" />
+
+            <TextView
+                android:id="@+id/tab_unread"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:minWidth="48dp"
+                android:gravity="center"
+                android:text="Unread"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:background="@drawable/bg_tab_indicator"
+                android:focusable="true"
+                android:nextFocusDown="@id/rv_chats"
+                android:nextFocusLeft="@id/tab_all"
                 android:nextFocusRight="@id/tab_direct"
                 android:layout_marginEnd="6dp" />
 
@@ -101,7 +122,7 @@
                 android:background="@drawable/bg_tab_indicator"
                 android:focusable="true"
                 android:nextFocusDown="@id/rv_chats"
-                android:nextFocusLeft="@id/tab_all"
+                android:nextFocusLeft="@id/tab_unread"
                 android:nextFocusRight="@id/tab_groups"
                 android:layout_marginEnd="6dp" />
 
@@ -265,5 +286,22 @@
             android:visibility="gone" />
 
     </FrameLayout>
+
+    <!-- Subtle Single-Line Keypad Hint Bar -->
+    <TextView
+        android:id="@+id/tv_chat_list_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:text="# Next unread  ·  Options: Mark all read"
+        android:textColor="?attr/tfTextHint"
+        android:textSize="12sp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:focusable="false" />
 
 </LinearLayout>

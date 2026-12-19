@@ -1261,6 +1261,8 @@ class TelegramManager(
 
     fun markChatAsRead(chatId: Long) = chatOpsFlow.markChatAsRead(chatId)
 
+    fun markChatsAsRead(chatIds: Collection<Long>): Int = chatOpsFlow.markChatsAsRead(chatIds)
+
     fun saveChatDraft(
         chatId: Long,
         draftText: String,
@@ -4672,6 +4674,7 @@ class TelegramManager(
                 chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
             },
             chatMap = chatMap,
+            flushChatListNow = { chatListFlushFlow.flushChatListNow() },
         )
     }
 

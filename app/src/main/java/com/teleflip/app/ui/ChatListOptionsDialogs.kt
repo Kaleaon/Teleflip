@@ -45,6 +45,10 @@ interface ChatListChatHost {
     fun showDeleteChat(chat: ChatModel)
 
     fun activeChatListTarget(): ChatListTarget
+
+    fun unreadChatsInActiveTab(): List<ChatModel> = emptyList()
+
+    fun activeTabName(): String = "All"
 }
 
 /** The two host seams, grouped (detekt interface thresholds). */
@@ -161,6 +165,16 @@ class ChatListOptionsDialogs(
         val focusedChat = hosts.nav.focusedOrTopChat()
         val options = mutableListOf<MenuOption>()
 
+        val unreadChats = hosts.chat.unreadChatsInActiveTab()
+        if (unreadChats.isNotEmpty()) {
+            val tabName = hosts.chat.activeTabName()
+            options.add(
+                MenuOption(options.size + 1, "✓✓ Mark all read (${unreadChats.size})") {
+                    showMarkAllReadConfirmation(tabName, unreadChats)
+                },
+            )
+        }
+
         addGeneralChatListOptions(options)
         if (focusedChat != null) {
             addFocusedChatOptions(options, focusedChat)
@@ -203,6 +217,23 @@ class ChatListOptionsDialogs(
             },
         )
         OptionsMenuDialog(activity, "Chat Options", options).show()
+    }
+
+    private fun showMarkAllReadConfirmation(
+        tabName: String,
+        unreadChats: List<ChatModel>,
+    ) {
+        val chatIds = unreadChats.map { it.id }
+        val spec = UnreadJumpPolicy.buildMarkAllReadSpec(tabName, chatIds.size)
+        DestructiveActionDialog(
+            context = activity,
+            spec = spec,
+            onConfirm = {
+                val count = telegramManager.markChatsAsRead(chatIds)
+                val chatWord = if (count == 1) "chat" else "chats"
+                notify("Marked $count $chatWord as read", false)
+            },
+        ).show()
     }
 
     private fun addGeneralChatListOptions(options: MutableList<MenuOption>) {

@@ -9,7 +9,7 @@ import com.teleflip.app.model.ChatType
  * Pure tab-cycle rules for the chat-list filter tabs (Joe-reported 1.0.8
  * bug (i): left/right D-pad switching snapped back to All).
  *
- * The seven tabs, in strip order: All, Personal (DIRECT), Groups (GROUP),
+ * The eight tabs, in strip order: All, Unread, Personal (DIRECT), Groups (GROUP),
  * Channels (CHANNEL), Bots (BOT), Folders, Archived.
  *
  * Kept dependency-free so the mapping is covered by plain JUnit. The
@@ -24,18 +24,19 @@ import com.teleflip.app.model.ChatType
  * actions now (click, cycleTabs); tab focus gain changes nothing.
  */
 object TabCycle {
-    const val TAB_COUNT = 7
+    const val TAB_COUNT = 8
     const val INDEX_ALL = 0
-    const val INDEX_DIRECT = 1
-    const val INDEX_GROUP = 2
-    const val INDEX_CHANNEL = 3
-    const val INDEX_BOT = 4
-    const val INDEX_FOLDERS = 5
-    const val INDEX_ARCHIVED = 6
+    const val INDEX_UNREAD = 1
+    const val INDEX_DIRECT = 2
+    const val INDEX_GROUP = 3
+    const val INDEX_CHANNEL = 4
+    const val INDEX_BOT = 5
+    const val INDEX_FOLDERS = 6
+    const val INDEX_ARCHIVED = 7
 
     /**
      * What a tab index selects, in [applyChatFilterAndDebounce] terms:
-     * the chat-type filter plus the archived/folders modes.
+     * the chat-type filter plus the archived/folders/unread modes.
      */
     data class TabSelection(
         val filter: ChatType?,
@@ -43,6 +44,7 @@ object TabCycle {
         val foldersMode: Boolean = false,
         val folderId: Int? = null,
         val folderTitle: String? = null,
+        val unreadMode: Boolean = false,
     )
 
     fun tabCount(folders: List<ChatFolderModel>): Int = if (folders.isEmpty()) TAB_COUNT else INDEX_FOLDERS + folders.size + 1
@@ -51,10 +53,12 @@ object TabCycle {
         filter: ChatType?,
         archivedMode: Boolean,
         foldersMode: Boolean,
+        unreadMode: Boolean = false,
     ): Int =
         when {
             archivedMode -> INDEX_ARCHIVED
             foldersMode -> INDEX_FOLDERS
+            unreadMode -> INDEX_UNREAD
             filter == ChatType.BOT -> INDEX_BOT
             filter == ChatType.CHANNEL -> INDEX_CHANNEL
             filter == ChatType.GROUP -> INDEX_GROUP
@@ -68,13 +72,15 @@ object TabCycle {
         foldersMode: Boolean,
         activeFolderId: Int?,
         folders: List<ChatFolderModel>,
+        unreadMode: Boolean = false,
     ): Int =
         if (folders.isEmpty()) {
-            indexFor(filter, archivedMode, foldersMode)
+            indexFor(filter, archivedMode, foldersMode, unreadMode)
         } else {
             when {
                 archivedMode -> INDEX_FOLDERS + folders.size
                 foldersMode -> resolveFolderIndex(activeFolderId, folders)
+                unreadMode -> INDEX_UNREAD
                 filter == ChatType.BOT -> INDEX_BOT
                 filter == ChatType.CHANNEL -> INDEX_CHANNEL
                 filter == ChatType.GROUP -> INDEX_GROUP
@@ -94,6 +100,7 @@ object TabCycle {
 
     fun selectionForIndex(index: Int): TabSelection =
         when (index) {
+            INDEX_UNREAD -> TabSelection(null, unreadMode = true)
             INDEX_DIRECT -> TabSelection(ChatType.DIRECT)
             INDEX_GROUP -> TabSelection(ChatType.GROUP)
             INDEX_CHANNEL -> TabSelection(ChatType.CHANNEL)
@@ -111,6 +118,7 @@ object TabCycle {
             selectionForIndex(index)
         } else {
             when {
+                index == INDEX_UNREAD -> TabSelection(null, unreadMode = true)
                 index == INDEX_DIRECT -> TabSelection(ChatType.DIRECT)
                 index == INDEX_GROUP -> TabSelection(ChatType.GROUP)
                 index == INDEX_CHANNEL -> TabSelection(ChatType.CHANNEL)
