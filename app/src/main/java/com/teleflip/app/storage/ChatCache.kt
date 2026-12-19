@@ -332,6 +332,10 @@ data class CachedChat(
     // same cold-start reason. Default 0 keeps
     // older lines decoding as plain member.
     val myRoleState: Int = 0,
+    // Slice 350 basic-group state, persisted
+    // for the same cold-start reason. Default
+    // 0 keeps older lines decoding as active.
+    val basicGroupState: Int = 0,
     // Slice 331 public username, persisted for
     // the same cold-start reason. Default ""
     // keeps older lines decoding as private.
@@ -461,6 +465,7 @@ data class CachedChat(
             memberCount = memberCount,
             supergroupCreatedDate = supergroupCreatedDate,
             myRoleState = myRoleState,
+            basicGroupState = basicGroupState,
             publicUsername = publicUsername,
             userLanguageCode = userLanguageCode,
             isCloseFriend = isCloseFriend,
@@ -555,6 +560,7 @@ data class CachedChat(
                 memberCount = model.memberCount,
                 supergroupCreatedDate = model.supergroupCreatedDate,
                 myRoleState = model.myRoleState,
+                basicGroupState = model.basicGroupState,
                 publicUsername = model.publicUsername,
                 userLanguageCode = model.userLanguageCode,
                 isCloseFriend = model.isCloseFriend,
@@ -1322,6 +1328,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("memberCount", chat.memberCount)
         w.nonZeroIntField("supergroupCreatedDate", chat.supergroupCreatedDate)
         w.nonZeroIntField("myRoleState", chat.myRoleState)
+        w.nonZeroIntField("basicGroupState", chat.basicGroupState)
         w.nonEmptyStringField("publicUsername", chat.publicUsername)
         w.nonEmptyStringField("userLanguageCode", chat.userLanguageCode)
         w.trueBooleanField("isCloseFriend", chat.isCloseFriend)
@@ -1422,6 +1429,7 @@ object ChatCacheCodec {
             memberCount = fieldInt(fields, "memberCount", 0),
             supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0),
             myRoleState = fieldInt(fields, "myRoleState", 0),
+            basicGroupState = fieldInt(fields, "basicGroupState", 0),
             publicUsername = fieldString(fields, "publicUsername", ""),
             userLanguageCode = fieldString(fields, "userLanguageCode", ""),
             isCloseFriend = fieldBoolean(fields, "isCloseFriend", false),

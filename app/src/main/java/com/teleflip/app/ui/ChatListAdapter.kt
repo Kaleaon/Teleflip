@@ -15,6 +15,7 @@ import com.teleflip.app.model.AdministeredDirectMessagesLabel
 import com.teleflip.app.model.AttachmentMenuLabel
 import com.teleflip.app.model.AutomaticTranslationLabel
 import com.teleflip.app.model.AvailableReactionsLabel
+import com.teleflip.app.model.BasicGroupStateLabel
 import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoostLevelLabel
 import com.teleflip.app.model.BotLabel
@@ -390,7 +391,8 @@ class ChatListAdapter(
             val verifiedSuffix = VerifiedLabel.metaSuffix(chat.isVerified)
             val botSuffix = BotLabel.metaSuffix(chat.isBot)
             // Warnings/costs first: see before opening.
-            return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
+            return BasicGroupStateLabel.metaSuffix(chat.basicGroupState).orEmpty() +
+                verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + userAccessSuffix.orEmpty() +
                 deletedAccountSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
                 linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
@@ -434,12 +436,12 @@ class ChatListAdapter(
                 HasForumSidebarLabel.contentDescription(chat.hasForumSidebar),
                 SlowModeLabel.contentDescription(chat.isSlowModeEnabled),
                 BoostLevelLabel.contentDescription(chat.boostLevel), MemberCountLabel.contentDescription(chat.memberCount),
+                BasicGroupStateLabel.contentDescription(chat.basicGroupState),
                 SupergroupCreatedLabel.contentDescription(chat.supergroupCreatedDate), MyRoleLabel.contentDescription(chat.myRoleState),
                 profileContentDescription(chat),
                 CloseFriendLabel.contentDescription(chat.isCloseFriend),
                 SupportAccountLabel.contentDescription(chat.isSupport),
-                VerifiedLabel.contentDescription(chat.isVerified),
-                BotLabel.contentDescription(chat.isBot),
+                VerifiedLabel.contentDescription(chat.isVerified), BotLabel.contentDescription(chat.isBot),
                 MutualContactLabel.contentDescription(chat.isMutualContact),
                 ContactLabel.contentDescription(chat.isContact, chat.isMutualContact),
                 AttachmentMenuLabel.contentDescription(chat.addedToAttachmentMenu),

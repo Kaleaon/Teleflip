@@ -191,6 +191,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.memberCount)
         assertEquals(0, legacy?.supergroupCreatedDate)
         assertEquals(0, legacy?.myRoleState)
+        assertEquals(0, legacy?.basicGroupState)
         assertEquals("", legacy?.publicUsername)
         assertEquals("", legacy?.userLanguageCode)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
@@ -327,6 +328,7 @@ class ChatCacheTest {
                 memberCount = 42,
                 supergroupCreatedDate = 1577836800,
                 myRoleState = 2,
+                basicGroupState = 2,
                 publicUsername = "linkpoint_flip",
                 userLanguageCode = "en",
                 isVerified = true,
@@ -660,6 +662,7 @@ class ChatCacheTest {
             "memberCount",
             "supergroupCreatedDate",
             "myRoleState",
+            "basicGroupState",
             "publicUsername",
             "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -765,6 +768,7 @@ private fun sampleChat(id: Long): CachedChat =
         memberCount = 42,
         supergroupCreatedDate = 1577836800,
         myRoleState = 2,
+        basicGroupState = 2,
         publicUsername = "linkpoint_flip",
         userLanguageCode = "en",
         isVerified = true,

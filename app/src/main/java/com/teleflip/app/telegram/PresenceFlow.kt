@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.util.Log
 import com.teleflip.app.model.ActiveStoryLabel
+import com.teleflip.app.model.BasicGroupStateLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -237,8 +238,9 @@ class PresenceFlow(
     }
 
     /**
-     * Record a basic group's member count and Joe's
-     * role on its chat model (slice 349). Both live
+     * Record a basic group's member count, Joe's
+     * role and its active/upgraded state (slice
+     * 350) on its chat model (slice 349). All live
      * on TdApi.BasicGroup, not TdApi.Chat, and were
      * never read: a basic group showed no member
      * count and no admin/creator marker, unlike a
@@ -256,10 +258,15 @@ class PresenceFlow(
                 isCreator = basicGroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = basicGroup.status is TdApi.ChatMemberStatusAdministrator,
             )
+        val basicGroupState =
+            BasicGroupStateLabel.stateOf(
+                isActive = basicGroup.isActive,
+                upgradedToSupergroupId = basicGroup.upgradedToSupergroupId,
+            )
         val changedPending =
-            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState)
+            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState, basicGroupState)
         val changedLive =
-            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState)
+            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState, basicGroupState)
         if (changedPending || changedLive) {
             scheduleChatListFlush()
         }
@@ -270,6 +277,7 @@ class PresenceFlow(
         chatId: Long,
         memberCount: Int,
         myRoleState: Int,
+        basicGroupState: Int,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -278,6 +286,7 @@ class PresenceFlow(
                     it.copy(
                         memberCount = memberCount,
                         myRoleState = myRoleState,
+                        basicGroupState = basicGroupState,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

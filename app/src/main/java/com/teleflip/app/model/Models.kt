@@ -433,6 +433,14 @@ data class ChatModel(
     // render, so plain membership stays silent.
     // Display only.
     val myRoleState: Int = 0,
+    // Basic-group state, from TdApi.BasicGroup
+    // .isActive / .upgradedToSupergroupId
+    // (slice 350), kept live via PresenceFlow:
+    // 0 active, unknown or not a basic group,
+    // 1 inactive, 2 upgraded to a supergroup.
+    // Only inactive/upgraded render, so an
+    // ordinary group stays silent. Display only.
+    val basicGroupState: Int = 0,
     // Public @username of this chat, from
     // TdApi.Supergroup.usernames.activeUsernames
     // (PresenceFlow) or, for a direct chat,

@@ -262,6 +262,7 @@ class ChatModelFlow(
                 memberCount = existingModel?.memberCount ?: 0,
                 supergroupCreatedDate = existingModel?.supergroupCreatedDate ?: 0,
                 myRoleState = existingModel?.myRoleState ?: 0,
+                basicGroupState = existingModel?.basicGroupState ?: 0,
                 publicUsername = existingModel?.publicUsername ?: "",
                 userLanguageCode = existingModel?.userLanguageCode ?: "",
                 // Live-only (UpdateChatActiveStories);
