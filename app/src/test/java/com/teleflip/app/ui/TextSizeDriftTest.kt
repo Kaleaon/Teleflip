@@ -105,6 +105,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_update.xml",
             "app/src/main/res/layout/item_country.xml",
             "app/src/main/res/layout/item_search_message_loading.xml",
+            "app/src/main/res/layout/item_search_message_retry.xml",
             "app/src/main/res/layout/item_sticker_grid.xml",
             "app/src/main/res/layout/layout_softkeys.xml",
             "app/src/main/res/layout/dialog_add_contact.xml",

@@ -4,7 +4,9 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSearchResult
+import com.teleflip.app.model.SearchErrorReason
 import com.teleflip.app.model.SearchFilterPolicy
+import com.teleflip.app.model.SearchOutcome
 import com.teleflip.app.model.SharedMediaPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +17,7 @@ import org.drinkless.tdlib.TdApi
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Chat/contact/public-group search, global message search, and
@@ -38,11 +41,11 @@ class SearchFlow(
 ) {
     fun searchChats(
         query: String,
-        onResult: (List<ChatModel>) -> Unit,
+        onResult: (SearchOutcome<ChatModel>) -> Unit,
     ) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
-            onResult(emptyList())
+            onResult(SearchOutcome.Success(emptyList()))
             return
         }
         val lowerQuery = trimmed.lowercase()
@@ -54,25 +57,34 @@ class SearchFlow(
             }
         val client = tdClient()
         if (client == null) {
-            onResult(localMatched)
+            onResult(SearchOutcome.Success(localMatched.take(MAX_SEARCH_RESULTS)))
             return
         }
 
         val collectedIds = LinkedHashSet<Long>()
         val searchPending = AtomicInteger(2)
         val searchDone = AtomicBoolean(false)
+        val errorRef = AtomicReference<SearchErrorReason?>(null)
 
         fun proceedToResolve() {
             if (!searchDone.compareAndSet(false, true)) return
             val ids = synchronized(collectedIds) { collectedIds.toList() }
             if (ids.isEmpty()) {
-                scope.launch(Dispatchers.Main) {
-                    onResult(localMatched.take(MAX_SEARCH_RESULTS))
-                }
+                val outcome = buildChatOutcome(localMatched.take(MAX_SEARCH_RESULTS), errorRef.get())
+                scope.launch(Dispatchers.Main) { onResult(outcome) }
                 return
             }
-            resolveChatsById(ids, localMatched, onResult)
+            resolveChatsById(ids, localMatched, errorRef.get(), onResult)
         }
+
+        val timeoutJob =
+            scope.launch {
+                delay(SEARCH_RESOLVE_TIMEOUT_MS)
+                if (searchPending.get() > 0) {
+                    errorRef.compareAndSet(null, SearchErrorReason.TIMEOUT)
+                    proceedToResolve()
+                }
+            }
 
         val searchHandler =
             Client.ResultHandler { obj ->
@@ -82,16 +94,17 @@ class SearchFlow(
                             collectedIds.add(id)
                         }
                     }
+                } else {
+                    errorRef.compareAndSet(null, toSearchErrorReason(obj))
                 }
-                if (searchPending.decrementAndGet() == 0) proceedToResolve()
+                if (searchPending.decrementAndGet() == 0) {
+                    timeoutJob.cancel()
+                    proceedToResolve()
+                }
             }
 
         client.send(TdApi.SearchChats(trimmed, null, SEARCH_PAGE_LIMIT), searchHandler)
         client.send(TdApi.SearchChatsOnServer(trimmed, null, SEARCH_PAGE_LIMIT), searchHandler)
-        scope.launch {
-            delay(SEARCH_RESOLVE_TIMEOUT_MS)
-            if (searchPending.get() > 0) proceedToResolve()
-        }
     }
 
     fun getRecentlyOpenedChats(
@@ -112,7 +125,9 @@ class SearchFlow(
                 }
                 return@send
             }
-            resolveChatsById(obj.chatIds.distinct().take(clampedLimit), emptyList(), onResult)
+            resolveChatsById(obj.chatIds.distinct().take(clampedLimit), emptyList(), null) { outcome ->
+                onResult(outcome.items)
+            }
         }
     }
 
@@ -124,11 +139,13 @@ class SearchFlow(
     private fun resolveChatsById(
         ids: List<Long>,
         localFallback: List<ChatModel>,
-        onResult: (List<ChatModel>) -> Unit,
+        initialError: SearchErrorReason?,
+        onResult: (SearchOutcome<ChatModel>) -> Unit,
     ) {
         val pending = AtomicInteger(ids.size)
         val delivered = AtomicBoolean(false)
         val resolved = Collections.synchronizedList(mutableListOf<ChatModel>())
+        val errorRef = AtomicReference<SearchErrorReason?>(initialError)
 
         fun finish() {
             if (delivered.compareAndSet(false, true)) {
@@ -136,27 +153,41 @@ class SearchFlow(
                     (synchronized(resolved) { resolved.toList() } + localFallback)
                         .distinctBy { it.id }
                         .take(MAX_SEARCH_RESULTS)
-                scope.launch(Dispatchers.Main) { onResult(combined) }
+                val outcome = buildChatOutcome(combined, errorRef.get())
+                scope.launch(Dispatchers.Main) { onResult(outcome) }
             }
         }
+
+        val timeoutJob =
+            scope.launch {
+                delay(SEARCH_RESOLVE_TIMEOUT_MS)
+                if (pending.get() > 0) {
+                    errorRef.compareAndSet(null, SearchErrorReason.TIMEOUT)
+                    finish()
+                }
+            }
 
         for (id in ids) {
             val currentClient = tdClient()
             if (currentClient == null) {
-                if (pending.decrementAndGet() == 0) finish()
+                if (pending.decrementAndGet() == 0) {
+                    timeoutJob.cancel()
+                    finish()
+                }
                 continue
             }
             currentClient.send(TdApi.GetChat(id)) { chatObj ->
                 if (chatObj is TdApi.Chat) {
                     resultHandler.onResult(chatObj)
                     readStagedChat(chatObj.id)?.let { resolved.add(it) }
+                } else {
+                    errorRef.compareAndSet(null, toSearchErrorReason(chatObj))
                 }
-                if (pending.decrementAndGet() == 0) finish()
+                if (pending.decrementAndGet() == 0) {
+                    timeoutJob.cancel()
+                    finish()
+                }
             }
-        }
-        scope.launch {
-            delay(SEARCH_RESOLVE_TIMEOUT_MS)
-            if (pending.get() > 0) finish()
         }
     }
 
@@ -177,70 +208,53 @@ class SearchFlow(
      */
     fun searchPublicChats(
         query: String,
-        onFound: (List<ChatModel>) -> Unit,
+        onFound: (SearchOutcome<ChatModel>) -> Unit,
     ) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
-            onFound(emptyList())
+            onFound(SearchOutcome.Success(emptyList()))
             return
         }
         val client = tdClient()
         if (client == null) {
-            onFound(emptyList())
+            onFound(SearchOutcome.Success(emptyList()))
             return
         }
+        val requestHandled = AtomicBoolean(false)
+        val requestTimeout =
+            scope.launch {
+                delay(SEARCH_RESOLVE_TIMEOUT_MS)
+                if (requestHandled.compareAndSet(false, true)) {
+                    scope.launch(Dispatchers.Main) { onFound(SearchOutcome.Failure(SearchErrorReason.TIMEOUT)) }
+                }
+            }
         // typeFilter is null = all public chat types (this tdlib has
         // no Group filter — only Bot and Channel — so null is the only
         // way to include groups, which is what Joe asked for).
         client.send(TdApi.SearchPublicChats(trimmed, null)) { obj ->
+            if (!requestHandled.compareAndSet(false, true)) return@send
+            requestTimeout.cancel()
             if (obj !is TdApi.Chats) {
-                scope.launch(Dispatchers.Main) { onFound(emptyList()) }
+                val reason = toSearchErrorReason(obj)
+                scope.launch(Dispatchers.Main) { onFound(SearchOutcome.Failure(reason)) }
                 return@send
             }
             val ids = obj.chatIds
             if (ids.isEmpty()) {
-                scope.launch(Dispatchers.Main) { onFound(emptyList()) }
+                scope.launch(Dispatchers.Main) { onFound(SearchOutcome.Success(emptyList())) }
                 return@send
             }
-            val pending = AtomicInteger(ids.size)
-            val delivered = AtomicBoolean(false)
-            val collected = Collections.synchronizedList(mutableListOf<ChatModel>())
-
-            fun finish() {
-                if (delivered.compareAndSet(false, true)) {
-                    scope.launch(Dispatchers.Main) { onFound(collected.toList()) }
-                }
-            }
-            for (id in ids) {
-                tdClient()?.send(TdApi.GetChat(id)) { chatObj ->
-                    if (chatObj is TdApi.Chat) {
-                        resultHandler.onResult(chatObj)
-                        // addOrUpdateChat stages the model in pendingChats
-                        // and only flushes it to chatMap on the 120 ms
-                        // batch job, so read the staged model here —
-                        // chatMap will not have it yet.
-                        val model =
-                            synchronized(pendingChats) { pendingChats[id] }
-                                ?: synchronized(chatMap) { chatMap[id] }
-                        model?.let { collected.add(it) }
-                    }
-                    if (pending.decrementAndGet() == 0) finish()
-                }
-            }
-            scope.launch {
-                delay(2000)
-                if (pending.get() > 0) finish()
-            }
+            resolveChatsById(ids.distinct(), emptyList(), null, onFound)
         }
     }
 
     fun searchContacts(
         query: String,
-        onResult: (List<ChatModel>) -> Unit,
+        onResult: (SearchOutcome<ChatModel>) -> Unit,
     ) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
-            onResult(emptyList())
+            onResult(SearchOutcome.Success(emptyList()))
             return
         }
         val lowerQuery = trimmed.lowercase()
@@ -252,15 +266,32 @@ class SearchFlow(
             }
         val client = tdClient()
         if (client == null) {
-            onResult(localContacts)
+            onResult(SearchOutcome.Success(localContacts.take(MAX_SEARCH_RESULTS)))
             return
         }
 
+        val requestHandled = AtomicBoolean(false)
+        val requestTimeout =
+            scope.launch {
+                delay(SEARCH_RESOLVE_TIMEOUT_MS)
+                if (requestHandled.compareAndSet(false, true)) {
+                    val outcome = buildChatOutcome(localContacts.take(MAX_SEARCH_RESULTS), SearchErrorReason.TIMEOUT)
+                    scope.launch(Dispatchers.Main) { onResult(outcome) }
+                }
+            }
+
         val req = TdApi.SearchContacts(trimmed, SEARCH_PAGE_LIMIT)
         client.send(req) { obj ->
-            if (obj !is TdApi.Users || obj.userIds.isEmpty()) {
+            if (!requestHandled.compareAndSet(false, true)) return@send
+            requestTimeout.cancel()
+            if (obj !is TdApi.Users) {
+                val outcome = buildChatOutcome(localContacts.take(MAX_SEARCH_RESULTS), toSearchErrorReason(obj))
+                scope.launch(Dispatchers.Main) { onResult(outcome) }
+                return@send
+            }
+            if (obj.userIds.isEmpty()) {
                 scope.launch(Dispatchers.Main) {
-                    onResult(localContacts.take(MAX_SEARCH_RESULTS))
+                    onResult(SearchOutcome.Success(localContacts.take(MAX_SEARCH_RESULTS)))
                 }
                 return@send
             }
@@ -271,11 +302,12 @@ class SearchFlow(
     private fun resolveContactUsers(
         userIds: List<Long>,
         localContacts: List<ChatModel>,
-        onResult: (List<ChatModel>) -> Unit,
+        onResult: (SearchOutcome<ChatModel>) -> Unit,
     ) {
         val pending = AtomicInteger(userIds.size)
         val delivered = AtomicBoolean(false)
         val resolved = Collections.synchronizedList(mutableListOf<ChatModel>())
+        val errorRef = AtomicReference<SearchErrorReason?>(null)
 
         fun finish() {
             if (delivered.compareAndSet(false, true)) {
@@ -283,14 +315,27 @@ class SearchFlow(
                     (synchronized(resolved) { resolved.toList() } + localContacts)
                         .distinctBy { it.id }
                         .take(MAX_SEARCH_RESULTS)
-                scope.launch(Dispatchers.Main) { onResult(combined) }
+                val outcome = buildChatOutcome(combined, errorRef.get())
+                scope.launch(Dispatchers.Main) { onResult(outcome) }
             }
         }
+
+        val timeoutJob =
+            scope.launch {
+                delay(SEARCH_RESOLVE_TIMEOUT_MS)
+                if (pending.get() > 0) {
+                    errorRef.compareAndSet(null, SearchErrorReason.TIMEOUT)
+                    finish()
+                }
+            }
 
         for (userId in userIds) {
             val currentClient = tdClient()
             if (currentClient == null) {
-                if (pending.decrementAndGet() == 0) finish()
+                if (pending.decrementAndGet() == 0) {
+                    timeoutJob.cancel()
+                    finish()
+                }
                 continue
             }
             currentClient.send(TdApi.GetUser(userId)) { userObj ->
@@ -302,13 +347,14 @@ class SearchFlow(
                 if (chatObj is TdApi.Chat) {
                     resultHandler.onResult(chatObj)
                     readStagedChat(chatObj.id)?.let { resolved.add(it) }
+                } else {
+                    errorRef.compareAndSet(null, toSearchErrorReason(chatObj))
                 }
-                if (pending.decrementAndGet() == 0) finish()
+                if (pending.decrementAndGet() == 0) {
+                    timeoutJob.cancel()
+                    finish()
+                }
             }
-        }
-        scope.launch {
-            delay(SEARCH_RESOLVE_TIMEOUT_MS)
-            if (pending.get() > 0) finish()
         }
     }
 
@@ -319,38 +365,19 @@ class SearchFlow(
         attachmentFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
         minDate: Int = 0,
         maxDate: Int = 0,
-        onResult: (totalCount: Int, results: List<MessageSearchResult>, nextOffset: String) -> Unit,
+        onResult: (SearchOutcome<MessageSearchResult>) -> Unit,
     ) {
         val trimmed = query.trim()
         if (!SearchFilterPolicy.canExecuteSearch(trimmed, attachmentFilter, null, minDate, maxDate)) {
-            onResult(0, emptyList(), "")
+            onResult(SearchOutcome.Success(emptyList(), totalCount = 0, nextOffset = ""))
             return
         }
 
         val client = tdClient()
         if (client == null) {
-            val results = mutableListOf<MessageSearchResult>()
             val chatTitleMap = synchronized(chatMap) { chatMap.values.associate { it.id to it.title } }
-            for ((cId, msgList) in messages()) {
-                val chatTitle = chatTitleMap[cId] ?: "Chat #$cId"
-                for (msg in msgList) {
-                    if (SearchFilterPolicy.matchesOfflineMessage(msg, trimmed, attachmentFilter)) {
-                        results.add(
-                            MessageSearchResult(
-                                messageId = msg.id,
-                                chatId = msg.chatId,
-                                chatTitle = chatTitle,
-                                senderName = msg.senderName,
-                                text = msg.text.ifBlank { msg.mediaCaption },
-                                time = msg.time,
-                                attachmentSummary = SearchFilterPolicy.offlineAttachmentSummary(msg),
-                            ),
-                        )
-                    }
-                }
-            }
-            val maxResults = results.take(50)
-            onResult(maxResults.size, maxResults, "")
+            val maxResults = collectOfflineMessageMatches(messages(), chatTitleMap, trimmed, attachmentFilter)
+            onResult(SearchOutcome.Success(maxResults, totalCount = maxResults.size, nextOffset = ""))
             return
         }
 
@@ -366,23 +393,34 @@ class SearchFlow(
                 this.maxDate = maxDate
             }
 
-        client.send(req) { obj ->
-            if (obj is TdApi.FoundMessages) {
-                val nextOff = obj.nextOffset
-                val total = obj.totalCount
-                val chatTitleMap = synchronized(chatMap) { chatMap.values.associate { it.id to it.title } }
-                val list =
-                    obj.messages.map { msg ->
-                        buildTdSearchResult(msg, chatTitleMap[msg.chatId] ?: "Chat #${msg.chatId}")
-                    }
-                scope.launch(Dispatchers.Main) {
-                    onResult(total, list.take(50), nextOff)
-                }
-            } else {
-                scope.launch(Dispatchers.Main) {
-                    onResult(0, emptyList(), "")
+        val delivered = AtomicBoolean(false)
+        val timeoutJob =
+            scope.launch {
+                delay(SEARCH_RESOLVE_TIMEOUT_MS)
+                if (delivered.compareAndSet(false, true)) {
+                    scope.launch(Dispatchers.Main) { onResult(SearchOutcome.Failure(SearchErrorReason.TIMEOUT)) }
                 }
             }
+
+        client.send(req) { obj ->
+            if (!delivered.compareAndSet(false, true)) return@send
+            timeoutJob.cancel()
+            val outcome =
+                if (obj is TdApi.FoundMessages) {
+                    val chatTitleMap = synchronized(chatMap) { chatMap.values.associate { it.id to it.title } }
+                    val list =
+                        obj.messages.map { msg ->
+                            buildTdSearchResult(msg, chatTitleMap[msg.chatId] ?: "Chat #${msg.chatId}")
+                        }
+                    SearchOutcome.Success(
+                        items = list.take(50),
+                        totalCount = obj.totalCount,
+                        nextOffset = obj.nextOffset,
+                    )
+                } else {
+                    SearchOutcome.Failure(toSearchErrorReason(obj))
+                }
+            scope.launch(Dispatchers.Main) { onResult(outcome) }
         }
     }
 
@@ -471,14 +509,14 @@ class SearchFlow(
     ) {
         searchChatMessagesFiltered(
             TelegramManager.ChatMessageSearchParams(chatId = chatId, query = query, limit = 50),
-        ) { _, results, _ ->
-            onResult(results)
+        ) { outcome ->
+            onResult(outcome.items)
         }
     }
 
     fun searchChatMessagesFiltered(
         params: TelegramManager.ChatMessageSearchParams,
-        onResult: (totalCount: Int, results: List<MessageSearchResult>, nextFromMessageId: Long) -> Unit,
+        onResult: (SearchOutcome<MessageSearchResult>) -> Unit,
     ) {
         val trimmed = params.query.trim()
         if (!SearchFilterPolicy.canExecuteSearch(
@@ -489,7 +527,7 @@ class SearchFlow(
                 params.maxDate,
             )
         ) {
-            onResult(0, emptyList(), 0L)
+            onResult(SearchOutcome.Success(emptyList(), totalCount = 0, nextFromMessageId = 0L))
             return
         }
 
@@ -517,7 +555,7 @@ class SearchFlow(
                         attachmentSummary = SearchFilterPolicy.offlineAttachmentSummary(it),
                     )
                 }.take(params.limit.coerceAtMost(50))
-            onResult(matches.size, matches, 0L)
+            onResult(SearchOutcome.Success(matches, totalCount = matches.size, nextFromMessageId = 0L))
             return
         }
 
@@ -535,7 +573,7 @@ class SearchFlow(
         client: Client,
         params: TelegramManager.ChatMessageSearchParams,
         trimmed: String,
-        onResult: (totalCount: Int, results: List<MessageSearchResult>, nextFromMessageId: Long) -> Unit,
+        onResult: (SearchOutcome<MessageSearchResult>) -> Unit,
     ) {
         val req =
             TdApi.SearchChatMessages().apply {
@@ -548,31 +586,44 @@ class SearchFlow(
                 this.filter = searchMessagesFilter(params.attachmentFilter)
             }
 
-        client.send(req) { obj ->
-            if (obj is TdApi.FoundChatMessages) {
-                val chatTitleMap = synchronized(chatMap) { chatMap.values.associate { it.id to it.title } }
-                val chatTitle = chatTitleMap[params.chatId] ?: "Chat"
-                val bounded =
-                    obj.messages.filter { msg ->
-                        (params.minDate <= 0 || msg.date >= params.minDate) &&
-                            (params.maxDate <= 0 || msg.date <= params.maxDate)
-                    }
-                val list = bounded.map { msg -> buildTdSearchResult(msg, chatTitle) }
-                val oldestDate = obj.messages.lastOrNull()?.date ?: 0
-                val nextCursor =
-                    if (params.minDate > 0 && oldestDate in 1 until params.minDate) {
-                        0L
-                    } else {
-                        obj.nextFromMessageId
-                    }
-                scope.launch(Dispatchers.Main) {
-                    onResult(obj.totalCount, list, nextCursor)
-                }
-            } else {
-                scope.launch(Dispatchers.Main) {
-                    onResult(0, emptyList(), 0L)
+        val delivered = AtomicBoolean(false)
+        val timeoutJob =
+            scope.launch {
+                delay(SEARCH_RESOLVE_TIMEOUT_MS)
+                if (delivered.compareAndSet(false, true)) {
+                    scope.launch(Dispatchers.Main) { onResult(SearchOutcome.Failure(SearchErrorReason.TIMEOUT)) }
                 }
             }
+
+        client.send(req) { obj ->
+            if (!delivered.compareAndSet(false, true)) return@send
+            timeoutJob.cancel()
+            val outcome =
+                if (obj is TdApi.FoundChatMessages) {
+                    val chatTitleMap = synchronized(chatMap) { chatMap.values.associate { it.id to it.title } }
+                    val chatTitle = chatTitleMap[params.chatId] ?: "Chat"
+                    val bounded =
+                        obj.messages.filter { msg ->
+                            (params.minDate <= 0 || msg.date >= params.minDate) &&
+                                (params.maxDate <= 0 || msg.date <= params.maxDate)
+                        }
+                    val list = bounded.map { msg -> buildTdSearchResult(msg, chatTitle) }
+                    val oldestDate = obj.messages.lastOrNull()?.date ?: 0
+                    val nextCursor =
+                        if (params.minDate > 0 && oldestDate in 1 until params.minDate) {
+                            0L
+                        } else {
+                            obj.nextFromMessageId
+                        }
+                    SearchOutcome.Success(
+                        items = list,
+                        totalCount = obj.totalCount,
+                        nextFromMessageId = nextCursor,
+                    )
+                } else {
+                    SearchOutcome.Failure(toSearchErrorReason(obj))
+                }
+            scope.launch(Dispatchers.Main) { onResult(outcome) }
         }
     }
 
@@ -644,4 +695,49 @@ private fun findOfflineUnreadMessageId(
     val matching = localMessages.filter(predicate)
     val beforeCursor = if (fromMessageId != 0L) matching.lastOrNull { it.id < fromMessageId } else null
     return beforeCursor?.id ?: matching.lastOrNull()?.id
+}
+
+private fun toSearchErrorReason(obj: TdApi.Object?): SearchErrorReason =
+    if (obj is TdApi.Error) {
+        SearchErrorReason.fromTdError(obj.code, obj.message)
+    } else {
+        SearchErrorReason.SERVER_ERROR
+    }
+
+private fun buildChatOutcome(
+    items: List<ChatModel>,
+    error: SearchErrorReason?,
+): SearchOutcome<ChatModel> =
+    when {
+        error == null -> SearchOutcome.Success(items)
+        items.isNotEmpty() -> SearchOutcome.Partial(items, error)
+        else -> SearchOutcome.Failure(error)
+    }
+
+private fun collectOfflineMessageMatches(
+    allMessages: Map<Long, List<MessageModel>>,
+    chatTitleMap: Map<Long, String>,
+    trimmed: String,
+    attachmentFilter: SearchFilterPolicy.AttachmentFilter,
+): List<MessageSearchResult> {
+    val results = mutableListOf<MessageSearchResult>()
+    for ((cId, msgList) in allMessages) {
+        val chatTitle = chatTitleMap[cId] ?: "Chat #$cId"
+        for (msg in msgList) {
+            if (SearchFilterPolicy.matchesOfflineMessage(msg, trimmed, attachmentFilter)) {
+                results.add(
+                    MessageSearchResult(
+                        messageId = msg.id,
+                        chatId = msg.chatId,
+                        chatTitle = chatTitle,
+                        senderName = msg.senderName,
+                        text = msg.text.ifBlank { msg.mediaCaption },
+                        time = msg.time,
+                        attachmentSummary = SearchFilterPolicy.offlineAttachmentSummary(msg),
+                    ),
+                )
+            }
+        }
+    }
+    return results.take(50)
 }

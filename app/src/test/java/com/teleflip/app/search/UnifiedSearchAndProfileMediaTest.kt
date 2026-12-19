@@ -113,9 +113,9 @@ class UnifiedSearchAndProfileMediaTest {
             attachmentFilter = SearchFilterPolicy.AttachmentFilter.FILES,
             minDate = 1767225600,
             maxDate = 1769904000,
-        ) { _, list, next ->
-            results = list
-            nextOffset = next
+        ) { outcome ->
+            results = outcome.items
+            nextOffset = outcome.nextOffset
         }
         ShadowLooper.idleMainLooper()
 
@@ -177,9 +177,9 @@ class UnifiedSearchAndProfileMediaTest {
                 fromMessageId = 0L,
                 limit = 20,
             ),
-        ) { _, list, next ->
-            results = list
-            nextCursor = next
+        ) { outcome ->
+            results = outcome.items
+            nextCursor = outcome.nextFromMessageId
         }
         ShadowLooper.idleMainLooper()
 
