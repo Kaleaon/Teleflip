@@ -6,7 +6,11 @@ package com.teleflip.app.model
  * anywhere and `UpdateChatActiveStories` was not
  * dispatched, so the chat list gave Joe no hint a
  * group/channel had a story waiting (or a live
- * story running). State is live-only, never
+ * story running); the direct-chat half
+ * (`TdApi.User.activeStoryState`, slice 346) folds
+ * in via UserCacheFlow so a person's story shows
+ * from the first user object too. State is
+ * live-only, never
  * persisted: a stored unread flag would go stale
  * once the story is read or expires. Only unread
  * and live render; none/read stay silent.

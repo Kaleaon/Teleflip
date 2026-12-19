@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -128,6 +129,21 @@ class UserCacheFlow(
                 hasSensitiveContent =
                     user.restrictionInfo?.hasSensitiveContent ?: false,
             )
+        // Active-story state (TdApi.User
+        // .activeStoryState, slice 346); same chat
+        // field the supergroup fold fills and
+        // UpdateChatActiveStories keeps live, so
+        // the existing story suffix/spoken hint and
+        // populate carry-over cover direct chats
+        // from the first user object, not only
+        // after a story update arrives. Live-only,
+        // never persisted; none/read stay silent.
+        val activeStoryState =
+            ActiveStoryLabel.stateOf(
+                isUnread = user.activeStoryState is TdApi.ActiveStoryStateUnread,
+                isRead = user.activeStoryState is TdApi.ActiveStoryStateRead,
+                isLive = user.activeStoryState is TdApi.ActiveStoryStateLive,
+            )
         // Candidate-copy comparison instead of a
         // per-flag changed chain: equal means no
         // flag moved (and keeps detekt complexity
@@ -148,6 +164,7 @@ class UserCacheFlow(
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
                 restrictionState = restrictionState,
+                activeStoryState = activeStoryState,
             )
         return if (folded != chat) folded else null
     }
