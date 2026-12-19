@@ -169,6 +169,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isInfoLockedGroup)
         assertEquals(false, legacy?.isTopicsLockedGroup)
         assertEquals(false, legacy?.isTagEditableGroup)
+        assertEquals(0, legacy?.secretChatState)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -309,6 +310,7 @@ class ChatCacheTest {
                 isInfoLockedGroup = true,
                 isTopicsLockedGroup = true,
                 isTagEditableGroup = true,
+                secretChatState = 2,
                 verificationWarningState = 1,
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
@@ -670,6 +672,7 @@ class ChatCacheTest {
             "myRoleState",
             "basicGroupState",
             "isTagEditableGroup",
+            "secretChatState",
             "publicUsername",
             "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -755,6 +758,7 @@ private fun sampleChat(id: Long): CachedChat =
         isInfoLockedGroup = true,
         isTopicsLockedGroup = true,
         isTagEditableGroup = true,
+        secretChatState = 2,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,

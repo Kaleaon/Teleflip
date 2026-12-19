@@ -237,6 +237,12 @@ data class CachedChat(
     // topics allowed.
     val isTopicsLockedGroup: Boolean = false,
     val isTagEditableGroup: Boolean = false,
+    // Slice 352 secret-chat state, persisted so
+    // the pending/closed warning shows on cold
+    // start before UpdateSecretChat answers.
+    // Default 0 keeps older lines decoding as
+    // unknown or ready.
+    val secretChatState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -446,6 +452,7 @@ data class CachedChat(
             isInfoLockedGroup = isInfoLockedGroup,
             isTopicsLockedGroup = isTopicsLockedGroup,
             isTagEditableGroup = isTagEditableGroup,
+            secretChatState = secretChatState,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -542,6 +549,7 @@ data class CachedChat(
                 isInfoLockedGroup = model.isInfoLockedGroup,
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
                 isTagEditableGroup = model.isTagEditableGroup,
+                secretChatState = model.secretChatState,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1307,6 +1315,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasTextComposition", chat.hasTextComposition)
         w.nonZeroIntField("availableReactionsState", chat.availableReactionsState)
         w.trueBooleanField("hasMessageSenderChoice", chat.hasMessageSenderChoice)
+        w.nonZeroIntField("secretChatState", chat.secretChatState)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1398,8 +1407,7 @@ object ChatCacheCodec {
             hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
             actionBarState = fieldInt(fields, "actionBarState", 0),
             hasTextComposition = fieldBoolean(fields, "hasTextComposition", false),
-            availableReactionsState =
-                fieldInt(fields, "availableReactionsState", 0),
+            availableReactionsState = fieldInt(fields, "availableReactionsState", 0),
             hasMessageSenderChoice = fieldBoolean(fields, "hasMessageSenderChoice", false),
             isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false),
             isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
@@ -1412,6 +1420,7 @@ object ChatCacheCodec {
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false),
+            secretChatState = fieldInt(fields, "secretChatState", 0),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),

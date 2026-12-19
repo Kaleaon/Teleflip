@@ -319,6 +319,13 @@ data class ChatModel(
     // his tag render. Groups only. Display
     // only.
     val isTagEditableGroup: Boolean = false,
+    // TdApi.SecretChat.state for a secret chat,
+    // kept live by UpdateSecretChat (slice 352).
+    // SecretChatStateLabel codes: 0 unknown or
+    // ready, 1 pending, 2 closed. Warning-only:
+    // a ready secret chat is ordinary and renders
+    // nothing. Display only.
+    val secretChatState: Int = 0,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

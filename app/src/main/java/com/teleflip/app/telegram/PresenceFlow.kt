@@ -10,6 +10,7 @@ import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.MyRoleLabel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
+import com.teleflip.app.model.SecretChatStateLabel
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.StatusRefreshPolicy
 import com.teleflip.app.model.VerificationWarningLabel
@@ -290,6 +291,52 @@ class PresenceFlow(
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated
+                    changed = true
+                }
+            }
+        }
+        return changed
+    }
+
+    /**
+     * Record a secret chat's pending/closed state
+     * (slice 352) on its chat model. The state
+     * lives on TdApi.SecretChat, not TdApi.Chat,
+     * and UpdateSecretChat was never dispatched,
+     * so a pending or closed secret chat looked
+     * like a working one. The update carries only
+     * the secret-chat id, so the chat is found by
+     * scanning for its secretChatId. Display only;
+     * never marks anything read.
+     */
+    fun applySecretChatState(secretChat: TdApi.SecretChat) {
+        val state =
+            SecretChatStateLabel.stateOf(
+                isPending = secretChat.state is TdApi.SecretChatStatePending,
+                isClosed = secretChat.state is TdApi.SecretChatStateClosed,
+            )
+        val changedPending = applySecretChatStateTo(pendingChats, secretChat.id, state)
+        val changedLive = applySecretChatStateTo(chatMap, secretChat.id, state)
+        if (changedPending || changedLive) {
+            scheduleChatListFlush()
+        }
+    }
+
+    private fun applySecretChatStateTo(
+        chatsById: MutableMap<Long, ChatModel>,
+        secretChatId: Int,
+        state: Int,
+    ): Boolean {
+        var changed = false
+        synchronized(chatsById) {
+            val entry =
+                chatsById.entries.firstOrNull {
+                    it.value.isSecretChat && it.value.secretChatId == secretChatId
+                }
+            entry?.let {
+                val updated = it.value.copy(secretChatState = state)
+                if (updated != it.value) {
+                    chatsById[it.key] = updated
                     changed = true
                 }
             }

@@ -357,6 +357,11 @@ class ChatModelFlow(
                     ),
                 isTagEditableGroup =
                     tagEditableGroupOf(type, chat.permissions),
+                // SecretChat-side state (TdApi.SecretChat),
+                // not in TdApi.Chat: carry over so a
+                // refresh does not wipe the last
+                // reported pending/closed state.
+                secretChatState = existingModel?.secretChatState ?: 0,
             )
 
         synchronized(pendingChats) {

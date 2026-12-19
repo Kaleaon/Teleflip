@@ -60,6 +60,7 @@ import com.teleflip.app.model.ReplyKeyboardLabel
 import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.RestrictsNewChatsLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
+import com.teleflip.app.model.SecretChatStateLabel
 import com.teleflip.app.model.ShowMessageSenderLabel
 import com.teleflip.app.model.SignedPostsLabel
 import com.teleflip.app.model.SlowModeLabel
@@ -390,6 +391,7 @@ class ChatListAdapter(
             val botSuffix = BotLabel.metaSuffix(chat.isBot)
             // Warnings/costs first: see before opening.
             return BasicGroupStateLabel.metaSuffix(chat.basicGroupState).orEmpty() +
+                SecretChatStateLabel.metaSuffix(chat.secretChatState).orEmpty() +
                 verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + userAccessSuffix.orEmpty() +
                 deletedAccountSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
@@ -413,6 +415,7 @@ class ChatListAdapter(
 
         private fun metaContentDescription(chat: ChatModel): String? =
             listOfNotNull(
+                SecretChatStateLabel.contentDescription(chat.secretChatState),
                 VerificationWarningLabel.contentDescription(chat.verificationWarningState),
                 RestrictedChatLabel.contentDescription(chat.restrictionState),
                 PaidMessagesLabel.contentDescription(chat.paidMessageStarCount),

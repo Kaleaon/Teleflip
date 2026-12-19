@@ -282,6 +282,8 @@ class TelegramManager(
 
     private fun applyBasicGroupState(basicGroup: TdApi.BasicGroup) = presenceFlow.applyBasicGroupState(basicGroup)
 
+    private fun applySecretChatState(secretChat: TdApi.SecretChat) = presenceFlow.applySecretChatState(secretChat)
+
     val slowModeStates: StateFlow<Map<Long, SlowModeState>>
         get() = presenceFlow.slowModeStates
 
@@ -3463,6 +3465,7 @@ class TelegramManager(
             setAuthQueryInProgress = { inProgress -> isAuthQueryInProgress = inProgress },
             applySupergroupForumState = { supergroup -> applySupergroupForumState(supergroup) },
             applyBasicGroupState = { basicGroup -> applyBasicGroupState(basicGroup) },
+            applySecretChatState = { secretChat -> applySecretChatState(secretChat) },
             getChatIdForSupergroup = { supergroupId -> getChatIdForSupergroup(supergroupId) },
             updateSlowModeStateFromSupergroupInfo = { chatId, delaySeconds, expiresInSeconds ->
                 updateSlowModeStateFromSupergroupInfo(chatId, delaySeconds, expiresInSeconds)
