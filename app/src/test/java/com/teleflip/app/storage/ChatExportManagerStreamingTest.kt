@@ -289,6 +289,130 @@ class ChatExportManagerStreamingTest {
             assertNoStagingLeftovers()
         }
 
+    @Test
+    fun testExportChat_andExportChatStreaming_produceIdenticalOutputs() =
+        runBlocking {
+            val photoFile = tempFolder.newFile("parity_photo.jpg").apply { writeText("photo-bytes") }
+            val docFile = tempFolder.newFile("parity_doc.pdf").apply { writeText("doc-bytes") }
+            val audioFile = tempFolder.newFile("parity_voice.ogg").apply { writeText("audio-bytes") }
+            val chronologicalMessages = buildParityMessages(photoFile, audioFile)
+            val options =
+                ChatExportOptions(
+                    includeText = true,
+                    includePhotos = true,
+                    includeGifs = false,
+                    includeVideos = false,
+                    includeVoice = true,
+                    includeDocuments = true,
+                    targetStorageType = StorageLocationType.INTERNAL,
+                )
+
+            val bufferedRoot = tempFolder.newFolder("BufferedExports")
+            `when`(mockContext.getExternalFilesDir(null)).thenReturn(bufferedRoot)
+            `when`(mockContext.filesDir).thenReturn(bufferedRoot)
+
+            val bufferedResult =
+                ChatExportManager.exportChat(
+                    context = mockContext,
+                    chatId = 55L,
+                    chatTitle = "Parity \"Test\" & <Chat>",
+                    messages = chronologicalMessages,
+                    options = options,
+                    fileDownloader = { fileId -> if (fileId == 404) docFile.absolutePath else null },
+                )
+
+            val streamingRoot = tempFolder.newFolder("StreamingExports")
+            `when`(mockContext.getExternalFilesDir(null)).thenReturn(streamingRoot)
+            `when`(mockContext.filesDir).thenReturn(streamingRoot)
+
+            val newestFirst = chronologicalMessages.asReversed()
+            val streamingResult =
+                ChatExportManager.exportChatStreaming(
+                    context = mockContext,
+                    chatId = 55L,
+                    chatTitle = "Parity \"Test\" & <Chat>",
+                    options = options,
+                    batchProducer = { onBatch ->
+                        onBatch(newestFirst.subList(0, 2))
+                        onBatch(newestFirst.subList(2, newestFirst.size))
+                    },
+                    fileDownloader = { fileId -> if (fileId == 404) docFile.absolutePath else null },
+                )
+
+            assertTrue("Buffered export failed: ${bufferedResult.exceptionOrNull()}", bufferedResult.isSuccess)
+            assertTrue("Streaming export failed: ${streamingResult.exceptionOrNull()}", streamingResult.isSuccess)
+
+            val bufferedDir = bufferedResult.getOrNull()!!
+            val streamingDir = streamingResult.getOrNull()!!
+
+            val humanDateRegex = Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}""")
+            val isoDateRegex = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z""")
+
+            assertEquals(
+                File(bufferedDir, "messages.html").readText().replace(humanDateRegex, "<EXPORT_DATE>"),
+                File(streamingDir, "messages.html").readText().replace(humanDateRegex, "<EXPORT_DATE>"),
+            )
+            assertEquals(
+                File(bufferedDir, "messages.txt").readText().replace(humanDateRegex, "<EXPORT_DATE>"),
+                File(streamingDir, "messages.txt").readText().replace(humanDateRegex, "<EXPORT_DATE>"),
+            )
+            assertEquals(
+                File(bufferedDir, "messages.json").readText().replace(isoDateRegex, "<EXPORT_DATE>"),
+                File(streamingDir, "messages.json").readText().replace(isoDateRegex, "<EXPORT_DATE>"),
+            )
+            assertNoStagingLeftovers()
+        }
+
+    private fun buildParityMessages(
+        photoFile: File,
+        audioFile: File,
+    ): List<MessageModel> =
+        listOf(
+            MessageModel(
+                id = 1L,
+                chatId = 55L,
+                senderName = "Alice & <Co>",
+                text = "Line 1\n\"Quoted\" & 'single' \\ slash\t<script>",
+                time = "09:00",
+                isOutbound = false,
+                status = MessageStatus.READ,
+                mediaType = MediaType.NONE,
+            ),
+            MessageModel(
+                id = 2L,
+                chatId = 55L,
+                senderName = "You",
+                text = "Photo caption",
+                time = "09:01",
+                isOutbound = true,
+                status = MessageStatus.READ,
+                mediaType = MediaType.PHOTO,
+                mediaFilePath = photoFile.absolutePath,
+            ),
+            MessageModel(
+                id = 3L,
+                chatId = 55L,
+                senderName = "Bob",
+                text = "",
+                time = "09:02",
+                isOutbound = false,
+                status = MessageStatus.READ,
+                mediaType = MediaType.VOICE,
+                mediaFilePath = audioFile.absolutePath,
+            ),
+            MessageModel(
+                id = 4L,
+                chatId = 55L,
+                senderName = "Alice & <Co>",
+                text = "Attached report",
+                time = "09:03",
+                isOutbound = false,
+                status = MessageStatus.READ,
+                mediaType = MediaType.DOCUMENT,
+                mediaFileId = 404,
+            ),
+        )
+
     private fun assertNoStagingLeftovers() {
         val leftovers = cacheDir.listFiles()?.filter { it.name.startsWith("chat_export_mgr_") }.orEmpty()
         assertFalse("Staging folders must be cleaned up: $leftovers", leftovers.isNotEmpty())

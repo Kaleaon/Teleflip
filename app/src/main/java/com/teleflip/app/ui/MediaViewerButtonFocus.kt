@@ -14,11 +14,8 @@ private val STATIC_BUTTON_LABELS =
     mapOf(
         R.id.btn_viewer_prev to "Prev",
         R.id.btn_viewer_next to "Next",
-        R.id.btn_viewer_zoom_in to "Zoom +",
         R.id.btn_zoom_in to "Zoom +",
-        R.id.btn_viewer_zoom_out to "Zoom -",
         R.id.btn_zoom_out to "Zoom -",
-        R.id.btn_viewer_reset to "Reset",
         R.id.btn_reset to "Reset",
         R.id.btn_viewer_save to "Save",
         R.id.btn_save to "Save",

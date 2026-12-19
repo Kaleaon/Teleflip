@@ -20,11 +20,13 @@ import org.mockito.Mockito.mock
 class ChannelAutomaticTranslationTest {
     private lateinit var telegramManager: TelegramManager
     private lateinit var storedStrings: MutableMap<String, String?>
+    private var prefStringReads = 0
 
     @Before
     fun setUp() {
         setTestMainDispatcher(UnconfinedTestDispatcher())
         storedStrings = mutableMapOf()
+        prefStringReads = 0
         val context = mock(Context::class.java)
         val prefs = mock(SharedPreferences::class.java)
         val editor = mock(SharedPreferences.Editor::class.java)
@@ -33,6 +35,9 @@ class ChannelAutomaticTranslationTest {
         Mockito.`when`(prefs.getString(Mockito.anyString(), Mockito.any())).thenAnswer { inv ->
             val key = inv.getArgument<String>(0)
             val def = inv.getArgument<String?>(1)
+            if (key == ManagerSettingsFlow.KEY_TRANSLATION_TARGET_LANGUAGE) {
+                prefStringReads++
+            }
             storedStrings[key] ?: def
         }
         Mockito.`when`(editor.putString(Mockito.anyString(), Mockito.any())).thenAnswer { inv ->
@@ -57,6 +62,27 @@ class ChannelAutomaticTranslationTest {
         telegramManager.translationTargetLanguage = "pt-br"
         assertEquals("pt-BR", storedStrings["translation_target_language"])
         assertEquals("pt-BR", telegramManager.translationTargetLanguage)
+    }
+
+    @Test
+    fun translationTargetLanguageCachesReadUntilWriteOrReset() {
+        storedStrings[ManagerSettingsFlow.KEY_TRANSLATION_TARGET_LANGUAGE] = "FR"
+
+        assertEquals("fr", telegramManager.translationTargetLanguage)
+        assertEquals("fr", telegramManager.translationTargetLanguage)
+        assertEquals("fr", telegramManager.translationTargetLanguage)
+        assertEquals(1, prefStringReads)
+
+        telegramManager.translationTargetLanguage = "de"
+        assertEquals("de", telegramManager.translationTargetLanguage)
+        assertEquals("de", telegramManager.translationTargetLanguage)
+        assertEquals(1, prefStringReads)
+
+        storedStrings[ManagerSettingsFlow.KEY_TRANSLATION_TARGET_LANGUAGE] = "ja"
+        telegramManager.resetTranslationTargetLanguageCache()
+        assertEquals("ja", telegramManager.translationTargetLanguage)
+        assertEquals("ja", telegramManager.translationTargetLanguage)
+        assertEquals(2, prefStringReads)
     }
 
     @Test

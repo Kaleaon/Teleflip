@@ -111,10 +111,9 @@ class MediaViewerDialog(
     private var progressJob: Job? = null
     private var mediaResolveJob: Job? = null
 
+    private var layoutViewerControls: View? = null
+    private var layoutStepControls: View? = null
     private var btnPrev: Button? = null
-    private var btnZoomIn: Button? = null
-    private var btnZoomOut: Button? = null
-    private var btnReset: Button? = null
     private var btnPlayPause: Button? = null
     private var btnRewind: Button? = null
     private var btnFastForward: Button? = null
@@ -273,10 +272,9 @@ class MediaViewerDialog(
                 }
             }
 
+        layoutViewerControls = findViewById(R.id.layout_viewer_controls)
+        layoutStepControls = findViewById(R.id.layout_viewer_step_controls)
         btnPrev = findViewById(R.id.btn_viewer_prev)
-        btnZoomIn = findViewById(R.id.btn_viewer_zoom_in)
-        btnZoomOut = findViewById(R.id.btn_viewer_zoom_out)
-        btnReset = findViewById(R.id.btn_viewer_reset)
         btnPlayPause = findViewById(R.id.btn_viewer_play_pause)
         btnRewind = findViewById(R.id.btn_viewer_rewind)
         btnFastForward = findViewById(R.id.btn_viewer_fast_forward)
@@ -286,9 +284,6 @@ class MediaViewerDialog(
 
         listOf(
             Triple(btnPrev, "Previous media (7)") { onStepAdjacent?.invoke(-1) ?: stepPicture(-1) },
-            Triple(btnZoomIn, "Zoom in") { cycleZoomIn() },
-            Triple(btnZoomOut, "Zoom out") { zoomOut() },
-            Triple(btnReset, "Reset zoom and position") { resetZoomAndPan() },
             Triple(btnSave, "Save media") { onSaveMedia(message) },
             Triple(btnNext, "Next media (9)") { onStepAdjacent?.invoke(1) ?: stepPicture(1) },
             Triple(btnPlayPause, "Play or pause video") { toggleVideoPlayback() },
@@ -300,11 +295,14 @@ class MediaViewerDialog(
             button?.setOnClickListener { action() }
         }
 
-        val primaryButtons =
-            listOfNotNull(btnPrev, btnZoomIn, btnZoomOut, btnReset, btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave, btnNext)
         buttonFocus =
             mediaViewerButtonFocus(
-                rows = listOf(primaryButtons, footerButtons),
+                rows =
+                    listOf(
+                        listOfNotNull(btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave),
+                        footerButtons,
+                        listOfNotNull(btnPrev, btnNext),
+                    ),
                 currentFocus = { currentFocus },
                 labelFor = { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) },
                 state =
@@ -835,23 +833,21 @@ class MediaViewerDialog(
 
     private fun updatePhotoControlsState() {
         val zoomDesc = ContentDescriptionFormatter.getZoomDescription(context, zoomLevel)
-        btnZoomIn?.let { ViewCompat.setStateDescription(it, zoomDesc) }
-        btnZoomOut?.let { ViewCompat.setStateDescription(it, zoomDesc) }
-        btnReset?.let { ViewCompat.setStateDescription(it, zoomDesc) }
+        footerButtons
+            .filter { it.id == R.id.btn_zoom_in || it.id == R.id.btn_zoom_out || it.id == R.id.btn_reset }
+            .forEach { ViewCompat.setStateDescription(it, zoomDesc) }
     }
 
     private fun setupControlBarButtons() {
         val showStepButtons =
             playlist.size > 1 && !(message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked)
+        layoutStepControls?.visibility = if (showStepButtons) View.VISIBLE else View.GONE
         btnPrev?.visibility = if (showStepButtons) View.VISIBLE else View.GONE
         btnNext?.visibility = if (showStepButtons) View.VISIBLE else View.GONE
         btnPrev?.alpha = if (playlistIndex > 0) 1.0f else 0.45f
         btnNext?.alpha = if (playlistIndex < playlist.size - 1) 1.0f else 0.45f
         if (isVideoMedia) {
-            btnZoomIn?.visibility = View.GONE
-            btnZoomOut?.visibility = View.GONE
-            btnReset?.visibility = View.GONE
-
+            layoutViewerControls?.visibility = View.VISIBLE
             btnPlayPause?.visibility = View.VISIBLE
             btnRewind?.visibility = View.VISIBLE
             btnFastForward?.visibility = View.VISIBLE
@@ -861,15 +857,12 @@ class MediaViewerDialog(
             footerButtons.forEach { it.visibility = View.GONE }
             updateVideoControlsState()
         } else {
-            btnZoomIn?.visibility = View.VISIBLE
-            btnZoomOut?.visibility = View.VISIBLE
-            btnReset?.visibility = View.VISIBLE
-
+            layoutViewerControls?.visibility = View.GONE
             btnPlayPause?.visibility = View.GONE
             btnRewind?.visibility = View.GONE
             btnFastForward?.visibility = View.GONE
             btnSpeed?.visibility = View.GONE
-            btnSave?.visibility = View.VISIBLE
+            btnSave?.visibility = View.GONE
             layoutFooterActions?.visibility = View.VISIBLE
             footerButtons.forEach { it.visibility = View.VISIBLE }
             updatePhotoControlsState()

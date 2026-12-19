@@ -126,19 +126,21 @@ class MediaViewerUnifiedSteppingTest {
         val btnNext = dialog.findViewById<Button>(R.id.btn_viewer_next)
         val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
 
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_viewer_step_controls).visibility)
         assertEquals(View.VISIBLE, btnPrev.visibility)
         assertEquals(View.VISIBLE, btnNext.visibility)
-        assertTrue("Prev button starts highlighted as first visible button", btnPrev.isFocused)
+        assertTrue("Zoom + starts highlighted in consolidated photo bar", dialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
+
+        // D-pad Down moves from the photo bar to Prev, and Right moves to Next.
+        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue("Prev button should be focused", btnPrev.isFocused)
         assertEquals("Prev", centerSoftkey.text.toString())
 
         btnNext.performClick()
         assertEquals(1, dialog.playlistIndex)
         assertEquals("📷 Photo Viewer (2/3)", dialog.findViewById<TextView>(R.id.tv_viewer_title).text.toString())
 
-        // Navigate right across control row to Next button (Prev -> Zoom+ -> Zoom- -> Reset -> Save -> Next).
-        repeat(5) {
-            dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
-        }
+        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue("Next button should be focused", btnNext.isFocused)
         assertEquals("Next", centerSoftkey.text.toString())
 

@@ -32,6 +32,16 @@ object PresenceUpdatePolicy {
             old.wasOnline == (new as TdApi.UserStatusOffline).wasOnline
     }
 
+    fun equivalentOrNull(
+        old: TdApi.UserStatus?,
+        new: TdApi.UserStatus?,
+    ): Boolean =
+        when {
+            old == null && new == null -> true
+            new == null -> false
+            else -> equivalent(old, new)
+        }
+
     /**
      * [current] with [userId]'s status set, capped at [maxEntries]
      * (heap slice 3): the live-status map grew by one entry per
@@ -55,5 +65,32 @@ object PresenceUpdatePolicy {
             next.remove(next.keys.first())
         }
         return next
+    }
+
+    /**
+     * Merge [updates] into [current] in at most one bounded [LinkedHashMap]
+     * copy, skipping entries already [equivalent] to the held status and
+     * evicting the eldest entries past [maxEntries]. Returns [current]
+     * unchanged when no entry represents a visible change.
+     */
+    fun boundedStatuses(
+        current: Map<Long, TdApi.UserStatus>,
+        updates: Map<Long, TdApi.UserStatus>,
+        maxEntries: Int,
+    ): Map<Long, TdApi.UserStatus> {
+        if (updates.isEmpty() || maxEntries <= 0) return current
+        var next: LinkedHashMap<Long, TdApi.UserStatus>? = null
+        for ((userId, status) in updates) {
+            val existing = if (next != null) next[userId] else current[userId]
+            if (equivalent(existing, status)) continue
+            val target = next ?: LinkedHashMap(current).also { next = it }
+            target.remove(userId)
+            target[userId] = status
+        }
+        val result = next ?: return current
+        while (result.size > maxEntries) {
+            result.remove(result.keys.first())
+        }
+        return result
     }
 }

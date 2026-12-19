@@ -207,7 +207,7 @@ class ChatCacheTest {
         assertEquals(listOf(false, false, false), listOf(legacy?.isDirectMessagesGroup, legacy?.hasBusinessInfo, legacy?.hasPublicPhoto))
         assertEquals(listOf(false, false, false), listOf(legacy?.isBroadcastGroup, legacy?.hasPersonalPhoto, legacy?.showsGiftButton))
         assertEquals(false, legacy?.hasDirectMessagesGroup)
-        assertEquals(false, legacy?.hasForumTabs)
+        assertEquals(listOf(false, false), listOf(legacy?.hasForumTabs, legacy?.hasCustomEmojiStickerSet))
         assertEquals(false, legacy?.isAdministeredDirectMessagesGroup)
         assertEquals(false, legacy?.signMessages)
         assertEquals(false, legacy?.showMessageSender)
@@ -335,7 +335,7 @@ class ChatCacheTest {
                 isTopicsLockedGroup = true,
                 isTagEditableGroup = true,
                 secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
-                hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
+                hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true,
                 usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true,
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
                 restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
@@ -667,7 +667,7 @@ class ChatCacheTest {
             "myRoleState",
             "basicGroupState",
             "isTagEditableGroup",
-            "secretChatState",
+            "secretChatState", "hasCustomEmojiStickerSet",
             "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics", "canGetStarRevenueStatistics",
             "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction", "hasTonWalletCard", "hasBusinessInfo", "hasPublicPhoto", "hasPersonalPhoto",
             "usesUnofficialApp", "setChatBackground", "hasPersonalChat", "hasSharedTheme", "botVerified", "sponsoredMessagesEnabled",
@@ -760,7 +760,7 @@ private fun sampleChat(id: Long): CachedChat =
         isTopicsLockedGroup = true,
         isTagEditableGroup = true,
         secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
-        hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
+        hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true,
         usesUnofficialApp = true, groupInCommonCount = 3,
         hasPinnedStories = true, canSetStickerSet = true,
         giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
