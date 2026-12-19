@@ -117,9 +117,41 @@ class MessageOptionsDialogs(
     private val openDocument: (MessageModel) -> Unit = {},
     private val savedMessagesDialogs: (() -> SavedMessagesDialogs)? = null,
 ) {
+    private fun addVoicePlaybackOptions(
+        options: MutableList<MenuOption>,
+        msg: MessageModel,
+        voiceActionLabel: String,
+    ) {
+        options.add(
+            MenuOption(options.size + 1, voiceActionLabel) {
+                hosts.media.playVoice(msg)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "Speed 1.0x") {
+                hosts.media.setVoiceSpeed(msg, 1.0f)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "Speed 1.5x") {
+                hosts.media.setVoiceSpeed(msg, 1.5f)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "Speed 2.0x") {
+                hosts.media.setVoiceSpeed(msg, 2.0f)
+            },
+        )
+    }
+
     fun showMessageOptionsMenu(msg: MessageModel) {
         commitInputEngines()
         val options = mutableListOf<MenuOption>()
+
+        val isVoiceOrAudio = msg.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)
+        val isVoicePlaying = isVoiceOrAudio && msg.mediaFilePath != null && voicePlayer().isPlayingPath(msg.mediaFilePath)
+        val isVoicePaused = isVoiceOrAudio && msg.mediaFilePath != null && voicePlayer().isPausedPath(msg.mediaFilePath)
+        val promoteVoiceControls = isVoicePlaying || isVoicePaused
 
         if (msg.status == MessageStatus.FAILED) {
             options.add(
@@ -127,6 +159,11 @@ class MessageOptionsDialogs(
                     hosts.compose.resendMessage(msg)
                 },
             )
+        }
+
+        if (promoteVoiceControls) {
+            val voiceActionLabel = if (isVoicePlaying) "Pause Voice Note" else "Resume Voice Note"
+            addVoicePlaybackOptions(options, msg, voiceActionLabel)
         }
 
         val activeChat = hosts.compose.currentChat()
@@ -438,35 +475,10 @@ class MessageOptionsDialogs(
             )
         }
 
-        if (msg.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)) {
-            val isPlaying = msg.mediaFilePath != null && voicePlayer().isPlayingPath(msg.mediaFilePath)
-            val isPaused = msg.mediaFilePath != null && voicePlayer().isPausedPath(msg.mediaFilePath)
-            val voiceActionLabel =
-                when {
-                    isPlaying -> "Pause Voice Note"
-                    isPaused -> "Resume Voice Note"
-                    else -> "Play Voice Note"
-                }
-            options.add(
-                MenuOption(options.size + 1, voiceActionLabel) {
-                    hosts.media.playVoice(msg)
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "Speed 1.0x") {
-                    hosts.media.setVoiceSpeed(msg, 1.0f)
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "Speed 1.5x") {
-                    hosts.media.setVoiceSpeed(msg, 1.5f)
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, "Speed 2.0x") {
-                    hosts.media.setVoiceSpeed(msg, 2.0f)
-                },
-            )
+        if (isVoiceOrAudio) {
+            if (!promoteVoiceControls) {
+                addVoicePlaybackOptions(options, msg, "Play Voice Note")
+            }
             options.add(
                 MenuOption(options.size + 1, "🔤 Transcribe Voice Note") {
                     hosts.media.transcribeVoice(msg)

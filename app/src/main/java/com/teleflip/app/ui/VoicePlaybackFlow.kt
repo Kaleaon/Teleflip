@@ -223,6 +223,19 @@ class VoicePlaybackFlow(
         return true
     }
 
+    /**
+     * Toggle pause/resume on the focused voice/audio row when it is
+     * actively playing or paused (keypad `5` shortcut). Returns true
+     * when a toggle ran; false leaves the key for the compose engine.
+     */
+    fun toggleFocusedVoiceMessage(): Boolean {
+        val msg = focusedVoiceMessage() ?: return false
+        val path = msg.mediaFilePath ?: return false
+        if (!voicePlayer().isPlayingPath(path) && !voicePlayer().isPausedPath(path)) return false
+        handlePlayVoiceMessage(msg)
+        return true
+    }
+
     /** Resume a paused note from its kept position; on failure clear the row. */
     private fun resumePausedVoiceMessage(msg: MessageModel) {
         val resumed = voicePlayer().resume()
