@@ -56,6 +56,7 @@ class ChatListOptionsHosts(
     val nav: ChatListNavHost,
     val chat: ChatListChatHost,
     val showCalls: (Boolean) -> Unit = {},
+    val showChatDetails: (ChatModel) -> Unit = {},
 )
 
 /** Existing dialog holders the chat-list menus delegate to. */
@@ -326,6 +327,11 @@ class ChatListOptionsDialogs(
         options: MutableList<MenuOption>,
         focusedChat: ChatModel,
     ) {
+        options.add(
+            MenuOption(options.size + 1, "ℹ️ Chat Details") {
+                hosts.showChatDetails(focusedChat)
+            },
+        )
         val pinLabel = if (focusedChat.isPinned) "📌 Unpin ${focusedChat.title}" else "📌 Pin ${focusedChat.title}"
         val chatListTarget = hosts.chat.activeChatListTarget()
         options.add(

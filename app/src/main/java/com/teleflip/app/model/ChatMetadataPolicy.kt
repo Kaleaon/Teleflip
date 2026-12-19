@@ -1,0 +1,287 @@
+package com.teleflip.app.model
+
+/**
+ * Single critical warning surfaced next to the chat-list timestamp.
+ *
+ * @property suffix Compact inline tag prefixed with `" · "` (e.g. `" · Scam"`, `" · 5★/msg"`).
+ * @property contentDescription Spoken TalkBack description for this warning.
+ * @property isAlert True for safety/block warnings that should tint with the error color.
+ */
+data class CriticalWarning(
+    val suffix: String,
+    val contentDescription: String,
+    val isAlert: Boolean = false,
+)
+
+/**
+ * Tiered metadata policy for TeleFlip's chat list and chat profile screen.
+ *
+ * Chat list rows stay scannable on 240x320 flip-phone screens by surfacing at most
+ * one pre-open critical warning (safety, cost, account status, block, or unread mentions),
+ * while all secondary TDLib profile and supergroup labels are collected for `ProfileScreenFlow`.
+ */
+object ChatMetadataPolicy {
+    /**
+     * Returns the highest-priority pre-open critical warning for [chat], or null
+     * when only everyday/secondary metadata flags are active.
+     *
+     * Priority order:
+     * 1. Scam / Fake (`VerificationWarningLabel`)
+     * 2. Restricted / Sensitive content (`RestrictedChatLabel`)
+     * 3. Paid-message Star cost (`PaidMessagesLabel`)
+     * 4. Deleted / Inaccessible account (`DeletedAccountLabel` / `UserAccessLabel`)
+     * 5. Blocked chat (`BlockedChatLabel`)
+     * 6. Unread mentions (`ChatUnreadCountsLabel` mention count)
+     */
+    fun criticalWarning(chat: ChatModel): CriticalWarning? = safetyWarning(chat) ?: paidOrAccountWarning(chat) ?: blockedOrMentionWarning(chat)
+
+    /**
+     * Concise TalkBack description for `tv_chat_time`: announces only the timestamp
+     * and the single surfaced critical warning (if any).
+     */
+    fun timeContentDescription(chat: ChatModel): String? {
+        val warning = criticalWarning(chat)
+        val time = chat.time.trim()
+        return when {
+            warning == null -> time.ifEmpty { null }
+            time.isEmpty() -> warning.contentDescription
+            else -> "$time, ${warning.contentDescription}"
+        }
+    }
+
+    /**
+     * Collects all active TDLib chat, profile, and supergroup metadata labels from the
+     * existing `*Label` helpers for display in the scrollable Chat Metadata section
+     * of `ProfileScreenFlow`.
+     */
+    fun activeMetadataLabels(chat: ChatModel): List<String> =
+        buildList {
+            addAll(safetyAndStatusLabels(chat))
+            addAll(groupCapabilityLabels(chat))
+            addAll(profileAttributeLabels(chat))
+            addAll(privacyAndPhotoLabels(chat))
+        }.map { it.removePrefix(" · ").trim() }.filter { it.isNotEmpty() }
+}
+
+private fun safetyWarning(chat: ChatModel): CriticalWarning? =
+    when {
+        chat.verificationWarningState == 1 ->
+            CriticalWarning(
+                suffix = " · Scam",
+                contentDescription =
+                    VerificationWarningLabel.contentDescription(1) ?: "warning, scam",
+                isAlert = true,
+            )
+        chat.verificationWarningState == 2 ->
+            CriticalWarning(
+                suffix = " · Fake",
+                contentDescription =
+                    VerificationWarningLabel.contentDescription(2) ?: "warning, fake",
+                isAlert = true,
+            )
+        chat.restrictionState == 1 ->
+            CriticalWarning(
+                suffix = " · Restricted",
+                contentDescription =
+                    RestrictedChatLabel.contentDescription(1) ?: "warning, restricted",
+                isAlert = true,
+            )
+        chat.restrictionState == 2 ->
+            CriticalWarning(
+                suffix = " · Sensitive",
+                contentDescription =
+                    RestrictedChatLabel.contentDescription(2) ?: "warning, sensitive content",
+                isAlert = true,
+            )
+        else -> null
+    }
+
+private fun paidOrAccountWarning(chat: ChatModel): CriticalWarning? =
+    when {
+        chat.paidMessageStarCount > 0L ->
+            CriticalWarning(
+                suffix = " · ${chat.paidMessageStarCount}★/msg",
+                contentDescription =
+                    PaidMessagesLabel.contentDescription(chat.paidMessageStarCount)
+                        ?: "paid messages",
+                isAlert = false,
+            )
+        chat.isDeletedAccount ->
+            CriticalWarning(
+                suffix = " · Deleted",
+                contentDescription =
+                    DeletedAccountLabel.contentDescription(true) ?: "deleted account",
+                isAlert = false,
+            )
+        chat.isInaccessibleUser ->
+            CriticalWarning(
+                suffix = " · No access",
+                contentDescription =
+                    UserAccessLabel.contentDescription(true) ?: "user not accessible",
+                isAlert = false,
+            )
+        else -> null
+    }
+
+private fun blockedOrMentionWarning(chat: ChatModel): CriticalWarning? =
+    when {
+        chat.blockListState == BlockedChatLabel.MAIN ->
+            CriticalWarning(
+                suffix = " · Blocked",
+                contentDescription =
+                    BlockedChatLabel.contentDescription(BlockedChatLabel.MAIN) ?: "blocked",
+                isAlert = true,
+            )
+        chat.blockListState == BlockedChatLabel.STORIES ->
+            CriticalWarning(
+                suffix = " · Stories blocked",
+                contentDescription =
+                    BlockedChatLabel.contentDescription(BlockedChatLabel.STORIES)
+                        ?: "stories blocked",
+                isAlert = false,
+            )
+        chat.unreadMentionCount > 0 ->
+            CriticalWarning(
+                suffix = " · @${chat.unreadMentionCount}",
+                contentDescription =
+                    ChatUnreadCountsLabel.contentDescription(chat.unreadMentionCount, 0, 0)
+                        ?: "${chat.unreadMentionCount} unread mentions",
+                isAlert = false,
+            )
+        else -> null
+    }
+
+private fun safetyAndStatusLabels(chat: ChatModel): List<String> =
+    listOfNotNull(
+        BasicGroupStateLabel.metaSuffix(chat.basicGroupState),
+        SecretChatStateLabel.metaSuffix(chat.secretChatState),
+        VerificationWarningLabel.metaSuffix(chat.verificationWarningState),
+        RestrictedChatLabel.metaSuffix(chat.restrictionState),
+        PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount),
+        RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats),
+        UserAccessLabel.metaSuffix(chat.isInaccessibleUser),
+        DeletedAccountLabel.metaSuffix(chat.isDeletedAccount),
+        BlockedChatLabel.metaSuffix(chat.blockListState),
+        ChatUnreadCountsLabel.metaSuffix(
+            chat.unreadMentionCount,
+            chat.unreadReactionCount,
+            chat.unreadPollVoteCount,
+        ),
+        ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages),
+        ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent),
+        ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics),
+        TranslatableChatLabel.metaSuffix(chat.isTranslatable),
+        AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation),
+        WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages),
+        DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification),
+        VideoChatLabel.metaSuffix(chat.videoChatState),
+        PendingJoinRequestsLabel.metaSuffix(chat.pendingJoinRequestCount),
+        ChatActionBarLabel.metaSuffix(chat.actionBarState),
+        TextCompositionLabel.metaSuffix(chat.hasTextComposition),
+        AvailableReactionsLabel.metaSuffix(chat.availableReactionsState),
+        MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice),
+        BusinessBotLabel.metaSuffix(chat.hasBusinessBotManageBar),
+        ReplyKeyboardLabel.metaSuffix(chat.hasReplyKeyboard),
+    )
+
+private fun groupCapabilityLabels(chat: ChatModel): List<String> =
+    listOfNotNull(
+        MemberCountLabel.metaSuffix(chat.memberCount),
+        OnlineMembersLabel.metaSuffix(chat.onlineMemberCount),
+        SupergroupCreatedLabel.metaSuffix(chat.supergroupCreatedDate),
+        MyRoleLabel.metaSuffix(chat.myRoleState),
+        AdministratorCountLabel.metaSuffix(chat.administratorCount),
+        RestrictedMembersLabel.metaSuffix(chat.restrictedCount),
+        BannedMembersLabel.metaSuffix(chat.bannedCount),
+        LinkedChatLabel.metaSuffix(chat.hasLinkedChat),
+        JoinByRequestLabel.metaSuffix(chat.joinByRequest),
+        JoinToSendLabel.metaSuffix(chat.joinToSendMessages),
+        LocationGroupLabel.metaSuffix(chat.hasLocation),
+        DirectMessagesGroupLabel.metaSuffix(chat.isDirectMessagesGroup),
+        BroadcastGroupLabel.metaSuffix(chat.isBroadcastGroup),
+        HasDirectMessagesLabel.metaSuffix(chat.hasDirectMessagesGroup),
+        HasForumTabsLabel.metaSuffix(chat.hasForumTabs),
+        AdministeredDirectMessagesLabel.metaSuffix(chat.isAdministeredDirectMessagesGroup),
+        SignedPostsLabel.metaSuffix(chat.signMessages),
+        ShowMessageSenderLabel.metaSuffix(chat.showMessageSender),
+        HasForumSidebarLabel.metaSuffix(chat.hasForumSidebar),
+        SlowModeLabel.metaSuffix(chat.isSlowModeEnabled),
+        BoostLevelLabel.metaSuffix(chat.boostLevel),
+        MyBoostLabel.metaSuffix(chat.myBoostCount),
+        UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount),
+        ReadOnlyGroupLabel.metaSuffix(chat.isReadOnlyGroup),
+        TextOnlyGroupLabel.metaSuffix(chat.isTextOnlyGroup),
+        ReactionsOffLabel.metaSuffix(chat.isReactionsOffGroup),
+        LinkPreviewsOffLabel.metaSuffix(chat.isLinkPreviewsOffGroup),
+        PinningOffLabel.metaSuffix(chat.isPinningOffGroup),
+        InvitesOffLabel.metaSuffix(chat.isInvitesOffGroup),
+        OtherMessagesOffLabel.metaSuffix(chat.isOtherMessagesOffGroup),
+        PollsOffLabel.metaSuffix(chat.isPollsOffGroup),
+        InfoLockedLabel.metaSuffix(chat.isInfoLockedGroup),
+        TopicsLockedLabel.metaSuffix(chat.isTopicsLockedGroup),
+        TagEditableLabel.metaSuffix(chat.isTagEditableGroup),
+        HiddenMembersLabel.metaSuffix(chat.hasHiddenMembers),
+        AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled),
+        PaidMediaAllowedLabel.metaSuffix(chat.hasPaidMediaAllowed),
+        GuardBotLabel.metaSuffix(chat.hasGuardBot),
+        CommunityLabel.metaSuffix(chat.isInCommunity),
+        UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup),
+        HideMembersLabel.metaSuffix(chat.canHideMembers),
+        SetLocationLabel.metaSuffix(chat.canSetLocation),
+        StickerSetLabel.metaSuffix(chat.canSetStickerSet),
+        AntiSpamToggleLabel.metaSuffix(chat.canToggleAggressiveAntiSpam),
+        StatisticsAccessLabel.metaSuffix(chat.canGetStatistics),
+        RevenueStatisticsLabel.metaSuffix(chat.canGetRevenueStatistics),
+        StarRevenueStatisticsLabel.metaSuffix(chat.canGetStarRevenueStatistics),
+        PaidReactionEnableLabel.metaSuffix(chat.canEnablePaidReaction),
+        MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable),
+    )
+
+private fun profileAttributeLabels(chat: ChatModel): List<String> =
+    listOfNotNull(
+        PublicUsernameLabel.metaSuffix(chat.publicUsername),
+        UserLanguageLabel.metaSuffix(chat.userLanguageCode),
+        VerifiedLabel.metaSuffix(chat.isVerified),
+        BotLabel.metaSuffix(chat.isBot),
+        BotVerificationLabel.metaSuffix(chat.botVerified),
+        SupportAccountLabel.metaSuffix(chat.isSupport),
+        MutualContactLabel.metaSuffix(chat.isMutualContact),
+        ContactLabel.metaSuffix(chat.isContact, chat.isMutualContact),
+        CloseFriendLabel.metaSuffix(chat.isCloseFriend),
+        AttachmentMenuLabel.metaSuffix(chat.addedToAttachmentMenu),
+        ActiveStoryLabel.metaSuffix(chat.activeStoryState),
+        PinnedStoriesLabel.metaSuffix(chat.hasPinnedStories),
+        ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories),
+        GroupsInCommonLabel.metaSuffix(chat.groupInCommonCount),
+        GiftCountLabel.metaSuffix(chat.giftCount),
+        GiftAcceptedLabel.metaSuffix(chat.canSendGift),
+        GiftButtonLabel.metaSuffix(chat.showsGiftButton),
+        GiftColorsLabel.metaSuffix(chat.hasGiftColors),
+        EmojiStatusLabel.metaSuffix(chat.hasEmojiStatus),
+        EmojiBackgroundLabel.metaSuffix(chat.hasEmojiBackground),
+        ProfileAccentColorLabel.metaSuffix(chat.hasProfileAccentColor),
+        PartnerSetBackgroundLabel.metaSuffix(chat.setChatBackground),
+        PersonalChatLabel.metaSuffix(chat.hasPersonalChat),
+        SharedThemeLabel.metaSuffix(chat.hasSharedTheme),
+        UnofficialAppLabel.metaSuffix(chat.usesUnofficialApp),
+        SponsoredMessagesLabel.metaSuffix(chat.canHaveSponsoredMessages),
+        SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled),
+        UserRatingLabel.metaSuffix(chat.userRatingLevel),
+        MainProfileTabLabel.metaSuffix(chat.mainProfileTabState),
+    )
+
+private fun privacyAndPhotoLabels(chat: ChatModel): List<String> =
+    listOfNotNull(
+        RestrictedVoiceNotesLabel.metaSuffix(chat.voiceNotesRestricted),
+        PrivateForwardsLabel.metaSuffix(chat.privateForwards),
+        PrivateCallsLabel.metaSuffix(chat.privateCalls),
+        PhonePrivacyExceptionLabel.metaSuffix(chat.phonePrivacyException),
+        CannotBeCalledLabel.metaSuffix(chat.cannotBeCalled && !chat.isBot),
+        NoVideoCallsLabel.metaSuffix(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled),
+        ProfileAudioLabel.metaSuffix(chat.hasProfileAudio),
+        TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard),
+        BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo),
+        PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto),
+        PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto),
+        CannotBeReportedLabel.metaSuffix(chat.cannotBeReported),
+    )

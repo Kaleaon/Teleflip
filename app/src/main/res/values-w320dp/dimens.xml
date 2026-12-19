@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Wider cap on 320dp+ viewports so compact warnings fit while keeping >= 60% width for tv_chat_title. -->
+    <dimen name="chat_time_max_width">80dp</dimen>
+</resources>
