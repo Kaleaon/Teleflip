@@ -194,6 +194,7 @@ class UpdateDispatchFlow(
                             hasSharedTheme = fullInfo.shareTheme != null,
                             botVerified = fullInfo.botVerification != null,
                             sponsoredMessagesEnabled = fullInfo.hasSponsoredMessagesEnabled,
+                            voiceNotesRestricted = fullInfo.hasRestrictedVoiceAndVideoNoteMessages,
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )

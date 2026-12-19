@@ -389,6 +389,7 @@ data class CachedChat(
     val hasSharedTheme: Boolean = false,
     val botVerified: Boolean = false,
     val sponsoredMessagesEnabled: Boolean = false,
+    val voiceNotesRestricted: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -614,7 +615,7 @@ data class CachedChat(
             paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot,
             hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity,
             hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup,
-            joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState,
+            joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState, voiceNotesRestricted = voiceNotesRestricted,
             joinToSendMessages = joinToSendMessages,
             hasLocation = hasLocation,
             isDirectMessagesGroup = isDirectMessagesGroup,
@@ -717,7 +718,7 @@ data class CachedChat(
                 hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
                 joinByRequest = model.joinByRequest, sponsoredMessagesEnabled = model.sponsoredMessagesEnabled,
                 joinToSendMessages = model.joinToSendMessages, mainProfileTabState = model.mainProfileTabState,
-                hasLocation = model.hasLocation,
+                hasLocation = model.hasLocation, voiceNotesRestricted = model.voiceNotesRestricted,
                 isDirectMessagesGroup = model.isDirectMessagesGroup,
                 isBroadcastGroup = model.isBroadcastGroup,
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup,
@@ -1508,6 +1509,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasSharedTheme", chat.hasSharedTheme)
         w.trueBooleanField("botVerified", chat.botVerified)
         w.trueBooleanField("sponsoredMessagesEnabled", chat.sponsoredMessagesEnabled)
+        w.trueBooleanField("voiceNotesRestricted", chat.voiceNotesRestricted)
         w.nonZeroIntField("mainProfileTabState", chat.mainProfileTabState)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
@@ -1653,7 +1655,7 @@ object ChatCacheCodec {
             avatarLetters = fieldString(fields, "avatarLetters", ""), sponsoredMessagesEnabled = fieldBoolean(fields, "sponsoredMessagesEnabled", false),
             isPinned = fieldBoolean(fields, "isPinned", false), mainProfileTabState = fieldInt(fields, "mainProfileTabState", 0),
             avatarFileId = fieldInt(fields, "avatarFileId", 0),
-            isMuted = fieldBoolean(fields, "isMuted", false),
+            isMuted = fieldBoolean(fields, "isMuted", false), voiceNotesRestricted = fieldBoolean(fields, "voiceNotesRestricted", false),
             draftText = fieldString(fields, "draftText", ""),
             pinnedMessageIds = fieldLongList(fields, "pinnedMessageIds"),
             isArchived = fieldBoolean(fields, "isArchived", false),

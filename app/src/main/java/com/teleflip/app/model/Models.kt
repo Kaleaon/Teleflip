@@ -615,6 +615,13 @@ data class ChatModel(
     // false is unknown or off and renders
     // nothing. Display only.
     val sponsoredMessagesEnabled: Boolean = false,
+    // Direct-chat partner restricts voice
+    // and video-note messages, from TdApi
+    // .UserFullInfo.hasRestrictedVoiceAnd
+    // VideoNoteMessages (slice 386).
+    // Positive-only: false is unknown or
+    // unrestricted. Display only.
+    val voiceNotesRestricted: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

@@ -80,6 +80,7 @@ import com.teleflip.app.model.ReadOnlyGroupLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
 import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.RestrictedMembersLabel
+import com.teleflip.app.model.RestrictedVoiceNotesLabel
 import com.teleflip.app.model.RestrictsNewChatsLabel
 import com.teleflip.app.model.RevenueStatisticsLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
@@ -368,6 +369,7 @@ class ChatListAdapter(
                 SharedThemeLabel.metaSuffix(chat.hasSharedTheme).orEmpty() +
                 BotVerificationLabel.metaSuffix(chat.botVerified).orEmpty() +
                 SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled).orEmpty() +
+                RestrictedVoiceNotesLabel.metaSuffix(chat.voiceNotesRestricted).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
@@ -406,6 +408,7 @@ class ChatListAdapter(
                 SharedThemeLabel.contentDescription(chat.hasSharedTheme),
                 BotVerificationLabel.contentDescription(chat.botVerified),
                 SponsoredMessagesEnabledLabel.contentDescription(chat.sponsoredMessagesEnabled),
+                RestrictedVoiceNotesLabel.contentDescription(chat.voiceNotesRestricted),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
             ).joinToString(", ").ifEmpty { null }
 
