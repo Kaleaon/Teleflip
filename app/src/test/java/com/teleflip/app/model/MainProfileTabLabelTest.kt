@@ -1,0 +1,31 @@
+package com.teleflip.app.model
+
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class MainProfileTabLabelTest {
+    @Test
+    fun deliberateTabShowsSuffixAndSpokenHint() {
+        assertEquals(1, MainProfileTabLabel.stateOf(TdApi.ProfileTabGifts()))
+        assertEquals(7, MainProfileTabLabel.stateOf(TdApi.ProfileTabMusic()))
+        assertEquals(
+            " · profile opens on gifts",
+            MainProfileTabLabel.metaSuffix(1),
+        )
+        assertEquals(
+            "profile opens on media",
+            MainProfileTabLabel.contentDescription(2),
+        )
+    }
+
+    @Test
+    fun postsOrUnknownRendersNothing() {
+        assertEquals(0, MainProfileTabLabel.stateOf(TdApi.ProfileTabPosts()))
+        assertEquals(0, MainProfileTabLabel.stateOf(null))
+        assertNull(MainProfileTabLabel.metaSuffix(0))
+        assertNull(MainProfileTabLabel.contentDescription(0))
+        assertNull(MainProfileTabLabel.metaSuffix(99))
+    }
+}

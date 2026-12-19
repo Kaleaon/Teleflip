@@ -377,7 +377,7 @@ class ChatModelFlow(
                 restrictedCount = existingModel?.restrictedCount ?: 0, wasUpgradedFromBasicGroup = existingModel?.wasUpgradedFromBasicGroup ?: false,
                 bannedCount = existingModel?.bannedCount ?: 0, canHideMembers = existingModel?.canHideMembers ?: false,
                 administratorCount = existingModel?.administratorCount ?: 0, canSendGift = existingModel?.canSendGift ?: false,
-                sponsoredMessagesEnabled = existingModel?.sponsoredMessagesEnabled ?: false,
+                sponsoredMessagesEnabled = existingModel?.sponsoredMessagesEnabled ?: false, mainProfileTabState = existingModel?.mainProfileTabState ?: 0,
             )
 
         synchronized(pendingChats) {

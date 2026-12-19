@@ -194,7 +194,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.canGetStarRevenueStatistics)
         assertEquals(false, legacy?.canEnablePaidReaction)
         assertTrue(legacy?.setChatBackground == false && legacy?.hasPersonalChat == false && legacy?.hasSharedTheme == false && legacy?.botVerified == false)
-        assertEquals(false, legacy?.sponsoredMessagesEnabled)
+        assertTrue(legacy?.sponsoredMessagesEnabled == false && legacy?.mainProfileTabState == 0)
         assertEquals(0, legacy?.verificationWarningState)
         assertTrue(legacy?.isVerified == false && legacy?.isBot == false)
         assertEquals(0, legacy?.restrictionState)
@@ -348,7 +348,7 @@ class ChatCacheTest {
                 signMessages = true, showMessageSender = true, hasForumSidebar = true, isSlowModeEnabled = true, canGetRevenueStatistics = true,
                 canGetStarRevenueStatistics = true, boostLevel = 3, memberCount = 42, supergroupCreatedDate = 1577836800, canEnablePaidReaction = true,
                 myRoleState = 2, basicGroupState = 2, setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true, botVerified = true,
-                publicUsername = "linkpoint_flip", userLanguageCode = "en", sponsoredMessagesEnabled = true,
+                publicUsername = "linkpoint_flip", userLanguageCode = "en", sponsoredMessagesEnabled = true, mainProfileTabState = 1,
                 isVerified = true,
                 isBot = true,
             )
@@ -672,7 +672,7 @@ class ChatCacheTest {
             "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics", "canGetStarRevenueStatistics",
             "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction",
             "usesUnofficialApp", "setChatBackground", "hasPersonalChat", "hasSharedTheme", "botVerified", "sponsoredMessagesEnabled",
-            "groupInCommonCount",
+            "groupInCommonCount", "mainProfileTabState",
             "hasPinnedStories",
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
@@ -773,7 +773,7 @@ private fun sampleChat(id: Long): CachedChat =
         hasLocation = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true, canGetRevenueStatistics = true,
         canGetStarRevenueStatistics = true, canEnablePaidReaction = true, setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true,
         isDirectMessagesGroup = true, isBroadcastGroup = true, botVerified = true,
-        hasDirectMessagesGroup = true, hasForumTabs = true, sponsoredMessagesEnabled = true,
+        hasDirectMessagesGroup = true, hasForumTabs = true, sponsoredMessagesEnabled = true, mainProfileTabState = 1,
         isAdministeredDirectMessagesGroup = true,
         signMessages = true,
         showMessageSender = true,

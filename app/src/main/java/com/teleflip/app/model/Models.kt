@@ -608,6 +608,15 @@ data class ChatModel(
     // false is unknown or off and renders
     // nothing. Display only.
     val sponsoredMessagesEnabled: Boolean = false,
+    // Profile main tab code (0 unknown or
+    // Posts, 1 gifts, 2 media, 3 files,
+    // 4 links, 5 voice, 6 gifs, 7 music),
+    // from TdApi.UserFullInfo.mainProfileTab
+    // or TdApi.SupergroupFullInfo
+    // .mainProfileTab via the FullInfo
+    // updates (slice 384). Only deliberate
+    // non-Posts tabs render. Display only.
+    val mainProfileTabState: Int = 0,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

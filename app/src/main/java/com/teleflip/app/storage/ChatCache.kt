@@ -383,6 +383,7 @@ data class CachedChat(
     val hasSharedTheme: Boolean = false,
     val botVerified: Boolean = false,
     val sponsoredMessagesEnabled: Boolean = false,
+    val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -607,7 +608,7 @@ data class CachedChat(
             paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot,
             hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity,
             hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup,
-            joinByRequest = joinByRequest,
+            joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState,
             joinToSendMessages = joinToSendMessages,
             hasLocation = hasLocation,
             isDirectMessagesGroup = isDirectMessagesGroup,
@@ -709,7 +710,7 @@ data class CachedChat(
                 hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity,
                 hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
                 joinByRequest = model.joinByRequest, sponsoredMessagesEnabled = model.sponsoredMessagesEnabled,
-                joinToSendMessages = model.joinToSendMessages,
+                joinToSendMessages = model.joinToSendMessages, mainProfileTabState = model.mainProfileTabState,
                 hasLocation = model.hasLocation,
                 isDirectMessagesGroup = model.isDirectMessagesGroup,
                 isBroadcastGroup = model.isBroadcastGroup,
@@ -1500,6 +1501,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasSharedTheme", chat.hasSharedTheme)
         w.trueBooleanField("botVerified", chat.botVerified)
         w.trueBooleanField("sponsoredMessagesEnabled", chat.sponsoredMessagesEnabled)
+        w.nonZeroIntField("mainProfileTabState", chat.mainProfileTabState)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1642,7 +1644,7 @@ object ChatCacheCodec {
             isVerified = fieldBoolean(fields, "isVerified", false), isBot = fieldBoolean(fields, "isBot", false),
             chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null,
             avatarLetters = fieldString(fields, "avatarLetters", ""), sponsoredMessagesEnabled = fieldBoolean(fields, "sponsoredMessagesEnabled", false),
-            isPinned = fieldBoolean(fields, "isPinned", false),
+            isPinned = fieldBoolean(fields, "isPinned", false), mainProfileTabState = fieldInt(fields, "mainProfileTabState", 0),
             avatarFileId = fieldInt(fields, "avatarFileId", 0),
             isMuted = fieldBoolean(fields, "isMuted", false),
             draftText = fieldString(fields, "draftText", ""),

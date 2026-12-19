@@ -54,6 +54,7 @@ import com.teleflip.app.model.JoinToSendLabel
 import com.teleflip.app.model.LinkPreviewsOffLabel
 import com.teleflip.app.model.LinkedChatLabel
 import com.teleflip.app.model.LocationGroupLabel
+import com.teleflip.app.model.MainProfileTabLabel
 import com.teleflip.app.model.MemberCountLabel
 import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.MutualContactLabel
@@ -365,7 +366,8 @@ class ChatListAdapter(
                 PersonalChatLabel.metaSuffix(chat.hasPersonalChat).orEmpty() +
                 SharedThemeLabel.metaSuffix(chat.hasSharedTheme).orEmpty() +
                 BotVerificationLabel.metaSuffix(chat.botVerified).orEmpty() +
-                SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled).orEmpty()
+                SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled).orEmpty() +
+                MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -403,6 +405,7 @@ class ChatListAdapter(
                 SharedThemeLabel.contentDescription(chat.hasSharedTheme),
                 BotVerificationLabel.contentDescription(chat.botVerified),
                 SponsoredMessagesEnabledLabel.contentDescription(chat.sponsoredMessagesEnabled),
+                MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

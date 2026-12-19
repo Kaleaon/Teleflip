@@ -6,6 +6,7 @@ import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatThemeOption
 import com.teleflip.app.model.ChatThemePolicy
+import com.teleflip.app.model.MainProfileTabLabel
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -169,6 +170,7 @@ class UpdateDispatchFlow(
                                 restrictedCount = fullInfo.restrictedCount, isInCommunity = fullInfo.communityId != 0L, canSendGift = fullInfo.canSendGift,
                                 bannedCount = fullInfo.bannedCount, wasUpgradedFromBasicGroup = fullInfo.upgradedFromBasicGroupId != 0L,
                                 administratorCount = fullInfo.administratorCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
+                                mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             )
                         }
                     }
@@ -192,6 +194,7 @@ class UpdateDispatchFlow(
                             hasSharedTheme = fullInfo.shareTheme != null,
                             botVerified = fullInfo.botVerification != null,
                             sponsoredMessagesEnabled = fullInfo.hasSponsoredMessagesEnabled,
+                            mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )
                     }
