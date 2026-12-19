@@ -622,6 +622,13 @@ data class ChatModel(
     // Positive-only: false is unknown or
     // unrestricted. Display only.
     val voiceNotesRestricted: Boolean = false,
+    // Direct-chat partner keeps forwards
+    // private, from TdApi.UserFullInfo
+    // .hasPrivateForwards (slice 387):
+    // forwarded copies do not link back
+    // to them. Positive-only: false is
+    // unknown or linkable. Display only.
+    val privateForwards: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),
