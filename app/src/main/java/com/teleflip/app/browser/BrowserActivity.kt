@@ -358,7 +358,16 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         domObserverBridge =
             createDomObserverBridge(this, controller, webView, { lightModeController.isLightMode() || readerMode }, ::updateSoftkeys)
         val forms = BrowserFormController(this, webView, ::focusWebView)
-        linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, forms, onReindexed = { updateSoftkeys() })
+        val linkAnnouncer = BrowserLinkAnnouncer(this, ::announce)
+        linkStepper =
+            BrowserLinkStepper(
+                controller,
+                webView,
+                ::announceLinkPosition,
+                forms,
+                onReindexed = { updateSoftkeys() },
+                announcer = linkAnnouncer,
+            )
         zoomController = BrowserZoomController(webView, this, ::announce)
         findController = BrowserFindController(webView, this, ::announce, ::updateSoftkeys)
         lightModeController =
@@ -926,9 +935,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                 return@collect
             }
             if (canObserveDom()) startBrowserDomObserver(webView)
-            BrowserFocusIndexer.highlight(webView, controller.currentIndex)
-            announceLinkPosition(controller.currentIndex)
-            announce(getString(R.string.browser_link_mode))
+            linkStepper.highlightInitialLink()
             updateSoftkeys()
         }
     }

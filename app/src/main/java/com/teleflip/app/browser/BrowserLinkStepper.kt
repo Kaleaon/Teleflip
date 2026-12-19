@@ -18,13 +18,33 @@ class BrowserLinkStepper(
     private val formController: BrowserFormController? = null,
     private val onReindexed: ((Int) -> Unit)? = null,
     private val postClickRefreshDelayMs: Long = POST_CLICK_REFRESH_DELAY_MS,
+    private val announcer: BrowserLinkAnnouncer? = null,
 ) {
+    /**
+     * Highlights the initial link on link-jump mode entry and emits a single
+     * uninterrupted announcement combining `"Link mode"` with the first control.
+     */
+    fun highlightInitialLink() {
+        val index = controller.currentIndex
+        if (index < 0) return
+        BrowserFocusIndexer.highlight(webView, index) { metadata ->
+            if (controller.mode != BrowserMode.LINK_JUMP) return@highlight
+            val linkAnnouncer = announcer
+            if (linkAnnouncer != null) {
+                linkAnnouncer.announceModeEntry(index, controller.linkCount, metadata)
+            } else {
+                announcePosition(index)
+            }
+        }
+    }
+
     /** Steps to the next/previous link in DOM order (wraps around). */
     fun stepLink(previous: Boolean) {
         val index = if (previous) controller.previousLink() else controller.nextLink()
         if (index >= 0) {
-            BrowserFocusIndexer.highlight(webView, index)
-            announcePosition(index)
+            BrowserFocusIndexer.highlight(webView, index) { metadata ->
+                announceFocused(index, metadata)
+            }
         }
     }
 
@@ -36,11 +56,11 @@ class BrowserLinkStepper(
     fun stepSpatialLink(direction: SpatialDirection) {
         val before = controller.currentIndex
         val stepBackwards = direction == SpatialDirection.UP || direction == SpatialDirection.LEFT
-        BrowserFocusIndexer.stepSpatial(webView, before, direction) { index ->
+        BrowserFocusIndexer.stepSpatialWithMetadata(webView, before, direction) { index, metadata ->
             if (index < 0 || !controller.selectIndex(index)) {
                 stepLink(previous = stepBackwards)
             } else if (index != before) {
-                announcePosition(index)
+                announceFocused(index, metadata)
             }
             // else: nothing in that direction — stay put, stay silent.
         }
@@ -49,32 +69,52 @@ class BrowserLinkStepper(
     /** Jumps to the nth visible link (1-based, matching the `1`–`9` key idiom). */
     fun jumpToLink(number: Int) {
         val index = controller.jumpToLink(number) ?: return
-        BrowserFocusIndexer.highlight(webView, index)
-        announcePosition(index)
+        BrowserFocusIndexer.highlight(webView, index) { metadata ->
+            announceFocused(index, metadata)
+        }
     }
 
     /** Activates the currently highlighted element (form dialog or direct click) and schedules a post-click DOM refresh. */
     fun clickCurrentLink() {
         val index = controller.currentIndex
         if (index >= 0) {
+            val previousMetadata = announcer?.lastMetadata
             val forms = formController
             if (forms != null) {
                 forms.activateElement(index) {
-                    webView.postDelayed({ refreshAfterClick() }, postClickRefreshDelayMs)
+                    webView.postDelayed({ refreshAfterClick(previousMetadata) }, postClickRefreshDelayMs)
                 }
             } else {
                 BrowserFocusIndexer.click(webView, index)
-                webView.postDelayed({ refreshAfterClick() }, postClickRefreshDelayMs)
+                webView.postDelayed({ refreshAfterClick(previousMetadata) }, postClickRefreshDelayMs)
             }
         }
     }
 
-    private fun refreshAfterClick() {
+    private fun announceFocused(
+        index: Int,
+        metadata: BrowserFocusMetadata?,
+    ) {
+        val linkAnnouncer = announcer
+        if (linkAnnouncer != null) {
+            linkAnnouncer.announceFocus(index, controller.linkCount, metadata)
+        } else {
+            announcePosition(index)
+        }
+    }
+
+    private fun refreshAfterClick(previousMetadata: BrowserFocusMetadata?) {
         if (!webView.settings.javaScriptEnabled) return
         BrowserFocusIndexer.reindex(webView) { count, preservedIndex ->
             val updatedIndex = controller.onDomReindexed(count, preservedIndex)
             if (controller.mode == BrowserMode.LINK_JUMP && updatedIndex >= 0) {
                 BrowserFocusIndexer.highlight(webView, updatedIndex, scrollIntoView = false)
+                val linkAnnouncer = announcer
+                if (preservedIndex >= 0 && linkAnnouncer != null) {
+                    BrowserFocusIndexer.describe(webView, updatedIndex) { current ->
+                        linkAnnouncer.announceStateChange(previousMetadata, current)
+                    }
+                }
             } else if (count == 0) {
                 pauseBrowserDomObserver(webView)
                 BrowserFocusIndexer.highlight(webView, -1, scrollIntoView = false)
