@@ -371,6 +371,16 @@ data class ChatModel(
     // otherwise never know exists.
     // Supergroups only. Display only.
     val hasPinnedStories: Boolean = false,
+    // Profile gifts received, from TdApi
+    // .UserFullInfo.giftCount (direct chats)
+    // or TdApi.SupergroupFullInfo.giftCount
+    // (groups/channels) via the FullInfo
+    // updates (slice 358). Zero or unknown
+    // renders nothing; a positive count is
+    // profile content a flip-phone user
+    // would otherwise never know exists.
+    // Display only.
+    val giftCount: Int = 0,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

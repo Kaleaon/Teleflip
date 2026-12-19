@@ -271,6 +271,12 @@ data class CachedChat(
     // answers. Default false keeps older
     // lines decoding as no pinned stories.
     val hasPinnedStories: Boolean = false,
+    // Slice 358 profile gift count,
+    // persisted so it shows on cold start
+    // before a FullInfo update answers.
+    // Default 0 keeps older lines decoding
+    // as none known.
+    val giftCount: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -486,6 +492,7 @@ data class CachedChat(
             usesUnofficialApp = usesUnofficialApp,
             groupInCommonCount = groupInCommonCount,
             hasPinnedStories = hasPinnedStories,
+            giftCount = giftCount,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -556,8 +563,7 @@ data class CachedChat(
                 defaultDisableNotification = model.defaultDisableNotification,
                 blockListState = model.blockListState,
                 videoChatState = model.videoChatState,
-                pendingJoinRequestCount =
-                    model.pendingJoinRequestCount,
+                pendingJoinRequestCount = model.pendingJoinRequestCount,
                 hasEmojiStatus = model.hasEmojiStatus,
                 hasReplyKeyboard = model.hasReplyKeyboard,
                 hasGiftColors = model.hasGiftColors,
@@ -588,6 +594,7 @@ data class CachedChat(
                 usesUnofficialApp = model.usesUnofficialApp,
                 groupInCommonCount = model.groupInCommonCount,
                 hasPinnedStories = model.hasPinnedStories,
+                giftCount = model.giftCount,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1359,6 +1366,7 @@ object ChatCacheCodec {
         w.trueBooleanField("usesUnofficialApp", chat.usesUnofficialApp)
         w.nonZeroIntField("groupInCommonCount", chat.groupInCommonCount)
         w.trueBooleanField("hasPinnedStories", chat.hasPinnedStories)
+        w.nonZeroIntField("giftCount", chat.giftCount)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1464,6 +1472,7 @@ object ChatCacheCodec {
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false),
+            giftCount = fieldInt(fields, "giftCount", 0),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),

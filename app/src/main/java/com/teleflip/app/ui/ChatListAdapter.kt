@@ -33,6 +33,7 @@ import com.teleflip.app.model.DirectMessagesGroupLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftColorsLabel
+import com.teleflip.app.model.GiftCountLabel
 import com.teleflip.app.model.GroupsInCommonLabel
 import com.teleflip.app.model.HasDirectMessagesLabel
 import com.teleflip.app.model.HasForumSidebarLabel
@@ -313,7 +314,8 @@ class ChatListAdapter(
                 AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled).orEmpty() +
                 UnofficialAppLabel.metaSuffix(chat.usesUnofficialApp).orEmpty() +
                 GroupsInCommonLabel.metaSuffix(chat.groupInCommonCount).orEmpty() +
-                PinnedStoriesLabel.metaSuffix(chat.hasPinnedStories).orEmpty()
+                PinnedStoriesLabel.metaSuffix(chat.hasPinnedStories).orEmpty() +
+                GiftCountLabel.metaSuffix(chat.giftCount).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -325,6 +327,7 @@ class ChatListAdapter(
                 UnofficialAppLabel.contentDescription(chat.usesUnofficialApp),
                 GroupsInCommonLabel.contentDescription(chat.groupInCommonCount),
                 PinnedStoriesLabel.contentDescription(chat.hasPinnedStories),
+                GiftCountLabel.contentDescription(chat.giftCount),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

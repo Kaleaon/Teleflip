@@ -172,6 +172,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.usesUnofficialApp)
         assertEquals(0, legacy?.groupInCommonCount)
         assertEquals(false, legacy?.hasPinnedStories)
+        assertEquals(0, legacy?.giftCount)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -318,6 +319,7 @@ class ChatCacheTest {
                 usesUnofficialApp = true,
                 groupInCommonCount = 3,
                 hasPinnedStories = true,
+                giftCount = 4,
                 verificationWarningState = 1,
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
@@ -628,9 +630,7 @@ class ChatCacheTest {
         assertTrue(decoded?.hasSpoiler == true)
         assertTrue(decoded?.toModel()?.hasSpoiler == true)
 
-        val legacyJson =
-            """{"id":502,"chatId":1,"senderName":"Bob","text":"","time":"12:01",""" +
-                """"isOutbound":false,"status":"READ","mediaType":"PHOTO"}"""
+        val legacyJson = """{"id":502,"chatId":1,"senderName":"Bob","text":"","time":"12:01","isOutbound":false,"status":"READ","mediaType":"PHOTO"}"""
         val decodedLegacy = ChatCacheCodec.decodeMessage(legacyJson)
         assertFalse(decodedLegacy?.hasSpoiler ?: true)
         assertFalse(decodedLegacy?.toModel()?.hasSpoiler ?: true)
@@ -674,6 +674,7 @@ class ChatCacheTest {
             "usesUnofficialApp",
             "groupInCommonCount",
             "hasPinnedStories",
+            "giftCount",
             "publicUsername",
             "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -765,6 +766,7 @@ private fun sampleChat(id: Long): CachedChat =
         usesUnofficialApp = true,
         groupInCommonCount = 3,
         hasPinnedStories = true,
+        giftCount = 4,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,

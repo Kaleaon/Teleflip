@@ -168,6 +168,7 @@ class UpdateDispatchFlow(
                                 hasAggressiveAntiSpamEnabled =
                                     fullInfo.hasAggressiveAntiSpamEnabled,
                                 hasPinnedStories = fullInfo.hasPinnedStories,
+                                giftCount = fullInfo.giftCount,
                             )
                         }
                     }
@@ -188,6 +189,7 @@ class UpdateDispatchFlow(
                         it.copy(
                             usesUnofficialApp = fullInfo.usesUnofficialApp,
                             groupInCommonCount = fullInfo.groupInCommonCount,
+                            giftCount = fullInfo.giftCount,
                         )
                     }
                 }
