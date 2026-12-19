@@ -163,6 +163,12 @@ data class CachedChat(
     // Default false keeps older lines decoding
     // as no emoji background.
     val hasEmojiBackground: Boolean = false,
+    // Slice 385 profile-accent-color marker,
+    // persisted for the same cold-start
+    // reason. Default false keeps older
+    // lines decoding as no profile accent
+    // color.
+    val hasProfileAccentColor: Boolean = false,
     // Slice 291 business-bot marker,
     // persisted for the same cold-start reason.
     // Default false keeps older lines decoding
@@ -575,7 +581,7 @@ data class CachedChat(
             pendingJoinRequestCount = pendingJoinRequestCount,
             hasEmojiStatus = hasEmojiStatus,
             hasReplyKeyboard = hasReplyKeyboard,
-            hasGiftColors = hasGiftColors,
+            hasGiftColors = hasGiftColors, hasProfileAccentColor = hasProfileAccentColor,
             hasEmojiBackground = hasEmojiBackground,
             hasBusinessBotManageBar = hasBusinessBotManageBar,
             actionBarState = actionBarState,
@@ -676,7 +682,7 @@ data class CachedChat(
                 pendingJoinRequestCount = model.pendingJoinRequestCount,
                 hasEmojiStatus = model.hasEmojiStatus,
                 hasReplyKeyboard = model.hasReplyKeyboard,
-                hasGiftColors = model.hasGiftColors,
+                hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
                 hasEmojiBackground = model.hasEmojiBackground,
                 hasBusinessBotManageBar = model.hasBusinessBotManageBar,
                 actionBarState = model.actionBarState,
@@ -1464,6 +1470,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasReplyKeyboard", chat.hasReplyKeyboard)
         w.trueBooleanField("hasGiftColors", chat.hasGiftColors)
         w.trueBooleanField("hasEmojiBackground", chat.hasEmojiBackground)
+        w.trueBooleanField("hasProfileAccentColor", chat.hasProfileAccentColor)
         w.trueBooleanField("hasBusinessBotManageBar", chat.hasBusinessBotManageBar)
         w.nonZeroIntField("actionBarState", chat.actionBarState)
         w.trueBooleanField("hasTextComposition", chat.hasTextComposition)
@@ -1582,7 +1589,7 @@ object ChatCacheCodec {
             pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0),
             hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false),
             hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false),
-            hasGiftColors = fieldBoolean(fields, "hasGiftColors", false),
+            hasGiftColors = fieldBoolean(fields, "hasGiftColors", false), hasProfileAccentColor = fieldBoolean(fields, "hasProfileAccentColor", false),
             hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false),
             hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
             actionBarState = fieldInt(fields, "actionBarState", 0),

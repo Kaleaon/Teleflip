@@ -149,7 +149,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasEmojiStatus)
         assertEquals(false, legacy?.hasReplyKeyboard)
         assertEquals(false, legacy?.hasGiftColors)
-        assertEquals(false, legacy?.hasEmojiBackground)
+        assertTrue(legacy?.hasEmojiBackground == false && legacy?.hasProfileAccentColor == false)
         assertEquals(false, legacy?.hasBusinessBotManageBar)
         assertEquals(0, legacy?.actionBarState)
         assertEquals(false, legacy?.hasTextComposition)
@@ -316,7 +316,7 @@ class ChatCacheTest {
                 pendingJoinRequestCount = 1,
                 hasEmojiStatus = true,
                 hasReplyKeyboard = true,
-                hasGiftColors = true,
+                hasGiftColors = true, hasProfileAccentColor = true,
                 hasEmojiBackground = true,
                 hasBusinessBotManageBar = true,
                 actionBarState = 4,
@@ -672,7 +672,7 @@ class ChatCacheTest {
             "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics", "canGetStarRevenueStatistics",
             "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction",
             "usesUnofficialApp", "setChatBackground", "hasPersonalChat", "hasSharedTheme", "botVerified", "sponsoredMessagesEnabled",
-            "groupInCommonCount", "mainProfileTabState",
+            "groupInCommonCount", "mainProfileTabState", "hasProfileAccentColor",
             "hasPinnedStories",
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
@@ -742,7 +742,7 @@ private fun sampleChat(id: Long): CachedChat =
         pendingJoinRequestCount = 3,
         hasEmojiStatus = true,
         hasReplyKeyboard = true,
-        hasGiftColors = true,
+        hasGiftColors = true, hasProfileAccentColor = true,
         hasEmojiBackground = true,
         hasBusinessBotManageBar = true,
         actionBarState = 4,

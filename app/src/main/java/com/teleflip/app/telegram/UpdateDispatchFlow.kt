@@ -1060,13 +1060,17 @@ private fun applyAccentColors(
     val hasEmojiBackground =
         update.backgroundCustomEmojiId != 0L ||
             update.profileBackgroundCustomEmojiId != 0L
+    val hasProfileAccentColor =
+        update.profileAccentColorId != -1
     mutateChat(update.chatId) {
         if (it.hasGiftColors != hasGiftColors ||
-            it.hasEmojiBackground != hasEmojiBackground
+            it.hasEmojiBackground != hasEmojiBackground ||
+            it.hasProfileAccentColor != hasProfileAccentColor
         ) {
             it.copy(
                 hasGiftColors = hasGiftColors,
                 hasEmojiBackground = hasEmojiBackground,
+                hasProfileAccentColor = hasProfileAccentColor,
             )
         } else {
             it

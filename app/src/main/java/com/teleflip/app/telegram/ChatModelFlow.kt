@@ -308,7 +308,7 @@ class ChatModelFlow(
                 hasEmojiStatus = chat.emojiStatus != null,
                 hasReplyKeyboard =
                     chat.replyMarkupMessageId != 0L,
-                hasGiftColors = chat.upgradedGiftColors != null,
+                hasGiftColors = chat.upgradedGiftColors != null, hasProfileAccentColor = chat.profileAccentColorId != -1,
                 hasEmojiBackground =
                     chat.backgroundCustomEmojiId != 0L ||
                         chat.profileBackgroundCustomEmojiId != 0L,

@@ -71,6 +71,7 @@ import com.teleflip.app.model.PersonalChatLabel
 import com.teleflip.app.model.PinnedStoriesLabel
 import com.teleflip.app.model.PinningOffLabel
 import com.teleflip.app.model.PollsOffLabel
+import com.teleflip.app.model.ProfileAccentColorLabel
 import com.teleflip.app.model.ProfileStoriesLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.PublicUsernameLabel
@@ -427,8 +428,8 @@ class ChatListAdapter(
                 ReplyKeyboardLabel.metaSuffix(
                     chat.hasReplyKeyboard,
                 )
-            val giftColorsSuffix =
-                GiftColorsLabel.metaSuffix(chat.hasGiftColors)
+            val giftColorsSuffix = GiftColorsLabel.metaSuffix(chat.hasGiftColors)
+            val profileAccentColorSuffix = ProfileAccentColorLabel.metaSuffix(chat.hasProfileAccentColor)
             val emojiBackgroundSuffix =
                 EmojiBackgroundLabel.metaSuffix(
                     chat.hasEmojiBackground,
@@ -502,6 +503,7 @@ class ChatListAdapter(
                 contactSuffix.orEmpty() + translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
                 attachmentMenuSuffix.orEmpty() + silentSuffix.orEmpty() + blockedSuffix.orEmpty() + videoChatSuffix.orEmpty() + joinRequestsSuffix.orEmpty() +
                 emojiStatusSuffix.orEmpty() + replyKeyboardSuffix.orEmpty() + giftColorsSuffix.orEmpty() + emojiBackgroundSuffix.orEmpty() +
+                profileAccentColorSuffix.orEmpty() +
                 businessBotSuffix.orEmpty() + actionBarSuffix.orEmpty() + textCompositionSuffix.orEmpty() + availableReactionsSuffix.orEmpty() +
                 messageSenderSuffix.orEmpty() + onlineMembersSuffix.orEmpty() + readOnlyGroupSuffix.orEmpty() + textOnlyGroupSuffix.orEmpty() +
                 reactionsOffSuffix.orEmpty() + linkPreviewsOffSuffix.orEmpty() +
@@ -558,9 +560,8 @@ class ChatListAdapter(
                 GiftColorsLabel.contentDescription(
                     chat.hasGiftColors,
                 ),
-                EmojiBackgroundLabel.contentDescription(
-                    chat.hasEmojiBackground,
-                ),
+                EmojiBackgroundLabel.contentDescription(chat.hasEmojiBackground),
+                ProfileAccentColorLabel.contentDescription(chat.hasProfileAccentColor),
                 BusinessBotLabel.contentDescription(
                     chat.hasBusinessBotManageBar,
                 ),

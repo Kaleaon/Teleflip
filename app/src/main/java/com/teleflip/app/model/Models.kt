@@ -206,6 +206,13 @@ data class ChatModel(
     // profileBackgroundCustomEmojiId != 0, kept
     // live by UpdateChatAccentColors. Display only.
     val hasEmojiBackground: Boolean = false,
+    // TdApi.Chat.profileAccentColorId != -1
+    // (a deliberate profile accent color),
+    // kept live by UpdateChatAccentColors
+    // (slice 385). Positive-only: false is
+    // unknown or default and renders
+    // nothing. Display only.
+    val hasProfileAccentColor: Boolean = false,
     // TdApi.Chat.businessBotManageBar != null,
     // kept live by
     // UpdateChatBusinessBotManageBar.
