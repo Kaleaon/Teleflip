@@ -153,17 +153,14 @@ class UpdateDispatchFlow(
                 if (fullInfo != null) {
                     val chatId = getChatIdForSupergroup(update.supergroupId)
                     if (chatId != 0L) {
-                        updateSlowModeStateFromSupergroupInfo(
-                            chatId,
-                            fullInfo.slowModeDelay,
-                            fullInfo.slowModeDelayExpiresIn,
-                        )
+                        updateSlowModeStateFromSupergroupInfo(chatId, fullInfo.slowModeDelay, fullInfo.slowModeDelayExpiresIn)
                         updateOutgoingPaidMessageStarCount(chatId, fullInfo.outgoingPaidMessageStarCount)
                         mutateChat(chatId) {
                             it.copy(
                                 hasHiddenMembers = fullInfo.hasHiddenMembers, canGetStarRevenueStatistics = fullInfo.canGetStarRevenueStatistics,
                                 canSetLocation = fullInfo.canSetLocation, hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled,
                                 canSetStickerSet = fullInfo.canSetStickerSet, canHideMembers = fullInfo.canHideMembers,
+                                canEnablePaidReaction = fullInfo.canEnablePaidReaction,
                                 hasPinnedStories = fullInfo.hasPinnedStories, canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam,
                                 canGetStatistics = fullInfo.canGetStatistics, canGetRevenueStatistics = fullInfo.canGetRevenueStatistics,
                                 giftCount = fullInfo.giftCount, myBoostCount = fullInfo.myBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,

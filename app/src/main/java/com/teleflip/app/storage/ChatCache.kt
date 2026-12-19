@@ -377,6 +377,7 @@ data class CachedChat(
     val canGetStatistics: Boolean = false,
     val canGetRevenueStatistics: Boolean = false,
     val canGetStarRevenueStatistics: Boolean = false,
+    val canEnablePaidReaction: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -591,7 +592,7 @@ data class CachedChat(
             hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
             usesUnofficialApp = usesUnofficialApp, canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam, canGetStatistics = canGetStatistics,
             groupInCommonCount = groupInCommonCount, canGetRevenueStatistics = canGetRevenueStatistics,
-            hasPinnedStories = hasPinnedStories, canGetStarRevenueStatistics = canGetStarRevenueStatistics,
+            hasPinnedStories = hasPinnedStories, canGetStarRevenueStatistics = canGetStarRevenueStatistics, canEnablePaidReaction = canEnablePaidReaction,
             giftCount = giftCount, myBoostCount = myBoostCount,
             hasPostedToProfileStories = hasPostedToProfileStories,
             unrestrictBoostCount = unrestrictBoostCount, canSendGift = canSendGift,
@@ -692,7 +693,7 @@ data class CachedChat(
                 hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled, canGetRevenueStatistics = model.canGetRevenueStatistics,
                 usesUnofficialApp = model.usesUnofficialApp, canToggleAggressiveAntiSpam = model.canToggleAggressiveAntiSpam,
                 groupInCommonCount = model.groupInCommonCount, canGetStatistics = model.canGetStatistics,
-                hasPinnedStories = model.hasPinnedStories, canSetStickerSet = model.canSetStickerSet,
+                hasPinnedStories = model.hasPinnedStories, canSetStickerSet = model.canSetStickerSet, canEnablePaidReaction = model.canEnablePaidReaction,
                 giftCount = model.giftCount, myBoostCount = model.myBoostCount,
                 hasPostedToProfileStories = model.hasPostedToProfileStories,
                 unrestrictBoostCount = model.unrestrictBoostCount, canSendGift = model.canSendGift,
@@ -1488,6 +1489,7 @@ object ChatCacheCodec {
         w.trueBooleanField("canGetStatistics", chat.canGetStatistics)
         w.trueBooleanField("canGetRevenueStatistics", chat.canGetRevenueStatistics)
         w.trueBooleanField("canGetStarRevenueStatistics", chat.canGetStarRevenueStatistics)
+        w.trueBooleanField("canEnablePaidReaction", chat.canEnablePaidReaction)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1619,7 +1621,7 @@ object ChatCacheCodec {
             basicGroupState = fieldInt(fields, "basicGroupState", 0), canToggleAggressiveAntiSpam = fieldBoolean(fields, "canToggleAggressiveAntiSpam", false),
             publicUsername = fieldString(fields, "publicUsername", ""), canGetStatistics = fieldBoolean(fields, "canGetStatistics", false),
             userLanguageCode = fieldString(fields, "userLanguageCode", ""), canGetRevenueStatistics = fieldBoolean(fields, "canGetRevenueStatistics", false),
-            isCloseFriend = fieldBoolean(fields, "isCloseFriend", false),
+            isCloseFriend = fieldBoolean(fields, "isCloseFriend", false), canEnablePaidReaction = fieldBoolean(fields, "canEnablePaidReaction", false),
             restrictsNewChats = fieldBoolean(fields, "restrictsNewChats", false),
             isSupport = fieldBoolean(fields, "isSupport", false), canGetStarRevenueStatistics = fieldBoolean(fields, "canGetStarRevenueStatistics", false),
             isMutualContact = fieldBoolean(fields, "isMutualContact", false),

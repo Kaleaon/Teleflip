@@ -554,6 +554,15 @@ data class ChatModel(
     // no access and renders nothing.
     // Groups only. Display only.
     val canGetStarRevenueStatistics: Boolean = false,
+    // Whether the user can enable paid
+    // reactions, from TdApi
+    // .SupergroupFullInfo
+    // .canEnablePaidReaction via
+    // UpdateSupergroupFullInfo (378).
+    // Positive-only: false is unknown or
+    // cannot enable and renders nothing.
+    // Groups only. Display only.
+    val canEnablePaidReaction: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
