@@ -13,7 +13,7 @@ import com.teleflip.app.input.KeypadInputEngine
 
 abstract class BaseDialog(
     context: Context,
-    themeResId: Int = R.style.Theme_TeleFlip,
+    themeResId: Int = 0,
 ) : Dialog(context, themeResId) {
     var softkeyManager: SoftkeyManager? = null
         protected set

@@ -146,6 +146,7 @@ class GifStickerPickerDialog(
         updateSoftkeys(currentPack?.items?.firstOrNull())
 
         val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
+        rv?.itemAnimator = null
         rv?.layoutManager = GridLayoutManager(context, GRID_COLUMNS)
         adapter =
             PickerGridAdapter(
@@ -614,42 +615,16 @@ class GifStickerPickerDialog(
                 fileId = item.fileId,
                 filePath = item.filePath,
             )
-        confirmPaidPickerSend(paidMessageSendCoordinator, chat) { paidStarCount ->
-            when (route) {
-                MediaSearchPolicy.GifSendRoute.INLINE_RESULT ->
-                    telegramManager.sendInlineQueryResult(
-                        chat.id,
-                        item.rawGif?.queryId ?: 0L,
-                        item.rawGif?.resultId.orEmpty(),
-                        replyToMessageId = replyToMessageId,
-                        paidMessageStarCount = paidStarCount,
-                    )
-                MediaSearchPolicy.GifSendRoute.SAVED_ANIMATION ->
-                    telegramManager.sendSavedAnimation(
-                        chat.id,
-                        item.fileId,
-                        item.rawGif?.durationSeconds ?: 0,
-                        item.title,
-                        replyToMessageId = replyToMessageId,
-                        paidMessageStarCount = paidStarCount,
-                    )
-                MediaSearchPolicy.GifSendRoute.DOCUMENT ->
-                    telegramManager.sendDocument(
-                        chat.id,
-                        item.filePath.orEmpty(),
-                        item.title,
-                        replyToMessageId = replyToMessageId,
-                        paidMessageStarCount = paidStarCount,
-                    )
-                MediaSearchPolicy.GifSendRoute.TEXT ->
-                    telegramManager.sendMessage(
-                        chat.id,
-                        "🎞️ [${item.title}]",
-                        replyToMessageId = replyToMessageId,
-                        paidMessageStarCount = paidStarCount,
-                    )
-            }
-        }
+        val manager = telegramManager
+        val targetChat = chat
+        val chatId = targetChat.id
+        val replyId = replyToMessageId
+        val pickedItem = item
+        confirmPaidPickerSend(
+            coordinator = paidMessageSendCoordinator,
+            chat = targetChat,
+            onConfirm = buildGifSendAction(manager, chatId, replyId, route, pickedItem),
+        )
     }
 
     private fun sendStickerItem(item: PickerItem) {
@@ -657,38 +632,16 @@ class GifStickerPickerDialog(
             onSendSticker.invoke(item.rawSticker ?: StickerItem(item.fileId, item.emoji, item.filePath, item.title))
             return
         }
-        confirmPaidPickerSend(paidMessageSendCoordinator, chat) { paidStarCount ->
-            if (item.fileId > 0) {
-                telegramManager.sendSticker(
-                    chat.id,
-                    item.fileId,
-                    item.emoji,
-                    replyToMessageId = replyToMessageId,
-                    paidMessageStarCount = paidStarCount,
-                )
-            } else if (item.emoji.isNotBlank()) {
-                telegramManager.sendStickerEmoji(
-                    chat.id,
-                    item.emoji,
-                    replyToMessageId = replyToMessageId,
-                    paidMessageStarCount = paidStarCount,
-                )
-            } else if (!item.filePath.isNullOrBlank()) {
-                telegramManager.sendLocalSticker(
-                    chat.id,
-                    item.filePath,
-                    replyToMessageId,
-                    paidMessageStarCount = paidStarCount,
-                )
-            } else {
-                telegramManager.sendMessage(
-                    chat.id,
-                    item.title,
-                    replyToMessageId = replyToMessageId,
-                    paidMessageStarCount = paidStarCount,
-                )
-            }
-        }
+        val manager = telegramManager
+        val targetChat = chat
+        val chatId = targetChat.id
+        val replyId = replyToMessageId
+        val pickedItem = item
+        confirmPaidPickerSend(
+            coordinator = paidMessageSendCoordinator,
+            chat = targetChat,
+            onConfirm = buildStickerSendAction(manager, chatId, replyId, pickedItem),
+        )
     }
 
     override fun onKeyDown(
@@ -724,7 +677,10 @@ class GifStickerPickerDialog(
                 val holder = rv.getChildViewHolder(rv.getChildAt(i)) as? PickerGridAdapter.PickerViewHolder
                 holder?.clearImage()
             }
+            rv.adapter = null
         }
+        adapter = null
+        packs.clear()
         super.onStop()
     }
 
@@ -747,6 +703,10 @@ private class PickerGridAdapter(
 ) : RecyclerView.Adapter<PickerGridAdapter.PickerViewHolder>() {
     private val items = mutableListOf<PickerItem>()
 
+    companion object {
+        const val PAYLOAD_THUMBNAIL = "PAYLOAD_THUMBNAIL"
+    }
+
     fun submitItems(newItems: List<PickerItem>) {
         items.clear()
         items.addAll(newItems)
@@ -763,7 +723,7 @@ private class PickerGridAdapter(
                 val updated = items[i].withFilePath(filePath)
                 items[i] = updated
                 updatedItem = updated
-                notifyItemChanged(i)
+                notifyItemChanged(i, PAYLOAD_THUMBNAIL)
             }
         }
         return updatedItem
@@ -775,6 +735,18 @@ private class PickerGridAdapter(
     ): PickerViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_gif_sticker_picker, parent, false)
         return PickerViewHolder(view, onItemClick, onItemFocused)
+    }
+
+    override fun onBindViewHolder(
+        holder: PickerViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.any { it == PAYLOAD_THUMBNAIL }) {
+            holder.bindThumbnail(items[position])
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
     }
 
     override fun onBindViewHolder(
@@ -800,10 +772,27 @@ private class PickerGridAdapter(
         private val ivThumb: ImageView = itemView.findViewById(R.id.iv_picker_thumb)
         private val tvEmoji: TextView = itemView.findViewById(R.id.tv_picker_emoji)
         private val tvCaption: TextView = itemView.findViewById(R.id.tv_picker_caption)
+        private var boundItem: PickerItem? = null
+
+        init {
+            itemView.setOnClickListener {
+                boundItem?.let(onItemClick)
+            }
+            itemView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    boundItem?.let(onItemFocused)
+                }
+            }
+        }
 
         fun bind(item: PickerItem) {
             tvCaption.text = item.title
+            itemView.contentDescription = item.title
+            bindThumbnail(item)
+        }
 
+        fun bindThumbnail(item: PickerItem) {
+            boundItem = item
             val path = item.filePath
             if (!path.isNullOrBlank()) {
                 val thumbPx = (PICKER_THUMB_SIZE_DP * itemView.resources.displayMetrics.density).toInt().coerceAtLeast(1)
@@ -822,16 +811,6 @@ private class PickerGridAdapter(
             } else {
                 clearImage()
                 showFallbackText(item)
-            }
-
-            itemView.contentDescription = item.title
-            itemView.setOnClickListener {
-                onItemClick(item)
-            }
-            itemView.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) {
-                    onItemFocused(item)
-                }
             }
         }
 
@@ -1014,3 +993,86 @@ private fun confirmPaidPickerSend(
         onConfirm(0L)
     }
 }
+
+private fun buildGifSendAction(
+    telegramManager: TelegramManager,
+    chatId: Long,
+    replyToMessageId: Long,
+    route: MediaSearchPolicy.GifSendRoute,
+    item: PickerItem,
+): (Long) -> Unit =
+    { paidStarCount ->
+        when (route) {
+            MediaSearchPolicy.GifSendRoute.INLINE_RESULT ->
+                telegramManager.sendInlineQueryResult(
+                    chatId,
+                    item.rawGif?.queryId ?: 0L,
+                    item.rawGif?.resultId.orEmpty(),
+                    replyToMessageId = replyToMessageId,
+                    paidMessageStarCount = paidStarCount,
+                )
+            MediaSearchPolicy.GifSendRoute.SAVED_ANIMATION ->
+                telegramManager.sendSavedAnimation(
+                    chatId,
+                    item.fileId,
+                    item.rawGif?.durationSeconds ?: 0,
+                    item.title,
+                    replyToMessageId = replyToMessageId,
+                    paidMessageStarCount = paidStarCount,
+                )
+            MediaSearchPolicy.GifSendRoute.DOCUMENT ->
+                telegramManager.sendDocument(
+                    chatId,
+                    item.filePath.orEmpty(),
+                    item.title,
+                    replyToMessageId = replyToMessageId,
+                    paidMessageStarCount = paidStarCount,
+                )
+            MediaSearchPolicy.GifSendRoute.TEXT ->
+                telegramManager.sendMessage(
+                    chatId,
+                    "🎞️ [${item.title}]",
+                    replyToMessageId = replyToMessageId,
+                    paidMessageStarCount = paidStarCount,
+                )
+        }
+    }
+
+private fun buildStickerSendAction(
+    telegramManager: TelegramManager,
+    chatId: Long,
+    replyToMessageId: Long,
+    item: PickerItem,
+): (Long) -> Unit =
+    { paidStarCount ->
+        if (item.fileId > 0) {
+            telegramManager.sendSticker(
+                chatId,
+                item.fileId,
+                item.emoji,
+                replyToMessageId = replyToMessageId,
+                paidMessageStarCount = paidStarCount,
+            )
+        } else if (item.emoji.isNotBlank()) {
+            telegramManager.sendStickerEmoji(
+                chatId,
+                item.emoji,
+                replyToMessageId = replyToMessageId,
+                paidMessageStarCount = paidStarCount,
+            )
+        } else if (!item.filePath.isNullOrBlank()) {
+            telegramManager.sendLocalSticker(
+                chatId,
+                item.filePath,
+                replyToMessageId,
+                paidMessageStarCount = paidStarCount,
+            )
+        } else {
+            telegramManager.sendMessage(
+                chatId,
+                item.title,
+                replyToMessageId = replyToMessageId,
+                paidMessageStarCount = paidStarCount,
+            )
+        }
+    }

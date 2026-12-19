@@ -40,13 +40,19 @@ class BrowserFocusIndexerJsTest {
         function makeEl(r, idx) {
           var outlineWrites = 0;
           var outlineVal = '';
+          var attrWrites = 0;
+          var attrs = {};
+          var focusCalls = [];
           return {
             idx: idx,
             tagName: 'A',
             hidden: false,
             disabled: false,
             scrolledIntoView: 0,
-            getAttribute: function () { return null; },
+            getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+            setAttribute: function (k, v) { attrWrites++; attrs[k] = String(v); },
+            removeAttribute: function (k) { attrWrites++; delete attrs[k]; },
+            focus: function (opts) { focusCalls.push(opts || null); },
             getBoundingClientRect: function () {
               return {
                 left: r[0], top: r[1], right: r[2], bottom: r[3],
@@ -58,7 +64,9 @@ class BrowserFocusIndexerJsTest {
               get outline() { return outlineVal; },
               set outline(v) { outlineWrites++; outlineVal = v; }
             },
-            get outlineWrites() { return outlineWrites; }
+            get outlineWrites() { return outlineWrites; },
+            get attrWrites() { return attrWrites; },
+            get focusCalls() { return focusCalls; }
           };
         }
         var mockEls = ($rectsJson).map(makeEl);
@@ -191,25 +199,28 @@ class BrowserFocusIndexerJsTest {
         val script =
             """
             ${jsHarnessHeader(rectsToJson(gridRects()))}
+            mockEls[0].style.outline = '1px dashed red';
             window.__teleflip.collect();
             window.__teleflip.highlight(0);
-            var afterFirst = mockEls.map(function (e) { return e.outlineWrites; });
+            var afterFirst = mockEls.map(function (e) { return e.attrWrites; });
             window.__teleflip.highlight(4);
-            var afterSecond = mockEls.map(function (e) { return e.outlineWrites; });
+            var afterSecond = mockEls.map(function (e) { return e.attrWrites; });
             var mutatedBetween1And2 = 0;
             for (var i = 0; i < mockEls.length; i++) {
               if (afterSecond[i] > afterFirst[i]) mutatedBetween1And2++;
             }
-            var oldCleared = mockEls[0].style.outline === '';
-            var newHighlighted = mockEls[4].style.outline === '3px solid #ffcc00';
+            var oldCleared = mockEls[0].getAttribute('data-teleflip-focus') === null;
+            var inlineOutlinePreserved = mockEls[0].style.outline === '1px dashed red';
+            var newHighlighted = mockEls[4].getAttribute('data-teleflip-focus') === '1';
             window.__teleflip.highlight(-1);
-            var clearedByMinusOne = mockEls[4].style.outline === '';
+            var clearedByMinusOne = mockEls[4].getAttribute('data-teleflip-focus') === null;
             window.__teleflip.highlight(2);
             window.__teleflip.collect();
-            var clearedByCollect = mockEls[2].style.outline === '';
+            var clearedByCollect = mockEls[2].getAttribute('data-teleflip-focus') === null;
             console.log(JSON.stringify({
               mutatedBetween1And2: mutatedBetween1And2,
               oldCleared: oldCleared,
+              inlineOutlinePreserved: inlineOutlinePreserved,
               newHighlighted: newHighlighted,
               clearedByMinusOne: clearedByMinusOne,
               clearedByCollect: clearedByCollect
@@ -218,6 +229,7 @@ class BrowserFocusIndexerJsTest {
         val out = runNode(script)
         assertTrue("Expected <= 2 DOM mutations, got $out", out.contains("\"mutatedBetween1And2\":2"))
         assertTrue("Expected oldCleared=true, got $out", out.contains("\"oldCleared\":true"))
+        assertTrue("Expected inlineOutlinePreserved=true, got $out", out.contains("\"inlineOutlinePreserved\":true"))
         assertTrue("Expected newHighlighted=true, got $out", out.contains("\"newHighlighted\":true"))
         assertTrue("Expected clearedByMinusOne=true, got $out", out.contains("\"clearedByMinusOne\":true"))
         assertTrue("Expected clearedByCollect=true, got $out", out.contains("\"clearedByCollect\":true"))
@@ -474,12 +486,12 @@ class BrowserFocusIndexerJsTest {
             // Re-highlight at preserved index with shouldScroll = false
             window.__teleflip.highlight(reindexed.preservedIndex, false);
             var scrollAfterNoScrollHighlight = targetEl.scrolledIntoView;
-            var outlineStillApplied = targetEl.style.outline === '3px solid #ffcc00';
+            var outlineStillApplied = targetEl.getAttribute('data-teleflip-focus') === '1';
 
-            // Remove targetEl from DOM and reindex -> preservedIndex should be -1 and outline cleared
+            // Remove targetEl from DOM and reindex -> preservedIndex should be -1 and focus attribute cleared
             mockEls.splice(reindexed.preservedIndex, 1);
             var afterRemoval = JSON.parse(window.__teleflip.reindex());
-            var outlineClearedOnRemoval = targetEl.style.outline === '';
+            var outlineClearedOnRemoval = targetEl.getAttribute('data-teleflip-focus') === null;
 
             console.log(JSON.stringify({
               reindexed: reindexed,
@@ -537,14 +549,14 @@ class BrowserFocusIndexerJsTest {
             };
             var initialCount = window.__teleflip.collect();
             window.__teleflip.highlight(2);
-            var highlightedBeforePause = mockEls[2].style.outline === '3px solid #ffcc00';
+            var highlightedBeforePause = mockEls[2].getAttribute('data-teleflip-focus') === '1';
             window.__teleflip.startObserver();
             observerCallback();
             var pendingBeforePause = Object.keys(timers).length;
             window.__teleflip.pauseObserver();
             var pendingAfterPause = Object.keys(timers).length;
             var countAfterPause = window.__teleflip.count();
-            var outlineAfterPause = mockEls[2].style.outline;
+            var outlineAfterPause = mockEls[2].getAttribute('data-teleflip-focus') || '';
             // Verify resumeObserver re-attaches and debounced callback notifies bridge
             window.__teleflip.resumeObserver();
             observerCallback();

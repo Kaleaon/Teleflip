@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.media.AudioFocusRequest
@@ -57,6 +58,8 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.io.FileOutputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -78,53 +81,71 @@ class ViewOnceUiTest {
         FallbackMediaResolver.clearResolvedPathCache()
     }
 
+    private fun createValidPng(name: String): File {
+        val file = tempFolder.newFile(name)
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        bitmap.recycle()
+        return file
+    }
+
     @Test
     fun viewOnceMediaDialogAppliesFlagSecureDispatchesOpenContentAndSkipsResumePrefs() {
-        val photoFile = tempFolder.newFile("secret_photo.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
-        val message =
-            MessageModel(
-                id = 701L,
-                chatId = 42L,
-                senderName = "Alex",
-                text = "📷 [Photo]",
-                time = "19:43",
-                isOutbound = false,
-                mediaType = MediaType.PHOTO,
-                mediaFileId = 999,
-                mediaFilePath = photoFile.absolutePath,
-                isViewOnce = true,
-            )
-        val updates = MutableStateFlow(mapOf(42L to listOf(message)))
-        val opened = mutableListOf<Pair<Long, Long>>()
+        val photoFile = createValidPng("secret_photo.png")
+        val previousLoader = Coil.imageLoader(context)
+        val syncLoader = ImageLoader.Builder(context).dispatcher(Dispatchers.Unconfined).build()
+        Coil.setImageLoader(syncLoader)
+        try {
+            val message =
+                MessageModel(
+                    id = 701L,
+                    chatId = 42L,
+                    senderName = "Alex",
+                    text = "📷 [Photo]",
+                    time = "19:43",
+                    isOutbound = false,
+                    mediaType = MediaType.PHOTO,
+                    mediaFileId = 999,
+                    mediaFilePath = photoFile.absolutePath,
+                    isViewOnce = true,
+                )
+            val updates = MutableStateFlow(mapOf(42L to listOf(message)))
+            val opened = mutableListOf<Pair<Long, Long>>()
 
-        val dialog =
-            ViewOnceMediaDialog(
-                context = context,
-                message = message,
-                onOpenContent = { chatId, msgId -> opened.add(chatId to msgId) },
-                onRequestDownload = {},
-                messageUpdates = updates,
-                ioDispatcher = UnconfinedTestDispatcher(),
-            )
-        dialog.show()
-        shadowOf(Looper.getMainLooper()).idle()
+            val dialog =
+                ViewOnceMediaDialog(
+                    context = context,
+                    message = message,
+                    onOpenContent = { chatId, msgId -> opened.add(chatId to msgId) },
+                    onRequestDownload = {},
+                    messageUpdates = updates,
+                    ioDispatcher = UnconfinedTestDispatcher(),
+                )
+            dialog.show()
+            shadowOf(Looper.getMainLooper()).idle()
 
-        val flags = dialog.window!!.attributes.flags
-        assertTrue((flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
-        assertEquals("Alex", dialog.findViewById<TextView>(R.id.tv_view_once_sender)?.text?.toString())
-        assertEquals("1x View once", dialog.findViewById<TextView>(R.id.tv_view_once_badge)?.text?.toString())
-        assertEquals("Closes after viewing", dialog.findViewById<TextView>(R.id.tv_view_once_note)?.text?.toString())
-        assertEquals("Zoom", dialog.findViewById<TextView>(R.id.tv_softkey_left)?.text?.toString())
-        assertEquals("Reset", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text?.toString())
-        assertEquals("Close", dialog.findViewById<TextView>(R.id.tv_softkey_right)?.text?.toString())
-        assertEquals(listOf(42L to 701L), opened)
+            val flags = dialog.window!!.attributes.flags
+            assertTrue((flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
+            assertEquals("Alex", dialog.findViewById<TextView>(R.id.tv_view_once_sender)?.text?.toString())
+            assertEquals("1x View once", dialog.findViewById<TextView>(R.id.tv_view_once_badge)?.text?.toString())
+            assertEquals("Closes after viewing", dialog.findViewById<TextView>(R.id.tv_view_once_note)?.text?.toString())
+            assertEquals("Zoom", dialog.findViewById<TextView>(R.id.tv_softkey_left)?.text?.toString())
+            assertEquals("Reset", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text?.toString())
+            assertEquals("Close", dialog.findViewById<TextView>(R.id.tv_softkey_right)?.text?.toString())
+            assertEquals(listOf(42L to 701L), opened)
 
-        val prefs = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
-        assertTrue(prefs.all.keys.none { it.startsWith("video_resume_") })
+            val prefs = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+            assertTrue(prefs.all.keys.none { it.startsWith("video_resume_") })
 
-        updates.value = mapOf(42L to listOf(message.copy(isExpiredMedia = true, mediaFilePath = null, mediaType = MediaType.NONE)))
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(dialog.isShowing)
+            updates.value = mapOf(42L to listOf(message.copy(isExpiredMedia = true, mediaFilePath = null, mediaType = MediaType.NONE)))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(dialog.isShowing)
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            syncLoader.shutdown()
+        }
     }
 
     @Test
@@ -441,58 +462,66 @@ class ViewOnceUiTest {
 
     @Test
     fun viewOnceBindMediaRunsFileCheckOffMainThreadAndCancelsOnStop() {
-        val photoFile = tempFolder.newFile("async_photo.jpg").apply { writeBytes(byteArrayOf(4, 5, 6)) }
-        val message =
-            MessageModel(
-                id = 703L,
-                chatId = 42L,
-                senderName = "Alex",
-                text = "📷 [Photo]",
-                time = "19:46",
-                isOutbound = false,
-                mediaType = MediaType.PHOTO,
-                mediaFileId = 1002,
-                mediaFilePath = photoFile.absolutePath,
-                isViewOnce = true,
-            )
+        val photoFile = createValidPng("async_photo.png")
+        val previousLoader = Coil.imageLoader(context)
+        val syncLoader = ImageLoader.Builder(context).dispatcher(Dispatchers.Unconfined).build()
+        Coil.setImageLoader(syncLoader)
+        try {
+            val message =
+                MessageModel(
+                    id = 703L,
+                    chatId = 42L,
+                    senderName = "Alex",
+                    text = "📷 [Photo]",
+                    time = "19:46",
+                    isOutbound = false,
+                    mediaType = MediaType.PHOTO,
+                    mediaFileId = 1002,
+                    mediaFilePath = photoFile.absolutePath,
+                    isViewOnce = true,
+                )
 
-        val stopDispatcher = StandardTestDispatcher()
-        val openedStopped = mutableListOf<Pair<Long, Long>>()
-        val stoppedDialog =
-            ViewOnceMediaDialog(
-                context = context,
-                message = message,
-                onOpenContent = { chatId, msgId -> openedStopped.add(chatId to msgId) },
-                onRequestDownload = {},
-                ioDispatcher = stopDispatcher,
-            )
-        stoppedDialog.show()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("onOpenContent must not fire synchronously before IO completes", openedStopped.isEmpty())
+            val stopDispatcher = StandardTestDispatcher()
+            val openedStopped = mutableListOf<Pair<Long, Long>>()
+            val stoppedDialog =
+                ViewOnceMediaDialog(
+                    context = context,
+                    message = message,
+                    onOpenContent = { chatId, msgId -> openedStopped.add(chatId to msgId) },
+                    onRequestDownload = {},
+                    ioDispatcher = stopDispatcher,
+                )
+            stoppedDialog.show()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("onOpenContent must not fire synchronously before IO completes", openedStopped.isEmpty())
 
-        stoppedDialog.onStop()
-        stopDispatcher.scheduler.advanceUntilIdle()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("onOpenContent must not fire after onStop() cancels IO", openedStopped.isEmpty())
+            stoppedDialog.onStop()
+            stopDispatcher.scheduler.advanceUntilIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("onOpenContent must not fire after onStop() cancels IO", openedStopped.isEmpty())
 
-        val readyDispatcher = StandardTestDispatcher()
-        val openedReady = mutableListOf<Pair<Long, Long>>()
-        val readyDialog =
-            ViewOnceMediaDialog(
-                context = context,
-                message = message,
-                onOpenContent = { chatId, msgId -> openedReady.add(chatId to msgId) },
-                onRequestDownload = {},
-                ioDispatcher = readyDispatcher,
-            )
-        readyDialog.show()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(openedReady.isEmpty())
+            val readyDispatcher = StandardTestDispatcher()
+            val openedReady = mutableListOf<Pair<Long, Long>>()
+            val readyDialog =
+                ViewOnceMediaDialog(
+                    context = context,
+                    message = message,
+                    onOpenContent = { chatId, msgId -> openedReady.add(chatId to msgId) },
+                    onRequestDownload = {},
+                    ioDispatcher = readyDispatcher,
+                )
+            readyDialog.show()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(openedReady.isEmpty())
 
-        readyDispatcher.scheduler.advanceUntilIdle()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf(42L to 703L), openedReady)
-        readyDialog.dismiss()
+            readyDispatcher.scheduler.advanceUntilIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(42L to 703L), openedReady)
+            readyDialog.dismiss()
+        } finally {
+            Coil.setImageLoader(previousLoader)
+            syncLoader.shutdown()
+        }
     }
 
     @Test

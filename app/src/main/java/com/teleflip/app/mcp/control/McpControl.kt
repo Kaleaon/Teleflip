@@ -1,20 +1,19 @@
 package com.teleflip.app.mcp.control
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
-import android.util.Base64
 import com.teleflip.app.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.OutputStream
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.SecureRandom
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.Base64
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import javax.net.ssl.SSLSocketFactory
 
 /**
@@ -42,6 +41,31 @@ object McpControl {
     private const val KEY_EVENTS = "events"
     private const val MAX_EVENTS = 200
     private const val MAX_FRAME_BYTES = 256 * 1024
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val DEFAULT_INITIAL_BACKOFF_MS = 2_000L
+    private const val MAX_BACKOFF_MS = 60_000L
+
+    private val stateLock = Any()
+    private val eventLogCache = McpEventLogCache(PREFS, KEY_EVENTS, MAX_EVENTS)
+
+    private var generation: Long = 0L
+    private var relayThread: Thread? = null
+    private var socket: Socket? = null
+
+    private val defaultSecureRandom = SecureRandom()
+    internal var secureRandom: SecureRandom = defaultSecureRandom
+    internal var socketConnector: (String, Int, Int) -> Socket = ::defaultConnectSocket
+    internal var initialBackoffMs: Long = DEFAULT_INITIAL_BACKOFF_MS
+    internal var logFlushDelayMs: Long
+        get() = eventLogCache.flushDelayMs
+        set(value) {
+            eventLogCache.flushDelayMs = value
+        }
+
+    private val closeExecutor: ExecutorService =
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "mcp-control-close").apply { isDaemon = true }
+        }
 
     @Volatile
     var enabled: Boolean = false
@@ -64,10 +88,6 @@ object McpControl {
     @Volatile
     private var host: Host? = null
 
-    @Volatile
-    private var socket: Socket? = null
-
-    private var prefs: SharedPreferences? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun registerHost(newHost: Host) {
@@ -94,98 +114,237 @@ object McpControl {
         }
 
     fun enable(context: Context) {
-        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        room = randomId(18)
-        token = randomId(32)
-        enabled = true
+        eventLogCache.ensureHydrated(context)
+        val newRoom = randomId(18)
+        val newToken = randomId(32)
+        val previousThread: Thread?
+        val previousSocket: Socket?
+        val nextThread: Thread
+        synchronized(stateLock) {
+            generation += 1L
+            val sessionGen = generation
+            previousThread = relayThread
+            previousSocket = socket
+            socket = null
+            room = newRoom
+            token = newToken
+            enabled = true
+            connected = false
+            peerOnline = false
+            nextThread =
+                Thread({ relayLoop(sessionGen, newRoom, newToken) }, "mcp-control-relay").apply {
+                    isDaemon = true
+                }
+            relayThread = nextThread
+        }
+        previousThread?.interrupt()
+        closeSocketAsync(previousSocket)
         log("MCP controls enabled, fresh room/token minted")
-        Thread({ relayLoop() }, "mcp-control-relay").apply { isDaemon = true }.start()
+        nextThread.start()
     }
 
     fun disable() {
-        enabled = false
-        connected = false
-        peerOnline = false
-        room = ""
-        token = ""
+        val previousThread: Thread?
+        val previousSocket: Socket?
+        synchronized(stateLock) {
+            generation += 1L
+            enabled = false
+            connected = false
+            peerOnline = false
+            room = ""
+            token = ""
+            previousThread = relayThread
+            relayThread = null
+            previousSocket = socket
+            socket = null
+        }
+        previousThread?.interrupt()
+        closeSocketAsync(previousSocket)
         log("MCP controls disabled, block revoked")
-        closeSocket()
     }
 
-    fun events(context: Context): List<String> {
-        val store = prefs ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs = store
-        return store.getString(KEY_EVENTS, "")?.lines()?.filter { it.isNotEmpty() } ?: emptyList()
-    }
+    fun events(context: Context): List<String> = eventLogCache.snapshot(context)
 
-    fun clearEvents(context: Context) {
-        val store = prefs ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs = store
-        store.edit().remove(KEY_EVENTS).apply()
-        log("event log cleared")
-    }
+    fun clearEvents(context: Context) = eventLogCache.clear(context)
 
-    fun log(message: String) {
-        val store = prefs ?: return
-        val stamp = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-        val kept = (eventsFrom(store) + "$stamp $message").takeLast(MAX_EVENTS)
-        store.edit().putString(KEY_EVENTS, kept.joinToString("\n")).apply()
-    }
-
-    private fun eventsFrom(store: SharedPreferences): List<String> = store.getString(KEY_EVENTS, "")?.lines()?.filter { it.isNotEmpty() } ?: emptyList()
+    fun log(message: String) = eventLogCache.append(message)
 
     private fun screenName(): String = host?.screenName() ?: "unknown"
 
     private fun randomId(bytes: Int): String {
         val raw = ByteArray(bytes)
-        SecureRandom().nextBytes(raw)
-        return Base64.encodeToString(raw, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        secureRandom.nextBytes(raw)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(raw)
     }
 
-    private fun closeSocket() {
+    private fun isCurrentGeneration(sessionGen: Long): Boolean =
+        synchronized(stateLock) {
+            enabled && generation == sessionGen
+        }
+
+    private fun defaultConnectSocket(
+        host: String,
+        port: Int,
+        connectTimeoutMs: Int,
+    ): Socket {
+        val ssl = SSLSocketFactory.getDefault().createSocket()
         try {
-            socket?.close()
-        } catch (_: Exception) {
+            ssl.connect(InetSocketAddress(host, port), connectTimeoutMs)
+            return ssl
+        } catch (e: Exception) {
+            closeQuietly(ssl)
+            throw e
+        }
+    }
+
+    private fun closeSocketAsync(toClose: Socket?) {
+        if (toClose == null) return
+        closeExecutor.execute { closeQuietly(toClose) }
+    }
+
+    private fun closeQuietly(toClose: Socket?) {
+        if (toClose == null) return
+        try {
+            toClose.close()
+        } catch (ignored: Exception) {
             // Already gone; disabling must never crash the app.
         }
-        socket = null
+    }
+
+    internal fun activeRelayThreadForTesting(): Thread? = synchronized(stateLock) { relayThread }
+
+    internal fun resetForTesting() {
+        val previousThread: Thread?
+        val previousSocket: Socket?
+        synchronized(stateLock) {
+            generation += 1L
+            enabled = false
+            connected = false
+            peerOnline = false
+            room = ""
+            token = ""
+            previousThread = relayThread
+            relayThread = null
+            previousSocket = socket
+            socket = null
+        }
+        previousThread?.interrupt()
+        closeQuietly(previousSocket)
+        try {
+            previousThread?.join(2_000L)
+        } catch (ignored: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        eventLogCache.resetForTesting()
+        host = null
+        socketConnector = ::defaultConnectSocket
+        secureRandom = defaultSecureRandom
+        initialBackoffMs = DEFAULT_INITIAL_BACKOFF_MS
     }
 
     // ---- Relay connection (hand-rolled WebSocket client over TLS) ----
 
-    private fun relayLoop() {
-        var backoffMs = 2_000L
-        while (enabled) {
-            try {
-                runRelaySession()
-                backoffMs = 2_000L
-            } catch (e: Exception) {
-                if (enabled) log("relay connection lost: ${e.javaClass.simpleName}")
+    private fun relayLoop(
+        sessionGen: Long,
+        currentRoom: String,
+        currentToken: String,
+    ) {
+        var backoffMs = initialBackoffMs
+        try {
+            while (isCurrentGeneration(sessionGen)) {
+                try {
+                    runRelaySession(sessionGen, currentRoom, currentToken)
+                    backoffMs = initialBackoffMs
+                } catch (e: Exception) {
+                    if (isCurrentGeneration(sessionGen)) {
+                        log("relay connection lost: ${e.javaClass.simpleName}")
+                    }
+                }
+                if (!isCurrentGeneration(sessionGen)) break
+                try {
+                    Thread.sleep(backoffMs)
+                } catch (ignored: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+                backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
             }
-            connected = false
-            peerOnline = false
-            closeSocket()
-            if (!enabled) break
-            try {
-                Thread.sleep(backoffMs)
-            } catch (_: InterruptedException) {
-                break
+        } finally {
+            synchronized(stateLock) {
+                if (generation == sessionGen) {
+                    connected = false
+                    peerOnline = false
+                    relayThread = null
+                }
             }
-            backoffMs = (backoffMs * 2).coerceAtMost(60_000L)
         }
     }
 
-    private fun runRelaySession() {
-        val currentRoom = room
-        val currentToken = token
-        val ssl = SSLSocketFactory.getDefault().createSocket(McpControlBlock.RELAY_HOST, 443)
-        socket = ssl
-        ssl.soTimeout = 90_000
-        val input = BufferedInputStream(ssl.getInputStream())
-        val output = ssl.getOutputStream()
-        handshake(input, output, currentRoom, currentToken)
-        connected = true
-        log("relay connected (room ${currentRoom.take(4)}...)")
+    private fun runRelaySession(
+        sessionGen: Long,
+        currentRoom: String,
+        currentToken: String,
+    ) {
+        if (!isCurrentGeneration(sessionGen)) return
+        val ssl = socketConnector(McpControlBlock.RELAY_HOST, 443, CONNECT_TIMEOUT_MS)
+        if (!attachSocketIfCurrent(sessionGen, ssl)) {
+            closeQuietly(ssl)
+            return
+        }
+        try {
+            ssl.soTimeout = 90_000
+            val input = BufferedInputStream(ssl.getInputStream())
+            val output = ssl.getOutputStream()
+            handshake(input, output, currentRoom, currentToken)
+            if (!markConnectedIfCurrent(sessionGen)) return
+            log("relay connected (room ${currentRoom.take(4)}...)")
+            sendAppReady(output)
+            processRelayFrames(sessionGen, input, output)
+        } finally {
+            detachSocketAndDisconnect(sessionGen, ssl)
+            closeQuietly(ssl)
+        }
+    }
+
+    private fun attachSocketIfCurrent(
+        sessionGen: Long,
+        ssl: Socket,
+    ): Boolean =
+        synchronized(stateLock) {
+            if (enabled && generation == sessionGen) {
+                socket = ssl
+                true
+            } else {
+                false
+            }
+        }
+
+    private fun markConnectedIfCurrent(sessionGen: Long): Boolean =
+        synchronized(stateLock) {
+            if (enabled && generation == sessionGen) {
+                connected = true
+                true
+            } else {
+                false
+            }
+        }
+
+    private fun detachSocketAndDisconnect(
+        sessionGen: Long,
+        ssl: Socket,
+    ) {
+        synchronized(stateLock) {
+            if (socket == ssl) {
+                socket = null
+            }
+            if (generation == sessionGen) {
+                connected = false
+                peerOnline = false
+            }
+        }
+    }
+
+    private fun sendAppReady(output: OutputStream) {
         sendText(
             output,
             JSONObject()
@@ -194,9 +353,17 @@ object McpControl {
                 .put("version", BuildConfig.VERSION_NAME)
                 .toString(),
         )
+    }
+
+    private fun processRelayFrames(
+        sessionGen: Long,
+        input: BufferedInputStream,
+        output: OutputStream,
+    ) {
         var lastPing = System.currentTimeMillis()
-        while (enabled) {
+        while (isCurrentGeneration(sessionGen)) {
             val frame = readFrame(input) ?: break
+            if (!isCurrentGeneration(sessionGen)) break
             when (frame.opcode) {
                 OP_TEXT -> handleText(output, String(frame.payload, Charsets.UTF_8))
                 OP_PING -> sendFrame(output, OP_PONG, frame.payload)
@@ -217,8 +384,8 @@ object McpControl {
         currentToken: String,
     ) {
         val keyRaw = ByteArray(16)
-        SecureRandom().nextBytes(keyRaw)
-        val key = Base64.encodeToString(keyRaw, Base64.NO_WRAP)
+        secureRandom.nextBytes(keyRaw)
+        val key = Base64.getEncoder().encodeToString(keyRaw)
         val request =
             "GET /relay/$currentRoom?role=app HTTP/1.1\r\n" +
                 "Host: ${McpControlBlock.RELAY_HOST}\r\n" +
@@ -288,30 +455,49 @@ object McpControl {
         sendFrame(output, OP_TEXT, text.toByteArray(Charsets.UTF_8))
     }
 
-    private fun sendFrame(
+    @Synchronized
+    internal fun sendFrame(
         output: OutputStream,
         opcode: Int,
         payload: ByteArray,
     ) {
         val mask = ByteArray(4)
-        SecureRandom().nextBytes(mask)
-        val header = mutableListOf<Byte>()
-        header.add((0x80 or opcode).toByte())
-        when {
-            payload.size < 126 -> header.add((0x80 or payload.size).toByte())
-            payload.size <= 0xFFFF -> {
-                header.add((0x80 or 126).toByte())
-                header.add((payload.size shr 8).toByte())
-                header.add(payload.size.toByte())
+        secureRandom.nextBytes(mask)
+        val headerSize =
+            when {
+                payload.size < 126 -> 6
+                payload.size <= 0xFFFF -> 8
+                else -> 14
             }
-            else -> {
-                header.add((0x80 or 127).toByte())
-                repeat(8) { header.add((payload.size.toLong() shr (56 - it * 8)).toByte()) }
+        val header = ByteArray(headerSize)
+        header[0] = (0x80 or (opcode and 0x0F)).toByte()
+        val maskOffset =
+            when {
+                payload.size < 126 -> {
+                    header[1] = (0x80 or payload.size).toByte()
+                    2
+                }
+                payload.size <= 0xFFFF -> {
+                    header[1] = (0x80 or 126).toByte()
+                    header[2] = (payload.size ushr 8).toByte()
+                    header[3] = payload.size.toByte()
+                    4
+                }
+                else -> {
+                    header[1] = (0x80 or 127).toByte()
+                    val len = payload.size.toLong()
+                    for (i in 0 until 8) {
+                        header[2 + i] = (len ushr (56 - i * 8)).toByte()
+                    }
+                    10
+                }
             }
+        System.arraycopy(mask, 0, header, maskOffset, 4)
+        val masked = ByteArray(payload.size)
+        for (i in payload.indices) {
+            masked[i] = (payload[i].toInt() xor mask[i and 3].toInt()).toByte()
         }
-        header.addAll(mask.toList())
-        val masked = ByteArray(payload.size) { (payload[it].toInt() xor mask[it % 4].toInt()).toByte() }
-        output.write(header.toByteArray())
+        output.write(header)
         output.write(masked)
         output.flush()
     }
@@ -380,7 +566,7 @@ object McpControl {
                         JSONObject().put("name", "teleflip-mcp-control").put("version", BuildConfig.VERSION_NAME),
                     )
             "status" -> statusJson()
-            "events" -> JSONObject().put("events", JSONArray(prefs?.let { eventsFrom(it) } ?: emptyList<String>()))
+            "events" -> JSONObject().put("events", JSONArray(eventLogCache.snapshot()))
             "command" -> commandJson(params.optString("action"))
             "tools/list" -> toolsListJson()
             "tools/call" -> toolCallJson(params)
