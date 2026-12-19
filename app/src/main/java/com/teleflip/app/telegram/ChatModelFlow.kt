@@ -377,6 +377,7 @@ class ChatModelFlow(
                 isInCommunity = existingModel?.isInCommunity ?: false, restrictedCount = existingModel?.restrictedCount ?: 0,
                 giftCount = existingModel?.giftCount ?: 0, hasGuardBot = existingModel?.hasGuardBot ?: false, canSendGift = existingModel?.canSendGift ?: false,
                 myBoostCount = existingModel?.myBoostCount ?: 0, bannedCount = existingModel?.bannedCount ?: 0,
+                hasCustomEmojiStickerSet = existingModel?.hasCustomEmojiStickerSet ?: false,
                 hasPersonalPhoto = existingModel?.hasPersonalPhoto ?: false, showsGiftButton = existingModel?.showsGiftButton ?: false,
                 sponsoredMessagesEnabled = existingModel?.sponsoredMessagesEnabled ?: false, mainProfileTabState = existingModel?.mainProfileTabState ?: 0,
                 voiceNotesRestricted = existingModel?.voiceNotesRestricted ?: false, privateForwards = existingModel?.privateForwards ?: false,

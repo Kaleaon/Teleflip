@@ -495,9 +495,9 @@ class MessageAdapter(
             if (message.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)) {
                 tvMedia.visibility = View.VISIBLE
                 val icon = playbackStateText(message)
-                val translatedCaption = translationResolver?.invoke(message)?.first
                 tvMedia.text =
                     if (message.mediaType == MediaType.AUDIO && message.mediaCaption.isNotBlank()) {
+                        val translatedCaption = translationResolver?.invoke(message)?.first
                         mediaTextWithCaption("🎵 [Audio] ", message, " $icon", translatedCaption)
                     } else if (message.mediaType == MediaType.AUDIO) {
                         "🎵 [Audio] $icon"
@@ -927,6 +927,7 @@ class MessageAdapter(
                 tvStarBadge?.visibility = View.GONE
             }
 
+            val resolvedTranslation = translationResolver?.invoke(message)
             if (message.mediaType == MediaType.POLL && message.pollOptions.isNotEmpty()) {
                 val pollBody =
                     buildString {
@@ -957,21 +958,19 @@ class MessageAdapter(
                 tvText.text = ChecklistPolicy.formatBubbleBody(message)
                 tvText.visibility = View.VISIBLE
             } else {
-                val resolvedTranslation = translationResolver?.invoke(message)
                 bindTextBodyWithTranslation(tvText, message, resolvedTranslation?.first, REDUNDANT_MEDIA_TAGS)
             }
 
-            val resolvedForMediaAndFooter = translationResolver?.invoke(message)
-            if (resolvedForMediaAndFooter != null) {
+            if (resolvedTranslation != null) {
                 bindTranslatedMediaCaption(
                     tvMedia = tvMedia,
                     message = message,
-                    translatedCaption = resolvedForMediaAndFooter.first,
+                    translatedCaption = resolvedTranslation.first,
                     playbackIcon = if (message.mediaType == MediaType.AUDIO) playbackStateText(message) else "",
                     isSpoilerHidden = isMediaSpoilerHidden,
                 )
             }
-            bindTranslationFooterView(tvTranslationFooter, resolvedForMediaAndFooter?.second)
+            bindTranslationFooterView(tvTranslationFooter, resolvedTranslation?.second)
 
             FactCheckLabel.bodyBlock(
                 message.factCheckText,
@@ -1024,19 +1023,19 @@ class MessageAdapter(
                 when (message.status) {
                     MessageStatus.SENDING -> {
                         tvStatus.text = " 🕒"
-                        tvStatus.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
                     }
                     MessageStatus.SENT -> {
                         tvStatus.text = " ✓"
-                        tvStatus.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
                     }
                     MessageStatus.READ -> {
                         tvStatus.text = " ✓✓"
-                        tvStatus.setTextColor(ContextCompat.getColor(context, R.color.focus_highlight))
+                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfFocus))
                     }
                     MessageStatus.FAILED -> {
                         tvStatus.text = " ⚠️"
-                        tvStatus.setTextColor(ContextCompat.getColor(context, R.color.text_error))
+                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextError))
                     }
                 }
             } else {
@@ -1115,7 +1114,7 @@ class MessageAdapter(
             if (key == ReactionMapper.PAID_KEY) {
                 ssb.setSpan(
                     android.text.style.ForegroundColorSpan(
-                        ContextCompat.getColor(context, R.color.focus_highlight_gold),
+                        ThemeApplier.resolveColor(context, R.attr.tfFocusGold),
                     ),
                     chipStart,
                     ssb.length,

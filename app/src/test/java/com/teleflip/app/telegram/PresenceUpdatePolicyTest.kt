@@ -5,6 +5,7 @@ package com.teleflip.app.telegram
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,5 +68,66 @@ class PresenceUpdatePolicyTest {
         map = PresenceUpdatePolicy.boundedStatuses(map, 4L, TdApi.UserStatusRecently(), 3)
         assertEquals(setOf(1L, 3L, 4L), map.keys)
         assertTrue(map[1L] is TdApi.UserStatusOnline)
+    }
+
+    @Test
+    fun `batch bounded statuses returns current map unchanged when all entries are equivalent`() {
+        val initial =
+            mapOf<Long, TdApi.UserStatus>(
+                1L to TdApi.UserStatusOnline(100),
+                2L to TdApi.UserStatusOffline(1_700_000_000),
+            )
+        val updates =
+            mapOf<Long, TdApi.UserStatus>(
+                1L to TdApi.UserStatusOnline(999),
+                2L to TdApi.UserStatusOffline(1_700_000_000),
+            )
+        val merged = PresenceUpdatePolicy.boundedStatuses(initial, updates, TelegramManager.USER_STATUS_CACHE_LIMIT)
+        assertSame(initial, merged)
+    }
+
+    @Test
+    fun `batch bounded statuses merges changed entries and evicts eldest at cap`() {
+        val initial =
+            linkedMapOf<Long, TdApi.UserStatus>(
+                1L to TdApi.UserStatusRecently(),
+                2L to TdApi.UserStatusRecently(),
+                3L to TdApi.UserStatusRecently(),
+            )
+        val updates =
+            linkedMapOf<Long, TdApi.UserStatus>(
+                1L to TdApi.UserStatusOnline(0),
+                4L to TdApi.UserStatusLastWeek(),
+                5L to TdApi.UserStatusLastMonth(),
+            )
+        val merged = PresenceUpdatePolicy.boundedStatuses(initial, updates, 3)
+        assertEquals(listOf(1L, 4L, 5L), merged.keys.toList())
+        assertTrue(merged[1L] is TdApi.UserStatusOnline)
+        assertTrue(merged[4L] is TdApi.UserStatusLastWeek)
+        assertTrue(merged[5L] is TdApi.UserStatusLastMonth)
+    }
+
+    @Test
+    fun `batch bounded statuses enforces USER_STATUS_CACHE_LIMIT eviction`() {
+        val total = TelegramManager.USER_STATUS_CACHE_LIMIT + 50
+        val updates = LinkedHashMap<Long, TdApi.UserStatus>(total)
+        for (id in 1L..total.toLong()) {
+            updates[id] = TdApi.UserStatusRecently()
+        }
+        val merged = PresenceUpdatePolicy.boundedStatuses(emptyMap(), updates, TelegramManager.USER_STATUS_CACHE_LIMIT)
+        assertEquals(TelegramManager.USER_STATUS_CACHE_LIMIT, merged.size)
+        assertFalse(merged.containsKey(1L))
+        assertFalse(merged.containsKey(50L))
+        assertTrue(merged.containsKey(51L))
+        assertTrue(merged.containsKey(total.toLong()))
+    }
+
+    @Test
+    fun `equivalentOrNull treats matching nulls and equivalent statuses as equal`() {
+        assertTrue(PresenceUpdatePolicy.equivalentOrNull(null, null))
+        assertFalse(PresenceUpdatePolicy.equivalentOrNull(null, TdApi.UserStatusOnline(0)))
+        assertFalse(PresenceUpdatePolicy.equivalentOrNull(TdApi.UserStatusOnline(0), null))
+        assertTrue(PresenceUpdatePolicy.equivalentOrNull(TdApi.UserStatusOnline(10), TdApi.UserStatusOnline(20)))
+        assertFalse(PresenceUpdatePolicy.equivalentOrNull(TdApi.UserStatusOnline(10), TdApi.UserStatusRecently()))
     }
 }

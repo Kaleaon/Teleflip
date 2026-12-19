@@ -13,7 +13,10 @@ import com.teleflip.app.model.SavedMessagesTopicModel
 import com.teleflip.app.storage.SavedMessagesMemory
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** Host seam for [SavedMessagesDialogs]: opening/refreshing Saved Messages stays in MainActivity. */
@@ -65,13 +68,17 @@ class SavedMessagesDialogs(
                     telegramManager.savedMessagesTopicCount,
                 ) { topics, tagsMap, count ->
                     Triple(topics, tagsMap[SavedMessagesPolicy.ALL_SAVED_TOPIC_ID].orEmpty(), count)
-                }.collect { (topics, tags, count) ->
-                    dialog.updateContent(
-                        newItems = buildHubRows(savedChat, topics, tags),
-                        newCountLabel = formatTopicCount(count, topics.size),
-                        newStatus = currentNotice,
-                    )
                 }
+                    .distinctUntilChanged()
+                    .conflate()
+                    .collect { (topics, tags, count) ->
+                        dialog.updateContent(
+                            newItems = buildHubRows(savedChat, topics, tags),
+                            newCountLabel = formatTopicCount(count, topics.size),
+                            newStatus = currentNotice,
+                        )
+                        delay(HUB_SYNC_THROTTLE_MS)
+                    }
             }
         dialog.setOnDismissListener { syncJob.cancel() }
         dialog.show()
@@ -390,6 +397,7 @@ class SavedMessagesDialogs(
                 val label = if (topic.isPinned) "📌 Unpin '${topic.title}'" else "📌 Pin '${topic.title}'"
                 MenuOption(idx + 1, label) {
                     telegramManager.toggleSavedMessagesTopicPin(topic.topicId, topic.isPinned) { isNowPinned, error ->
+                        if (activity.isFinishing || activity.isDestroyed) return@toggleSavedMessagesTopicPin
                         if (error != null) {
                             notify(error, true)
                         } else {
@@ -451,5 +459,9 @@ class SavedMessagesDialogs(
     ): String {
         val count = maxOf(reportedCount, loadedSize)
         return if (count > 0) "$count" else ""
+    }
+
+    companion object {
+        private const val HUB_SYNC_THROTTLE_MS = 80L
     }
 }

@@ -88,9 +88,10 @@ class SettingsRenderActionsA(
     val updateActiveCallOverlay: () -> Unit,
 )
 
-/** Focus-chain action the settings render calls. */
+/** Focus-chain and diagnostics/test actions the settings render calls. */
 class SettingsRenderActionsB(
     val rebuildProfileFocusChain: (List<View>) -> Unit,
+    val showMcpTestDialog: () -> Unit = {},
 )
 
 /**
@@ -174,6 +175,7 @@ class SettingsRenderFlow(
         val btnAskQuestion = view.findViewById<Button>(R.id.btn_ask_question)
         val btnTelegramFaq = view.findViewById<Button>(R.id.btn_telegram_faq)
         val btnSendBugReports = view.findViewById<Button>(R.id.btn_send_bug_reports)
+        val btnDiagnostics = view.findViewById<Button>(R.id.btn_diagnostics)
         val btnSave = view.findViewById<Button>(R.id.btn_save_config)
         val btnLogout = view.findViewById<Button>(R.id.btn_logout)
         val btnBack = view.findViewById<Button>(R.id.btn_back_to_chats)
@@ -321,9 +323,12 @@ class SettingsRenderFlow(
         }
         updateMcpLabel()
         btnMcpSettings?.setOnClickListener {
-            McpSettingsDialog(activity, stateA.telegramManager().keypadTimeoutMs) {
-                updateMcpLabel()
-            }.show()
+            McpSettingsDialog(
+                context = activity,
+                timeoutMs = stateA.telegramManager().keypadTimeoutMs,
+                onChanged = { updateMcpLabel() },
+                onOpenSpeechTest = { actionsB.showMcpTestDialog() },
+            ).show()
         }
 
         fun updateMcpControlLabel() {
@@ -337,9 +342,20 @@ class SettingsRenderFlow(
         }
         updateMcpControlLabel()
         btnMcpControl?.setOnClickListener {
-            McpControlDialog(activity) {
-                updateMcpControlLabel()
-            }.show()
+            binding.mcpControlDialog?.let { existing ->
+                if (existing.isShowing) existing.dismiss()
+            }
+            val dialog =
+                McpControlDialog(activity) {
+                    updateMcpControlLabel()
+                }
+            dialog.setOnDismissListener {
+                if (binding.mcpControlDialog == dialog) {
+                    binding.mcpControlDialog = null
+                }
+            }
+            binding.mcpControlDialog = dialog
+            dialog.show()
         }
 
         // On-device voice model (parity B10 slice 2): label carries
@@ -481,6 +497,7 @@ class SettingsRenderFlow(
         btnSendBugReports?.setOnClickListener {
             dialogsB.selfUpdateReportFlow().sendOldestQueuedReport { updateBugReportsLabel() }
         }
+        btnDiagnostics?.setOnClickListener { DiagnosticsDialog(activity).show() }
 
         fun updateBgPushLabel(enabled: Boolean) {
             btnBgPush?.text =
@@ -670,6 +687,7 @@ class SettingsRenderFlow(
                 btnAskQuestion,
                 btnTelegramFaq,
                 btnSendBugReports,
+                btnDiagnostics,
                 btnSave,
                 btnLogout,
                 btnBack,

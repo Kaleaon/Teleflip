@@ -14,9 +14,12 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesPolicy
+import com.teleflip.app.telegram.PresenceUpdatePolicy
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.userStatusText
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -142,14 +145,18 @@ class ConversationPresenceReadFlow(
                     }
                     if (directUserId != null) {
                         launch {
-                            telegramManager().userStatuses.collect { statuses ->
-                                if (statuses[directUserId] != null &&
-                                    currentScreen() == Screen.CONVERSATION &&
-                                    activeChat()?.id == chat.id
-                                ) {
-                                    tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                            telegramManager()
+                                .userStatuses
+                                .map { statuses -> statuses[directUserId] }
+                                .distinctUntilChanged(PresenceUpdatePolicy::equivalentOrNull)
+                                .collect { status ->
+                                    if (status != null &&
+                                        currentScreen() == Screen.CONVERSATION &&
+                                        activeChat()?.id == chat.id
+                                    ) {
+                                        tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                                    }
                                 }
-                            }
                         }
                     }
                 }

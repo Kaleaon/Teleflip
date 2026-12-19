@@ -49,18 +49,21 @@ See [feature coverage and remaining work](docs/TELEGRAM_FEATURE_PARITY.md) and [
 
 ## 🎮 Keypad Reference Guide
 
-| Key | In Chat List | In Conversation | In Media Viewer | In Text Field | In Browser | In Pictures |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **D-Pad Up / Down** | Scroll chat list | Scroll message history | Move between viewer buttons; after * pan photo / volume in video | Move cursor / Scroll | Scroll mode: scroll viewport (Up at top → address bar). Link-jump mode: step to previous / next link | Move between pictures |
-| **D-Pad Left / Right** | Cycle Tabs (`All`..`Archive`) | Navigate elements | Move between viewer buttons; after * pan photo / seek video ±5s | Commit char / Move cursor | Scroll mode: scroll horizontally. Link-jump mode: step links | — |
-| **D-Pad Center (OK)** | Open selected chat | Send / Open Media / Vote Poll | Press highlighted button; after * zoom photo / play-pause video | Submit | Link-jump mode: open focused link. Address bar focused: Go | Open picture in viewer |
-| **Left Softkey (LSK)** | Chat Options (New, Pin, Folder, Archive) | Attach / Message Options | Cycle Zoom / Restart Video | Clear / Action | Browser menu (Back, Forward, Reload, Reader mode, Toggle link mode, Light mode, Zoom in/out/reset, Edit address, Add/Remove bookmark, Bookmarks, History, Close) | Menu (Source, Sort, Refresh) |
-| **Right Softkey (RSK)** | Exit app | Back to Chat List | Close Viewer | Back | Back (page history first, then close) | Back to Chat List |
-| **Keys 1 – 9** | Quick-open Chat `1`–`9` | Quick menu / Reaction / Poll vote | `2` Zoom In, `8` Out, `5` Reset photo / Mute video, `1` Save, `7`/`9` Prev/Next picture (from Pictures) | Multi-tap T9 entry | Link-jump mode: jump to link `1`–`9`. Scroll mode: `1` zoom out, `3` zoom in, `7` light mode, `2` page up, `8` page down | — |
-| **Key \*** | — | — | Switch D-pad between buttons and photo/video controls | Symbols & Emoji picker | Toggle link-jump mode (WebView focused only; in the address bar `*` is symbols, as everywhere) | — |
-| **Key #** | — | — | — | Toggle Case Mode (`Abc`/`abc`/`ABC`/`123`) | — | — |
-| **Call / Green Button** | — | Start Call / Voice Recording | — | — | — | — |
-| **Back Button** | Exit app | Cancel Reply/Edit or Return to List | Close Viewer | Close dialog / Back | Back (page history first, then close) | Back to Chat List |
+| Key | In Chat List | In Conversation | In Media Viewer | In Text Field | In Browser | In Pictures | In Calls |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **D-Pad Up / Down** | Scroll chat list | Scroll message history | Move between viewer buttons; after * pan photo / volume in video | Move cursor / Scroll | Scroll mode: scroll viewport (Up at top → address bar). Link-jump mode: step to previous / next link. Fullscreen video: volume up / down | Move between pictures | Move between calls or in-call buttons |
+| **D-Pad Left / Right** | Cycle Tabs (`All`..`Archive`) | Navigate elements (Right from message focuses Jump to Bottom when visible) | Move between viewer buttons; after * pan photo / seek video ±5s | Commit char / Move cursor | Scroll mode: scroll horizontally. Link-jump mode: step links. Fullscreen video: seek ±5s | — | Switch All / Missed tabs |
+| **D-Pad Center (OK)** | Open selected chat | Send / Quick Replies (empty compose) / Open Media / Vote Poll | Press highlighted button; after * zoom photo / play-pause video | Submit | Link-jump mode: open focused link. Address bar focused: Go. Fullscreen video: play / pause | Open picture in viewer | Redial selected call / Press focused in-call button |
+| **Left Softkey (LSK)** | Chat Options (New, Pin, Folder, Archive) | Attach / Message Options | Cycle Zoom / Restart Video | Clear / Action | Browser menu (Back, Forward, Reload, Reader mode, Toggle link mode, Light mode, Zoom in/out/reset, Edit address, Add/Remove bookmark, Bookmarks, History, Close); fullscreen video: Restart | Menu (Source, Sort, Refresh) | Call Options; in call: Accept (incoming) / Minimize |
+| **Right Softkey (RSK)** | Exit app | Back to Chat List (or Close / Cancel / Return) | Close Viewer | Back | Back (exit fullscreen video, then page history, then close) | Back to Chat List | Back to Chat List; in call: Decline / End Call |
+| **Keys 1 – 9** | Quick-open Chat `1`–`9` | Type into compose (T9); `4`/`6` seek focused playing or paused voice note ±5s | `2` Zoom In, `8` Out, `5` Reset photo / Mute video, `1` Save, `7`/`9` Prev/Next picture (from Pictures) | Multi-tap T9 entry | Link-jump mode: jump to link `1`–`9`. Scroll mode: `1` zoom out, `3` zoom in, `5` Reader mode, `7` light mode, `2` page up, `8` page down, `4`/`6`/`9` Find in page prev/next/clear. Fullscreen video: `4`/`6` seek ±5s, `5` mute, `3` speed | — | — |
+| **Key 0** | Open Settings | Jump to Bottom (when scrolled up and not typing) or insert space in compose | Restart video | Space / `0` | Jump to top of page; fullscreen video: restart | — | — |
+| **Key \*** | — | Symbols & Emoji picker in compose | Switch D-pad between buttons and photo/video controls | Symbols & Emoji picker | Toggle link-jump mode (When browsing a page; in the address bar `*` is symbols, as everywhere) | — | Switch All / Missed tabs |
+| **Key #** | Jump to next unread chat | Toggle Case Mode (`Abc`/`abc`/`ABC`/`123`) in compose | — | Toggle Case Mode (`Abc`/`abc`/`ABC`/`123`) | Jump to bottom of page | — | Switch All / Missed tabs |
+| **Call / Green Button** | Open Calls | Start Call / Voice Recording | — | — | — | — | Redial selected call; answer incoming or return to ongoing call |
+| **End Call** | — | — | — | — | — | — | End ongoing call |
+| **Headset Hook** | — | — | — | — | — | — | Answer incoming call / End ongoing call |
+| **Back Button** | Exit app | Cancel Reply/Edit, Return, or Back to Chat List | Close Viewer | Close dialog / Back | Back (exit fullscreen video, then page history, then close) | Back to Chat List | Back to Chat List |
 
 ---
 

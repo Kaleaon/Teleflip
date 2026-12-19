@@ -5,7 +5,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
@@ -82,11 +81,11 @@ class RegistrationFlow(
         if (state.errorMessage != null) {
             val errorMessage = "⚠️ Error: ${state.errorMessage}"
             tvStatus.text = errorMessage
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             tvStatus.announceForAccessibility(errorMessage)
         } else {
             tvStatus.text = "New number! Enter your name to create your Telegram account."
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
     }
 
@@ -117,7 +116,7 @@ class RegistrationFlow(
                     views.etRegisterLastName()?.requestFocus()
                 }
                 tvStatus.text = warning
-                tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                 tvStatus.announceForAccessibility(warning)
                 notify(result.message, true)
             }
@@ -174,7 +173,7 @@ class RegistrationFlow(
         btnSubmit.isEnabled = false
         btnSubmit.text = "Registering..."
         tvStatus.text = "Creating your Telegram account..."
-        tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.focus_highlight_gold))
+        tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
         progressLogin?.visibility = View.VISIBLE
         com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submitting registration details")
         telegramManager.registerUser(firstName = firstName, lastName = lastName)

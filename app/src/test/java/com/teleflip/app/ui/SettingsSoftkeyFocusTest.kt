@@ -105,6 +105,7 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_ask_question,
                 R.id.btn_telegram_faq,
                 R.id.btn_send_bug_reports,
+                R.id.btn_diagnostics,
                 R.id.btn_save_config,
                 R.id.btn_logout,
                 R.id.btn_back_to_chats,

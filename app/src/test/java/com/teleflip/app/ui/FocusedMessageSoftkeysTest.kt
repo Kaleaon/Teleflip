@@ -174,24 +174,22 @@ class FocusedMessageSoftkeysTest {
         )
 
     @Test
-    fun playingVoiceNoteUsesSpeedLeftSoftkeyAndOptionsCenterSoftkey() {
+    fun playingVoiceNoteUsesPauseLeftSoftkeyAndOptionsCenterSoftkey() {
         val path = "/tmp/voice.ogg"
         val msg = message(mediaType = MediaType.VOICE, mediaFilePath = path)
         `when`(voicePlayer.isPlayingPath(path)).thenReturn(true)
         `when`(voicePlayer.isPausedPath(path)).thenReturn(false)
-        `when`(voicePlayer.currentSpeed).thenReturn(1.0f, 1.5f, 1.5f)
 
         softkeys.updateSoftkeysForFocusedMessage(chat, msg)
 
-        assertEquals("Speed 1.0x", leftLabel)
+        assertEquals("Pause", leftLabel)
         assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
         assertEquals(1, host.activeCallOverlayUpdates)
 
         pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
-        verify(voicePlayer).cyclePlaybackSpeed()
-        verify(messageAdapter).setPlaybackSpeed(1.5f)
-        assertEquals("Speed 1.5x", leftLabel)
+        verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
+        verify(voicePlayer, never()).cyclePlaybackSpeed()
         assertTrue(host.optionsMessages.isEmpty())
 
         pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -199,6 +197,41 @@ class FocusedMessageSoftkeysTest {
 
         pressSoftkey(KeyEvent.KEYCODE_SOFT_RIGHT)
         assertEquals(1, host.rightSoftkeyClicks)
+    }
+
+    @Test
+    fun voiceAndAudioLeftSoftkeyTransitionsAcrossPlayPauseResumeAndStop() {
+        val cases =
+            listOf(
+                MediaType.VOICE to "/tmp/voice.ogg",
+                MediaType.AUDIO to "/tmp/audio.mp3",
+            )
+        for ((index, pair) in cases.withIndex()) {
+            val (mediaType, path) = pair
+            val msg = message(id = 100L + index, mediaType = mediaType, mediaFilePath = path)
+
+            `when`(voicePlayer.isPlayingPath(path)).thenReturn(false)
+            `when`(voicePlayer.isPausedPath(path)).thenReturn(false)
+            softkeys.updateSoftkeysForFocusedMessage(chat, msg)
+            assertEquals("Play", leftLabel)
+
+            `when`(voicePlayer.isPlayingPath(path)).thenReturn(true)
+            `when`(voicePlayer.isPausedPath(path)).thenReturn(false)
+            softkeys.updateSoftkeysForFocusedMessage(chat, msg)
+            assertEquals("Pause", leftLabel)
+            pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+            verify(voicePlaybackFlow).handlePlayVoiceMessage(msg)
+
+            `when`(voicePlayer.isPlayingPath(path)).thenReturn(false)
+            `when`(voicePlayer.isPausedPath(path)).thenReturn(true)
+            softkeys.updateSoftkeysForFocusedMessage(chat, msg)
+            assertEquals("Resume", leftLabel)
+
+            `when`(voicePlayer.isPlayingPath(path)).thenReturn(false)
+            `when`(voicePlayer.isPausedPath(path)).thenReturn(false)
+            softkeys.updateSoftkeysForFocusedMessage(chat, msg)
+            assertEquals("Play", leftLabel)
+        }
     }
 
     @Test

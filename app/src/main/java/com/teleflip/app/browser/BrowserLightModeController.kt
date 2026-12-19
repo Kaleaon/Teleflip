@@ -50,7 +50,7 @@ class BrowserLightModeController(
         if (!isLightMode()) return false
         val after = controller.toggleNativeFocusMode()
         if (after != BrowserMode.NATIVE_FOCUS) {
-            (webView as? BrowserWebView)?.clearNativeTextInput()
+            (webView as? BrowserWebView)?.let(BrowserLightModeInputRouting::blurNativeTextInput)
         }
         announce(
             context.getString(
