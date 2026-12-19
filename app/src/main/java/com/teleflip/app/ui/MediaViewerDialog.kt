@@ -20,6 +20,7 @@ import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.report.CoroutineFailureHandler
+import com.teleflip.app.telegram.DownloadProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,7 +34,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
-@Suppress("LargeClass")
+@Suppress("LargeClass", "LongParameterList")
 class MediaViewerDialog(
     context: Context,
     private var message: MessageModel,
@@ -56,6 +57,8 @@ class MediaViewerDialog(
      * instead of Zoom/Restart.
      */
     private val onOptions: (() -> Unit)? = null,
+    private val downloadProgress: StateFlow<Map<Int, DownloadProgress>>? = null,
+    private val onRetryDownload: (Int) -> Unit = onRequestDownload,
 ) : BaseDialog(context) {
     companion object {
         /**
@@ -101,6 +104,22 @@ class MediaViewerDialog(
     private var vvVideo: VideoView? = null
     private var tvZoomBadge: TextView? = null
     private var tvStatus: TextView? = null
+    private var downloadViews: MediaViewerDownloadViews? = null
+    private var isMediaDownloaded: Boolean = false
+    private var currentDownloadState: ViewerDownloadState = ViewerDownloadState(ViewerDownloadPhase.IDLE)
+    private val applyDownloadState: (ViewerDownloadState) -> Unit = { state ->
+        currentDownloadState = state
+        downloadViews?.renderDownloadState(context, state)
+        val controlButtons =
+            listOfNotNull(btnZoomIn, btnZoomOut, btnReset, btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave) +
+                footerButtons
+        setMediaButtonsEnabled(controlButtons, enabled = state.phase == ViewerDownloadPhase.IDLE)
+        when {
+            message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked -> updateSoftkeysForLocked()
+            isVideoMedia -> updateSoftkeysForVideo()
+            else -> updateSoftkeysForPhoto()
+        }
+    }
     private var tvCaption: TextView? = null
     private var layoutProgress: View? = null
     private var pbProgress: ProgressBar? = null
@@ -215,6 +234,18 @@ class MediaViewerDialog(
             panStepPx = panStepPx,
         )
 
+    private val flowBindings by lazy {
+        ViewerFlowBindings(
+            messageUpdates = messageUpdates,
+            downloadProgress = downloadProgress,
+            currentMessage = { message },
+            isDownloaded = { isMediaDownloaded },
+            mediaLabelProvider = { resolveDownloadMediaLabel(isVideoMedia) },
+            onMessageUpdated = ::updateMessage,
+            onDownloadState = applyDownloadState,
+        )
+    }
+
     private val stageArrowActions =
         MediaViewerStageArrowActions(
             isLockedPaidMedia = { message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked },
@@ -238,6 +269,7 @@ class MediaViewerDialog(
         ivPhoto = findViewById(R.id.iv_viewer_photo)
         vvVideo = findViewById(R.id.vv_viewer_video)
         tvStatus = findViewById(R.id.tv_viewer_status)
+        downloadViews = MediaViewerDownloadViews.bindMediaViewer(this)
         tvCaption = findViewById(R.id.tv_viewer_caption)
         val softkeyBar = findViewById<View>(R.id.softkey_bar)
         val tvLeft = findViewById<TextView>(R.id.tv_softkey_left)
@@ -322,15 +354,7 @@ class MediaViewerDialog(
         // Button mode is entered in onStart, not here: a focus
         // request in onCreate runs before the window attaches and
         // does not stick, leaving no button highlighted (CI #1125).
-        dialogScope.launch {
-            messageUpdates?.collect { chats ->
-                val messages = chats[message.chatId].orEmpty()
-                val updated =
-                    messages.find { it.id == message.id }
-                        ?: messages.find { message.mediaFileId != 0 && it.mediaFileId == message.mediaFileId }
-                if (updated != null) updateMessage(updated)
-            }
-        }
+        observeViewerFlows(dialogScope, flowBindings)
     }
 
     internal fun updateMessage(updated: MessageModel) {
@@ -476,6 +500,7 @@ class MediaViewerDialog(
         }
 
         val rawPath = currentMessage.mediaFilePath
+        isMediaDownloaded = !rawPath.isNullOrBlank()
         if (rawPath.isNullOrBlank()) {
             applyResolvedMedia(null, false)
             return
@@ -501,31 +526,38 @@ class MediaViewerDialog(
     ) {
         layoutProgress?.visibility = View.GONE
         if (!fileExists || filePath == null) {
+            isMediaDownloaded = false
             ivPhoto?.visibility = View.GONE
-            tvStatus?.visibility = View.VISIBLE
-            tvStatus?.text = "Downloading photo from Telegram...\nPress [1] to prioritize download."
+            val state =
+                MediaViewerDownloadController.resolveForFile(
+                    fileId = message.mediaFileId,
+                    progressMap = downloadProgress?.value.orEmpty(),
+                    isFileReady = false,
+                    mediaLabel = "photo",
+                )
+            applyDownloadState(state)
             if (message.mediaFileId != 0) {
                 onRequestDownload(message.mediaFileId)
             }
             return
         }
 
+        isMediaDownloaded = true
+        applyDownloadState(ViewerDownloadState(ViewerDownloadPhase.IDLE))
         ivPhoto?.visibility = View.GONE
-        tvStatus?.visibility = View.VISIBLE
-        tvStatus?.text = "Loading photo..."
+        downloadViews?.showPlainStatus(context, "Loading photo...")
 
         ivPhoto?.load(File(filePath)) {
             size(context.resources.displayMetrics.widthPixels.coerceAtLeast(1), context.resources.displayMetrics.heightPixels.coerceAtLeast(1))
             listener(
                 onSuccess = { _, _ ->
                     ivPhoto?.visibility = View.VISIBLE
-                    tvStatus?.visibility = View.GONE
+                    downloadViews?.hide()
                     applyPhotoTransform()
                 },
                 onError = { _, _ ->
                     ivPhoto?.visibility = View.GONE
-                    tvStatus?.visibility = View.VISIBLE
-                    tvStatus?.text = "Unable to display this media file."
+                    downloadViews?.showPlainStatus(context, "Unable to display this media file.")
                 },
             )
         }
@@ -537,10 +569,17 @@ class MediaViewerDialog(
         isLoopingGif: Boolean,
     ) {
         if (!fileExists || filePath == null) {
+            isMediaDownloaded = false
             layoutProgress?.visibility = View.GONE
             vvVideo?.visibility = View.GONE
-            tvStatus?.visibility = View.VISIBLE
-            tvStatus?.text = "Downloading video/GIF from Telegram...\nPress [1] to prioritize download."
+            val state =
+                MediaViewerDownloadController.resolveForFile(
+                    fileId = message.mediaFileId,
+                    progressMap = downloadProgress?.value.orEmpty(),
+                    isFileReady = false,
+                    mediaLabel = "video/GIF",
+                )
+            applyDownloadState(state)
             if (message.mediaFileId != 0) {
                 onRequestDownload(message.mediaFileId)
             }
@@ -552,9 +591,11 @@ class MediaViewerDialog(
             return
         }
 
+        isMediaDownloaded = true
+        applyDownloadState(ViewerDownloadState(ViewerDownloadPhase.IDLE))
         layoutProgress?.visibility = View.VISIBLE
         vvVideo?.visibility = View.VISIBLE
-        tvStatus?.visibility = View.GONE
+        downloadViews?.hide()
         vvVideo?.setVideoURI(Uri.fromFile(File(filePath)))
         vvVideo?.setOnPreparedListener { mp ->
             mediaPlayer = mp
@@ -603,28 +644,27 @@ class MediaViewerDialog(
                     )
                     listener(
                         onSuccess = { _, _ ->
-                            tvStatus?.visibility = View.VISIBLE
-                            tvStatus?.text = "Showing preview; animation codec unavailable on this device."
+                            downloadViews?.showPlainStatus(context, "Showing preview; animation codec unavailable on this device.")
                         },
                         onError = { _, _ ->
                             ivPhoto?.visibility = View.GONE
-                            tvStatus?.visibility = View.VISIBLE
-                            tvStatus?.text = "Unable to decode this animation on this device."
+                            downloadViews?.showPlainStatus(context, "Unable to decode this animation on this device.")
                         },
                     )
                 }
                 tvZoomBadge?.text = "GIF ▶"
             } else {
                 vvVideo?.visibility = View.GONE
-                tvStatus?.visibility = View.VISIBLE
                 // Name the fallback instead of a dead end: the
                 // file is downloaded, Save (key 1) puts it in
                 // Downloads for an external player. Common cause
                 // on this device: Opus-audio WebM (needs API 29+)
                 // or a container MediaPlayer cannot demux.
-                tvStatus?.text =
+                downloadViews?.showPlainStatus(
+                    context,
                     "This clip's codec can't play on this device.\n" +
-                    "Press [1] to save it to Downloads."
+                        "Press [1] to save it to Downloads.",
+                )
             }
             true
         }
@@ -932,6 +972,21 @@ class MediaViewerDialog(
     }
 
     private fun updateSoftkeysForPhoto() {
+        if (currentDownloadState.canRetry && message.mediaFileId > 0) {
+            val fileId = message.mediaFileId
+            softkeyManager?.update(
+                left = if (onOptions != null) "Actions" else "Zoom",
+                center = currentDownloadState.centerSoftkeyLabel ?: "Retry",
+                right = "Back",
+                onLeft = onOptions,
+                onCenter = {
+                    applyDownloadState(MediaViewerDownloadController.pendingDownloadState(fileId, "photo"))
+                    onRetryDownload(fileId)
+                },
+                onRight = { dismiss() },
+            )
+            return
+        }
         // In button mode Center presses the highlighted button,
         // so the center label names that button; in stage mode
         // Center zooms, as before.
@@ -958,6 +1013,21 @@ class MediaViewerDialog(
     }
 
     private fun updateSoftkeysForVideo() {
+        if (currentDownloadState.canRetry && message.mediaFileId > 0) {
+            val fileId = message.mediaFileId
+            softkeyManager?.update(
+                left = if (onOptions != null) "Actions" else "Restart",
+                center = currentDownloadState.centerSoftkeyLabel ?: "Retry",
+                right = "Back",
+                onLeft = onOptions,
+                onCenter = {
+                    applyDownloadState(MediaViewerDownloadController.pendingDownloadState(fileId, "video/GIF"))
+                    onRetryDownload(fileId)
+                },
+                onRight = { dismiss() },
+            )
+            return
+        }
         val focused = if (::buttonFocus.isInitialized && buttonFocus.buttonMode) buttonFocus.focusedButton() else null
         val centerLabel =
             focused?.let { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) }
@@ -1054,7 +1124,8 @@ class MediaViewerDialog(
      * focus a button or leave the Center softkey label stale.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (::buttonFocus.isInitialized) {
+        val isRetryCenter = currentDownloadState.canRetry && (SoftkeyUtils.isCenterKey(event.keyCode) || event.keyCode == KeyEvent.KEYCODE_CALL)
+        if (!isRetryCenter && ::buttonFocus.isInitialized) {
             if (buttonFocus.handleButtonModeKey(event.keyCode, event)) return true
             if (!buttonFocus.buttonMode && handleMediaViewerStageArrowEvent(event, stageArrowActions)) return true
         }
@@ -1065,13 +1136,18 @@ class MediaViewerDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (::buttonFocus.isInitialized && buttonFocus.handleButtonModeKey(keyCode, event)) return true
+        val isRetryCenter = currentDownloadState.canRetry && (SoftkeyUtils.isCenterKey(keyCode) || keyCode == KeyEvent.KEYCODE_CALL)
+        if (!isRetryCenter && ::buttonFocus.isInitialized && buttonFocus.handleButtonModeKey(keyCode, event)) return true
         if (softkeyManager?.handleKeyEvent(keyCode, event) == true) return true
 
         val isInitialDown = event.repeatCount == 0
         if (isBackOrRightSoftKey(keyCode)) return runOneShot(isInitialDown, ::dismiss)
         if (onOptions != null && SoftkeyUtils.isSoftLeftKey(keyCode)) return runOneShot(isInitialDown, onOptions)
-        if (keyCode == KeyEvent.KEYCODE_1) return runOneShot(isInitialDown) { onSaveMedia(message) }
+        if (keyCode == KeyEvent.KEYCODE_1) {
+            return runOneShot(isInitialDown) {
+                if (isMediaDownloaded) onSaveMedia(message)
+            }
+        }
 
         val stepDelta = playlistStepDelta(keyCode)
         if (stepDelta != 0 && playlist.isNotEmpty()) return runOneShot(isInitialDown) { stepPicture(stepDelta) }
