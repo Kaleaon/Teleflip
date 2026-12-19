@@ -1,6 +1,7 @@
 package com.teleflip.app.browser
 
 import android.content.Context
+import android.graphics.Rect
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -21,6 +22,29 @@ open class BrowserWebView(
         val connection = super.onCreateInputConnection(outAttrs)
         isNativeTextInputActive = connection != null && outAttrs.inputType != InputType.TYPE_NULL
         return connection
+    }
+
+    override fun onFocusChanged(
+        focused: Boolean,
+        direction: Int,
+        previouslyFocusedRect: Rect?,
+    ) {
+        super.onFocusChanged(focused, direction, previouslyFocusedRect)
+        if (!focused) {
+            clearNativeTextInput()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) {
+            clearNativeTextInput()
+        }
+    }
+
+    override fun clearFocus() {
+        super.clearFocus()
+        clearNativeTextInput()
     }
 
     fun clearNativeTextInput() {
