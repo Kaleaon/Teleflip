@@ -169,53 +169,58 @@ object AutoDownloadPolicy {
             AutoDownloadPreset.HIGH,
         )
 
-    fun defaultPresetPolicy(preset: AutoDownloadPreset): NetworkAutoDownloadPolicy {
-        val off = MediaTypeRule(enabled = false, maxBytes = 0L)
-        return when (preset) {
-            AutoDownloadPreset.OFF ->
-                NetworkAutoDownloadPolicy(
-                    preset = AutoDownloadPreset.OFF,
-                    photos = off,
-                    voiceNotes = off,
-                    videos = off,
-                    filesAndAudio = off,
-                    stickersAndAnimations = off,
-                )
-            AutoDownloadPreset.LOW -> {
-                val cap = MediaTypeRule(enabled = true, maxBytes = AUTO_DOWNLOAD_CAP_1_MB)
-                NetworkAutoDownloadPolicy(
-                    preset = AutoDownloadPreset.LOW,
-                    photos = cap,
-                    voiceNotes = cap,
-                    videos = off,
-                    filesAndAudio = off,
-                    stickersAndAnimations = cap,
-                )
-            }
-            AutoDownloadPreset.MEDIUM -> {
-                val cap = MediaTypeRule(enabled = true, maxBytes = AUTO_DOWNLOAD_CAP_5_MB)
-                NetworkAutoDownloadPolicy(
-                    preset = AutoDownloadPreset.MEDIUM,
-                    photos = cap,
-                    voiceNotes = cap,
-                    videos = cap,
-                    filesAndAudio = cap,
-                    stickersAndAnimations = cap,
-                )
-            }
-            AutoDownloadPreset.HIGH, AutoDownloadPreset.CUSTOM -> {
-                val cap = MediaTypeRule(enabled = true, maxBytes = AUTO_DOWNLOAD_CAP_15_MB)
-                NetworkAutoDownloadPolicy(
-                    preset = AutoDownloadPreset.HIGH,
-                    photos = cap,
-                    voiceNotes = cap,
-                    videos = cap,
-                    filesAndAudio = cap,
-                    stickersAndAnimations = cap,
-                )
-            }
+    private val RULE_OFF = MediaTypeRule(enabled = false, maxBytes = 0L)
+    private val RULE_1_MB = MediaTypeRule(enabled = true, maxBytes = AUTO_DOWNLOAD_CAP_1_MB)
+    private val RULE_5_MB = MediaTypeRule(enabled = true, maxBytes = AUTO_DOWNLOAD_CAP_5_MB)
+    private val RULE_15_MB = MediaTypeRule(enabled = true, maxBytes = AUTO_DOWNLOAD_CAP_15_MB)
+
+    private val PRESET_OFF =
+        NetworkAutoDownloadPolicy(
+            preset = AutoDownloadPreset.OFF,
+            photos = RULE_OFF,
+            voiceNotes = RULE_OFF,
+            videos = RULE_OFF,
+            filesAndAudio = RULE_OFF,
+            stickersAndAnimations = RULE_OFF,
+        )
+
+    private val PRESET_LOW =
+        NetworkAutoDownloadPolicy(
+            preset = AutoDownloadPreset.LOW,
+            photos = RULE_1_MB,
+            voiceNotes = RULE_1_MB,
+            videos = RULE_OFF,
+            filesAndAudio = RULE_OFF,
+            stickersAndAnimations = RULE_1_MB,
+        )
+
+    private val PRESET_MEDIUM =
+        NetworkAutoDownloadPolicy(
+            preset = AutoDownloadPreset.MEDIUM,
+            photos = RULE_5_MB,
+            voiceNotes = RULE_5_MB,
+            videos = RULE_5_MB,
+            filesAndAudio = RULE_5_MB,
+            stickersAndAnimations = RULE_5_MB,
+        )
+
+    private val PRESET_HIGH =
+        NetworkAutoDownloadPolicy(
+            preset = AutoDownloadPreset.HIGH,
+            photos = RULE_15_MB,
+            voiceNotes = RULE_15_MB,
+            videos = RULE_15_MB,
+            filesAndAudio = RULE_15_MB,
+            stickersAndAnimations = RULE_15_MB,
+        )
+
+    fun defaultPresetPolicy(preset: AutoDownloadPreset): NetworkAutoDownloadPolicy =
+        when (preset) {
+            AutoDownloadPreset.OFF -> PRESET_OFF
+            AutoDownloadPreset.LOW -> PRESET_LOW
+            AutoDownloadPreset.MEDIUM -> PRESET_MEDIUM
+            AutoDownloadPreset.HIGH, AutoDownloadPreset.CUSTOM -> PRESET_HIGH
         }
-    }
 
     fun defaultConfig(): AutoDownloadConfig =
         AutoDownloadConfig(
