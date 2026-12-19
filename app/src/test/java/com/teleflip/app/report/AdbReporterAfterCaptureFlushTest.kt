@@ -77,6 +77,11 @@ class AdbReporterAfterCaptureFlushTest {
 
     @Test
     fun testReportCrashPersistsSynchronouslyWithoutTrimmingOversizedLog() {
+        // Drain setLogFile's async startup trim before seeding: it runs
+        // on the worker, so seeding first races it — the trim can land
+        // after the seed and shrink the file under sizeBeforeCrash
+        // (CI #1879: 1 of 4452 tests failed exactly there).
+        AdbReporter.awaitWorkerForTest()
         // Seed an oversized file after setLogFile so startup trim does not shrink it first.
         val payload = "A".repeat(1024) + "\n"
         testLogFile.bufferedWriter(Charsets.UTF_8).use { writer ->
