@@ -1,10 +1,12 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.SessionModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
@@ -19,6 +21,8 @@ class AccountSecurityFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
     private val formatTime: (Long) -> String,
+    private val userCache: BoundedCache<Long, TdApi.User> = BoundedCache(TelegramManager.USER_CACHE_LIMIT),
+    private val maxConcurrentUserFetches: Int = UserHydration.DEFAULT_MAX_CONCURRENCY,
 ) {
     // =========================================================================
     // Blocked Users Management
@@ -40,26 +44,27 @@ class AccountSecurityFlow(
                     scope.launch(Dispatchers.Main) { onResult(emptyList()) }
                     return@send
                 }
-                val blockedList = mutableListOf<ContactModel>()
-                val latch = java.util.concurrent.atomic.AtomicInteger(userIds.size)
-                for (uid in userIds) {
-                    client.send(TdApi.GetUser(uid)) { uObj ->
-                        if (uObj is TdApi.User) {
-                            blockedList.add(
-                                ContactModel(
-                                    userId = uObj.id,
-                                    firstName = uObj.firstName,
-                                    lastName = uObj.lastName,
-                                    phoneNumber = uObj.phoneNumber,
-                                    username = uObj.usernames?.activeUsernames?.firstOrNull() ?: "",
-                                    isOnline = false,
-                                ),
+                scope.launch {
+                    val users =
+                        UserHydration.hydrateUsers(
+                            userIds = userIds,
+                            userCache = userCache,
+                            maxConcurrency = maxConcurrentUserFetches,
+                        ) { uid ->
+                            UserHydration.fetchUser(client, uid)
+                        }
+                    val blockedList =
+                        users.map { uObj ->
+                            ContactModel(
+                                userId = uObj.id,
+                                firstName = uObj.firstName,
+                                lastName = uObj.lastName,
+                                phoneNumber = uObj.phoneNumber,
+                                username = uObj.usernames?.activeUsernames?.firstOrNull() ?: "",
+                                isOnline = false,
                             )
                         }
-                        if (latch.decrementAndGet() == 0) {
-                            scope.launch(Dispatchers.Main) { onResult(blockedList) }
-                        }
-                    }
+                    withContext(Dispatchers.Main) { onResult(blockedList) }
                 }
             } else {
                 scope.launch(Dispatchers.Main) { onResult(emptyList()) }
