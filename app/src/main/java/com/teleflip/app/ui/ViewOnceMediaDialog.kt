@@ -20,6 +20,7 @@ import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.report.CoroutineFailureHandler
+import com.teleflip.app.telegram.DownloadProgress
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,8 @@ class ViewOnceMediaDialog(
     private val onRequestDownload: (Int) -> Unit,
     private val messageUpdates: StateFlow<Map<Long, List<MessageModel>>>? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val downloadProgress: StateFlow<Map<Int, DownloadProgress>>? = null,
+    private val onRetryDownload: (Int) -> Unit = onRequestDownload,
 ) : BaseDialog(context) {
     internal val dialogJob = SupervisorJob()
     private val dialogScope =
@@ -70,6 +73,7 @@ class ViewOnceMediaDialog(
     private var ivPhoto: ImageView? = null
     private var vvVideo: VideoView? = null
     private var tvStatus: TextView? = null
+    private var downloadViews: MediaViewerDownloadViews? = null
     private var tvZoomBadge: TextView? = null
     private var layoutProgress: View? = null
     private var pbProgress: ProgressBar? = null
@@ -80,6 +84,8 @@ class ViewOnceMediaDialog(
     private var isVideoPlaying = false
     private var contentOpenedDispatched = false
     private var downloadRequested = false
+    private var isMediaDownloaded = false
+    private var currentDownloadState: ViewerDownloadState = ViewerDownloadState(ViewerDownloadPhase.IDLE)
 
     private val videoKeyActions =
         MediaViewerVideoKeyActions(
@@ -125,6 +131,15 @@ class ViewOnceMediaDialog(
         ivPhoto = findViewById(R.id.iv_view_once_photo)
         vvVideo = findViewById(R.id.vv_view_once_video)
         tvStatus = findViewById(R.id.tv_view_once_status)
+        downloadViews =
+            MediaViewerDownloadViews(
+                container = findViewById(R.id.layout_view_once_download_status),
+                tvTitle = tvStatus,
+                tvDetail = findViewById(R.id.tv_view_once_download_detail),
+                progressBar = findViewById(R.id.pb_view_once_download_progress),
+                tvBytes = findViewById(R.id.tv_view_once_download_bytes),
+                tvPrompt = findViewById(R.id.tv_view_once_download_prompt),
+            )
         tvZoomBadge = findViewById(R.id.tv_view_once_zoom_badge)
         layoutProgress = findViewById(R.id.layout_view_once_progress)
         pbProgress = findViewById(R.id.pb_view_once_progress)
@@ -142,6 +157,44 @@ class ViewOnceMediaDialog(
         updateSoftkeys()
         bindMedia()
         observeMessageUpdates()
+        observeDownloadProgress()
+    }
+
+    private fun observeDownloadProgress() {
+        val progressFlow = downloadProgress ?: return
+        dialogScope.launch {
+            progressFlow.collect { progressMap ->
+                val fileId = message.mediaFileId
+                if (!isMediaDownloaded && fileId > 0 && !message.isExpiredMedia) {
+                    val state =
+                        MediaViewerDownloadController.resolveForFile(
+                            fileId = fileId,
+                            progressMap = progressMap,
+                            isFileReady = false,
+                            mediaLabel = "view-once media",
+                        )
+                    applyDownloadState(state)
+                }
+            }
+        }
+    }
+
+    private fun applyDownloadState(state: ViewerDownloadState) {
+        currentDownloadState = state
+        if (state.phase != ViewerDownloadPhase.IDLE) {
+            ivPhoto?.visibility = View.GONE
+            vvVideo?.visibility = View.GONE
+            layoutProgress?.visibility = View.GONE
+        }
+        downloadViews?.renderDownloadState(context, state)
+        updateSoftkeys()
+    }
+
+    private fun retryActiveDownload() {
+        val fileId = message.mediaFileId
+        if (fileId <= 0) return
+        applyDownloadState(MediaViewerDownloadController.pendingDownloadState(fileId, "view-once media"))
+        onRetryDownload(fileId)
     }
 
     private fun observeMessageUpdates() {
@@ -179,7 +232,9 @@ class ViewOnceMediaDialog(
                         return@launch
                     }
 
-                    tvStatus?.visibility = View.GONE
+                    isMediaDownloaded = true
+                    currentDownloadState = ViewerDownloadState(ViewerDownloadPhase.IDLE)
+                    downloadViews?.hide()
                     if (isVideoMedia) {
                         ivPhoto?.visibility = View.GONE
                         bindVideo(path)
@@ -187,7 +242,6 @@ class ViewOnceMediaDialog(
                         vvVideo?.visibility = View.GONE
                         bindPhoto(path)
                     }
-                    notifyContentOpenedOnce()
                 }
         }
     }
@@ -198,7 +252,15 @@ class ViewOnceMediaDialog(
             message.isExpiredMedia
 
     private fun showDownloadingAndRequestIfNeeded(currentMessage: MessageModel) {
-        showStatus("Downloading view-once media…")
+        isMediaDownloaded = false
+        val state =
+            MediaViewerDownloadController.resolveForFile(
+                fileId = currentMessage.mediaFileId,
+                progressMap = downloadProgress?.value.orEmpty(),
+                isFileReady = false,
+                mediaLabel = "view-once media",
+            )
+        applyDownloadState(state)
         if (!downloadRequested && currentMessage.mediaFileId > 0) {
             downloadRequested = true
             onRequestDownload(currentMessage.mediaFileId)
@@ -218,6 +280,20 @@ class ViewOnceMediaDialog(
             memoryCachePolicy(CachePolicy.DISABLED)
             diskCachePolicy(CachePolicy.DISABLED)
             allowHardware(false)
+            listener(
+                onSuccess = { _, _ ->
+                    downloadViews?.hide()
+                    photoView.visibility = View.VISIBLE
+                    applyTransform()
+                    updateSoftkeys()
+                    notifyContentOpenedOnce()
+                },
+                onError = { _, _ ->
+                    photoView.visibility = View.GONE
+                    showStatus("Unable to display view-once photo")
+                    updateSoftkeys()
+                },
+            )
         }
         applyTransform()
         updateSoftkeys()
@@ -236,6 +312,7 @@ class ViewOnceMediaDialog(
             videoView.start()
             updateProgressUI()
             startProgressTracking()
+            notifyContentOpenedOnce()
             updateSoftkeys()
         }
         videoView.setOnCompletionListener {
@@ -261,8 +338,7 @@ class ViewOnceMediaDialog(
         ivPhoto?.visibility = View.GONE
         vvVideo?.visibility = View.GONE
         layoutProgress?.visibility = View.GONE
-        tvStatus?.text = statusText
-        tvStatus?.visibility = View.VISIBLE
+        downloadViews?.showPlainStatus(context, statusText)
     }
 
     private fun notifyContentOpenedOnce() {
@@ -273,6 +349,17 @@ class ViewOnceMediaDialog(
 
     private fun updateSoftkeys() {
         val manager = softkeyManager ?: return
+        if (currentDownloadState.canRetry && message.mediaFileId > 0) {
+            manager.update(
+                left = "",
+                center = currentDownloadState.centerSoftkeyLabel ?: "Retry",
+                right = "Close",
+                onLeft = null,
+                onCenter = { retryActiveDownload() },
+                onRight = { dismiss() },
+            )
+            return
+        }
         if (isVideoMedia) {
             manager.update(
                 left = "Restart",

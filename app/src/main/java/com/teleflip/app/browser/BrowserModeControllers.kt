@@ -1,6 +1,7 @@
 package com.teleflip.app.browser
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -19,10 +20,12 @@ import android.webkit.SafeBrowsingResponse
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.annotation.RequiresApi
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.ui.MenuOption
 
 /**
@@ -127,18 +130,37 @@ class BrowserModeControllers(
         BrowserFixedFontSizeController(webView, activity, announce, allowFixedSizeChoice = allowModes)
     private val minLogicalFontSizeController =
         BrowserMinLogicalFontSizeController(webView, activity, announce, allowMinLogicalChoice = allowModes)
-    private val standardFontFamilyController =
-        BrowserStandardFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
-    private val fixedFontFamilyController =
-        BrowserFixedFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
-    private val serifFontFamilyController =
-        BrowserSerifFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
-    private val sansSerifFontFamilyController =
-        BrowserSansSerifFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
-    private val cursiveFontFamilyController =
-        BrowserCursiveFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
-    private val fantasyFontFamilyController =
-        BrowserFantasyFontFamilyController(webView, activity, announce, allowFamilyChoice = allowModes)
+    private val fontFamilyControllers =
+        run {
+            val create: (
+                BrowserFontFamilyPolicy,
+                (Context) -> String,
+                (Context, String) -> Unit,
+                (WebSettings, String) -> Unit,
+            ) -> BrowserFontFamilyController = { policy, read, write, apply ->
+                BrowserFontFamilyController(webView, activity, announce, policy, read, write, apply, allowModes)
+            }
+            listOf(
+                create(BrowserFontFamilyPolicy.STANDARD, BrowserStorage::getStandardFontFamily, BrowserStorage::setStandardFontFamily) { s, f ->
+                    s.standardFontFamily = f
+                },
+                create(BrowserFontFamilyPolicy.FIXED, BrowserStorage::getFixedFontFamily, BrowserStorage::setFixedFontFamily) { s, f ->
+                    s.fixedFontFamily = f
+                },
+                create(BrowserFontFamilyPolicy.SERIF, BrowserStorage::getSerifFontFamily, BrowserStorage::setSerifFontFamily) { s, f ->
+                    s.serifFontFamily = f
+                },
+                create(BrowserFontFamilyPolicy.SANS_SERIF, BrowserStorage::getSansSerifFontFamily, BrowserStorage::setSansSerifFontFamily) { s, f ->
+                    s.sansSerifFontFamily = f
+                },
+                create(BrowserFontFamilyPolicy.CURSIVE, BrowserStorage::getCursiveFontFamily, BrowserStorage::setCursiveFontFamily) { s, f ->
+                    s.cursiveFontFamily = f
+                },
+                create(BrowserFontFamilyPolicy.FANTASY, BrowserStorage::getFantasyFontFamily, BrowserStorage::setFantasyFontFamily) { s, f ->
+                    s.fantasyFontFamily = f
+                },
+            )
+        }
     private val layoutAlgorithmController =
         BrowserLayoutAlgorithmController(webView, activity, announce, allowLayoutChoice = allowModes)
     private val offscreenPreRasterController =
@@ -342,12 +364,7 @@ class BrowserModeControllers(
                 defaultFontSizeController.addMenuEntry(options)
                 fixedFontSizeController.addMenuEntry(options)
                 minLogicalFontSizeController.addMenuEntry(options)
-                standardFontFamilyController.addMenuEntry(options)
-                fixedFontFamilyController.addMenuEntry(options)
-                serifFontFamilyController.addMenuEntry(options)
-                sansSerifFontFamilyController.addMenuEntry(options)
-                cursiveFontFamilyController.addMenuEntry(options)
-                fantasyFontFamilyController.addMenuEntry(options)
+                fontFamilyControllers.forEach { it.addMenuEntry(options) }
                 textEncodingController.addMenuEntry(options)
                 layoutAlgorithmController.addMenuEntry(options)
                 offscreenPreRasterController.addMenuEntry(options)

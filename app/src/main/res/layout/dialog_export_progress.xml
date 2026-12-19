@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#12161D"
+    android:background="?attr/tfSurface"
     android:orientation="vertical"
     android:padding="20dp">
 
@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Exporting Chat History"
-        android:textColor="#00D2FF"
+        android:textColor="?attr/tfTextAccent"
         android:textSize="18sp"
         android:textStyle="bold" />
 
@@ -20,7 +20,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:textColor="#FFFFFF"
+        android:textColor="?attr/tfTextPrimary"
         android:textSize="14sp" />
 
     <ProgressBar
@@ -38,7 +38,7 @@
         android:layout_marginTop="12dp"
         android:accessibilityLiveRegion="polite"
         android:text="Exported 0 messages..."
-        android:textColor="#8A9BAE"
+        android:textColor="?attr/tfTextHint"
         android:textSize="13sp" />
 
     <LinearLayout
@@ -58,7 +58,7 @@
             android:focusableInTouchMode="true"
             android:paddingHorizontal="20dp"
             android:text="Cancel"
-            android:textColor="#FFFFFF" />
+            android:textColor="?attr/tfTextPrimary" />
     </LinearLayout>
 
     <include layout="@layout/layout_softkeys" />

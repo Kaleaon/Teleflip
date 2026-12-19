@@ -1,9 +1,12 @@
 package com.teleflip.app.ui
 
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
+import android.widget.TextView
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
+import com.teleflip.app.Screen
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallState
 import com.teleflip.app.telegram.TelegramManager
@@ -351,6 +354,50 @@ class InCallFocusAndNavigationTest {
         assertEquals(View.GONE, btnAccept.visibility)
         assertEquals("Pending-to-active transition should focus btn_call_mute", btnMute, focusedView())
         assertTrue("btn_call_mute should be focused after transition", btnMute.isFocused)
+    }
+
+    @Test
+    fun testActiveCallOverlayRoundTripDpadNavigationWithCallsScreen() {
+        val activeCall =
+            ActiveCall(
+                callId = 109,
+                userId = 209L,
+                userName = "Judy",
+                isOutgoing = true,
+                state = CallState.READY,
+                durationSec = 42,
+            )
+
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(Screen.CALLS, activity.currentScreen)
+
+        val lastHandledField = MainActivity::class.java.getDeclaredField("lastHandledCallId")
+        lastHandledField.isAccessible = true
+        lastHandledField.set(activity, activeCall.callId)
+        setActiveCall(activeCall)
+        val updateOverlayMethod = MainActivity::class.java.getDeclaredMethod("updateActiveCallOverlay")
+        updateOverlayMethod.isAccessible = true
+        updateOverlayMethod.invoke(activity)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val overlay = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        val tabAll = activity.findViewById<View>(R.id.tab_calls_all)
+        assertEquals(View.VISIBLE, overlay.visibility)
+        assertTrue(overlay.requestFocus() || overlay.requestFocusFromTouch())
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("Active call overlay should be focused", overlay.hasFocus())
+        assertEquals("Mute", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("DPAD_DOWN from overlay should focus selected Calls tab", tabAll.hasFocus())
+        assertEquals("Select", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("DPAD_UP from Calls tab should return focus to active call overlay", overlay.hasFocus())
+        assertEquals("Mute", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
     }
 
     private fun focusedView(): View? = activity.currentFocus ?: activity.window?.decorView?.findFocus()

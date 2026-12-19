@@ -511,7 +511,21 @@ class TelegramManager(
     private val _currentUser = MutableStateFlow<UserProfileModel?>(null)
     val currentUser: StateFlow<UserProfileModel?> = _currentUser.asStateFlow()
 
-    private var tdClient: Client? = null
+    private val networkTypeLock = Any()
+    private var lastNetworkTypeClass: Class<out TdApi.NetworkType>? = null
+
+    @Volatile
+    private var activeTdClient: Client? = null
+    private var tdClient: Client?
+        get() = activeTdClient
+        set(value) {
+            synchronized(networkTypeLock) {
+                if (activeTdClient !== value) {
+                    activeTdClient = value
+                    lastNetworkTypeClass = null
+                }
+            }
+        }
 
     @androidx.annotation.VisibleForTesting
     internal fun setTdClientForTesting(client: Client?) {
@@ -650,6 +664,15 @@ class TelegramManager(
 
         /** Live presence entries kept resident (heap slice 3). */
         const val USER_STATUS_CACHE_LIMIT = 1024
+
+        /** Per-chat wallpaper entries kept resident. */
+        const val CHAT_WALLPAPER_CACHE_LIMIT = 128
+
+        /** Per-chat emoji theme entries kept resident. */
+        const val CHAT_THEME_CACHE_LIMIT = 128
+
+        /** Per-chat slow-mode entries kept resident. */
+        const val SLOW_MODE_STATE_CACHE_LIMIT = 128
 
         /** Premium/phone/chat-id side-cache entries (heap slice 3). */
         const val USER_SIDE_CACHE_LIMIT = 2048
@@ -795,6 +818,10 @@ class TelegramManager(
             managerSettingsFlow.translationTargetLanguage = value
         }
 
+    fun resetTranslationTargetLanguageCache() {
+        managerSettingsFlow.resetTranslationTargetLanguageCache()
+    }
+
     init {
         if (instance == null) {
             instance = this
@@ -828,7 +855,12 @@ class TelegramManager(
     // (CODE-01 slice 125); stubs keep the original signatures.
     fun start() = clientLifecycleFlow.start()
 
-    fun stop() = clientLifecycleFlow.stop()
+    fun stop() {
+        synchronized(networkTypeLock) {
+            lastNetworkTypeClass = null
+        }
+        clientLifecycleFlow.stop()
+    }
 
     fun quiesceForSessionBackupBlocking(timeoutMs: Long): Boolean = clientLifecycleFlow.quiesceForSessionBackupBlocking(timeoutMs)
 
@@ -2762,6 +2794,9 @@ class TelegramManager(
         if (chatCacheFlowDelegate.isInitialized()) {
             chatCacheFlow.onTrimMemory(level)
         }
+        if (savedMessagesFlowDelegate.isInitialized()) {
+            savedMessagesFlow.onTrimMemory(level)
+        }
         if (MemoryTrimPolicy.shouldClearHeavyCaches(level)) {
             if (callFlowDelegate.isInitialized()) {
                 callFlow.onTrimMemory(level)
@@ -2775,6 +2810,12 @@ class TelegramManager(
             inlineBots.clearCache()
         }
         if (MemoryTrimPolicy.shouldClearLookupCaches(level)) {
+            if (wallpaperThemeFlowDelegate.isInitialized()) {
+                wallpaperThemeFlow.onTrimMemory(level)
+            }
+            if (presenceFlowDelegate.isInitialized()) {
+                presenceFlow.onTrimMemory(level)
+            }
             downloadedFilePaths.clear()
             subscriberCache.clear()
             chatIdToUserId.clear()
@@ -2800,6 +2841,9 @@ class TelegramManager(
         lastProgressEmittedPercent.remove(fileId)
         pausedDownloadIds.remove(fileId)
         avatarDownloadsInFlight.remove(fileId)
+        if (wallpaperThemeFlowDelegate.isInitialized()) {
+            wallpaperThemeFlow.clearDownloadInFlight(fileId)
+        }
     }
 
     private fun trimInactiveDownloadProgressSizes() {
@@ -3367,7 +3411,15 @@ class TelegramManager(
     fun shouldShowChatPreview(chatId: Long): Boolean = notificationMuteFlow.shouldShowChatPreview(chatId)
 
     fun setNetworkType(type: TdApi.NetworkType) {
-        tdClient?.send(TdApi.SetNetworkType(type)) { /* no-op */ }
+        val typeClass = type.javaClass
+        val client =
+            synchronized(networkTypeLock) {
+                val current = activeTdClient ?: return
+                if (lastNetworkTypeClass == typeClass) return
+                lastNetworkTypeClass = typeClass
+                current
+            }
+        client.send(TdApi.SetNetworkType(type)) { /* no-op */ }
     }
 
     fun toggleChatMute(
@@ -3927,14 +3979,21 @@ class TelegramManager(
         )
     }
 
-    private val wallpaperThemeFlow by lazy {
-        WallpaperThemeFlow(
-            scope = scope,
-            tdClient = { tdClient },
-            localFilePath = { file -> localFilePath(file) },
-            requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
-        )
-    }
+    private val wallpaperThemeFlowDelegate =
+        lazy {
+            WallpaperThemeFlow(
+                scope = scope,
+                tdClient = { tdClient },
+                localFilePath = { file -> localFilePath(file) },
+                requestFileDownload = { fileId, priority, recordPending ->
+                    requestFileDownload(fileId, priority, recordPending)
+                },
+                openChatId = { openChatId },
+            )
+        }
+
+    private val wallpaperThemeFlow: WallpaperThemeFlow
+        get() = wallpaperThemeFlowDelegate.value
 
     private val inviteJoinFlow by lazy {
         InviteJoinFlow(
@@ -3959,6 +4018,7 @@ class TelegramManager(
             scope = scope,
             tdClient = { tdClient },
             formatTime = { millis -> formatTime(millis) },
+            userCache = userCache,
         )
     }
 
@@ -3973,6 +4033,8 @@ class TelegramManager(
             applyUserStatus = { userId, status -> applyUserStatus(userId, status) },
             syncContactsEnabled = { syncContactsEnabled },
             tag = tag,
+            userCache = userCache,
+            applyUserStatuses = { statuses -> presenceFlow.applyUserStatuses(statuses, refreshContacts = false) },
         )
     }
 
@@ -4089,18 +4151,28 @@ class TelegramManager(
         )
     }
 
-    private val savedMessagesFlow by lazy {
-        SavedMessagesFlow(
-            scope = scope,
-            hasClient = { tdClient != null },
-            sendQuery = { query -> sendQuery(query) },
-            chatMap = chatMap,
-            toMessageModel = { msg -> toMessageModel(msg) },
-            extractMessageText = { msg -> extractMessageTextForMessage(msg) },
-            formatTime = { millis -> formatTime(millis) },
-            reportOperationError = { message -> reportOperationError(message) },
-        )
-    }
+    private val savedMessagesFlowDelegate =
+        lazy {
+            SavedMessagesFlow(
+                scope = scope,
+                hasClient = { tdClient != null },
+                sendQuery = { query -> sendQuery(query) },
+                chatMap = chatMap,
+                toMessageModel = { msg -> toMessageModel(msg) },
+                extractMessageText = { msg -> extractMessageTextForMessage(msg) },
+                formatTime = { millis -> formatTime(millis) },
+                reportOperationError = { message -> reportOperationError(message) },
+            )
+        }
+
+    private val savedMessagesFlow: SavedMessagesFlow
+        get() = savedMessagesFlowDelegate.value
+
+    internal val isSavedMessagesFlowInitializedForTesting: Boolean
+        get() = savedMessagesFlowDelegate.isInitialized()
+
+    internal val savedMessagesFlowForTesting: SavedMessagesFlow
+        get() = savedMessagesFlow
 
     private val reactionsFlow by lazy {
         ReactionsFlow(
@@ -4294,6 +4366,11 @@ class TelegramManager(
             messages = _messages,
             localFilePath = { file -> localFilePath(file) },
             clearPendingDownload = { fileId -> clearPendingDownload(fileId) },
+            updateWallpaperFilePath = { fileId, path ->
+                if (wallpaperThemeFlowDelegate.isInitialized()) {
+                    wallpaperThemeFlow.onWallpaperFileUpdated(fileId, path)
+                }
+            },
         )
     }
 
@@ -4345,22 +4422,27 @@ class TelegramManager(
     private val chatCacheFlow: ChatCacheFlow
         get() = chatCacheFlowDelegate.value
 
-    private val presenceFlow by lazy {
-        PresenceFlow(
-            scope = scope,
-            tdClient = { tdClient },
-            chats = _chats,
-            chatMap = chatMap,
-            pendingChats = pendingChats,
-            supergroupToChatIdMap = supergroupToChatIdMap,
-            basicGroupToChatIdMap = basicGroupToChatIdMap,
-            userCache = userCache,
-            sendQuery = { query -> sendQuery(query) },
-            updateUserCache = { user -> updateUserCache(user) },
-            scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
-            tag = tag,
-        )
-    }
+    private val presenceFlowDelegate =
+        lazy {
+            PresenceFlow(
+                scope = scope,
+                tdClient = { tdClient },
+                chats = _chats,
+                chatMap = chatMap,
+                pendingChats = pendingChats,
+                supergroupToChatIdMap = supergroupToChatIdMap,
+                basicGroupToChatIdMap = basicGroupToChatIdMap,
+                userCache = userCache,
+                sendQuery = { query -> sendQuery(query) },
+                updateUserCache = { user -> updateUserCache(user) },
+                scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
+                tag = tag,
+                openChatId = { openChatId },
+            )
+        }
+
+    private val presenceFlow: PresenceFlow
+        get() = presenceFlowDelegate.value
 
     private val chatBatchFlow by lazy {
         ChatBatchFlow(
@@ -4449,6 +4531,9 @@ class TelegramManager(
             onChatOpened = { chatId ->
                 if (tdClient != null && _authState.value == AuthState.Ready) {
                     paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
+                }
+                if (tdClient != null) {
+                    wallpaperThemeFlow.ensureChatWallpaperDownloaded(chatId)
                 }
             },
             replaceIndexedMessages = { retained -> fileReferenceIndex.replaceMessages(retained) },

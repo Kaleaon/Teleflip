@@ -24,23 +24,6 @@ import android.net.Uri
  */
 object ReportMailSender {
     /**
-     * True when some app on the phone handles mail. Probe is a
-     * `mailto:` intent to the collection inbox, which any mail app
-     * answers.
-     */
-    fun hasMailApp(context: Context): Boolean =
-        try {
-            val probe =
-                Intent(
-                    Intent.ACTION_SENDTO,
-                    Uri.parse("mailto:${BugReportEmail.RECIPIENT}"),
-                )
-            context.getPackageManager().resolveActivity(probe, 0) != null
-        } catch (_: Exception) {
-            false
-        }
-
-    /**
      * Opens the mail composer for [report]. Returns true when a
      * composer was launched, false when no mail app answered or the
      * launch failed. Never throws.
@@ -63,20 +46,6 @@ object ReportMailSender {
                 Uri.parse(BugReportEmail.mailtoUri(report)),
             )
         return launch(context, mailto)
-    }
-
-    /**
-     * Opens the composer for the oldest queued report and returns
-     * that report, or null when the queue is empty or no mail app
-     * answered. The caller drops the returned report with
-     * [ReportQueue.remove] only after Joe confirms the mail was sent.
-     */
-    fun sendOldestPending(
-        context: Context,
-        queue: ReportQueue,
-    ): BugReport? {
-        val report = queue.pending().firstOrNull() ?: return null
-        return if (sendReport(context, report)) report else null
     }
 
     private fun launch(
