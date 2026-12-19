@@ -367,7 +367,7 @@ class ChatModelFlow(
                 hasAggressiveAntiSpamEnabled = existingModel?.hasAggressiveAntiSpamEnabled ?: false,
                 usesUnofficialApp = existingModel?.usesUnofficialApp ?: false, canGetStatistics = existingModel?.canGetStatistics ?: false,
                 canToggleAggressiveAntiSpam = existingModel?.canToggleAggressiveAntiSpam ?: false, hasPersonalChat = existingModel?.hasPersonalChat ?: false,
-                canGetStarRevenueStatistics = existingModel?.canGetStarRevenueStatistics ?: false,
+                canGetStarRevenueStatistics = existingModel?.canGetStarRevenueStatistics ?: false, hasSharedTheme = existingModel?.hasSharedTheme ?: false,
                 canEnablePaidReaction = existingModel?.canEnablePaidReaction ?: false, setChatBackground = existingModel?.setChatBackground ?: false,
                 groupInCommonCount = existingModel?.groupInCommonCount ?: 0, canSetStickerSet = existingModel?.canSetStickerSet ?: false,
                 hasPinnedStories = existingModel?.hasPinnedStories ?: false, canSetLocation = existingModel?.canSetLocation ?: false,

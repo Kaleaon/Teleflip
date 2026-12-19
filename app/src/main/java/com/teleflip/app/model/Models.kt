@@ -579,6 +579,15 @@ data class ChatModel(
     // none and renders nothing. Direct
     // chats only. Display only.
     val hasPersonalChat: Boolean = false,
+    // Chat has a shared profile theme,
+    // from TdApi.UserFullInfo.shareTheme
+    // or TdApi.SupergroupFullInfo
+    // .shareTheme != null via the
+    // FullInfo updates (slice 381).
+    // Positive-only: false is unknown or
+    // none and renders nothing. Basic
+    // groups stay false. Display only.
+    val hasSharedTheme: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

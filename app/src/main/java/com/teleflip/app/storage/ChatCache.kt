@@ -380,6 +380,7 @@ data class CachedChat(
     val canEnablePaidReaction: Boolean = false,
     val setChatBackground: Boolean = false,
     val hasPersonalChat: Boolean = false,
+    val hasSharedTheme: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -596,7 +597,7 @@ data class CachedChat(
             groupInCommonCount = groupInCommonCount, canGetRevenueStatistics = canGetRevenueStatistics,
             hasPinnedStories = hasPinnedStories, canGetStarRevenueStatistics = canGetStarRevenueStatistics, canEnablePaidReaction = canEnablePaidReaction,
             giftCount = giftCount, myBoostCount = myBoostCount, setChatBackground = setChatBackground, hasPersonalChat = hasPersonalChat,
-            hasPostedToProfileStories = hasPostedToProfileStories,
+            hasPostedToProfileStories = hasPostedToProfileStories, hasSharedTheme = hasSharedTheme,
             unrestrictBoostCount = unrestrictBoostCount, canSendGift = canSendGift,
             restrictedCount = restrictedCount, bannedCount = bannedCount, administratorCount = administratorCount,
             verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
@@ -698,7 +699,7 @@ data class CachedChat(
                 hasPinnedStories = model.hasPinnedStories, canSetStickerSet = model.canSetStickerSet, canEnablePaidReaction = model.canEnablePaidReaction,
                 giftCount = model.giftCount, myBoostCount = model.myBoostCount, setChatBackground = model.setChatBackground,
                 hasPostedToProfileStories = model.hasPostedToProfileStories, hasPersonalChat = model.hasPersonalChat,
-                unrestrictBoostCount = model.unrestrictBoostCount, canSendGift = model.canSendGift,
+                unrestrictBoostCount = model.unrestrictBoostCount, canSendGift = model.canSendGift, hasSharedTheme = model.hasSharedTheme,
                 restrictedCount = model.restrictedCount, bannedCount = model.bannedCount, administratorCount = model.administratorCount,
                 verificationWarningState = model.verificationWarningState, canHaveSponsoredMessages = model.canHaveSponsoredMessages,
                 restrictionState = model.restrictionState, hasPaidMediaAllowed = model.hasPaidMediaAllowed,
@@ -1494,6 +1495,7 @@ object ChatCacheCodec {
         w.trueBooleanField("canEnablePaidReaction", chat.canEnablePaidReaction)
         w.trueBooleanField("setChatBackground", chat.setChatBackground)
         w.trueBooleanField("hasPersonalChat", chat.hasPersonalChat)
+        w.trueBooleanField("hasSharedTheme", chat.hasSharedTheme)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1630,7 +1632,7 @@ object ChatCacheCodec {
             isSupport = fieldBoolean(fields, "isSupport", false), canGetStarRevenueStatistics = fieldBoolean(fields, "canGetStarRevenueStatistics", false),
             isMutualContact = fieldBoolean(fields, "isMutualContact", false),
             isContact = fieldBoolean(fields, "isContact", false), hasPersonalChat = fieldBoolean(fields, "hasPersonalChat", false),
-            isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false),
+            isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false), hasSharedTheme = fieldBoolean(fields, "hasSharedTheme", false),
             addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false),
             isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false),
             isVerified = fieldBoolean(fields, "isVerified", false), isBot = fieldBoolean(fields, "isBot", false),

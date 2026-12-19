@@ -160,7 +160,7 @@ class UpdateDispatchFlow(
                                 hasHiddenMembers = fullInfo.hasHiddenMembers, canGetStarRevenueStatistics = fullInfo.canGetStarRevenueStatistics,
                                 canSetLocation = fullInfo.canSetLocation, hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled,
                                 canSetStickerSet = fullInfo.canSetStickerSet, canHideMembers = fullInfo.canHideMembers,
-                                canEnablePaidReaction = fullInfo.canEnablePaidReaction,
+                                canEnablePaidReaction = fullInfo.canEnablePaidReaction, hasSharedTheme = fullInfo.shareTheme != null,
                                 hasPinnedStories = fullInfo.hasPinnedStories, canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam,
                                 canGetStatistics = fullInfo.canGetStatistics, canGetRevenueStatistics = fullInfo.canGetRevenueStatistics,
                                 giftCount = fullInfo.giftCount, myBoostCount = fullInfo.myBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,
@@ -188,6 +188,7 @@ class UpdateDispatchFlow(
                             giftCount = fullInfo.giftCount,
                             setChatBackground = fullInfo.setChatBackground,
                             hasPersonalChat = fullInfo.personalChatId != 0L,
+                            hasSharedTheme = fullInfo.shareTheme != null,
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )
                     }

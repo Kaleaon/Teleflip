@@ -82,6 +82,7 @@ import com.teleflip.app.model.RevenueStatisticsLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.SecretChatStateLabel
 import com.teleflip.app.model.SetLocationLabel
+import com.teleflip.app.model.SharedThemeLabel
 import com.teleflip.app.model.ShowMessageSenderLabel
 import com.teleflip.app.model.SignedPostsLabel
 import com.teleflip.app.model.SlowModeLabel
@@ -359,7 +360,8 @@ class ChatListAdapter(
                 StarRevenueStatisticsLabel.metaSuffix(chat.canGetStarRevenueStatistics).orEmpty() +
                 PaidReactionEnableLabel.metaSuffix(chat.canEnablePaidReaction).orEmpty() +
                 PartnerSetBackgroundLabel.metaSuffix(chat.setChatBackground).orEmpty() +
-                PersonalChatLabel.metaSuffix(chat.hasPersonalChat).orEmpty()
+                PersonalChatLabel.metaSuffix(chat.hasPersonalChat).orEmpty() +
+                SharedThemeLabel.metaSuffix(chat.hasSharedTheme).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -394,6 +396,7 @@ class ChatListAdapter(
                 PaidReactionEnableLabel.contentDescription(chat.canEnablePaidReaction),
                 PartnerSetBackgroundLabel.contentDescription(chat.setChatBackground),
                 PersonalChatLabel.contentDescription(chat.hasPersonalChat),
+                SharedThemeLabel.contentDescription(chat.hasSharedTheme),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {
