@@ -83,6 +83,7 @@ import com.teleflip.app.model.ProfileAccentColorLabel
 import com.teleflip.app.model.ProfileAudioLabel
 import com.teleflip.app.model.ProfileStoriesLabel
 import com.teleflip.app.model.ProtectedContentLabel
+import com.teleflip.app.model.PublicPhotoLabel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.ReactionsOffLabel
 import com.teleflip.app.model.ReadOnlyGroupLabel
@@ -388,6 +389,7 @@ class ChatListAdapter(
                 ProfileAudioLabel.metaSuffix(chat.hasProfileAudio).orEmpty() +
                 TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard).orEmpty() +
                 BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo).orEmpty() +
+                PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto).orEmpty() +
                 MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
                 CannotBeReportedLabel.metaSuffix(chat.cannotBeReported).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
@@ -437,6 +439,7 @@ class ChatListAdapter(
                 ProfileAudioLabel.contentDescription(chat.hasProfileAudio),
                 TonWalletCardLabel.contentDescription(chat.hasTonWalletCard),
                 BusinessInfoLabel.contentDescription(chat.hasBusinessInfo),
+                PublicPhotoLabel.contentDescription(chat.hasPublicPhoto),
                 MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),

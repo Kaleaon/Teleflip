@@ -400,6 +400,7 @@ data class CachedChat(
     val hasProfileAudio: Boolean = false,
     val hasTonWalletCard: Boolean = false,
     val hasBusinessInfo: Boolean = false,
+    val hasPublicPhoto: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -623,7 +624,7 @@ data class CachedChat(
             verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
             restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed,
             paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot, hasTonWalletCard = hasTonWalletCard, hasBusinessInfo = hasBusinessInfo,
-            hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity,
+            hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity, hasPublicPhoto = hasPublicPhoto,
             hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup,
             joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState, voiceNotesRestricted = voiceNotesRestricted,
             joinToSendMessages = joinToSendMessages, privateForwards = privateForwards, privateCalls = privateCalls,
@@ -727,7 +728,7 @@ data class CachedChat(
                 hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity,
                 hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
                 joinByRequest = model.joinByRequest, sponsoredMessagesEnabled = model.sponsoredMessagesEnabled,
-                joinToSendMessages = model.joinToSendMessages, mainProfileTabState = model.mainProfileTabState,
+                joinToSendMessages = model.joinToSendMessages, mainProfileTabState = model.mainProfileTabState, hasPublicPhoto = model.hasPublicPhoto,
                 hasLocation = model.hasLocation, voiceNotesRestricted = model.voiceNotesRestricted, hasProfileAudio = model.hasProfileAudio,
                 isDirectMessagesGroup = model.isDirectMessagesGroup, privateForwards = model.privateForwards, privateCalls = model.privateCalls,
                 isBroadcastGroup = model.isBroadcastGroup, phonePrivacyException = model.phonePrivacyException, cannotBeCalled = model.cannotBeCalled,
@@ -1460,6 +1461,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasProfileAudio", chat.hasProfileAudio)
         w.trueBooleanField("hasTonWalletCard", chat.hasTonWalletCard)
         w.trueBooleanField("hasBusinessInfo", chat.hasBusinessInfo)
+        w.trueBooleanField("hasPublicPhoto", chat.hasPublicPhoto)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1665,7 +1667,7 @@ object ChatCacheCodec {
             isCloseFriend = fieldBoolean(fields, "isCloseFriend", false), canEnablePaidReaction = fieldBoolean(fields, "canEnablePaidReaction", false),
             restrictsNewChats = fieldBoolean(fields, "restrictsNewChats", false), setChatBackground = fieldBoolean(fields, "setChatBackground", false),
             isSupport = fieldBoolean(fields, "isSupport", false), canGetStarRevenueStatistics = fieldBoolean(fields, "canGetStarRevenueStatistics", false),
-            isMutualContact = fieldBoolean(fields, "isMutualContact", false),
+            isMutualContact = fieldBoolean(fields, "isMutualContact", false), hasPublicPhoto = fieldBoolean(fields, "hasPublicPhoto", false),
             isContact = fieldBoolean(fields, "isContact", false), hasPersonalChat = fieldBoolean(fields, "hasPersonalChat", false),
             isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false), hasSharedTheme = fieldBoolean(fields, "hasSharedTheme", false),
             addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false),

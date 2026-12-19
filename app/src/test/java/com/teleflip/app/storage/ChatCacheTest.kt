@@ -204,7 +204,7 @@ class ChatCacheTest {
         assertTrue(legacy?.joinByRequest == false && legacy?.joinToSendMessages == false && legacy?.cannotBeCalled == false)
         assertTrue(legacy?.phonePrivacyException == false && legacy?.memberListUnavailable == false && legacy?.cannotBeReported == false)
         assertEquals(listOf(false, false, false, false), listOf(legacy?.hasLocation, legacy?.noVideoCalls, legacy?.hasProfileAudio, legacy?.hasTonWalletCard))
-        assertEquals(listOf(false, false), listOf(legacy?.isDirectMessagesGroup, legacy?.hasBusinessInfo))
+        assertEquals(listOf(false, false, false), listOf(legacy?.isDirectMessagesGroup, legacy?.hasBusinessInfo, legacy?.hasPublicPhoto))
         assertEquals(false, legacy?.isBroadcastGroup)
         assertEquals(false, legacy?.hasDirectMessagesGroup)
         assertEquals(false, legacy?.hasForumTabs)
@@ -334,7 +334,7 @@ class ChatCacheTest {
                 isInfoLockedGroup = true,
                 isTopicsLockedGroup = true,
                 isTagEditableGroup = true,
-                secretChatState = 2, hasBusinessInfo = true,
+                secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true,
                 hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
                 usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true,
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
@@ -669,7 +669,7 @@ class ChatCacheTest {
             "isTagEditableGroup",
             "secretChatState",
             "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics", "canGetStarRevenueStatistics",
-            "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction", "hasTonWalletCard", "hasBusinessInfo",
+            "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction", "hasTonWalletCard", "hasBusinessInfo", "hasPublicPhoto",
             "usesUnofficialApp", "setChatBackground", "hasPersonalChat", "hasSharedTheme", "botVerified", "sponsoredMessagesEnabled",
             "groupInCommonCount", "mainProfileTabState", "hasProfileAccentColor", "voiceNotesRestricted", "privateForwards", "privateCalls",
             "hasPinnedStories", "phonePrivacyException", "cannotBeCalled", "memberListUnavailable", "cannotBeReported", "noVideoCalls",
@@ -759,7 +759,7 @@ private fun sampleChat(id: Long): CachedChat =
         isInfoLockedGroup = true,
         isTopicsLockedGroup = true,
         isTagEditableGroup = true,
-        secretChatState = 2, hasBusinessInfo = true,
+        secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true,
         hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
         usesUnofficialApp = true, groupInCommonCount = 3,
         hasPinnedStories = true, canSetStickerSet = true,

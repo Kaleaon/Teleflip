@@ -705,6 +705,15 @@ data class ChatModel(
     // location/hours are never stored.
     // Display only.
     val hasBusinessInfo: Boolean = false,
+    // Direct-chat partner has a public
+    // photo, from TdApi.UserFullInfo
+    // .publicPhoto (slice 397): false
+    // is unknown (no FullInfo yet) or
+    // no public photo and renders
+    // nothing. Positive-only; the
+    // photo itself is never stored.
+    // Display only.
+    val hasPublicPhoto: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),
