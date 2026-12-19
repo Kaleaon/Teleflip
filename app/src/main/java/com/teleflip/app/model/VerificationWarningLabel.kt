@@ -1,10 +1,11 @@
 package com.teleflip.app.model
 
 /**
- * Display label for a supergroup/channel Telegram
- * has marked as a scam or fake.
- * `TdApi.Supergroup.verificationStatus` was not
- * read anywhere, so a keypad user got no warning
+ * Display label for a chat Telegram has marked
+ * as a scam or fake. Neither
+ * `TdApi.Supergroup.verificationStatus` nor
+ * `TdApi.User.verificationStatus` (slice 342)
+ * was read, so a keypad user got no warning
  * before opening a chat Telegram itself flags.
  * The model stores a code (0 none, 1 scam,
  * 2 fake; scam wins if both are set, as the

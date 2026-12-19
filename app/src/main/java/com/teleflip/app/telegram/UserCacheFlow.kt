@@ -4,6 +4,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.VerificationWarningLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.drinkless.tdlib.TdApi
@@ -100,30 +101,38 @@ class UserCacheFlow(
         // populate carry-over and ChatCache
         // persistence already cover direct chats.
         val paidStars = user.paidMessageStarCount.coerceAtLeast(0L)
-        val changed =
-            chat.isPremium != user.isPremium ||
-                chat.isCloseFriend != user.isCloseFriend ||
-                chat.restrictsNewChats != user.restrictsNewChats ||
-                chat.isSupport != user.isSupport ||
-                chat.isMutualContact != user.isMutualContact ||
-                chat.isContact != user.isContact ||
-                chat.isInaccessibleUser != !user.haveAccess ||
-                chat.addedToAttachmentMenu != user.addedToAttachmentMenu ||
-                chat.isDeletedAccount != (user.type is TdApi.UserTypeDeleted) ||
-                chat.paidMessageStarCount != paidStars
-        if (!changed) return null
-        return chat.copy(
-            isPremium = user.isPremium,
-            isCloseFriend = user.isCloseFriend,
-            restrictsNewChats = user.restrictsNewChats,
-            isSupport = user.isSupport,
-            isMutualContact = user.isMutualContact,
-            isContact = user.isContact,
-            isInaccessibleUser = !user.haveAccess,
-            addedToAttachmentMenu = user.addedToAttachmentMenu,
-            isDeletedAccount = user.type is TdApi.UserTypeDeleted,
-            paidMessageStarCount = paidStars,
-        )
+        // Scam/fake marking (TdApi.User
+        // .verificationStatus, slice 342); same
+        // chat field the supergroup fold fills,
+        // so the warning suffix/spoken form,
+        // populate carry-over and ChatCache
+        // persistence already cover direct
+        // chats. Unmarked/verified-only users
+        // stay 0 and silent.
+        val verificationWarningState =
+            VerificationWarningLabel.stateOf(
+                isScam = user.verificationStatus?.isScam ?: false,
+                isFake = user.verificationStatus?.isFake ?: false,
+            )
+        // Candidate-copy comparison instead of a
+        // per-flag changed chain: equal means no
+        // flag moved (and keeps detekt complexity
+        // in bounds as flags accumulate).
+        val folded =
+            chat.copy(
+                isPremium = user.isPremium,
+                isCloseFriend = user.isCloseFriend,
+                restrictsNewChats = user.restrictsNewChats,
+                isSupport = user.isSupport,
+                isMutualContact = user.isMutualContact,
+                isContact = user.isContact,
+                isInaccessibleUser = !user.haveAccess,
+                addedToAttachmentMenu = user.addedToAttachmentMenu,
+                isDeletedAccount = user.type is TdApi.UserTypeDeleted,
+                paidMessageStarCount = paidStars,
+                verificationWarningState = verificationWarningState,
+            )
+        return if (folded != chat) folded else null
     }
 
     fun handleUserUpdate(user: TdApi.User) {
