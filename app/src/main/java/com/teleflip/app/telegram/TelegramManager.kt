@@ -1132,8 +1132,9 @@ class TelegramManager(
 
     fun refreshOutgoingPaidMessageStarCount(
         chatId: Long,
+        forceRefresh: Boolean = false,
         onResult: ((Long) -> Unit)? = null,
-    ) = paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, onResult)
+    ) = paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, forceRefresh, onResult)
 
     private val _operationError = MutableStateFlow<String?>(null)
     val operationError: StateFlow<String?> = _operationError.asStateFlow()
@@ -2790,6 +2791,9 @@ class TelegramManager(
             avatarDownloadsInFlight.clear()
             missedNotifiedCallIds.clear()
             messageLoadFlow.clearPendingSenderRefs()
+            if (paidMessagePriceFlowDelegate.isInitialized()) {
+                paidMessagePriceFlow.onTrimMemory(level)
+            }
             trimInactiveDownloadProgressSizes()
         }
     }
@@ -4016,17 +4020,19 @@ class TelegramManager(
         )
     }
 
-    private val paidMessagePriceFlow by lazy {
-        PaidMessagePriceFlow(
-            scope = scope,
-            sendQuery = { query -> sendQuery(query) },
-            chatMap = chatMap,
-            mutateChat = { chatId, transform ->
-                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
-            },
-            tag = tag,
-        )
-    }
+    private val paidMessagePriceFlowDelegate =
+        lazy {
+            PaidMessagePriceFlow(
+                scope = scope,
+                sendQuery = { query -> sendQuery(query) },
+                chatMap = chatMap,
+                mutateChat = { chatId, transform ->
+                    chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+                },
+                tag = tag,
+            )
+        }
+    private val paidMessagePriceFlow: PaidMessagePriceFlow by paidMessagePriceFlowDelegate
 
     private val pollDiceFlow by lazy {
         PollDiceFlow(
@@ -4448,7 +4454,7 @@ class TelegramManager(
             retainSavedFingerprints = { keys -> chatCacheFlow.retainSavedFingerprints(keys) },
             onChatOpened = { chatId ->
                 if (tdClient != null && _authState.value == AuthState.Ready) {
-                    paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
+                    paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, forceRefresh = false)
                 }
             },
             replaceIndexedMessages = { retained -> fileReferenceIndex.replaceMessages(retained) },

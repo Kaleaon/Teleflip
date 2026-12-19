@@ -341,19 +341,21 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
-    private val paidMessageSendCoordinator by lazy {
-        PaidMessageSendCoordinator(
-            activity = this,
-            telegramManager = { telegramManager },
-            starsTopUpRecovery = { starsTopUpRecovery },
-            notify = { text, error -> showToast(text, error) },
-            layoutPaidMessageBanner = { layoutPaidMessageBanner },
-            tvPaidMessageBannerText = { tvPaidMessageBannerText },
-            btnSendMessage = { btnSendMessage },
-            activeChat = { activeChat },
-            isEditing = { activeEditMessage != null },
-        )
-    }
+    private val paidMessageSendCoordinatorLazy =
+        lazy {
+            PaidMessageSendCoordinator(
+                activity = this,
+                telegramManager = { telegramManager },
+                starsTopUpRecovery = { starsTopUpRecovery },
+                notify = { text, error -> showToast(text, error) },
+                layoutPaidMessageBanner = { layoutPaidMessageBanner },
+                tvPaidMessageBannerText = { tvPaidMessageBannerText },
+                btnSendMessage = { btnSendMessage },
+                activeChat = { activeChat },
+                isEditing = { activeEditMessage != null },
+            )
+        }
+    private val paidMessageSendCoordinator: PaidMessageSendCoordinator by paidMessageSendCoordinatorLazy
 
     private val featureMenus by lazy {
         TelegramFeatureMenus(
@@ -4159,11 +4161,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
             if (chatFolderAppearanceDialogsLazy.isInitialized()) {
                 chatFolderAppearanceDialogs.clearWallpaperState()
             }
+            if (paidMessageSendCoordinatorLazy.isInitialized()) {
+                paidMessageSendCoordinator.clear()
+            }
         }
     }
 
     override fun onDestroy() {
         com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
+        if (paidMessageSendCoordinatorLazy.isInitialized()) {
+            paidMessageSendCoordinator.clear()
+        }
         super.onDestroy()
         lifecycleFlow.onDestroy()
     }
