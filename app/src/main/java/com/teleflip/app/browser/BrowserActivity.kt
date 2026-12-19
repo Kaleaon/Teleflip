@@ -32,6 +32,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -189,6 +191,11 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
     internal var errorUrl: String? = null
 
     private val downloadController = BrowserDownloadController()
+    private val fileChooserLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            fileChooserController.onActivityResult(result.resultCode, result.data)
+        }
+    private val fileChooserController = BrowserFileChooserController(this, ::announce, fileChooserLauncher::launch)
     private var systemFontScale: Float = 1.0f
 
     // Font-size setting (parity B6): same wrap as MainActivity so
@@ -312,17 +319,6 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         }
         super.onDestroy()
         BrowserProcessTerminator.onActivityDestroyed(appContext, hasActiveDownload = downloadStillRunning)
-    }
-
-    @Deprecated("File picker result; see BrowserFileChooserController")
-    override fun onActivityResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?,
-    ) {
-        if (!modeControllers.onFileChooserResult(requestCode, resultCode, data)) {
-            super.onActivityResult(requestCode, resultCode, data)
-        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -579,7 +575,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                     view: WebView,
                     callback: ValueCallback<Array<Uri>>,
                     params: FileChooserParams,
-                ): Boolean = modeControllers.onShowFileChooser(callback, params)
+                ): Boolean = fileChooserController.onShowFileChooser(callback, params)
 
                 override fun onJsAlert(
                     view: WebView,
@@ -1118,6 +1114,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         if (::miniAppBridge.isInitialized) miniAppBridge.detach(closingActivity = closingActivity)
         domObserverBridge?.detach()
         domObserverBridge = null
+        fileChooserController.destroy()
         if (::modeControllers.isInitialized) modeControllers.destroy()
     }
 
