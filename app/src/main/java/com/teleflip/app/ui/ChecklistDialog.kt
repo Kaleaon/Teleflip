@@ -13,6 +13,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChecklistPolicy
 
@@ -72,23 +73,14 @@ class ChecklistDialog(
             commitAllKeypadEngines()
             dismiss()
         }
+        updatePermissionToggles(btnOthersMark, btnOthersAdd)
         btnOthersMark?.setOnClickListener {
             othersCanMarkTasksAsDone = !othersCanMarkTasksAsDone
-            btnOthersMark.text =
-                if (othersCanMarkTasksAsDone) {
-                    "☑ Others Can Mark Done: ON"
-                } else {
-                    "☐ Others Can Mark Done: OFF"
-                }
+            updatePermissionToggles(btnOthersMark, btnOthersAdd)
         }
         btnOthersAdd?.setOnClickListener {
             othersCanAddTasks = !othersCanAddTasks
-            btnOthersAdd.text =
-                if (othersCanAddTasks) {
-                    "☑ Others Can Add Tasks: ON"
-                } else {
-                    "☐ Others Can Add Tasks: OFF"
-                }
+            updatePermissionToggles(btnOthersMark, btnOthersAdd)
         }
         btnBack?.setOnClickListener { handleBackOrCancel() }
         btnSubmit?.setOnClickListener { handleSubmit() }
@@ -96,6 +88,36 @@ class ChecklistDialog(
         updateStepViews()
         etTitle?.requestFocus()
         updateSoftkeys()
+    }
+
+    private fun updatePermissionToggles(
+        btnOthersMark: Button?,
+        btnOthersAdd: Button?,
+    ) {
+        btnOthersMark?.text =
+            if (othersCanMarkTasksAsDone) {
+                "☑ Others Can Mark Done: ON"
+            } else {
+                "☐ Others Can Mark Done: OFF"
+            }
+        AccessibilitySemantics.applyToggle(
+            view = btnOthersMark,
+            checked = othersCanMarkTasksAsDone,
+            role = AccessibilitySemantics.ToggleRole.CHECK_BOX,
+            label = "Others Can Mark Done",
+        )
+        btnOthersAdd?.text =
+            if (othersCanAddTasks) {
+                "☑ Others Can Add Tasks: ON"
+            } else {
+                "☐ Others Can Add Tasks: OFF"
+            }
+        AccessibilitySemantics.applyToggle(
+            view = btnOthersAdd,
+            checked = othersCanAddTasks,
+            role = AccessibilitySemantics.ToggleRole.CHECK_BOX,
+            label = "Others Can Add Tasks",
+        )
     }
 
     private fun bindInputEngines(

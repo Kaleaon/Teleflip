@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.widget.Button
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.StorageLocationType
@@ -177,13 +178,29 @@ class ChatExportDialog(
         updateButtonLabels()
     }
 
+    private fun updateFilterToggle(
+        button: Button?,
+        shortcut: Int,
+        checked: Boolean,
+        label: String,
+    ) {
+        button ?: return
+        button.text = if (checked) "[$shortcut] ☑ $label" else "[$shortcut] ☐ $label"
+        AccessibilitySemantics.applyToggle(
+            view = button,
+            checked = checked,
+            role = AccessibilitySemantics.ToggleRole.CHECK_BOX,
+            label = label,
+        )
+    }
+
     private fun updateButtonLabels() {
-        btnText?.text = if (includeText) "[1] ☑ Text Messages (HTML, TXT)" else "[1] ☐ Text Messages (HTML, TXT)"
-        btnPhotos?.text = if (includePhotos) "[2] ☑ Photos & Images" else "[2] ☐ Photos & Images"
-        btnGifs?.text = if (includeGifs) "[3] ☑ GIFs & Animations" else "[3] ☐ GIFs & Animations"
-        btnVideos?.text = if (includeVideos) "[4] ☑ Videos" else "[4] ☐ Videos"
-        btnVoice?.text = if (includeVoice) "[5] ☑ Voice Notes & Audio" else "[5] ☐ Voice Notes & Audio"
-        btnDocuments?.text = if (includeDocuments) "[6] ☑ Documents & Files" else "[6] ☐ Documents & Files"
+        updateFilterToggle(btnText, 1, includeText, "Text Messages (HTML, TXT)")
+        updateFilterToggle(btnPhotos, 2, includePhotos, "Photos & Images")
+        updateFilterToggle(btnGifs, 3, includeGifs, "GIFs & Animations")
+        updateFilterToggle(btnVideos, 4, includeVideos, "Videos")
+        updateFilterToggle(btnVoice, 5, includeVoice, "Voice Notes & Audio")
+        updateFilterToggle(btnDocuments, 6, includeDocuments, "Documents & Files")
 
         btnStorage?.text =
             when {

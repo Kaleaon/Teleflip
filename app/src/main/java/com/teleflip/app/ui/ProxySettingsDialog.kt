@@ -9,6 +9,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ProxyItem
@@ -62,6 +63,13 @@ class ProxySettingsDialog(
             val autoEnabled = ProxyStorage.isAutoProxyFailoverEnabled(context)
             btnAutoFailoverToggle?.text = if (autoEnabled) "🔄 Auto Failover: Enabled" else "⏸️ Auto Failover: Disabled (Manual)"
             btnAutoFailoverToggle?.setTextColor(context.getColor(if (autoEnabled) R.color.focus_highlight_gold else R.color.text_secondary))
+            AccessibilitySemantics.applyToggle(
+                view = btnAutoFailoverToggle,
+                checked = autoEnabled,
+                role = AccessibilitySemantics.ToggleRole.SWITCH,
+                label = "Auto Failover",
+                stateDescription = if (autoEnabled) "Enabled" else "Disabled",
+            )
         }
 
         btnAutoFailoverToggle?.setOnClickListener {
@@ -127,7 +135,8 @@ class ProxySettingsDialog(
 
         fun updateTypeSelection(type: ProxyType) {
             selectedType = type
-            if (type == ProxyType.SOCKS5) {
+            val isSocks5 = type == ProxyType.SOCKS5
+            if (isSocks5) {
                 btnSocks5?.setBackgroundResource(R.drawable.bg_button_selector)
                 btnMtproto?.setBackgroundResource(R.drawable.bg_item_selector)
                 layoutSocks5?.visibility = View.VISIBLE
@@ -144,6 +153,8 @@ class ProxySettingsDialog(
                 etPort?.nextFocusDownId = R.id.liv_proxy_secret
                 btnSaveEnable?.nextFocusUpId = R.id.liv_proxy_secret
             }
+            AccessibilitySemantics.applyRadioOption(btnSocks5, selected = isSocks5)
+            AccessibilitySemantics.applyRadioOption(btnMtproto, selected = !isSocks5)
         }
 
         btnSocks5?.setOnClickListener { updateTypeSelection(ProxyType.SOCKS5) }
