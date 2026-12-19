@@ -730,6 +730,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showMessageOptionsMenu = { msg -> showMessageOptionsMenu(msg) },
                     showQuickReplies = { chat -> showQuickRepliesMenu(chat) },
                     jumpToBottom = { btnJumpToBottom?.performClick() == true },
+                    toggleFocusedVoiceMessage = { voicePlaybackFlow.toggleFocusedVoiceMessage() },
                 ),
         )
     }
