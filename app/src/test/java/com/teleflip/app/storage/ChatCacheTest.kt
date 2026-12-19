@@ -337,6 +337,10 @@ class ChatCacheTest {
                 isBot = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
+    }
+
+    @Test
+    fun messageRoundTripPreservesRenderFields() {
         val message =
             MessageModel(
                 id = 3L,
