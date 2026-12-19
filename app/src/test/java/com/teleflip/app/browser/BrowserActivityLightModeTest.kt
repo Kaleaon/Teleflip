@@ -32,6 +32,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowToast
 import org.robolectric.shadows.ShadowWebView
 
 @Implements(WebView::class)
@@ -71,6 +72,8 @@ class RecordingShadowWebView : ShadowWebView() {
         var nextPreservedIndex = -1
         var nextInspectJson: String? = null
         var nextStepSpatialResult: String? = null
+        var nextHighlightMetadataJson: String? = null
+        var nextDescribeJson: String? = null
         var reloadCount = 0
         var nextInputConnection: InputConnection? = null
         var nextInputType: Int? = null
@@ -83,6 +86,8 @@ class RecordingShadowWebView : ShadowWebView() {
             nextPreservedIndex = -1
             nextInspectJson = null
             nextStepSpatialResult = null
+            nextHighlightMetadataJson = null
+            nextDescribeJson = null
             reloadCount = 0
             nextInputConnection = null
             nextInputType = null
@@ -98,6 +103,8 @@ class RecordingShadowWebView : ShadowWebView() {
                     callback.onReceiveValue("""{"count":$nextCollectCount,"preservedIndex":$nextPreservedIndex}""")
                 script.contains("window.__teleflip.inspect(") -> callback.onReceiveValue(nextInspectJson)
                 script.contains("window.__teleflip.stepSpatial(") -> callback.onReceiveValue(nextStepSpatialResult)
+                script.startsWith("window.__teleflip.highlight(") -> callback.onReceiveValue(nextHighlightMetadataJson)
+                script.contains("window.__teleflip.describe(") -> callback.onReceiveValue(nextDescribeJson)
             }
         }
     }
@@ -109,6 +116,7 @@ class BrowserActivityLightModeTest {
     @Before
     fun setUp() {
         ShadowDialog.reset()
+        ShadowToast.reset()
         RecordingShadowWebView.reset()
         val pkg = PackageInfo().apply { packageName = "com.android.webview" }
         ShadowWebView.setCurrentWebViewPackage(pkg)
@@ -258,7 +266,7 @@ class BrowserActivityLightModeTest {
         assertNotNull(webView.onCreateInputConnection(EditorInfo()))
         assertTrue(webView.isNativeTextInputActive)
 
-        // Keys 1-9, 0, *, and # pass through to WebView without triggering shortcuts
+        // Keys 1-9, 0, and # pass through to WebView without triggering shortcuts
         val scrollBefore = webView.scrollY
         val zoomBefore = webView.settings.textZoom
         val keypadKeys =
@@ -273,7 +281,6 @@ class BrowserActivityLightModeTest {
                 KeyEvent.KEYCODE_8,
                 KeyEvent.KEYCODE_9,
                 KeyEvent.KEYCODE_0,
-                KeyEvent.KEYCODE_STAR,
                 KeyEvent.KEYCODE_POUND,
             )
         for (keyCode in keypadKeys) {
@@ -286,7 +293,16 @@ class BrowserActivityLightModeTest {
         assertEquals(scrollBefore, webView.scrollY)
         assertEquals(zoomBefore, webView.settings.textZoom)
 
-        // TYPE_NULL inputType clears native text input and restores * mode toggle
+        // KEYCODE_STAR exits NATIVE_FOCUS mode and clears native text input even while editing
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.SCROLL, activity.controller.mode)
+        assertEquals("", tvCenter.text.toString())
+        assertFalse(webView.isNativeTextInputActive)
+
+        // Re-enter NATIVE_FOCUS and native text input; TYPE_NULL clears native text input
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        webView.onCreateInputConnection(EditorInfo())
+        assertTrue(webView.isNativeTextInputActive)
         RecordingShadowWebView.nextInputType = InputType.TYPE_NULL
         webView.onCreateInputConnection(EditorInfo())
         assertFalse(webView.isNativeTextInputActive)
@@ -551,6 +567,138 @@ class BrowserActivityLightModeTest {
         assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("document.body.innerHTML") })
 
         activityController.destroy()
+    }
+
+    @Test
+    fun testEnterPassesThroughToWebViewDuringNativeTextInputInsteadOfSynthesizingDpadCenter() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val container = activity.findViewById<FrameLayout>(R.id.browser_webview_container)
+        val dispatchedToWebView = mutableListOf<Pair<Int, Int>>()
+        val recordingWebView =
+            object : BrowserWebView(activity) {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    dispatchedToWebView.add(event.action to event.keyCode)
+                    return super.dispatchKeyEvent(event)
+                }
+            }
+        container.removeAllViews()
+        container.addView(recordingWebView)
+        activity.webView = recordingWebView
+        focusWebViewContainer(activity)
+
+        // Enter NATIVE_FOCUS mode and activate an HTML text input
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.NATIVE_FOCUS, activity.controller.mode)
+        RecordingShadowWebView.nextInputConnection = BaseInputConnection(recordingWebView, false)
+        RecordingShadowWebView.nextInputType = InputType.TYPE_CLASS_TEXT
+        recordingWebView.onCreateInputConnection(EditorInfo())
+        assertTrue(recordingWebView.isNativeTextInputActive)
+
+        // Pressing KEYCODE_ENTER bypasses SoftkeyManager and does NOT synthesize DPAD_CENTER
+        dispatchedToWebView.clear()
+        assertFalse(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+        assertFalse(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
+        assertFalse(
+            "KEYCODE_ENTER during text entry must not synthesize KEYCODE_DPAD_CENTER",
+            dispatchedToWebView.any { it.second == KeyEvent.KEYCODE_DPAD_CENTER },
+        )
+
+        // Once text input is cleared, KEYCODE_ENTER activates the focused link via SoftkeyManager
+        recordingWebView.clearNativeTextInput()
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+
+        controller.destroy()
+    }
+
+    @Test
+    fun testBackBlursActiveNativeTextInputWithoutNavigatingAwayOrFinishing() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = focusWebViewContainer(activity) as BrowserWebView
+        val addressBar = activity.findViewById<LabeledInputView>(R.id.browser_address_bar)
+
+        // Enter NATIVE_FOCUS mode and activate an HTML text input
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        RecordingShadowWebView.nextInputConnection = BaseInputConnection(webView, false)
+        RecordingShadowWebView.nextInputType = InputType.TYPE_CLASS_TEXT
+        webView.onCreateInputConnection(EditorInfo())
+        assertTrue(webView.isNativeTextInputActive)
+
+        // First Back blurs input and clears isNativeTextInputActive without leaving the page
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertFalse(webView.isNativeTextInputActive)
+        assertFalse(activity.isFinishing)
+        assertFalse(addressBar.editText.hasFocus())
+
+        // Second Back navigates away / finishes normally
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertTrue(activity.isFinishing)
+
+        controller.destroy()
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun testBrowserAnnouncementsShowVisibleStatusFeedback() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        focusWebViewContainer(activity)
+        val accessibilityManager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val shadowAm = org.robolectric.Shadows.shadowOf(accessibilityManager)
+        shadowAm.setEnabled(true)
+
+        fun accessibilityAnnouncements(): List<String> =
+            shadowAm.sentAccessibilityEvents
+                .filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT }
+                .flatMap { it.text }
+                .map { it.toString() }
+
+        // Light mode link toggle via * shows visible status message and accessibility announcement
+        val linkModeText = activity.getString(R.string.browser_link_mode)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(linkModeText, latestVisibleStatusMessage(activity))
+        assertTrue(accessibilityAnnouncements().contains(linkModeText))
+
+        // Return to SCROLL mode via *
+        val scrollModeText = activity.getString(R.string.browser_scroll_mode)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(scrollModeText, latestVisibleStatusMessage(activity))
+        assertTrue(accessibilityAnnouncements().contains(scrollModeText))
+
+        // Reader mode refusal in light mode via 5 shows visible status message and accessibility announcement
+        val needsJsText = activity.getString(R.string.browser_needs_javascript)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(needsJsText, latestVisibleStatusMessage(activity))
+        assertTrue(accessibilityAnnouncements().contains(needsJsText))
+
+        // Zoom in via 3 shows visible status message and accessibility announcement
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)))
+        ShadowLooper.idleMainLooper()
+        val zoomText = latestVisibleStatusMessage(activity)
+        assertTrue("Expected zoom status message, got: $zoomText", zoomText.contains("%"))
+        assertTrue(accessibilityAnnouncements().contains(zoomText))
+
+        // Find controller clear shows visible status message and accessibility announcement
+        val findField = BrowserActivity::class.java.getDeclaredField("findController").apply { isAccessible = true }
+        val findController = findField.get(activity) as BrowserFindController
+        val findClearedText = activity.getString(R.string.browser_find_cleared)
+        findController.find("teleflip")
+        findController.clear()
+        ShadowLooper.idleMainLooper()
+        assertEquals(findClearedText, latestVisibleStatusMessage(activity))
+        assertTrue(accessibilityAnnouncements().contains(findClearedText))
+
+        controller.destroy()
+    }
+
+    private fun latestVisibleStatusMessage(activity: BrowserActivity): String {
+        val snackbarText =
+            activity.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.text?.toString()
+        return snackbarText ?: ShadowToast.getTextOfLatestToast().orEmpty()
     }
 
     private fun focusWebViewContainer(activity: BrowserActivity): WebView {

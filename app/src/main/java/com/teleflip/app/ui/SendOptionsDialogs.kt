@@ -2,14 +2,22 @@ package com.teleflip.app.ui
 
 import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.media.RecentAttachmentScanner
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.ScheduleSendPolicy
+import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
+import java.io.File
 
 /** Delivery choices returned by [SendOptionsDialogs.showMediaDeliveryMenu]. */
 data class MediaDeliverySelection(
@@ -67,6 +75,10 @@ class SendOptionsDialogs(
     private val host: SendOptionsHost,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
+    internal var scanRecentVideos: suspend (List<File?>, Set<String>) -> List<File> = { dirs, allowedExts ->
+        RecentAttachmentScanner.scanRecentFiles(roots = dirs, allowedExtensions = allowedExts)
+    }
+
     fun showSendOptionsMenu(chat: ChatModel) {
         val options = mutableListOf<MenuOption>()
         options.add(
@@ -362,40 +374,40 @@ class SendOptionsDialogs(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             )
-        val allowedExts = setOf("mp4", "mkv", "webm", "3gp", "gif")
-        val recentFiles =
-            searchDirs
-                .filterNotNull()
-                .filter { it.exists() && it.isDirectory }
-                .flatMap { dir ->
-                    dir.walkTopDown().maxDepth(2).filter { f ->
-                        f.isFile && f.extension.lowercase() in allowedExts
-                    }.toList()
-                }
-                .sortedByDescending { it.lastModified() }
-                .take(7)
-
-        val options = mutableListOf<MenuOption>()
-        options.add(
+        val allowedExts = VIDEO_OR_GIF_EXTENSIONS
+        val browseOption =
             MenuOption(1, "📂 Browse System Videos / GIFs...") {
                 try {
                     host.launchVideoPicker()
                 } catch (e: Exception) {
                     notify("System video picker unavailable", true)
                 }
-            },
-        )
+            }
         val caption = host.draftText().trim()
-        recentFiles.forEach { file ->
-            val isGif = file.extension.equals("gif", ignoreCase = true)
-            val icon = if (isGif) "🎞️" else "📹"
-            options.add(
-                MenuOption(options.size + 1, "$icon ${file.name}") {
-                    showVideoOrGifSendOptions(chat, file.absolutePath, file.name, isGif, caption)
-                },
-            )
-        }
-        OptionsMenuDialog(activity, "Send Video or GIF", options).show()
+        val loadingOption = MenuOption(2, "⏳ Loading recent videos...") {}
+        val dialog = OptionsMenuDialog(activity, "Send Video or GIF", listOf(browseOption, loadingOption))
+        var scanJob: Job? = null
+        dialog.setOnDismissListener { scanJob?.cancel() }
+        dialog.show()
+        scanJob =
+            activity.lifecycleScope.launch(CoroutineFailureHandler.handler("SendOptionsDialogs")) {
+                val recentFiles =
+                    withContext(Dispatchers.IO) {
+                        scanRecentVideos(searchDirs, allowedExts)
+                    }
+                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
+                val options = mutableListOf(browseOption)
+                recentFiles.forEach { file ->
+                    val isGif = file.extension.equals("gif", ignoreCase = true)
+                    val icon = if (isGif) "🎞️" else "📹"
+                    options.add(
+                        MenuOption(options.size + 1, "$icon ${file.name}") {
+                            showVideoOrGifSendOptions(chat, file.absolutePath, file.name, isGif, caption)
+                        },
+                    )
+                }
+                dialog.updateOptions(options, preserveFocus = true)
+            }
     }
 
     private fun showVideoOrGifSendOptions(
@@ -454,6 +466,10 @@ class SendOptionsDialogs(
         } else {
             onConfirm(0L)
         }
+    }
+
+    companion object {
+        private val VIDEO_OR_GIF_EXTENSIONS = setOf("mp4", "mkv", "webm", "3gp", "gif")
     }
 }
 

@@ -63,7 +63,26 @@ class ChatModelFlow(
         BoundedCache(2048),
     private val checkedBasicGroups: BoundedSet<Long> =
         BoundedSet(2048),
+    private val isPersistedChatMuted: (Long) -> Boolean = { chatId ->
+        getPersistedMutedChatIds().contains(chatId.toString())
+    },
 ) {
+    private val suppressMutePersistence = ThreadLocal<Boolean>()
+
+    fun addOrUpdatePublicSearchChat(chat: TdApi.Chat) {
+        val previous = suppressMutePersistence.get()
+        suppressMutePersistence.set(true)
+        try {
+            addOrUpdateChat(chat)
+        } finally {
+            if (previous == null) {
+                suppressMutePersistence.remove()
+            } else {
+                suppressMutePersistence.set(previous)
+            }
+        }
+    }
+
     fun cacheCreatedChat(chat: TdApi.Chat): ChatModel {
         addOrUpdateChat(chat)
         val model =
@@ -181,8 +200,10 @@ class ChatModelFlow(
         val isMutedChat =
             chat.notificationSettings?.let {
                 isNotificationSettingsMuted(it, type)
-            } ?: (existingModel?.isMuted ?: getPersistedMutedChatIds().contains(chat.id.toString()))
-        persistChatMuted(chat.id, isMutedChat)
+            } ?: (existingModel?.isMuted ?: isPersistedChatMuted(chat.id))
+        if (suppressMutePersistence.get() != true) {
+            persistChatMuted(chat.id, isMutedChat)
+        }
         val cloudDraft = DraftFlow.fromTdDraft(chat.draftMessage)
         if (!cloudDraft.isEmpty && !chatDrafts.containsKey(chat.id)) {
             chatDrafts[chat.id] = cloudDraft
@@ -377,6 +398,7 @@ class ChatModelFlow(
                 isInCommunity = existingModel?.isInCommunity ?: false, restrictedCount = existingModel?.restrictedCount ?: 0,
                 giftCount = existingModel?.giftCount ?: 0, hasGuardBot = existingModel?.hasGuardBot ?: false, canSendGift = existingModel?.canSendGift ?: false,
                 myBoostCount = existingModel?.myBoostCount ?: 0, bannedCount = existingModel?.bannedCount ?: 0,
+                hasCustomEmojiStickerSet = existingModel?.hasCustomEmojiStickerSet ?: false,
                 hasPersonalPhoto = existingModel?.hasPersonalPhoto ?: false, showsGiftButton = existingModel?.showsGiftButton ?: false,
                 sponsoredMessagesEnabled = existingModel?.sponsoredMessagesEnabled ?: false, mainProfileTabState = existingModel?.mainProfileTabState ?: 0,
                 voiceNotesRestricted = existingModel?.voiceNotesRestricted ?: false, privateForwards = existingModel?.privateForwards ?: false,

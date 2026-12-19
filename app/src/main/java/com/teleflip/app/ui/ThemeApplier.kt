@@ -4,6 +4,11 @@ package com.teleflip.app.ui
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Color
+import android.util.TypedValue
+import androidx.annotation.AttrRes
+import androidx.annotation.ColorInt
+import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import java.util.Calendar
 
@@ -103,4 +108,42 @@ object ThemeApplier {
     ) {
         activity.setTheme(styleResFor(paletteId))
     }
+
+    /**
+     * Resolve a semantic theme color attribute (e.g. `R.attr.tfTextPrimary`)
+     * from [context]'s active theme, falling back to [fallback] when the
+     * attribute is missing (for example in unstyled unit-test contexts).
+     */
+    @ColorInt
+    fun resolveColor(
+        context: Context,
+        @AttrRes attrResId: Int,
+        @ColorInt fallback: Int = defaultColorForAttr(attrResId),
+    ): Int {
+        val typedValue = TypedValue()
+        val resolved = context.theme?.resolveAttribute(attrResId, typedValue, true) == true
+        return when {
+            !resolved -> fallback
+            typedValue.type in TypedValue.TYPE_FIRST_COLOR_INT..TypedValue.TYPE_LAST_COLOR_INT -> typedValue.data
+            typedValue.resourceId != 0 -> ContextCompat.getColor(context, typedValue.resourceId)
+            else -> fallback
+        }
+    }
+
+    @ColorInt
+    private fun defaultColorForAttr(
+        @AttrRes attrResId: Int,
+    ): Int =
+        when (attrResId) {
+            R.attr.tfTextPrimary -> ThemePalettes.DEFAULT.textPrimary
+            R.attr.tfTextSecondary -> ThemePalettes.DEFAULT.textSecondary
+            R.attr.tfTextHint -> ThemePalettes.DEFAULT.textHint
+            R.attr.tfTextAccent -> ThemePalettes.DEFAULT.textAccent
+            R.attr.tfTextError -> ThemePalettes.DEFAULT.textError
+            R.attr.tfFocus -> ThemePalettes.DEFAULT.focusHighlight
+            R.attr.tfFocusGold -> ThemePalettes.DEFAULT.focusHighlightGold
+            R.attr.tfRecordBannerBg -> ThemePalettes.DEFAULT.recordBannerBg
+            R.attr.tfSlowModeBannerBg -> ThemePalettes.DEFAULT.slowModeBannerBg
+            else -> Color.WHITE
+        }
 }

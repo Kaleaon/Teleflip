@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicReference
  * sender/text/time formatting arrive as seams so behaviour is
  * unchanged.
  */
+@Suppress("LongParameterList")
 class SearchFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
@@ -38,6 +39,7 @@ class SearchFlow(
     private val getSenderDisplayName: (TdApi.Message) -> String,
     private val extractMessageTextForMessage: (TdApi.Message?) -> String,
     private val formatTime: (Long) -> String,
+    private val addPublicSearchChat: (TdApi.Chat) -> Unit = { chat -> resultHandler.onResult(chat) },
 ) {
     fun searchChats(
         query: String,
@@ -74,7 +76,7 @@ class SearchFlow(
                 scope.launch(Dispatchers.Main) { onResult(outcome) }
                 return
             }
-            resolveChatsById(ids, localMatched, errorRef.get(), onResult)
+            resolveChatsById(ids, localMatched, errorRef.get(), onResult = onResult)
         }
 
         val timeoutJob =
@@ -140,6 +142,7 @@ class SearchFlow(
         ids: List<Long>,
         localFallback: List<ChatModel>,
         initialError: SearchErrorReason?,
+        onChatLoaded: (TdApi.Chat) -> Unit = { chat -> resultHandler.onResult(chat) },
         onResult: (SearchOutcome<ChatModel>) -> Unit,
     ) {
         val pending = AtomicInteger(ids.size)
@@ -178,7 +181,7 @@ class SearchFlow(
             }
             currentClient.send(TdApi.GetChat(id)) { chatObj ->
                 if (chatObj is TdApi.Chat) {
-                    resultHandler.onResult(chatObj)
+                    onChatLoaded(chatObj)
                     readStagedChat(chatObj.id)?.let { resolved.add(it) }
                 } else {
                     errorRef.compareAndSet(null, toSearchErrorReason(chatObj))
@@ -244,7 +247,13 @@ class SearchFlow(
                 scope.launch(Dispatchers.Main) { onFound(SearchOutcome.Success(emptyList())) }
                 return@send
             }
-            resolveChatsById(ids.distinct(), emptyList(), null, onFound)
+            resolveChatsById(
+                ids = ids.distinct(),
+                localFallback = emptyList(),
+                initialError = null,
+                onChatLoaded = addPublicSearchChat,
+                onResult = onFound,
+            )
         }
     }
 
@@ -424,16 +433,6 @@ class SearchFlow(
         }
     }
 
-    private fun searchMessagesFilter(filter: SearchFilterPolicy.AttachmentFilter): TdApi.SearchMessagesFilter? =
-        when (filter) {
-            SearchFilterPolicy.AttachmentFilter.ALL -> null
-            SearchFilterPolicy.AttachmentFilter.MEDIA -> TdApi.SearchMessagesFilterPhotoAndVideo()
-            SearchFilterPolicy.AttachmentFilter.FILES -> TdApi.SearchMessagesFilterDocument()
-            SearchFilterPolicy.AttachmentFilter.LINKS -> TdApi.SearchMessagesFilterUrl()
-            SearchFilterPolicy.AttachmentFilter.MUSIC -> TdApi.SearchMessagesFilterAudio()
-            SearchFilterPolicy.AttachmentFilter.VOICE -> TdApi.SearchMessagesFilterVoiceNote()
-        }
-
     private fun buildTdSearchResult(
         msg: TdApi.Message,
         chatTitle: String,
@@ -450,53 +449,6 @@ class SearchFlow(
             dateLabel = SearchFilterPolicy.formatCalendarDate(dateMillis),
             attachmentSummary = searchAttachmentSummary(msg.content),
         )
-    }
-
-    private fun searchAttachmentSummary(content: TdApi.MessageContent?): String =
-        when (content) {
-            is TdApi.MessagePhoto -> "📷 Photo"
-            is TdApi.MessageVideo -> formatTimedAttachment("📹 Video", content.video.duration)
-            is TdApi.MessageDocument -> formatDocumentAttachment(content.document)
-            is TdApi.MessageAudio -> formatAudioAttachment(content.audio)
-            is TdApi.MessageVoiceNote -> formatTimedAttachment("🎤 Voice note", content.voiceNote.duration)
-            is TdApi.MessageAnimation -> "🎞️ GIF"
-            is TdApi.MessageVideoNote -> "🎥 Video note"
-            is TdApi.MessageText -> formatTextLinkAttachment(content)
-            else -> ""
-        }
-
-    private fun formatTimedAttachment(
-        prefix: String,
-        durationSec: Int,
-    ): String {
-        val dur = SharedMediaPolicy.durationLabel(durationSec)
-        return if (dur.isEmpty()) prefix else "$prefix · $dur"
-    }
-
-    private fun formatDocumentAttachment(doc: TdApi.Document): String {
-        val size = SharedMediaPolicy.sizeLabel(doc.document.size)
-        return listOf("📄 ${doc.fileName.ifBlank { "File" }}", size)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
-    }
-
-    private fun formatAudioAttachment(audio: TdApi.Audio): String {
-        val label =
-            listOf(audio.performer, audio.title)
-                .filter { it.isNotBlank() }
-                .joinToString(" — ")
-                .ifBlank { audio.fileName }
-                .ifBlank { "Audio" }
-        return formatTimedAttachment("🎵 $label", audio.duration)
-    }
-
-    private fun formatTextLinkAttachment(content: TdApi.MessageText): String {
-        val url = content.linkPreview?.url?.takeIf { it.isNotBlank() }
-        return when {
-            url != null -> "🔗 $url"
-            SearchFilterPolicy.containsLink(content.text.text) -> "🔗 Link"
-            else -> ""
-        }
     }
 
     // =========================================================================
@@ -684,6 +636,63 @@ class SearchFlow(
         const val SEARCH_PAGE_LIMIT = 20
         const val MAX_SEARCH_RESULTS = 50
         const val SEARCH_RESOLVE_TIMEOUT_MS = 2000L
+    }
+}
+
+private fun searchMessagesFilter(filter: SearchFilterPolicy.AttachmentFilter): TdApi.SearchMessagesFilter? =
+    when (filter) {
+        SearchFilterPolicy.AttachmentFilter.ALL -> null
+        SearchFilterPolicy.AttachmentFilter.MEDIA -> TdApi.SearchMessagesFilterPhotoAndVideo()
+        SearchFilterPolicy.AttachmentFilter.FILES -> TdApi.SearchMessagesFilterDocument()
+        SearchFilterPolicy.AttachmentFilter.LINKS -> TdApi.SearchMessagesFilterUrl()
+        SearchFilterPolicy.AttachmentFilter.MUSIC -> TdApi.SearchMessagesFilterAudio()
+        SearchFilterPolicy.AttachmentFilter.VOICE -> TdApi.SearchMessagesFilterVoiceNote()
+    }
+
+private fun searchAttachmentSummary(content: TdApi.MessageContent?): String =
+    when (content) {
+        is TdApi.MessagePhoto -> "📷 Photo"
+        is TdApi.MessageVideo -> formatTimedAttachment("📹 Video", content.video.duration)
+        is TdApi.MessageDocument -> formatDocumentAttachment(content.document)
+        is TdApi.MessageAudio -> formatAudioAttachment(content.audio)
+        is TdApi.MessageVoiceNote -> formatTimedAttachment("🎤 Voice note", content.voiceNote.duration)
+        is TdApi.MessageAnimation -> "🎞️ GIF"
+        is TdApi.MessageVideoNote -> "🎥 Video note"
+        is TdApi.MessageText -> formatTextLinkAttachment(content)
+        else -> ""
+    }
+
+private fun formatTimedAttachment(
+    prefix: String,
+    durationSec: Int,
+): String {
+    val dur = SharedMediaPolicy.durationLabel(durationSec)
+    return if (dur.isEmpty()) prefix else "$prefix · $dur"
+}
+
+private fun formatDocumentAttachment(doc: TdApi.Document): String {
+    val size = SharedMediaPolicy.sizeLabel(doc.document.size)
+    return listOf("📄 ${doc.fileName.ifBlank { "File" }}", size)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+}
+
+private fun formatAudioAttachment(audio: TdApi.Audio): String {
+    val label =
+        listOf(audio.performer, audio.title)
+            .filter { it.isNotBlank() }
+            .joinToString(" — ")
+            .ifBlank { audio.fileName }
+            .ifBlank { "Audio" }
+    return formatTimedAttachment("🎵 $label", audio.duration)
+}
+
+private fun formatTextLinkAttachment(content: TdApi.MessageText): String {
+    val url = content.linkPreview?.url?.takeIf { it.isNotBlank() }
+    return when {
+        url != null -> "🔗 $url"
+        SearchFilterPolicy.containsLink(content.text.text) -> "🔗 Link"
+        else -> ""
     }
 }
 

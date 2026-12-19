@@ -5,7 +5,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.PhoneNumberNormalizer
@@ -87,14 +86,14 @@ class LoginCountryPhoneFlow(
         if (state.errorMessage != null) {
             val errorMessage = "⚠️ Error: ${state.errorMessage}"
             tvStatus.text = errorMessage
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             tvStatus.announceForAccessibility(errorMessage)
         } else if (!detected.isNullOrBlank()) {
             tvStatus.text = "Detected SIM phone number"
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.focus_highlight_gold))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
         } else {
             tvStatus.text = "Enter phone number linked to Telegram"
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
     }
 

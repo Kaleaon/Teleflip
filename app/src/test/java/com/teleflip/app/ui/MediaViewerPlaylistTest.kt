@@ -250,19 +250,28 @@ class MediaViewerPlaylistTest {
 
         val title = dialog.findViewById<TextView>(R.id.tv_viewer_title)
         assertEquals("🔓 Unlocked Paid Media (1/3)", title.text.toString())
-        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_zoom_in).visibility)
         assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_viewer_play_pause).visibility)
+        assertTrue(dialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
 
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_9, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9)))
         assertEquals(1, dialog.playlistIndex)
         assertEquals("🔓 Unlocked Paid Media (2/3)", title.text.toString())
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_play_pause).visibility)
-        assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_zoom_in).visibility)
+        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_play_pause).isFocused)
 
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_9, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9)))
         assertEquals(2, dialog.playlistIndex)
         assertEquals("🔓 Unlocked Paid Media (3/3)", title.text.toString())
-        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_zoom_in).visibility)
+        assertTrue(dialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
 
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_7, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_7)))
         assertEquals(1, dialog.playlistIndex)
@@ -375,7 +384,9 @@ class MediaViewerPlaylistTest {
 
         val prefs = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
         assertEquals(30_000, prefs.getInt("video_resume_301", 0))
-        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_zoom_in).visibility)
 
         dialog.dismiss()
     }

@@ -2,23 +2,18 @@ package com.teleflip.app.storage
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.teleflip.app.browser.BrowserCursiveFontFamily
 import com.teleflip.app.browser.BrowserDefaultFontSize
 import com.teleflip.app.browser.BrowserEntries
 import com.teleflip.app.browser.BrowserEntry
-import com.teleflip.app.browser.BrowserFantasyFontFamily
-import com.teleflip.app.browser.BrowserFixedFontFamily
 import com.teleflip.app.browser.BrowserFixedFontSize
+import com.teleflip.app.browser.BrowserFontFamilyPolicy
 import com.teleflip.app.browser.BrowserHomepage
 import com.teleflip.app.browser.BrowserLayoutAlgorithm
 import com.teleflip.app.browser.BrowserMinFontSize
 import com.teleflip.app.browser.BrowserMinLogicalFontSize
-import com.teleflip.app.browser.BrowserSansSerifFontFamily
 import com.teleflip.app.browser.BrowserScrollBarSide
 import com.teleflip.app.browser.BrowserScrollBarStyle
 import com.teleflip.app.browser.BrowserSearchEngine
-import com.teleflip.app.browser.BrowserSerifFontFamily
-import com.teleflip.app.browser.BrowserStandardFontFamily
 import com.teleflip.app.browser.BrowserTextEncoding
 import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.browser.BrowserUserAgent
@@ -599,7 +594,7 @@ object BrowserStorage {
     /**
      * Persisted standard font family (Via parity).
      * Sanitized on read via
-     * [BrowserStandardFontFamily.sanitize], so a stale
+     * [BrowserFontFamilyPolicy.STANDARD], so a stale
      * or hand-edited value falls back to the default.
      */
     fun getStandardFontFamily(context: Context): String = getOrLoadSettings(context).standardFontFamily
@@ -611,13 +606,13 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putString(PREF_STANDARD_FONT_FAMILY, family).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(standardFontFamily = BrowserStandardFontFamily.sanitize(family)) }
+        updateSnapshotIfLoaded { it.copy(standardFontFamily = BrowserFontFamilyPolicy.STANDARD.sanitize(family)) }
     }
 
     /**
      * Persisted fixed font family (Via parity).
      * Sanitized on read via
-     * [BrowserFixedFontFamily.sanitize], so a stale
+     * [BrowserFontFamilyPolicy.FIXED], so a stale
      * or hand-edited value falls back to the default.
      */
     fun getFixedFontFamily(context: Context): String = getOrLoadSettings(context).fixedFontFamily
@@ -629,13 +624,13 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putString(PREF_FIXED_FONT_FAMILY, family).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(fixedFontFamily = BrowserFixedFontFamily.sanitize(family)) }
+        updateSnapshotIfLoaded { it.copy(fixedFontFamily = BrowserFontFamilyPolicy.FIXED.sanitize(family)) }
     }
 
     /**
      * Persisted serif font family (Via parity).
      * Sanitized on read via
-     * [BrowserSerifFontFamily.sanitize], so a stale
+     * [BrowserFontFamilyPolicy.SERIF], so a stale
      * or hand-edited value falls back to the default.
      */
     fun getSerifFontFamily(context: Context): String = getOrLoadSettings(context).serifFontFamily
@@ -647,13 +642,13 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putString(PREF_SERIF_FONT_FAMILY, family).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(serifFontFamily = BrowserSerifFontFamily.sanitize(family)) }
+        updateSnapshotIfLoaded { it.copy(serifFontFamily = BrowserFontFamilyPolicy.SERIF.sanitize(family)) }
     }
 
     /**
      * Persisted sans-serif font family (Via parity).
      * Sanitized on read via
-     * [BrowserSansSerifFontFamily.sanitize], so a stale
+     * [BrowserFontFamilyPolicy.SANS_SERIF], so a stale
      * or hand-edited value falls back to the default.
      */
     fun getSansSerifFontFamily(context: Context): String = getOrLoadSettings(context).sansSerifFontFamily
@@ -665,13 +660,13 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putString(PREF_SANS_SERIF_FONT_FAMILY, family).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(sansSerifFontFamily = BrowserSansSerifFontFamily.sanitize(family)) }
+        updateSnapshotIfLoaded { it.copy(sansSerifFontFamily = BrowserFontFamilyPolicy.SANS_SERIF.sanitize(family)) }
     }
 
     /**
      * Persisted cursive font family (Via parity).
      * Sanitized on read via
-     * [BrowserCursiveFontFamily.sanitize], so a stale
+     * [BrowserFontFamilyPolicy.CURSIVE], so a stale
      * or hand-edited value falls back to the default.
      */
     fun getCursiveFontFamily(context: Context): String = getOrLoadSettings(context).cursiveFontFamily
@@ -683,13 +678,13 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putString(PREF_CURSIVE_FONT_FAMILY, family).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(cursiveFontFamily = BrowserCursiveFontFamily.sanitize(family)) }
+        updateSnapshotIfLoaded { it.copy(cursiveFontFamily = BrowserFontFamilyPolicy.CURSIVE.sanitize(family)) }
     }
 
     /**
      * Persisted fantasy font family (Via parity).
      * Sanitized on read via
-     * [BrowserFantasyFontFamily.sanitize], so a stale
+     * [BrowserFontFamilyPolicy.FANTASY], so a stale
      * or hand-edited value falls back to the default.
      */
     fun getFantasyFontFamily(context: Context): String = getOrLoadSettings(context).fantasyFontFamily
@@ -701,7 +696,7 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putString(PREF_FANTASY_FONT_FAMILY, family).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(fantasyFontFamily = BrowserFantasyFontFamily.sanitize(family)) }
+        updateSnapshotIfLoaded { it.copy(fantasyFontFamily = BrowserFontFamilyPolicy.FANTASY.sanitize(family)) }
     }
 
     /**
@@ -1148,28 +1143,28 @@ private fun loadSettingsSnapshot(prefs: SharedPreferences): BrowserSettingsSnaps
                 prefs.getInt(PREF_MIN_LOGICAL_FONT_SIZE, BrowserMinLogicalFontSize.DEFAULT_SIZE),
             ),
         standardFontFamily =
-            BrowserStandardFontFamily.sanitize(
-                prefs.getString(PREF_STANDARD_FONT_FAMILY, BrowserStandardFontFamily.DEFAULT_FAMILY),
+            BrowserFontFamilyPolicy.STANDARD.sanitize(
+                prefs.getString(PREF_STANDARD_FONT_FAMILY, BrowserFontFamilyPolicy.STANDARD.defaultFamily),
             ),
         fixedFontFamily =
-            BrowserFixedFontFamily.sanitize(
-                prefs.getString(PREF_FIXED_FONT_FAMILY, BrowserFixedFontFamily.DEFAULT_FAMILY),
+            BrowserFontFamilyPolicy.FIXED.sanitize(
+                prefs.getString(PREF_FIXED_FONT_FAMILY, BrowserFontFamilyPolicy.FIXED.defaultFamily),
             ),
         serifFontFamily =
-            BrowserSerifFontFamily.sanitize(
-                prefs.getString(PREF_SERIF_FONT_FAMILY, BrowserSerifFontFamily.DEFAULT_FAMILY),
+            BrowserFontFamilyPolicy.SERIF.sanitize(
+                prefs.getString(PREF_SERIF_FONT_FAMILY, BrowserFontFamilyPolicy.SERIF.defaultFamily),
             ),
         sansSerifFontFamily =
-            BrowserSansSerifFontFamily.sanitize(
-                prefs.getString(PREF_SANS_SERIF_FONT_FAMILY, BrowserSansSerifFontFamily.DEFAULT_FAMILY),
+            BrowserFontFamilyPolicy.SANS_SERIF.sanitize(
+                prefs.getString(PREF_SANS_SERIF_FONT_FAMILY, BrowserFontFamilyPolicy.SANS_SERIF.defaultFamily),
             ),
         cursiveFontFamily =
-            BrowserCursiveFontFamily.sanitize(
-                prefs.getString(PREF_CURSIVE_FONT_FAMILY, BrowserCursiveFontFamily.DEFAULT_FAMILY),
+            BrowserFontFamilyPolicy.CURSIVE.sanitize(
+                prefs.getString(PREF_CURSIVE_FONT_FAMILY, BrowserFontFamilyPolicy.CURSIVE.defaultFamily),
             ),
         fantasyFontFamily =
-            BrowserFantasyFontFamily.sanitize(
-                prefs.getString(PREF_FANTASY_FONT_FAMILY, BrowserFantasyFontFamily.DEFAULT_FAMILY),
+            BrowserFontFamilyPolicy.FANTASY.sanitize(
+                prefs.getString(PREF_FANTASY_FONT_FAMILY, BrowserFontFamilyPolicy.FANTASY.defaultFamily),
             ),
         layoutAlgorithm =
             BrowserLayoutAlgorithm.sanitize(

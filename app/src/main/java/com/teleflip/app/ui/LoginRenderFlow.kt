@@ -10,7 +10,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
 import com.teleflip.app.Screen
@@ -247,11 +246,11 @@ class LoginRenderFlow(
                 if (state.errorMessage != null) {
                     val errorMessage = "⚠️ Error: ${state.errorMessage}"
                     tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                     tvStatus.announceForAccessibility(errorMessage)
                 } else {
                     tvStatus.text = "Scan QR code with Telegram on your main phone"
-                    tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
                 }
             }
             is AuthState.WaitCode -> {
@@ -297,7 +296,7 @@ class LoginRenderFlow(
                 if (state.errorMessage != null) {
                     val errorMessage = "⚠️ Error: ${state.errorMessage}"
                     tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                     tvStatus.announceForAccessibility(errorMessage)
                 } else {
                     val statusText =
@@ -308,7 +307,7 @@ class LoginRenderFlow(
                             }
                         }
                     tvStatus.text = statusText
-                    tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
                 }
             }
             is AuthState.WaitPasswordRecoveryCode -> {
@@ -346,7 +345,7 @@ class LoginRenderFlow(
                 if (state.errorMessage != null) {
                     val errorMessage = "⚠️ Error: ${state.errorMessage}"
                     tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                     tvStatus.announceForAccessibility(errorMessage)
                 } else {
                     tvStatus.text =
@@ -355,7 +354,7 @@ class LoginRenderFlow(
                         } else {
                             "Enter code sent to recovery email"
                         }
-                    tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
                 }
             }
             is AuthState.WaitRegistration -> {
@@ -369,7 +368,7 @@ class LoginRenderFlow(
                 btnUseSim?.visibility = View.GONE
                 val errorMessage = "⚠️ Error: ${state.message}"
                 tvStatus.text = errorMessage
-                tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                 tvStatus.announceForAccessibility(errorMessage)
                 com.teleflip.app.report.AdbReporter.reportError("Auth", state.message)
             }
@@ -412,7 +411,7 @@ class LoginRenderFlow(
                             is com.teleflip.app.input.PhoneNormalizationResult.Invalid -> {
                                 val errMsg = "⚠️ ${result.reason}"
                                 tvStatus.text = errMsg
-                                tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                                 tvStatus.announceForAccessibility(result.reason)
                                 actionsA.showToast(result.reason, true)
                                 stateA.etLoginInput()?.requestFocus()
@@ -423,7 +422,7 @@ class LoginRenderFlow(
                     if (currentAuth is AuthState.WaitEmailAddress && !AuthFlow.isValidEmailAddress(text)) {
                         val errMsg = "⚠️ ${AuthFlow.INVALID_EMAIL_MESSAGE}"
                         tvStatus.text = errMsg
-                        tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                        tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                         tvStatus.announceForAccessibility(AuthFlow.INVALID_EMAIL_MESSAGE)
                         actionsA.showToast(AuthFlow.INVALID_EMAIL_MESSAGE, true)
                         stateA.etLoginInput()?.requestFocus()
@@ -432,7 +431,7 @@ class LoginRenderFlow(
                     btnSubmit.isEnabled = false
                     btnSubmit.text = "Sending..."
                     tvStatus.text = "Contacting Telegram servers..."
-                    tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.focus_highlight_gold))
+                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
                     progressLogin?.visibility = View.VISIBLE
                     val authStateName =
                         when (currentAuth) {
@@ -622,11 +621,11 @@ class LoginRenderFlow(
         if (state.errorMessage != null) {
             val errorMessage = "⚠️ Error: ${state.errorMessage}"
             tvStatus.text = errorMessage
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             tvStatus.announceForAccessibility(errorMessage)
         } else {
             tvStatus.text = "Enter your email address to receive a login code"
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
 
         val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
@@ -672,7 +671,7 @@ class LoginRenderFlow(
         if (state.errorMessage != null) {
             val errorMessage = "⚠️ Error: ${state.errorMessage}"
             tvStatus.text = errorMessage
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             tvStatus.announceForAccessibility(errorMessage)
         } else {
             tvStatus.text =
@@ -681,7 +680,7 @@ class LoginRenderFlow(
                 } else {
                     "Enter code sent to your email"
                 }
-            tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
 
         val btnResendCode = view.findViewById<Button>(R.id.btn_resend_code)

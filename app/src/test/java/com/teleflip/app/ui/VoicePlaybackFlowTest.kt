@@ -18,6 +18,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -506,6 +507,41 @@ class VoicePlaybackFlowTest {
         assertEquals(listOf(f1.absolutePath, f2.absolutePath), playedPaths)
         assertTrue(host.focusedPositions.isEmpty())
         assertTrue(host.softkeyUpdates.isEmpty())
+    }
+
+    @Test
+    fun toggleFocusedVoiceMessageTogglesPlayingAndPausedAndIgnoresIdleOrFocusedCompose() {
+        val f1 = newAudioFile("v1.ogg")
+        val m0 = mediaMsg(0L, MediaType.NONE)
+        val m1 = mediaMsg(1L, MediaType.VOICE, f1.absolutePath)
+        messages = listOf(m0, m1)
+
+        // Idle voice message -> does not toggle
+        setFocusedRow(1)
+        assertFalse(flow.toggleFocusedVoiceMessage())
+
+        // Playing voice message -> toggles to paused
+        flow.handlePlayVoiceMessage(m1)
+        assertEquals(f1.absolutePath, activePath)
+        assertTrue(flow.toggleFocusedVoiceMessage())
+        assertEquals(null, activePath)
+        assertEquals(f1.absolutePath, pausedPath)
+        assertEquals(listOf(1L), pausedUpdates)
+
+        // Paused voice message -> toggles back to playing
+        assertTrue(flow.toggleFocusedVoiceMessage())
+        assertEquals(f1.absolutePath, activePath)
+        assertEquals(null, pausedPath)
+
+        // Compose focused -> ignored
+        `when`(etComposeInput.hasFocus()).thenReturn(true)
+        assertFalse(flow.toggleFocusedVoiceMessage())
+        assertEquals(f1.absolutePath, activePath)
+
+        // Non-voice row focused -> ignored
+        setFocusedRow(0)
+        assertFalse(flow.toggleFocusedVoiceMessage())
+        assertEquals(f1.absolutePath, activePath)
     }
 
     @Suppress("UNCHECKED_CAST")

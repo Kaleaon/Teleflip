@@ -44,7 +44,7 @@ class BrowserImageMcpLaunchers(
             val intent = Intent(context, BrowserActivity::class.java)
             if (!url.isNullOrBlank()) intent.putExtra(BrowserActivity.EXTRA_URL, url)
             if (miniApp) intent.putExtra(BrowserActivity.EXTRA_MINI_APP, true)
-            intent.putExtra(BrowserActivity.EXTRA_THEME_PALETTE_ID, ThemeApplier.currentPaletteId(context))
+            intent.putExtra(BrowserActivity.EXTRA_THEME_PALETTE_ID, ThemeApplier.effectivePaletteId(context))
             intent.putExtra(BrowserActivity.EXTRA_FONT_SIZE_OPTION_ID, FontSizeApplier.currentOptionId(context))
             intent.putExtra(
                 BrowserActivity.EXTRA_DOWNLOAD_DIR_PATH,
@@ -103,7 +103,11 @@ class BrowserImageMcpLaunchers(
     fun showMcpTestDialog() {
         val config = McpStorage.getConfig(activity)
         McpTestDialog(activity, activity.lifecycleScope, config) {
-            McpSettingsDialog(activity, keypadTimeoutMs()).show()
+            McpSettingsDialog(
+                context = activity,
+                timeoutMs = keypadTimeoutMs(),
+                onOpenSpeechTest = { showMcpTestDialog() },
+            ).show()
         }.show()
     }
 }

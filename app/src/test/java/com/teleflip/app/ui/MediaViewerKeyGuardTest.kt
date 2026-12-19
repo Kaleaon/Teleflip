@@ -75,7 +75,7 @@ class MediaViewerKeyGuardTest {
         dialog.show()
 
         // Highlighted button starts at Zoom + (1.0f -> 1.5f on one click)
-        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_zoom_in).isFocused)
+        assertTrue(dialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
 
         assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_CENTER, 0)))
         assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_CENTER, 1)))
@@ -91,13 +91,13 @@ class MediaViewerKeyGuardTest {
         // D-pad arrow moves once on ACTION_DOWN and swallows ACTION_UP without moving again
         assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_RIGHT, 0)))
         assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_DPAD_RIGHT)))
-        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_zoom_out).isFocused)
+        assertTrue(dialog.findViewById<View>(R.id.btn_zoom_out).isFocused)
 
         // '*' toggles to stage mode once on initial press and swallows repeats and ACTION_UP
         assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_STAR, 0)))
         assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_STAR, 1)))
         assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_STAR)))
-        assertFalse(dialog.findViewById<View>(R.id.btn_viewer_zoom_out).isFocused)
+        assertFalse(dialog.findViewById<View>(R.id.btn_zoom_out).isFocused)
 
         dialog.dismiss()
     }
@@ -141,7 +141,7 @@ class MediaViewerKeyGuardTest {
         // '*' toggles button mode to stage mode once, ignoring repeat
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, down(KeyEvent.KEYCODE_STAR, 0)))
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, down(KeyEvent.KEYCODE_STAR, 1)))
-        assertFalse(dialog.findViewById<View>(R.id.btn_viewer_zoom_in).isFocused)
+        assertFalse(dialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
 
         // '1' saves once, ignoring repeat
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_1, down(KeyEvent.KEYCODE_1, 0)))
@@ -219,9 +219,6 @@ class MediaViewerKeyGuardTest {
         assertEquals(null, dialog.currentFocus)
         val buttonIds =
             listOf(
-                R.id.btn_viewer_zoom_in,
-                R.id.btn_viewer_zoom_out,
-                R.id.btn_viewer_reset,
                 R.id.btn_viewer_play_pause,
                 R.id.btn_viewer_rewind,
                 R.id.btn_viewer_fast_forward,
@@ -250,7 +247,7 @@ class MediaViewerKeyGuardTest {
         assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_STAR, 0)))
         assertTrue(dialog.dispatchKeyEvent(up(KeyEvent.KEYCODE_STAR)))
         assertNoButtonFocused(dialog)
-        assertFalse(dialog.findViewById<View>(R.id.btn_viewer_zoom_in).isFocusableInTouchMode)
+        assertFalse(dialog.findViewById<View>(R.id.btn_zoom_in).isFocusableInTouchMode)
         val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
         assertEquals("Zoom", centerSoftkey.text.toString())
 
