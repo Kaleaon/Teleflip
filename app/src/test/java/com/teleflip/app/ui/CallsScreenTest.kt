@@ -353,7 +353,12 @@ class CallsScreenTest {
             android.view.View.MeasureSpec.makeMeasureSpec(640, android.view.View.MeasureSpec.EXACTLY),
         )
         rv.layout(0, 0, 320, 640)
-        val callsRow = rv.findViewHolderForAdapterPosition(2)?.itemView
+        val callsRow =
+            (0 until (rv.adapter?.itemCount ?: 0))
+                .mapNotNull { rv.findViewHolderForAdapterPosition(it)?.itemView }
+                .firstOrNull { row ->
+                    row.findViewById<TextView>(R.id.tv_option_label)?.text?.toString()?.contains("Calls") == true
+                }
         assertNotNull(callsRow)
         val label = callsRow!!.findViewById<TextView>(R.id.tv_option_label)?.text?.toString().orEmpty()
         assertEquals("📞 Calls (1 missed)", label)

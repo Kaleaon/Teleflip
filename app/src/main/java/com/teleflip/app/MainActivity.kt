@@ -2418,19 +2418,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                             override fun showSettings() = showSettingsScreen()
 
-                            override fun showChatFoldersManager(openerView: View?) {
-                                showChatFoldersManagerDialog(openerView = openerView)
-                            }
-
-                            override fun folderOpenerView(): View? = savedFocusView ?: currentFocus
-
                             override fun openBrowser() = this@MainActivity.openBrowser()
 
                             override fun showImageBrowser() = this@MainActivity.showImageBrowser()
-
-                            override fun showMcpTest() = showMcpTestDialog()
-
-                            override fun showLogoutConfirmation() = showLogoutConfirmationDialog()
                         },
                     chat =
                         object : ChatListChatHost {
@@ -2839,6 +2829,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 actionsB =
                     SettingsRenderActionsB(
                         rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
+                        showMcpTestDialog = { showMcpTestDialog() },
                     ),
             )
         }
@@ -4096,6 +4087,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_ask_question to "Open",
                 R.id.btn_telegram_faq to "Open",
                 R.id.btn_send_bug_reports to "Send",
+                R.id.btn_diagnostics to "Open",
                 R.id.btn_save_config to "Save",
                 R.id.btn_logout to "Log Out",
                 R.id.btn_back_to_chats to "Back",
