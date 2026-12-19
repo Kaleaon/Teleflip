@@ -660,6 +660,13 @@ data class ChatModel(
     // nothing. Positive-only.
     // Display only.
     val memberListUnavailable: Boolean = false,
+    // Chat cannot be reported, stored
+    // inverted from TdApi.Chat
+    // .canBeReported (slice 392):
+    // false is unknown or reportable
+    // and renders nothing. Positive-
+    // only. Display only.
+    val cannotBeReported: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

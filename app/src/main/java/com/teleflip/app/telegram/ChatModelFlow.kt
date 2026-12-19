@@ -298,7 +298,7 @@ class ChatModelFlow(
                 hasProtectedContent = chat.hasProtectedContent,
                 viewAsTopics = chat.viewAsTopics,
                 isTranslatable = chat.isTranslatable,
-                hasWelcomeMessages = chat.hasWelcomeMessages,
+                hasWelcomeMessages = chat.hasWelcomeMessages, cannotBeReported = !chat.canBeReported,
                 defaultDisableNotification = chat.defaultDisableNotification,
                 blockListState = blockListStateOf(chat.blockList),
                 videoChatState = videoChatStateOf(chat.videoChat),

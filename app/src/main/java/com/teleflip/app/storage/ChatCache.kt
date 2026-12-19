@@ -395,6 +395,7 @@ data class CachedChat(
     val phonePrivacyException: Boolean = false,
     val cannotBeCalled: Boolean = false,
     val memberListUnavailable: Boolean = false,
+    val cannotBeReported: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -624,7 +625,7 @@ data class CachedChat(
             joinToSendMessages = joinToSendMessages, privateForwards = privateForwards, privateCalls = privateCalls,
             hasLocation = hasLocation, phonePrivacyException = phonePrivacyException, cannotBeCalled = cannotBeCalled,
             isDirectMessagesGroup = isDirectMessagesGroup, memberListUnavailable = memberListUnavailable,
-            isBroadcastGroup = isBroadcastGroup,
+            isBroadcastGroup = isBroadcastGroup, cannotBeReported = cannotBeReported,
             hasDirectMessagesGroup = hasDirectMessagesGroup,
             hasForumTabs = hasForumTabs,
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
@@ -727,7 +728,7 @@ data class CachedChat(
                 isDirectMessagesGroup = model.isDirectMessagesGroup, privateForwards = model.privateForwards, privateCalls = model.privateCalls,
                 isBroadcastGroup = model.isBroadcastGroup, phonePrivacyException = model.phonePrivacyException, cannotBeCalled = model.cannotBeCalled,
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup, memberListUnavailable = model.memberListUnavailable,
-                hasForumTabs = model.hasForumTabs,
+                hasForumTabs = model.hasForumTabs, cannotBeReported = model.cannotBeReported,
                 isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup,
                 signMessages = model.signMessages,
                 showMessageSender = model.showMessageSender,
@@ -1450,6 +1451,7 @@ object ChatCacheCodec {
         w.nonZeroLongField("lastMessageId", chat.lastMessageId)
         w.trueBooleanField("isMarkedUnread", chat.isMarkedUnread)
         w.trueBooleanField("memberListUnavailable", chat.memberListUnavailable)
+        w.trueBooleanField("cannotBeReported", chat.cannotBeReported)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1671,7 +1673,7 @@ object ChatCacheCodec {
             isArchived = fieldBoolean(fields, "isArchived", false), phonePrivacyException = fieldBoolean(fields, "phonePrivacyException", false),
             folderName = fieldString(fields, "folderName", ""), cannotBeCalled = fieldBoolean(fields, "cannotBeCalled", false),
             order = fieldLong(fields, "order", 0L), memberListUnavailable = fieldBoolean(fields, "memberListUnavailable", false),
-            lastMessageDate = fieldLong(fields, "lastMessageDate", 0L),
+            lastMessageDate = fieldLong(fields, "lastMessageDate", 0L), cannotBeReported = fieldBoolean(fields, "cannotBeReported", false),
             lastMessageId = fieldLong(fields, "lastMessageId", 0L),
             isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
             avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null },
