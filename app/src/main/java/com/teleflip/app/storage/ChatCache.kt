@@ -337,6 +337,12 @@ data class CachedChat(
     // Default false keeps older lines
     // decoding as not known.
     val hasGuardBot: Boolean = false,
+    // Slice 369 in-community marker,
+    // persisted so it shows on cold start
+    // before UpdateSupergroupFullInfo
+    // answers. Default false keeps older
+    // lines decoding as not known.
+    val isInCommunity: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -559,7 +565,7 @@ data class CachedChat(
             verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
             restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed,
             paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot,
-            hasAutomaticTranslation = hasAutomaticTranslation,
+            hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity,
             hasLinkedChat = hasLinkedChat,
             joinByRequest = joinByRequest,
             joinToSendMessages = joinToSendMessages,
@@ -660,7 +666,7 @@ data class CachedChat(
                 verificationWarningState = model.verificationWarningState, canHaveSponsoredMessages = model.canHaveSponsoredMessages,
                 restrictionState = model.restrictionState, hasPaidMediaAllowed = model.hasPaidMediaAllowed,
                 paidMessageStarCount = model.paidMessageStarCount, hasGuardBot = model.hasGuardBot,
-                hasAutomaticTranslation = model.hasAutomaticTranslation,
+                hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity,
                 hasLinkedChat = model.hasLinkedChat,
                 joinByRequest = model.joinByRequest,
                 joinToSendMessages = model.joinToSendMessages,
@@ -1439,6 +1445,7 @@ object ChatCacheCodec {
         w.trueBooleanField("canHaveSponsoredMessages", chat.canHaveSponsoredMessages)
         w.trueBooleanField("hasPaidMediaAllowed", chat.hasPaidMediaAllowed)
         w.trueBooleanField("hasGuardBot", chat.hasGuardBot)
+        w.trueBooleanField("isInCommunity", chat.isInCommunity)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1553,7 +1560,7 @@ object ChatCacheCodec {
             hasLinkedChat = fieldBoolean(fields, "hasLinkedChat", false), canHaveSponsoredMessages = fieldBoolean(fields, "canHaveSponsoredMessages", false),
             joinByRequest = fieldBoolean(fields, "joinByRequest", false), hasPaidMediaAllowed = fieldBoolean(fields, "hasPaidMediaAllowed", false),
             joinToSendMessages = fieldBoolean(fields, "joinToSendMessages", false), hasGuardBot = fieldBoolean(fields, "hasGuardBot", false),
-            hasLocation = fieldBoolean(fields, "hasLocation", false),
+            hasLocation = fieldBoolean(fields, "hasLocation", false), isInCommunity = fieldBoolean(fields, "isInCommunity", false),
             isDirectMessagesGroup = fieldBoolean(fields, "isDirectMessagesGroup", false),
             isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false),
             hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false),

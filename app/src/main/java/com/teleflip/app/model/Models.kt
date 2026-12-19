@@ -476,6 +476,15 @@ data class ChatModel(
     // unguarded and renders nothing.
     // Groups/channels only. Display only.
     val hasGuardBot: Boolean = false,
+    // Whether this supergroup/channel
+    // belongs to a community, from
+    // TdApi.SupergroupFullInfo
+    // .communityId (nonzero) via
+    // UpdateSupergroupFullInfo (slice 369).
+    // Positive-only: false is unknown or
+    // standalone and renders nothing.
+    // Groups/channels only. Display only.
+    val isInCommunity: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

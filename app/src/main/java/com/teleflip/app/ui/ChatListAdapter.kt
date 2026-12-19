@@ -28,6 +28,7 @@ import com.teleflip.app.model.ChatActionBarLabel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
 import com.teleflip.app.model.CloseFriendLabel
+import com.teleflip.app.model.CommunityLabel
 import com.teleflip.app.model.ContactLabel
 import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.DeletedAccountLabel
@@ -335,7 +336,8 @@ class ChatListAdapter(
                 GiftAcceptedLabel.metaSuffix(chat.canSendGift).orEmpty() +
                 SponsoredMessagesLabel.metaSuffix(chat.canHaveSponsoredMessages).orEmpty() +
                 PaidMediaAllowedLabel.metaSuffix(chat.hasPaidMediaAllowed).orEmpty() +
-                GuardBotLabel.metaSuffix(chat.hasGuardBot).orEmpty()
+                GuardBotLabel.metaSuffix(chat.hasGuardBot).orEmpty() +
+                CommunityLabel.metaSuffix(chat.isInCommunity).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -358,6 +360,7 @@ class ChatListAdapter(
                 SponsoredMessagesLabel.contentDescription(chat.canHaveSponsoredMessages),
                 PaidMediaAllowedLabel.contentDescription(chat.hasPaidMediaAllowed),
                 GuardBotLabel.contentDescription(chat.hasGuardBot),
+                CommunityLabel.contentDescription(chat.isInCommunity),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {
