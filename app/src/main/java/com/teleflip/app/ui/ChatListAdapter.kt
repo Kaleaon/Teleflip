@@ -58,6 +58,7 @@ import com.teleflip.app.model.PendingJoinRequestsLabel
 import com.teleflip.app.model.PinnedStoriesLabel
 import com.teleflip.app.model.PinningOffLabel
 import com.teleflip.app.model.PollsOffLabel
+import com.teleflip.app.model.ProfileStoriesLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.ReactionsOffLabel
@@ -317,7 +318,8 @@ class ChatListAdapter(
                 GroupsInCommonLabel.metaSuffix(chat.groupInCommonCount).orEmpty() +
                 PinnedStoriesLabel.metaSuffix(chat.hasPinnedStories).orEmpty() +
                 GiftCountLabel.metaSuffix(chat.giftCount).orEmpty() +
-                MyBoostLabel.metaSuffix(chat.myBoostCount).orEmpty()
+                MyBoostLabel.metaSuffix(chat.myBoostCount).orEmpty() +
+                ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -331,6 +333,7 @@ class ChatListAdapter(
                 PinnedStoriesLabel.contentDescription(chat.hasPinnedStories),
                 GiftCountLabel.contentDescription(chat.giftCount),
                 MyBoostLabel.contentDescription(chat.myBoostCount),
+                ProfileStoriesLabel.contentDescription(chat.hasPostedToProfileStories),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

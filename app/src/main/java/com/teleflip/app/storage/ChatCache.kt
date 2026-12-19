@@ -283,6 +283,12 @@ data class CachedChat(
     // Default 0 keeps older lines decoding
     // as none known.
     val myBoostCount: Int = 0,
+    // Slice 360 profile-stories marker,
+    // persisted so it shows on cold start
+    // before UpdateUserFullInfo answers.
+    // Default false keeps older lines
+    // decoding as no profile stories.
+    val hasPostedToProfileStories: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -500,6 +506,7 @@ data class CachedChat(
             hasPinnedStories = hasPinnedStories,
             giftCount = giftCount,
             myBoostCount = myBoostCount,
+            hasPostedToProfileStories = hasPostedToProfileStories,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -575,8 +582,7 @@ data class CachedChat(
                 hasReplyKeyboard = model.hasReplyKeyboard,
                 hasGiftColors = model.hasGiftColors,
                 hasEmojiBackground = model.hasEmojiBackground,
-                hasBusinessBotManageBar =
-                    model.hasBusinessBotManageBar,
+                hasBusinessBotManageBar = model.hasBusinessBotManageBar,
                 actionBarState = model.actionBarState,
                 hasTextComposition = model.hasTextComposition,
                 availableReactionsState =
@@ -602,6 +608,7 @@ data class CachedChat(
                 hasPinnedStories = model.hasPinnedStories,
                 giftCount = model.giftCount,
                 myBoostCount = model.myBoostCount,
+                hasPostedToProfileStories = model.hasPostedToProfileStories,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1375,6 +1382,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasPinnedStories", chat.hasPinnedStories)
         w.nonZeroIntField("giftCount", chat.giftCount)
         w.nonZeroIntField("myBoostCount", chat.myBoostCount)
+        w.trueBooleanField("hasPostedToProfileStories", chat.hasPostedToProfileStories)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1481,6 +1489,7 @@ object ChatCacheCodec {
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false),
             giftCount = fieldInt(fields, "giftCount", 0),
             myBoostCount = fieldInt(fields, "myBoostCount", 0),
+            hasPostedToProfileStories = fieldBoolean(fields, "hasPostedToProfileStories", false),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),
@@ -1513,8 +1522,7 @@ object ChatCacheCodec {
             isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false),
             addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false),
             isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false),
-            isVerified = fieldBoolean(fields, "isVerified", false),
-            isBot = fieldBoolean(fields, "isBot", false),
+            isVerified = fieldBoolean(fields, "isVerified", false), isBot = fieldBoolean(fields, "isBot", false),
             chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

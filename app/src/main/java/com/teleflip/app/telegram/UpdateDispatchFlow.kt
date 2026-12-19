@@ -191,6 +191,7 @@ class UpdateDispatchFlow(
                             usesUnofficialApp = fullInfo.usesUnofficialApp,
                             groupInCommonCount = fullInfo.groupInCommonCount,
                             giftCount = fullInfo.giftCount,
+                            hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )
                     }
                 }

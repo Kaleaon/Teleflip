@@ -174,6 +174,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasPinnedStories)
         assertEquals(0, legacy?.giftCount)
         assertEquals(0, legacy?.myBoostCount)
+        assertEquals(false, legacy?.hasPostedToProfileStories)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -322,6 +323,7 @@ class ChatCacheTest {
                 hasPinnedStories = true,
                 giftCount = 4,
                 myBoostCount = 2,
+                hasPostedToProfileStories = true,
                 verificationWarningState = 1,
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
@@ -369,8 +371,7 @@ class ChatCacheTest {
                 mediaFileId = 12,
                 durationSeconds = 30,
             )
-        val restored = CachedMessage.fromModel(message).toModel()
-        assertEquals(message, restored)
+        assertEquals(message, CachedMessage.fromModel(message).toModel())
     }
 
     @Test
@@ -513,16 +514,14 @@ class ChatCacheTest {
     fun loadMessagesTailSkipsBlankAndCorruptLines() {
         val file = File(root, "messages/7.jsonl")
         file.parentFile?.mkdirs()
-        val m1 = sampleMessage(1L, 7L)
-        val m2 = sampleMessage(2L, 7L)
         val m3 = sampleMessage(3L, 7L)
         val m4 = sampleMessage(4L, 7L)
         val content =
             listOf(
-                ChatCacheCodec.encodeMessage(m1),
+                ChatCacheCodec.encodeMessage(sampleMessage(1L, 7L)),
                 "",
                 "   ",
-                ChatCacheCodec.encodeMessage(m2),
+                ChatCacheCodec.encodeMessage(sampleMessage(2L, 7L)),
                 "{corrupt json",
                 "",
                 ChatCacheCodec.encodeMessage(m3),
@@ -676,6 +675,7 @@ class ChatCacheTest {
             "hasPinnedStories",
             "giftCount",
             "myBoostCount",
+            "hasPostedToProfileStories",
             "publicUsername",
             "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -769,6 +769,7 @@ private fun sampleChat(id: Long): CachedChat =
         hasPinnedStories = true,
         giftCount = 4,
         myBoostCount = 2,
+        hasPostedToProfileStories = true,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,

@@ -390,6 +390,19 @@ data class ChatModel(
     // to the chat's overall boost level.
     // Groups/channels only. Display only.
     val myBoostCount: Int = 0,
+    // Direct-chat partner has posted
+    // stories to their profile, from
+    // TdApi.UserFullInfo
+    // .hasPostedToProfileStories via
+    // UpdateUserFullInfo (slice 360).
+    // Positive-only: no profile stories
+    // is the common case and renders
+    // nothing, but posted profile stories
+    // are permanent profile content a
+    // flip-phone user would otherwise
+    // never know exists. Direct chats
+    // only. Display only.
+    val hasPostedToProfileStories: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
