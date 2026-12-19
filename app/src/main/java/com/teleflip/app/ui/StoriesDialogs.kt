@@ -106,22 +106,28 @@ class StoriesDialogs(
         val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
         if (uri == null) return
         activity.lifecycleScope.launch {
-            when (val copyResult = copyStoryUriToCache(activity, host, uri, ioDispatcher)) {
-                is StoryCopyResult.Success -> {
-                    if (isActivityActive()) {
-                        showStoryCaptionDialog(copyResult.file.absolutePath, copyResult.kind)
-                    } else {
-                        withContext(NonCancellable + ioDispatcher) { deleteStoryCacheFile(copyResult.file.absolutePath) }
+            // NonCancellable: finishing/destroying the activity mid-copy
+            // cancels lifecycleScope, which would discard the copy
+            // result and leak the copied cache file instead of
+            // deleting it in the not-active branch below.
+            withContext(NonCancellable) {
+                when (val copyResult = copyStoryUriToCache(activity, host, uri, ioDispatcher)) {
+                    is StoryCopyResult.Success -> {
+                        if (isActivityActive()) {
+                            showStoryCaptionDialog(copyResult.file.absolutePath, copyResult.kind)
+                        } else {
+                            withContext(ioDispatcher) { deleteStoryCacheFile(copyResult.file.absolutePath) }
+                        }
                     }
-                }
-                StoryCopyResult.UnsupportedType -> {
-                    if (isActivityActive()) notify("Only photos and videos can be stories", true)
-                }
-                StoryCopyResult.Unreadable -> {
-                    if (isActivityActive()) notify("Could not read that file", true)
-                }
-                is StoryCopyResult.Failure -> {
-                    if (isActivityActive()) notify("Failed to load story file: ${copyResult.message}", true)
+                    StoryCopyResult.UnsupportedType -> {
+                        if (isActivityActive()) notify("Only photos and videos can be stories", true)
+                    }
+                    StoryCopyResult.Unreadable -> {
+                        if (isActivityActive()) notify("Could not read that file", true)
+                    }
+                    is StoryCopyResult.Failure -> {
+                        if (isActivityActive()) notify("Failed to load story file: ${copyResult.message}", true)
+                    }
                 }
             }
         }
@@ -133,7 +139,9 @@ class StoriesDialogs(
         if (activity.isDestroyed) {
             deleteStoryCacheFile(filePath)
         } else {
-            activity.lifecycleScope.launch(ioDispatcher) { deleteStoryCacheFile(filePath) }
+            // NonCancellable so a destroy landing before the IO block
+            // runs cannot cancel the delete and leak the cache file.
+            activity.lifecycleScope.launch(NonCancellable + ioDispatcher) { deleteStoryCacheFile(filePath) }
         }
     }
 
