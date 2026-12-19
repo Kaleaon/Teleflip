@@ -4,14 +4,10 @@ package com.teleflip.app.security
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Log
 import com.teleflip.app.report.AdbReporter
-import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 /**
@@ -137,7 +133,6 @@ object CredentialStore {
     private object CredentialStorage {
         private const val PREFS_NAME = "teleflip_prefs"
 
-        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "teleflip_credentials_wrapping_key"
         private const val TAG = "CredentialStore"
 
@@ -312,25 +307,6 @@ object CredentialStore {
             return key
         }
 
-        private fun loadOrGenerateKeystoreKey(): SecretKey? {
-            return try {
-                val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER)
-                keyStore.load(null)
-                (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-                val spec =
-                    KeyGenParameterSpec
-                        .Builder(
-                            KEY_ALIAS,
-                            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                        .build()
-                generator.init(spec)
-                generator.generateKey()
-            } catch (_: Exception) {
-                null
-            }
-        }
+        private fun loadOrGenerateKeystoreKey(): SecretKey? = AndroidKeystoreWrappingKey.loadOrGenerate(KEY_ALIAS)
     }
 }
