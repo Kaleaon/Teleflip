@@ -60,7 +60,6 @@ object StorageManager {
     private const val PREF_AUTO_DOWNLOAD = "pref_auto_download_media"
     private const val PREF_KEEP_MEDIA = "pref_keep_media_days"
     private const val PREF_SAVE_TO_DOWNLOADS = "pref_save_to_downloads"
-    private const val PREF_SYNC_CONTACTS = "pref_sync_contacts"
 
     private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -640,25 +639,6 @@ object StorageManager {
         return null
     }
 
-    fun getAutoDownloadMode(context: Context): AutoDownloadMode {
-        val prefs = getPrefs(context)
-        val raw = prefs.getString(PREF_AUTO_DOWNLOAD, AutoDownloadMode.WIFI_ONLY.name)
-        return try {
-            AutoDownloadMode.valueOf(raw ?: AutoDownloadMode.WIFI_ONLY.name)
-        } catch (_: Exception) {
-            AutoDownloadMode.WIFI_ONLY
-        }
-    }
-
-    fun setAutoDownloadMode(
-        context: Context,
-        mode: AutoDownloadMode,
-    ) {
-        val prefs = getPrefs(context)
-        prefs.edit().putString(PREF_AUTO_DOWNLOAD, mode.name).apply()
-        AutoDownloadPolicy.writeConfig(prefs, AutoDownloadPolicy.migrateLegacyMode(mode))
-    }
-
     fun getAutoDownloadConfig(context: Context): AutoDownloadConfig = AutoDownloadPolicy.readConfig(getPrefs(context), PREF_AUTO_DOWNLOAD)
 
     fun getNetworkAutoDownloadPolicy(
@@ -744,39 +724,5 @@ object StorageManager {
     ) {
         val prefs = getPrefs(context)
         prefs.edit().putBoolean(PREF_SAVE_TO_DOWNLOADS, enabled).apply()
-    }
-
-    fun isSyncContactsEnabled(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(PREF_SYNC_CONTACTS, true)
-    }
-
-    fun setSyncContactsEnabled(
-        context: Context,
-        enabled: Boolean,
-    ) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(PREF_SYNC_CONTACTS, enabled).apply()
-    }
-
-    fun copyMediaFiles(
-        fromDir: File,
-        toDir: File,
-    ): Int {
-        if (!fromDir.exists() || !fromDir.isDirectory) return 0
-        if (!toDir.exists()) toDir.mkdirs()
-        var count = 0
-        fromDir.walkTopDown().forEach { file ->
-            if (file.isFile) {
-                val relPath = file.relativeTo(fromDir).path
-                val destFile = File(toDir, relPath)
-                destFile.parentFile?.mkdirs()
-                if (!destFile.exists() || destFile.length() != file.length()) {
-                    file.copyTo(destFile, overwrite = true)
-                    count++
-                }
-            }
-        }
-        return count
     }
 }
