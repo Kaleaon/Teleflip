@@ -23,6 +23,62 @@ class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
     ): Boolean {
         return oldItem == newItem
     }
+
+    override fun getChangePayload(
+        oldItem: ChatModel,
+        newItem: ChatModel,
+    ): Any? {
+        val normalizedOld =
+            oldItem.copy(
+                lastMessage = newItem.lastMessage,
+                draftText = newItem.draftText,
+                activeChatAction = newItem.activeChatAction,
+                time = newItem.time,
+                unreadCount = newItem.unreadCount,
+                isMarkedUnread = newItem.isMarkedUnread,
+                unreadMentionCount = newItem.unreadMentionCount,
+                unreadReactionCount = newItem.unreadReactionCount,
+                unreadPollVoteCount = newItem.unreadPollVoteCount,
+                order = newItem.order,
+                lastMessageDate = newItem.lastMessageDate,
+                lastMessageId = newItem.lastMessageId,
+                lastReadInboxMessageId = newItem.lastReadInboxMessageId,
+            )
+        if (normalizedOld != newItem) return null
+
+        var flags = 0
+        if (
+            oldItem.lastMessage != newItem.lastMessage ||
+            oldItem.draftText != newItem.draftText ||
+            oldItem.activeChatAction != newItem.activeChatAction
+        ) {
+            flags = flags or PAYLOAD_PREVIEW
+        }
+        val unreadCountsChanged =
+            oldItem.unreadMentionCount != newItem.unreadMentionCount ||
+                oldItem.unreadReactionCount != newItem.unreadReactionCount ||
+                oldItem.unreadPollVoteCount != newItem.unreadPollVoteCount
+        if (oldItem.time != newItem.time || unreadCountsChanged) {
+            flags = flags or PAYLOAD_TIME
+        }
+        if (
+            oldItem.unreadCount != newItem.unreadCount ||
+            oldItem.isMarkedUnread != newItem.isMarkedUnread ||
+            unreadCountsChanged
+        ) {
+            flags = flags or PAYLOAD_UNREAD
+        }
+        return if (flags != 0) flags else PAYLOAD_NO_VISUAL_CHANGE
+    }
+
+    companion object {
+        const val PAYLOAD_PREVIEW = 1 shl 0
+        const val PAYLOAD_TIME = 1 shl 1
+        const val PAYLOAD_UNREAD = 1 shl 2
+        const val PAYLOAD_NO_VISUAL_CHANGE = 1 shl 3
+        const val PAYLOAD_ALL =
+            PAYLOAD_PREVIEW or PAYLOAD_TIME or PAYLOAD_UNREAD or PAYLOAD_NO_VISUAL_CHANGE
+    }
 }
 
 class MessageDiffCallback : DiffUtil.ItemCallback<MessageModel>() {

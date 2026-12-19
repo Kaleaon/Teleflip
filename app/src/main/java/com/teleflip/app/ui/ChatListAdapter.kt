@@ -227,8 +227,33 @@ class ChatListAdapter(
         holder.bind(getItem(position), position)
     }
 
+    override fun onBindViewHolder(
+        holder: ChatViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.isEmpty()) {
+            super.onBindViewHolder(holder, position, payloads)
+            return
+        }
+        var mask = 0
+        var hasKnownPayload = false
+        for (payload in payloads) {
+            if (payload is Int && (payload and ChatDiffCallback.PAYLOAD_ALL) != 0) {
+                mask = mask or payload
+                hasKnownPayload = true
+            }
+        }
+        if (!hasKnownPayload) {
+            super.onBindViewHolder(holder, position, payloads)
+            return
+        }
+        holder.bindPartial(getItem(position), mask)
+    }
+
     override fun onViewRecycled(holder: ChatViewHolder) {
         super.onViewRecycled(holder)
+        holder.clearBoundChat()
         holder.clearImage()
         AccessibilityActionManager.clearActions(holder.itemView)
     }
@@ -245,10 +270,25 @@ class ChatListAdapter(
         private val tvLastMsg: TextView = itemView.findViewById(R.id.tv_last_message)
         private val tvUnread: TextView = itemView.findViewById(R.id.tv_unread_count)
 
+        private var boundChat: ChatModel? = null
+
+        init {
+            itemView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    boundChat?.let { onChatFocused?.invoke(it) }
+                }
+            }
+
+            itemView.setOnClickListener {
+                boundChat?.let { onChatSelected(it) }
+            }
+        }
+
         fun bind(
             chat: ChatModel,
             position: Int,
         ) {
+            boundChat = chat
             val context = itemView.context
             ivAvatar.contentDescription = ContentDescriptionFormatter.getAvatarDescription(context, chat.title)
 
@@ -263,12 +303,7 @@ class ChatListAdapter(
             // Render photo avatar or fallback to colored letter initials
             ivAvatar.loadCircularAvatarOrFallback(chat.avatarPath, chat.avatarLetters, tvAvatar)
 
-            val titlePrefix =
-                buildString {
-                    if (chat.isSecretChat) append("🔒 ")
-                    if (chat.isForum) append("🧵 ")
-                }
-            tvTitle.text = "$titlePrefix${chat.title}"
+            tvTitle.text = formatChatTitle(chat)
             tvStarBadge.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
             tvMuteBadge?.visibility = if (chat.isMuted) View.VISIBLE else View.GONE
 
@@ -283,7 +318,31 @@ class ChatListAdapter(
                 }
 
             bindMeta(chat)
+            bindLastMessage(chat)
+            bindUnreadBadge(chat)
 
+            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
+        }
+
+        fun bindPartial(
+            chat: ChatModel,
+            payloadMask: Int,
+        ) {
+            boundChat = chat
+            if ((payloadMask and ChatDiffCallback.PAYLOAD_TIME) != 0) {
+                bindMeta(chat)
+            }
+            if ((payloadMask and ChatDiffCallback.PAYLOAD_PREVIEW) != 0) {
+                bindLastMessage(chat)
+            }
+            if ((payloadMask and ChatDiffCallback.PAYLOAD_UNREAD) != 0) {
+                bindUnreadBadge(chat)
+            }
+            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
+        }
+
+        private fun bindLastMessage(chat: ChatModel) {
+            val context = itemView.context
             when {
                 chat.activeChatAction.isNotBlank() -> {
                     tvLastMsg.text = chat.activeChatAction
@@ -298,7 +357,9 @@ class ChatListAdapter(
                     tvLastMsg.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                 }
             }
+        }
 
+        private fun bindUnreadBadge(chat: ChatModel) {
             val hasUnreadBadge =
                 chat.unreadCount > 0 ||
                     chat.isMarkedUnread ||
@@ -319,341 +380,309 @@ class ChatListAdapter(
                     chat.unreadReactionCount,
                     chat.unreadPollVoteCount,
                 )
-
-            itemView.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) {
-                    onChatFocused?.invoke(chat)
-                }
-            }
-
-            itemView.setOnClickListener {
-                onChatSelected(chat)
-            }
-
-            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
         }
 
         private fun bindMeta(chat: ChatModel) {
-            val metaSuffix = metaSuffix(chat)
+            val metaSuffix = chatMetaSuffix(chat)
             tvTime.text =
-                if (chat.time.isBlank()) {
-                    metaSuffix.removePrefix(" · ")
-                } else {
-                    chat.time + metaSuffix
+                when {
+                    chat.time.isBlank() -> metaSuffix.removePrefix(" · ")
+                    metaSuffix.isEmpty() -> chat.time
+                    else -> chat.time + metaSuffix
                 }
-            tvTime.contentDescription = metaContentDescription(chat)
+            tvTime.contentDescription = chatMetaContentDescription(chat)
         }
 
-        // Public handle, user language and active
-        // story, in that order; extracted so the
-        // meta functions stay under detekt's
-        // LongMethod limit as markers accumulate.
-        private fun profileMetaSuffix(chat: ChatModel): String =
-            PublicUsernameLabel.metaSuffix(chat.publicUsername).orEmpty() +
-                UserLanguageLabel.metaSuffix(chat.userLanguageCode).orEmpty() +
-                ActiveStoryLabel.metaSuffix(chat.activeStoryState).orEmpty() +
-                HiddenMembersLabel.metaSuffix(chat.hasHiddenMembers).orEmpty() +
-                AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled).orEmpty() +
-                UnofficialAppLabel.metaSuffix(chat.usesUnofficialApp).orEmpty() +
-                GroupsInCommonLabel.metaSuffix(chat.groupInCommonCount).orEmpty() +
-                PinnedStoriesLabel.metaSuffix(chat.hasPinnedStories).orEmpty() +
-                GiftCountLabel.metaSuffix(chat.giftCount).orEmpty() +
-                MyBoostLabel.metaSuffix(chat.myBoostCount).orEmpty() +
-                ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories).orEmpty() +
-                UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount).orEmpty() +
-                RestrictedMembersLabel.metaSuffix(chat.restrictedCount).orEmpty() +
-                BannedMembersLabel.metaSuffix(chat.bannedCount).orEmpty() +
-                AdministratorCountLabel.metaSuffix(chat.administratorCount).orEmpty() +
-                GiftAcceptedLabel.metaSuffix(chat.canSendGift).orEmpty() +
-                SponsoredMessagesLabel.metaSuffix(chat.canHaveSponsoredMessages).orEmpty() +
-                PaidMediaAllowedLabel.metaSuffix(chat.hasPaidMediaAllowed).orEmpty() +
-                GuardBotLabel.metaSuffix(chat.hasGuardBot).orEmpty() +
-                CommunityLabel.metaSuffix(chat.isInCommunity).orEmpty() +
-                UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup).orEmpty() +
-                HideMembersLabel.metaSuffix(chat.canHideMembers).orEmpty() +
-                SetLocationLabel.metaSuffix(chat.canSetLocation).orEmpty() +
-                StickerSetLabel.metaSuffix(chat.canSetStickerSet).orEmpty() +
-                AntiSpamToggleLabel.metaSuffix(chat.canToggleAggressiveAntiSpam).orEmpty() +
-                StatisticsAccessLabel.metaSuffix(chat.canGetStatistics).orEmpty() +
-                RevenueStatisticsLabel.metaSuffix(chat.canGetRevenueStatistics).orEmpty() +
-                StarRevenueStatisticsLabel.metaSuffix(chat.canGetStarRevenueStatistics).orEmpty() +
-                PaidReactionEnableLabel.metaSuffix(chat.canEnablePaidReaction).orEmpty() +
-                PartnerSetBackgroundLabel.metaSuffix(chat.setChatBackground).orEmpty() +
-                PersonalChatLabel.metaSuffix(chat.hasPersonalChat).orEmpty() +
-                SharedThemeLabel.metaSuffix(chat.hasSharedTheme).orEmpty() +
-                BotVerificationLabel.metaSuffix(chat.botVerified).orEmpty() +
-                SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled).orEmpty() +
-                RestrictedVoiceNotesLabel.metaSuffix(chat.voiceNotesRestricted).orEmpty() +
-                PrivateForwardsLabel.metaSuffix(chat.privateForwards).orEmpty() +
-                PrivateCallsLabel.metaSuffix(chat.privateCalls).orEmpty() +
-                PhonePrivacyExceptionLabel.metaSuffix(chat.phonePrivacyException).orEmpty() +
-                CannotBeCalledLabel.metaSuffix(chat.cannotBeCalled && !chat.isBot).orEmpty() +
-                NoVideoCallsLabel.metaSuffix(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled).orEmpty() +
-                ProfileAudioLabel.metaSuffix(chat.hasProfileAudio).orEmpty() +
-                TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard).orEmpty() +
-                BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo).orEmpty() +
-                PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto).orEmpty() +
-                PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto).orEmpty() +
-                GiftButtonLabel.metaSuffix(chat.showsGiftButton).orEmpty() +
-                UserRatingLabel.metaSuffix(chat.userRatingLevel).orEmpty() +
-                MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
-                CannotBeReportedLabel.metaSuffix(chat.cannotBeReported).orEmpty() +
-                MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
-
-        private fun profileContentDescription(chat: ChatModel): String? =
-            listOfNotNull(
-                PublicUsernameLabel.contentDescription(chat.publicUsername),
-                UserLanguageLabel.contentDescription(chat.userLanguageCode),
-                ActiveStoryLabel.contentDescription(chat.activeStoryState),
-                HiddenMembersLabel.contentDescription(chat.hasHiddenMembers),
-                AggressiveAntiSpamLabel.contentDescription(chat.hasAggressiveAntiSpamEnabled),
-                UnofficialAppLabel.contentDescription(chat.usesUnofficialApp),
-                GroupsInCommonLabel.contentDescription(chat.groupInCommonCount),
-                PinnedStoriesLabel.contentDescription(chat.hasPinnedStories),
-                GiftCountLabel.contentDescription(chat.giftCount),
-                MyBoostLabel.contentDescription(chat.myBoostCount),
-                ProfileStoriesLabel.contentDescription(chat.hasPostedToProfileStories),
-                UnrestrictBoostLabel.contentDescription(chat.unrestrictBoostCount),
-                RestrictedMembersLabel.contentDescription(chat.restrictedCount),
-                BannedMembersLabel.contentDescription(chat.bannedCount),
-                AdministratorCountLabel.contentDescription(chat.administratorCount),
-                GiftAcceptedLabel.contentDescription(chat.canSendGift),
-                SponsoredMessagesLabel.contentDescription(chat.canHaveSponsoredMessages),
-                PaidMediaAllowedLabel.contentDescription(chat.hasPaidMediaAllowed),
-                GuardBotLabel.contentDescription(chat.hasGuardBot),
-                CommunityLabel.contentDescription(chat.isInCommunity),
-                UpgradedGroupLabel.contentDescription(chat.wasUpgradedFromBasicGroup),
-                HideMembersLabel.contentDescription(chat.canHideMembers),
-                SetLocationLabel.contentDescription(chat.canSetLocation),
-                StickerSetLabel.contentDescription(chat.canSetStickerSet),
-                AntiSpamToggleLabel.contentDescription(chat.canToggleAggressiveAntiSpam),
-                StatisticsAccessLabel.contentDescription(chat.canGetStatistics),
-                RevenueStatisticsLabel.contentDescription(chat.canGetRevenueStatistics),
-                StarRevenueStatisticsLabel.contentDescription(chat.canGetStarRevenueStatistics),
-                PaidReactionEnableLabel.contentDescription(chat.canEnablePaidReaction),
-                PartnerSetBackgroundLabel.contentDescription(chat.setChatBackground),
-                PersonalChatLabel.contentDescription(chat.hasPersonalChat),
-                SharedThemeLabel.contentDescription(chat.hasSharedTheme),
-                BotVerificationLabel.contentDescription(chat.botVerified),
-                SponsoredMessagesEnabledLabel.contentDescription(chat.sponsoredMessagesEnabled),
-                RestrictedVoiceNotesLabel.contentDescription(chat.voiceNotesRestricted),
-                PrivateForwardsLabel.contentDescription(chat.privateForwards),
-                PrivateCallsLabel.contentDescription(chat.privateCalls),
-                PhonePrivacyExceptionLabel.contentDescription(chat.phonePrivacyException),
-                CannotBeCalledLabel.contentDescription(chat.cannotBeCalled && !chat.isBot),
-                NoVideoCallsLabel.contentDescription(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled),
-                ProfileAudioLabel.contentDescription(chat.hasProfileAudio),
-                TonWalletCardLabel.contentDescription(chat.hasTonWalletCard),
-                BusinessInfoLabel.contentDescription(chat.hasBusinessInfo),
-                PublicPhotoLabel.contentDescription(chat.hasPublicPhoto),
-                PersonalPhotoLabel.contentDescription(chat.hasPersonalPhoto),
-                GiftButtonLabel.contentDescription(chat.showsGiftButton),
-                UserRatingLabel.contentDescription(chat.userRatingLevel),
-                MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
-                CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
-                MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
-            ).joinToString(", ").ifEmpty { null }
-
-        private fun metaSuffix(chat: ChatModel): String {
-            val unreadSuffix = ChatUnreadCountsLabel.metaSuffix(chat.unreadMentionCount, chat.unreadReactionCount, chat.unreadPollVoteCount)
-            val scheduledSuffix = ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages)
-            // Chat-level protected content reuses the message-level
-            // label: hasProtectedContent means content cannot be saved.
-            val protectedSuffix = ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent)
-            val topicsSuffix = ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics)
-            val translatableSuffix = TranslatableChatLabel.metaSuffix(chat.isTranslatable)
-            val welcomeSuffix = WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages)
-            val silentSuffix = DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification)
-            val blockedSuffix = BlockedChatLabel.metaSuffix(chat.blockListState)
-            val videoChatSuffix = VideoChatLabel.metaSuffix(chat.videoChatState)
-            val joinRequestsSuffix = PendingJoinRequestsLabel.metaSuffix(chat.pendingJoinRequestCount)
-            val emojiStatusSuffix =
-                EmojiStatusLabel.metaSuffix(chat.hasEmojiStatus)
-            val replyKeyboardSuffix =
-                ReplyKeyboardLabel.metaSuffix(
-                    chat.hasReplyKeyboard,
-                )
-            val giftColorsSuffix = GiftColorsLabel.metaSuffix(chat.hasGiftColors)
-            val profileAccentColorSuffix = ProfileAccentColorLabel.metaSuffix(chat.hasProfileAccentColor)
-            val emojiBackgroundSuffix =
-                EmojiBackgroundLabel.metaSuffix(
-                    chat.hasEmojiBackground,
-                )
-            val businessBotSuffix =
-                BusinessBotLabel.metaSuffix(
-                    chat.hasBusinessBotManageBar,
-                )
-            val actionBarSuffix = ChatActionBarLabel.metaSuffix(chat.actionBarState)
-            val textCompositionSuffix = TextCompositionLabel.metaSuffix(chat.hasTextComposition)
-            val availableReactionsSuffix = AvailableReactionsLabel.metaSuffix(chat.availableReactionsState)
-            val messageSenderSuffix = MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice)
-            val onlineMembersSuffix = OnlineMembersLabel.metaSuffix(chat.onlineMemberCount)
-            val readOnlyGroupSuffix = ReadOnlyGroupLabel.metaSuffix(chat.isReadOnlyGroup)
-            val textOnlyGroupSuffix = TextOnlyGroupLabel.metaSuffix(chat.isTextOnlyGroup)
-            val reactionsOffSuffix = ReactionsOffLabel.metaSuffix(chat.isReactionsOffGroup)
-            val linkPreviewsOffSuffix = LinkPreviewsOffLabel.metaSuffix(chat.isLinkPreviewsOffGroup)
-            val pinningOffSuffix = PinningOffLabel.metaSuffix(chat.isPinningOffGroup)
-            val invitesOffSuffix = InvitesOffLabel.metaSuffix(chat.isInvitesOffGroup)
-            val otherMessagesOffSuffix = OtherMessagesOffLabel.metaSuffix(chat.isOtherMessagesOffGroup)
-            val pollsOffSuffix = PollsOffLabel.metaSuffix(chat.isPollsOffGroup)
-            val infoLockedSuffix = InfoLockedLabel.metaSuffix(chat.isInfoLockedGroup)
-            val topicsLockedSuffix = TopicsLockedLabel.metaSuffix(chat.isTopicsLockedGroup)
-            val tagEditableSuffix = TagEditableLabel.metaSuffix(chat.isTagEditableGroup)
-            val verificationWarningSuffix = VerificationWarningLabel.metaSuffix(chat.verificationWarningState)
-            val restrictionSuffix = RestrictedChatLabel.metaSuffix(chat.restrictionState)
-            val paidMessagesSuffix = PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount)
-            val autoTranslationSuffix = AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation)
-            val linkedChatSuffix = LinkedChatLabel.metaSuffix(chat.hasLinkedChat)
-            val joinByRequestSuffix = JoinByRequestLabel.metaSuffix(chat.joinByRequest)
-            val joinToSendSuffix = JoinToSendLabel.metaSuffix(chat.joinToSendMessages)
-            val locationGroupSuffix = LocationGroupLabel.metaSuffix(chat.hasLocation)
-            val directMessagesSuffix = DirectMessagesGroupLabel.metaSuffix(chat.isDirectMessagesGroup)
-            val broadcastGroupSuffix = BroadcastGroupLabel.metaSuffix(chat.isBroadcastGroup)
-            val hasDirectMessagesSuffix = HasDirectMessagesLabel.metaSuffix(chat.hasDirectMessagesGroup)
-            val hasForumTabsSuffix = HasForumTabsLabel.metaSuffix(chat.hasForumTabs)
-            val administeredSuffix = AdministeredDirectMessagesLabel.metaSuffix(chat.isAdministeredDirectMessagesGroup)
-            val signedPostsSuffix = SignedPostsLabel.metaSuffix(chat.signMessages)
-            val senderNamesSuffix = ShowMessageSenderLabel.metaSuffix(chat.showMessageSender)
-            val forumSidebarSuffix = HasForumSidebarLabel.metaSuffix(chat.hasForumSidebar)
-            val slowModeSuffix = SlowModeLabel.metaSuffix(chat.isSlowModeEnabled)
-            val boostLevelSuffix = BoostLevelLabel.metaSuffix(chat.boostLevel)
-            val memberCountSuffix = MemberCountLabel.metaSuffix(chat.memberCount)
-            val createdSuffix = SupergroupCreatedLabel.metaSuffix(chat.supergroupCreatedDate)
-            val myRoleSuffix = MyRoleLabel.metaSuffix(chat.myRoleState)
-            val profileSuffix = profileMetaSuffix(chat)
-            val closeFriendSuffix = CloseFriendLabel.metaSuffix(chat.isCloseFriend)
-            val restrictsNewChatsSuffix = RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats)
-            val supportSuffix = SupportAccountLabel.metaSuffix(chat.isSupport)
-            val mutualContactSuffix = MutualContactLabel.metaSuffix(chat.isMutualContact)
-            val contactSuffix = ContactLabel.metaSuffix(chat.isContact, chat.isMutualContact)
-            val userAccessSuffix = UserAccessLabel.metaSuffix(chat.isInaccessibleUser)
-            val attachmentMenuSuffix = AttachmentMenuLabel.metaSuffix(chat.addedToAttachmentMenu)
-            val deletedAccountSuffix = DeletedAccountLabel.metaSuffix(chat.isDeletedAccount)
-            val verifiedSuffix = VerifiedLabel.metaSuffix(chat.isVerified)
-            val botSuffix = BotLabel.metaSuffix(chat.isBot)
-            // Warnings/costs first: see before opening.
-            return BasicGroupStateLabel.metaSuffix(chat.basicGroupState).orEmpty() +
-                SecretChatStateLabel.metaSuffix(chat.secretChatState).orEmpty() +
-                verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
-                paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + userAccessSuffix.orEmpty() +
-                deletedAccountSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
-                linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
-                locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() + broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
-                hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
-                signedPostsSuffix.orEmpty() + senderNamesSuffix.orEmpty() + forumSidebarSuffix.orEmpty() +
-                slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() +
-                memberCountSuffix.orEmpty() + createdSuffix.orEmpty() + myRoleSuffix.orEmpty() + profileSuffix +
-                closeFriendSuffix.orEmpty() + unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
-                supportSuffix.orEmpty() + verifiedSuffix.orEmpty() + botSuffix.orEmpty() + mutualContactSuffix.orEmpty() +
-                contactSuffix.orEmpty() + translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
-                attachmentMenuSuffix.orEmpty() + silentSuffix.orEmpty() + blockedSuffix.orEmpty() + videoChatSuffix.orEmpty() + joinRequestsSuffix.orEmpty() +
-                emojiStatusSuffix.orEmpty() + replyKeyboardSuffix.orEmpty() + giftColorsSuffix.orEmpty() + emojiBackgroundSuffix.orEmpty() +
-                profileAccentColorSuffix.orEmpty() +
-                businessBotSuffix.orEmpty() + actionBarSuffix.orEmpty() + textCompositionSuffix.orEmpty() + availableReactionsSuffix.orEmpty() +
-                messageSenderSuffix.orEmpty() + onlineMembersSuffix.orEmpty() + readOnlyGroupSuffix.orEmpty() + textOnlyGroupSuffix.orEmpty() +
-                reactionsOffSuffix.orEmpty() + linkPreviewsOffSuffix.orEmpty() +
-                pinningOffSuffix.orEmpty() + invitesOffSuffix.orEmpty() + otherMessagesOffSuffix.orEmpty() + pollsOffSuffix.orEmpty() +
-                infoLockedSuffix.orEmpty() + topicsLockedSuffix.orEmpty() + tagEditableSuffix.orEmpty()
+        fun clearBoundChat() {
+            boundChat = null
         }
-
-        private fun metaContentDescription(chat: ChatModel): String? =
-            listOfNotNull(
-                SecretChatStateLabel.contentDescription(chat.secretChatState),
-                VerificationWarningLabel.contentDescription(chat.verificationWarningState),
-                RestrictedChatLabel.contentDescription(chat.restrictionState),
-                PaidMessagesLabel.contentDescription(chat.paidMessageStarCount),
-                RestrictsNewChatsLabel.contentDescription(chat.restrictsNewChats),
-                UserAccessLabel.contentDescription(chat.isInaccessibleUser),
-                DeletedAccountLabel.contentDescription(chat.isDeletedAccount),
-                AutomaticTranslationLabel.contentDescription(chat.hasAutomaticTranslation),
-                LinkedChatLabel.contentDescription(chat.hasLinkedChat),
-                JoinByRequestLabel.contentDescription(chat.joinByRequest),
-                JoinToSendLabel.contentDescription(chat.joinToSendMessages),
-                LocationGroupLabel.contentDescription(chat.hasLocation),
-                DirectMessagesGroupLabel.contentDescription(chat.isDirectMessagesGroup),
-                BroadcastGroupLabel.contentDescription(chat.isBroadcastGroup),
-                HasDirectMessagesLabel.contentDescription(chat.hasDirectMessagesGroup),
-                HasForumTabsLabel.contentDescription(chat.hasForumTabs),
-                AdministeredDirectMessagesLabel.contentDescription(chat.isAdministeredDirectMessagesGroup),
-                SignedPostsLabel.contentDescription(chat.signMessages),
-                ShowMessageSenderLabel.contentDescription(chat.showMessageSender),
-                HasForumSidebarLabel.contentDescription(chat.hasForumSidebar),
-                SlowModeLabel.contentDescription(chat.isSlowModeEnabled),
-                BoostLevelLabel.contentDescription(chat.boostLevel), MemberCountLabel.contentDescription(chat.memberCount),
-                BasicGroupStateLabel.contentDescription(chat.basicGroupState),
-                SupergroupCreatedLabel.contentDescription(chat.supergroupCreatedDate), MyRoleLabel.contentDescription(chat.myRoleState),
-                profileContentDescription(chat),
-                CloseFriendLabel.contentDescription(chat.isCloseFriend),
-                SupportAccountLabel.contentDescription(chat.isSupport),
-                VerifiedLabel.contentDescription(chat.isVerified), BotLabel.contentDescription(chat.isBot),
-                MutualContactLabel.contentDescription(chat.isMutualContact),
-                ContactLabel.contentDescription(chat.isContact, chat.isMutualContact),
-                AttachmentMenuLabel.contentDescription(chat.addedToAttachmentMenu),
-                ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages),
-                ProtectedContentLabel.contentDescription(canBeSaved = !chat.hasProtectedContent),
-                ViewAsTopicsLabel.contentDescription(chat.viewAsTopics),
-                TranslatableChatLabel.contentDescription(chat.isTranslatable),
-                WelcomeMessagesLabel.contentDescription(chat.hasWelcomeMessages),
-                DefaultSilentLabel.contentDescription(chat.defaultDisableNotification),
-                BlockedChatLabel.contentDescription(chat.blockListState),
-                VideoChatLabel.contentDescription(chat.videoChatState),
-                PendingJoinRequestsLabel.contentDescription(chat.pendingJoinRequestCount),
-                EmojiStatusLabel.contentDescription(chat.hasEmojiStatus),
-                ReplyKeyboardLabel.contentDescription(
-                    chat.hasReplyKeyboard,
-                ),
-                GiftColorsLabel.contentDescription(
-                    chat.hasGiftColors,
-                ),
-                EmojiBackgroundLabel.contentDescription(chat.hasEmojiBackground),
-                ProfileAccentColorLabel.contentDescription(chat.hasProfileAccentColor),
-                BusinessBotLabel.contentDescription(
-                    chat.hasBusinessBotManageBar,
-                ),
-                ChatActionBarLabel.contentDescription(
-                    chat.actionBarState,
-                ),
-                TextCompositionLabel.contentDescription(
-                    chat.hasTextComposition,
-                ),
-                AvailableReactionsLabel.contentDescription(
-                    chat.availableReactionsState,
-                ),
-                MessageSenderLabel.contentDescription(
-                    chat.hasMessageSenderChoice,
-                ),
-                OnlineMembersLabel.contentDescription(
-                    chat.onlineMemberCount,
-                ),
-                ReadOnlyGroupLabel.contentDescription(
-                    chat.isReadOnlyGroup,
-                ),
-                TextOnlyGroupLabel.contentDescription(
-                    chat.isTextOnlyGroup,
-                ),
-                ReactionsOffLabel.contentDescription(
-                    chat.isReactionsOffGroup,
-                ),
-                LinkPreviewsOffLabel.contentDescription(
-                    chat.isLinkPreviewsOffGroup,
-                ),
-                PinningOffLabel.contentDescription(
-                    chat.isPinningOffGroup,
-                ),
-                InvitesOffLabel.contentDescription(
-                    chat.isInvitesOffGroup,
-                ),
-                OtherMessagesOffLabel.contentDescription(
-                    chat.isOtherMessagesOffGroup,
-                ),
-                PollsOffLabel.contentDescription(chat.isPollsOffGroup),
-                InfoLockedLabel.contentDescription(chat.isInfoLockedGroup),
-                TopicsLockedLabel.contentDescription(chat.isTopicsLockedGroup),
-                TagEditableLabel.contentDescription(chat.isTagEditableGroup),
-            ).joinToString(", ").ifEmpty { null }
 
         fun clearImage() {
             ivAvatar.clearCoilImage()
         }
     }
+}
+
+internal fun StringBuilder.appendIfNotNull(value: String?) {
+    if (value != null) append(value)
+}
+
+internal fun StringBuilder.appendCommaSeparated(value: String?) {
+    if (value != null) {
+        if (isNotEmpty()) append(", ")
+        append(value)
+    }
+}
+
+internal fun formatChatTitle(chat: ChatModel): String =
+    when {
+        !chat.isSecretChat && !chat.isForum -> chat.title
+        chat.isSecretChat && chat.isForum -> "🔒 🧵 ${chat.title}"
+        chat.isSecretChat -> "🔒 ${chat.title}"
+        else -> "🧵 ${chat.title}"
+    }
+
+// Public handle, user language and active story, in that order;
+// extracted so the meta functions stay under detekt's LongMethod
+// limit as markers accumulate.
+private fun appendProfileMetaSuffix(
+    sb: StringBuilder,
+    chat: ChatModel,
+) {
+    sb.appendIfNotNull(PublicUsernameLabel.metaSuffix(chat.publicUsername))
+    sb.appendIfNotNull(UserLanguageLabel.metaSuffix(chat.userLanguageCode))
+    sb.appendIfNotNull(ActiveStoryLabel.metaSuffix(chat.activeStoryState))
+    sb.appendIfNotNull(HiddenMembersLabel.metaSuffix(chat.hasHiddenMembers))
+    sb.appendIfNotNull(AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled))
+    sb.appendIfNotNull(UnofficialAppLabel.metaSuffix(chat.usesUnofficialApp))
+    sb.appendIfNotNull(GroupsInCommonLabel.metaSuffix(chat.groupInCommonCount))
+    sb.appendIfNotNull(PinnedStoriesLabel.metaSuffix(chat.hasPinnedStories))
+    sb.appendIfNotNull(GiftCountLabel.metaSuffix(chat.giftCount))
+    sb.appendIfNotNull(MyBoostLabel.metaSuffix(chat.myBoostCount))
+    sb.appendIfNotNull(ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories))
+    sb.appendIfNotNull(UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount))
+    sb.appendIfNotNull(RestrictedMembersLabel.metaSuffix(chat.restrictedCount))
+    sb.appendIfNotNull(BannedMembersLabel.metaSuffix(chat.bannedCount))
+    sb.appendIfNotNull(AdministratorCountLabel.metaSuffix(chat.administratorCount))
+    sb.appendIfNotNull(GiftAcceptedLabel.metaSuffix(chat.canSendGift))
+    sb.appendIfNotNull(SponsoredMessagesLabel.metaSuffix(chat.canHaveSponsoredMessages))
+    sb.appendIfNotNull(PaidMediaAllowedLabel.metaSuffix(chat.hasPaidMediaAllowed))
+    sb.appendIfNotNull(GuardBotLabel.metaSuffix(chat.hasGuardBot))
+    sb.appendIfNotNull(CommunityLabel.metaSuffix(chat.isInCommunity))
+    sb.appendIfNotNull(UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup))
+    sb.appendIfNotNull(HideMembersLabel.metaSuffix(chat.canHideMembers))
+    sb.appendIfNotNull(SetLocationLabel.metaSuffix(chat.canSetLocation))
+    sb.appendIfNotNull(StickerSetLabel.metaSuffix(chat.canSetStickerSet))
+    sb.appendIfNotNull(AntiSpamToggleLabel.metaSuffix(chat.canToggleAggressiveAntiSpam))
+    sb.appendIfNotNull(StatisticsAccessLabel.metaSuffix(chat.canGetStatistics))
+    sb.appendIfNotNull(RevenueStatisticsLabel.metaSuffix(chat.canGetRevenueStatistics))
+    sb.appendIfNotNull(StarRevenueStatisticsLabel.metaSuffix(chat.canGetStarRevenueStatistics))
+    sb.appendIfNotNull(PaidReactionEnableLabel.metaSuffix(chat.canEnablePaidReaction))
+    sb.appendIfNotNull(PartnerSetBackgroundLabel.metaSuffix(chat.setChatBackground))
+    sb.appendIfNotNull(PersonalChatLabel.metaSuffix(chat.hasPersonalChat))
+    sb.appendIfNotNull(SharedThemeLabel.metaSuffix(chat.hasSharedTheme))
+    sb.appendIfNotNull(BotVerificationLabel.metaSuffix(chat.botVerified))
+    sb.appendIfNotNull(SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled))
+    sb.appendIfNotNull(RestrictedVoiceNotesLabel.metaSuffix(chat.voiceNotesRestricted))
+    sb.appendIfNotNull(PrivateForwardsLabel.metaSuffix(chat.privateForwards))
+    sb.appendIfNotNull(PrivateCallsLabel.metaSuffix(chat.privateCalls))
+    sb.appendIfNotNull(PhonePrivacyExceptionLabel.metaSuffix(chat.phonePrivacyException))
+    sb.appendIfNotNull(CannotBeCalledLabel.metaSuffix(chat.cannotBeCalled && !chat.isBot))
+    sb.appendIfNotNull(NoVideoCallsLabel.metaSuffix(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled))
+    sb.appendIfNotNull(ProfileAudioLabel.metaSuffix(chat.hasProfileAudio))
+    sb.appendIfNotNull(TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard))
+    sb.appendIfNotNull(BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo))
+    sb.appendIfNotNull(PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto))
+    sb.appendIfNotNull(PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto))
+    sb.appendIfNotNull(GiftButtonLabel.metaSuffix(chat.showsGiftButton))
+    sb.appendIfNotNull(UserRatingLabel.metaSuffix(chat.userRatingLevel))
+    sb.appendIfNotNull(MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable))
+    sb.appendIfNotNull(CannotBeReportedLabel.metaSuffix(chat.cannotBeReported))
+    sb.appendIfNotNull(MainProfileTabLabel.metaSuffix(chat.mainProfileTabState))
+}
+
+private fun appendProfileContentDescription(
+    sb: StringBuilder,
+    chat: ChatModel,
+) {
+    sb.appendCommaSeparated(PublicUsernameLabel.contentDescription(chat.publicUsername))
+    sb.appendCommaSeparated(UserLanguageLabel.contentDescription(chat.userLanguageCode))
+    sb.appendCommaSeparated(ActiveStoryLabel.contentDescription(chat.activeStoryState))
+    sb.appendCommaSeparated(HiddenMembersLabel.contentDescription(chat.hasHiddenMembers))
+    sb.appendCommaSeparated(AggressiveAntiSpamLabel.contentDescription(chat.hasAggressiveAntiSpamEnabled))
+    sb.appendCommaSeparated(UnofficialAppLabel.contentDescription(chat.usesUnofficialApp))
+    sb.appendCommaSeparated(GroupsInCommonLabel.contentDescription(chat.groupInCommonCount))
+    sb.appendCommaSeparated(PinnedStoriesLabel.contentDescription(chat.hasPinnedStories))
+    sb.appendCommaSeparated(GiftCountLabel.contentDescription(chat.giftCount))
+    sb.appendCommaSeparated(MyBoostLabel.contentDescription(chat.myBoostCount))
+    sb.appendCommaSeparated(ProfileStoriesLabel.contentDescription(chat.hasPostedToProfileStories))
+    sb.appendCommaSeparated(UnrestrictBoostLabel.contentDescription(chat.unrestrictBoostCount))
+    sb.appendCommaSeparated(RestrictedMembersLabel.contentDescription(chat.restrictedCount))
+    sb.appendCommaSeparated(BannedMembersLabel.contentDescription(chat.bannedCount))
+    sb.appendCommaSeparated(AdministratorCountLabel.contentDescription(chat.administratorCount))
+    sb.appendCommaSeparated(GiftAcceptedLabel.contentDescription(chat.canSendGift))
+    sb.appendCommaSeparated(SponsoredMessagesLabel.contentDescription(chat.canHaveSponsoredMessages))
+    sb.appendCommaSeparated(PaidMediaAllowedLabel.contentDescription(chat.hasPaidMediaAllowed))
+    sb.appendCommaSeparated(GuardBotLabel.contentDescription(chat.hasGuardBot))
+    sb.appendCommaSeparated(CommunityLabel.contentDescription(chat.isInCommunity))
+    sb.appendCommaSeparated(UpgradedGroupLabel.contentDescription(chat.wasUpgradedFromBasicGroup))
+    sb.appendCommaSeparated(HideMembersLabel.contentDescription(chat.canHideMembers))
+    sb.appendCommaSeparated(SetLocationLabel.contentDescription(chat.canSetLocation))
+    sb.appendCommaSeparated(StickerSetLabel.contentDescription(chat.canSetStickerSet))
+    sb.appendCommaSeparated(AntiSpamToggleLabel.contentDescription(chat.canToggleAggressiveAntiSpam))
+    sb.appendCommaSeparated(StatisticsAccessLabel.contentDescription(chat.canGetStatistics))
+    sb.appendCommaSeparated(RevenueStatisticsLabel.contentDescription(chat.canGetRevenueStatistics))
+    sb.appendCommaSeparated(StarRevenueStatisticsLabel.contentDescription(chat.canGetStarRevenueStatistics))
+    sb.appendCommaSeparated(PaidReactionEnableLabel.contentDescription(chat.canEnablePaidReaction))
+    sb.appendCommaSeparated(PartnerSetBackgroundLabel.contentDescription(chat.setChatBackground))
+    sb.appendCommaSeparated(PersonalChatLabel.contentDescription(chat.hasPersonalChat))
+    sb.appendCommaSeparated(SharedThemeLabel.contentDescription(chat.hasSharedTheme))
+    sb.appendCommaSeparated(BotVerificationLabel.contentDescription(chat.botVerified))
+    sb.appendCommaSeparated(SponsoredMessagesEnabledLabel.contentDescription(chat.sponsoredMessagesEnabled))
+    sb.appendCommaSeparated(RestrictedVoiceNotesLabel.contentDescription(chat.voiceNotesRestricted))
+    sb.appendCommaSeparated(PrivateForwardsLabel.contentDescription(chat.privateForwards))
+    sb.appendCommaSeparated(PrivateCallsLabel.contentDescription(chat.privateCalls))
+    sb.appendCommaSeparated(PhonePrivacyExceptionLabel.contentDescription(chat.phonePrivacyException))
+    sb.appendCommaSeparated(CannotBeCalledLabel.contentDescription(chat.cannotBeCalled && !chat.isBot))
+    sb.appendCommaSeparated(NoVideoCallsLabel.contentDescription(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled))
+    sb.appendCommaSeparated(ProfileAudioLabel.contentDescription(chat.hasProfileAudio))
+    sb.appendCommaSeparated(TonWalletCardLabel.contentDescription(chat.hasTonWalletCard))
+    sb.appendCommaSeparated(BusinessInfoLabel.contentDescription(chat.hasBusinessInfo))
+    sb.appendCommaSeparated(PublicPhotoLabel.contentDescription(chat.hasPublicPhoto))
+    sb.appendCommaSeparated(PersonalPhotoLabel.contentDescription(chat.hasPersonalPhoto))
+    sb.appendCommaSeparated(GiftButtonLabel.contentDescription(chat.showsGiftButton))
+    sb.appendCommaSeparated(UserRatingLabel.contentDescription(chat.userRatingLevel))
+    sb.appendCommaSeparated(MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable))
+    sb.appendCommaSeparated(CannotBeReportedLabel.contentDescription(chat.cannotBeReported))
+    sb.appendCommaSeparated(MainProfileTabLabel.contentDescription(chat.mainProfileTabState))
+}
+
+internal fun chatMetaSuffix(chat: ChatModel): String {
+    val sb = StringBuilder()
+    // Warnings/costs first: see before opening.
+    sb.appendIfNotNull(BasicGroupStateLabel.metaSuffix(chat.basicGroupState))
+    sb.appendIfNotNull(SecretChatStateLabel.metaSuffix(chat.secretChatState))
+    sb.appendIfNotNull(VerificationWarningLabel.metaSuffix(chat.verificationWarningState))
+    sb.appendIfNotNull(RestrictedChatLabel.metaSuffix(chat.restrictionState))
+    sb.appendIfNotNull(PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount))
+    sb.appendIfNotNull(RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats))
+    sb.appendIfNotNull(UserAccessLabel.metaSuffix(chat.isInaccessibleUser))
+    sb.appendIfNotNull(DeletedAccountLabel.metaSuffix(chat.isDeletedAccount))
+    sb.appendIfNotNull(AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation))
+    sb.appendIfNotNull(LinkedChatLabel.metaSuffix(chat.hasLinkedChat))
+    sb.appendIfNotNull(JoinByRequestLabel.metaSuffix(chat.joinByRequest))
+    sb.appendIfNotNull(JoinToSendLabel.metaSuffix(chat.joinToSendMessages))
+    sb.appendIfNotNull(LocationGroupLabel.metaSuffix(chat.hasLocation))
+    sb.appendIfNotNull(DirectMessagesGroupLabel.metaSuffix(chat.isDirectMessagesGroup))
+    sb.appendIfNotNull(BroadcastGroupLabel.metaSuffix(chat.isBroadcastGroup))
+    sb.appendIfNotNull(HasDirectMessagesLabel.metaSuffix(chat.hasDirectMessagesGroup))
+    sb.appendIfNotNull(HasForumTabsLabel.metaSuffix(chat.hasForumTabs))
+    sb.appendIfNotNull(AdministeredDirectMessagesLabel.metaSuffix(chat.isAdministeredDirectMessagesGroup))
+    sb.appendIfNotNull(SignedPostsLabel.metaSuffix(chat.signMessages))
+    sb.appendIfNotNull(ShowMessageSenderLabel.metaSuffix(chat.showMessageSender))
+    sb.appendIfNotNull(HasForumSidebarLabel.metaSuffix(chat.hasForumSidebar))
+    sb.appendIfNotNull(SlowModeLabel.metaSuffix(chat.isSlowModeEnabled))
+    sb.appendIfNotNull(BoostLevelLabel.metaSuffix(chat.boostLevel))
+    sb.appendIfNotNull(MemberCountLabel.metaSuffix(chat.memberCount))
+    sb.appendIfNotNull(SupergroupCreatedLabel.metaSuffix(chat.supergroupCreatedDate))
+    sb.appendIfNotNull(MyRoleLabel.metaSuffix(chat.myRoleState))
+    appendProfileMetaSuffix(sb, chat)
+    sb.appendIfNotNull(CloseFriendLabel.metaSuffix(chat.isCloseFriend))
+    sb.appendIfNotNull(
+        ChatUnreadCountsLabel.metaSuffix(
+            chat.unreadMentionCount,
+            chat.unreadReactionCount,
+            chat.unreadPollVoteCount,
+        ),
+    )
+    sb.appendIfNotNull(ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages))
+    // Chat-level protected content reuses the message-level
+    // label: hasProtectedContent means content cannot be saved.
+    sb.appendIfNotNull(ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent))
+    sb.appendIfNotNull(ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics))
+    sb.appendIfNotNull(SupportAccountLabel.metaSuffix(chat.isSupport))
+    sb.appendIfNotNull(VerifiedLabel.metaSuffix(chat.isVerified))
+    sb.appendIfNotNull(BotLabel.metaSuffix(chat.isBot))
+    sb.appendIfNotNull(MutualContactLabel.metaSuffix(chat.isMutualContact))
+    sb.appendIfNotNull(ContactLabel.metaSuffix(chat.isContact, chat.isMutualContact))
+    sb.appendIfNotNull(TranslatableChatLabel.metaSuffix(chat.isTranslatable))
+    sb.appendIfNotNull(WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages))
+    sb.appendIfNotNull(AttachmentMenuLabel.metaSuffix(chat.addedToAttachmentMenu))
+    sb.appendIfNotNull(DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification))
+    sb.appendIfNotNull(BlockedChatLabel.metaSuffix(chat.blockListState))
+    sb.appendIfNotNull(VideoChatLabel.metaSuffix(chat.videoChatState))
+    sb.appendIfNotNull(PendingJoinRequestsLabel.metaSuffix(chat.pendingJoinRequestCount))
+    sb.appendIfNotNull(EmojiStatusLabel.metaSuffix(chat.hasEmojiStatus))
+    sb.appendIfNotNull(ReplyKeyboardLabel.metaSuffix(chat.hasReplyKeyboard))
+    sb.appendIfNotNull(GiftColorsLabel.metaSuffix(chat.hasGiftColors))
+    sb.appendIfNotNull(EmojiBackgroundLabel.metaSuffix(chat.hasEmojiBackground))
+    sb.appendIfNotNull(ProfileAccentColorLabel.metaSuffix(chat.hasProfileAccentColor))
+    sb.appendIfNotNull(BusinessBotLabel.metaSuffix(chat.hasBusinessBotManageBar))
+    sb.appendIfNotNull(ChatActionBarLabel.metaSuffix(chat.actionBarState))
+    sb.appendIfNotNull(TextCompositionLabel.metaSuffix(chat.hasTextComposition))
+    sb.appendIfNotNull(AvailableReactionsLabel.metaSuffix(chat.availableReactionsState))
+    sb.appendIfNotNull(MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice))
+    sb.appendIfNotNull(OnlineMembersLabel.metaSuffix(chat.onlineMemberCount))
+    sb.appendIfNotNull(ReadOnlyGroupLabel.metaSuffix(chat.isReadOnlyGroup))
+    sb.appendIfNotNull(TextOnlyGroupLabel.metaSuffix(chat.isTextOnlyGroup))
+    sb.appendIfNotNull(ReactionsOffLabel.metaSuffix(chat.isReactionsOffGroup))
+    sb.appendIfNotNull(LinkPreviewsOffLabel.metaSuffix(chat.isLinkPreviewsOffGroup))
+    sb.appendIfNotNull(PinningOffLabel.metaSuffix(chat.isPinningOffGroup))
+    sb.appendIfNotNull(InvitesOffLabel.metaSuffix(chat.isInvitesOffGroup))
+    sb.appendIfNotNull(OtherMessagesOffLabel.metaSuffix(chat.isOtherMessagesOffGroup))
+    sb.appendIfNotNull(PollsOffLabel.metaSuffix(chat.isPollsOffGroup))
+    sb.appendIfNotNull(InfoLockedLabel.metaSuffix(chat.isInfoLockedGroup))
+    sb.appendIfNotNull(TopicsLockedLabel.metaSuffix(chat.isTopicsLockedGroup))
+    sb.appendIfNotNull(TagEditableLabel.metaSuffix(chat.isTagEditableGroup))
+    return if (sb.isEmpty()) "" else sb.toString()
+}
+
+internal fun chatMetaContentDescription(chat: ChatModel): String? {
+    val sb = StringBuilder()
+    sb.appendCommaSeparated(SecretChatStateLabel.contentDescription(chat.secretChatState))
+    sb.appendCommaSeparated(VerificationWarningLabel.contentDescription(chat.verificationWarningState))
+    sb.appendCommaSeparated(RestrictedChatLabel.contentDescription(chat.restrictionState))
+    sb.appendCommaSeparated(PaidMessagesLabel.contentDescription(chat.paidMessageStarCount))
+    sb.appendCommaSeparated(RestrictsNewChatsLabel.contentDescription(chat.restrictsNewChats))
+    sb.appendCommaSeparated(UserAccessLabel.contentDescription(chat.isInaccessibleUser))
+    sb.appendCommaSeparated(DeletedAccountLabel.contentDescription(chat.isDeletedAccount))
+    sb.appendCommaSeparated(AutomaticTranslationLabel.contentDescription(chat.hasAutomaticTranslation))
+    sb.appendCommaSeparated(LinkedChatLabel.contentDescription(chat.hasLinkedChat))
+    sb.appendCommaSeparated(JoinByRequestLabel.contentDescription(chat.joinByRequest))
+    sb.appendCommaSeparated(JoinToSendLabel.contentDescription(chat.joinToSendMessages))
+    sb.appendCommaSeparated(LocationGroupLabel.contentDescription(chat.hasLocation))
+    sb.appendCommaSeparated(DirectMessagesGroupLabel.contentDescription(chat.isDirectMessagesGroup))
+    sb.appendCommaSeparated(BroadcastGroupLabel.contentDescription(chat.isBroadcastGroup))
+    sb.appendCommaSeparated(HasDirectMessagesLabel.contentDescription(chat.hasDirectMessagesGroup))
+    sb.appendCommaSeparated(HasForumTabsLabel.contentDescription(chat.hasForumTabs))
+    sb.appendCommaSeparated(AdministeredDirectMessagesLabel.contentDescription(chat.isAdministeredDirectMessagesGroup))
+    sb.appendCommaSeparated(SignedPostsLabel.contentDescription(chat.signMessages))
+    sb.appendCommaSeparated(ShowMessageSenderLabel.contentDescription(chat.showMessageSender))
+    sb.appendCommaSeparated(HasForumSidebarLabel.contentDescription(chat.hasForumSidebar))
+    sb.appendCommaSeparated(SlowModeLabel.contentDescription(chat.isSlowModeEnabled))
+    sb.appendCommaSeparated(BoostLevelLabel.contentDescription(chat.boostLevel))
+    sb.appendCommaSeparated(MemberCountLabel.contentDescription(chat.memberCount))
+    sb.appendCommaSeparated(BasicGroupStateLabel.contentDescription(chat.basicGroupState))
+    sb.appendCommaSeparated(SupergroupCreatedLabel.contentDescription(chat.supergroupCreatedDate))
+    sb.appendCommaSeparated(MyRoleLabel.contentDescription(chat.myRoleState))
+    appendProfileContentDescription(sb, chat)
+    sb.appendCommaSeparated(CloseFriendLabel.contentDescription(chat.isCloseFriend))
+    sb.appendCommaSeparated(SupportAccountLabel.contentDescription(chat.isSupport))
+    sb.appendCommaSeparated(VerifiedLabel.contentDescription(chat.isVerified))
+    sb.appendCommaSeparated(BotLabel.contentDescription(chat.isBot))
+    sb.appendCommaSeparated(MutualContactLabel.contentDescription(chat.isMutualContact))
+    sb.appendCommaSeparated(ContactLabel.contentDescription(chat.isContact, chat.isMutualContact))
+    sb.appendCommaSeparated(AttachmentMenuLabel.contentDescription(chat.addedToAttachmentMenu))
+    sb.appendCommaSeparated(ScheduledMessagesLabel.contentDescription(chat.hasScheduledMessages))
+    sb.appendCommaSeparated(ProtectedContentLabel.contentDescription(canBeSaved = !chat.hasProtectedContent))
+    sb.appendCommaSeparated(ViewAsTopicsLabel.contentDescription(chat.viewAsTopics))
+    sb.appendCommaSeparated(TranslatableChatLabel.contentDescription(chat.isTranslatable))
+    sb.appendCommaSeparated(WelcomeMessagesLabel.contentDescription(chat.hasWelcomeMessages))
+    sb.appendCommaSeparated(DefaultSilentLabel.contentDescription(chat.defaultDisableNotification))
+    sb.appendCommaSeparated(BlockedChatLabel.contentDescription(chat.blockListState))
+    sb.appendCommaSeparated(VideoChatLabel.contentDescription(chat.videoChatState))
+    sb.appendCommaSeparated(PendingJoinRequestsLabel.contentDescription(chat.pendingJoinRequestCount))
+    sb.appendCommaSeparated(EmojiStatusLabel.contentDescription(chat.hasEmojiStatus))
+    sb.appendCommaSeparated(ReplyKeyboardLabel.contentDescription(chat.hasReplyKeyboard))
+    sb.appendCommaSeparated(GiftColorsLabel.contentDescription(chat.hasGiftColors))
+    sb.appendCommaSeparated(EmojiBackgroundLabel.contentDescription(chat.hasEmojiBackground))
+    sb.appendCommaSeparated(ProfileAccentColorLabel.contentDescription(chat.hasProfileAccentColor))
+    sb.appendCommaSeparated(BusinessBotLabel.contentDescription(chat.hasBusinessBotManageBar))
+    sb.appendCommaSeparated(ChatActionBarLabel.contentDescription(chat.actionBarState))
+    sb.appendCommaSeparated(TextCompositionLabel.contentDescription(chat.hasTextComposition))
+    sb.appendCommaSeparated(AvailableReactionsLabel.contentDescription(chat.availableReactionsState))
+    sb.appendCommaSeparated(MessageSenderLabel.contentDescription(chat.hasMessageSenderChoice))
+    sb.appendCommaSeparated(OnlineMembersLabel.contentDescription(chat.onlineMemberCount))
+    sb.appendCommaSeparated(ReadOnlyGroupLabel.contentDescription(chat.isReadOnlyGroup))
+    sb.appendCommaSeparated(TextOnlyGroupLabel.contentDescription(chat.isTextOnlyGroup))
+    sb.appendCommaSeparated(ReactionsOffLabel.contentDescription(chat.isReactionsOffGroup))
+    sb.appendCommaSeparated(LinkPreviewsOffLabel.contentDescription(chat.isLinkPreviewsOffGroup))
+    sb.appendCommaSeparated(PinningOffLabel.contentDescription(chat.isPinningOffGroup))
+    sb.appendCommaSeparated(InvitesOffLabel.contentDescription(chat.isInvitesOffGroup))
+    sb.appendCommaSeparated(OtherMessagesOffLabel.contentDescription(chat.isOtherMessagesOffGroup))
+    sb.appendCommaSeparated(PollsOffLabel.contentDescription(chat.isPollsOffGroup))
+    sb.appendCommaSeparated(InfoLockedLabel.contentDescription(chat.isInfoLockedGroup))
+    sb.appendCommaSeparated(TopicsLockedLabel.contentDescription(chat.isTopicsLockedGroup))
+    sb.appendCommaSeparated(TagEditableLabel.contentDescription(chat.isTagEditableGroup))
+    return if (sb.isEmpty()) null else sb.toString()
 }
