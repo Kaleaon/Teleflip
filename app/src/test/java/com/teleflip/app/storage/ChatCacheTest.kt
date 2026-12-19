@@ -182,6 +182,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.canSendGift)
         assertEquals(false, legacy?.canHaveSponsoredMessages)
         assertEquals(false, legacy?.hasPaidMediaAllowed)
+        assertEquals(false, legacy?.hasGuardBot)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -328,9 +329,8 @@ class ChatCacheTest {
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
                 restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
                 verificationWarningState = 1, restrictionState = 2, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
-                paidMessageStarCount = 25L,
-                hasAutomaticTranslation = true,
-                hasLinkedChat = true,
+                paidMessageStarCount = 25L, hasGuardBot = true,
+                hasAutomaticTranslation = true, hasLinkedChat = true,
                 joinByRequest = true,
                 joinToSendMessages = true,
                 hasLocation = true,
@@ -677,7 +677,7 @@ class ChatCacheTest {
             "hasPinnedStories",
             "giftCount", "myBoostCount",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
-            "publicUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed",
+            "publicUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed", "hasGuardBot",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -768,10 +768,9 @@ private fun sampleChat(id: Long): CachedChat =
         giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
         restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
         verificationWarningState = 1, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
-        restrictionState = 2,
+        restrictionState = 2, hasGuardBot = true,
         paidMessageStarCount = 25L,
-        hasAutomaticTranslation = true,
-        hasLinkedChat = true,
+        hasAutomaticTranslation = true, hasLinkedChat = true,
         joinByRequest = true,
         joinToSendMessages = true,
         hasLocation = true,

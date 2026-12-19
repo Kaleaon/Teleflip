@@ -467,6 +467,15 @@ data class ChatModel(
     // not allowed and renders nothing.
     // Groups/channels only. Display only.
     val hasPaidMediaAllowed: Boolean = false,
+    // Whether a guard bot screens joiners
+    // of this supergroup/channel, from
+    // TdApi.SupergroupFullInfo
+    // .guardBotUserId (nonzero) via
+    // UpdateSupergroupFullInfo (slice 368).
+    // Positive-only: false is unknown or
+    // unguarded and renders nothing.
+    // Groups/channels only. Display only.
+    val hasGuardBot: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
