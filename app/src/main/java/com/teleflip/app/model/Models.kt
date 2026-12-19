@@ -490,6 +490,13 @@ data class ChatModel(
     // live via UserCacheFlow (slice 340).
     // Display only; never marks anything read.
     val addedToAttachmentMenu: Boolean = false,
+    // True when this direct chat's user is a
+    // deleted account (TdApi.User.type is
+    // UserTypeDeleted), kept live via
+    // UserCacheFlow (slice 341). A warning to
+    // see before opening: nobody is on the
+    // other end. Display only.
+    val isDeletedAccount: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

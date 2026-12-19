@@ -368,6 +368,11 @@ data class CachedChat(
     // false keeps older lines decoding as not
     // added to the attachment menu.
     val addedToAttachmentMenu: Boolean = false,
+    // Slice 341 deleted-account flag, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as not
+    // deleted.
+    val isDeletedAccount: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -451,6 +456,7 @@ data class CachedChat(
             isContact = isContact,
             isInaccessibleUser = isInaccessibleUser,
             addedToAttachmentMenu = addedToAttachmentMenu,
+            isDeletedAccount = isDeletedAccount,
         )
 
     companion object {
@@ -541,6 +547,7 @@ data class CachedChat(
                 isContact = model.isContact,
                 isInaccessibleUser = model.isInaccessibleUser,
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
+                isDeletedAccount = model.isDeletedAccount,
             )
     }
 }
@@ -1304,6 +1311,7 @@ object ChatCacheCodec {
         w.trueBooleanField("isContact", chat.isContact)
         w.trueBooleanField("isInaccessibleUser", chat.isInaccessibleUser)
         w.trueBooleanField("addedToAttachmentMenu", chat.addedToAttachmentMenu)
+        w.trueBooleanField("isDeletedAccount", chat.isDeletedAccount)
     }
 
     private fun writePermissionFlags(
@@ -1404,6 +1412,7 @@ object ChatCacheCodec {
             isContact = fieldBoolean(fields, "isContact", false),
             isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false),
             addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false),
+            isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

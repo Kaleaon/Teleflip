@@ -255,6 +255,7 @@ class ChatModelFlow(
                 isContact = existingModel?.isContact ?: false,
                 isInaccessibleUser = existingModel?.isInaccessibleUser ?: false,
                 addedToAttachmentMenu = existingModel?.addedToAttachmentMenu ?: false,
+                isDeletedAccount = existingModel?.isDeletedAccount ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

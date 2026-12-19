@@ -25,6 +25,7 @@ import com.teleflip.app.model.ChatUnreadCountsLabel
 import com.teleflip.app.model.CloseFriendLabel
 import com.teleflip.app.model.ContactLabel
 import com.teleflip.app.model.DefaultSilentLabel
+import com.teleflip.app.model.DeletedAccountLabel
 import com.teleflip.app.model.DirectMessagesGroupLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
@@ -300,10 +301,8 @@ class ChatListAdapter(
             val translatableSuffix = TranslatableChatLabel.metaSuffix(chat.isTranslatable)
             val welcomeSuffix = WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages)
             val silentSuffix = DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification)
-            val blockedSuffix =
-                BlockedChatLabel.metaSuffix(chat.blockListState)
-            val videoChatSuffix =
-                VideoChatLabel.metaSuffix(chat.videoChatState)
+            val blockedSuffix = BlockedChatLabel.metaSuffix(chat.blockListState)
+            val videoChatSuffix = VideoChatLabel.metaSuffix(chat.videoChatState)
             val joinRequestsSuffix =
                 PendingJoinRequestsLabel.metaSuffix(
                     chat.pendingJoinRequestCount,
@@ -369,9 +368,11 @@ class ChatListAdapter(
             val contactSuffix = ContactLabel.metaSuffix(chat.isContact, chat.isMutualContact)
             val userAccessSuffix = UserAccessLabel.metaSuffix(chat.isInaccessibleUser)
             val attachmentMenuSuffix = AttachmentMenuLabel.metaSuffix(chat.addedToAttachmentMenu)
+            val deletedAccountSuffix = DeletedAccountLabel.metaSuffix(chat.isDeletedAccount)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
-                paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + userAccessSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
+                paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + userAccessSuffix.orEmpty() +
+                deletedAccountSuffix.orEmpty() + autoTranslationSuffix.orEmpty() +
                 linkedChatSuffix.orEmpty() + joinByRequestSuffix.orEmpty() + joinToSendSuffix.orEmpty() +
                 locationGroupSuffix.orEmpty() + directMessagesSuffix.orEmpty() + broadcastGroupSuffix.orEmpty() + hasDirectMessagesSuffix.orEmpty() +
                 hasForumTabsSuffix.orEmpty() + administeredSuffix.orEmpty() +
@@ -396,6 +397,7 @@ class ChatListAdapter(
                 PaidMessagesLabel.contentDescription(chat.paidMessageStarCount),
                 RestrictsNewChatsLabel.contentDescription(chat.restrictsNewChats),
                 UserAccessLabel.contentDescription(chat.isInaccessibleUser),
+                DeletedAccountLabel.contentDescription(chat.isDeletedAccount),
                 AutomaticTranslationLabel.contentDescription(chat.hasAutomaticTranslation),
                 LinkedChatLabel.contentDescription(chat.hasLinkedChat),
                 JoinByRequestLabel.contentDescription(chat.joinByRequest),
@@ -427,9 +429,7 @@ class ChatListAdapter(
                 BlockedChatLabel.contentDescription(chat.blockListState),
                 VideoChatLabel.contentDescription(chat.videoChatState),
                 PendingJoinRequestsLabel.contentDescription(chat.pendingJoinRequestCount),
-                EmojiStatusLabel.contentDescription(
-                    chat.hasEmojiStatus,
-                ),
+                EmojiStatusLabel.contentDescription(chat.hasEmojiStatus),
                 ReplyKeyboardLabel.contentDescription(
                     chat.hasReplyKeyboard,
                 ),

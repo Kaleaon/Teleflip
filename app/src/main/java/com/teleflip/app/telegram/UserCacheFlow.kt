@@ -109,6 +109,7 @@ class UserCacheFlow(
                 chat.isContact != user.isContact ||
                 chat.isInaccessibleUser != !user.haveAccess ||
                 chat.addedToAttachmentMenu != user.addedToAttachmentMenu ||
+                chat.isDeletedAccount != (user.type is TdApi.UserTypeDeleted) ||
                 chat.paidMessageStarCount != paidStars
         if (!changed) return null
         return chat.copy(
@@ -120,6 +121,7 @@ class UserCacheFlow(
             isContact = user.isContact,
             isInaccessibleUser = !user.haveAccess,
             addedToAttachmentMenu = user.addedToAttachmentMenu,
+            isDeletedAccount = user.type is TdApi.UserTypeDeleted,
             paidMessageStarCount = paidStars,
         )
     }
