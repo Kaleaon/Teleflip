@@ -84,6 +84,7 @@ class SettingsSoftkeyFocusTest {
                 R.id.btn_passcode_lock,
                 R.id.btn_proxy_settings,
                 R.id.btn_mcp_settings,
+                R.id.btn_mcp_control,
                 R.id.btn_voice_model,
                 R.id.btn_storage_location,
                 R.id.btn_theme,

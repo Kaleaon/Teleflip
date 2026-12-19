@@ -59,6 +59,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_edit_profile.xml",
             "app/src/main/res/layout/dialog_proxy_settings.xml",
             "app/src/main/res/layout/dialog_mcp_settings.xml",
+            "app/src/main/res/layout/dialog_mcp_control.xml",
             "app/src/main/res/layout/dialog_mcp_test.xml",
             "app/src/main/res/layout/dialog_diagnostics.xml",
             "app/src/main/res/layout/dialog_keypad_reference.xml",
@@ -241,6 +242,13 @@ class TextSizeDriftTest {
                     "@+id/btn_mcp_tts_source" to minPrimarySp,
                     "@+id/btn_mcp_disable" to minPrimarySp,
                     "@+id/btn_mcp_close" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/dialog_mcp_control.xml" to
+                listOf(
+                    "@+id/btn_mcp_control_toggle" to minPrimarySp,
+                    "@+id/btn_mcp_control_copy" to minPrimarySp,
+                    "@+id/btn_mcp_control_clear" to minPrimarySp,
+                    "@+id/btn_mcp_control_close" to minPrimarySp,
                 ),
             "app/src/main/res/layout/dialog_mcp_test.xml" to
                 listOf(
