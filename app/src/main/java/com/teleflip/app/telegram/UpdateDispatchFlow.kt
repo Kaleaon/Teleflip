@@ -173,7 +173,7 @@ class UpdateDispatchFlow(
                                 unrestrictBoostCount = fullInfo.unrestrictBoostCount,
                                 restrictedCount = fullInfo.restrictedCount,
                                 bannedCount = fullInfo.bannedCount,
-                                administratorCount = fullInfo.administratorCount,
+                                administratorCount = fullInfo.administratorCount, canSendGift = fullInfo.canSendGift,
                             )
                         }
                     }

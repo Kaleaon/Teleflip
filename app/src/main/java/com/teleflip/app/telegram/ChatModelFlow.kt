@@ -378,7 +378,7 @@ class ChatModelFlow(
                 unrestrictBoostCount = existingModel?.unrestrictBoostCount ?: 0,
                 restrictedCount = existingModel?.restrictedCount ?: 0,
                 bannedCount = existingModel?.bannedCount ?: 0,
-                administratorCount = existingModel?.administratorCount ?: 0,
+                administratorCount = existingModel?.administratorCount ?: 0, canSendGift = existingModel?.canSendGift ?: false,
             )
 
         synchronized(pendingChats) {

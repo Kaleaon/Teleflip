@@ -34,6 +34,7 @@ import com.teleflip.app.model.DeletedAccountLabel
 import com.teleflip.app.model.DirectMessagesGroupLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
+import com.teleflip.app.model.GiftAcceptedLabel
 import com.teleflip.app.model.GiftColorsLabel
 import com.teleflip.app.model.GiftCountLabel
 import com.teleflip.app.model.GroupsInCommonLabel
@@ -327,7 +328,8 @@ class ChatListAdapter(
                 UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount).orEmpty() +
                 RestrictedMembersLabel.metaSuffix(chat.restrictedCount).orEmpty() +
                 BannedMembersLabel.metaSuffix(chat.bannedCount).orEmpty() +
-                AdministratorCountLabel.metaSuffix(chat.administratorCount).orEmpty()
+                AdministratorCountLabel.metaSuffix(chat.administratorCount).orEmpty() +
+                GiftAcceptedLabel.metaSuffix(chat.canSendGift).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -346,6 +348,7 @@ class ChatListAdapter(
                 RestrictedMembersLabel.contentDescription(chat.restrictedCount),
                 BannedMembersLabel.contentDescription(chat.bannedCount),
                 AdministratorCountLabel.contentDescription(chat.administratorCount),
+                GiftAcceptedLabel.contentDescription(chat.canSendGift),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

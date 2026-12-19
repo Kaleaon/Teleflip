@@ -313,6 +313,12 @@ data class CachedChat(
     // answers. Default 0 keeps older lines
     // decoding as none known.
     val administratorCount: Int = 0,
+    // Slice 365 gift-accepted marker,
+    // persisted so it shows on cold start
+    // before UpdateSupergroupFullInfo
+    // answers. Default false keeps older
+    // lines decoding as not known.
+    val canSendGift: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -530,7 +536,7 @@ data class CachedChat(
             hasPinnedStories = hasPinnedStories,
             giftCount = giftCount, myBoostCount = myBoostCount,
             hasPostedToProfileStories = hasPostedToProfileStories,
-            unrestrictBoostCount = unrestrictBoostCount,
+            unrestrictBoostCount = unrestrictBoostCount, canSendGift = canSendGift,
             restrictedCount = restrictedCount, bannedCount = bannedCount, administratorCount = administratorCount,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
@@ -631,7 +637,7 @@ data class CachedChat(
                 hasPinnedStories = model.hasPinnedStories,
                 giftCount = model.giftCount, myBoostCount = model.myBoostCount,
                 hasPostedToProfileStories = model.hasPostedToProfileStories,
-                unrestrictBoostCount = model.unrestrictBoostCount,
+                unrestrictBoostCount = model.unrestrictBoostCount, canSendGift = model.canSendGift,
                 restrictedCount = model.restrictedCount, bannedCount = model.bannedCount, administratorCount = model.administratorCount,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
@@ -1411,6 +1417,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("restrictedCount", chat.restrictedCount)
         w.nonZeroIntField("bannedCount", chat.bannedCount)
         w.nonZeroIntField("administratorCount", chat.administratorCount)
+        w.trueBooleanField("canSendGift", chat.canSendGift)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1520,7 +1527,7 @@ object ChatCacheCodec {
             unrestrictBoostCount = fieldInt(fields, "unrestrictBoostCount", 0), restrictedCount = fieldInt(fields, "restrictedCount", 0),
             bannedCount = fieldInt(fields, "bannedCount", 0), administratorCount = fieldInt(fields, "administratorCount", 0),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0), restrictionState = fieldInt(fields, "restrictionState", 0),
-            paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),
+            paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L), canSendGift = fieldBoolean(fields, "canSendGift", false),
             hasAutomaticTranslation = fieldBoolean(fields, "hasAutomaticTranslation", false),
             hasLinkedChat = fieldBoolean(fields, "hasLinkedChat", false),
             joinByRequest = fieldBoolean(fields, "joinByRequest", false),

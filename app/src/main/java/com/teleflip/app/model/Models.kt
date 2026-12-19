@@ -440,6 +440,15 @@ data class ChatModel(
     // single owner -- otherwise invisible.
     // Groups/channels only. Display only.
     val administratorCount: Int = 0,
+    // Whether a gift can be sent to this
+    // supergroup/channel, from TdApi
+    // .SupergroupFullInfo.canSendGift via
+    // UpdateSupergroupFullInfo (slice 365).
+    // Positive-only: false is unknown or
+    // not eligible and renders nothing, so
+    // no chat is falsely marked giftable.
+    // Groups/channels only. Display only.
+    val canSendGift: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
