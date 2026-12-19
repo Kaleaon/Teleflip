@@ -167,6 +167,7 @@ class UpdateDispatchFlow(
                                 hasHiddenMembers = fullInfo.hasHiddenMembers,
                                 hasAggressiveAntiSpamEnabled =
                                     fullInfo.hasAggressiveAntiSpamEnabled,
+                                hasPinnedStories = fullInfo.hasPinnedStories,
                             )
                         }
                     }

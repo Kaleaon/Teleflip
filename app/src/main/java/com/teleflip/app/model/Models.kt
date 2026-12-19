@@ -360,6 +360,17 @@ data class ChatModel(
     // count is identity context before opening
     // the chat. Direct chats only. Display only.
     val groupInCommonCount: Int = 0,
+    // Supergroup has pinned profile stories,
+    // from TdApi.SupergroupFullInfo
+    // .hasPinnedStories via
+    // UpdateSupergroupFullInfo (slice 357).
+    // Positive-only: no pinned stories is the
+    // common case and renders nothing, but
+    // pinned stories are permanent profile
+    // content a flip-phone user would
+    // otherwise never know exists.
+    // Supergroups only. Display only.
+    val hasPinnedStories: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

@@ -171,6 +171,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasAggressiveAntiSpamEnabled)
         assertEquals(false, legacy?.usesUnofficialApp)
         assertEquals(0, legacy?.groupInCommonCount)
+        assertEquals(false, legacy?.hasPinnedStories)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -316,6 +317,7 @@ class ChatCacheTest {
                 hasAggressiveAntiSpamEnabled = true,
                 usesUnofficialApp = true,
                 groupInCommonCount = 3,
+                hasPinnedStories = true,
                 verificationWarningState = 1,
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
@@ -464,10 +466,7 @@ class ChatCacheTest {
         otherAccount.writeText("{}\n")
         // Foreign bytes are not charged against this slot's cap:
         // the total is exactly the cache's own three entries.
-        val ownBytes =
-            File(root, "chats.jsonl").length() +
-                File(root, "meta.json").length() +
-                File(root, "messages/1.jsonl").length()
+        val ownBytes = File(root, "chats.jsonl").length() + File(root, "meta.json").length() + File(root, "messages/1.jsonl").length()
         assertTrue(ownBytes > 0L)
         assertEquals(ownBytes, store.totalBytes())
         store.clear()
@@ -674,6 +673,7 @@ class ChatCacheTest {
             "hasAggressiveAntiSpamEnabled",
             "usesUnofficialApp",
             "groupInCommonCount",
+            "hasPinnedStories",
             "publicUsername",
             "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -764,6 +764,7 @@ private fun sampleChat(id: Long): CachedChat =
         hasAggressiveAntiSpamEnabled = true,
         usesUnofficialApp = true,
         groupInCommonCount = 3,
+        hasPinnedStories = true,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,

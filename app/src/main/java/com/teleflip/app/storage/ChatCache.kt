@@ -265,6 +265,12 @@ data class CachedChat(
     // UpdateUserFullInfo answers. Default 0 keeps
     // older lines decoding as none known.
     val groupInCommonCount: Int = 0,
+    // Slice 357 pinned-stories marker,
+    // persisted so it shows on cold start
+    // before UpdateSupergroupFullInfo
+    // answers. Default false keeps older
+    // lines decoding as no pinned stories.
+    val hasPinnedStories: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -479,6 +485,7 @@ data class CachedChat(
             hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
             usesUnofficialApp = usesUnofficialApp,
             groupInCommonCount = groupInCommonCount,
+            hasPinnedStories = hasPinnedStories,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -580,6 +587,7 @@ data class CachedChat(
                 hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled,
                 usesUnofficialApp = model.usesUnofficialApp,
                 groupInCommonCount = model.groupInCommonCount,
+                hasPinnedStories = model.hasPinnedStories,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1350,6 +1358,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasAggressiveAntiSpamEnabled", chat.hasAggressiveAntiSpamEnabled)
         w.trueBooleanField("usesUnofficialApp", chat.usesUnofficialApp)
         w.nonZeroIntField("groupInCommonCount", chat.groupInCommonCount)
+        w.trueBooleanField("hasPinnedStories", chat.hasPinnedStories)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1454,6 +1463,7 @@ object ChatCacheCodec {
             hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0),
+            hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),
