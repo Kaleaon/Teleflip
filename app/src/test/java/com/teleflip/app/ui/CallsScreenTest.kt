@@ -423,7 +423,7 @@ class CallsScreenTest {
 
         assertFalse(overlay.hasFocus())
         assertTrue(activity.findViewById<View>(R.id.tab_calls_all).hasFocus())
-        assertSoftkeys("Options", "Call", "Back")
+        assertSoftkeys("Options", "Select", "Back")
     }
 
     @Test
@@ -455,7 +455,7 @@ class CallsScreenTest {
         assertEquals(View.GONE, overlay.visibility)
         assertFalse(overlay.hasFocus())
         assertTrue(activity.findViewById<View>(R.id.tab_calls_missed).hasFocus())
-        assertSoftkeys("Options", "Call", "Back")
+        assertSoftkeys("Options", "Select", "Back")
     }
 
     @Test
@@ -560,5 +560,195 @@ class CallsScreenTest {
         respondLatestCallSearch(emptyArray())
 
         assertTrue("Empty page load must not steal focus from active call overlay", overlay.hasFocus())
+    }
+
+    private fun readyCall(
+        callId: Int,
+        userId: Long,
+        userName: String,
+    ) = ActiveCall(callId, userId, userName, isOutgoing = true, state = CallState.READY, durationSec = 10)
+
+    @Test
+    fun dpadUpFromCallsTabsReturnsToVisibleActiveCallOverlay() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(arrayOf(callMessage(1L, 10L, false, TdApi.CallDiscardReasonHungUp(), 30)))
+
+        val call = readyCall(704, 10L, "Alice")
+        emitActiveCall(call)
+        val overlay = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        val tabAll = activity.findViewById<View>(R.id.tab_calls_all)
+        val tabMissed = activity.findViewById<View>(R.id.tab_calls_missed)
+
+        assertTrue(tabAll.requestFocus() || tabAll.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+        assertSoftkeys("Options", "Select", "Back")
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("DPAD_UP from All tab should return focus to active call overlay", overlay.hasFocus())
+        assertSoftkeys("Return to Call", "Mute", "End Call")
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+        assertTrue(tabAll.hasFocus())
+        assertSoftkeys("Options", "Select", "Back")
+
+        assertTrue(tabMissed.requestFocus() || tabMissed.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.idleMainLooper()
+        assertTrue("DPAD_UP from Missed tab should return focus to active call overlay", overlay.hasFocus())
+
+        // When overlay is hidden, DPAD_UP from tab must not focus overlay
+        emitActiveCall(call.copy(state = CallState.DISCARDED))
+        assertEquals(View.GONE, overlay.visibility)
+        assertTrue(tabAll.hasFocus())
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        ShadowLooper.idleMainLooper()
+        assertFalse(overlay.hasFocus())
+        assertTrue(tabAll.hasFocus())
+    }
+
+    @Test
+    fun focusMovementUpdatesCenterSoftkeyWithoutSwitchingTabs() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+        assertSoftkeys("Options", "", "Back")
+
+        respondLatestCallSearch(arrayOf(callMessage(10L, 4242L, false, TdApi.CallDiscardReasonMissed(), 0)))
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_calls)
+        awaitAdapterCount(rv, 1)
+
+        val row0 = rv.findViewHolderForAdapterPosition(0)?.itemView
+        assertNotNull(row0)
+        assertTrue("Initial entry should focus row 0", row0!!.hasFocus())
+        assertSoftkeys("Options", "Call", "Back")
+
+        val tabAll = activity.findViewById<View>(R.id.tab_calls_all)
+        val tabMissed = activity.findViewById<View>(R.id.tab_calls_missed)
+        val searchesBeforeFocus = sentFunctions.count { it is TdApi.SearchCallMessages }
+        assertTrue(tabMissed.requestFocus() || tabMissed.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+        assertFalse("Focusing Missed tab must not trigger switchTab", activity.callsScreen.isOnlyMissedTab)
+        assertEquals(searchesBeforeFocus, sentFunctions.count { it is TdApi.SearchCallMessages })
+        assertSoftkeys("Options", "Select", "Back")
+
+        assertTrue(tabAll.requestFocus() || tabAll.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+        assertSoftkeys("Options", "Select", "Back")
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.idleMainLooper()
+        assertTrue(row0.hasFocus())
+        assertSoftkeys("Options", "Call", "Back")
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        ShadowLooper.idleMainLooper()
+        val createIdx = sentFunctions.indexOfLast { it is TdApi.CreateCall }
+        assertTrue("Center key on focused call row should initiate call", createIdx >= 0)
+        sentHandlers[createIdx].onResult(TdApi.Error(500, "test_cleanup"))
+        ShadowLooper.idleMainLooper()
+
+        val titleView = activity.findViewById<View>(R.id.tv_calls_title)
+        titleView.isFocusable = true
+        titleView.isFocusableInTouchMode = true
+        assertTrue(titleView.requestFocus() || titleView.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+        assertSoftkeys("Options", "", "Back")
+    }
+
+    @Test
+    fun tabSwitchesWhileTabFocusedRetainTabFocusAfterNonEmptyPageLoad() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(arrayOf(callMessage(1L, 10L, false, TdApi.CallDiscardReasonHungUp(), 30)))
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_calls)
+        awaitAdapterCount(rv, 1)
+
+        val tabAll = activity.findViewById<View>(R.id.tab_calls_all)
+        val tabMissed = activity.findViewById<View>(R.id.tab_calls_missed)
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        ShadowLooper.idleMainLooper()
+        assertTrue(tabAll.hasFocus())
+
+        val keySteps =
+            listOf(
+                KeyEvent.KEYCODE_DPAD_RIGHT to true,
+                KeyEvent.KEYCODE_DPAD_LEFT to false,
+                KeyEvent.KEYCODE_STAR to true,
+                KeyEvent.KEYCODE_POUND to false,
+            )
+        for ((keyCode, expectMissed) in keySteps) {
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode)))
+            ShadowLooper.idleMainLooper()
+            val msg =
+                if (expectMissed) {
+                    callMessage(2L, 20L, false, TdApi.CallDiscardReasonMissed(), 0)
+                } else {
+                    callMessage(1L, 10L, false, TdApi.CallDiscardReasonHungUp(), 30)
+                }
+            respondLatestCallSearch(arrayOf(msg))
+            awaitAdapterCount(rv, 1)
+            assertEquals(expectMissed, activity.callsScreen.isOnlyMissedTab)
+            assertTrue((if (expectMissed) tabMissed else tabAll).hasFocus())
+            assertSoftkeys("Options", "Select", "Back")
+        }
+
+        assertTrue(tabMissed.requestFocus() || tabMissed.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+        tabMissed.performClick()
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(arrayOf(callMessage(2L, 20L, false, TdApi.CallDiscardReasonMissed(), 0)))
+        awaitAdapterCount(rv, 1)
+        assertTrue(activity.callsScreen.isOnlyMissedTab)
+        assertTrue("Missed tab should keep focus after click load", tabMissed.hasFocus())
+        assertSoftkeys("Options", "Select", "Back")
+    }
+
+    @Test
+    fun asyncPageLoadDoesNotStealFocusFromActiveCallOverlayOrOpenDialog() {
+        launchMainActivity()
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(arrayOf(callMessage(1L, 10L, false, TdApi.CallDiscardReasonHungUp(), 30)))
+        val rv = activity.findViewById<RecyclerView>(R.id.rv_calls)
+        awaitAdapterCount(rv, 1)
+
+        val call = readyCall(705, 30L, "Dan")
+        emitActiveCall(call)
+        val overlay = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        assertTrue(overlay.requestFocus() || overlay.requestFocusFromTouch())
+        ShadowLooper.idleMainLooper()
+
+        activity.callsScreen.switchTab(onlyMissed = true)
+        ShadowLooper.idleMainLooper()
+        respondLatestCallSearch(arrayOf(callMessage(2L, 20L, false, TdApi.CallDiscardReasonMissed(), 0)))
+        awaitAdapterCount(rv, 1)
+        assertTrue("Non-empty page load must not steal focus from active call overlay", overlay.hasFocus())
+        assertSoftkeys("Return to Call", "Mute", "End Call")
+
+        emitActiveCall(call.copy(state = CallState.DISCARDED))
+        activity.showCallsScreen(onlyMissed = false)
+        ShadowLooper.idleMainLooper()
+        val freshRv = activity.findViewById<RecyclerView>(R.id.rv_calls)
+        val tabAll = activity.findViewById<View>(R.id.tab_calls_all)
+        val tabMissed = activity.findViewById<View>(R.id.tab_calls_missed)
+        activity.findViewById<TextView>(R.id.tv_softkey_left).performClick()
+        ShadowLooper.idleMainLooper()
+        val dialog = ShadowDialog.getLatestDialog()
+        assertNotNull(dialog)
+        assertTrue(dialog.isShowing && activity.activeDialogCount > 0)
+
+        respondLatestCallSearch(arrayOf(callMessage(3L, 30L, false, TdApi.CallDiscardReasonHungUp(), 45)))
+        awaitAdapterCount(freshRv, 1)
+        assertTrue("Dialog should remain open after async load", dialog.isShowing)
+        assertFalse("Async load must not focus row 0 while modal dialog is open", freshRv.hasFocus())
+        assertFalse("Async load must not focus tabs while modal dialog is open", tabAll.hasFocus() || tabMissed.hasFocus())
+        dialog.dismiss()
+        ShadowLooper.idleMainLooper()
     }
 }
