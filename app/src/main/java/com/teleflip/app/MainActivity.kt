@@ -4175,6 +4175,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     override fun onDestroy() {
         com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
+        if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
+            com.teleflip.app.mcp.control.McpControl.disable()
+        }
         super.onDestroy()
         lifecycleFlow.onDestroy()
     }
