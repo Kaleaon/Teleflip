@@ -171,6 +171,7 @@ class UpdateDispatchFlow(
                                 giftCount = fullInfo.giftCount,
                                 myBoostCount = fullInfo.myBoostCount,
                                 unrestrictBoostCount = fullInfo.unrestrictBoostCount,
+                                restrictedCount = fullInfo.restrictedCount,
                             )
                         }
                     }

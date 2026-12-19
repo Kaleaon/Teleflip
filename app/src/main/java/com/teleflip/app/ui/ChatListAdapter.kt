@@ -65,6 +65,7 @@ import com.teleflip.app.model.ReactionsOffLabel
 import com.teleflip.app.model.ReadOnlyGroupLabel
 import com.teleflip.app.model.ReplyKeyboardLabel
 import com.teleflip.app.model.RestrictedChatLabel
+import com.teleflip.app.model.RestrictedMembersLabel
 import com.teleflip.app.model.RestrictsNewChatsLabel
 import com.teleflip.app.model.ScheduledMessagesLabel
 import com.teleflip.app.model.SecretChatStateLabel
@@ -321,7 +322,8 @@ class ChatListAdapter(
                 GiftCountLabel.metaSuffix(chat.giftCount).orEmpty() +
                 MyBoostLabel.metaSuffix(chat.myBoostCount).orEmpty() +
                 ProfileStoriesLabel.metaSuffix(chat.hasPostedToProfileStories).orEmpty() +
-                UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount).orEmpty()
+                UnrestrictBoostLabel.metaSuffix(chat.unrestrictBoostCount).orEmpty() +
+                RestrictedMembersLabel.metaSuffix(chat.restrictedCount).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -337,6 +339,7 @@ class ChatListAdapter(
                 MyBoostLabel.contentDescription(chat.myBoostCount),
                 ProfileStoriesLabel.contentDescription(chat.hasPostedToProfileStories),
                 UnrestrictBoostLabel.contentDescription(chat.unrestrictBoostCount),
+                RestrictedMembersLabel.contentDescription(chat.restrictedCount),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

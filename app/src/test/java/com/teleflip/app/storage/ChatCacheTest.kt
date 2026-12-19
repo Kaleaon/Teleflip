@@ -176,6 +176,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.myBoostCount)
         assertEquals(false, legacy?.hasPostedToProfileStories)
         assertEquals(0, legacy?.unrestrictBoostCount)
+        assertEquals(0, legacy?.restrictedCount)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -322,10 +323,9 @@ class ChatCacheTest {
                 usesUnofficialApp = true,
                 groupInCommonCount = 3,
                 hasPinnedStories = true,
-                giftCount = 4,
-                myBoostCount = 2,
-                hasPostedToProfileStories = true,
-                unrestrictBoostCount = 3,
+                giftCount = 4, myBoostCount = 2,
+                hasPostedToProfileStories = true, unrestrictBoostCount = 3,
+                restrictedCount = 2,
                 verificationWarningState = 1,
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
@@ -676,7 +676,7 @@ class ChatCacheTest {
             "groupInCommonCount",
             "hasPinnedStories",
             "giftCount", "myBoostCount",
-            "hasPostedToProfileStories", "unrestrictBoostCount",
+            "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount",
             "publicUsername", "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
@@ -767,10 +767,10 @@ private fun sampleChat(id: Long): CachedChat =
         usesUnofficialApp = true,
         groupInCommonCount = 3,
         hasPinnedStories = true,
-        giftCount = 4,
-        myBoostCount = 2,
+        giftCount = 4, myBoostCount = 2,
         hasPostedToProfileStories = true,
         unrestrictBoostCount = 3,
+        restrictedCount = 2,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,
