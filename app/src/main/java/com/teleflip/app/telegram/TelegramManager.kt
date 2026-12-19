@@ -651,6 +651,15 @@ class TelegramManager(
         /** Live presence entries kept resident (heap slice 3). */
         const val USER_STATUS_CACHE_LIMIT = 1024
 
+        /** Per-chat wallpaper entries kept resident. */
+        const val CHAT_WALLPAPER_CACHE_LIMIT = 128
+
+        /** Per-chat emoji theme entries kept resident. */
+        const val CHAT_THEME_CACHE_LIMIT = 128
+
+        /** Per-chat slow-mode entries kept resident. */
+        const val SLOW_MODE_STATE_CACHE_LIMIT = 128
+
         /** Premium/phone/chat-id side-cache entries (heap slice 3). */
         const val USER_SIDE_CACHE_LIMIT = 2048
 
@@ -2782,6 +2791,12 @@ class TelegramManager(
             inlineBots.clearCache()
         }
         if (MemoryTrimPolicy.shouldClearLookupCaches(level)) {
+            if (wallpaperThemeFlowDelegate.isInitialized()) {
+                wallpaperThemeFlow.onTrimMemory(level)
+            }
+            if (presenceFlowDelegate.isInitialized()) {
+                presenceFlow.onTrimMemory(level)
+            }
             downloadedFilePaths.clear()
             subscriberCache.clear()
             chatIdToUserId.clear()
@@ -2807,6 +2822,9 @@ class TelegramManager(
         lastProgressEmittedPercent.remove(fileId)
         pausedDownloadIds.remove(fileId)
         avatarDownloadsInFlight.remove(fileId)
+        if (wallpaperThemeFlowDelegate.isInitialized()) {
+            wallpaperThemeFlow.clearDownloadInFlight(fileId)
+        }
     }
 
     private fun trimInactiveDownloadProgressSizes() {
@@ -3934,14 +3952,21 @@ class TelegramManager(
         )
     }
 
-    private val wallpaperThemeFlow by lazy {
-        WallpaperThemeFlow(
-            scope = scope,
-            tdClient = { tdClient },
-            localFilePath = { file -> localFilePath(file) },
-            requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
-        )
-    }
+    private val wallpaperThemeFlowDelegate =
+        lazy {
+            WallpaperThemeFlow(
+                scope = scope,
+                tdClient = { tdClient },
+                localFilePath = { file -> localFilePath(file) },
+                requestFileDownload = { fileId, priority, recordPending ->
+                    requestFileDownload(fileId, priority, recordPending)
+                },
+                openChatId = { openChatId },
+            )
+        }
+
+    private val wallpaperThemeFlow: WallpaperThemeFlow
+        get() = wallpaperThemeFlowDelegate.value
 
     private val inviteJoinFlow by lazy {
         InviteJoinFlow(
@@ -4314,6 +4339,11 @@ class TelegramManager(
             messages = _messages,
             localFilePath = { file -> localFilePath(file) },
             clearPendingDownload = { fileId -> clearPendingDownload(fileId) },
+            updateWallpaperFilePath = { fileId, path ->
+                if (wallpaperThemeFlowDelegate.isInitialized()) {
+                    wallpaperThemeFlow.onWallpaperFileUpdated(fileId, path)
+                }
+            },
         )
     }
 
@@ -4365,22 +4395,27 @@ class TelegramManager(
     private val chatCacheFlow: ChatCacheFlow
         get() = chatCacheFlowDelegate.value
 
-    private val presenceFlow by lazy {
-        PresenceFlow(
-            scope = scope,
-            tdClient = { tdClient },
-            chats = _chats,
-            chatMap = chatMap,
-            pendingChats = pendingChats,
-            supergroupToChatIdMap = supergroupToChatIdMap,
-            basicGroupToChatIdMap = basicGroupToChatIdMap,
-            userCache = userCache,
-            sendQuery = { query -> sendQuery(query) },
-            updateUserCache = { user -> updateUserCache(user) },
-            scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
-            tag = tag,
-        )
-    }
+    private val presenceFlowDelegate =
+        lazy {
+            PresenceFlow(
+                scope = scope,
+                tdClient = { tdClient },
+                chats = _chats,
+                chatMap = chatMap,
+                pendingChats = pendingChats,
+                supergroupToChatIdMap = supergroupToChatIdMap,
+                basicGroupToChatIdMap = basicGroupToChatIdMap,
+                userCache = userCache,
+                sendQuery = { query -> sendQuery(query) },
+                updateUserCache = { user -> updateUserCache(user) },
+                scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
+                tag = tag,
+                openChatId = { openChatId },
+            )
+        }
+
+    private val presenceFlow: PresenceFlow
+        get() = presenceFlowDelegate.value
 
     private val chatBatchFlow by lazy {
         ChatBatchFlow(
@@ -4469,6 +4504,9 @@ class TelegramManager(
             onChatOpened = { chatId ->
                 if (tdClient != null && _authState.value == AuthState.Ready) {
                     paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
+                }
+                if (tdClient != null) {
+                    wallpaperThemeFlow.ensureChatWallpaperDownloaded(chatId)
                 }
             },
             replaceIndexedMessages = { retained -> fileReferenceIndex.replaceMessages(retained) },
