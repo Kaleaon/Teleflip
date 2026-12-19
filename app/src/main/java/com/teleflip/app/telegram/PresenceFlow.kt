@@ -441,6 +441,40 @@ class PresenceFlow(
         _contacts.value = updated
     }
 
+    /**
+     * Apply a batch of user statuses in a single bounded [_userStatuses] update.
+     * When [refreshContacts] is false (the default for bulk contact reloads that
+     * publish the full sorted [_contacts] list immediately after), skips
+     * scanning and copying [_contacts].
+     */
+    fun applyUserStatuses(
+        statuses: Map<Long, TdApi.UserStatus>,
+        refreshContacts: Boolean = false,
+    ) {
+        if (statuses.isEmpty()) return
+        _userStatuses.update { current ->
+            PresenceUpdatePolicy.boundedStatuses(
+                current = current,
+                updates = statuses,
+                maxEntries = TelegramManager.USER_STATUS_CACHE_LIMIT,
+            )
+        }
+        if (!refreshContacts) return
+        val current = _contacts.value
+        if (current.isEmpty()) return
+        var updated: MutableList<ContactModel>? = null
+        for (index in current.indices) {
+            val old = current[index]
+            val status = statuses[old.userId] ?: continue
+            val newIsOnline = isUserOnline(status)
+            val newLastSeen = lastSeenMillis(status)
+            if (old.isOnline == newIsOnline && old.lastSeenMillis == newLastSeen) continue
+            val target = updated ?: current.toMutableList().also { updated = it }
+            target[index] = old.copy(isOnline = newIsOnline, lastSeenMillis = newLastSeen)
+        }
+        updated?.let { _contacts.value = it }
+    }
+
     /** Ask TDLib for one user's fresh status; the result flows through [userStatuses]. */
     fun refreshUserStatus(userId: Long) {
         // Best-effort presence refresh (triage #4): racing client

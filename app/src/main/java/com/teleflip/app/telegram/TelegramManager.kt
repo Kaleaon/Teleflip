@@ -3963,6 +3963,7 @@ class TelegramManager(
             scope = scope,
             tdClient = { tdClient },
             formatTime = { millis -> formatTime(millis) },
+            userCache = userCache,
         )
     }
 
@@ -3977,6 +3978,8 @@ class TelegramManager(
             applyUserStatus = { userId, status -> applyUserStatus(userId, status) },
             syncContactsEnabled = { syncContactsEnabled },
             tag = tag,
+            userCache = userCache,
+            applyUserStatuses = { statuses -> presenceFlow.applyUserStatuses(statuses, refreshContacts = false) },
         )
     }
 
