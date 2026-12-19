@@ -642,6 +642,15 @@ data class ChatModel(
     // (slice 389). Positive-only: false
     // is unknown or not needed.
     val phonePrivacyException: Boolean = false,
+    // Direct-chat partner cannot be
+    // called, stored inverted from
+    // TdApi.UserFullInfo.canBeCalled
+    // (slice 390): false is unknown
+    // (no FullInfo yet) or callable
+    // and renders nothing; bots are
+    // suppressed at display. Positive-
+    // only. Display only.
+    val cannotBeCalled: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

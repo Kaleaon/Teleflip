@@ -393,6 +393,7 @@ data class CachedChat(
     val privateForwards: Boolean = false,
     val privateCalls: Boolean = false,
     val phonePrivacyException: Boolean = false,
+    val cannotBeCalled: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -620,7 +621,7 @@ data class CachedChat(
             hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup,
             joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState, voiceNotesRestricted = voiceNotesRestricted,
             joinToSendMessages = joinToSendMessages, privateForwards = privateForwards, privateCalls = privateCalls,
-            hasLocation = hasLocation, phonePrivacyException = phonePrivacyException,
+            hasLocation = hasLocation, phonePrivacyException = phonePrivacyException, cannotBeCalled = cannotBeCalled,
             isDirectMessagesGroup = isDirectMessagesGroup,
             isBroadcastGroup = isBroadcastGroup,
             hasDirectMessagesGroup = hasDirectMessagesGroup,
@@ -723,7 +724,7 @@ data class CachedChat(
                 joinToSendMessages = model.joinToSendMessages, mainProfileTabState = model.mainProfileTabState,
                 hasLocation = model.hasLocation, voiceNotesRestricted = model.voiceNotesRestricted,
                 isDirectMessagesGroup = model.isDirectMessagesGroup, privateForwards = model.privateForwards, privateCalls = model.privateCalls,
-                isBroadcastGroup = model.isBroadcastGroup, phonePrivacyException = model.phonePrivacyException,
+                isBroadcastGroup = model.isBroadcastGroup, phonePrivacyException = model.phonePrivacyException, cannotBeCalled = model.cannotBeCalled,
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup,
                 hasForumTabs = model.hasForumTabs,
                 isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup,
@@ -1516,6 +1517,7 @@ object ChatCacheCodec {
         w.trueBooleanField("privateForwards", chat.privateForwards)
         w.trueBooleanField("privateCalls", chat.privateCalls)
         w.trueBooleanField("phonePrivacyException", chat.phonePrivacyException)
+        w.trueBooleanField("cannotBeCalled", chat.cannotBeCalled)
         w.nonZeroIntField("mainProfileTabState", chat.mainProfileTabState)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
@@ -1665,7 +1667,7 @@ object ChatCacheCodec {
             draftText = fieldString(fields, "draftText", ""), privateForwards = fieldBoolean(fields, "privateForwards", false),
             pinnedMessageIds = fieldLongList(fields, "pinnedMessageIds"), privateCalls = fieldBoolean(fields, "privateCalls", false),
             isArchived = fieldBoolean(fields, "isArchived", false), phonePrivacyException = fieldBoolean(fields, "phonePrivacyException", false),
-            folderName = fieldString(fields, "folderName", ""),
+            folderName = fieldString(fields, "folderName", ""), cannotBeCalled = fieldBoolean(fields, "cannotBeCalled", false),
             order = fieldLong(fields, "order", 0L),
             lastMessageDate = fieldLong(fields, "lastMessageDate", 0L),
             lastMessageId = fieldLong(fields, "lastMessageId", 0L),

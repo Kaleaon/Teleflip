@@ -26,6 +26,7 @@ import com.teleflip.app.model.BotLabel
 import com.teleflip.app.model.BotVerificationLabel
 import com.teleflip.app.model.BroadcastGroupLabel
 import com.teleflip.app.model.BusinessBotLabel
+import com.teleflip.app.model.CannotBeCalledLabel
 import com.teleflip.app.model.ChatActionBarLabel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
@@ -376,6 +377,7 @@ class ChatListAdapter(
                 PrivateForwardsLabel.metaSuffix(chat.privateForwards).orEmpty() +
                 PrivateCallsLabel.metaSuffix(chat.privateCalls).orEmpty() +
                 PhonePrivacyExceptionLabel.metaSuffix(chat.phonePrivacyException).orEmpty() +
+                CannotBeCalledLabel.metaSuffix(chat.cannotBeCalled && !chat.isBot).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
@@ -418,6 +420,7 @@ class ChatListAdapter(
                 PrivateForwardsLabel.contentDescription(chat.privateForwards),
                 PrivateCallsLabel.contentDescription(chat.privateCalls),
                 PhonePrivacyExceptionLabel.contentDescription(chat.phonePrivacyException),
+                CannotBeCalledLabel.contentDescription(chat.cannotBeCalled && !chat.isBot),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
             ).joinToString(", ").ifEmpty { null }
 
