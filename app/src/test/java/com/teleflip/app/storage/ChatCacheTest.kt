@@ -180,6 +180,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.bannedCount)
         assertEquals(0, legacy?.administratorCount)
         assertEquals(false, legacy?.canSendGift)
+        assertEquals(false, legacy?.canHaveSponsoredMessages)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -322,12 +323,10 @@ class ChatCacheTest {
                 isTagEditableGroup = true,
                 secretChatState = 2,
                 hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
-                usesUnofficialApp = true,
-                groupInCommonCount = 3,
-                hasPinnedStories = true,
+                usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true,
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
                 restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
-                verificationWarningState = 1, restrictionState = 2,
+                verificationWarningState = 1, restrictionState = 2, canHaveSponsoredMessages = true,
                 paidMessageStarCount = 25L,
                 hasAutomaticTranslation = true,
                 hasLinkedChat = true,
@@ -677,7 +676,7 @@ class ChatCacheTest {
             "hasPinnedStories",
             "giftCount", "myBoostCount",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
-            "publicUsername", "userLanguageCode",
+            "publicUsername", "userLanguageCode", "canHaveSponsoredMessages",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -763,12 +762,11 @@ private fun sampleChat(id: Long): CachedChat =
         isTagEditableGroup = true,
         secretChatState = 2,
         hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
-        usesUnofficialApp = true,
-        groupInCommonCount = 3,
+        usesUnofficialApp = true, groupInCommonCount = 3,
         hasPinnedStories = true,
         giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
         restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
-        verificationWarningState = 1,
+        verificationWarningState = 1, canHaveSponsoredMessages = true,
         restrictionState = 2,
         paidMessageStarCount = 25L,
         hasAutomaticTranslation = true,

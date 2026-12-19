@@ -449,6 +449,15 @@ data class ChatModel(
     // no chat is falsely marked giftable.
     // Groups/channels only. Display only.
     val canSendGift: Boolean = false,
+    // Whether this supergroup/channel may
+    // carry sponsored messages, from TdApi
+    // .SupergroupFullInfo
+    // .canHaveSponsoredMessages via
+    // UpdateSupergroupFullInfo (slice 366).
+    // Positive-only: false is unknown or
+    // not eligible and renders nothing.
+    // Groups/channels only. Display only.
+    val canHaveSponsoredMessages: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

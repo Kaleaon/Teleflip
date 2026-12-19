@@ -372,7 +372,7 @@ class ChatModelFlow(
                 usesUnofficialApp = existingModel?.usesUnofficialApp ?: false,
                 groupInCommonCount = existingModel?.groupInCommonCount ?: 0,
                 hasPinnedStories = existingModel?.hasPinnedStories ?: false,
-                giftCount = existingModel?.giftCount ?: 0,
+                giftCount = existingModel?.giftCount ?: 0, canHaveSponsoredMessages = existingModel?.canHaveSponsoredMessages ?: false,
                 myBoostCount = existingModel?.myBoostCount ?: 0,
                 hasPostedToProfileStories = existingModel?.hasPostedToProfileStories ?: false,
                 unrestrictBoostCount = existingModel?.unrestrictBoostCount ?: 0,
