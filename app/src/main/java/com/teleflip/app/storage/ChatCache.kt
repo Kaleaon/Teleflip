@@ -373,6 +373,11 @@ data class CachedChat(
     // false keeps older lines decoding as not
     // deleted.
     val isDeletedAccount: Boolean = false,
+    // Slice 343 verified flag, persisted for
+    // the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // unverified.
+    val isVerified: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -457,6 +462,7 @@ data class CachedChat(
             isInaccessibleUser = isInaccessibleUser,
             addedToAttachmentMenu = addedToAttachmentMenu,
             isDeletedAccount = isDeletedAccount,
+            isVerified = isVerified,
         )
 
     companion object {
@@ -548,6 +554,7 @@ data class CachedChat(
                 isInaccessibleUser = model.isInaccessibleUser,
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
                 isDeletedAccount = model.isDeletedAccount,
+                isVerified = model.isVerified,
             )
     }
 }
@@ -1312,6 +1319,7 @@ object ChatCacheCodec {
         w.trueBooleanField("isInaccessibleUser", chat.isInaccessibleUser)
         w.trueBooleanField("addedToAttachmentMenu", chat.addedToAttachmentMenu)
         w.trueBooleanField("isDeletedAccount", chat.isDeletedAccount)
+        w.trueBooleanField("isVerified", chat.isVerified)
     }
 
     private fun writePermissionFlags(
@@ -1413,6 +1421,7 @@ object ChatCacheCodec {
             isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false),
             addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false),
             isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false),
+            isVerified = fieldBoolean(fields, "isVerified", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

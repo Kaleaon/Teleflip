@@ -72,6 +72,8 @@ class PresenceFlow(
                 isScam = supergroup.verificationStatus?.isScam ?: false,
                 isFake = supergroup.verificationStatus?.isFake ?: false,
             )
+        val isVerified =
+            supergroup.verificationStatus?.isVerified ?: false
         val restrictionState =
             RestrictedChatLabel.stateOf(
                 hasRestriction = supergroup.restrictionInfo != null,
@@ -100,6 +102,7 @@ class PresenceFlow(
                 chatId,
                 isForum,
                 verificationWarningState,
+                isVerified,
                 restrictionState,
                 paidMessageStarCount,
                 supergroup.hasAutomaticTranslation,
@@ -129,6 +132,7 @@ class PresenceFlow(
                 chatId,
                 isForum,
                 verificationWarningState,
+                isVerified,
                 restrictionState,
                 paidMessageStarCount,
                 supergroup.hasAutomaticTranslation,
@@ -162,6 +166,7 @@ class PresenceFlow(
         chatId: Long,
         isForum: Boolean,
         verificationWarningState: Int,
+        isVerified: Boolean,
         restrictionState: Int,
         paidMessageStarCount: Long,
         hasAutomaticTranslation: Boolean,
@@ -192,6 +197,7 @@ class PresenceFlow(
                     it.copy(
                         isForum = isForum,
                         verificationWarningState = verificationWarningState,
+                        isVerified = isVerified,
                         restrictionState = restrictionState,
                         paidMessageStarCount = paidMessageStarCount,
                         hasAutomaticTranslation = hasAutomaticTranslation,

@@ -497,6 +497,14 @@ data class ChatModel(
     // see before opening: nobody is on the
     // other end. Display only.
     val isDeletedAccount: Boolean = false,
+    // True when Telegram marks this chat verified
+    // (verificationStatus.isVerified): for a
+    // supergroup/channel via PresenceFlow, for a
+    // direct chat via UserCacheFlow (slice 343).
+    // The trust counterpart of the scam/fake
+    // warning; unverified chats stay silent.
+    // Display only; never marks anything read.
+    val isVerified: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

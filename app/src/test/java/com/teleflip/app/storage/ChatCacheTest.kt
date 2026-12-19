@@ -169,6 +169,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isInfoLockedGroup)
         assertEquals(false, legacy?.isTopicsLockedGroup)
         assertEquals(0, legacy?.verificationWarningState)
+        assertEquals(false, legacy?.isVerified)
         assertEquals(0, legacy?.restrictionState)
         assertEquals(0L, legacy?.paidMessageStarCount)
         assertEquals(false, legacy?.hasAutomaticTranslation)
@@ -325,6 +326,7 @@ class ChatCacheTest {
                 supergroupCreatedDate = 1577836800,
                 myRoleState = 2,
                 publicUsername = "linkpoint_flip",
+                isVerified = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
         val message =
@@ -759,4 +761,5 @@ private fun sampleChat(id: Long): CachedChat =
         supergroupCreatedDate = 1577836800,
         myRoleState = 2,
         publicUsername = "linkpoint_flip",
+        isVerified = true,
     )
