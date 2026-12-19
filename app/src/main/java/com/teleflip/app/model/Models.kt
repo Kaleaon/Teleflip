@@ -667,6 +667,18 @@ data class ChatModel(
     // and renders nothing. Positive-
     // only. Display only.
     val cannotBeReported: Boolean = false,
+    // Direct-chat partner does not
+    // support video calls, stored
+    // inverted from TdApi.UserFullInfo
+    // .supportsVideoCalls (slice 393):
+    // false is unknown (no FullInfo
+    // yet) or video-capable and
+    // renders nothing; bots and
+    // cannot-be-called partners are
+    // suppressed at display so the
+    // tags never double up. Positive-
+    // only. Display only.
+    val noVideoCalls: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

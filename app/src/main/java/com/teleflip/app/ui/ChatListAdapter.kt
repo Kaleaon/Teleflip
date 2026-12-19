@@ -63,6 +63,7 @@ import com.teleflip.app.model.MessageSenderLabel
 import com.teleflip.app.model.MutualContactLabel
 import com.teleflip.app.model.MyBoostLabel
 import com.teleflip.app.model.MyRoleLabel
+import com.teleflip.app.model.NoVideoCallsLabel
 import com.teleflip.app.model.OnlineMembersLabel
 import com.teleflip.app.model.OtherMessagesOffLabel
 import com.teleflip.app.model.PaidMediaAllowedLabel
@@ -380,6 +381,7 @@ class ChatListAdapter(
                 PrivateCallsLabel.metaSuffix(chat.privateCalls).orEmpty() +
                 PhonePrivacyExceptionLabel.metaSuffix(chat.phonePrivacyException).orEmpty() +
                 CannotBeCalledLabel.metaSuffix(chat.cannotBeCalled && !chat.isBot).orEmpty() +
+                NoVideoCallsLabel.metaSuffix(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled).orEmpty() +
                 MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
                 CannotBeReportedLabel.metaSuffix(chat.cannotBeReported).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
@@ -425,6 +427,7 @@ class ChatListAdapter(
                 PrivateCallsLabel.contentDescription(chat.privateCalls),
                 PhonePrivacyExceptionLabel.contentDescription(chat.phonePrivacyException),
                 CannotBeCalledLabel.contentDescription(chat.cannotBeCalled && !chat.isBot),
+                NoVideoCallsLabel.contentDescription(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled),
                 MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),

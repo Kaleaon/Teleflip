@@ -199,6 +199,7 @@ class UpdateDispatchFlow(
                             privateCalls = fullInfo.hasPrivateCalls,
                             phonePrivacyException = fullInfo.needPhoneNumberPrivacyException,
                             cannotBeCalled = !fullInfo.canBeCalled,
+                            noVideoCalls = !fullInfo.supportsVideoCalls,
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )

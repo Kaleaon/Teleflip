@@ -203,7 +203,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.hasLinkedChat)
         assertTrue(legacy?.joinByRequest == false && legacy?.joinToSendMessages == false && legacy?.cannotBeCalled == false)
         assertTrue(legacy?.phonePrivacyException == false && legacy?.memberListUnavailable == false && legacy?.cannotBeReported == false)
-        assertEquals(false, legacy?.hasLocation)
+        assertEquals(listOf(false, false), listOf(legacy?.hasLocation, legacy?.noVideoCalls))
         assertEquals(false, legacy?.isDirectMessagesGroup)
         assertEquals(false, legacy?.isBroadcastGroup)
         assertEquals(false, legacy?.hasDirectMessagesGroup)
@@ -344,7 +344,7 @@ class ChatCacheTest {
                 hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true, memberListUnavailable = true, cannotBeReported = true,
                 joinByRequest = true, joinToSendMessages = true, hasLocation = true, canSetStickerSet = true,
                 isDirectMessagesGroup = true, isBroadcastGroup = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true,
-                hasDirectMessagesGroup = true, hasForumTabs = true, isAdministeredDirectMessagesGroup = true, cannotBeCalled = true,
+                hasDirectMessagesGroup = true, hasForumTabs = true, isAdministeredDirectMessagesGroup = true, cannotBeCalled = true, noVideoCalls = true,
                 signMessages = true, showMessageSender = true, hasForumSidebar = true, isSlowModeEnabled = true, canGetRevenueStatistics = true,
                 canGetStarRevenueStatistics = true, boostLevel = 3, memberCount = 42, supergroupCreatedDate = 1577836800, canEnablePaidReaction = true,
                 myRoleState = 2, basicGroupState = 2, setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true, botVerified = true,
@@ -672,7 +672,7 @@ class ChatCacheTest {
             "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction",
             "usesUnofficialApp", "setChatBackground", "hasPersonalChat", "hasSharedTheme", "botVerified", "sponsoredMessagesEnabled",
             "groupInCommonCount", "mainProfileTabState", "hasProfileAccentColor", "voiceNotesRestricted", "privateForwards", "privateCalls",
-            "hasPinnedStories", "phonePrivacyException", "cannotBeCalled", "memberListUnavailable", "cannotBeReported",
+            "hasPinnedStories", "phonePrivacyException", "cannotBeCalled", "memberListUnavailable", "cannotBeReported", "noVideoCalls",
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
             "publicUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity",
@@ -767,7 +767,7 @@ private fun sampleChat(id: Long): CachedChat =
         restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
         verificationWarningState = 1, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
         restrictionState = 2, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true, canSetLocation = true,
-        paidMessageStarCount = 25L, phonePrivacyException = true, cannotBeCalled = true, cannotBeReported = true,
+        paidMessageStarCount = 25L, phonePrivacyException = true, cannotBeCalled = true, cannotBeReported = true, noVideoCalls = true,
         hasAutomaticTranslation = true, hasLinkedChat = true, joinByRequest = true, joinToSendMessages = true,
         hasLocation = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true, canGetRevenueStatistics = true,
         canGetStarRevenueStatistics = true, canEnablePaidReaction = true, setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true,

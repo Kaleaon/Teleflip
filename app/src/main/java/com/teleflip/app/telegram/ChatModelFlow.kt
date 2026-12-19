@@ -358,8 +358,7 @@ class ChatModelFlow(
                 // TdApi.Chat: carry over so a refresh does not wipe
                 // the last reported pending/closed state.
                 secretChatState = existingModel?.secretChatState ?: 0,
-                // FullInfo-side flags, not in TdApi.Chat: carry over so a
-                // refresh does not wipe the last reported state.
+                // FullInfo-side flags, not in TdApi.Chat: carry over so a refresh does not wipe the last reported state.
                 hasHiddenMembers = existingModel?.hasHiddenMembers ?: false, canGetRevenueStatistics = existingModel?.canGetRevenueStatistics ?: false,
                 hasAggressiveAntiSpamEnabled = existingModel?.hasAggressiveAntiSpamEnabled ?: false, botVerified = existingModel?.botVerified ?: false,
                 usesUnofficialApp = existingModel?.usesUnofficialApp ?: false, canGetStatistics = existingModel?.canGetStatistics ?: false,
@@ -379,6 +378,7 @@ class ChatModelFlow(
                 voiceNotesRestricted = existingModel?.voiceNotesRestricted ?: false, privateForwards = existingModel?.privateForwards ?: false,
                 privateCalls = existingModel?.privateCalls ?: false, phonePrivacyException = existingModel?.phonePrivacyException ?: false,
                 cannotBeCalled = existingModel?.cannotBeCalled ?: false, memberListUnavailable = existingModel?.memberListUnavailable ?: false,
+                noVideoCalls = existingModel?.noVideoCalls ?: false,
             )
 
         synchronized(pendingChats) {
