@@ -35,6 +35,7 @@ import com.teleflip.app.model.ChatUnreadCountsLabel
 import com.teleflip.app.model.CloseFriendLabel
 import com.teleflip.app.model.CommunityLabel
 import com.teleflip.app.model.ContactLabel
+import com.teleflip.app.model.CustomEmojiStickerSetLabel
 import com.teleflip.app.model.DefaultSilentLabel
 import com.teleflip.app.model.DeletedAccountLabel
 import com.teleflip.app.model.DirectMessagesGroupLabel
@@ -476,6 +477,7 @@ private fun appendProfileMetaSuffix(
     sb.appendIfNotNull(PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto))
     sb.appendIfNotNull(GiftButtonLabel.metaSuffix(chat.showsGiftButton))
     sb.appendIfNotNull(UserRatingLabel.metaSuffix(chat.userRatingLevel))
+    sb.appendIfNotNull(CustomEmojiStickerSetLabel.metaSuffix(chat.hasCustomEmojiStickerSet))
     sb.appendIfNotNull(MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable))
     sb.appendIfNotNull(CannotBeReportedLabel.metaSuffix(chat.cannotBeReported))
     sb.appendIfNotNull(MainProfileTabLabel.metaSuffix(chat.mainProfileTabState))
@@ -532,6 +534,7 @@ private fun appendProfileContentDescription(
     sb.appendCommaSeparated(PersonalPhotoLabel.contentDescription(chat.hasPersonalPhoto))
     sb.appendCommaSeparated(GiftButtonLabel.contentDescription(chat.showsGiftButton))
     sb.appendCommaSeparated(UserRatingLabel.contentDescription(chat.userRatingLevel))
+    sb.appendCommaSeparated(CustomEmojiStickerSetLabel.contentDescription(chat.hasCustomEmojiStickerSet))
     sb.appendCommaSeparated(MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable))
     sb.appendCommaSeparated(CannotBeReportedLabel.contentDescription(chat.cannotBeReported))
     sb.appendCommaSeparated(MainProfileTabLabel.contentDescription(chat.mainProfileTabState))
