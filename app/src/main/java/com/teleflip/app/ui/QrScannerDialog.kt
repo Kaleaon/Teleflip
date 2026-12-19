@@ -30,8 +30,11 @@ class QrScannerDialog(
 ) : BaseDialog(context) {
     internal var scanner: QrCodeScanner = QrCodeScanner(context)
     internal var surfaceHolder: SurfaceHolder? = null
+    private var previewSurfaceView: SurfaceView? = null
+    private var surfaceCallback: SurfaceHolder.Callback? = null
     private lateinit var statusLabel: TextView
     private lateinit var hintLabel: TextView
+    private var starting = false
     private var finished = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +51,8 @@ class QrScannerDialog(
         hintLabel.text = DEFAULT_HINT_TEXT
 
         val preview = findViewById<SurfaceView>(R.id.sv_qr_scanner_preview)
-        preview.holder.addCallback(
+        previewSurfaceView = preview
+        val callback =
             object : SurfaceHolder.Callback {
                 override fun surfaceCreated(holder: SurfaceHolder) {
                     surfaceHolder = holder
@@ -66,10 +70,12 @@ class QrScannerDialog(
 
                 override fun surfaceDestroyed(holder: SurfaceHolder) {
                     surfaceHolder = null
+                    starting = false
                     scanner.stopScanning()
                 }
-            },
-        )
+            }
+        surfaceCallback = callback
+        preview.holder.addCallback(callback)
 
         setupSoftkeys(
             left = "Paste Link",
@@ -96,26 +102,51 @@ class QrScannerDialog(
         cancelAndClose()
     }
 
+    override fun onStop() {
+        teardownResources()
+        super.onStop()
+    }
+
     override fun dismiss() {
-        scanner.stopScanning()
+        teardownResources()
         super.dismiss()
     }
 
+    private fun teardownResources() {
+        starting = false
+        detachSurfaceCallback()
+        scanner.stopScanning()
+    }
+
+    private fun detachSurfaceCallback() {
+        val callback = surfaceCallback
+        if (callback != null) {
+            surfaceCallback = null
+            previewSurfaceView?.holder?.removeCallback(callback)
+        }
+        surfaceHolder = null
+    }
+
     private fun startCameraScanning() {
-        if (finished) return
+        if (finished || starting) return
         val holder = surfaceHolder ?: return
+        starting = true
         statusLabel.text = DEFAULT_STATUS_TEXT
         hintLabel.text = DEFAULT_HINT_TEXT
-        val started =
-            scanner.startScanning(
-                holder = holder,
-                onQrDecoded = { validLink -> handleDecodedLink(validLink) },
-                onInvalidQr = { handleInvalidQr() },
-            )
+        scanner.startScanning(
+            holder = holder,
+            onQrDecoded = { validLink -> handleDecodedLink(validLink) },
+            onInvalidQr = { handleInvalidQr() },
+            onStarted = { started -> handleStartResult(started) },
+        )
+    }
+
+    private fun handleStartResult(started: Boolean) {
+        starting = false
+        if (finished || !isShowing) return
         if (!started) {
-            if (finished) return
             finished = true
-            scanner.stopScanning()
+            teardownResources()
             dismiss()
             onStatus("Camera unavailable — enter the tg://login link manually", true)
             onCameraUnavailable()
@@ -125,7 +156,6 @@ class QrScannerDialog(
     private fun handleDecodedLink(link: String) {
         if (finished) return
         finished = true
-        scanner.stopScanning()
         dismiss()
         onQrDecoded(link)
     }
@@ -144,7 +174,7 @@ class QrScannerDialog(
             scanner.requestAutoFocus()
             statusLabel.text = DEFAULT_STATUS_TEXT
             hintLabel.text = DEFAULT_HINT_TEXT
-        } else {
+        } else if (!starting) {
             startCameraScanning()
         }
     }
@@ -152,7 +182,6 @@ class QrScannerDialog(
     private fun switchToManualPaste() {
         if (finished) return
         finished = true
-        scanner.stopScanning()
         dismiss()
         onPasteLink()
     }
@@ -160,7 +189,6 @@ class QrScannerDialog(
     private fun cancelAndClose() {
         if (finished) return
         finished = true
-        scanner.stopScanning()
         dismiss()
     }
 

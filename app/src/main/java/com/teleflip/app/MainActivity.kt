@@ -2883,28 +2883,30 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
-    private val chatTranslationCoordinator: ChatTranslationCoordinator by lazy {
-        ChatTranslationCoordinator(
-            translateMessage = { chatId, messageId, language, done ->
-                telegramManager.features.translate(chatId, messageId, language, done)
-            },
-            getTargetLanguage = { telegramManager.translationTargetLanguage },
-            setTargetLanguage = { lang -> telegramManager.translationTargetLanguage = lang },
-            postToMain = { action -> runOnUiThread(action) },
-            onMessageTranslated = { chatId, messageId ->
-                if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
-                    messageAdapter?.notifyTranslationChanged(messageId)
-                }
-            },
-            onChatTranslationStateChanged = { chatId ->
-                if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
-                    messageAdapter?.notifyAllTranslationsChanged()
-                    activeChat?.let { translationBannerFlow.updateBanner(it) }
-                }
-            },
-            onShowToast = { msg, isError -> showToast(msg, isError) },
-        )
-    }
+    private val chatTranslationCoordinatorLazy =
+        lazy {
+            ChatTranslationCoordinator(
+                translateMessage = { chatId, messageId, language, done ->
+                    telegramManager.features.translate(chatId, messageId, language, done)
+                },
+                getTargetLanguage = { telegramManager.translationTargetLanguage },
+                setTargetLanguage = { lang -> telegramManager.translationTargetLanguage = lang },
+                postToMain = { action -> runOnUiThread(action) },
+                onMessageTranslated = { chatId, messageId ->
+                    if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
+                        messageAdapter?.notifyTranslationChanged(messageId)
+                    }
+                },
+                onChatTranslationStateChanged = { chatId ->
+                    if (currentScreen == Screen.CONVERSATION && activeChat?.id == chatId) {
+                        messageAdapter?.notifyAllTranslationsChanged()
+                        activeChat?.let { translationBannerFlow.updateBanner(it) }
+                    }
+                },
+                onShowToast = { msg, isError -> showToast(msg, isError) },
+            )
+        }
+    private val chatTranslationCoordinator: ChatTranslationCoordinator by chatTranslationCoordinatorLazy
 
     private val translationBannerFlow: TranslationBannerFlow by lazy {
         TranslationBannerFlow(
@@ -3748,6 +3750,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
     }
 
     internal var currentScreen: Screen = Screen.CHAT_LIST
+        set(value) {
+            field = value
+            if (::softkeyManager.isInitialized && ::telegramManager.isInitialized) {
+                undoFlow.updateUndoBannerAndSoftkey()
+            }
+        }
     internal var activeChat: ChatModel? = null
 
     internal var pendingTargetChatId: Long = 0L
@@ -4164,11 +4172,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
             if (paidMessageSendCoordinatorLazy.isInitialized()) {
                 paidMessageSendCoordinator.clear()
             }
+            if (chatTranslationCoordinatorLazy.isInitialized()) {
+                chatTranslationCoordinator.trimMemory(level)
+            }
         }
     }
 
     override fun onDestroy() {
         com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
+        if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
+            com.teleflip.app.mcp.control.McpControl.disable()
+        }
         if (paidMessageSendCoordinatorLazy.isInitialized()) {
             paidMessageSendCoordinator.clear()
         }
