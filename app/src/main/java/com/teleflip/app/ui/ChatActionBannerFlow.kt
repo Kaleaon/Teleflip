@@ -56,6 +56,7 @@ class ChatActionBannerFlow(
     private val telegramManager: () -> TelegramManager,
     private val views: ChatActionBannerViews,
     private val actions: ChatActionBannerActions,
+    private val onTopBannerStateChanged: ((Boolean) -> Unit)? = null,
 ) {
     fun isVisible(): Boolean = views.layoutActionBanner()?.visibility == View.VISIBLE
 
@@ -105,6 +106,11 @@ class ChatActionBannerFlow(
             ?: if (chat.actionBarState != 0) ChatActionBarInfo(state = chat.actionBarState) else null
 
     private fun hideBanner(container: View) {
+        val coordinator = onTopBannerStateChanged
+        if (coordinator != null) {
+            coordinator(false)
+            return
+        }
         val hadFocus = container.hasFocus() || isViewInsideBanner(activity.currentFocus)
         container.visibility = View.GONE
         if (hadFocus) {
@@ -118,7 +124,9 @@ class ChatActionBannerFlow(
         spec: ActionBannerSpec,
     ) {
         val secondaryHadFocus = views.btnSecondary()?.hasFocus() == true
-        container.visibility = View.VISIBLE
+        if (onTopBannerStateChanged == null) {
+            container.visibility = View.VISIBLE
+        }
         views.tvActionBannerText()?.text = spec.label
 
         val btnPrimary = views.btnPrimary()
@@ -146,6 +154,7 @@ class ChatActionBannerFlow(
         btnDismiss?.setOnClickListener { dismissActionBanner(chat) }
         bindButtonFocus(btnDismiss, "Dismiss", chat, isDismiss = true)
 
+        onTopBannerStateChanged?.invoke(true)
         refreshSoftkeysIfFocused(chat, spec)
     }
 

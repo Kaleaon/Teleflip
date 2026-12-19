@@ -27,6 +27,7 @@ class PaidMessageSendCoordinator(
     private val btnSendMessage: () -> Button?,
     private val activeChat: () -> ChatModel?,
     private val isEditing: () -> Boolean,
+    private val onPaidMessageStarCountChanged: ((Long) -> Unit)? = null,
 ) {
     private data class PendingPaidSend(
         val chat: ChatModel,
@@ -42,15 +43,19 @@ class PaidMessageSendCoordinator(
         editing: Boolean = isEditing(),
     ) {
         val price = telegramManager().getOutgoingPaidMessageStarCount(chatId)
-        val banner = layoutPaidMessageBanner()
-        val bannerText = tvPaidMessageBannerText()
-        if (price > 0L) {
-            val text = PaidMessagePolicy.bannerText(price)
-            bannerText?.text = text
-            bannerText?.contentDescription = text
-            banner?.visibility = View.VISIBLE
+        if (onPaidMessageStarCountChanged != null) {
+            onPaidMessageStarCountChanged.invoke(price)
         } else {
-            banner?.visibility = View.GONE
+            val banner = layoutPaidMessageBanner()
+            val bannerText = tvPaidMessageBannerText()
+            if (price > 0L) {
+                val text = PaidMessagePolicy.bannerText(price)
+                bannerText?.text = text
+                bannerText?.contentDescription = text
+                banner?.visibility = View.VISIBLE
+            } else {
+                banner?.visibility = View.GONE
+            }
         }
         btnSendMessage()?.text = PaidMessagePolicy.sendButtonLabel(price, isEditing = editing)
     }
