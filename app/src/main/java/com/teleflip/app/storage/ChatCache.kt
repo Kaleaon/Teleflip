@@ -249,6 +249,12 @@ data class CachedChat(
     // false keeps older lines decoding as
     // members visible.
     val hasHiddenMembers: Boolean = false,
+    // Slice 354 aggressive-anti-spam marker,
+    // persisted so it shows on cold start before
+    // UpdateSupergroupFullInfo answers. Default
+    // false keeps older lines decoding as
+    // ordinary anti-spam.
+    val hasAggressiveAntiSpamEnabled: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -460,6 +466,7 @@ data class CachedChat(
             isTagEditableGroup = isTagEditableGroup,
             secretChatState = secretChatState,
             hasHiddenMembers = hasHiddenMembers,
+            hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -558,6 +565,7 @@ data class CachedChat(
                 isTagEditableGroup = model.isTagEditableGroup,
                 secretChatState = model.secretChatState,
                 hasHiddenMembers = model.hasHiddenMembers,
+                hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1325,6 +1333,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasMessageSenderChoice", chat.hasMessageSenderChoice)
         w.nonZeroIntField("secretChatState", chat.secretChatState)
         w.trueBooleanField("hasHiddenMembers", chat.hasHiddenMembers)
+        w.trueBooleanField("hasAggressiveAntiSpamEnabled", chat.hasAggressiveAntiSpamEnabled)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1383,12 +1392,7 @@ object ChatCacheCodec {
 
     fun decodeChat(line: String): CachedChat? {
         val fields = JsonParser(line).parseObject() ?: return null
-        val chatType =
-            try {
-                ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name))
-            } catch (_: IllegalArgumentException) {
-                return null
-            }
+        val chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null
         return CachedChat(
             id = fieldLong(fields, "id", 0L),
             title = fieldString(fields, "title", ""),
@@ -1431,6 +1435,7 @@ object ChatCacheCodec {
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false),
             secretChatState = fieldInt(fields, "secretChatState", 0),
             hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false),
+            hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),

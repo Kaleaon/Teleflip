@@ -163,7 +163,11 @@ class UpdateDispatchFlow(
                             fullInfo.outgoingPaidMessageStarCount,
                         )
                         mutateChat(chatId) {
-                            it.copy(hasHiddenMembers = fullInfo.hasHiddenMembers)
+                            it.copy(
+                                hasHiddenMembers = fullInfo.hasHiddenMembers,
+                                hasAggressiveAntiSpamEnabled =
+                                    fullInfo.hasAggressiveAntiSpamEnabled,
+                            )
                         }
                     }
                 }

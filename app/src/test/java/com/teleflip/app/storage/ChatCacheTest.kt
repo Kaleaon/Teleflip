@@ -132,10 +132,7 @@ class ChatCacheTest {
         // mention/reaction/poll-vote counts have no such keys;
         // explicit nulls (hand-edited or future writers) behave
         // the same. Both decode as 0, never as a failed line.
-        val legacy =
-            ChatCacheCodec.decodeChat(
-                "{\"id\": 5, \"unreadCount\": 3, \"chatType\": \"DIRECT\"}",
-            )
+        val legacy = ChatCacheCodec.decodeChat("{\"id\": 5, \"unreadCount\": 3, \"chatType\": \"DIRECT\"}")
         assertEquals(3, legacy?.unreadCount)
         assertEquals(0, legacy?.unreadMentionCount)
         assertEquals(0, legacy?.unreadReactionCount)
@@ -171,6 +168,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isTagEditableGroup)
         assertEquals(0, legacy?.secretChatState)
         assertEquals(false, legacy?.hasHiddenMembers)
+        assertEquals(false, legacy?.hasAggressiveAntiSpamEnabled)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -313,6 +311,7 @@ class ChatCacheTest {
                 isTagEditableGroup = true,
                 secretChatState = 2,
                 hasHiddenMembers = true,
+                hasAggressiveAntiSpamEnabled = true,
                 verificationWarningState = 1,
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
@@ -676,6 +675,7 @@ class ChatCacheTest {
             "isTagEditableGroup",
             "secretChatState",
             "hasHiddenMembers",
+            "hasAggressiveAntiSpamEnabled",
             "publicUsername",
             "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -763,6 +763,7 @@ private fun sampleChat(id: Long): CachedChat =
         isTagEditableGroup = true,
         secretChatState = 2,
         hasHiddenMembers = true,
+        hasAggressiveAntiSpamEnabled = true,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,

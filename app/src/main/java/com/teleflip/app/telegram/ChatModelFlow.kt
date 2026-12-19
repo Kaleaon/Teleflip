@@ -367,6 +367,8 @@ class ChatModelFlow(
                 // refresh does not wipe the last
                 // reported hidden-members state.
                 hasHiddenMembers = existingModel?.hasHiddenMembers ?: false,
+                hasAggressiveAntiSpamEnabled =
+                    existingModel?.hasAggressiveAntiSpamEnabled ?: false,
             )
 
         synchronized(pendingChats) {

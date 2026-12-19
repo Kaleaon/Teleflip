@@ -11,6 +11,7 @@ import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ActiveStoryLabel
+import com.teleflip.app.model.AggressiveAntiSpamLabel
 import com.teleflip.app.model.AdministeredDirectMessagesLabel
 import com.teleflip.app.model.AttachmentMenuLabel
 import com.teleflip.app.model.AutomaticTranslationLabel
@@ -305,7 +306,8 @@ class ChatListAdapter(
             PublicUsernameLabel.metaSuffix(chat.publicUsername).orEmpty() +
                 UserLanguageLabel.metaSuffix(chat.userLanguageCode).orEmpty() +
                 ActiveStoryLabel.metaSuffix(chat.activeStoryState).orEmpty() +
-                HiddenMembersLabel.metaSuffix(chat.hasHiddenMembers).orEmpty()
+                HiddenMembersLabel.metaSuffix(chat.hasHiddenMembers).orEmpty() +
+                AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -313,6 +315,7 @@ class ChatListAdapter(
                 UserLanguageLabel.contentDescription(chat.userLanguageCode),
                 ActiveStoryLabel.contentDescription(chat.activeStoryState),
                 HiddenMembersLabel.contentDescription(chat.hasHiddenMembers),
+                AggressiveAntiSpamLabel.contentDescription(chat.hasAggressiveAntiSpamEnabled),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

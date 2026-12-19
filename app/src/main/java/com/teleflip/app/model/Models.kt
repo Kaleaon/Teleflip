@@ -334,6 +334,16 @@ data class ChatModel(
     // ordinary case and render nothing.
     // Supergroups only. Display only.
     val hasHiddenMembers: Boolean = false,
+    // Aggressive anti-spam is enabled for the
+    // supergroup, from TdApi.SupergroupFullInfo
+    // .hasAggressiveAntiSpamEnabled via
+    // UpdateSupergroupFullInfo (slice 354).
+    // Positive-only: ordinary anti-spam is the
+    // common case and renders nothing, but with
+    // aggressive filtering on, posts can be
+    // auto-deleted without an admin acting.
+    // Supergroups only. Display only.
+    val hasAggressiveAntiSpamEnabled: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or
