@@ -77,6 +77,7 @@ class KeyDispatchFlow(
     private val callsScreen: () -> CallsScreen,
     private val showCallsScreen: (Boolean) -> Unit,
     private val notify: (String, Boolean) -> Unit = { _, _ -> },
+    private val handleSettingsKeypadShortcut: (Int) -> Boolean = { false },
 ) {
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
@@ -229,7 +230,8 @@ class KeyDispatchFlow(
             return true
         }
 
-        // In Settings: Route keypad keys to settings input engine matching focused field
+        // In Settings: Route keypad keys to settings input engine matching focused field,
+        // or dispatch 1-9 hub/subview shortcuts when focus is outside credential inputs.
         if (state.currentScreen() == Screen.SETTINGS) {
             val focusedView =
                 views.currentFocus()
@@ -242,6 +244,11 @@ class KeyDispatchFlow(
                 if (engine != null && engine.handleKeyEvent(keyCode, event)) {
                     return true
                 }
+            }
+            if (isSettingsShortcutKey(keyCode, event) &&
+                handleSettingsKeypadShortcut(keyCode - KeyEvent.KEYCODE_1 + 1)
+            ) {
+                return true
             }
         }
 
@@ -437,6 +444,14 @@ class KeyDispatchFlow(
         }
         return engine?.handleKeyEvent(keyCode, event) == true
     }
+
+    private fun isSettingsShortcutKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean =
+        event.action == KeyEvent.ACTION_DOWN &&
+            event.repeatCount == 0 &&
+            keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9
 
     private fun isDownOrUpAction(action: Int): Boolean = action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP
 

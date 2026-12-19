@@ -282,8 +282,8 @@ class OverlaySoftkeySync(
             Screen.SETTINGS -> {
                 val topTarget =
                     views.settingsFocusControls().firstOrNull { it.visibility == View.VISIBLE }
+                        ?: activity.findViewById<View>(R.id.layout_settings_profile_card)
                         ?: activity.findViewById<View>(R.id.liv_api_id)
-                        ?: activity.findViewById<View>(R.id.btn_edit_profile)
                 topTarget?.requestFocus()
             }
             else -> {}

@@ -118,7 +118,24 @@ class SettingsRenderFlow(
         val saveEnabled: Boolean,
     )
 
+    private var pendingInitialCategory: SettingsCategory? = null
+    private var pendingInitialFocusViewId: Int? = null
+
+    fun renderSettingsScreen(
+        initialCategory: SettingsCategory?,
+        initialFocusViewId: Int? = null,
+    ) {
+        pendingInitialCategory = initialCategory
+        pendingInitialFocusViewId = initialFocusViewId
+        renderSettingsScreen()
+    }
+
     fun renderSettingsScreen() {
+        val initialCategory = pendingInitialCategory
+        val initialFocusViewId = pendingInitialFocusViewId
+        pendingInitialCategory = null
+        pendingInitialFocusViewId = null
+
         val view = LayoutInflater.from(activity).inflate(R.layout.view_settings, stateA.mainContainer(), false)
         val binding = SettingsBinding(view)
         stateA.swapScreenBinding(binding)
@@ -133,7 +150,6 @@ class SettingsRenderFlow(
         val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val btnNotificationScopes = view.findViewById<Button>(R.id.btn_notification_scopes)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
-        val btnEditProfile = view.findViewById<Button>(R.id.btn_edit_profile)
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
         val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
@@ -176,7 +192,6 @@ class SettingsRenderFlow(
         val btnSendBugReports = view.findViewById<Button>(R.id.btn_send_bug_reports)
         val btnSave = view.findViewById<Button>(R.id.btn_save_config)
         val btnLogout = view.findViewById<Button>(R.id.btn_logout)
-        val btnBack = view.findViewById<Button>(R.id.btn_back_to_chats)
 
         val tvUser = view.findViewById<TextView>(R.id.tv_settings_user)
         val tvStatus = view.findViewById<TextView>(R.id.tv_settings_status)
@@ -233,7 +248,6 @@ class SettingsRenderFlow(
         updateStorageLabels()
 
         layoutProfileCard?.setOnClickListener { dialogsA.contactsProfileDialogs().showEditProfileMenu() }
-        btnEditProfile?.setOnClickListener { dialogsA.contactsProfileDialogs().showEditProfileMenu() }
         btnProfilePhoto?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfilePhotoMenu() }
         btnChangePhone?.setOnClickListener { dialogsA.contactsProfileDialogs().showChangePhoneFlow() }
 
@@ -363,8 +377,7 @@ class SettingsRenderFlow(
         btnTheme?.setOnClickListener {
             val next = ThemePalettes.next(ThemeApplier.currentPaletteId(activity))
             ThemeApplier.storePalette(activity, next.id)
-            activity.intent.putExtra(stateA.extraReopenSettings, true)
-            activity.recreate()
+            recreateInAppearanceCategory(R.id.btn_theme)
         }
 
         // Night mode (parity §3.2): cycle Off / On / Auto like the
@@ -380,8 +393,7 @@ class SettingsRenderFlow(
         btnNightMode?.setOnClickListener {
             val next = NightModePolicy.next(ThemeApplier.currentNightModeId(activity))
             ThemeApplier.storeNightMode(activity, next.id)
-            activity.intent.putExtra(stateA.extraReopenSettings, true)
-            activity.recreate()
+            recreateInAppearanceCategory(R.id.btn_night_mode)
         }
 
         // Font size (parity B6): cycle button like Theme — stores
@@ -395,8 +407,7 @@ class SettingsRenderFlow(
         btnFontSize?.setOnClickListener {
             val next = FontSizePolicy.next(FontSizeApplier.currentOptionId(activity))
             FontSizeApplier.storeOption(activity, next.id)
-            activity.intent.putExtra(stateA.extraReopenSettings, true)
-            activity.recreate()
+            recreateInAppearanceCategory(R.id.btn_font_size)
         }
 
         bindTranslationLanguageButton(
@@ -583,7 +594,7 @@ class SettingsRenderFlow(
             }
         }
 
-        val onBack: () -> Unit = {
+        val exitSettings: () -> Unit = {
             if (stateA.telegramManager().authState.value is AuthState.Ready) {
                 actionsA.showChatListScreen()
             } else {
@@ -598,105 +609,24 @@ class SettingsRenderFlow(
                 { btnLogout.post { btnLogout.requestFocus() } },
             )
         }
-        btnBack.setOnClickListener { onBack() }
 
-        fun updateSettingsSoftkeysForView(focusedView: View?) {
-            val isCredentialInput = focusedView == null || focusedView == etId || focusedView == etHash
-            val centerLabel =
-                if (isCredentialInput) {
-                    "Save"
-                } else {
-                    stateA.settingsCenterLabels()[focusedView?.id] ?: "Select"
-                }
-            val onCenterAction: () -> Unit =
-                if (isCredentialInput) {
-                    { doSave() }
-                } else {
-                    { focusedView?.performClick() }
-                }
-            stateA.softkeyManager().update(
-                left = "Save",
-                center = centerLabel,
-                right = "Back",
-                onLeft = { doSave() },
-                onCenter = onCenterAction,
-                onRight = onBack,
-            )
-            actionsA.updateActiveCallOverlay()
-        }
+        SettingsHubNavigator(
+            activity = activity,
+            view = view,
+            binding = binding,
+            stateA = stateA,
+            actionsA = actionsA,
+            actionsB = actionsB,
+            doSave = doSave,
+            exitSettings = exitSettings,
+        ).attach(initialCategory, initialFocusViewId)
+    }
 
-        val focusableControls =
-            listOfNotNull(
-                layoutProfileCard,
-                etId,
-                etHash,
-                btnKeypadTimeout,
-                btnBgPush,
-                btnNotificationScopes,
-                btnSyncContacts,
-                btnEditProfile,
-                btnProfilePhoto,
-                btnChangePhone,
-                btnAccounts,
-                btnChatFolders,
-                btnStarSubscriptions,
-                btnTelegramPrivacy,
-                btnArchiveMuteNonContacts,
-                btnAccountTtl,
-                btnTwoStep,
-                btnActiveSessions,
-                btnBlockedUsers,
-                btnPasscodeLock,
-                btnProxySettings,
-                btnMcpSettings,
-                btnMcpControl,
-                btnVoiceModel,
-                btnStorageLocation,
-                btnTheme,
-                btnNightMode,
-                btnFontSize,
-                btnTranslationLanguage,
-                btnKeypad,
-                btnAutoDownload,
-                btnDownloads,
-                btnKeepMedia,
-                btnChatCacheSize,
-                btnSaveToGallery,
-                btnStorageUsage,
-                btnClearCache,
-                btnBackupSession,
-                btnRestoreSession,
-                btnCheckUpdates,
-                btnAskQuestion,
-                btnTelegramFaq,
-                btnSendBugReports,
-                btnSave,
-                btnLogout,
-                btnBack,
-            )
-
-        binding.settingsFocusControls = focusableControls
-        binding.settingsSoftkeyUpdater = ::updateSettingsSoftkeysForView
-
-        actionsA.updateActiveCallOverlay()
-        actionsB.rebuildProfileFocusChain(focusableControls)
-
-        focusableControls.forEach { control ->
-            val previousListener = control.onFocusChangeListener
-            control.setOnFocusChangeListener { v, hasFocus ->
-                previousListener?.onFocusChange(v, hasFocus)
-                if (hasFocus) {
-                    updateSettingsSoftkeysForView(v)
-                }
-            }
-        }
-
-        updateSettingsSoftkeysForView(etId ?: btnEditProfile)
-
-        if (livId?.requestFocus() != true) {
-            btnEditProfile?.requestFocus() ?: view.requestFocus()
-        }
-        actionsA.updateActiveCallOverlay()
+    private fun recreateInAppearanceCategory(focusedViewId: Int) {
+        activity.intent.putExtra(stateA.extraReopenSettings, true)
+        activity.intent.putExtra(EXTRA_REOPEN_SETTINGS_CATEGORY, SettingsCategory.APPEARANCE_KEYPAD.name)
+        activity.intent.putExtra(EXTRA_REOPEN_SETTINGS_FOCUS_ID, focusedViewId)
+        activity.recreate()
     }
 
     private fun bindAccountTtlButton(
@@ -710,7 +640,7 @@ class SettingsRenderFlow(
                 activity.runOnUiThread {
                     if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
                     currentTtlDays = ttl.days
-                    btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
+                    btnAccountTtl.text = "⏳ Account Auto-Delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
                 }
             }
         }
@@ -720,7 +650,7 @@ class SettingsRenderFlow(
                 onUpdated = { updatedDays ->
                     currentTtlDays = updatedDays
                     if (!binding.isUnbound && !activity.isDestroyed) {
-                        btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
+                        btnAccountTtl.text = "⏳ Account Auto-Delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
                         btnAccountTtl.post { btnAccountTtl.requestFocus() }
                     }
                 },
@@ -772,6 +702,8 @@ class SettingsRenderFlow(
     }
 
     companion object {
+        internal const val EXTRA_REOPEN_SETTINGS_CATEGORY: String = "com.teleflip.app.extra.REOPEN_SETTINGS_CATEGORY"
+        internal const val EXTRA_REOPEN_SETTINGS_FOCUS_ID: String = "com.teleflip.app.extra.REOPEN_SETTINGS_FOCUS_ID"
         private const val TIMEOUT_FAST_MS = 300L
         private const val TIMEOUT_NORMAL_MS = 500L
         private const val TIMEOUT_SLOW_MS = 900L

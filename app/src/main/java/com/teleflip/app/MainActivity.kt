@@ -246,6 +246,7 @@ import com.teleflip.app.ui.SendOptionsDialogs
 import com.teleflip.app.ui.SendOptionsHost
 import com.teleflip.app.ui.SessionBackupDialogs
 import com.teleflip.app.ui.SettingsBinding
+import com.teleflip.app.ui.SettingsCategory
 import com.teleflip.app.ui.SettingsRenderActionsA
 import com.teleflip.app.ui.SettingsRenderActionsB
 import com.teleflip.app.ui.SettingsRenderDialogsA
@@ -885,6 +886,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             callsScreen = { callsScreen },
             showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed) },
             notify = { text, error -> showToast(text, error) },
+            handleSettingsKeypadShortcut = { digit ->
+                screenBindingHost.current<SettingsBinding>()?.handleSettingsKeypadShortcut?.invoke(digit) == true
+            },
         )
     }
 
@@ -1224,6 +1228,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     telegramManager = { telegramManager },
                     setPendingTargetChatId = { pendingTargetChatId = it },
                     setPendingOpenMissedCalls = { pendingOpenMissedCalls = it },
+                    onReopenSettings = { category, focusId ->
+                        showSettingsScreen(category, focusId)
+                    },
                 ),
             views =
                 ActivityCreateViews(
@@ -1262,7 +1269,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     phonePermRequestCode = REQ_PHONE_PERM,
                     notificationPermRequestCode = REQ_NOTIFICATION_PERM,
                     extraReopenSettings = EXTRA_REOPEN_SETTINGS,
+                    extraReopenSettingsCategory = EXTRA_REOPEN_SETTINGS_CATEGORY,
+                    extraReopenSettingsFocusId = EXTRA_REOPEN_SETTINGS_FOCUS_ID,
                 ),
+            handleSettingsBack = {
+                screenBindingHost.current<SettingsBinding>()?.navigateSettingsBack?.invoke() == true
+            },
         )
     }
 
@@ -2773,7 +2785,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             actionsB =
                 LoginRenderActionsB(
                     updateLoginProgressState = { updateLoginProgressState(it) },
-                    showSettingsScreen = { showSettingsScreen() },
+                    showSettingsScreen = { showSettingsScreen(SettingsCategory.DEVELOPER_API) },
                     showAccountsDialog = { accountSwitchDialogs.showAccountsDialog() },
                     loginCenterSoftkeyForView = { focusedView, state, doSubmit ->
                         loginCenterSoftkeyForView(focusedView, state, doSubmit)
@@ -4052,15 +4064,23 @@ class MainActivity : AppCompatActivity(), DialogHost {
          * where he was instead of dropping to the chat list.
          */
         internal const val EXTRA_REOPEN_SETTINGS: String = "com.teleflip.app.extra.REOPEN_SETTINGS"
+        internal const val EXTRA_REOPEN_SETTINGS_CATEGORY: String = SettingsRenderFlow.EXTRA_REOPEN_SETTINGS_CATEGORY
+        internal const val EXTRA_REOPEN_SETTINGS_FOCUS_ID: String = SettingsRenderFlow.EXTRA_REOPEN_SETTINGS_FOCUS_ID
 
         internal val SETTINGS_CENTER_LABELS: Map<Int, String> =
             mapOf(
                 R.id.layout_settings_profile_card to "Edit",
+                R.id.row_settings_cat_account to "Open",
+                R.id.row_settings_cat_notifications to "Open",
+                R.id.row_settings_cat_privacy to "Open",
+                R.id.row_settings_cat_appearance to "Open",
+                R.id.row_settings_cat_storage to "Open",
+                R.id.row_settings_cat_backup to "Open",
+                R.id.row_settings_cat_developer to "Open",
                 R.id.btn_keypad_timeout to "Select",
                 R.id.btn_toggle_bg_notifications to "Toggle",
                 R.id.btn_notification_scopes to "Open",
                 R.id.btn_sync_contacts to "Toggle",
-                R.id.btn_edit_profile to "Edit",
                 R.id.btn_profile_photo to "Edit",
                 R.id.btn_change_phone to "Change",
                 R.id.btn_accounts to "Open",
@@ -4098,7 +4118,6 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_send_bug_reports to "Send",
                 R.id.btn_save_config to "Save",
                 R.id.btn_logout to "Log Out",
-                R.id.btn_back_to_chats to "Back",
             )
 
         internal fun cleanAndFormatPhoneNumber(raw: String?): String? = PhoneNumberFormat.cleanAndFormat(raw)
@@ -4854,8 +4873,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
     private fun showMcpTestDialog(): Unit = browserImageMcpLaunchers.showMcpTestDialog()
 
     private fun showSettingsScreen() {
+        showSettingsScreen(initialCategory = null, initialFocusViewId = null)
+    }
+
+    private fun showSettingsScreen(
+        initialCategory: SettingsCategory?,
+        initialFocusViewId: Int? = null,
+    ) {
         navigateTo(Screen.SETTINGS) {
-            renderSettingsScreen()
+            settingsRenderFlow.renderSettingsScreen(initialCategory, initialFocusViewId)
         }
     }
 

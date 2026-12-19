@@ -48,6 +48,11 @@ class SettingsKeypadRegistryTest {
         showSettingsMethod.invoke(activity)
         shadowOf(Looper.getMainLooper()).idle()
 
+        // Open 7. Developer & API from the Settings Hub
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_7))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_7))
+        shadowOf(Looper.getMainLooper()).idle()
+
         val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
         val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
         val tvMode = activity.findViewById<TextView>(R.id.tv_settings_input_mode)
@@ -100,6 +105,11 @@ class SettingsKeypadRegistryTest {
         val showSettingsMethod = MainActivity::class.java.getDeclaredMethod("showSettingsScreen")
         showSettingsMethod.isAccessible = true
         showSettingsMethod.invoke(activity)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Open 7. Developer & API from the Settings Hub
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_7))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_7))
         shadowOf(Looper.getMainLooper()).idle()
 
         val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
