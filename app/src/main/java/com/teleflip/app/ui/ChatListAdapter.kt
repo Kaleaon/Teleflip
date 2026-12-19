@@ -11,8 +11,8 @@ import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ActiveStoryLabel
-import com.teleflip.app.model.AggressiveAntiSpamLabel
 import com.teleflip.app.model.AdministeredDirectMessagesLabel
+import com.teleflip.app.model.AggressiveAntiSpamLabel
 import com.teleflip.app.model.AttachmentMenuLabel
 import com.teleflip.app.model.AutomaticTranslationLabel
 import com.teleflip.app.model.AvailableReactionsLabel
@@ -73,6 +73,7 @@ import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.TextOnlyGroupLabel
 import com.teleflip.app.model.TopicsLockedLabel
 import com.teleflip.app.model.TranslatableChatLabel
+import com.teleflip.app.model.UnofficialAppLabel
 import com.teleflip.app.model.UserAccessLabel
 import com.teleflip.app.model.UserLanguageLabel
 import com.teleflip.app.model.VerificationWarningLabel
@@ -307,7 +308,8 @@ class ChatListAdapter(
                 UserLanguageLabel.metaSuffix(chat.userLanguageCode).orEmpty() +
                 ActiveStoryLabel.metaSuffix(chat.activeStoryState).orEmpty() +
                 HiddenMembersLabel.metaSuffix(chat.hasHiddenMembers).orEmpty() +
-                AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled).orEmpty()
+                AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled).orEmpty() +
+                UnofficialAppLabel.metaSuffix(chat.usesUnofficialApp).orEmpty()
 
         private fun profileContentDescription(chat: ChatModel): String? =
             listOfNotNull(
@@ -316,6 +318,7 @@ class ChatListAdapter(
                 ActiveStoryLabel.contentDescription(chat.activeStoryState),
                 HiddenMembersLabel.contentDescription(chat.hasHiddenMembers),
                 AggressiveAntiSpamLabel.contentDescription(chat.hasAggressiveAntiSpamEnabled),
+                UnofficialAppLabel.contentDescription(chat.usesUnofficialApp),
             ).joinToString(", ").ifEmpty { null }
 
         private fun metaSuffix(chat: ChatModel): String {

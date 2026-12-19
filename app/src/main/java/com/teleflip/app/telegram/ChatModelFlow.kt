@@ -369,6 +369,7 @@ class ChatModelFlow(
                 hasHiddenMembers = existingModel?.hasHiddenMembers ?: false,
                 hasAggressiveAntiSpamEnabled =
                     existingModel?.hasAggressiveAntiSpamEnabled ?: false,
+                usesUnofficialApp = existingModel?.usesUnofficialApp ?: false,
             )
 
         synchronized(pendingChats) {

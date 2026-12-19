@@ -1,0 +1,23 @@
+package com.teleflip.app.model
+
+/**
+ * Display label for a direct-chat partner using
+ * an unofficial Telegram app (slice 355).
+ * TdApi.UserFullInfo.usesUnofficialApp was
+ * dropped everywhere: UpdateUserFullInfo only
+ * extracted outgoing paid-message stars, so a
+ * contact on an unofficial client -- which
+ * Telegram flags as potentially unsafe for the
+ * account and its chats -- looked exactly like
+ * one on an official app. Positive-only --
+ * official apps are the common case and render
+ * nothing. Display only; rendering it never
+ * marks anything read.
+ */
+object UnofficialAppLabel {
+    /** Meta-line suffix after the chat-list time, or null. */
+    fun metaSuffix(usesUnofficialApp: Boolean): String? = if (usesUnofficialApp) " · unofficial app" else null
+
+    /** Spoken form for accessibility, or null when ordinary. */
+    fun contentDescription(usesUnofficialApp: Boolean): String? = if (usesUnofficialApp) "uses an unofficial app" else null
+}

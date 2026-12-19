@@ -344,6 +344,15 @@ data class ChatModel(
     // auto-deleted without an admin acting.
     // Supergroups only. Display only.
     val hasAggressiveAntiSpamEnabled: Boolean = false,
+    // Direct-chat partner uses an unofficial
+    // Telegram app, from TdApi.UserFullInfo
+    // .usesUnofficialApp via UpdateUserFullInfo
+    // (slice 355). Positive-only: official apps
+    // are the common case and render nothing,
+    // but an unofficial client is the one
+    // Telegram flags as potentially unsafe.
+    // Direct chats only. Display only.
+    val usesUnofficialApp: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

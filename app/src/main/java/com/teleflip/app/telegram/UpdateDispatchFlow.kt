@@ -180,6 +180,12 @@ class UpdateDispatchFlow(
                         update.userId,
                         fullInfo.outgoingPaidMessageStarCount,
                     )
+                    // Private chat id == user id, the
+                    // same assumption the paid-star
+                    // fold above already makes.
+                    mutateChat(update.userId) {
+                        it.copy(usesUnofficialApp = fullInfo.usesUnofficialApp)
+                    }
                 }
             }
             TdApi.UpdateForumTopicInfo.CONSTRUCTOR -> {

@@ -255,6 +255,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // ordinary anti-spam.
     val hasAggressiveAntiSpamEnabled: Boolean = false,
+    // Slice 355 unofficial-app marker, persisted
+    // so it shows on cold start before
+    // UpdateUserFullInfo answers. Default false
+    // keeps older lines decoding as official.
+    val usesUnofficialApp: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -467,6 +472,7 @@ data class CachedChat(
             secretChatState = secretChatState,
             hasHiddenMembers = hasHiddenMembers,
             hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
+            usesUnofficialApp = usesUnofficialApp,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -566,6 +572,7 @@ data class CachedChat(
                 secretChatState = model.secretChatState,
                 hasHiddenMembers = model.hasHiddenMembers,
                 hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled,
+                usesUnofficialApp = model.usesUnofficialApp,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1334,6 +1341,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("secretChatState", chat.secretChatState)
         w.trueBooleanField("hasHiddenMembers", chat.hasHiddenMembers)
         w.trueBooleanField("hasAggressiveAntiSpamEnabled", chat.hasAggressiveAntiSpamEnabled)
+        w.trueBooleanField("usesUnofficialApp", chat.usesUnofficialApp)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1436,6 +1444,7 @@ object ChatCacheCodec {
             secretChatState = fieldInt(fields, "secretChatState", 0),
             hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false),
             hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
+            usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),

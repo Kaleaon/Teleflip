@@ -169,6 +169,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.secretChatState)
         assertEquals(false, legacy?.hasHiddenMembers)
         assertEquals(false, legacy?.hasAggressiveAntiSpamEnabled)
+        assertEquals(false, legacy?.usesUnofficialApp)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -312,6 +313,7 @@ class ChatCacheTest {
                 secretChatState = 2,
                 hasHiddenMembers = true,
                 hasAggressiveAntiSpamEnabled = true,
+                usesUnofficialApp = true,
                 verificationWarningState = 1,
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
@@ -369,10 +371,7 @@ class ChatCacheTest {
         // (1.1.0 and earlier) decode with null paths, not "".
         val chat = ChatCacheCodec.decodeChat("{\"id\": 5, \"chatType\": \"DIRECT\"}")
         assertNull(chat?.avatarPath)
-        val message =
-            ChatCacheCodec.decodeMessage(
-                "{\"id\": 6, \"chatId\": 5, \"status\": \"SENT\", \"mediaType\": \"PHOTO\"}",
-            )
+        val message = ChatCacheCodec.decodeMessage("{\"id\": 6, \"chatId\": 5, \"status\": \"SENT\", \"mediaType\": \"PHOTO\"}")
         assertNull(message?.mediaFilePath)
     }
 
@@ -676,6 +675,7 @@ class ChatCacheTest {
             "secretChatState",
             "hasHiddenMembers",
             "hasAggressiveAntiSpamEnabled",
+            "usesUnofficialApp",
             "publicUsername",
             "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -764,6 +764,7 @@ private fun sampleChat(id: Long): CachedChat =
         secretChatState = 2,
         hasHiddenMembers = true,
         hasAggressiveAntiSpamEnabled = true,
+        usesUnofficialApp = true,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,
