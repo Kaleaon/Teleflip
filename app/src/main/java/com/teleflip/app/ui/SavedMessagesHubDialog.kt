@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
@@ -35,6 +36,7 @@ class SavedMessagesHubDialog(
     private val onCancel: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private var recyclerView: RecyclerView? = null
+    private var hubAdapter: HubAdapter? = null
     internal var currentPage: Int = 0
         private set
 
@@ -71,7 +73,9 @@ class SavedMessagesHubDialog(
         recyclerView = rv
         rv?.layoutManager = LinearLayoutManager(context)
         rv?.itemAnimator = null
-        rv?.adapter = HubAdapter()
+        val adapter = HubAdapter()
+        hubAdapter = adapter
+        rv?.adapter = adapter
 
         renderPage(preserveFocus = false)
         setupSoftkeys(
@@ -182,6 +186,8 @@ class SavedMessagesHubDialog(
         findViewById<TextView>(R.id.tv_saved_hub_hint)?.text = hintText
 
         val rv = recyclerView ?: return
+        val adapter = hubAdapter ?: return
+        val newPage = visibleItems
         val focusedPos =
             if (preserveFocus) {
                 val focused = currentFocus ?: window?.decorView?.findFocus()
@@ -189,17 +195,52 @@ class SavedMessagesHubDialog(
             } else {
                 0
             }
-        rv.adapter?.notifyDataSetChanged()
-        val targetPos = focusedPos.coerceIn(0, (visibleItems.size - 1).coerceAtLeast(0))
+        val layoutChanged = adapter.submitPage(newPage)
+        val targetPos = focusedPos.coerceIn(0, (newPage.size - 1).coerceAtLeast(0))
         if (!preserveFocus) {
             rv.scrollToPosition(0)
         }
-        rv.post {
-            rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+        if (!preserveFocus || layoutChanged) {
+            rv.post {
+                rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+            }
         }
     }
 
     private inner class HubAdapter : RecyclerView.Adapter<HubAdapter.RowViewHolder>() {
+        private var pageItems: List<SavedHubRow> = emptyList()
+
+        fun submitPage(newPage: List<SavedHubRow>): Boolean {
+            val oldPage = pageItems
+            val layoutChanged =
+                oldPage.size != newPage.size ||
+                    oldPage.indices.any { idx -> oldPage[idx].id != newPage[idx].id }
+            val diff =
+                DiffUtil.calculateDiff(
+                    object : DiffUtil.Callback() {
+                        override fun getOldListSize(): Int = oldPage.size
+
+                        override fun getNewListSize(): Int = newPage.size
+
+                        override fun areItemsTheSame(
+                            oldItemPosition: Int,
+                            newItemPosition: Int,
+                        ): Boolean = oldPage[oldItemPosition].id == newPage[newItemPosition].id
+
+                        override fun areContentsTheSame(
+                            oldItemPosition: Int,
+                            newItemPosition: Int,
+                        ): Boolean =
+                            oldItemPosition == newItemPosition &&
+                                oldPage[oldItemPosition].title == newPage[newItemPosition].title &&
+                                oldPage[oldItemPosition].subtitle == newPage[newItemPosition].subtitle
+                    },
+                )
+            pageItems = newPage
+            diff.dispatchUpdatesTo(this)
+            return layoutChanged
+        }
+
         override fun onCreateViewHolder(
             parent: ViewGroup,
             viewType: Int,
@@ -212,7 +253,7 @@ class SavedMessagesHubDialog(
             holder: RowViewHolder,
             position: Int,
         ) {
-            val row = visibleItems[position]
+            val row = pageItems[position]
             val numberedTitle = "${position + 1}. ${row.title}"
             holder.tvTitle.text = numberedTitle
             if (row.subtitle.isNotBlank()) {
@@ -224,12 +265,16 @@ class SavedMessagesHubDialog(
                 holder.itemView.contentDescription = numberedTitle
             }
             holder.itemView.setOnClickListener {
-                dismiss()
-                row.action.invoke()
+                val adapterPos = holder.bindingAdapterPosition
+                if (adapterPos in pageItems.indices) {
+                    val currentRow = pageItems[adapterPos]
+                    dismiss()
+                    currentRow.action.invoke()
+                }
             }
         }
 
-        override fun getItemCount(): Int = visibleItems.size
+        override fun getItemCount(): Int = pageItems.size
 
         inner class RowViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val tvTitle: TextView = view.findViewById(R.id.tv_saved_hub_row_title)
