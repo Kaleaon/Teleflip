@@ -204,6 +204,7 @@ class UpdateDispatchFlow(
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
                             hasBusinessInfo = fullInfo.businessInfo != null,
                             hasPublicPhoto = fullInfo.publicPhoto != null,
+                            hasPersonalPhoto = fullInfo.personalPhoto != null,
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )

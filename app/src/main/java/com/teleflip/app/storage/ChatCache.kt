@@ -401,6 +401,7 @@ data class CachedChat(
     val hasTonWalletCard: Boolean = false,
     val hasBusinessInfo: Boolean = false,
     val hasPublicPhoto: Boolean = false,
+    val hasPersonalPhoto: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -625,7 +626,7 @@ data class CachedChat(
             restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed,
             paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot, hasTonWalletCard = hasTonWalletCard, hasBusinessInfo = hasBusinessInfo,
             hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity, hasPublicPhoto = hasPublicPhoto,
-            hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup,
+            hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup, hasPersonalPhoto = hasPersonalPhoto,
             joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState, voiceNotesRestricted = voiceNotesRestricted,
             joinToSendMessages = joinToSendMessages, privateForwards = privateForwards, privateCalls = privateCalls,
             hasLocation = hasLocation, phonePrivacyException = phonePrivacyException, cannotBeCalled = cannotBeCalled,
@@ -725,7 +726,7 @@ data class CachedChat(
                 verificationWarningState = model.verificationWarningState, canHaveSponsoredMessages = model.canHaveSponsoredMessages,
                 restrictionState = model.restrictionState, hasPaidMediaAllowed = model.hasPaidMediaAllowed,
                 paidMessageStarCount = model.paidMessageStarCount, hasGuardBot = model.hasGuardBot, hasTonWalletCard = model.hasTonWalletCard,
-                hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity,
+                hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity, hasPersonalPhoto = model.hasPersonalPhoto,
                 hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
                 joinByRequest = model.joinByRequest, sponsoredMessagesEnabled = model.sponsoredMessagesEnabled,
                 joinToSendMessages = model.joinToSendMessages, mainProfileTabState = model.mainProfileTabState, hasPublicPhoto = model.hasPublicPhoto,
@@ -1462,6 +1463,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasTonWalletCard", chat.hasTonWalletCard)
         w.trueBooleanField("hasBusinessInfo", chat.hasBusinessInfo)
         w.trueBooleanField("hasPublicPhoto", chat.hasPublicPhoto)
+        w.trueBooleanField("hasPersonalPhoto", chat.hasPersonalPhoto)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1670,7 +1672,7 @@ object ChatCacheCodec {
             isMutualContact = fieldBoolean(fields, "isMutualContact", false), hasPublicPhoto = fieldBoolean(fields, "hasPublicPhoto", false),
             isContact = fieldBoolean(fields, "isContact", false), hasPersonalChat = fieldBoolean(fields, "hasPersonalChat", false),
             isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false), hasSharedTheme = fieldBoolean(fields, "hasSharedTheme", false),
-            addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false),
+            addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false), hasPersonalPhoto = fieldBoolean(fields, "hasPersonalPhoto", false),
             isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false), botVerified = fieldBoolean(fields, "botVerified", false),
             isVerified = fieldBoolean(fields, "isVerified", false), isBot = fieldBoolean(fields, "isBot", false),
             chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null,

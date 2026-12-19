@@ -73,6 +73,7 @@ import com.teleflip.app.model.PaidReactionEnableLabel
 import com.teleflip.app.model.PartnerSetBackgroundLabel
 import com.teleflip.app.model.PendingJoinRequestsLabel
 import com.teleflip.app.model.PersonalChatLabel
+import com.teleflip.app.model.PersonalPhotoLabel
 import com.teleflip.app.model.PhonePrivacyExceptionLabel
 import com.teleflip.app.model.PinnedStoriesLabel
 import com.teleflip.app.model.PinningOffLabel
@@ -390,6 +391,7 @@ class ChatListAdapter(
                 TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard).orEmpty() +
                 BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo).orEmpty() +
                 PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto).orEmpty() +
+                PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto).orEmpty() +
                 MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
                 CannotBeReportedLabel.metaSuffix(chat.cannotBeReported).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
@@ -440,6 +442,7 @@ class ChatListAdapter(
                 TonWalletCardLabel.contentDescription(chat.hasTonWalletCard),
                 BusinessInfoLabel.contentDescription(chat.hasBusinessInfo),
                 PublicPhotoLabel.contentDescription(chat.hasPublicPhoto),
+                PersonalPhotoLabel.contentDescription(chat.hasPersonalPhoto),
                 MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
