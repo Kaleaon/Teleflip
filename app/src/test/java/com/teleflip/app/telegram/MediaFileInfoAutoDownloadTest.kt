@@ -13,6 +13,7 @@ import com.teleflip.app.storage.AutoDownloadPolicy
 import com.teleflip.app.storage.AutoDownloadPreset
 import com.teleflip.app.storage.StorageManager
 import org.drinkless.tdlib.TdApi
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -28,8 +29,16 @@ class MediaFileInfoAutoDownloadTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        StorageManager.invalidateCache()
+        StorageManager.timeProvider = System::currentTimeMillis
         context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         StorageManager.resetAutoDownloadConfig(context)
+    }
+
+    @After
+    fun tearDown() {
+        StorageManager.timeProvider = System::currentTimeMillis
+        StorageManager.invalidateCache()
     }
 
     private fun setNetwork(
@@ -47,6 +56,7 @@ class MediaFileInfoAutoDownloadTest {
             shadowCaps.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
         }
         shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        StorageManager.invalidateCache()
     }
 
     private fun remoteFile(
