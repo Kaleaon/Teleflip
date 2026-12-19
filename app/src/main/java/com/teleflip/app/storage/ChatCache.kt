@@ -378,6 +378,10 @@ data class CachedChat(
     // false keeps older lines decoding as
     // unverified.
     val isVerified: Boolean = false,
+    // Slice 344 bot flag, persisted for the same
+    // cold-start reason. Default false keeps
+    // older lines decoding as not a bot.
+    val isBot: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -463,6 +467,7 @@ data class CachedChat(
             addedToAttachmentMenu = addedToAttachmentMenu,
             isDeletedAccount = isDeletedAccount,
             isVerified = isVerified,
+            isBot = isBot,
         )
 
     companion object {
@@ -555,6 +560,7 @@ data class CachedChat(
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
                 isDeletedAccount = model.isDeletedAccount,
                 isVerified = model.isVerified,
+                isBot = model.isBot,
             )
     }
 }
@@ -1320,6 +1326,7 @@ object ChatCacheCodec {
         w.trueBooleanField("addedToAttachmentMenu", chat.addedToAttachmentMenu)
         w.trueBooleanField("isDeletedAccount", chat.isDeletedAccount)
         w.trueBooleanField("isVerified", chat.isVerified)
+        w.trueBooleanField("isBot", chat.isBot)
     }
 
     private fun writePermissionFlags(
@@ -1365,14 +1372,10 @@ object ChatCacheCodec {
             defaultDisableNotification = fieldBoolean(fields, "defaultDisableNotification", false),
             blockListState = fieldInt(fields, "blockListState", 0),
             videoChatState = fieldInt(fields, "videoChatState", 0),
-            pendingJoinRequestCount =
-                fieldInt(fields, "pendingJoinRequestCount", 0),
-            hasEmojiStatus =
-                fieldBoolean(fields, "hasEmojiStatus", false),
-            hasReplyKeyboard =
-                fieldBoolean(fields, "hasReplyKeyboard", false),
-            hasGiftColors =
-                fieldBoolean(fields, "hasGiftColors", false),
+            pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0),
+            hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false),
+            hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false),
+            hasGiftColors = fieldBoolean(fields, "hasGiftColors", false),
             hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false),
             hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
             actionBarState = fieldInt(fields, "actionBarState", 0),
@@ -1422,6 +1425,7 @@ object ChatCacheCodec {
             addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false),
             isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false),
             isVerified = fieldBoolean(fields, "isVerified", false),
+            isBot = fieldBoolean(fields, "isBot", false),
             chatType = chatType,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),

@@ -17,6 +17,7 @@ import com.teleflip.app.model.AutomaticTranslationLabel
 import com.teleflip.app.model.AvailableReactionsLabel
 import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoostLevelLabel
+import com.teleflip.app.model.BotLabel
 import com.teleflip.app.model.BroadcastGroupLabel
 import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.ChatActionBarLabel
@@ -371,6 +372,7 @@ class ChatListAdapter(
             val attachmentMenuSuffix = AttachmentMenuLabel.metaSuffix(chat.addedToAttachmentMenu)
             val deletedAccountSuffix = DeletedAccountLabel.metaSuffix(chat.isDeletedAccount)
             val verifiedSuffix = VerifiedLabel.metaSuffix(chat.isVerified)
+            val botSuffix = BotLabel.metaSuffix(chat.isBot)
             // Warnings/costs first: see before opening.
             return verificationWarningSuffix.orEmpty() + restrictionSuffix.orEmpty() +
                 paidMessagesSuffix.orEmpty() + restrictsNewChatsSuffix.orEmpty() + userAccessSuffix.orEmpty() +
@@ -382,7 +384,7 @@ class ChatListAdapter(
                 slowModeSuffix.orEmpty() + boostLevelSuffix.orEmpty() +
                 memberCountSuffix.orEmpty() + createdSuffix.orEmpty() + myRoleSuffix.orEmpty() + publicUsernameSuffix.orEmpty() + activeStorySuffix.orEmpty() +
                 closeFriendSuffix.orEmpty() + unreadSuffix.orEmpty() + scheduledSuffix.orEmpty() + protectedSuffix.orEmpty() + topicsSuffix.orEmpty() +
-                supportSuffix.orEmpty() + verifiedSuffix.orEmpty() + mutualContactSuffix.orEmpty() +
+                supportSuffix.orEmpty() + verifiedSuffix.orEmpty() + botSuffix.orEmpty() + mutualContactSuffix.orEmpty() +
                 contactSuffix.orEmpty() + translatableSuffix.orEmpty() + welcomeSuffix.orEmpty() +
                 attachmentMenuSuffix.orEmpty() + silentSuffix.orEmpty() + blockedSuffix.orEmpty() + videoChatSuffix.orEmpty() + joinRequestsSuffix.orEmpty() +
                 emojiStatusSuffix.orEmpty() + replyKeyboardSuffix.orEmpty() + giftColorsSuffix.orEmpty() + emojiBackgroundSuffix.orEmpty() +
@@ -421,6 +423,7 @@ class ChatListAdapter(
                 CloseFriendLabel.contentDescription(chat.isCloseFriend),
                 SupportAccountLabel.contentDescription(chat.isSupport),
                 VerifiedLabel.contentDescription(chat.isVerified),
+                BotLabel.contentDescription(chat.isBot),
                 MutualContactLabel.contentDescription(chat.isMutualContact),
                 ContactLabel.contentDescription(chat.isContact, chat.isMutualContact),
                 AttachmentMenuLabel.contentDescription(chat.addedToAttachmentMenu),

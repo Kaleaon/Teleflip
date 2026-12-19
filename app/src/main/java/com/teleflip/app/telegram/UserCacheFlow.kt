@@ -130,6 +130,7 @@ class UserCacheFlow(
                 addedToAttachmentMenu = user.addedToAttachmentMenu,
                 isDeletedAccount = user.type is TdApi.UserTypeDeleted,
                 isVerified = user.verificationStatus?.isVerified ?: false,
+                isBot = user.type is TdApi.UserTypeBot,
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
             )

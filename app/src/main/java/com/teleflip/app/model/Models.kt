@@ -505,6 +505,14 @@ data class ChatModel(
     // warning; unverified chats stay silent.
     // Display only; never marks anything read.
     val isVerified: Boolean = false,
+    // True when this direct chat's user is a bot
+    // (TdApi.User.type is UserTypeBot), kept live
+    // via UserCacheFlow (slice 344). ChatType.BOT
+    // is never assigned -- private chats all map
+    // to DIRECT -- so without this a bot looked
+    // like a person in the chat list. Display
+    // only; never marks anything read.
+    val isBot: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
