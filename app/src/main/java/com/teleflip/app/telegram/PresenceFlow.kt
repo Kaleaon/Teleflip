@@ -7,6 +7,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MyRoleLabel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
@@ -56,6 +57,9 @@ class PresenceFlow(
     // passes the shared one.
     private val basicGroupToChatIdMap: BoundedCache<Long, Long> =
         BoundedCache(2048),
+    private val openChatId: () -> Long = { 0L },
+    private val maxSlowModeEntries: Int = TelegramManager.SLOW_MODE_STATE_CACHE_LIMIT,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
     /**
      * Record a supergroup's forum state on its chat model. Forum
@@ -358,11 +362,23 @@ class PresenceFlow(
     }
 
     fun getSlowModeState(chatId: Long): SlowModeState? {
-        return _slowModeStates.value[chatId]
+        val now = clockMs()
+        val state = _slowModeStates.value[chatId] ?: return null
+        if (isExpiredSlowMode(state, now)) {
+            _slowModeStates.update { current -> pruneExpiredSlowMode(current, now) }
+            return null
+        }
+        return state
     }
 
     fun getSlowModeRemainingSeconds(chatId: Long): Int {
-        return _slowModeStates.value[chatId]?.remainingSeconds() ?: 0
+        val now = clockMs()
+        val state = _slowModeStates.value[chatId] ?: return 0
+        if (isExpiredSlowMode(state, now)) {
+            _slowModeStates.update { current -> pruneExpiredSlowMode(current, now) }
+            return 0
+        }
+        return state.remainingSeconds(now)
     }
 
     fun updateSlowModeCooldown(
@@ -370,12 +386,13 @@ class PresenceFlow(
         seconds: Int,
     ) {
         if (seconds <= 0) return
-        val now = System.currentTimeMillis()
+        val now = clockMs()
         val expiresAtMs = now + (seconds * 1000L)
         _slowModeStates.update { current ->
-            val existing = current[chatId]
+            val pruned = pruneExpiredSlowMode(current, now)
+            val existing = pruned[chatId]
             val delay = if ((existing?.delaySeconds ?: 0) > 0) existing!!.delaySeconds else seconds
-            current + (chatId to SlowModeState(chatId, delay, expiresAtMs))
+            boundedPutSlowMode(pruned, chatId, SlowModeState(chatId, delay, expiresAtMs))
         }
     }
 
@@ -384,16 +401,64 @@ class PresenceFlow(
         delaySeconds: Int,
         expiresInSeconds: Double,
     ) {
-        val now = System.currentTimeMillis()
+        val now = clockMs()
+        if (delaySeconds <= 0) {
+            _slowModeStates.update { current ->
+                val pruned = pruneExpiredSlowMode(current, now)
+                if (!pruned.containsKey(chatId)) pruned else pruned - chatId
+            }
+            return
+        }
         val expiresAtMs =
             if (expiresInSeconds > 0) {
                 now + (expiresInSeconds * 1000).toLong()
             } else {
                 0L
             }
+        val state = SlowModeState(chatId, delaySeconds, expiresAtMs)
         _slowModeStates.update { current ->
-            current + (chatId to SlowModeState(chatId, delaySeconds, expiresAtMs))
+            val pruned = pruneExpiredSlowMode(current, now)
+            boundedPutSlowMode(pruned, chatId, state)
         }
+    }
+
+    private fun isExpiredSlowMode(
+        state: SlowModeState,
+        nowMs: Long,
+    ): Boolean = state.expiresAtEpochMs > 0L && state.expiresAtEpochMs <= nowMs
+
+    private fun pruneExpiredSlowMode(
+        current: Map<Long, SlowModeState>,
+        nowMs: Long,
+    ): Map<Long, SlowModeState> {
+        if (current.isEmpty()) return current
+        var pruned: LinkedHashMap<Long, SlowModeState>? = null
+        for ((key, value) in current) {
+            if (isExpiredSlowMode(value, nowMs)) {
+                if (pruned == null) {
+                    pruned = LinkedHashMap(current)
+                }
+                pruned.remove(key)
+            }
+        }
+        return pruned ?: current
+    }
+
+    private fun boundedPutSlowMode(
+        current: Map<Long, SlowModeState>,
+        chatId: Long,
+        state: SlowModeState,
+    ): Map<Long, SlowModeState> {
+        if (current.containsKey(chatId) && current[chatId] == state && current.size <= maxSlowModeEntries) {
+            return current
+        }
+        val next = LinkedHashMap(current)
+        next.remove(chatId)
+        next[chatId] = state
+        while (next.size > maxSlowModeEntries) {
+            next.remove(next.keys.first())
+        }
+        return next
     }
 
     private val _contacts = MutableStateFlow<List<ContactModel>>(emptyList())
@@ -481,5 +546,29 @@ class PresenceFlow(
     /** Account switch: drop the previous account's slow-mode cooldowns. */
     fun clearSlowModeStates() {
         _slowModeStates.value = emptyMap()
+    }
+
+    /**
+     * Trim non-active slow-mode entries under lookup-cache memory
+     * pressure, retaining only the currently open chat when active.
+     */
+    fun onTrimMemory(level: Int) {
+        if (!MemoryTrimPolicy.shouldClearLookupCaches(level)) return
+        val activeChatId = openChatId()
+        val now = clockMs()
+        _slowModeStates.update { current ->
+            if (current.isEmpty()) return@update current
+            val active =
+                if (activeChatId != 0L) {
+                    current[activeChatId]?.takeUnless { isExpiredSlowMode(it, now) }
+                } else {
+                    null
+                }
+            when {
+                active == null -> emptyMap()
+                current.size == 1 && current[activeChatId] == active -> current
+                else -> mapOf(activeChatId to active)
+            }
+        }
     }
 }
