@@ -696,6 +696,15 @@ data class ChatModel(
     // only; the address/amount are
     // never stored. Display only.
     val hasTonWalletCard: Boolean = false,
+    // Direct-chat partner has business
+    // info, from TdApi.UserFullInfo
+    // .businessInfo (slice 396): false
+    // is unknown (no FullInfo yet) or
+    // no business info and renders
+    // nothing. Positive-only; the
+    // location/hours are never stored.
+    // Display only.
+    val hasBusinessInfo: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

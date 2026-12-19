@@ -354,9 +354,8 @@ class ChatModelFlow(
                     ),
                 isTagEditableGroup =
                     tagEditableGroupOf(type, chat.permissions),
-                // SecretChat-side state (TdApi.SecretChat), not in
-                // TdApi.Chat: carry over so a refresh does not wipe
-                // the last reported pending/closed state.
+                // SecretChat-side state (TdApi.SecretChat), not in TdApi.Chat:
+                // carry over so a refresh does not wipe the last reported state.
                 secretChatState = existingModel?.secretChatState ?: 0,
                 // FullInfo-side flags, not in TdApi.Chat: carry over so a refresh does not wipe the last reported state.
                 hasHiddenMembers = existingModel?.hasHiddenMembers ?: false, canGetRevenueStatistics = existingModel?.canGetRevenueStatistics ?: false,
@@ -371,6 +370,7 @@ class ChatModelFlow(
                 wasUpgradedFromBasicGroup = existingModel?.wasUpgradedFromBasicGroup ?: false, administratorCount = existingModel?.administratorCount ?: 0,
                 canHaveSponsoredMessages = existingModel?.canHaveSponsoredMessages ?: false, hasPaidMediaAllowed = existingModel?.hasPaidMediaAllowed ?: false,
                 canHideMembers = existingModel?.canHideMembers ?: false, hasTonWalletCard = existingModel?.hasTonWalletCard ?: false,
+                hasBusinessInfo = existingModel?.hasBusinessInfo ?: false,
                 isInCommunity = existingModel?.isInCommunity ?: false, restrictedCount = existingModel?.restrictedCount ?: 0,
                 giftCount = existingModel?.giftCount ?: 0, hasGuardBot = existingModel?.hasGuardBot ?: false, canSendGift = existingModel?.canSendGift ?: false,
                 myBoostCount = existingModel?.myBoostCount ?: 0, bannedCount = existingModel?.bannedCount ?: 0,

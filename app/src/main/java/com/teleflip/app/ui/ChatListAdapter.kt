@@ -26,6 +26,7 @@ import com.teleflip.app.model.BotLabel
 import com.teleflip.app.model.BotVerificationLabel
 import com.teleflip.app.model.BroadcastGroupLabel
 import com.teleflip.app.model.BusinessBotLabel
+import com.teleflip.app.model.BusinessInfoLabel
 import com.teleflip.app.model.CannotBeCalledLabel
 import com.teleflip.app.model.CannotBeReportedLabel
 import com.teleflip.app.model.ChatActionBarLabel
@@ -386,6 +387,7 @@ class ChatListAdapter(
                 NoVideoCallsLabel.metaSuffix(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled).orEmpty() +
                 ProfileAudioLabel.metaSuffix(chat.hasProfileAudio).orEmpty() +
                 TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard).orEmpty() +
+                BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo).orEmpty() +
                 MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
                 CannotBeReportedLabel.metaSuffix(chat.cannotBeReported).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
@@ -434,6 +436,7 @@ class ChatListAdapter(
                 NoVideoCallsLabel.contentDescription(chat.noVideoCalls && !chat.isBot && !chat.cannotBeCalled),
                 ProfileAudioLabel.contentDescription(chat.hasProfileAudio),
                 TonWalletCardLabel.contentDescription(chat.hasTonWalletCard),
+                BusinessInfoLabel.contentDescription(chat.hasBusinessInfo),
                 MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),

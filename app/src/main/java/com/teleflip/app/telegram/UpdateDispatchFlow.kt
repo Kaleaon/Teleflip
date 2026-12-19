@@ -202,6 +202,7 @@ class UpdateDispatchFlow(
                             noVideoCalls = !fullInfo.supportsVideoCalls,
                             hasProfileAudio = fullInfo.firstProfileAudio != null,
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
+                            hasBusinessInfo = fullInfo.businessInfo != null,
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )

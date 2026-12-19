@@ -399,6 +399,7 @@ data class CachedChat(
     val noVideoCalls: Boolean = false,
     val hasProfileAudio: Boolean = false,
     val hasTonWalletCard: Boolean = false,
+    val hasBusinessInfo: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -621,7 +622,7 @@ data class CachedChat(
             restrictedCount = restrictedCount, bannedCount = bannedCount, administratorCount = administratorCount,
             verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
             restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed,
-            paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot, hasTonWalletCard = hasTonWalletCard,
+            paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot, hasTonWalletCard = hasTonWalletCard, hasBusinessInfo = hasBusinessInfo,
             hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity,
             hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup,
             joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState, voiceNotesRestricted = voiceNotesRestricted,
@@ -714,7 +715,7 @@ data class CachedChat(
                 hasHiddenMembers = model.hasHiddenMembers, canHideMembers = model.canHideMembers, canSetLocation = model.canSetLocation,
                 hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled, canGetRevenueStatistics = model.canGetRevenueStatistics,
                 usesUnofficialApp = model.usesUnofficialApp, canToggleAggressiveAntiSpam = model.canToggleAggressiveAntiSpam,
-                groupInCommonCount = model.groupInCommonCount, canGetStatistics = model.canGetStatistics,
+                groupInCommonCount = model.groupInCommonCount, canGetStatistics = model.canGetStatistics, hasBusinessInfo = model.hasBusinessInfo,
                 hasPinnedStories = model.hasPinnedStories, canSetStickerSet = model.canSetStickerSet, canEnablePaidReaction = model.canEnablePaidReaction,
                 giftCount = model.giftCount, myBoostCount = model.myBoostCount, setChatBackground = model.setChatBackground,
                 hasPostedToProfileStories = model.hasPostedToProfileStories, hasPersonalChat = model.hasPersonalChat,
@@ -1458,6 +1459,7 @@ object ChatCacheCodec {
         w.trueBooleanField("noVideoCalls", chat.noVideoCalls)
         w.trueBooleanField("hasProfileAudio", chat.hasProfileAudio)
         w.trueBooleanField("hasTonWalletCard", chat.hasTonWalletCard)
+        w.trueBooleanField("hasBusinessInfo", chat.hasBusinessInfo)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1672,7 +1674,7 @@ object ChatCacheCodec {
             chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null,
             avatarLetters = fieldString(fields, "avatarLetters", ""), sponsoredMessagesEnabled = fieldBoolean(fields, "sponsoredMessagesEnabled", false),
             isPinned = fieldBoolean(fields, "isPinned", false), mainProfileTabState = fieldInt(fields, "mainProfileTabState", 0),
-            avatarFileId = fieldInt(fields, "avatarFileId", 0),
+            avatarFileId = fieldInt(fields, "avatarFileId", 0), hasBusinessInfo = fieldBoolean(fields, "hasBusinessInfo", false),
             isMuted = fieldBoolean(fields, "isMuted", false), voiceNotesRestricted = fieldBoolean(fields, "voiceNotesRestricted", false),
             draftText = fieldString(fields, "draftText", ""), privateForwards = fieldBoolean(fields, "privateForwards", false),
             pinnedMessageIds = fieldLongList(fields, "pinnedMessageIds"), privateCalls = fieldBoolean(fields, "privateCalls", false),
