@@ -3746,6 +3746,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
     }
 
     internal var currentScreen: Screen = Screen.CHAT_LIST
+        set(value) {
+            field = value
+            if (::softkeyManager.isInitialized && ::telegramManager.isInitialized) {
+                undoFlow.updateUndoBannerAndSoftkey()
+            }
+        }
     internal var activeChat: ChatModel? = null
 
     internal var pendingTargetChatId: Long = 0L
