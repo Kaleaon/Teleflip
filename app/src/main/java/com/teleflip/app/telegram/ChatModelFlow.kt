@@ -373,6 +373,7 @@ class ChatModelFlow(
                 groupInCommonCount = existingModel?.groupInCommonCount ?: 0,
                 hasPinnedStories = existingModel?.hasPinnedStories ?: false,
                 giftCount = existingModel?.giftCount ?: 0,
+                myBoostCount = existingModel?.myBoostCount ?: 0,
             )
 
         synchronized(pendingChats) {

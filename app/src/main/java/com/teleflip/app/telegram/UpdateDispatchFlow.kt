@@ -169,6 +169,7 @@ class UpdateDispatchFlow(
                                     fullInfo.hasAggressiveAntiSpamEnabled,
                                 hasPinnedStories = fullInfo.hasPinnedStories,
                                 giftCount = fullInfo.giftCount,
+                                myBoostCount = fullInfo.myBoostCount,
                             )
                         }
                     }

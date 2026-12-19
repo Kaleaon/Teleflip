@@ -173,6 +173,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.groupInCommonCount)
         assertEquals(false, legacy?.hasPinnedStories)
         assertEquals(0, legacy?.giftCount)
+        assertEquals(0, legacy?.myBoostCount)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -320,6 +321,7 @@ class ChatCacheTest {
                 groupInCommonCount = 3,
                 hasPinnedStories = true,
                 giftCount = 4,
+                myBoostCount = 2,
                 verificationWarningState = 1,
                 restrictionState = 2,
                 paidMessageStarCount = 25L,
@@ -485,9 +487,8 @@ class ChatCacheTest {
         val messages = (1..25).map { sampleMessage(it.toLong(), 1L) }
         store.saveMessages(1L, messages)
 
-        val tail = store.loadMessagesTail(1L, 10)
-        assertEquals((16L..25L).toList(), tail.map { it.id })
-        assertEquals(messages.takeLast(10), tail)
+        assertEquals((16L..25L).toList(), store.loadMessagesTail(1L, 10).map { it.id })
+        assertEquals(messages.takeLast(10), store.loadMessagesTail(1L, 10))
     }
 
     @Test
@@ -532,8 +533,7 @@ class ChatCacheTest {
         file.writeText(content, Charsets.UTF_8)
 
         // Blank lines are ignored before buffering, while corrupt lines in the tail are skipped without throwing.
-        val tail = store.loadMessagesTail(7L, 3)
-        assertEquals(listOf(m3, m4), tail)
+        assertEquals(listOf(m3, m4), store.loadMessagesTail(7L, 3))
     }
 
     @Test
@@ -675,6 +675,7 @@ class ChatCacheTest {
             "groupInCommonCount",
             "hasPinnedStories",
             "giftCount",
+            "myBoostCount",
             "publicUsername",
             "userLanguageCode",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -767,6 +768,7 @@ private fun sampleChat(id: Long): CachedChat =
         groupInCommonCount = 3,
         hasPinnedStories = true,
         giftCount = 4,
+        myBoostCount = 2,
         verificationWarningState = 1,
         restrictionState = 2,
         paidMessageStarCount = 25L,

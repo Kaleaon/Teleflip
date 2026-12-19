@@ -381,6 +381,15 @@ data class ChatModel(
     // would otherwise never know exists.
     // Display only.
     val giftCount: Int = 0,
+    // Boosts given by the current user, from
+    // TdApi.SupergroupFullInfo.myBoostCount
+    // via UpdateSupergroupFullInfo (slice
+    // 359). Zero or unknown renders nothing;
+    // a positive count is the user's own
+    // contribution, otherwise invisible next
+    // to the chat's overall boost level.
+    // Groups/channels only. Display only.
+    val myBoostCount: Int = 0,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

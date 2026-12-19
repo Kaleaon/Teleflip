@@ -277,6 +277,12 @@ data class CachedChat(
     // Default 0 keeps older lines decoding
     // as none known.
     val giftCount: Int = 0,
+    // Slice 359 own-boost count, persisted
+    // so it shows on cold start before
+    // UpdateSupergroupFullInfo answers.
+    // Default 0 keeps older lines decoding
+    // as none known.
+    val myBoostCount: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -493,6 +499,7 @@ data class CachedChat(
             groupInCommonCount = groupInCommonCount,
             hasPinnedStories = hasPinnedStories,
             giftCount = giftCount,
+            myBoostCount = myBoostCount,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -567,8 +574,7 @@ data class CachedChat(
                 hasEmojiStatus = model.hasEmojiStatus,
                 hasReplyKeyboard = model.hasReplyKeyboard,
                 hasGiftColors = model.hasGiftColors,
-                hasEmojiBackground =
-                    model.hasEmojiBackground,
+                hasEmojiBackground = model.hasEmojiBackground,
                 hasBusinessBotManageBar =
                     model.hasBusinessBotManageBar,
                 actionBarState = model.actionBarState,
@@ -595,6 +601,7 @@ data class CachedChat(
                 groupInCommonCount = model.groupInCommonCount,
                 hasPinnedStories = model.hasPinnedStories,
                 giftCount = model.giftCount,
+                myBoostCount = model.myBoostCount,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1367,6 +1374,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("groupInCommonCount", chat.groupInCommonCount)
         w.trueBooleanField("hasPinnedStories", chat.hasPinnedStories)
         w.nonZeroIntField("giftCount", chat.giftCount)
+        w.nonZeroIntField("myBoostCount", chat.myBoostCount)
         w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
         w.nonZeroIntField("restrictionState", chat.restrictionState)
         w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
@@ -1425,7 +1433,6 @@ object ChatCacheCodec {
 
     fun decodeChat(line: String): CachedChat? {
         val fields = JsonParser(line).parseObject() ?: return null
-        val chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null
         return CachedChat(
             id = fieldLong(fields, "id", 0L),
             title = fieldString(fields, "title", ""),
@@ -1473,6 +1480,7 @@ object ChatCacheCodec {
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false),
             giftCount = fieldInt(fields, "giftCount", 0),
+            myBoostCount = fieldInt(fields, "myBoostCount", 0),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),
@@ -1507,7 +1515,7 @@ object ChatCacheCodec {
             isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false),
             isVerified = fieldBoolean(fields, "isVerified", false),
             isBot = fieldBoolean(fields, "isBot", false),
-            chatType = chatType,
+            chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null,
             avatarLetters = fieldString(fields, "avatarLetters", ""),
             isPinned = fieldBoolean(fields, "isPinned", false),
             avatarFileId = fieldInt(fields, "avatarFileId", 0),
