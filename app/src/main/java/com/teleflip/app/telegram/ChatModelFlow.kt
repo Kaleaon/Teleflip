@@ -355,6 +355,8 @@ class ChatModelFlow(
                             chat.viewAsTopics,
                         chat.permissions,
                     ),
+                isTagEditableGroup =
+                    tagEditableGroupOf(type, chat.permissions),
             )
 
         synchronized(pendingChats) {
@@ -648,3 +650,24 @@ internal fun topicsLockedGroupOf(
         permissions != null &&
         permissions.canSendBasicMessages &&
         !permissions.canCreateTopics
+
+/**
+ * True when a group's permissions allow Joe to
+ * edit his own member tag (see
+ * ChatModel.isTagEditableGroup). Positive-only:
+ * canEditTag false is the ordinary case, so
+ * marking it would tag nearly every group.
+ * Independent of canSendBasicMessages -- tag
+ * editing is not sending, so a read-only group
+ * can still allow it. Channels are excluded
+ * for the same reason as readOnlyGroupOf.
+ * Shared by populate and
+ * UpdateChatPermissions dispatch.
+ */
+internal fun tagEditableGroupOf(
+    type: ChatType,
+    permissions: TdApi.ChatPermissions?,
+): Boolean =
+    type == ChatType.GROUP &&
+        permissions != null &&
+        permissions.canEditTag

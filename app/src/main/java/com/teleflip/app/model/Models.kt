@@ -311,6 +311,14 @@ data class ChatModel(
     // (isForum or viewAsTopics), so a plain
     // group never shows it. Display only.
     val isTopicsLockedGroup: Boolean = false,
+    // Group permissions allow editing your own
+    // member tag (canEditTag true), kept live by
+    // UpdateChatPermissions. Positive-only: the
+    // false default is the ordinary case, so
+    // only groups where Joe can actually edit
+    // his tag render. Groups only. Display
+    // only.
+    val isTagEditableGroup: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

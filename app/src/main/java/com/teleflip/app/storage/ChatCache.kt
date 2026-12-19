@@ -236,6 +236,7 @@ data class CachedChat(
     // false keeps older lines decoding as
     // topics allowed.
     val isTopicsLockedGroup: Boolean = false,
+    val isTagEditableGroup: Boolean = false,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
     // start before GetSupergroup answers.
@@ -444,6 +445,7 @@ data class CachedChat(
             isPollsOffGroup = isPollsOffGroup,
             isInfoLockedGroup = isInfoLockedGroup,
             isTopicsLockedGroup = isTopicsLockedGroup,
+            isTagEditableGroup = isTagEditableGroup,
             verificationWarningState = verificationWarningState,
             restrictionState = restrictionState,
             paidMessageStarCount = paidMessageStarCount,
@@ -539,6 +541,7 @@ data class CachedChat(
                 isPollsOffGroup = model.isPollsOffGroup,
                 isInfoLockedGroup = model.isInfoLockedGroup,
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
+                isTagEditableGroup = model.isTagEditableGroup,
                 verificationWarningState = model.verificationWarningState,
                 restrictionState = model.restrictionState,
                 paidMessageStarCount = model.paidMessageStarCount,
@@ -1357,6 +1360,7 @@ object ChatCacheCodec {
         w.trueBooleanField("isPollsOffGroup", chat.isPollsOffGroup)
         w.trueBooleanField("isInfoLockedGroup", chat.isInfoLockedGroup)
         w.trueBooleanField("isTopicsLockedGroup", chat.isTopicsLockedGroup)
+        w.trueBooleanField("isTagEditableGroup", chat.isTagEditableGroup)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1407,6 +1411,7 @@ object ChatCacheCodec {
             isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false),
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
+            isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0),
             restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L),

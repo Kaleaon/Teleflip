@@ -1186,6 +1186,8 @@ private fun applyChatPermissions(
                 it.isForum || it.viewAsTopics,
                 update.permissions,
             )
+        val isTagEditableGroup =
+            tagEditableGroupOf(it.chatType, update.permissions)
         val updated =
             it.copy(
                 isReadOnlyGroup = isReadOnlyGroup,
@@ -1198,6 +1200,7 @@ private fun applyChatPermissions(
                 isPollsOffGroup = isPollsOffGroup,
                 isInfoLockedGroup = isInfoLockedGroup,
                 isTopicsLockedGroup = isTopicsLockedGroup,
+                isTagEditableGroup = isTagEditableGroup,
             )
         if (updated != it) updated else it
     }

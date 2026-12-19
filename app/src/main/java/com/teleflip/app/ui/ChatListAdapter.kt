@@ -315,18 +315,14 @@ class ChatListAdapter(
             val scheduledSuffix = ScheduledMessagesLabel.metaSuffix(chat.hasScheduledMessages)
             // Chat-level protected content reuses the message-level
             // label: hasProtectedContent means content cannot be saved.
-            val protectedSuffix =
-                ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent)
+            val protectedSuffix = ProtectedContentLabel.metaSuffix(canBeSaved = !chat.hasProtectedContent)
             val topicsSuffix = ViewAsTopicsLabel.metaSuffix(chat.viewAsTopics)
             val translatableSuffix = TranslatableChatLabel.metaSuffix(chat.isTranslatable)
             val welcomeSuffix = WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages)
             val silentSuffix = DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification)
             val blockedSuffix = BlockedChatLabel.metaSuffix(chat.blockListState)
             val videoChatSuffix = VideoChatLabel.metaSuffix(chat.videoChatState)
-            val joinRequestsSuffix =
-                PendingJoinRequestsLabel.metaSuffix(
-                    chat.pendingJoinRequestCount,
-                )
+            val joinRequestsSuffix = PendingJoinRequestsLabel.metaSuffix(chat.pendingJoinRequestCount)
             val emojiStatusSuffix =
                 EmojiStatusLabel.metaSuffix(chat.hasEmojiStatus)
             val replyKeyboardSuffix =
@@ -358,6 +354,7 @@ class ChatListAdapter(
             val pollsOffSuffix = PollsOffLabel.metaSuffix(chat.isPollsOffGroup)
             val infoLockedSuffix = InfoLockedLabel.metaSuffix(chat.isInfoLockedGroup)
             val topicsLockedSuffix = TopicsLockedLabel.metaSuffix(chat.isTopicsLockedGroup)
+            val tagEditableSuffix = TagEditableLabel.metaSuffix(chat.isTagEditableGroup)
             val verificationWarningSuffix = VerificationWarningLabel.metaSuffix(chat.verificationWarningState)
             val restrictionSuffix = RestrictedChatLabel.metaSuffix(chat.restrictionState)
             val paidMessagesSuffix = PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount)
@@ -410,7 +407,7 @@ class ChatListAdapter(
                 messageSenderSuffix.orEmpty() + onlineMembersSuffix.orEmpty() + readOnlyGroupSuffix.orEmpty() + textOnlyGroupSuffix.orEmpty() +
                 reactionsOffSuffix.orEmpty() + linkPreviewsOffSuffix.orEmpty() +
                 pinningOffSuffix.orEmpty() + invitesOffSuffix.orEmpty() + otherMessagesOffSuffix.orEmpty() + pollsOffSuffix.orEmpty() +
-                infoLockedSuffix.orEmpty() + topicsLockedSuffix.orEmpty()
+                infoLockedSuffix.orEmpty() + topicsLockedSuffix.orEmpty() + tagEditableSuffix.orEmpty()
         }
 
         private fun metaContentDescription(chat: ChatModel): String? =
@@ -503,15 +500,10 @@ class ChatListAdapter(
                 OtherMessagesOffLabel.contentDescription(
                     chat.isOtherMessagesOffGroup,
                 ),
-                PollsOffLabel.contentDescription(
-                    chat.isPollsOffGroup,
-                ),
-                InfoLockedLabel.contentDescription(
-                    chat.isInfoLockedGroup,
-                ),
-                TopicsLockedLabel.contentDescription(
-                    chat.isTopicsLockedGroup,
-                ),
+                PollsOffLabel.contentDescription(chat.isPollsOffGroup),
+                InfoLockedLabel.contentDescription(chat.isInfoLockedGroup),
+                TopicsLockedLabel.contentDescription(chat.isTopicsLockedGroup),
+                TagEditableLabel.contentDescription(chat.isTagEditableGroup),
             ).joinToString(", ").ifEmpty { null }
 
         fun clearImage() {
