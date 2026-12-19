@@ -103,9 +103,12 @@ class ChatCacheWiringTest {
         // RESTORE_MESSAGE_CHAT_LIMIT chats get messages back,
         // each capped at the tail limit; the chat list itself
         // restores whole.
+        // Explicit list order (chat 1 at the top): restore sorts
+        // pinned-first like the live list, and the message bound
+        // follows that displayed order, not cache-file order.
         val chats =
             (1..20).map { i ->
-                ChatModel(i.toLong(), "Chat $i", "Hi", "10:00", 0, ChatType.GROUP, "G")
+                ChatModel(i.toLong(), "Chat $i", "Hi", "10:00", 0, ChatType.GROUP, "G", order = (21 - i).toLong())
             }
         store().saveChats(chats.map { CachedChat.fromModel(it) })
         for (chat in chats) {

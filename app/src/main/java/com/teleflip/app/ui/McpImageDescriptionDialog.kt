@@ -1,10 +1,6 @@
 package com.teleflip.app.ui
 
 import android.content.Context
-import android.os.Bundle
-import android.view.KeyEvent
-import android.widget.ScrollView
-import android.widget.TextView
 import com.teleflip.app.R
 
 /**
@@ -19,73 +15,15 @@ import com.teleflip.app.R
  */
 class McpImageDescriptionDialog(
     context: Context,
-    private val description: String,
-    private val onReadAloud: (text: String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
-    private val onStopReading: () -> Unit,
-) : BaseDialog(context) {
-    private var readingAloud = false
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.dialog_mcp_image_description)
-        setupDismissKeys()
-
-        val tvDescription = findViewById<TextView>(R.id.tv_mcp_image_description)
-        tvDescription?.text = description
-        tvDescription?.announceForAccessibility(description)
-        findViewById<ScrollView>(R.id.scroll_mcp_image_description)?.let {
-            registerDpadScroll(it, requestInitialFocus = true)
-        }
-        updateSoftkeys()
-    }
-
-    private fun startReading() {
-        readingAloud = true
-        updateSoftkeys()
-        onReadAloud(description, ::onReadingFinished, { onReadingFinished() })
-    }
-
-    private fun onReadingFinished() {
-        readingAloud = false
-        updateSoftkeys()
-    }
-
-    private fun stopReading() {
-        onStopReading()
-        onReadingFinished()
-    }
-
-    private fun updateSoftkeys() {
-        setupSoftkeys(
-            left = if (readingAloud) "Stop" else "Read aloud",
-            center = "",
-            right = "Back",
-            onLeft = { if (readingAloud) stopReading() else startReading() },
-            onCenter = null,
-            onRight = { dismiss() },
-        )
-    }
-
-    override fun dismiss() {
-        onStopReading()
-        super.dismiss()
-    }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
-
-    override fun onKeyDown(
-        keyCode: Int,
-        event: KeyEvent,
-    ): Boolean {
-        if (softkeyManager?.handleKeyEvent(keyCode, event) == true) {
-            return true
-        }
-        if (isBackOrRightSoftKey(keyCode)) {
-            dismiss()
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
-    }
-}
+    description: String,
+    onReadAloud: (text: String, onDone: () -> Unit, onError: (String) -> Unit) -> Unit,
+    onStopReading: () -> Unit,
+) : McpReadAloudResultDialog(
+        context = context,
+        layoutResId = R.layout.dialog_mcp_image_description,
+        bodyTextViewId = R.id.tv_mcp_image_description,
+        scrollViewId = R.id.scroll_mcp_image_description,
+        bodyText = description,
+        onReadAloud = onReadAloud,
+        onStopReading = onStopReading,
+    )

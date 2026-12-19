@@ -90,7 +90,7 @@ class KeypadReferenceTest {
             .filter { it.isNotEmpty() }
             .joinToString(" ")
 
-    /** The README keypad table: key -> the six context cells, in table order. */
+    /** The README keypad table: key -> the seven context cells, in table order. */
     private fun readmeTable(): Map<String, List<String>> {
         val lines = repoFile("README.md").readLines()
         val header = lines.firstOrNull { it.trimStart().startsWith("| Key |") }
@@ -102,8 +102,17 @@ class KeypadReferenceTest {
                 .dropLast(1)
                 .map { normalizeCell(it) }
         assertEquals(
-            "README keypad header must name the six contexts",
-            listOf("Key", "In Chat List", "In Conversation", "In Media Viewer", "In Text Field", "In Browser", "In Pictures"),
+            "README keypad header must name the seven contexts",
+            listOf(
+                "Key",
+                "In Chat List",
+                "In Conversation",
+                "In Media Viewer",
+                "In Text Field",
+                "In Browser",
+                "In Pictures",
+                "In Calls",
+            ),
             headerCells,
         )
         val rows = LinkedHashMap<String, List<String>>()
@@ -115,15 +124,15 @@ class KeypadReferenceTest {
                     .drop(1)
                     .dropLast(1)
                     .map { normalizeCell(it) }
-            assertEquals("README keypad row must have 7 cells: $line", 7, cells.size)
+            assertEquals("README keypad row must have 8 cells: $line", 8, cells.size)
             rows[cells[0]] = cells.drop(1)
         }
-        assertEquals("README keypad table must list ten keys", 10, rows.size)
+        assertEquals("README keypad table must list thirteen keys", 13, rows.size)
         return rows
     }
 
     @Test
-    fun sixContextsInReadmeOrder() {
+    fun sevenContextsInReadmeOrder() {
         assertEquals(
             listOf(
                 "In Chat List",
@@ -132,20 +141,56 @@ class KeypadReferenceTest {
                 "In Text Field",
                 "In Browser",
                 "In Pictures",
+                "In Calls",
             ),
             KeypadReference.SECTIONS.map { it.context },
         )
     }
 
     @Test
-    fun everySectionListsAllTenKeysInOrder() {
+    fun everySectionListsAllThirteenKeysInOrder() {
         for (section in KeypadReference.SECTIONS) {
             assertEquals(
-                "Section ${section.context} must list all ten keys",
+                "Section ${section.context} must list all thirteen keys",
                 KeypadReference.KEYS,
                 section.rows.map { it.key },
             )
         }
+    }
+
+    @Test
+    fun formatAsTextUsesPlainLanguageAndCoversLiveShortcuts() {
+        val text = KeypadReference.formatAsText()
+        assertTrue("Rendered text must not contain WebView jargon", !text.contains("webview", ignoreCase = true))
+        assertTrue("Rendered text must use plain browsing language", text.contains("When browsing a page"))
+
+        val chatList = text.substringAfter("IN CHAT LIST").substringBefore("IN CONVERSATION")
+        assertTrue("Chat List must map Key 0 to Settings", chatList.contains("Key 0 — Open Settings"))
+        assertTrue("Chat List must map Key # to next unread", chatList.contains("Key # — Jump to next unread chat"))
+        assertTrue("Chat List must map Call / Green Button to Calls", chatList.contains("Call / Green Button — Open Calls"))
+
+        val conversation = text.substringAfter("IN CONVERSATION").substringBefore("IN MEDIA VIEWER")
+        assertTrue("Conversation must describe compose T9 and 4/6 voice seek", conversation.contains("Type into compose (T9)"))
+        assertTrue("Conversation must describe 4/6 voice seek", conversation.contains("4/6 seek focused playing or paused voice note"))
+        assertTrue("Conversation must describe Key 0 Jump to Bottom / space", conversation.contains("Key 0 — Jump to Bottom"))
+        assertTrue("Conversation must describe Key * symbols", conversation.contains("Key * — Symbols & Emoji picker in compose"))
+        assertTrue("Conversation must describe Key # case mode", conversation.contains("Key # — Toggle Case Mode"))
+
+        val browser = text.substringAfter("IN BROWSER").substringBefore("IN PICTURES")
+        assertTrue("Browser must describe 5 Reader mode", browser.contains("5 Reader mode"))
+        assertTrue("Browser must describe 4/6/9 Find in page", browser.contains("4/6/9 Find in page"))
+        assertTrue(
+            "Browser must describe Key 0 top of page and fullscreen restart",
+            browser.contains("Key 0 — Jump to top of page; fullscreen video: restart"),
+        )
+        assertTrue("Browser must describe Key # bottom of page", browser.contains("Key # — Jump to bottom of page"))
+        assertTrue("Browser must describe fullscreen video controls", browser.contains("Fullscreen video: 4/6 seek ±5s, 5 mute, 3 speed"))
+
+        val calls = text.substringAfter("IN CALLS")
+        assertTrue("Calls must describe All / Missed tab switching", calls.contains("Switch All / Missed tabs"))
+        assertTrue("Calls must describe Call / Green Button", calls.contains("Call / Green Button — Redial selected call"))
+        assertTrue("Calls must describe End Call", calls.contains("End Call — End ongoing call"))
+        assertTrue("Calls must describe Headset Hook", calls.contains("Headset Hook — Answer incoming call / End ongoing call"))
     }
 
     @Test

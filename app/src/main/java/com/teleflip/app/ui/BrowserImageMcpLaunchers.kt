@@ -103,7 +103,11 @@ class BrowserImageMcpLaunchers(
     fun showMcpTestDialog() {
         val config = McpStorage.getConfig(activity)
         McpTestDialog(activity, activity.lifecycleScope, config) {
-            McpSettingsDialog(activity, keypadTimeoutMs()).show()
+            McpSettingsDialog(
+                context = activity,
+                timeoutMs = keypadTimeoutMs(),
+                onOpenSpeechTest = { showMcpTestDialog() },
+            ).show()
         }.show()
     }
 }

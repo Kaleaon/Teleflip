@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.export.ExportFormat
@@ -12,7 +11,6 @@ import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.telegram.TelegramManager
 
 /** Navigation host seams for [ChatListOptionsDialogs]. */
-@Suppress("ComplexInterface")
 interface ChatListNavHost {
     fun focusedOrTopChat(): ChatModel?
 
@@ -25,17 +23,9 @@ interface ChatListNavHost {
 
     fun showSettings()
 
-    fun showChatFoldersManager(openerView: View?)
-
-    fun folderOpenerView(): View?
-
     fun openBrowser()
 
     fun showImageBrowser()
-
-    fun showMcpTest()
-
-    fun showLogoutConfirmation()
 }
 
 /** Per-chat action host seams for [ChatListOptionsDialogs]. */
@@ -167,93 +157,33 @@ class ChatListOptionsDialogs(
         val focusedChat = hosts.nav.focusedOrTopChat()
         val options = mutableListOf<MenuOption>()
 
-        val unreadChats = hosts.chat.unreadChatsInActiveTab()
-        if (unreadChats.isNotEmpty()) {
-            val tabName = hosts.chat.activeTabName()
+        options.add(
+            MenuOption(options.size + 1, "➕ New Chat / Group / Channel") {
+                showNewChatDialog()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🔍 Search (Chats, Contacts, Messages)") {
+                showSearchDialog()
+            },
+        )
+        if (focusedChat != null) {
             options.add(
-                MenuOption(options.size + 1, "✓✓ Mark all read (${unreadChats.size})") {
-                    showMarkAllReadConfirmation(tabName, unreadChats)
+                MenuOption(options.size + 1, "💬 This Chat: ${focusedChat.title} ▸") {
+                    showFocusedChatOptionsMenu(focusedChat)
                 },
             )
         }
-
-        addGeneralChatListOptions(options)
-        if (focusedChat != null) {
-            addFocusedChatOptions(options, focusedChat)
-        }
-
-        options.add(MenuOption(options.size + 1, "Open Telegram link / Join chat") { holders.featureMenus.invite() })
-        if (focusedChat != null) {
-            val unreadLabel = if (focusedChat.isMarkedUnread) "Clear unread mark" else "Mark as unread"
-            options.add(MenuOption(options.size + 1, unreadLabel) { holders.featureMenus.unread(focusedChat) })
-        }
         options.add(
-            MenuOption(options.size + 1, "🔄 Refresh Chats") {
-                telegramManager.loadChats()
-                notify("Refreshing chats...", false)
+            MenuOption(options.size + 1, "⭐ Saved Messages") {
+                telegramManager.openSavedMessages { savedChat, error ->
+                    if (savedChat != null) hosts.nav.openConversation(savedChat) else notify(error ?: "Could not open Saved Messages", true)
+                }
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🔄 Reconnect") {
-                telegramManager.retryConnection()
-                notify("Reconnecting...", false)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🌐 Proxy Settings") {
-                ProxySettingsDialog(
-                    context = activity,
-                    telegramManager = telegramManager,
-                    timeoutMs = telegramManager.keypadTimeoutMs,
-                ).show()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🩺 Diagnostics & Error Log") {
-                DiagnosticsDialog(activity).show()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🚪 Log Out") {
-                hosts.nav.showLogoutConfirmation()
-            },
-        )
-        OptionsMenuDialog(activity, "Chat Options", options).show()
-    }
-
-    private fun showMarkAllReadConfirmation(
-        tabName: String,
-        unreadChats: List<ChatModel>,
-    ) {
-        val chatIds = unreadChats.map { it.id }
-        val spec = UnreadJumpPolicy.buildMarkAllReadSpec(tabName, chatIds.size)
-        DestructiveActionDialog(
-            context = activity,
-            spec = spec,
-            onConfirm = {
-                val count = telegramManager.markChatsAsRead(chatIds)
-                val chatWord = if (count == 1) "chat" else "chats"
-                notify("Marked $count $chatWord as read", false)
-            },
-        ).show()
-    }
-
-    private fun addGeneralChatListOptions(options: MutableList<MenuOption>) {
-        val activeSlot = AccountSlots.activeSlot(activity)
-        val accountsLabel =
-            AccountListLabels.settingsLabel(
-                activeSlot = activeSlot,
-                occupied = AccountSlots.occupiedSlots(activity),
-                savedLabel = AccountSlots.label(activity, activeSlot),
-            )
-        options.add(
-            MenuOption(options.size + 1, accountsLabel) {
-                hosts.nav.showAccounts()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
-                hosts.nav.showSettings()
+            MenuOption(options.size + 1, "👥 Telegram Contacts") {
+                holders.contactsProfileDialogs.showContactsMenu()
             },
         )
         val missedCalls = telegramManager.missedCallCount.value
@@ -263,22 +193,6 @@ class ChatListOptionsDialogs(
                 if (missedCalls > 0) "📞 Calls ($missedCalls missed)" else "📞 Calls",
             ) {
                 hosts.showCalls(false)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📁 Chat Folders") {
-                val openerView = hosts.nav.folderOpenerView()
-                hosts.nav.showChatFoldersManager(openerView)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🌐 Browser") {
-                hosts.nav.openBrowser()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "🖼 Pictures") {
-                hosts.nav.showImageBrowser()
             },
         )
         val unseenStories = telegramManager.storyPosters.value.sumOf { it.unseenCount }
@@ -291,43 +205,20 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🎤 MCP Speech Test") {
-                hosts.nav.showMcpTest()
+            MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
+                hosts.nav.showSettings()
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🔍 Search (Chats, Contacts, Messages)") {
-                showSearchDialog()
+            MenuOption(options.size + 1, "⋯ More Tools ▸") {
+                showMoreToolsMenu()
             },
         )
-        options.add(
-            MenuOption(options.size + 1, "➕ New Chat / Group / Channel") {
-                showNewChatDialog()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "⭐ Saved Messages") {
-                telegramManager.openSavedMessages { savedChat, error ->
-                    if (savedChat != null) hosts.nav.openConversation(savedChat) else notify(error ?: "Could not open Saved Messages", true)
-                }
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "💎 Premium, Stars & Gifts") {
-                holders.reportStatsDialogs.showPremiumStarsMenu()
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "👥 Telegram Contacts") {
-                holders.contactsProfileDialogs.showContactsMenu()
-            },
-        )
+        OptionsMenuDialog(activity, "Chat Options", options).show()
     }
 
-    private fun addFocusedChatOptions(
-        options: MutableList<MenuOption>,
-        focusedChat: ChatModel,
-    ) {
+    private fun showFocusedChatOptionsMenu(focusedChat: ChatModel) {
+        val options = mutableListOf<MenuOption>()
         val pinLabel = if (focusedChat.isPinned) "📌 Unpin ${focusedChat.title}" else "📌 Pin ${focusedChat.title}"
         val chatListTarget = hosts.chat.activeChatListTarget()
         options.add(
@@ -362,10 +253,16 @@ class ChatListOptionsDialogs(
                 holders.chatMuteBlockedUsersDialogs.showChatMuteDialog(focusedChat.id, focusedChat.isMuted, focusedChat.title)
             },
         )
+        options.add(buildUnifiedReadUnreadOption(options.size + 1, focusedChat))
         val archiveLabel = if (focusedChat.isArchived) "📤 Unarchive ${focusedChat.title}" else "📦 Archive ${focusedChat.title}"
         options.add(
             MenuOption(options.size + 1, archiveLabel) {
                 hosts.chat.archiveOrUnarchive(focusedChat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "📁 Assign ${focusedChat.title} to Folder...") {
+                holders.chatFolderAppearanceDialogs.showAssignChatFolderMenu(focusedChat)
             },
         )
         options.add(
@@ -374,33 +271,137 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "📁 Assign ${focusedChat.title} to Folder...") {
-                holders.chatFolderAppearanceDialogs.showAssignChatFolderMenu(focusedChat)
+            MenuOption(options.size + 1, "⚙️ More Chat Settings ▸") {
+                showMoreChatSettingsMenu(focusedChat)
             },
         )
-        if (focusedChat.unreadCount > 0) {
-            options.add(
-                MenuOption(options.size + 1, "✓✓ Mark ${focusedChat.title} Read") {
+        OptionsMenuDialog(
+            context = activity,
+            title = "This Chat: ${focusedChat.title}",
+            options = options,
+            onCancel = { showChatListOptionsMenu() },
+        ).show()
+    }
+
+    private fun buildUnifiedReadUnreadOption(
+        id: Int,
+        focusedChat: ChatModel,
+    ): MenuOption =
+        when {
+            focusedChat.unreadCount > 0 ->
+                MenuOption(id, "✓✓ Mark ${focusedChat.title} Read") {
                     telegramManager.markChatAsRead(focusedChat.id)
                     notify("Marked ${focusedChat.title} as read", false)
+                }
+            focusedChat.isMarkedUnread ->
+                MenuOption(id, "✓✓ Clear unread mark") {
+                    holders.featureMenus.unread(focusedChat)
+                }
+            else ->
+                MenuOption(id, "Mark as unread") {
+                    holders.featureMenus.unread(focusedChat)
+                }
+        }
+
+    private fun showMoreChatSettingsMenu(focusedChat: ChatModel) {
+        val options =
+            listOf(
+                MenuOption(1, "🖼 Chat Wallpaper...") {
+                    holders.chatFolderAppearanceDialogs.showWallpaperPicker(focusedChat)
+                },
+                MenuOption(2, "💬 Chat Theme...") {
+                    holders.chatFolderAppearanceDialogs.showChatThemePicker(focusedChat)
+                },
+                MenuOption(3, "📥 Export Chat History") {
+                    showChatExportFormatDialog(focusedChat.id, focusedChat.title)
+                },
+            )
+        OptionsMenuDialog(
+            context = activity,
+            title = "More Chat Settings",
+            options = options,
+            onCancel = { showFocusedChatOptionsMenu(focusedChat) },
+        ).show()
+    }
+
+    private fun showMoreToolsMenu() {
+        val options = mutableListOf<MenuOption>()
+        val unreadChats = hosts.chat.unreadChatsInActiveTab()
+        if (unreadChats.isNotEmpty()) {
+            val tabName = hosts.chat.activeTabName()
+            options.add(
+                MenuOption(options.size + 1, "✓✓ Mark all read (${unreadChats.size})") {
+                    showMarkAllReadConfirmation(tabName, unreadChats)
                 },
             )
         }
+        val activeSlot = AccountSlots.activeSlot(activity)
+        val accountsLabel =
+            AccountListLabels.settingsLabel(
+                activeSlot = activeSlot,
+                occupied = AccountSlots.occupiedSlots(activity),
+                savedLabel = AccountSlots.label(activity, activeSlot),
+            )
         options.add(
-            MenuOption(options.size + 1, "🖼 Chat Wallpaper...") {
-                holders.chatFolderAppearanceDialogs.showWallpaperPicker(focusedChat)
+            MenuOption(options.size + 1, accountsLabel) {
+                hosts.nav.showAccounts()
             },
         )
         options.add(
-            MenuOption(options.size + 1, "💬 Chat Theme...") {
-                holders.chatFolderAppearanceDialogs.showChatThemePicker(focusedChat)
+            MenuOption(options.size + 1, "Open Telegram link / Join chat") {
+                holders.featureMenus.invite()
             },
         )
         options.add(
-            MenuOption(options.size + 1, "📥 Export Chat History") {
-                showChatExportFormatDialog(focusedChat.id, focusedChat.title)
+            MenuOption(options.size + 1, "🌐 Browser") {
+                hosts.nav.openBrowser()
             },
         )
+        options.add(
+            MenuOption(options.size + 1, "🖼 Pictures") {
+                hosts.nav.showImageBrowser()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "💎 Premium, Stars & Gifts") {
+                holders.reportStatsDialogs.showPremiumStarsMenu()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🔄 Refresh Chats") {
+                telegramManager.loadChats()
+                notify("Refreshing chats...", false)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "🔄 Reconnect") {
+                telegramManager.retryConnection()
+                notify("Reconnecting...", false)
+            },
+        )
+        OptionsMenuDialog(
+            context = activity,
+            title = "More Tools",
+            options = options,
+            onCancel = { showChatListOptionsMenu() },
+        ).show()
+    }
+
+    private fun showMarkAllReadConfirmation(
+        tabName: String,
+        unreadChats: List<ChatModel>,
+    ) {
+        val chatIds = unreadChats.map { it.id }
+        val spec = UnreadJumpPolicy.buildMarkAllReadSpec(tabName, chatIds.size)
+        DestructiveActionDialog(
+            context = activity,
+            spec = spec,
+            onConfirm = {
+                val count = telegramManager.markChatsAsRead(chatIds)
+                val chatWord = if (count == 1) "chat" else "chats"
+                notify("Marked $count $chatWord as read", false)
+            },
+        ).show()
     }
 
     fun showChatExportFormatDialog(

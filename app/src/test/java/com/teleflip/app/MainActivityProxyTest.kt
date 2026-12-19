@@ -554,7 +554,7 @@ class MainActivityProxyTest {
     }
 
     @Test
-    fun testChatListOptionsMenuExposesProxySettingsAndReconnect() {
+    fun testChatListOptionsMenuExposesReconnectInMoreToolsAndOmitsRedundantProxySettings() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
 
@@ -566,12 +566,22 @@ class MainActivityProxyTest {
         optionsDialogs.showChatListOptionsMenu()
         ShadowLooper.idleMainLooper()
 
-        val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-        assertNotNull("Expected Chat Options dialog to open", dialog)
-        val options = extractMenuOptions(dialog!!)
-        assertTrue("Chat Options must include Reconnect", options.any { it.title.contains("Reconnect") })
-        assertTrue("Chat Options must include Proxy Settings", options.any { it.title.contains("Proxy Settings") })
-        dialog.dismiss()
+        val rootDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected Chat Options dialog to open", rootDialog)
+        val rootOptions = extractMenuOptions(rootDialog!!)
+        assertFalse("Root Chat Options should omit redundant Proxy Settings", rootOptions.any { it.title.contains("Proxy Settings") })
+        val moreTools = rootOptions.firstOrNull { it.title.contains("More Tools") }
+        assertNotNull("Root Chat Options must include More Tools", moreTools)
+
+        rootDialog.dismiss()
+        moreTools!!.action.invoke()
+        ShadowLooper.idleMainLooper()
+
+        val moreToolsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected More Tools dialog to open", moreToolsDialog)
+        val moreToolsOptions = extractMenuOptions(moreToolsDialog!!)
+        assertTrue("More Tools must include Reconnect", moreToolsOptions.any { it.title.contains("Reconnect") })
+        moreToolsDialog.dismiss()
     }
 
     @Test

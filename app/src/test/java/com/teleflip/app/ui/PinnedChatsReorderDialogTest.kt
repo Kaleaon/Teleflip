@@ -153,6 +153,17 @@ class PinnedChatsReorderDialogTest {
         return field.get(dialog) as List<MenuOption>
     }
 
+    private fun openThisChatSubmenu(optionsDialogs: ChatListOptionsDialogs): OptionsMenuDialog {
+        optionsDialogs.showChatListOptionsMenu()
+        shadowOf(Looper.getMainLooper()).idle()
+        val rootDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val thisChatOption = extractMenuOptions(rootDialog).first { it.title.startsWith("💬 This Chat:") }
+        rootDialog.dismiss()
+        thisChatOption.action.invoke()
+        shadowOf(Looper.getMainLooper()).idle()
+        return ShadowDialog.getLatestDialog() as OptionsMenuDialog
+    }
+
     @Test
     fun optionsMenuShowsReorderPinnedChatsOnlyWhenAtLeastTwoPinnedChatsExist() {
         val tm = extractTelegramManager(activity)
@@ -162,10 +173,8 @@ class PinnedChatsReorderDialogTest {
         tm.setChatsForTesting(listOf(pinnedChat(1L, "Mom", 400L)))
         showChatList(activity)
         waitForChatList(activity, listOf(1L))
-        optionsDialogs.showChatListOptionsMenu()
-        shadowOf(Looper.getMainLooper()).idle()
 
-        val singleDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val singleDialog = openThisChatSubmenu(optionsDialogs)
         val singleTitles = extractMenuOptions(singleDialog).map { it.title }
         assertFalse("Reorder pinned chats must be hidden for 1 pinned chat", singleTitles.any { it.contains("Reorder pinned chats") })
         singleDialog.dismiss()
@@ -175,10 +184,8 @@ class PinnedChatsReorderDialogTest {
         tm.setChatsForTesting(listOf(pinnedChat(1L, "Mom", 400L), pinnedChat(2L, "Work Team", 300L)))
         showChatList(activity)
         waitForChatList(activity, listOf(1L, 2L))
-        optionsDialogs.showChatListOptionsMenu()
-        shadowOf(Looper.getMainLooper()).idle()
 
-        val multiDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val multiDialog = openThisChatSubmenu(optionsDialogs)
         val multiOptions = extractMenuOptions(multiDialog)
         val multiTitles = multiOptions.map { it.title }
         val pinIdx = multiTitles.indexOfFirst { it.contains("Unpin Mom") || it.contains("Pin Mom") }
@@ -199,10 +206,8 @@ class PinnedChatsReorderDialogTest {
         tabFilter.isFoldersTabSelected = true
         tabFilter.activeFolderId = null
         tabFilter.activeFolderFilter = null
-        optionsDialogs.showChatListOptionsMenu()
-        shadowOf(Looper.getMainLooper()).idle()
 
-        val aggDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val aggDialog = openThisChatSubmenu(optionsDialogs)
         val aggTitles = extractMenuOptions(aggDialog).map { it.title }
         assertFalse("Reorder pinned chats must be hidden on All Folders aggregate tab", aggTitles.any { it.contains("Reorder pinned chats") })
         aggDialog.dismiss()

@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -218,5 +219,73 @@ class ChatTranslationCoordinatorTest {
         assertEquals("fr", lang)
         assertEquals("fr:1" to "fr", coordinator.resolveTranslation(messages[0]))
         assertEquals(listOf("en", "fr"), requests.map { it.language })
+    }
+
+    @Test
+    fun resolveTranslationSkipsTargetLanguageForInactiveChatsAndBlankMessages() {
+        var targetLangCalls = 0
+        val coordinator =
+            ChatTranslationCoordinator(
+                translateMessage = { _, _, _, _ -> },
+                getTargetLanguage = {
+                    targetLangCalls++
+                    "en"
+                },
+                setTargetLanguage = {},
+                postToMain = { it() },
+                onMessageTranslated = { _, _ -> },
+                onChatTranslationStateChanged = {},
+                onShowToast = { _, _ -> },
+            )
+
+        val message = textMessage(1L, text = "Hola")
+        assertNull(coordinator.resolveTranslation(message))
+        assertEquals(0, targetLangCalls)
+
+        coordinator.toggleChatTranslation(100L, listOf(message), firstVisible = 0, lastVisible = 0)
+        targetLangCalls = 0
+
+        val blankMessage = textMessage(2L, text = "   ", mediaCaption = "")
+        assertNull(coordinator.resolveTranslation(blankMessage))
+        assertEquals(0, targetLangCalls)
+    }
+
+    @Test
+    fun trimMemoryClearsCacheAndFailedKeysAtTrimThresholdWhilePreservingChatState() {
+        val coordinator =
+            ChatTranslationCoordinator(
+                translateMessage = { _, messageId, _, done ->
+                    if (messageId == 1L) {
+                        done(Result.success(TdApi.FormattedText("Hello 1", emptyArray())))
+                    } else {
+                        done(Result.failure(IllegalStateException("temporary network error")))
+                    }
+                },
+                getTargetLanguage = { "en" },
+                setTargetLanguage = {},
+                postToMain = { it() },
+                onMessageTranslated = { _, _ -> },
+                onChatTranslationStateChanged = {},
+                onShowToast = { _, _ -> },
+            )
+
+        val msg1 = textMessage(1L, text = "Hola 1")
+        val msg2 = textMessage(2L, text = "Hola 2")
+        coordinator.toggleChatTranslation(100L, listOf(msg1, msg2), firstVisible = 0, lastVisible = 1)
+        coordinator.hideBar(200L)
+
+        assertEquals(1, coordinator.cachedCountForTesting())
+        assertEquals(1, coordinator.failedCountForTesting())
+
+        coordinator.trimMemory(ImageCachePolicy.TRIM_CLEAR_LEVEL - 1)
+        assertEquals(1, coordinator.cachedCountForTesting())
+        assertEquals(1, coordinator.failedCountForTesting())
+
+        coordinator.trimMemory(ImageCachePolicy.TRIM_CLEAR_LEVEL)
+        assertEquals(0, coordinator.cachedCountForTesting())
+        assertEquals(0, coordinator.failedCountForTesting())
+        assertTrue(coordinator.isChatTranslated(100L))
+        assertTrue(coordinator.isBarHidden(200L))
+        assertNull(coordinator.resolveTranslation(msg1))
     }
 }

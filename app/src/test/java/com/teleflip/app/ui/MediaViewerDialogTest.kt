@@ -12,6 +12,7 @@ import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.VideoView
+import androidx.core.view.ViewCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil.Coil
@@ -98,13 +99,14 @@ class MediaViewerDialogTest {
         dialog.show()
         val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
         assertEquals("Play", centerSoftkey.text.toString())
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_play_pause).visibility)
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_rewind).visibility)
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_fast_forward).visibility)
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_speed).visibility)
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_save).visibility)
-        assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
         assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_zoom_in).visibility)
         dialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
         assertEquals(1.25f, dialog.playbackSpeed)
         dialog.dismiss()
@@ -138,8 +140,10 @@ class MediaViewerDialogTest {
 
         // Buttons are highlighted on open (Joe, Dec 13 2026):
         // arrows move the highlight, they do not pan.
-        val zoomIn = dialog.findViewById<View>(R.id.btn_viewer_zoom_in)
-        val zoomOut = dialog.findViewById<View>(R.id.btn_viewer_zoom_out)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
+        val zoomIn = dialog.findViewById<View>(R.id.btn_zoom_in)
+        val zoomOut = dialog.findViewById<View>(R.id.btn_zoom_out)
         assertTrue("first control button should start highlighted", zoomIn.isFocused)
 
         val rightEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -152,10 +156,10 @@ class MediaViewerDialogTest {
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, leftEvent))
         assertTrue("Left should highlight Zoom + again", zoomIn.isFocused)
 
-        // Down crosses to the second button row, Up comes back.
+        // Photo mode exposes a single button row, so Down and Up stay on Zoom +.
         val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_DOWN, downEvent))
-        assertTrue(dialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
+        assertTrue(zoomIn.isFocused)
         val upEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, upEvent))
         assertTrue(zoomIn.isFocused)
@@ -176,11 +180,11 @@ class MediaViewerDialogTest {
         assertTrue(dialog.dispatchKeyEvent(centerEvent))
         assertEquals(1.5f, dialog.zoomLevel)
 
-        // Walk the highlight to Save (Zoom -, Reset, Save) and
+        // Walk the highlight across the single photo row to Save and
         // press it with Center.
         val rightEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
-        repeat(3) { dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, rightEvent) }
-        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_save).isFocused)
+        repeat(7) { dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, rightEvent) }
+        assertTrue(dialog.findViewById<View>(R.id.btn_save).isFocused)
         assertTrue(dialog.dispatchKeyEvent(centerEvent))
         assertEquals(samplePhotoMessage.id, savedMessage?.id)
 
@@ -192,7 +196,7 @@ class MediaViewerDialogTest {
 
         // `*` again returns to the buttons.
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, starEvent))
-        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_zoom_in).isFocused)
+        assertTrue(dialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
 
         dialog.dismiss()
     }
@@ -832,19 +836,24 @@ class MediaViewerDialogTest {
         val dialog = MediaViewerDialog(context, samplePhotoMessage, { savedMessage = it }, {})
         dialog.show()
 
-        val btnZoomIn = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_zoom_in)
-        val btnZoomOut = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_zoom_out)
-        val btnReset = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_reset)
-        val btnSave = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_save)
+        val layoutControls = dialog.findViewById<View>(R.id.layout_viewer_controls)
+        val layoutFooterActions = dialog.findViewById<View>(R.id.layout_viewer_footer_actions)
+        val btnZoomIn = dialog.findViewById<android.widget.Button>(R.id.btn_zoom_in)
+        val btnZoomOut = dialog.findViewById<android.widget.Button>(R.id.btn_zoom_out)
+        val btnReset = dialog.findViewById<android.widget.Button>(R.id.btn_reset)
+        val btnSave = dialog.findViewById<android.widget.Button>(R.id.btn_save)
 
         val btnPlayPause = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_play_pause)
         val btnSpeed = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_speed)
+        val btnVideoSave = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_save)
 
         assertNotNull(btnZoomIn)
         assertNotNull(btnZoomOut)
         assertNotNull(btnReset)
         assertNotNull(btnSave)
 
+        assertEquals(View.GONE, layoutControls.visibility)
+        assertEquals(View.VISIBLE, layoutFooterActions.visibility)
         assertEquals(View.VISIBLE, btnZoomIn.visibility)
         assertEquals(View.VISIBLE, btnZoomOut.visibility)
         assertEquals(View.VISIBLE, btnReset.visibility)
@@ -852,6 +861,7 @@ class MediaViewerDialogTest {
 
         assertEquals(View.GONE, btnPlayPause.visibility)
         assertEquals(View.GONE, btnSpeed.visibility)
+        assertEquals(View.GONE, btnVideoSave.visibility)
 
         assertTrue("btnZoomIn should be focusable", btnZoomIn.isFocusable)
         assertTrue("btnSave should be focusable", btnSave.isFocusable)
@@ -860,6 +870,10 @@ class MediaViewerDialogTest {
         assertEquals(1.0f, dialog.zoomLevel)
         btnZoomIn.performClick()
         assertTrue(dialog.zoomLevel > 1.0f)
+        val zoomedDesc = ContentDescriptionFormatter.getZoomDescription(context, dialog.zoomLevel)
+        assertEquals(zoomedDesc, ViewCompat.getStateDescription(btnZoomIn)?.toString())
+        assertEquals(zoomedDesc, ViewCompat.getStateDescription(btnZoomOut)?.toString())
+        assertEquals(zoomedDesc, ViewCompat.getStateDescription(btnReset)?.toString())
 
         // Click Reset button
         btnReset.performClick()
@@ -878,13 +892,17 @@ class MediaViewerDialogTest {
         val dialog = MediaViewerDialog(context, videoMessage, {}, {})
         dialog.show()
 
-        val btnZoomIn = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_zoom_in)
+        val layoutControls = dialog.findViewById<View>(R.id.layout_viewer_controls)
+        val layoutFooterActions = dialog.findViewById<View>(R.id.layout_viewer_footer_actions)
+        val btnZoomIn = dialog.findViewById<android.widget.Button>(R.id.btn_zoom_in)
         val btnPlayPause = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_play_pause)
         val btnRewind = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_rewind)
         val btnFastForward = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_fast_forward)
         val btnSpeed = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_speed)
         val btnSave = dialog.findViewById<android.widget.Button>(R.id.btn_viewer_save)
 
+        assertEquals(View.VISIBLE, layoutControls.visibility)
+        assertEquals(View.GONE, layoutFooterActions.visibility)
         assertEquals(View.GONE, btnZoomIn.visibility)
 
         assertEquals(View.VISIBLE, btnPlayPause.visibility)
@@ -913,9 +931,6 @@ class MediaViewerDialogTest {
         val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
         assertEquals("Zoom +", centerSoftkey.text.toString())
 
-        // Move down from Row 1 to Row 2 (footer HorizontalScrollView)
-        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
-
         val expectedFooterSteps =
             listOf(
                 R.id.btn_zoom_in to "Zoom +",
@@ -941,10 +956,13 @@ class MediaViewerDialogTest {
         assertTrue(dialog.findViewById<View>(R.id.btn_reset).isFocused)
         assertEquals("Reset", centerSoftkey.text.toString())
 
-        // Up returns to Row 1
+        // Up and Down stay on Reset since photo mode has a single button row
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
-        assertTrue(dialog.findViewById<View>(R.id.btn_viewer_save).isFocused)
-        assertEquals("Save", centerSoftkey.text.toString())
+        assertTrue(dialog.findViewById<View>(R.id.btn_reset).isFocused)
+        assertEquals("Reset", centerSoftkey.text.toString())
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(dialog.findViewById<View>(R.id.btn_reset).isFocused)
+        assertEquals("Reset", centerSoftkey.text.toString())
 
         dialog.dismiss()
     }
@@ -979,12 +997,12 @@ class MediaViewerDialogTest {
             val dialog = MediaViewerDialog(context, msg, {}, {})
             dialog.show()
 
+            assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
             assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
             footerIds.forEach { id ->
                 assertEquals("Footer button should be GONE for ${msg.mediaType}", View.GONE, dialog.findViewById<View>(id).visibility)
             }
             assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.btn_viewer_play_pause).visibility)
-            assertEquals(View.GONE, dialog.findViewById<View>(R.id.btn_viewer_zoom_in).visibility)
 
             // D-pad Down stays on Row 1 since Row 2 is hidden
             val playPause = dialog.findViewById<View>(R.id.btn_viewer_play_pause)
@@ -1115,9 +1133,9 @@ class MediaViewerDialogTest {
         dialog.show()
 
         val centerSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_center)
-        val btnZoomIn = dialog.findViewById<View>(R.id.btn_viewer_zoom_in)
-        val btnZoomOut = dialog.findViewById<View>(R.id.btn_viewer_zoom_out)
-        val btnSave = dialog.findViewById<View>(R.id.btn_viewer_save)
+        val btnZoomIn = dialog.findViewById<View>(R.id.btn_zoom_in)
+        val btnZoomOut = dialog.findViewById<View>(R.id.btn_zoom_out)
+        val btnSave = dialog.findViewById<View>(R.id.btn_save)
         assertEquals("Zoom", centerSoftkey.text.toString())
         assertFalse(btnZoomIn.isFocused)
 

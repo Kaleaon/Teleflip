@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.TranslationLanguagePolicy
@@ -39,7 +40,7 @@ class ChatTranslationCoordinator(
     private val failedKeys = BoundedSet<TranslationKey>(MAX_FAILED_KEYS)
     private val pendingQueue = ArrayDeque<TranslationKey>()
 
-    fun targetLanguage(): String = TranslationLanguagePolicy.normalizeCode(getTargetLanguage())
+    fun targetLanguage(): String = getTargetLanguage()
 
     fun shouldShowBanner(chat: ChatModel): Boolean = (chat.isTranslatable || chat.hasAutomaticTranslation) && !isBarHidden(chat.id)
 
@@ -110,13 +111,23 @@ class ChatTranslationCoordinator(
      * for [message]'s chat and a cached translation exists; otherwise `null`.
      */
     fun resolveTranslation(message: MessageModel): Pair<String, String>? {
+        if ((message.text.isBlank() && message.mediaCaption.isBlank()) || !isChatTranslated(message.chatId)) {
+            return null
+        }
         val lang = targetLanguage()
         val translated =
             synchronized(lock) {
-                if (message.chatId !in activeChats) return null
-                cache[TranslationKey(message.chatId, message.id, lang)]
-            } ?: return null
-        return translated to lang
+                if (message.chatId !in activeChats) null else cache[TranslationKey(message.chatId, message.id, lang)]
+            }
+        return translated?.let { it to lang }
+    }
+
+    fun trimMemory(level: Int) {
+        if (!ImageCachePolicy.shouldClearOnTrim(level)) return
+        synchronized(lock) {
+            cache.clear()
+            failedKeys.clear()
+        }
     }
 
     /**
@@ -251,6 +262,8 @@ class ChatTranslationCoordinator(
     }
 
     internal fun cachedCountForTesting(): Int = cache.size()
+
+    internal fun failedCountForTesting(): Int = synchronized(lock) { failedKeys.size() }
 
     companion object {
         const val DEFAULT_MAX_CACHE_ENTRIES = 250
