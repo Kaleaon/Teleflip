@@ -131,6 +131,7 @@ class SettingsRenderFlow(
         val etId = livId?.editText
         val etHash = livHash?.editText
         val btnKeypadTimeout = view.findViewById<Button>(R.id.btn_keypad_timeout)
+        val btnUndoTimeout = view.findViewById<Button>(R.id.btn_undo_timeout)
         val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val btnNotificationScopes = view.findViewById<Button>(R.id.btn_notification_scopes)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
@@ -147,7 +148,7 @@ class SettingsRenderFlow(
         btnStarSubscriptions?.setOnClickListener { dialogsA.featureMenus().starSubscriptions.openSubscriptions() }
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
         bindArchiveMuteNonContactsButton(activity, stateA, dialogsA, btnArchiveMuteNonContacts, binding)
-        bindAccountTtlButton(btnAccountTtl, binding)
+        bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         val btnActiveSessions = view.findViewById<Button>(R.id.btn_active_sessions)
         val btnBlockedUsers = view.findViewById<Button>(R.id.btn_blocked_users)
@@ -584,6 +585,12 @@ class SettingsRenderFlow(
         btnKeypadTimeout?.setOnClickListener {
             showKeypadTimeoutDialog(btnKeypadTimeout, binding) { updateKeypadTimeoutLabel() }
         }
+        bindUndoTimeoutButton(
+            activity = activity,
+            btnUndoTimeout = btnUndoTimeout,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
 
         val doSave = {
             actionsA.commitActiveInputEngines()
@@ -648,6 +655,7 @@ class SettingsRenderFlow(
                 etId,
                 etHash,
                 btnKeypadTimeout,
+                btnUndoTimeout,
                 btnBgPush,
                 btnNotificationScopes,
                 btnSyncContacts,
@@ -717,40 +725,6 @@ class SettingsRenderFlow(
         actionsA.updateActiveCallOverlay()
     }
 
-    private fun bindAccountTtlButton(
-        btnAccountTtl: Button?,
-        binding: SettingsBinding,
-    ) {
-        if (btnAccountTtl == null) return
-        var currentTtlDays: Int? = null
-        stateA.telegramManager().features.accountTtl { result ->
-            result.onSuccess { ttl ->
-                activity.runOnUiThread {
-                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
-                    currentTtlDays = ttl.days
-                    btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
-                }
-            }
-        }
-        btnAccountTtl.setOnClickListener {
-            dialogsA.featureMenus().privacyMenus.openAccountTtl(
-                cachedDays = currentTtlDays,
-                onUpdated = { updatedDays ->
-                    currentTtlDays = updatedDays
-                    if (!binding.isUnbound && !activity.isDestroyed) {
-                        btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
-                        btnAccountTtl.post { btnAccountTtl.requestFocus() }
-                    }
-                },
-                onCancel = {
-                    if (!binding.isUnbound && !activity.isDestroyed) {
-                        btnAccountTtl.post { btnAccountTtl.requestFocus() }
-                    }
-                },
-            )
-        }
-    }
-
     private fun keypadTimeoutLabel(timeoutMs: Long): String =
         when (timeoutMs) {
             TIMEOUT_FAST_MS -> "300 ms (Fast)"
@@ -800,6 +774,99 @@ class SettingsRenderFlow(
                 TIMEOUT_SLOW_MS to "900 ms (Slow)",
             )
     }
+}
+
+private fun bindAccountTtlButton(
+    activity: AppCompatActivity,
+    stateA: SettingsRenderStateA,
+    dialogsA: SettingsRenderDialogsA,
+    btnAccountTtl: Button?,
+    binding: SettingsBinding,
+) {
+    if (btnAccountTtl == null) return
+    var currentTtlDays: Int? = null
+    stateA.telegramManager().features.accountTtl { result ->
+        result.onSuccess { ttl ->
+            activity.runOnUiThread {
+                if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                currentTtlDays = ttl.days
+                btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
+            }
+        }
+    }
+    btnAccountTtl.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.openAccountTtl(
+            cachedDays = currentTtlDays,
+            onUpdated = { updatedDays ->
+                currentTtlDays = updatedDays
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
+                    btnAccountTtl.post { btnAccountTtl.requestFocus() }
+                }
+            },
+            onCancel = {
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnAccountTtl.post { btnAccountTtl.requestFocus() }
+                }
+            },
+        )
+    }
+}
+
+private val UNDO_TIMEOUT_OPTIONS =
+    listOf(
+        5 to "5s (Default)",
+        15 to "15s",
+        30 to "30s",
+        60 to "60s",
+        0 to "Manual (Off)",
+    )
+
+private fun undoTimeoutLabel(seconds: Int): String = UNDO_TIMEOUT_OPTIONS.firstOrNull { it.first == seconds }?.second ?: "5s (Default)"
+
+private fun bindUndoTimeoutButton(
+    activity: AppCompatActivity,
+    btnUndoTimeout: Button?,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (btnUndoTimeout == null) return
+
+    fun updateLabel() {
+        btnUndoTimeout.text = "↩ Undo Timeout: ${undoTimeoutLabel(telegramManager.undoTimeoutSeconds)}"
+    }
+    updateLabel()
+    btnUndoTimeout.setOnClickListener {
+        showUndoTimeoutDialog(activity, btnUndoTimeout, telegramManager, showToast) {
+            updateLabel()
+        }
+    }
+}
+
+private fun showUndoTimeoutDialog(
+    activity: AppCompatActivity,
+    btnUndoTimeout: Button,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+    onChanged: () -> Unit,
+) {
+    val activeSeconds = telegramManager.undoTimeoutSeconds
+    val menuOptions =
+        UNDO_TIMEOUT_OPTIONS.mapIndexed { idx, (seconds, label) ->
+            val check = if (seconds == activeSeconds) "✓ " else ""
+            MenuOption(idx + 1, "$check↩ $label") {
+                telegramManager.undoTimeoutSeconds = seconds
+                onChanged()
+                showToast("Undo timeout set to $label", false)
+                btnUndoTimeout.post { btnUndoTimeout.requestFocus() }
+            }
+        }
+    OptionsMenuDialog(
+        context = activity,
+        title = "↩ Undo Timeout",
+        options = menuOptions,
+        onCancel = { btnUndoTimeout.post { btnUndoTimeout.requestFocus() } },
+    ).show()
 }
 
 private fun bindTranslationLanguageButton(
