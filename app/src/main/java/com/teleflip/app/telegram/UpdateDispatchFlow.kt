@@ -205,6 +205,7 @@ class UpdateDispatchFlow(
                             hasBusinessInfo = fullInfo.businessInfo != null,
                             hasPublicPhoto = fullInfo.publicPhoto != null,
                             hasPersonalPhoto = fullInfo.personalPhoto != null,
+                            showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )

@@ -41,6 +41,7 @@ import com.teleflip.app.model.DirectMessagesGroupLabel
 import com.teleflip.app.model.EmojiBackgroundLabel
 import com.teleflip.app.model.EmojiStatusLabel
 import com.teleflip.app.model.GiftAcceptedLabel
+import com.teleflip.app.model.GiftButtonLabel
 import com.teleflip.app.model.GiftColorsLabel
 import com.teleflip.app.model.GiftCountLabel
 import com.teleflip.app.model.GroupsInCommonLabel
@@ -392,6 +393,7 @@ class ChatListAdapter(
                 BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo).orEmpty() +
                 PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto).orEmpty() +
                 PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto).orEmpty() +
+                GiftButtonLabel.metaSuffix(chat.showsGiftButton).orEmpty() +
                 MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
                 CannotBeReportedLabel.metaSuffix(chat.cannotBeReported).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
@@ -443,6 +445,7 @@ class ChatListAdapter(
                 BusinessInfoLabel.contentDescription(chat.hasBusinessInfo),
                 PublicPhotoLabel.contentDescription(chat.hasPublicPhoto),
                 PersonalPhotoLabel.contentDescription(chat.hasPersonalPhoto),
+                GiftButtonLabel.contentDescription(chat.showsGiftButton),
                 MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),

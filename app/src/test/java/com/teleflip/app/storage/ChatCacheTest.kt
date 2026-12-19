@@ -205,7 +205,7 @@ class ChatCacheTest {
         assertTrue(legacy?.phonePrivacyException == false && legacy?.memberListUnavailable == false && legacy?.cannotBeReported == false)
         assertEquals(listOf(false, false, false, false), listOf(legacy?.hasLocation, legacy?.noVideoCalls, legacy?.hasProfileAudio, legacy?.hasTonWalletCard))
         assertEquals(listOf(false, false, false), listOf(legacy?.isDirectMessagesGroup, legacy?.hasBusinessInfo, legacy?.hasPublicPhoto))
-        assertEquals(listOf(false, false), listOf(legacy?.isBroadcastGroup, legacy?.hasPersonalPhoto))
+        assertEquals(listOf(false, false, false), listOf(legacy?.isBroadcastGroup, legacy?.hasPersonalPhoto, legacy?.showsGiftButton))
         assertEquals(false, legacy?.hasDirectMessagesGroup)
         assertEquals(false, legacy?.hasForumTabs)
         assertEquals(false, legacy?.isAdministeredDirectMessagesGroup)
@@ -334,7 +334,7 @@ class ChatCacheTest {
                 isInfoLockedGroup = true,
                 isTopicsLockedGroup = true,
                 isTagEditableGroup = true,
-                secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true,
+                secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true,
                 hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
                 usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true,
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
@@ -675,7 +675,7 @@ class ChatCacheTest {
             "hasPinnedStories", "phonePrivacyException", "cannotBeCalled", "memberListUnavailable", "cannotBeReported", "noVideoCalls",
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet", "hasProfileAudio",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
-            "publicUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity",
+            "publicUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity", "showsGiftButton",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -759,7 +759,7 @@ private fun sampleChat(id: Long): CachedChat =
         isInfoLockedGroup = true,
         isTopicsLockedGroup = true,
         isTagEditableGroup = true,
-        secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true,
+        secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true,
         hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
         usesUnofficialApp = true, groupInCommonCount = 3,
         hasPinnedStories = true, canSetStickerSet = true,

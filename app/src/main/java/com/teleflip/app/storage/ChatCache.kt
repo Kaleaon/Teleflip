@@ -402,6 +402,7 @@ data class CachedChat(
     val hasBusinessInfo: Boolean = false,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
+    val showsGiftButton: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -623,7 +624,7 @@ data class CachedChat(
             unrestrictBoostCount = unrestrictBoostCount, canSendGift = canSendGift, botVerified = botVerified,
             restrictedCount = restrictedCount, bannedCount = bannedCount, administratorCount = administratorCount,
             verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
-            restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed,
+            restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed, showsGiftButton = showsGiftButton,
             paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot, hasTonWalletCard = hasTonWalletCard, hasBusinessInfo = hasBusinessInfo,
             hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity, hasPublicPhoto = hasPublicPhoto,
             hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup, hasPersonalPhoto = hasPersonalPhoto,
@@ -724,7 +725,7 @@ data class CachedChat(
                 unrestrictBoostCount = model.unrestrictBoostCount, canSendGift = model.canSendGift, hasSharedTheme = model.hasSharedTheme,
                 restrictedCount = model.restrictedCount, bannedCount = model.bannedCount, administratorCount = model.administratorCount,
                 verificationWarningState = model.verificationWarningState, canHaveSponsoredMessages = model.canHaveSponsoredMessages,
-                restrictionState = model.restrictionState, hasPaidMediaAllowed = model.hasPaidMediaAllowed,
+                restrictionState = model.restrictionState, hasPaidMediaAllowed = model.hasPaidMediaAllowed, showsGiftButton = model.showsGiftButton,
                 paidMessageStarCount = model.paidMessageStarCount, hasGuardBot = model.hasGuardBot, hasTonWalletCard = model.hasTonWalletCard,
                 hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity, hasPersonalPhoto = model.hasPersonalPhoto,
                 hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
@@ -1464,6 +1465,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasBusinessInfo", chat.hasBusinessInfo)
         w.trueBooleanField("hasPublicPhoto", chat.hasPublicPhoto)
         w.trueBooleanField("hasPersonalPhoto", chat.hasPersonalPhoto)
+        w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1653,7 +1655,7 @@ object ChatCacheCodec {
             isDirectMessagesGroup = fieldBoolean(fields, "isDirectMessagesGroup", false),
             isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false),
             hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false),
-            hasForumTabs = fieldBoolean(fields, "hasForumTabs", false),
+            hasForumTabs = fieldBoolean(fields, "hasForumTabs", false), showsGiftButton = fieldBoolean(fields, "showsGiftButton", false),
             isAdministeredDirectMessagesGroup = fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
             signMessages = fieldBoolean(fields, "signMessages", false),
             showMessageSender = fieldBoolean(fields, "showMessageSender", false),

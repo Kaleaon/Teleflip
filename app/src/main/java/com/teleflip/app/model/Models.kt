@@ -723,6 +723,14 @@ data class ChatModel(
     // photo itself is never stored.
     // Display only.
     val hasPersonalPhoto: Boolean = false,
+    // Direct-chat partner shows a gift
+    // button, from TdApi.UserFullInfo
+    // .giftSettings.showGiftButton
+    // (slice 399): false is unknown
+    // (no FullInfo yet) or no gift
+    // button and renders nothing.
+    // Positive-only. Display only.
+    val showsGiftButton: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),
