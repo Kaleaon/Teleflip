@@ -687,6 +687,15 @@ data class ChatModel(
     // nothing. Positive-only.
     // Display only.
     val hasProfileAudio: Boolean = false,
+    // Direct-chat partner has a TON
+    // wallet card, from TdApi
+    // .UserFullInfo.tonWalletCard
+    // (slice 395): false is unknown
+    // (no FullInfo yet) or no card
+    // and renders nothing. Positive-
+    // only; the address/amount are
+    // never stored. Display only.
+    val hasTonWalletCard: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

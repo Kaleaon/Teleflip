@@ -398,6 +398,7 @@ data class CachedChat(
     val cannotBeReported: Boolean = false,
     val noVideoCalls: Boolean = false,
     val hasProfileAudio: Boolean = false,
+    val hasTonWalletCard: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -620,7 +621,7 @@ data class CachedChat(
             restrictedCount = restrictedCount, bannedCount = bannedCount, administratorCount = administratorCount,
             verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
             restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed,
-            paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot,
+            paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot, hasTonWalletCard = hasTonWalletCard,
             hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity,
             hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup,
             joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState, voiceNotesRestricted = voiceNotesRestricted,
@@ -721,7 +722,7 @@ data class CachedChat(
                 restrictedCount = model.restrictedCount, bannedCount = model.bannedCount, administratorCount = model.administratorCount,
                 verificationWarningState = model.verificationWarningState, canHaveSponsoredMessages = model.canHaveSponsoredMessages,
                 restrictionState = model.restrictionState, hasPaidMediaAllowed = model.hasPaidMediaAllowed,
-                paidMessageStarCount = model.paidMessageStarCount, hasGuardBot = model.hasGuardBot,
+                paidMessageStarCount = model.paidMessageStarCount, hasGuardBot = model.hasGuardBot, hasTonWalletCard = model.hasTonWalletCard,
                 hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity,
                 hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
                 joinByRequest = model.joinByRequest, sponsoredMessagesEnabled = model.sponsoredMessagesEnabled,
@@ -1456,6 +1457,7 @@ object ChatCacheCodec {
         w.trueBooleanField("cannotBeReported", chat.cannotBeReported)
         w.trueBooleanField("noVideoCalls", chat.noVideoCalls)
         w.trueBooleanField("hasProfileAudio", chat.hasProfileAudio)
+        w.trueBooleanField("hasTonWalletCard", chat.hasTonWalletCard)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1675,11 +1677,11 @@ object ChatCacheCodec {
             draftText = fieldString(fields, "draftText", ""), privateForwards = fieldBoolean(fields, "privateForwards", false),
             pinnedMessageIds = fieldLongList(fields, "pinnedMessageIds"), privateCalls = fieldBoolean(fields, "privateCalls", false),
             isArchived = fieldBoolean(fields, "isArchived", false), phonePrivacyException = fieldBoolean(fields, "phonePrivacyException", false),
-            folderName = fieldString(fields, "folderName", ""), cannotBeCalled = fieldBoolean(fields, "cannotBeCalled", false),
-            order = fieldLong(fields, "order", 0L), memberListUnavailable = fieldBoolean(fields, "memberListUnavailable", false),
+            order = fieldLong(fields, "order", 0L), folderName = fieldString(fields, "folderName", ""), lastMessageId = fieldLong(fields, "lastMessageId", 0L),
+            cannotBeCalled = fieldBoolean(fields, "cannotBeCalled", false), memberListUnavailable = fieldBoolean(fields, "memberListUnavailable", false),
             lastMessageDate = fieldLong(fields, "lastMessageDate", 0L), cannotBeReported = fieldBoolean(fields, "cannotBeReported", false),
-            lastMessageId = fieldLong(fields, "lastMessageId", 0L), noVideoCalls = fieldBoolean(fields, "noVideoCalls", false),
-            isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false), hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false),
+            noVideoCalls = fieldBoolean(fields, "noVideoCalls", false), isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
+            hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false), hasTonWalletCard = fieldBoolean(fields, "hasTonWalletCard", false),
             avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null },
             folderPositions = ChatFolderPolicy.decodeFolderPositions(fieldStringList(fields, "folderPositions")),
         )
