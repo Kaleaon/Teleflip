@@ -359,7 +359,7 @@ class ChatModelFlow(
                 isTagEditableGroup =
                     tagEditableGroupOf(type, chat.permissions),
                 // SecretChat-side state (TdApi.SecretChat), not in TdApi.Chat: carry over so a refresh does not wipe it.
-                secretChatState = existingModel?.secretChatState ?: 0,
+                secretChatState = existingModel?.secretChatState ?: 0, userRatingLevel = existingModel?.userRatingLevel ?: 0,
                 // FullInfo-side flags, not in TdApi.Chat: carry over so a refresh does not wipe the last reported state.
                 hasHiddenMembers = existingModel?.hasHiddenMembers ?: false, canGetRevenueStatistics = existingModel?.canGetRevenueStatistics ?: false,
                 hasAggressiveAntiSpamEnabled = existingModel?.hasAggressiveAntiSpamEnabled ?: false, botVerified = existingModel?.botVerified ?: false,

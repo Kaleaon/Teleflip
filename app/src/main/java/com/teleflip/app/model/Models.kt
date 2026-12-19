@@ -731,6 +731,15 @@ data class ChatModel(
     // button and renders nothing.
     // Positive-only. Display only.
     val showsGiftButton: Boolean = false,
+    // Direct-chat partner's Telegram
+    // rating level, from TdApi
+    // .UserFullInfo.rating.level
+    // (slice 400): 0 is unknown (no
+    // FullInfo yet) or unrated and
+    // renders nothing. Positive-only;
+    // the rating score itself is
+    // never stored. Display only.
+    val userRatingLevel: Int = 0,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

@@ -120,6 +120,7 @@ import com.teleflip.app.model.UnrestrictBoostLabel
 import com.teleflip.app.model.UpgradedGroupLabel
 import com.teleflip.app.model.UserAccessLabel
 import com.teleflip.app.model.UserLanguageLabel
+import com.teleflip.app.model.UserRatingLabel
 import com.teleflip.app.model.VerificationWarningLabel
 import com.teleflip.app.model.VerifiedLabel
 import com.teleflip.app.model.VideoChatLabel
@@ -394,6 +395,7 @@ class ChatListAdapter(
                 PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto).orEmpty() +
                 PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto).orEmpty() +
                 GiftButtonLabel.metaSuffix(chat.showsGiftButton).orEmpty() +
+                UserRatingLabel.metaSuffix(chat.userRatingLevel).orEmpty() +
                 MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable).orEmpty() +
                 CannotBeReportedLabel.metaSuffix(chat.cannotBeReported).orEmpty() +
                 MainProfileTabLabel.metaSuffix(chat.mainProfileTabState).orEmpty()
@@ -446,6 +448,7 @@ class ChatListAdapter(
                 PublicPhotoLabel.contentDescription(chat.hasPublicPhoto),
                 PersonalPhotoLabel.contentDescription(chat.hasPersonalPhoto),
                 GiftButtonLabel.contentDescription(chat.showsGiftButton),
+                UserRatingLabel.contentDescription(chat.userRatingLevel),
                 MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),

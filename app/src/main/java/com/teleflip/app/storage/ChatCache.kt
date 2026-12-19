@@ -403,6 +403,7 @@ data class CachedChat(
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
+    val userRatingLevel: Int = 0,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -631,7 +632,7 @@ data class CachedChat(
             joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState, voiceNotesRestricted = voiceNotesRestricted,
             joinToSendMessages = joinToSendMessages, privateForwards = privateForwards, privateCalls = privateCalls,
             hasLocation = hasLocation, phonePrivacyException = phonePrivacyException, cannotBeCalled = cannotBeCalled,
-            isDirectMessagesGroup = isDirectMessagesGroup, memberListUnavailable = memberListUnavailable,
+            isDirectMessagesGroup = isDirectMessagesGroup, memberListUnavailable = memberListUnavailable, userRatingLevel = userRatingLevel,
             isBroadcastGroup = isBroadcastGroup, cannotBeReported = cannotBeReported, noVideoCalls = noVideoCalls, hasProfileAudio = hasProfileAudio,
             hasDirectMessagesGroup = hasDirectMessagesGroup,
             hasForumTabs = hasForumTabs,
@@ -729,7 +730,7 @@ data class CachedChat(
                 paidMessageStarCount = model.paidMessageStarCount, hasGuardBot = model.hasGuardBot, hasTonWalletCard = model.hasTonWalletCard,
                 hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity, hasPersonalPhoto = model.hasPersonalPhoto,
                 hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
-                joinByRequest = model.joinByRequest, sponsoredMessagesEnabled = model.sponsoredMessagesEnabled,
+                joinByRequest = model.joinByRequest, sponsoredMessagesEnabled = model.sponsoredMessagesEnabled, userRatingLevel = model.userRatingLevel,
                 joinToSendMessages = model.joinToSendMessages, mainProfileTabState = model.mainProfileTabState, hasPublicPhoto = model.hasPublicPhoto,
                 hasLocation = model.hasLocation, voiceNotesRestricted = model.voiceNotesRestricted, hasProfileAudio = model.hasProfileAudio,
                 isDirectMessagesGroup = model.isDirectMessagesGroup, privateForwards = model.privateForwards, privateCalls = model.privateCalls,
@@ -1466,6 +1467,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasPublicPhoto", chat.hasPublicPhoto)
         w.trueBooleanField("hasPersonalPhoto", chat.hasPersonalPhoto)
         w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
+        w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1653,7 +1655,7 @@ object ChatCacheCodec {
             joinToSendMessages = fieldBoolean(fields, "joinToSendMessages", false), hasGuardBot = fieldBoolean(fields, "hasGuardBot", false),
             hasLocation = fieldBoolean(fields, "hasLocation", false), isInCommunity = fieldBoolean(fields, "isInCommunity", false),
             isDirectMessagesGroup = fieldBoolean(fields, "isDirectMessagesGroup", false),
-            isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false),
+            isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false), userRatingLevel = fieldInt(fields, "userRatingLevel", 0),
             hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false),
             hasForumTabs = fieldBoolean(fields, "hasForumTabs", false), showsGiftButton = fieldBoolean(fields, "showsGiftButton", false),
             isAdministeredDirectMessagesGroup = fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),

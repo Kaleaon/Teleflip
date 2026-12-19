@@ -213,7 +213,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.showMessageSender)
         assertEquals(false, legacy?.hasForumSidebar)
         assertEquals(false, legacy?.isSlowModeEnabled)
-        assertEquals(0, legacy?.boostLevel)
+        assertEquals(listOf(0, 0), listOf(legacy?.boostLevel, legacy?.userRatingLevel))
         assertEquals(0, legacy?.memberCount)
         assertEquals(0, legacy?.supergroupCreatedDate)
         assertEquals(0, legacy?.myRoleState)
@@ -334,7 +334,7 @@ class ChatCacheTest {
                 isInfoLockedGroup = true,
                 isTopicsLockedGroup = true,
                 isTagEditableGroup = true,
-                secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true,
+                secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
                 hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
                 usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true,
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
@@ -661,7 +661,7 @@ class ChatCacheTest {
             "hasForumTabs",
             "isAdministeredDirectMessagesGroup",
             "signMessages",
-            "boostLevel",
+            "boostLevel", "userRatingLevel",
             "memberCount",
             "supergroupCreatedDate",
             "myRoleState",
@@ -759,7 +759,7 @@ private fun sampleChat(id: Long): CachedChat =
         isInfoLockedGroup = true,
         isTopicsLockedGroup = true,
         isTagEditableGroup = true,
-        secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true,
+        secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
         hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
         usesUnofficialApp = true, groupInCommonCount = 3,
         hasPinnedStories = true, canSetStickerSet = true,
