@@ -9,6 +9,7 @@ import com.teleflip.app.model.MemberRestrictionPolicy
 import com.teleflip.app.model.ModerationDuration
 import com.teleflip.app.model.PaidMessageSettingsPolicy
 import com.teleflip.app.model.SlowModePolicy
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -72,7 +73,7 @@ class GroupAdminDialogs(
     fun showGroupMembersMenu(chat: ChatModel) {
         commitInputEngines()
         telegramManager.loadGroupMembers(chat.id) { members, error ->
-            if (error != null) notify(error, true)
+            if (error != null) notify(UserErrorFormatter.formatCallbackError(error, "Could not load group members."), true)
             val options = mutableListOf<MenuOption>()
             options.add(
                 MenuOption(1, "➕ Add Member to Group") {
@@ -135,7 +136,7 @@ class GroupAdminDialogs(
         commitInputEngines()
         telegramManager.loadGroupInfo(chat.id) { info, error ->
             when {
-                info == null -> notify(error ?: "Could not load group info", true)
+                info == null -> notify(UserErrorFormatter.formatCallbackError(error, "Could not load group info."), true)
                 !info.hasAnyEditableControl ->
                     notify(
                         "You need the Change info permission to edit this chat",
@@ -217,7 +218,10 @@ class GroupAdminDialogs(
                                 false,
                             )
                         } else {
-                            notify(err ?: "Could not update channel auto-translation", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(err, "Could not update channel auto-translation."),
+                                true,
+                            )
                         }
                     }
                 },
@@ -243,7 +247,7 @@ class GroupAdminDialogs(
                         if (ok) {
                             notify("Title updated", false)
                         } else {
-                            notify(err ?: "Could not change the title", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not change the title."), true)
                         }
                     }
                 }.show()
@@ -264,7 +268,7 @@ class GroupAdminDialogs(
                             notify("Description updated", false)
                         } else {
                             notify(
-                                err ?: "Could not change the description",
+                                UserErrorFormatter.formatCallbackError(err, "Could not change the description."),
                                 true,
                             )
                         }
@@ -292,7 +296,7 @@ class GroupAdminDialogs(
                         if (ok) {
                             notify("Photo removed", false)
                         } else {
-                            notify(err ?: "Could not remove the photo", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not remove the photo."), true)
                         }
                     }
                 },
@@ -336,7 +340,7 @@ class GroupAdminDialogs(
                             }
                         } else {
                             notify(
-                                err ?: "Could not change member permissions",
+                                UserErrorFormatter.formatCallbackError(err, "Could not change member permissions."),
                                 true,
                             )
                         }
@@ -378,7 +382,7 @@ class GroupAdminDialogs(
                                 }
                             }
                         } else {
-                            notify(err ?: "Could not change slow mode", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not change slow mode."), true)
                         }
                     }
                 }
@@ -442,7 +446,7 @@ class GroupAdminDialogs(
                     }
                 }
             } else {
-                notify(err ?: "Could not update paid message price", true)
+                notify(UserErrorFormatter.formatCallbackError(err, "Could not update paid message price."), true)
             }
         }
     }
@@ -462,7 +466,10 @@ class GroupAdminDialogs(
                         if (directChat != null) {
                             host.openConversation(directChat)
                         } else {
-                            notify(openError ?: "Could not open a chat with ${member.name}", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(openError, "Could not open a chat with ${member.name}."),
+                                true,
+                            )
                         }
                     }
                 },
@@ -481,7 +488,10 @@ class GroupAdminDialogs(
                         if (context != null) {
                             moderationDialogs.openAdminRightsEditor(chat, member, context)
                         } else {
-                            notify(error ?: "Could not load administrator permissions", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(error, "Could not load administrator permissions."),
+                                true,
+                            )
                         }
                     },
                 )
@@ -523,7 +533,7 @@ class GroupAdminDialogs(
                                 "Banned ${member.name} for ${duration.label}"
                             }
                         notify(
-                            if (ok) successMsg else err ?: "Could not ban member",
+                            if (ok) successMsg else UserErrorFormatter.formatCallbackError(err, "Could not ban member."),
                             !ok,
                         )
                     }
@@ -543,7 +553,7 @@ class GroupAdminDialogs(
         commitInputEngines()
         telegramManager.loadBannedMembers(chat.id) { members, error ->
             if (error != null) {
-                notify(error, true)
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not load banned members."), true)
                 return@loadBannedMembers
             }
             if (members.isEmpty()) {
@@ -572,7 +582,7 @@ class GroupAdminDialogs(
                 MenuOption(1, "✅ Unban ${member.name}") {
                     telegramManager.unbanChatMember(chat.id, member.userId) { ok, err ->
                         notify(
-                            if (ok) "Unbanned ${member.name}" else err ?: "Could not unban member",
+                            if (ok) "Unbanned ${member.name}" else UserErrorFormatter.formatCallbackError(err, "Could not unban member."),
                             !ok,
                         )
                     }

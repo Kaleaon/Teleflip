@@ -596,7 +596,10 @@ class ConversationMenus(
                     try {
                         activity.startActivity(dialIntent)
                     } catch (e: Exception) {
-                        notify("Could not open phone dialer: ${e.message}", true)
+                        notify(
+                            com.teleflip.app.model.UserErrorFormatter.formatException(e, "Could not open phone dialer."),
+                            true,
+                        )
                     }
                 },
             )
@@ -607,7 +610,10 @@ class ConversationMenus(
                     try {
                         activity.startActivity(dialIntent)
                     } catch (e: Exception) {
-                        notify("Could not open phone dialer: ${e.message}", true)
+                        notify(
+                            com.teleflip.app.model.UserErrorFormatter.formatException(e, "Could not open phone dialer."),
+                            true,
+                        )
                     }
                 },
             )
@@ -620,7 +626,10 @@ class ConversationMenus(
                     if (success) {
                         notify("Calling ${chat.title}...", false)
                     } else {
-                        notify(msg ?: "Telegram call failed", true)
+                        notify(
+                            com.teleflip.app.model.UserErrorFormatter.formatCallbackError(msg, "Could not start Telegram call."),
+                            true,
+                        )
                     }
                 }
             },

@@ -289,7 +289,7 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🎤 MCP Speech Test") {
+            MenuOption(options.size + 1, "🎤 Speech Server Test") {
                 hosts.nav.showMcpTest()
             },
         )

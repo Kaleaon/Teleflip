@@ -35,7 +35,9 @@ class LoginStatusFlow(
             btnRetry.setOnClickListener { telegramManager.retryConnection() }
             if (!loginStatusOwnedByAuthState()) {
                 val err = authStateErrorMessage(telegramManager.authState.value)
-                tvStatus.text = err?.let { "⚠️ Error: $it" } ?: "⚠️ Connection Init Error. Native client failed to start."
+                tvStatus.text =
+                    err?.let { com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, it) }
+                        ?: "Could not connect to Telegram. Press Retry to try again."
                 tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
             }
         } else {

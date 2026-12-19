@@ -185,8 +185,7 @@ object GiftCodePolicy {
                 "This gift code is invalid or no longer exists."
             upper.contains("PREMIUM_CURRENTLY_UNAVAILABLE") ->
                 "Telegram Premium is currently unavailable for this account."
-            trimmed.isNotEmpty() -> "Gift code error: $trimmed"
-            else -> "Could not process this gift code."
+            else -> TdlibErrorPolicy.formatUserError(0, trimmed, "Could not process this gift code.")
         }
     }
 

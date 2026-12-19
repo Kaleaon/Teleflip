@@ -245,7 +245,7 @@ class LoginRenderFlow(
                 )
 
                 if (state.errorMessage != null) {
-                    val errorMessage = "⚠️ Error: ${state.errorMessage}"
+                    val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
                     tvStatus.text = errorMessage
                     tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
                     tvStatus.announceForAccessibility(errorMessage)
@@ -295,7 +295,7 @@ class LoginRenderFlow(
                 stateA.etLoginInput()?.hint = "Cloud Password (letters, numbers, symbols)"
                 btnSubmit.text = "Submit Password"
                 if (state.errorMessage != null) {
-                    val errorMessage = "⚠️ Error: ${state.errorMessage}"
+                    val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
                     tvStatus.text = errorMessage
                     tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
                     tvStatus.announceForAccessibility(errorMessage)
@@ -344,7 +344,7 @@ class LoginRenderFlow(
                 btnSubmit.text = "Submit Recovery Code"
 
                 if (state.errorMessage != null) {
-                    val errorMessage = "⚠️ Error: ${state.errorMessage}"
+                    val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
                     tvStatus.text = errorMessage
                     tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
                     tvStatus.announceForAccessibility(errorMessage)
@@ -367,7 +367,7 @@ class LoginRenderFlow(
                 btnSubmit.visibility = View.VISIBLE
                 btnQrLogin?.visibility = View.GONE
                 btnUseSim?.visibility = View.GONE
-                val errorMessage = "⚠️ Error: ${state.message}"
+                val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.message)
                 tvStatus.text = errorMessage
                 tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
                 tvStatus.announceForAccessibility(errorMessage)
@@ -620,7 +620,7 @@ class LoginRenderFlow(
         btnSubmit.text = "Send Code"
 
         if (state.errorMessage != null) {
-            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
             tvStatus.text = errorMessage
             tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
             tvStatus.announceForAccessibility(errorMessage)
@@ -670,7 +670,7 @@ class LoginRenderFlow(
         btnSubmit.text = "Verify Code"
 
         if (state.errorMessage != null) {
-            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
             tvStatus.text = errorMessage
             tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
             tvStatus.announceForAccessibility(errorMessage)

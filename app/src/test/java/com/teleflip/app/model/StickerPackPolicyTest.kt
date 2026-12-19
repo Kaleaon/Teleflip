@@ -70,6 +70,7 @@ class StickerPackPolicyTest {
         assertEquals("Installed", StickerPackPolicy.installStatusLabel(true))
         assertEquals("Not installed", StickerPackPolicy.installStatusLabel(false))
         assertEquals("Sticker pack not found or was deleted", StickerPackPolicy.formatError("STICKERSET_INVALID"))
+        assertEquals("Could not load sticker pack", StickerPackPolicy.formatError("UNKNOWN_STICKER_CODE"))
         assertEquals("Could not load sticker pack", StickerPackPolicy.formatError(null))
     }
 }
