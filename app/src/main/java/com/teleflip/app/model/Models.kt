@@ -510,6 +510,14 @@ data class ChatModel(
     // cannot set and renders nothing.
     // Groups only. Display only.
     val canSetLocation: Boolean = false,
+    // Whether this supergroup's sticker set
+    // can be set by the user, from TdApi
+    // .SupergroupFullInfo.canSetStickerSet
+    // via UpdateSupergroupFullInfo (373).
+    // Positive-only: false is unknown or
+    // cannot set and renders nothing.
+    // Groups only. Display only.
+    val canSetStickerSet: Boolean = false,
     // Telegram scam/fake marking (0 none,
     // 1 scam, 2 fake): from TdApi.Supergroup
     // .verificationStatus via PresenceFlow, or

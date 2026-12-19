@@ -165,8 +165,7 @@ class UpdateDispatchFlow(
                         mutateChat(chatId) {
                             it.copy(
                                 hasHiddenMembers = fullInfo.hasHiddenMembers, canSetLocation = fullInfo.canSetLocation,
-                                hasAggressiveAntiSpamEnabled =
-                                    fullInfo.hasAggressiveAntiSpamEnabled,
+                                hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled, canSetStickerSet = fullInfo.canSetStickerSet,
                                 hasPinnedStories = fullInfo.hasPinnedStories, canHideMembers = fullInfo.canHideMembers,
                                 giftCount = fullInfo.giftCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
                                 myBoostCount = fullInfo.myBoostCount, hasPaidMediaAllowed = fullInfo.hasPaidMediaAllowed,

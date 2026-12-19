@@ -187,6 +187,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.wasUpgradedFromBasicGroup)
         assertEquals(false, legacy?.canHideMembers)
         assertEquals(false, legacy?.canSetLocation)
+        assertEquals(false, legacy?.canSetStickerSet)
         assertEquals(0, legacy?.verificationWarningState)
         assertEquals(false, legacy?.isVerified)
         assertEquals(false, legacy?.isBot)
@@ -335,12 +336,11 @@ class ChatCacheTest {
                 verificationWarningState = 1, restrictionState = 2, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
                 paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true,
                 hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true,
-                joinByRequest = true, joinToSendMessages = true, hasLocation = true,
+                joinByRequest = true, joinToSendMessages = true, hasLocation = true, canSetStickerSet = true,
                 isDirectMessagesGroup = true, isBroadcastGroup = true,
                 hasDirectMessagesGroup = true, hasForumTabs = true,
                 isAdministeredDirectMessagesGroup = true,
-                signMessages = true,
-                showMessageSender = true,
+                signMessages = true, showMessageSender = true,
                 hasForumSidebar = true,
                 isSlowModeEnabled = true,
                 boostLevel = 3,
@@ -675,7 +675,7 @@ class ChatCacheTest {
             "usesUnofficialApp",
             "groupInCommonCount",
             "hasPinnedStories",
-            "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation",
+            "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
             "publicUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
@@ -764,7 +764,7 @@ private fun sampleChat(id: Long): CachedChat =
         secretChatState = 2,
         hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true,
         usesUnofficialApp = true, groupInCommonCount = 3,
-        hasPinnedStories = true,
+        hasPinnedStories = true, canSetStickerSet = true,
         giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
         restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
         verificationWarningState = 1, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
