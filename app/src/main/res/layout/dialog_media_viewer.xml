@@ -177,6 +177,20 @@
             android:layout_marginTop="2dp"
             android:layout_marginBottom="4dp">
 
+            <!-- Playlist Stepping Prev Button -->
+            <Button
+                android:id="@+id/btn_viewer_prev"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_margin="2dp"
+                android:text="◀ 7"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_button_selector"
+                android:focusable="true"
+                android:visibility="gone" />
+
             <!-- Photo Mode Buttons -->
             <Button
                 android:id="@+id/btn_viewer_zoom_in"
@@ -279,6 +293,20 @@
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true" />
+
+            <!-- Playlist Stepping Next Button -->
+            <Button
+                android:id="@+id/btn_viewer_next"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_margin="2dp"
+                android:text="9 ▶"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_button_selector"
+                android:focusable="true"
+                android:visibility="gone" />
 
         </LinearLayout>
 
