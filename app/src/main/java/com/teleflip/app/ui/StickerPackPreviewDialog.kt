@@ -47,6 +47,7 @@ class StickerPackPreviewDialog(
         private set
 
     private var isMutating = false
+    private var lastFocusedPosition: Int = RecyclerView.NO_POSITION
     private var adapter: PackPreviewAdapter? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val activeDownloadIds = ConcurrentHashMap.newKeySet<Int>()
@@ -75,10 +76,12 @@ class StickerPackPreviewDialog(
         )
 
         val rv = findViewById<RecyclerView>(R.id.rv_pack_preview_grid)
+        rv?.itemAnimator = null
         rv?.layoutManager = GridLayoutManager(context, PREVIEW_GRID_COLUMNS)
         adapter =
             PackPreviewAdapter(
                 onItemClick = { item -> handleCenterAction(item) },
+                onItemFocused = { position -> lastFocusedPosition = position },
                 onItemBound = { position -> requestVisibleThumbnails(position) },
             )
         rv?.adapter = adapter
@@ -90,6 +93,13 @@ class StickerPackPreviewDialog(
     override fun onStart() {
         super.onStart()
         registerFileUpdateListener()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            restoreGridFocus()
+        }
     }
 
     override fun onKeyDown(
@@ -133,6 +143,7 @@ class StickerPackPreviewDialog(
         packFileIds.clear()
         stickerSet.stickers.forEach { if (it.fileId > 0) packFileIds.add(it.fileId) }
 
+        lastFocusedPosition = RecyclerView.NO_POSITION
         if (stickerSet.stickers.isEmpty()) {
             emptyView?.visibility = View.VISIBLE
             adapter?.submitItems(emptyList())
@@ -179,6 +190,7 @@ class StickerPackPreviewDialog(
     }
 
     private fun confirmUninstall() {
+        val savedPos = lastFocusedPosition
         val packName = stickerSet.title.ifBlank { "this sticker pack" }
         OptionsMenuDialog(
             context,
@@ -187,7 +199,10 @@ class StickerPackPreviewDialog(
                 MenuOption(1, "Cancel") {},
                 MenuOption(2, "Uninstall") { performInstallToggle(install = false) },
             ),
-        ).show()
+        ).apply {
+            setOnDismissListener { restoreGridFocus(savedPos) }
+            show()
+        }
     }
 
     private fun performInstallToggle(install: Boolean) {
@@ -255,14 +270,36 @@ class StickerPackPreviewDialog(
         if (stickerSet.stickers.isEmpty()) return null
         val rv = findViewById<RecyclerView>(R.id.rv_pack_preview_grid)
         val focused = rv?.findFocus()
-        val pos =
+        val livePos =
             if (rv != null && focused != null) {
                 rv.findContainingViewHolder(focused)?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
             } else {
                 RecyclerView.NO_POSITION
             }
-        val resolvedPos = if (pos in stickerSet.stickers.indices) pos else 0
+        val resolvedPos =
+            when {
+                livePos in stickerSet.stickers.indices -> {
+                    lastFocusedPosition = livePos
+                    livePos
+                }
+                lastFocusedPosition in stickerSet.stickers.indices -> lastFocusedPosition
+                else -> RecyclerView.NO_POSITION
+            }
         return stickerSet.stickers.getOrNull(resolvedPos)
+    }
+
+    private fun restoreGridFocus(targetPos: Int = lastFocusedPosition) {
+        if (!isShowing || stickerSet.stickers.isEmpty()) return
+        if (targetPos !in stickerSet.stickers.indices) return
+        val rv = findViewById<RecyclerView>(R.id.rv_pack_preview_grid) ?: return
+        val livePos =
+            rv.findFocus()?.let { rv.findContainingViewHolder(it)?.bindingAdapterPosition }
+                ?: RecyclerView.NO_POSITION
+        if (livePos == targetPos) return
+        rv.post {
+            if (!isShowing || targetPos !in stickerSet.stickers.indices) return@post
+            rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+        }
     }
 
     private fun registerFileUpdateListener() {
@@ -334,9 +371,14 @@ class StickerPackPreviewDialog(
 
 private class PackPreviewAdapter(
     private val onItemClick: (StickerItem) -> Unit,
+    private val onItemFocused: (Int) -> Unit,
     private val onItemBound: (Int) -> Unit,
 ) : RecyclerView.Adapter<PackPreviewAdapter.PreviewViewHolder>() {
     private val items = mutableListOf<StickerItem>()
+
+    companion object {
+        const val PAYLOAD_THUMBNAIL = "PAYLOAD_THUMBNAIL"
+    }
 
     fun submitItems(newItems: List<StickerItem>) {
         items.clear()
@@ -351,7 +393,7 @@ private class PackPreviewAdapter(
         for (i in items.indices) {
             if (items[i].fileId == fileId) {
                 items[i] = items[i].copy(filePath = filePath)
-                notifyItemChanged(i)
+                notifyItemChanged(i, PAYLOAD_THUMBNAIL)
             }
         }
     }
@@ -361,7 +403,19 @@ private class PackPreviewAdapter(
         viewType: Int,
     ): PreviewViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_gif_sticker_picker, parent, false)
-        return PreviewViewHolder(view, onItemClick)
+        return PreviewViewHolder(view, onItemClick, onItemFocused)
+    }
+
+    override fun onBindViewHolder(
+        holder: PreviewViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.any { it == PAYLOAD_THUMBNAIL }) {
+            holder.bindThumbnail(items[position])
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
     }
 
     override fun onBindViewHolder(
@@ -382,10 +436,26 @@ private class PackPreviewAdapter(
     class PreviewViewHolder(
         itemView: View,
         private val onItemClick: (StickerItem) -> Unit,
+        private val onItemFocused: (Int) -> Unit,
     ) : RecyclerView.ViewHolder(itemView) {
         private val ivThumb: ImageView = itemView.findViewById(R.id.iv_picker_thumb)
         private val tvEmoji: TextView = itemView.findViewById(R.id.tv_picker_emoji)
         private val tvCaption: TextView = itemView.findViewById(R.id.tv_picker_caption)
+        private var boundItem: StickerItem? = null
+
+        init {
+            itemView.setOnClickListener {
+                boundItem?.let(onItemClick)
+            }
+            itemView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    val pos = bindingAdapterPosition
+                    if (pos != RecyclerView.NO_POSITION) {
+                        onItemFocused(pos)
+                    }
+                }
+            }
+        }
 
         fun bind(
             item: StickerItem,
@@ -394,7 +464,11 @@ private class PackPreviewAdapter(
             val label = item.emoji.ifBlank { "#${position + 1}" }
             tvCaption.text = label
             itemView.contentDescription = label
+            bindThumbnail(item)
+        }
 
+        fun bindThumbnail(item: StickerItem) {
+            boundItem = item
             val path = item.filePath
             if (!path.isNullOrBlank()) {
                 val thumbPx = (PREVIEW_THUMB_SIZE_DP * itemView.resources.displayMetrics.density).toInt().coerceAtLeast(1)
@@ -414,7 +488,6 @@ private class PackPreviewAdapter(
                 clearImage()
                 showFallback(item)
             }
-            itemView.setOnClickListener { onItemClick(item) }
         }
 
         fun clearImage() {
