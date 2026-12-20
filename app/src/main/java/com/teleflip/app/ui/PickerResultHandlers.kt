@@ -140,7 +140,15 @@ class PickerResultHandlers(
                 dispatchReplaceMediaFile(targetMsg, targetType, tempFile)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (isActivityActive()) notify("Failed to load media: ${e.message}", true)
+                if (isActivityActive()) {
+                    notify(
+                        com.teleflip.app.model.UserErrorFormatter.formatException(
+                            e,
+                            "Could not load media. Pick another file and try again.",
+                        ),
+                        true,
+                    )
+                }
             }
         }
     }
@@ -172,7 +180,14 @@ class PickerResultHandlers(
                 tempFile.delete()
             }
             if (isActivityActive()) {
-                notify(if (ok) "Media replaced" else err ?: "Could not replace media", !ok)
+                notify(
+                    if (ok) {
+                        "Media replaced"
+                    } else {
+                        com.teleflip.app.model.UserErrorFormatter.formatCallbackError(err, "Could not replace media.")
+                    },
+                    !ok,
+                )
             }
         }
     }
@@ -213,7 +228,15 @@ class PickerResultHandlers(
                 if (caption.isNotEmpty()) host.composeInput()?.setText("")
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (isActivityActive()) notify("Failed to attach file: ${e.message}", true)
+                if (isActivityActive()) {
+                    notify(
+                        com.teleflip.app.model.UserErrorFormatter.formatException(
+                            e,
+                            "Could not attach file. Pick another file and try again.",
+                        ),
+                        true,
+                    )
+                }
             }
         }
     }
@@ -270,7 +293,15 @@ class PickerResultHandlers(
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (isActivityActive()) notify("Failed to attach file: ${e.message}", true)
+                if (isActivityActive()) {
+                    notify(
+                        com.teleflip.app.model.UserErrorFormatter.formatException(
+                            e,
+                            "Could not attach file. Pick another file and try again.",
+                        ),
+                        true,
+                    )
+                }
             }
         }
     }
@@ -292,14 +323,29 @@ class PickerResultHandlers(
                 if (tempFile != null) {
                     notify("Changing photo…", false)
                     telegramManager.updateGroupPhoto(chatId, tempFile.absolutePath) { ok, err ->
-                        notify(if (ok) "Photo updated" else err ?: "Could not change the photo", !ok)
+                        notify(
+                            if (ok) {
+                                "Photo updated"
+                            } else {
+                                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(err, "Could not change the photo.")
+                            },
+                            !ok,
+                        )
                     }
                 } else {
                     notify("Could not read that file", true)
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (isActivityActive()) notify("Failed to load photo: ${e.message}", true)
+                if (isActivityActive()) {
+                    notify(
+                        com.teleflip.app.model.UserErrorFormatter.formatException(
+                            e,
+                            "Could not load photo. Pick another file and try again.",
+                        ),
+                        true,
+                    )
+                }
             }
         }
     }
@@ -319,14 +365,29 @@ class PickerResultHandlers(
                 if (tempFile != null) {
                     notify("Setting profile photo…", false)
                     telegramManager.setProfilePhoto(tempFile.absolutePath) { ok, err ->
-                        notify(if (ok) "Profile photo updated" else err ?: "Could not set the profile photo", !ok)
+                        notify(
+                            if (ok) {
+                                "Profile photo updated"
+                            } else {
+                                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(err, "Could not set the profile photo.")
+                            },
+                            !ok,
+                        )
                     }
                 } else {
                     notify("Could not read that file", true)
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (isActivityActive()) notify("Failed to load photo: ${e.message}", true)
+                if (isActivityActive()) {
+                    notify(
+                        com.teleflip.app.model.UserErrorFormatter.formatException(
+                            e,
+                            "Could not load photo. Pick another file and try again.",
+                        ),
+                        true,
+                    )
+                }
             }
         }
     }
@@ -368,12 +429,18 @@ class PickerResultHandlers(
                     uris.forEach { uri ->
                         host.takePickerUriPermission(uri)
                         val mime = activity.contentResolver.getType(uri).orEmpty()
-                        require(mime.startsWith("image/")) { "Choose image files only" }
+                        if (!mime.startsWith("image/")) {
+                            throw AlbumValidationException("Choose image files only")
+                        }
                         val file = File.createTempFile("album_", ".image", albumCacheDir)
                         files.add(file)
-                        val stream = activity.contentResolver.openInputStream(uri) ?: error("Cannot read selected photo")
+                        val stream =
+                            activity.contentResolver.openInputStream(uri)
+                                ?: throw AlbumValidationException("Cannot read selected photo")
                         stream.use { source -> file.outputStream().use { target -> source.copyTo(target) } }
-                        require(file.length() > 0) { "Selected photo is empty" }
+                        if (file.length() <= 0L) {
+                            throw AlbumValidationException("Selected photo is empty")
+                        }
                     }
                 }
                 if (activity.isDestroyed || activity.isFinishing) {
@@ -393,10 +460,19 @@ class PickerResultHandlers(
                         dispatchAlbum(chat, files, caption, replyId, MediaDeliverySelection())
                     }
                 }
+            } catch (error: AlbumValidationException) {
+                files.forEach { it.delete() }
+                notify(error.userMessage, true)
             } catch (error: Exception) {
                 files.forEach { it.delete() }
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                notify(error.message ?: "Could not prepare album", true)
+                notify(
+                    com.teleflip.app.model.UserErrorFormatter.formatException(
+                        error,
+                        "Could not prepare album. Pick other photos and try again.",
+                    ),
+                    true,
+                )
             }
         }
     }
@@ -496,7 +572,14 @@ class PickerResultHandlers(
             } == true
         if (!handled) {
             files.forEach { it.delete() }
-            notify(errMsg ?: "Album could not be sent", true)
+            notify(
+                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(errMsg, "Album could not be sent."),
+                true,
+            )
         }
     }
 }
+
+private class AlbumValidationException(
+    val userMessage: String,
+) : Exception(userMessage)

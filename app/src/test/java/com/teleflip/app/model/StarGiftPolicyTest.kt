@@ -205,6 +205,6 @@ class StarGiftPolicyTest {
         assertTrue(StarGiftPolicy.formatError("STARGIFT_ALREADY_UPGRADED").contains("already been upgraded"))
         assertTrue(StarGiftPolicy.formatError("STARGIFT_USAGE_LIMITED").contains("sold out"))
         assertTrue(StarGiftPolicy.formatError("USER_GIFT_UNAVAILABLE").contains("does not accept"))
-        assertEquals("CUSTOM_TDLIB_ERROR", StarGiftPolicy.formatError("CUSTOM_TDLIB_ERROR"))
+        assertEquals("Could not complete Star Gift request.", StarGiftPolicy.formatError("CUSTOM_TDLIB_ERROR"))
     }
 }

@@ -1192,8 +1192,8 @@ class TelegramManager(
             Log.d(tag, "Suppressed operation error due to slow mode wait: $message")
             return
         }
-        _operationError.value = message
         Log.e(tag, message)
+        _operationError.value = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, message)
     }
 
     private fun dispatchMessage(request: TdApi.SendMessage) = messageSendFlow.dispatchMessage(request)

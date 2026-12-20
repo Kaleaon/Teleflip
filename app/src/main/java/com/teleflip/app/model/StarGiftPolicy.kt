@@ -281,8 +281,7 @@ object StarGiftPolicy {
                 "Telegram Premium is required for this Star Gift ($trimmed)."
             upper.contains("USER_GIFT_UNAVAILABLE") ->
                 "This recipient does not accept Star Gifts ($trimmed)."
-            trimmed.isNotEmpty() -> trimmed
-            else -> "Could not complete Star Gift request."
+            else -> TdlibErrorPolicy.formatUserError(0, trimmed, "Could not complete Star Gift request.")
         }
     }
 }

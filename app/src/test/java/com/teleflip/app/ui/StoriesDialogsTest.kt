@@ -618,7 +618,7 @@ class StoriesDialogsTest {
 
         val leftover = cacheDir.listFiles()?.filter { it.name.startsWith("story_") }.orEmpty()
         assertTrue("Partial story file must be deleted on read failure", leftover.isEmpty())
-        assertTrue(notifications.any { it.first.contains("Failed to load story file") && it.second })
+        assertTrue(notifications.any { it.second && !it.first.contains("read boom") })
     }
 
     @Test

@@ -69,4 +69,103 @@ class TdlibErrorPolicyTest {
             TdlibErrorPolicy.classify(400, "Something entirely new"),
         )
     }
+
+    @Test
+    fun formatUserErrorTranslatesAuthCodes() {
+        assertEquals(
+            "Phone number is not valid. Check the country code and try again.",
+            TdlibErrorPolicy.formatUserError(400, "PHONE_NUMBER_INVALID"),
+        )
+        assertTrue(
+            TdlibErrorPolicy.formatUserError(400, "PHONE_CODE_EXPIRED")
+                .contains("expired", ignoreCase = true),
+        )
+        assertTrue(
+            TdlibErrorPolicy.formatUserError(400, "PHONE_CODE_INVALID")
+                .contains("not valid", ignoreCase = true),
+        )
+        assertTrue(
+            TdlibErrorPolicy.formatUserError(400, "PASSWORD_HASH_INVALID")
+                .contains("password", ignoreCase = true),
+        )
+        assertTrue(
+            TdlibErrorPolicy.formatUserError(400, "EMAIL_INVALID")
+                .contains("Email", ignoreCase = true),
+        )
+    }
+
+    @Test
+    fun formatUserErrorTranslatesPermissionsAndTargets() {
+        assertEquals(
+            "You do not have permission to post in this chat.",
+            TdlibErrorPolicy.formatUserError(400, "Have no write access to the chat"),
+        )
+        assertEquals(
+            "You need administrator permission for this action.",
+            TdlibErrorPolicy.formatUserError(400, "Need administrator rights in the channel chat"),
+        )
+        assertTrue(
+            TdlibErrorPolicy.formatUserError(400, "CHANNEL_PRIVATE")
+                .contains("private", ignoreCase = true),
+        )
+        assertEquals(
+            "Chat not found.",
+            TdlibErrorPolicy.formatUserError(400, "CHAT_ID_INVALID"),
+        )
+        assertEquals(
+            "Message was deleted or could not be found.",
+            TdlibErrorPolicy.formatUserError(400, "MESSAGE_ID_INVALID"),
+        )
+    }
+
+    @Test
+    fun formatUserErrorTranslatesRateLimitsAndConnection() {
+        assertEquals(
+            "Too many requests. Try again in 30 seconds.",
+            TdlibErrorPolicy.formatUserError(420, "FLOOD_WAIT_30"),
+        )
+        assertEquals(
+            "Too many requests. Try again in 2 minutes.",
+            TdlibErrorPolicy.formatUserError(420, "Too Many Requests: retry after 120"),
+        )
+        assertTrue(
+            TdlibErrorPolicy.formatUserError(400, "SLOWMODE_WAIT_10")
+                .contains("Slow mode", ignoreCase = true),
+        )
+        assertEquals(
+            "Connecting to Telegram. Try again in a moment.",
+            TdlibErrorPolicy.formatUserError(0, "TDLib is not initialized"),
+        )
+        assertEquals(
+            "Connection problem. Check your signal and try again.",
+            TdlibErrorPolicy.formatUserError(0, "NETWORK_TIMEOUT"),
+        )
+    }
+
+    @Test
+    fun formatUserErrorMasksUnknownProtocolTokensAndTechnicalStrings() {
+        val unknownToken = TdlibErrorPolicy.formatUserError(400, "CUSTOM_TDLIB_ERROR")
+        assertEquals(TdlibErrorPolicy.DEFAULT_USER_ERROR, unknownToken)
+        assertFalse(unknownToken.contains("CUSTOM_TDLIB_ERROR"))
+
+        val customFallback = TdlibErrorPolicy.formatUserError(400, "SOME_NEW_CODE", "Could not finish action.")
+        assertEquals("Could not finish action.", customFallback)
+
+        val technical = TdlibErrorPolicy.formatUserError(0, "java.io.IOException: /data/user/0/secret")
+        assertEquals(TdlibErrorPolicy.DEFAULT_USER_ERROR, technical)
+        assertFalse(technical.contains("/data/"))
+
+        assertEquals(
+            "Telegram is temporarily unavailable. Try again in a moment.",
+            TdlibErrorPolicy.formatUserError(500, "Internal Server Error"),
+        )
+    }
+
+    @Test
+    fun formatUserErrorPreservesAlreadyPlainMessages() {
+        assertEquals(
+            "Basic groups do not have a banned list",
+            TdlibErrorPolicy.formatUserError(0, "Basic groups do not have a banned list"),
+        )
+    }
 }

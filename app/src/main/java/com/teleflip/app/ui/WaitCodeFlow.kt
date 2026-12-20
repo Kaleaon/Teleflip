@@ -81,7 +81,7 @@ class WaitCodeFlow(
         btnSubmit.text = "Verify Code"
 
         if (state.errorMessage != null) {
-            val errorMessage = "⚠️ Error: ${state.errorMessage}"
+            val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
             tvStatus.text = errorMessage
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             tvStatus.announceForAccessibility(errorMessage)

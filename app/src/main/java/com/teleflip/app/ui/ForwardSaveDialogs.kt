@@ -395,7 +395,14 @@ class ForwardSaveDialogs(
                 throw e
             } catch (e: Exception) {
                 Log.e("TeleFlip", "Failed to save file: ${e.message}", e)
-                SaveOutcome("Failed to save file: ${e.message}", isError = true)
+                SaveOutcome(
+                    com.teleflip.app.model.UserErrorFormatter.formatException(
+                        e,
+                        "Could not save file. Check storage and try again.",
+                        logError = false,
+                    ),
+                    isError = true,
+                )
             }
         deliverSaveOutcome(outcome)
     }
@@ -499,7 +506,14 @@ class ForwardSaveDialogs(
                 throw e
             } catch (e: Exception) {
                 Log.e("TeleFlip", "Failed to save note: ${e.message}", e)
-                SaveOutcome("Failed to save note: ${e.message}", isError = true)
+                SaveOutcome(
+                    com.teleflip.app.model.UserErrorFormatter.formatException(
+                        e,
+                        "Could not save note. Check storage and try again.",
+                        logError = false,
+                    ),
+                    isError = true,
+                )
             }
         deliverSaveOutcome(outcome)
     }
