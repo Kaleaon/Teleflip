@@ -658,6 +658,8 @@ data class CachedChat(
     val ratingAtMaximumLevel: Boolean = false,
     // Slice 430 pending-rating level, cold-start.
     val pendingRatingLevel: Int = 0,
+    // Slice 433 bot media-previews marker, cold-start.
+    val botHasMediaPreviews: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -741,7 +743,7 @@ data class CachedChat(
             hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode,
             isSlowModeEnabled = isSlowModeEnabled,
             boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
-            memberCount = memberCount,
+            memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews,
             supergroupCreatedDate = supergroupCreatedDate,
             myRoleState = myRoleState,
             basicGroupState = basicGroupState,
@@ -843,7 +845,7 @@ data class CachedChat(
                 hasForumSidebar = model.hasForumSidebar, muteUntilEpochSeconds = model.muteUntilEpochSeconds,
                 isSlowModeEnabled = model.isSlowModeEnabled, birthdateCode = model.birthdateCode,
                 boostLevel = model.boostLevel, botHasManager = model.botHasManager, ratingAtMaximumLevel = model.ratingAtMaximumLevel,
-                memberCount = model.memberCount, pendingRatingLevel = model.pendingRatingLevel,
+                memberCount = model.memberCount, pendingRatingLevel = model.pendingRatingLevel, botHasMediaPreviews = model.botHasMediaPreviews,
                 supergroupCreatedDate = model.supergroupCreatedDate,
                 myRoleState = model.myRoleState,
                 basicGroupState = model.basicGroupState,
@@ -1582,6 +1584,7 @@ object ChatCacheCodec {
         w.nonEmptyStringField("botInlinePlaceholder", chat.botInlinePlaceholder.trim())
         w.nonEmptyStringField("botPrivacyPolicyUrl", chat.botPrivacyPolicyUrl.trim())
         w.trueBooleanField("botHasManager", chat.botHasManager)
+        w.trueBooleanField("botHasMediaPreviews", chat.botHasMediaPreviews)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1735,7 +1738,7 @@ object ChatCacheCodec {
             unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0), botPrivacyPolicyUrl = fieldString(fields, "botPrivacyPolicyUrl", ""),
             unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0), botHasManager = fieldBoolean(fields, "botHasManager", false),
             hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false), pendingRatingLevel = fieldInt(fields, "pendingRatingLevel", 0),
-            hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
+            hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false), botHasMediaPreviews = fieldBoolean(fields, "botHasMediaPreviews", false),
             videoChatHasDefaultParticipant = fieldBoolean(fields, "videoChatHasDefaultParticipant", false),
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false), botConnectsToBusiness = fieldBoolean(fields, "botConnectsToBusiness", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false), botAllowsTopicCreation = fieldBoolean(fields, "botAllowsTopicCreation", false),

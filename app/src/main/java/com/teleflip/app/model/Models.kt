@@ -1219,6 +1219,9 @@ data class ChatModel(
     // only (0 = none/unknown), score/date never
     // stored, silent when equal to current level.
     val pendingRatingLevel: Int = 0,
+    // Slice 433: botInfo.hasMediaPreviews;
+    // positive-only, display only.
+    val botHasMediaPreviews: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

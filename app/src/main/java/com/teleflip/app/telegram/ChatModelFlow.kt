@@ -310,7 +310,7 @@ class ChatModelFlow(
                 memberCount = existingModel?.memberCount ?: 0, botHasManager = existingModel?.botHasManager ?: false,
                 supergroupCreatedDate = existingModel?.supergroupCreatedDate ?: 0, pendingRatingLevel = existingModel?.pendingRatingLevel ?: 0,
                 myRoleState = existingModel?.myRoleState ?: 0, ratingAtMaximumLevel = existingModel?.ratingAtMaximumLevel ?: false,
-                basicGroupState = existingModel?.basicGroupState ?: 0,
+                basicGroupState = existingModel?.basicGroupState ?: 0, botHasMediaPreviews = existingModel?.botHasMediaPreviews ?: false,
                 publicUsername = existingModel?.publicUsername ?: "",
                 userLanguageCode = existingModel?.userLanguageCode ?: "", botInlinePlaceholder = existingModel?.botInlinePlaceholder ?: "",
                 // Live-only (UpdateChatActiveStories);
