@@ -17,10 +17,12 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.model.UnreadDividerPolicy
+import com.teleflip.app.telegram.LoadState
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -331,6 +333,7 @@ class ConversationRenderFlow(
             sessionLastReadId = sessionLastReadId,
             sessionUnreadCount = sessionUnreadCount,
         )
+        updateConversationLoadStateUi(view, chat, currentMsgs)
 
         // Lazy load older/newer messages and mark visible messages read on scroll settle
         viewsA.rvMessages()?.addOnScrollListener(
@@ -604,6 +607,30 @@ class ConversationRenderFlow(
         if (!isSavedScoped) {
             state.telegramManager().loadMessages(chat.id)
         }
+    }
+
+    private fun updateConversationLoadStateUi(
+        rootView: View,
+        chat: ChatModel,
+        visibleMessages: List<MessageModel>,
+    ) {
+        val progressView = rootView.findViewById<View>(R.id.progress_messages)
+        val emptyView = rootView.findViewById<View>(R.id.layout_messages_empty)
+        if (visibleMessages.isNotEmpty()) {
+            progressView?.visibility = View.GONE
+            emptyView?.visibility = View.GONE
+            return
+        }
+        val topicId =
+            ForumTopicNavPolicy.historyTopicId(
+                isForum = chat.isForum,
+                activeTopicId = chat.activeTopicId,
+            )
+        val isLoading =
+            !isSavedMessagesScoped(chat) &&
+                state.telegramManager().messageLoadStateFor(chat.id, topicId) == LoadState.LOADING
+        progressView?.visibility = if (isLoading) View.VISIBLE else View.GONE
+        emptyView?.visibility = if (isLoading) View.GONE else View.VISIBLE
     }
 
     private fun anchorToTargetMessage(

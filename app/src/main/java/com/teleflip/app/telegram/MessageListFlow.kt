@@ -39,9 +39,19 @@ class MessageListFlow(
         LiveMessageRetentionPolicy.TrimAnchor,
     ) -> Map<Long, List<MessageModel>>,
     private val resolveReplyPreviewAsync: (Long, Long) -> Unit,
+    private val onMessagesLoaded: (Long, Long) -> Unit = { _, _ -> },
 ) {
-    fun handleMessagesList(msgs: Array<TdApi.Message>) {
-        if (msgs.isEmpty()) return
+    fun handleMessagesList(
+        msgs: Array<TdApi.Message>,
+        requestedChatId: Long? = null,
+        requestedTopicId: Long = 0L,
+    ) {
+        if (msgs.isEmpty()) {
+            if (requestedChatId != null) {
+                onMessagesLoaded(requestedChatId, requestedTopicId)
+            }
+            return
+        }
         val chatId = msgs.first().chatId
         val existing = messages.value[chatId].orEmpty()
         val existingMap = existing.associateBy { it.id }
@@ -100,6 +110,7 @@ class MessageListFlow(
         }
 
         syncPinnedMessagesToChat(chatId, chat)
+        onMessagesLoaded(chatId, requestedTopicId)
 
         unresolvedReplyIds.forEach { replyId ->
             resolveReplyPreviewAsync(chatId, replyId)

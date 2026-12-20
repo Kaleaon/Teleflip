@@ -17,6 +17,7 @@ import org.drinkless.tdlib.TdApi
  * message-text extraction, message-list merging, and history
  * loading arrive as seams so behaviour is unchanged.
  */
+@Suppress("LongParameterList")
 class SharedMediaFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
@@ -25,6 +26,8 @@ class SharedMediaFlow(
     private val handleMessagesList: (Array<TdApi.Message>) -> Unit,
     private val loadMessages: (Long, Long, Int, Boolean, Int) -> Unit,
     private val toMessageModel: (TdApi.Message) -> MessageModel,
+    private val onHistoryLoading: (Long) -> Unit = {},
+    private val onHistoryError: (Long) -> Unit = {},
 ) {
     // =========================================================================
     // Shared-Media Browser (parity queue B9)
@@ -184,12 +187,14 @@ class SharedMediaFlow(
             onResult(false)
             return
         }
+        onHistoryLoading(chatId)
         client.send(TdApi.GetMessage(chatId, messageId)) { obj ->
             if (obj is TdApi.Message) {
                 handleMessagesList(arrayOf(obj))
                 loadMessages(chatId, obj.id, 30, true, -15)
                 scope.launch(Dispatchers.Main) { onResult(true) }
             } else {
+                onHistoryError(chatId)
                 scope.launch(Dispatchers.Main) { onResult(false) }
             }
         }
@@ -212,11 +217,13 @@ class SharedMediaFlow(
             onResult(false)
             return
         }
+        onHistoryLoading(chatId)
         client.send(TdApi.GetChatHistory(chatId, lastReadInboxMessageId, -15, 30, false)) { obj ->
             if (obj is TdApi.Messages && obj.messages.isNotEmpty()) {
                 handleMessagesList(obj.messages)
                 scope.launch(Dispatchers.Main) { onResult(true) }
             } else {
+                onHistoryError(chatId)
                 scope.launch(Dispatchers.Main) { onResult(false) }
             }
         }
