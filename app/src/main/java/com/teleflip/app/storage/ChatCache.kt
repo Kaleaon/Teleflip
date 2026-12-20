@@ -588,6 +588,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // unknown or no location needed.
     val botNeedsLocation: Boolean = false,
+    // Slice 416 bot business-connect marker,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding as
+    // unknown or no business connection.
+    val botConnectsToBusiness: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -685,7 +690,7 @@ data class CachedChat(
             isInaccessibleUser = isInaccessibleUser,
             addedToAttachmentMenu = addedToAttachmentMenu,
             isDeletedAccount = isDeletedAccount,
-            isVerified = isVerified, botCanJoinGroups = botCanJoinGroups,
+            isVerified = isVerified, botCanJoinGroups = botCanJoinGroups, botConnectsToBusiness = botConnectsToBusiness,
             isBot = isBot, botReadsAllGroupMessages = botReadsAllGroupMessages, botNeedsLocation = botNeedsLocation,
         )
 
@@ -787,7 +792,7 @@ data class CachedChat(
                 isInaccessibleUser = model.isInaccessibleUser,
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
                 isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
-                isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages,
+                isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages, botConnectsToBusiness = model.botConnectsToBusiness,
                 isBot = model.isBot, botNeedsLocation = model.botNeedsLocation, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
             )
     }
@@ -1500,6 +1505,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botReadsAllGroupMessages", chat.botReadsAllGroupMessages)
         w.trueBooleanField("botCanJoinGroups", chat.botCanJoinGroups)
         w.trueBooleanField("botNeedsLocation", chat.botNeedsLocation)
+        w.trueBooleanField("botConnectsToBusiness", chat.botConnectsToBusiness)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1651,7 +1657,7 @@ object ChatCacheCodec {
             unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0),
             hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false),
             hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
-            viewAsTopics = fieldBoolean(fields, "viewAsTopics", false),
+            viewAsTopics = fieldBoolean(fields, "viewAsTopics", false), botConnectsToBusiness = fieldBoolean(fields, "botConnectsToBusiness", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false),
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false),
             defaultDisableNotification = fieldBoolean(fields, "defaultDisableNotification", false),

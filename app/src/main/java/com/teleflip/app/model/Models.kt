@@ -1106,6 +1106,15 @@ data class ChatModel(
     // and renders nothing. Display only; never
     // marks anything read or shares location.
     val botNeedsLocation: Boolean = false,
+    // True when this direct chat's bot can connect
+    // to a business account (TdApi.UserTypeBot
+    // .canConnectToBusiness), kept live via
+    // UserCacheFlow (slice 416). Positive-only:
+    // false is unknown, not a bot, or no business
+    // connection, and renders nothing. Display
+    // only; never marks anything read or connects
+    // anything.
+    val botConnectsToBusiness: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
