@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BirthdateLabel
+import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
@@ -189,7 +190,7 @@ class UpdateDispatchFlow(
                         it.copy(
                             usesUnofficialApp = fullInfo.usesUnofficialApp,
                             groupInCommonCount = fullInfo.groupInCommonCount,
-                            giftCount = fullInfo.giftCount,
+                            giftCount = fullInfo.giftCount, botPrivacyPolicyUrl = BotPrivacyPolicyLabel.normalize(fullInfo.botInfo?.privacyPolicyUrl),
                             setChatBackground = fullInfo.setChatBackground,
                             hasPersonalChat = fullInfo.personalChatId != 0L,
                             hasSharedTheme = fullInfo.shareTheme != null,

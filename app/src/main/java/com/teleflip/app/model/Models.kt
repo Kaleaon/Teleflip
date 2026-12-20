@@ -1186,6 +1186,15 @@ data class ChatModel(
     // no placeholder, and renders nothing.
     // Display only; never marks anything read.
     val botInlinePlaceholder: String = "",
+    // Privacy-policy URL of this direct
+    // chat's bot (TdApi.UserFullInfo
+    // .botInfo.privacyPolicyUrl), kept live
+    // via UpdateDispatchFlow (slice 427).
+    // Positive-only: empty is unknown, not
+    // a bot, or no policy, and renders
+    // nothing. Display only; never marks
+    // anything read, never fetches the URL.
+    val botPrivacyPolicyUrl: String = "",
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
