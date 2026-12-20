@@ -189,7 +189,7 @@ class UpdateDispatchFlow(
                     mutateChat(update.userId) {
                         it.copy(
                             usesUnofficialApp = fullInfo.usesUnofficialApp,
-                            groupInCommonCount = fullInfo.groupInCommonCount,
+                            groupInCommonCount = fullInfo.groupInCommonCount, botHasManager = (fullInfo.botInfo?.managerBotUserId ?: 0L) != 0L,
                             giftCount = fullInfo.giftCount, botPrivacyPolicyUrl = BotPrivacyPolicyLabel.normalize(fullInfo.botInfo?.privacyPolicyUrl),
                             setChatBackground = fullInfo.setChatBackground,
                             hasPersonalChat = fullInfo.personalChatId != 0L,

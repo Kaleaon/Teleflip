@@ -1195,6 +1195,9 @@ data class ChatModel(
     // nothing. Display only; never marks
     // anything read, never fetches the URL.
     val botPrivacyPolicyUrl: String = "",
+    // Slice 428: botInfo.managerBotUserId != 0;
+    // positive-only, raw id never shown.
+    val botHasManager: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

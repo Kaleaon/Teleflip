@@ -643,6 +643,8 @@ data class CachedChat(
     // reason. Default empty keeps older lines
     // decoding as unknown or no policy.
     val botPrivacyPolicyUrl: String = "",
+    // Slice 428 manager-bot marker, cold-start.
+    val botHasManager: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -725,7 +727,7 @@ data class CachedChat(
             showMessageSender = showMessageSender, muteUntilEpochSeconds = muteUntilEpochSeconds,
             hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode,
             isSlowModeEnabled = isSlowModeEnabled,
-            boostLevel = boostLevel,
+            boostLevel = boostLevel, botHasManager = botHasManager,
             memberCount = memberCount,
             supergroupCreatedDate = supergroupCreatedDate,
             myRoleState = myRoleState,
@@ -827,7 +829,7 @@ data class CachedChat(
                 showMessageSender = model.showMessageSender, storyPosterHidden = model.storyPosterHidden, hasCustomStorySound = model.hasCustomStorySound,
                 hasForumSidebar = model.hasForumSidebar, muteUntilEpochSeconds = model.muteUntilEpochSeconds,
                 isSlowModeEnabled = model.isSlowModeEnabled, birthdateCode = model.birthdateCode,
-                boostLevel = model.boostLevel,
+                boostLevel = model.boostLevel, botHasManager = model.botHasManager,
                 memberCount = model.memberCount,
                 supergroupCreatedDate = model.supergroupCreatedDate,
                 myRoleState = model.myRoleState,
@@ -1566,6 +1568,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("botActiveUserCount", chat.botActiveUserCount.coerceAtLeast(0))
         w.nonEmptyStringField("botInlinePlaceholder", chat.botInlinePlaceholder.trim())
         w.nonEmptyStringField("botPrivacyPolicyUrl", chat.botPrivacyPolicyUrl.trim())
+        w.trueBooleanField("botHasManager", chat.botHasManager)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1714,7 +1717,7 @@ object ChatCacheCodec {
             // decodes as 0 via fieldInt's default.
             unreadMentionCount = fieldInt(fields, "unreadMentionCount", 0), botInlinePlaceholder = fieldString(fields, "botInlinePlaceholder", ""),
             unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0), botPrivacyPolicyUrl = fieldString(fields, "botPrivacyPolicyUrl", ""),
-            unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0),
+            unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0), botHasManager = fieldBoolean(fields, "botHasManager", false),
             hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false),
             hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false), botConnectsToBusiness = fieldBoolean(fields, "botConnectsToBusiness", false),

@@ -171,7 +171,7 @@ class ChatCacheTest {
         assertEquals(listOf(false, false, false), listOf(legacy?.usesUnofficialApp, legacy?.botSupportsGuestQueries, legacy?.botCanJoinAttachmentMenu))
         assertEquals(0, legacy?.groupInCommonCount)
         assertEquals(false, legacy?.hasPinnedStories)
-        assertEquals(listOf(0, 0), listOf(legacy?.giftCount, legacy?.botActiveUserCount))
+        assertEquals(listOf(0, 0, false), listOf(legacy?.giftCount, legacy?.botActiveUserCount, legacy?.botHasManager))
         assertEquals(listOf("", 0, ""), listOf(legacy?.botInlinePlaceholder, legacy?.myBoostCount, legacy?.botPrivacyPolicyUrl))
         assertEquals(false, legacy?.hasPostedToProfileStories)
         assertEquals(0, legacy?.unrestrictBoostCount)
@@ -312,7 +312,7 @@ class ChatCacheTest {
                 blockListState = 2,
                 videoChatState = 1,
                 pendingJoinRequestCount = 1,
-                hasEmojiStatus = true, botInlinePlaceholder = "Search GIFs", botPrivacyPolicyUrl = "https://example.com/privacy",
+                hasEmojiStatus = true, botInlinePlaceholder = "Search GIFs", botPrivacyPolicyUrl = "https://example.com/privacy", botHasManager = true,
                 hasReplyKeyboard = true,
                 hasGiftColors = true, hasProfileAccentColor = true,
                 hasEmojiBackground = true,
@@ -662,7 +662,7 @@ class ChatCacheTest {
             "signMessages",
             "boostLevel", "userRatingLevel", "botReadsAllGroupMessages", "botCanJoinGroups", "botNeedsLocation", "botConnectsToBusiness", "botCanManageBots",
             "memberCount", "botHasTopics", "botAllowsTopicCreation", "botIsGuard", "botSupportsGuestQueries", "botCanJoinAttachmentMenu", "botHasTopicSidebar",
-            "supergroupCreatedDate", "botActiveUserCount", "botInlinePlaceholder", "botPrivacyPolicyUrl",
+            "supergroupCreatedDate", "botActiveUserCount", "botInlinePlaceholder", "botPrivacyPolicyUrl", "botHasManager",
             "myRoleState",
             "basicGroupState",
             "isTagEditableGroup",
@@ -784,7 +784,7 @@ private fun sampleChat(id: Long): CachedChat =
         supergroupCreatedDate = 1577836800,
         myRoleState = 2,
         basicGroupState = 2,
-        publicUsername = "linkpoint_flip", botInlinePlaceholder = "Search GIFs", botPrivacyPolicyUrl = "https://example.com/privacy",
+        publicUsername = "linkpoint_flip", botInlinePlaceholder = "Search GIFs", botPrivacyPolicyUrl = "https://example.com/privacy", botHasManager = true,
         userLanguageCode = "en", botCanJoinAttachmentMenu = true, botHasTopicSidebar = true, botActiveUserCount = 1234,
         isVerified = true, botHasTopics = true, botAllowsTopicCreation = true, botIsGuard = true, botSupportsGuestQueries = true,
         isBot = true, botReadsAllGroupMessages = true, botCanJoinGroups = true, botNeedsLocation = true, botConnectsToBusiness = true, botCanManageBots = true,

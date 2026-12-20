@@ -307,7 +307,7 @@ class ChatModelFlow(
                 isSlowModeEnabled =
                     existingModel?.isSlowModeEnabled ?: false,
                 boostLevel = existingModel?.boostLevel ?: 0, botPrivacyPolicyUrl = existingModel?.botPrivacyPolicyUrl ?: "",
-                memberCount = existingModel?.memberCount ?: 0,
+                memberCount = existingModel?.memberCount ?: 0, botHasManager = existingModel?.botHasManager ?: false,
                 supergroupCreatedDate = existingModel?.supergroupCreatedDate ?: 0,
                 myRoleState = existingModel?.myRoleState ?: 0,
                 basicGroupState = existingModel?.basicGroupState ?: 0,
