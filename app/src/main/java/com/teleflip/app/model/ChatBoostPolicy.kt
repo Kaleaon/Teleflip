@@ -134,7 +134,7 @@ object ChatBoostPolicy {
         if (trimmed.isEmpty()) return "Could not complete boost action."
         val upper = trimmed.uppercase(Locale.US)
         val mapped = BOOST_ERROR_MESSAGES.firstOrNull { (keys, _) -> keys.any { upper.contains(it) } }?.second
-        return mapped ?: "Boost error: $trimmed"
+        return mapped ?: TdlibErrorPolicy.formatUserError(0, trimmed, "Could not complete boost action.")
     }
 }
 

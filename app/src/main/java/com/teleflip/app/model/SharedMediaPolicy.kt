@@ -32,6 +32,7 @@ object SharedMediaPolicy {
         val detail: String,
         val senderName: String,
         val dateLabel: String,
+        val viewerMessage: MessageModel? = null,
     )
 
     /** One fetched page; [nextFromMessageId] 0 means no older page. */
@@ -40,6 +41,28 @@ object SharedMediaPolicy {
         val items: List<Item>,
         val nextFromMessageId: Long,
     )
+
+    /** Categories that launch MediaViewerDialog directly on selection. */
+    fun opensInViewer(category: Category): Boolean = category == Category.PHOTOS || category == Category.VIDEOS || category == Category.GIFS
+
+    /**
+     * Builds the viewer playlist from loaded Shared Media items while
+     * preserving their display order and excluding ineligible items
+     * (view-once, expired, locked paid, unrevealed spoilers).
+     * Returns null when [selectedMessageId] has no eligible viewer model.
+     */
+    fun buildViewerPlaylist(
+        items: List<Item>,
+        selectedMessageId: Long,
+    ): ChatMediaPlaylistPolicy.Playlist? {
+        val eligible =
+            items.mapNotNull { item ->
+                item.viewerMessage?.takeIf { ChatMediaPlaylistPolicy.isEligible(it) }
+            }
+        val selectedIndex = eligible.indexOfFirst { it.id == selectedMessageId }
+        if (selectedIndex < 0) return null
+        return ChatMediaPlaylistPolicy.Playlist(eligible, selectedIndex)
+    }
 
     /** Rows fetched per SearchChatMessages call. */
     const val PAGE_SIZE: Int = 30

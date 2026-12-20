@@ -299,7 +299,7 @@ class MainActivityCaptionEditTest {
         assertEquals("*Bold* caption", capturedCaption)
         assertEquals(true, capturedSpoiler)
         assertFalse("Temp cache file must be deleted when TDLib rejects edit", File(capturedPath!!).exists())
-        assertTrue(toasts.any { it.first == "MESSAGE_EDIT_TIME_EXPIRED" && it.second })
+        assertTrue(toasts.any { it.first == "This message can no longer be edited." && it.second })
     }
 
     private fun createMessageOptionsDialogs(replaced: MutableList<MessageModel>): MessageOptionsDialogs =

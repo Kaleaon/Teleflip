@@ -101,7 +101,8 @@ class GiftCodePolicyTest {
         assertTrue(GiftCodePolicy.formatError("GIFT_CODE_NOT_FOUND").contains("invalid", ignoreCase = true))
         assertTrue(GiftCodePolicy.formatError("GIFT_SLUG_INVALID").contains("invalid", ignoreCase = true))
         assertTrue(GiftCodePolicy.formatError("PREMIUM_CURRENTLY_UNAVAILABLE").contains("unavailable", ignoreCase = true))
-        assertEquals("Gift code error: NETWORK_TIMEOUT", GiftCodePolicy.formatError("NETWORK_TIMEOUT"))
+        assertEquals("Connection problem. Check your signal and try again.", GiftCodePolicy.formatError("NETWORK_TIMEOUT"))
+        assertEquals("Could not process this gift code.", GiftCodePolicy.formatError("CUSTOM_GIFT_CODE_ERR"))
         assertEquals("Could not process this gift code.", GiftCodePolicy.formatError("  "))
     }
 }

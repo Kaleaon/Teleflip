@@ -4,6 +4,10 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ForumTopicNavPolicy
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
@@ -29,7 +33,50 @@ class MessageLoadFlow(
     private val userCache: BoundedCache<Long, TdApi.User>,
     private val pinnedSeedCacheLimit: Int,
     private val pendingSenderCacheLimit: Int = TelegramManager.PENDING_SENDER_CACHE_LIMIT,
+    private val onMessagesResult: (Long, Long, Array<TdApi.Message>) -> Unit = { _, _, _ -> },
 ) {
+    private val _messageLoadStates = MutableStateFlow<Map<MessageLoadKey, LoadState>>(emptyMap())
+    val messageLoadStates: StateFlow<Map<MessageLoadKey, LoadState>> = _messageLoadStates.asStateFlow()
+
+    fun messageLoadStateFor(
+        chatId: Long,
+        topicId: Long = 0L,
+    ): LoadState = _messageLoadStates.value[MessageLoadKey(chatId, topicId)] ?: LoadState.IDLE
+
+    fun markMessagesLoading(
+        chatId: Long,
+        topicId: Long = 0L,
+    ) {
+        updateMessageLoadState(MessageLoadKey(chatId, topicId), LoadState.LOADING)
+    }
+
+    fun markMessagesLoaded(
+        chatId: Long,
+        topicId: Long = 0L,
+    ) {
+        updateMessageLoadState(MessageLoadKey(chatId, topicId), LoadState.LOADED)
+    }
+
+    fun markMessagesError(
+        chatId: Long,
+        topicId: Long = 0L,
+    ) {
+        updateMessageLoadState(MessageLoadKey(chatId, topicId), LoadState.ERROR)
+    }
+
+    fun clearMessageLoadStates() {
+        _messageLoadStates.value = emptyMap()
+    }
+
+    private fun updateMessageLoadState(
+        key: MessageLoadKey,
+        state: LoadState,
+    ) {
+        _messageLoadStates.update { current ->
+            if (current[key] == state) current else current + (key to state)
+        }
+    }
+
     /**
      * Chats whose pinned-message seed was already requested this
      * session (once per open). Heap slice 6: LRU-bounded — an
@@ -45,6 +92,7 @@ class MessageLoadFlow(
         offset: Int = 0,
     ) {
         if (fromMessageId == 0L) requestPinnedMessageSeed(chatId)
+        val client = tdClient() ?: return
         // Forum slice 2: a chosen topic fetches its own history
         // (GetForumTopicHistory, javap-verified on tdlib core
         // 0.1.3) instead of a whole-chat page filtered client-side,
@@ -64,13 +112,28 @@ class MessageLoadFlow(
                     activeTopicId = chat?.activeTopicId ?: 0L,
                 )
             }
+        val loadKey = MessageLoadKey(chatId, topicId)
+        updateMessageLoadState(loadKey, LoadState.LOADING)
+        val requestHandler =
+            Client.ResultHandler { obj ->
+                when (obj) {
+                    is TdApi.Messages -> {
+                        onMessagesResult(chatId, topicId, obj.messages)
+                    }
+                    is TdApi.Error -> {
+                        updateMessageLoadState(loadKey, LoadState.ERROR)
+                        resultHandler.onResult(obj)
+                    }
+                    else -> resultHandler.onResult(obj)
+                }
+            }
         if (topicId != 0L) {
-            tdClient()?.send(
+            client.send(
                 TdApi.GetForumTopicHistory(chatId, topicId.toInt(), fromMessageId, offset, limit),
-                resultHandler,
+                requestHandler,
             )
         } else {
-            tdClient()?.send(TdApi.GetChatHistory(chatId, fromMessageId, offset, limit, false), resultHandler)
+            client.send(TdApi.GetChatHistory(chatId, fromMessageId, offset, limit, false), requestHandler)
         }
     }
 

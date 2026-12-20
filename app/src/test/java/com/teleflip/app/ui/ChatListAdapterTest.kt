@@ -67,6 +67,7 @@ class ChatListAdapterTest {
                 hasProtectedContent = true,
                 mentionAlertsOff = true,
                 pinnedAlertsOff = true,
+                storiesMuted = true,
             )
         // With time present, chatMetaSuffix caps to 1 prioritized suffix (actionable outranks identity/group).
         assertEquals(" · @2", chatMetaSuffix(rich))
@@ -78,10 +79,15 @@ class ChatListAdapterTest {
             chatMetaSuffix(plain.copy(time = "", mentionAlertsOff = true, pinnedAlertsOff = true)),
         )
         assertEquals(
+            com.teleflip.app.model.MutedStoriesLabel.metaSuffix(true),
+            chatMetaSuffix(plain.copy(storiesMuted = true)),
+        )
+        assertEquals(
             listOfNotNull(
                 com.teleflip.app.model.PublicUsernameLabel.contentDescription(rich.publicUsername),
                 com.teleflip.app.model.MentionNotificationsLabel.contentDescription(rich.mentionAlertsOff),
                 com.teleflip.app.model.PinnedNotificationsLabel.contentDescription(rich.pinnedAlertsOff),
+                com.teleflip.app.model.MutedStoriesLabel.contentDescription(rich.storiesMuted),
                 com.teleflip.app.model.VerifiedLabel.contentDescription(rich.isVerified),
                 com.teleflip.app.model.BotLabel.contentDescription(rich.isBot),
                 com.teleflip.app.model.ScheduledMessagesLabel.contentDescription(rich.hasScheduledMessages),

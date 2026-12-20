@@ -686,6 +686,7 @@ class UpdateDispatchFlow(
                 setAuthQueryInProgress(false)
                 val err = obj as TdApi.Error
                 val msg = err.message ?: ""
+                val userMsg = TdlibErrorPolicy.formatUserError(err.code, err.message)
                 // Expected user-facing errors (no admin rights, no
                 // write access, stale target, rate limit) are not
                 // bugs: local log + a popup the user can act on,
@@ -697,7 +698,7 @@ class UpdateDispatchFlow(
                 } else {
                     com.teleflip.app.report.AdbReporter.reportWarning(tag, "Expected TDLib error [Code: ${err.code}]: ${err.message}")
                     if (authState.value is AuthState.Ready && msg.isNotBlank()) {
-                        reportOperationError(msg)
+                        reportOperationError(userMsg)
                     }
                 }
                 if (msg.contains("lock file", ignoreCase = true) || msg.contains("already in use", ignoreCase = true)) {
@@ -709,17 +710,17 @@ class UpdateDispatchFlow(
                     return
                 }
                 when (val curr = authState.value) {
-                    is AuthState.WaitPhoneNumber -> authState.value = curr.copy(errorMessage = err.message)
-                    is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = err.message)
-                    is AuthState.WaitCode -> authState.value = curr.copy(errorMessage = err.message)
-                    is AuthState.WaitEmailAddress -> authState.value = curr.copy(errorMessage = err.message)
-                    is AuthState.WaitEmailCode -> authState.value = curr.copy(errorMessage = err.message)
-                    is AuthState.WaitPassword -> authState.value = curr.copy(errorMessage = err.message)
-                    is AuthState.WaitPasswordRecoveryCode -> authState.value = curr.copy(errorMessage = err.message)
-                    is AuthState.WaitRegistration -> authState.value = curr.copy(errorMessage = err.message)
+                    is AuthState.WaitPhoneNumber -> authState.value = curr.copy(errorMessage = userMsg)
+                    is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = userMsg)
+                    is AuthState.WaitCode -> authState.value = curr.copy(errorMessage = userMsg)
+                    is AuthState.WaitEmailAddress -> authState.value = curr.copy(errorMessage = userMsg)
+                    is AuthState.WaitEmailCode -> authState.value = curr.copy(errorMessage = userMsg)
+                    is AuthState.WaitPassword -> authState.value = curr.copy(errorMessage = userMsg)
+                    is AuthState.WaitPasswordRecoveryCode -> authState.value = curr.copy(errorMessage = userMsg)
+                    is AuthState.WaitRegistration -> authState.value = curr.copy(errorMessage = userMsg)
                     else -> {
                         if (authState.value !is AuthState.Ready && authState.value !is AuthState.Initial && authState.value !is AuthState.WaitParameters) {
-                            authState.value = AuthState.WaitPhoneNumber(errorMessage = err.message)
+                            authState.value = AuthState.WaitPhoneNumber(errorMessage = userMsg)
                         }
                     }
                 }

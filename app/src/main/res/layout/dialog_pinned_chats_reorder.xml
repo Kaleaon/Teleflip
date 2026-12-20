@@ -33,7 +33,7 @@
             android:layout_height="wrap_content"
             android:text="Main · Keypad 1-9 order"
             android:textColor="?attr/tfTextSecondary"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:layout_marginTop="2dp"
             android:singleLine="true"
             android:ellipsize="end" />
@@ -104,7 +104,7 @@
         android:paddingTop="4dp"
         android:paddingBottom="4dp"
         android:textColor="?attr/tfTextAccent"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:singleLine="true"
         android:ellipsize="end"
         android:accessibilityLiveRegion="polite"

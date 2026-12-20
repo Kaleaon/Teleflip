@@ -265,6 +265,8 @@ class ChatActionBannerFlowTest {
         flow.updateActionBanner(sampleChat(4, ChatActionBarInfo(state = 4)))
         binding.layoutPinnedBanner?.visibility = View.VISIBLE
 
+        var cycledDelta = 0
+        var steppedBelowMessages = false
         val dpadFlow =
             ConversationDpadFlow(
                 activity = activity,
@@ -285,16 +287,22 @@ class ChatActionBannerFlowTest {
                         composeHasPendingInput = { false },
                         focusActiveCallOverlayIfVisible = { false },
                         focusMessageAt = { _, _ -> },
-                        focusConversationZoneBelowMessages = { true },
+                        focusConversationZoneBelowMessages = {
+                            steppedBelowMessages = true
+                            true
+                        },
                         focusConversationZoneAboveCompose = { _, _, _, _ -> false },
                         requestOlderMessagesFromTop = {},
                         clearFocusedMessageId = {},
                         focusActionBannerIfVisible = { flow.focusBannerPrimary() },
+                        cycleTopBanner = { delta ->
+                            cycledDelta = delta
+                            binding.layoutPinnedBanner?.requestFocus() == true
+                        },
                     ),
             )
 
-        binding.layoutPinnedBanner?.requestFocus()
-        assertTrue(dpadFlow.handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue(flow.focusBannerPrimary())
         assertTrue(binding.btnActionBannerPrimary?.hasFocus() == true)
 
         assertTrue(dpadFlow.handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_RIGHT))
@@ -303,9 +311,13 @@ class ChatActionBannerFlowTest {
         assertTrue(dpadFlow.handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue(binding.btnActionBannerDismiss?.hasFocus() == true)
 
-        assertTrue(dpadFlow.handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue(dpadFlow.handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals(1, cycledDelta)
         assertTrue(binding.layoutPinnedBanner?.hasFocus() == true)
         assertFalse(binding.btnActionBannerDismiss?.hasFocus() == true)
+
+        assertTrue(dpadFlow.handleConversationDpadKey(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue(steppedBelowMessages)
     }
 
     @Suppress("UNCHECKED_CAST")

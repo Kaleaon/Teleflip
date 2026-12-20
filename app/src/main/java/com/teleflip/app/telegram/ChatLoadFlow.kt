@@ -3,6 +3,9 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.ChatModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -25,10 +28,14 @@ class ChatLoadFlow(
     private val chatMap: MutableMap<Long, ChatModel>,
     private val dispatchChatBatches: (LongArray, Boolean) -> Unit,
 ) {
+    private val _chatListLoadState = MutableStateFlow(LoadState.IDLE)
+    val chatListLoadState: StateFlow<LoadState> = _chatListLoadState.asStateFlow()
+
     fun loadChats(limit: Int = 30) {
         val client = tdClient() ?: return
         chatsLoadInFlight = true
         lastChatsRequestedLimit = limit
+        _chatListLoadState.value = LoadState.LOADING
         client.send(TdApi.GetChats(TdApi.ChatListMain(), limit), resultHandler)
     }
 
@@ -56,6 +63,9 @@ class ChatLoadFlow(
         val currentCount = synchronized(chatMap) { chatMap.size }
         val client = tdClient() ?: return
         chatsLoadInFlight = true
+        if (_chatListLoadState.value != LoadState.LOADED) {
+            _chatListLoadState.value = LoadState.LOADING
+        }
         val limit = currentCount + step
         lastChatsRequestedLimit = limit
         client.send(TdApi.GetChats(TdApi.ChatListMain(), limit), resultHandler)
@@ -64,6 +74,7 @@ class ChatLoadFlow(
     fun handleChatsResult(chatsResult: TdApi.Chats) {
         knownChatListTotal = chatsResult.totalCount
         chatsLoadInFlight = false
+        _chatListLoadState.value = LoadState.LOADED
         val mapSizeBefore = synchronized(chatMap) { chatMap.size }
         dispatchChatBatches(chatsResult.chatIds, true)
         // A short page means TDLib hasn't loaded that far yet,
@@ -86,6 +97,19 @@ class ChatLoadFlow(
 
     /** A failed GetChats must not wedge pagination (see Error branch). */
     fun clearLoadInFlight() {
+        val wasInFlight = chatsLoadInFlight
         chatsLoadInFlight = false
+        if (wasInFlight || _chatListLoadState.value == LoadState.LOADING) {
+            _chatListLoadState.value = LoadState.ERROR
+        }
+    }
+
+    /** Reset chat-list pagination and load state on account switch. */
+    fun resetLoadState() {
+        knownChatListTotal = -1
+        chatsLoadInFlight = false
+        lastChatsRequestedLimit = 0
+        chatsLoadNoGrowthChains = 0
+        _chatListLoadState.value = LoadState.IDLE
     }
 }

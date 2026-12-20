@@ -216,7 +216,13 @@ class ChatHistoryDialogs(
                                 } catch (e: Exception) {
                                     progressDialog.dismiss()
                                     if (e !is kotlinx.coroutines.CancellationException) {
-                                        notify("Failed to import history: ${e.message}", false)
+                                        notify(
+                                            com.teleflip.app.model.UserErrorFormatter.formatException(
+                                                e,
+                                                "Could not import chat history. Try again.",
+                                            ),
+                                            true,
+                                        )
                                     }
                                 }
                             }
@@ -265,7 +271,13 @@ class ChatHistoryDialogs(
                         progressDialog.dismiss()
                         val err = result.exceptionOrNull()
                         if (err !is kotlinx.coroutines.CancellationException) {
-                            notify("Download failed: ${err?.message}", false)
+                            notify(
+                                com.teleflip.app.model.UserErrorFormatter.formatException(
+                                    err,
+                                    "Could not download chat history. Try again.",
+                                ),
+                                true,
+                            )
                         }
                     }
                 }

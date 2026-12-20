@@ -7,6 +7,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MentionNotificationsLabel
+import com.teleflip.app.model.MutedStoriesLabel
 import com.teleflip.app.model.PinnedNotificationsLabel
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.storage.AccountSlots
@@ -310,6 +311,7 @@ class NotificationMuteFlow(
                 isMuted = isMuted,
                 mentionAlertsOff = MentionNotificationsLabel.isOff(notificationSettings),
                 pinnedAlertsOff = PinnedNotificationsLabel.isOff(notificationSettings),
+                storiesMuted = MutedStoriesLabel.isMuted(notificationSettings),
             )
         }
     }

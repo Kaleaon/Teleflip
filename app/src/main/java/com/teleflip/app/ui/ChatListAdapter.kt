@@ -63,6 +63,7 @@ import com.teleflip.app.model.MemberCountLabel
 import com.teleflip.app.model.MemberListUnavailableLabel
 import com.teleflip.app.model.MentionNotificationsLabel
 import com.teleflip.app.model.MessageSenderLabel
+import com.teleflip.app.model.MutedStoriesLabel
 import com.teleflip.app.model.MutualContactLabel
 import com.teleflip.app.model.MyBoostLabel
 import com.teleflip.app.model.MyRoleLabel
@@ -620,6 +621,7 @@ private fun collectSecondaryProfileMetaSuffixes(
     acc.add(CustomEmojiStickerSetLabel.metaSuffix(chat.hasCustomEmojiStickerSet))
     acc.add(MentionNotificationsLabel.metaSuffix(chat.mentionAlertsOff))
     acc.add(PinnedNotificationsLabel.metaSuffix(chat.pinnedAlertsOff))
+    acc.add(MutedStoriesLabel.metaSuffix(chat.storiesMuted))
     acc.add(MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable))
     acc.add(CannotBeReportedLabel.metaSuffix(chat.cannotBeReported))
     acc.add(MainProfileTabLabel.metaSuffix(chat.mainProfileTabState))
@@ -682,6 +684,7 @@ private fun appendProfileContentDescription(
     sb.appendCommaSeparated(CustomEmojiStickerSetLabel.contentDescription(chat.hasCustomEmojiStickerSet))
     sb.appendCommaSeparated(MentionNotificationsLabel.contentDescription(chat.mentionAlertsOff))
     sb.appendCommaSeparated(PinnedNotificationsLabel.contentDescription(chat.pinnedAlertsOff))
+    sb.appendCommaSeparated(MutedStoriesLabel.contentDescription(chat.storiesMuted))
     sb.appendCommaSeparated(MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable))
     sb.appendCommaSeparated(CannotBeReportedLabel.contentDescription(chat.cannotBeReported))
     sb.appendCommaSeparated(MainProfileTabLabel.contentDescription(chat.mainProfileTabState))

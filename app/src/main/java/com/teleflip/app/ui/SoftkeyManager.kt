@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
+import com.teleflip.app.accessibility.AccessibilitySemantics
 
 class SoftkeyManager(
     private val softkeyBar: View? = null,
@@ -29,6 +30,9 @@ class SoftkeyManager(
     private var onRightClick: (() -> Unit)? = null
 
     init {
+        AccessibilitySemantics.applyButtonRole(tvLeft)
+        AccessibilitySemantics.applyButtonRole(tvCenter)
+        AccessibilitySemantics.applyButtonRole(tvRight)
         tvLeft.setOnClickListener { (leftOverrideClick ?: onLeftClick)?.invoke() }
         tvCenter.setOnClickListener { onCenterClick?.invoke() }
         tvRight.setOnClickListener { (rightOverrideClick ?: onRightClick)?.invoke() }
@@ -80,14 +84,32 @@ class SoftkeyManager(
 
     private fun applyLeftSoftkey() {
         val effectiveLeft = leftOverrideLabel ?: baseLeftLabel
-        tvLeft.text = effectiveLeft
-        tvLeft.contentDescription = if (effectiveLeft.isNotBlank()) "$effectiveLeft softkey" else ""
+        val hasAction = (leftOverrideClick ?: onLeftClick) != null
+        applySoftkeySlot(tvLeft, effectiveLeft, hasAction)
     }
 
     private fun applyRightSoftkey() {
         val effectiveRight = rightOverrideLabel ?: baseRightLabel
-        tvRight.text = effectiveRight
-        tvRight.contentDescription = if (effectiveRight.isNotBlank()) "$effectiveRight softkey" else ""
+        val hasAction = (rightOverrideClick ?: onRightClick) != null
+        applySoftkeySlot(tvRight, effectiveRight, hasAction)
+    }
+
+    private fun applySoftkeySlot(
+        view: TextView,
+        label: String,
+        hasAction: Boolean,
+    ) {
+        val isActive = label.isNotBlank() && hasAction
+        view.text = label
+        view.contentDescription = if (label.isNotBlank()) "$label softkey" else ""
+        view.isClickable = isActive
+        view.isEnabled = isActive
+        view.importantForAccessibility =
+            if (isActive) {
+                View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            } else {
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
     }
 
     fun update(
@@ -98,17 +120,15 @@ class SoftkeyManager(
         onCenter: (() -> Unit)? = null,
         onRight: (() -> Unit)? = null,
     ) {
-        baseLeftLabel = left
-        tvCenter.text = center
-        baseRightLabel = right
-
-        applyLeftSoftkey()
-        tvCenter.contentDescription = if (center.isNotBlank()) "$center softkey" else ""
-        applyRightSoftkey()
-
         this.onLeftClick = onLeft
         this.onCenterClick = onCenter
         this.onRightClick = onRight
+
+        baseLeftLabel = left
+        applyLeftSoftkey()
+        applySoftkeySlot(tvCenter, center, onCenter != null)
+        baseRightLabel = right
+        applyRightSoftkey()
     }
 
     fun handleKeyEvent(

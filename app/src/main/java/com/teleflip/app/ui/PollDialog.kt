@@ -11,6 +11,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
 
 class PollDialog(
@@ -111,21 +112,21 @@ class PollDialog(
             dismiss()
         }
 
+        updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle)
+
         btnAnon?.setOnClickListener {
             isAnonymous = !isAnonymous
-            btnAnon.text = if (isAnonymous) "☑ Anonymous Voting: ON" else "☐ Anonymous Voting: OFF"
+            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle)
         }
 
         if (forcedQuiz != null) {
-            btnModeToggle?.text =
-                if (isQuiz) "Poll Type: 💡 Trivia Quiz (bot request)" else "Poll Type: 📊 Regular Survey (bot request)"
             btnModeToggle?.isEnabled = false
             btnModeToggle?.isFocusable = false
         }
         btnModeToggle?.setOnClickListener {
             if (forcedQuiz != null) return@setOnClickListener
             isQuiz = !isQuiz
-            btnModeToggle.text = if (isQuiz) "Poll Type: 💡 Trivia Quiz" else "Poll Type: 📊 Regular Survey"
+            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle)
             updateStepViews()
         }
 
@@ -139,8 +140,7 @@ class PollDialog(
 
         btnMultipleAnswersToggle?.setOnClickListener {
             allowsMultipleAnswers = !allowsMultipleAnswers
-            btnMultipleAnswersToggle.text =
-                if (allowsMultipleAnswers) "☑ Multiple Answers: ON" else "☐ Multiple Answers: OFF"
+            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle)
         }
 
         btnBack?.setOnClickListener {
@@ -154,6 +154,43 @@ class PollDialog(
         updateStepViews()
         etQuestion?.requestFocus()
         updateSoftkeys()
+    }
+
+    private fun updatePollOptionToggles(
+        btnAnon: Button?,
+        btnModeToggle: Button?,
+        btnMultipleAnswersToggle: Button?,
+    ) {
+        btnAnon?.text = if (isAnonymous) "☑ Anonymous Voting: ON" else "☐ Anonymous Voting: OFF"
+        AccessibilitySemantics.applyToggle(
+            view = btnAnon,
+            checked = isAnonymous,
+            role = AccessibilitySemantics.ToggleRole.CHECK_BOX,
+            label = "Anonymous Voting",
+        )
+
+        btnModeToggle?.text =
+            if (forcedQuiz != null) {
+                if (isQuiz) "Poll Type: 💡 Trivia Quiz (bot request)" else "Poll Type: 📊 Regular Survey (bot request)"
+            } else {
+                if (isQuiz) "Poll Type: 💡 Trivia Quiz" else "Poll Type: 📊 Regular Survey"
+            }
+        AccessibilitySemantics.applyToggle(
+            view = btnModeToggle,
+            checked = isQuiz,
+            role = AccessibilitySemantics.ToggleRole.SWITCH,
+            label = "Poll Type",
+            stateDescription = if (isQuiz) "Trivia Quiz" else "Regular Survey",
+        )
+
+        btnMultipleAnswersToggle?.text =
+            if (allowsMultipleAnswers) "☑ Multiple Answers: ON" else "☐ Multiple Answers: OFF"
+        AccessibilitySemantics.applyToggle(
+            view = btnMultipleAnswersToggle,
+            checked = allowsMultipleAnswers,
+            role = AccessibilitySemantics.ToggleRole.CHECK_BOX,
+            label = "Multiple Answers",
+        )
     }
 
     private fun bindInputEngines(

@@ -17,10 +17,12 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.model.UnreadDividerPolicy
+import com.teleflip.app.telegram.LoadState
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -142,6 +144,7 @@ class ConversationRenderSiblingsB(
     val swapScreenBinding: (ConversationBinding) -> Unit = {},
     val unreadJumpBarFlow: () -> UnreadJumpBarFlow,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
+    val bannerCoordinator: () -> ConversationBannerCoordinator? = { null },
 )
 
 /**
@@ -176,6 +179,10 @@ class ConversationRenderFlow(
                 onUnbindInlineDrawer = { siblingsB.inlineBotDrawerController().unbind() },
             )
         siblingsB.swapScreenBinding(binding)
+        siblingsB.bannerCoordinator()?.reset()
+        binding.tvTopBannerCounter?.setOnClickListener {
+            siblingsB.bannerCoordinator()?.cycleTopBanner(1)
+        }
         state.setActiveChat(chat)
         state.setPendingTargetMessageId(targetMessageId)
         state.setCurrentScreen(Screen.CONVERSATION)
@@ -326,6 +333,7 @@ class ConversationRenderFlow(
             sessionLastReadId = sessionLastReadId,
             sessionUnreadCount = sessionUnreadCount,
         )
+        updateConversationLoadStateUi(view, chat, currentMsgs)
 
         // Lazy load older/newer messages and mark visible messages read on scroll settle
         viewsA.rvMessages()?.addOnScrollListener(
@@ -473,6 +481,7 @@ class ConversationRenderFlow(
             if (hasFocus) {
                 state.setFocusedMessageId(null)
             }
+            siblingsB.bannerCoordinator()?.onComposeFocusChanged(hasFocus)
             if (hasFocus && composeState.audioCaptureMode() == AudioCaptureMode.NONE) {
                 siblingsB.conversationKeypadSoftkeyFlow().updateComposeSoftkeys(chat)
             } else if (!hasFocus) {
@@ -524,8 +533,23 @@ class ConversationRenderFlow(
                 lastLoadedId in 1L until active.lastMessageId
         val scrolledAboveBottom = totalCount > 0 && lastVisible >= 0 && lastVisible < totalCount - 2
         val btn = viewsC.btnJumpToBottom() ?: return
-        if (scrolledAboveBottom || hasUnloadedNewer) {
-            btn.text = UnreadDividerPolicy.jumpToBottomLabel(active.unreadCount)
+        val activeJump = scrolledAboveBottom || hasUnloadedNewer
+        val coordinator = siblingsB.bannerCoordinator()
+        if (coordinator != null) {
+            val label = if (activeJump) UnreadDividerPolicy.jumpToBottomLabel(active.unreadCount) else ""
+            coordinator.setJumpToBottomActive(activeJump, label)
+            return
+        }
+        applyJumpToBottomFallback(btn, activeJump, active.unreadCount)
+    }
+
+    private fun applyJumpToBottomFallback(
+        btn: Button,
+        activeJump: Boolean,
+        unreadCount: Int,
+    ) {
+        if (activeJump) {
+            btn.text = UnreadDividerPolicy.jumpToBottomLabel(unreadCount)
             btn.visibility = View.VISIBLE
         } else {
             val hadFocus = btn.hasFocus()
@@ -583,6 +607,30 @@ class ConversationRenderFlow(
         if (!isSavedScoped) {
             state.telegramManager().loadMessages(chat.id)
         }
+    }
+
+    private fun updateConversationLoadStateUi(
+        rootView: View,
+        chat: ChatModel,
+        visibleMessages: List<MessageModel>,
+    ) {
+        val progressView = rootView.findViewById<View>(R.id.progress_messages)
+        val emptyView = rootView.findViewById<View>(R.id.layout_messages_empty)
+        if (visibleMessages.isNotEmpty()) {
+            progressView?.visibility = View.GONE
+            emptyView?.visibility = View.GONE
+            return
+        }
+        val topicId =
+            ForumTopicNavPolicy.historyTopicId(
+                isForum = chat.isForum,
+                activeTopicId = chat.activeTopicId,
+            )
+        val isLoading =
+            !isSavedMessagesScoped(chat) &&
+                state.telegramManager().messageLoadStateFor(chat.id, topicId) == LoadState.LOADING
+        progressView?.visibility = if (isLoading) View.VISIBLE else View.GONE
+        emptyView?.visibility = if (isLoading) View.GONE else View.VISIBLE
     }
 
     private fun anchorToTargetMessage(
@@ -707,11 +755,20 @@ class ConversationRenderFlow(
             } else {
                 null
             }
+        val coordinator = siblingsB.bannerCoordinator()
         if (bannerText != null) {
             binding.tvSavedFilterBannerText?.text = bannerText
-            binding.layoutSavedFilterBanner?.visibility = View.VISIBLE
+            if (coordinator != null) {
+                coordinator.setTopBannerActive(TopBannerSlot.SAVED_FILTER, true)
+            } else {
+                binding.layoutSavedFilterBanner?.visibility = View.VISIBLE
+            }
         } else {
-            binding.layoutSavedFilterBanner?.visibility = View.GONE
+            if (coordinator != null) {
+                coordinator.setTopBannerActive(TopBannerSlot.SAVED_FILTER, false)
+            } else {
+                binding.layoutSavedFilterBanner?.visibility = View.GONE
+            }
         }
     }
 }

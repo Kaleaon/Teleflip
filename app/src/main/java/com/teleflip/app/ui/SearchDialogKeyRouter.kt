@@ -76,6 +76,10 @@ internal class SearchDialogKeyRouter(
         }
         if (SoftkeyUtils.isCenterKey(keyCode)) {
             keypad?.commitCurrentChar()
+            if (dialog.errorHelper.isRetryButtonVisible()) {
+                dialog.errorHelper.btnSearchRetry.performClick()
+                return true
+            }
             if ((dialog.rvResults.adapter?.itemCount ?: 0) > 0) {
                 focusResultAt(0)
                 return true
@@ -124,11 +128,28 @@ internal class SearchDialogKeyRouter(
             recentQueries.first().requestFocus()
             return
         }
-        val count = dialog.rvResults.adapter?.itemCount ?: 0
-        if (count > 0) {
-            focusResultAt(0)
-        } else {
+        if (focusContentStart()) return
+        if (!dialog.isChatScoped) {
             dialog.focusActiveTab()
+        }
+    }
+
+    private fun focusContentStart(): Boolean {
+        val count = dialog.rvResults.adapter?.itemCount ?: 0
+        return when {
+            dialog.errorHelper.isPartialBannerVisible() -> {
+                dialog.errorHelper.bannerPartialError.requestFocus()
+                true
+            }
+            dialog.errorHelper.isRetryButtonVisible() -> {
+                dialog.errorHelper.btnSearchRetry.requestFocus()
+                true
+            }
+            count > 0 -> {
+                focusResultAt(0)
+                true
+            }
+            else -> false
         }
     }
 
@@ -191,17 +212,33 @@ internal class SearchDialogKeyRouter(
 
     private fun handleNonInputDpadDown() {
         val focused = dialog.currentFocus
-        val filters = dialog.visibleFilterViews()
-        val recentQueries = dialog.recentsHelper.visibleChipViews()
         val total = dialog.rvResults.adapter?.itemCount ?: 0
         when {
-            dialog.isTabView(focused) && dialog.currentTab == SearchDialog.SearchTab.MESSAGES && filters.isNotEmpty() ->
-                filters.first().requestFocus()
-            dialog.isTabView(focused) && recentQueries.isNotEmpty() ->
-                recentQueries.first().requestFocus()
-            dialog.isTabView(focused) || dialog.isFilterView(focused) || dialog.recentsHelper.isChipView(focused) ->
-                if (total > 0) focusResultAt(0)
+            dialog.isTabView(focused) -> moveDownFromTab()
+            dialog.isFilterView(focused) || dialog.recentsHelper.isChipView(focused) -> focusContentStart()
+            dialog.errorHelper.isPartialBannerView(focused) -> moveDownFromBanner(total)
+            dialog.errorHelper.isRetryButtonView(focused) -> Unit
             else -> moveDownInResults(focused, total)
+        }
+    }
+
+    private fun moveDownFromTab() {
+        val filters = dialog.visibleFilterViews()
+        val recentQueries = dialog.recentsHelper.visibleChipViews()
+        when {
+            dialog.currentTab == SearchDialog.SearchTab.MESSAGES && filters.isNotEmpty() ->
+                filters.first().requestFocus()
+            recentQueries.isNotEmpty() ->
+                recentQueries.first().requestFocus()
+            else -> focusContentStart()
+        }
+    }
+
+    private fun moveDownFromBanner(total: Int) {
+        if (total > 0) {
+            focusResultAt(0)
+        } else if (dialog.errorHelper.isRetryButtonVisible()) {
+            dialog.errorHelper.btnSearchRetry.requestFocus()
         }
     }
 
@@ -251,7 +288,19 @@ internal class SearchDialogKeyRouter(
             dialog.isTabView(focused) -> dialog.etSearchInput.requestFocus()
             dialog.isFilterView(focused) -> if (dialog.isChatScoped) dialog.etSearchInput.requestFocus() else dialog.focusActiveTab()
             dialog.recentsHelper.isChipView(focused) -> dialog.focusActiveTab()
+            dialog.errorHelper.isActionableErrorView(focused) -> focusHeaderAboveContent()
             else -> moveUpInResults(focused)
+        }
+    }
+
+    private fun focusHeaderAboveContent() {
+        val filters = dialog.visibleFilterViews()
+        val recentQueries = dialog.recentsHelper.visibleChipViews()
+        when {
+            filters.isNotEmpty() -> filters.first().requestFocus()
+            recentQueries.isNotEmpty() -> recentQueries.first().requestFocus()
+            dialog.isChatScoped -> dialog.etSearchInput.requestFocus()
+            else -> dialog.focusActiveTab()
         }
     }
 
@@ -264,14 +313,10 @@ internal class SearchDialogKeyRouter(
         val pos = vh.bindingAdapterPosition
         if (pos > 0) {
             focusResultAt(pos - 1)
+        } else if (dialog.errorHelper.isPartialBannerVisible()) {
+            dialog.errorHelper.bannerPartialError.requestFocus()
         } else {
-            val filters = dialog.visibleFilterViews()
-            val recentQueries = dialog.recentsHelper.visibleChipViews()
-            when {
-                filters.isNotEmpty() -> filters.first().requestFocus()
-                recentQueries.isNotEmpty() -> recentQueries.first().requestFocus()
-                else -> dialog.focusActiveTab()
-            }
+            focusHeaderAboveContent()
         }
     }
 }

@@ -7,6 +7,8 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.model.DocumentMediaPolicy
+import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 
 /**
@@ -57,17 +59,83 @@ internal object MediaViewerGalleryOverlay {
         currentMessage: MessageModel,
         updated: MessageModel,
     ): PlaylistUpdateResult {
-        val updatedPath = updated.mediaFilePath
-        if (playlist.isEmpty() || updated.mediaFileId == 0 || updatedPath.isNullOrBlank()) {
+        if (playlist.isEmpty()) {
             return PlaylistUpdateResult(playlist, shouldApplyToCurrent = true, currentTarget = null)
         }
         val nextPlaylist =
             playlist.map { item ->
-                if (item.mediaFileId == updated.mediaFileId) item.copy(mediaFilePath = updatedPath) else item
+                mergePlaylistEntry(item, updated)
             }
-        val matchesCurrent = currentMessage.id == updated.id || currentMessage.mediaFileId == updated.mediaFileId
-        val target = nextPlaylist.getOrNull(playlistIndex)?.takeIf { matchesCurrent && it.mediaFileId == updated.mediaFileId }
+        val matchesCurrent =
+            (updated.id != 0L && currentMessage.id == updated.id) ||
+                (updated.mediaFileId != 0 && currentMessage.mediaFileId == updated.mediaFileId)
+        val target = nextPlaylist.getOrNull(playlistIndex)?.takeIf { matchesCurrent }
         return PlaylistUpdateResult(nextPlaylist, shouldApplyToCurrent = matchesCurrent, currentTarget = target)
+    }
+
+    /**
+     * Collects all chat message updates that match any entry in [playlist]
+     * (or [currentMessage] when no playlist is active), returning the
+     * updated playlist plus the active item's update if one matched.
+     */
+    fun collectMatchingUpdates(
+        messages: List<MessageModel>,
+        playlist: List<MessageModel>,
+        currentMessage: MessageModel,
+    ): List<MessageModel> {
+        if (messages.isEmpty()) return emptyList()
+        if (playlist.isEmpty()) {
+            val match =
+                messages.find { it.id == currentMessage.id }
+                    ?: messages.find { currentMessage.mediaFileId != 0 && it.mediaFileId == currentMessage.mediaFileId }
+            return listOfNotNull(match)
+        }
+        val ids = playlist.mapNotNull { it.id.takeIf { id -> id != 0L } }.toSet()
+        val fileIds = playlist.mapNotNull { it.mediaFileId.takeIf { fid -> fid != 0 } }.toSet()
+        return messages.filter { candidate ->
+            (candidate.id != 0L && candidate.id in ids) ||
+                (candidate.mediaFileId != 0 && candidate.mediaFileId in fileIds)
+        }
+    }
+
+    /**
+     * Readable accessibility label when stepping to [msg]: prefers the
+     * caption or text when present, falling back to a human-readable
+     * media type label so blank captions never announce ", 2 of 5".
+     */
+    fun stepAnnouncementLabel(
+        msg: MessageModel,
+        isVideoMedia: Boolean,
+    ): String {
+        val explicit = msg.mediaCaption.ifBlank { msg.text }.trim()
+        if (explicit.isNotEmpty()) return explicit
+        return when (msg.mediaType) {
+            MediaType.VIDEO -> "Video"
+            MediaType.ANIMATION -> "GIF"
+            MediaType.STICKER -> "Sticker"
+            MediaType.DOCUMENT ->
+                when (DocumentMediaPolicy.classify(msg.mediaMimeType, msg.mediaFilePath ?: msg.text)) {
+                    DocumentMediaPolicy.Kind.VIDEO -> "Video"
+                    DocumentMediaPolicy.Kind.GIF -> "GIF"
+                    else -> "Photo"
+                }
+            MediaType.PAID_MEDIA -> if (isVideoMedia) "Video" else "Photo"
+            else -> "Photo"
+        }
+    }
+
+    private fun mergePlaylistEntry(
+        item: MessageModel,
+        updated: MessageModel,
+    ): MessageModel {
+        val sameId = updated.id != 0L && item.id == updated.id
+        val sameFile = updated.mediaFileId != 0 && item.mediaFileId == updated.mediaFileId
+        if (!sameId && !sameFile) return item
+        if (sameId && updated.mediaType != MediaType.PAID_MEDIA) {
+            return updated
+        }
+        val updatedPath = updated.mediaFilePath
+        return if (!updatedPath.isNullOrBlank()) item.copy(mediaFilePath = updatedPath) else item
     }
 
     fun update(
