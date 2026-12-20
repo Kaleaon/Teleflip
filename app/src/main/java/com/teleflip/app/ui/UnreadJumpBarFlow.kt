@@ -44,6 +44,7 @@ class UnreadJumpBarFlow(
     private val telegramManager: TelegramManager,
     private val views: UnreadJumpBarViews,
     private val host: UnreadJumpBarHost,
+    private val onUnreadJumpCountsChanged: ((Int, Int) -> Unit)? = null,
 ) {
     private var latestChat: ChatModel? = null
 
@@ -60,6 +61,10 @@ class UnreadJumpBarFlow(
         latestChat = chat
         val mentionCount = chat.unreadMentionCount.coerceAtLeast(0)
         val reactionCount = chat.unreadReactionCount.coerceAtLeast(0)
+        if (onUnreadJumpCountsChanged != null) {
+            onUnreadJumpCountsChanged.invoke(mentionCount, reactionCount)
+            return
+        }
         val mentionPill = views.btnJumpUnreadMention()
         val reactionPill = views.btnJumpUnreadReaction()
         val mentionHadFocus = mentionCount == 0 && mentionPill?.hasFocus() == true

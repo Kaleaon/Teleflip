@@ -201,37 +201,41 @@ class UnreadJumpBarDpadTest {
         etCompose.requestFocus()
         ShadowLooper.idleMainLooper()
 
-        // Up: compose -> replyBar -> mentionPill -> btnJumpToBottom -> rv_messages
+        // Up from compose: compose -> replyBar -> rv_messages (<= 2 Up presses)
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
         assertTrue(replyBar.hasFocus())
 
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals(203L, getField("focusedMessageId"))
+
+        // Down from last message enters unified horizontal jump strip at first visible pill (mentionPill)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
         assertTrue(mentionPill.hasFocus())
         assertEquals("Clear all", tvLeft.text.toString())
         assertEquals("Jump", tvCenter.text.toString())
         assertEquals("Back", tvRight.text.toString())
 
-        // Right/Left across pills
+        // Right/Left across all pills in the unified strip: mention -> reaction -> jumpToBottom
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue(reactionPill.hasFocus())
         assertEquals("Clear all", tvLeft.text.toString())
         assertEquals("Jump", tvCenter.text.toString())
 
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(btnJumpToBottom.hasFocus())
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue(reactionPill.hasFocus())
+
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
         assertTrue(mentionPill.hasFocus())
 
-        // Up from mentionPill -> btnJumpToBottom -> message list
+        // Up from unified jump strip returns directly to message list
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
-        assertTrue(btnJumpToBottom.hasFocus())
-
-        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
-        assertFalse(btnJumpToBottom.hasFocus())
+        assertFalse(mentionPill.hasFocus())
         assertEquals(203L, getField("focusedMessageId"))
 
-        // Down: rv_messages -> btnJumpToBottom -> mentionPill -> replyBar -> etCompose
-        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
-        assertTrue(btnJumpToBottom.hasFocus())
-
+        // Down: rv_messages -> unified jump strip -> replyBar -> etCompose
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
         assertTrue(mentionPill.hasFocus())
 

@@ -52,6 +52,7 @@ class PinnedBannerFlow(
     private val telegramManager: TelegramManager,
     private val views: PinnedBannerViews,
     private val host: PinnedBannerHost,
+    private val onTopBannerStateChanged: ((Boolean) -> Unit)? = null,
 ) {
     // Heap slice 9: one entry per chat whose pinned banner was
     // ever shown, retained for the life of the process. Bounded
@@ -64,15 +65,21 @@ class PinnedBannerFlow(
     ) {
         val pinnedIds = chat.getEffectivePinnedMessageIds()
         if (pinnedIds.isEmpty()) {
-            val hadFocus = views.layoutPinnedBanner()?.hasFocus() == true
-            views.layoutPinnedBanner()?.visibility = View.GONE
-            if (hadFocus) {
-                host.restoreFocusAfterBannerHidden()
+            if (onTopBannerStateChanged != null) {
+                onTopBannerStateChanged.invoke(false)
+            } else {
+                val hadFocus = views.layoutPinnedBanner()?.hasFocus() == true
+                views.layoutPinnedBanner()?.visibility = View.GONE
+                if (hadFocus) {
+                    host.restoreFocusAfterBannerHidden()
+                }
             }
             return
         }
 
-        views.layoutPinnedBanner()?.visibility = View.VISIBLE
+        if (onTopBannerStateChanged == null) {
+            views.layoutPinnedBanner()?.visibility = View.VISIBLE
+        }
         views.layoutPinnedBanner()?.isFocusable = true
         views.layoutPinnedBanner()?.isClickable = true
         val currentIndex = (activePinnedIndexMap[chat.id] ?: 0)
@@ -88,6 +95,7 @@ class PinnedBannerFlow(
                 "Message #$targetId"
             }
         views.tvPinnedBannerText()?.text = "📌 Pinned: $snippet"
+        onTopBannerStateChanged?.invoke(true)
 
         views.layoutPinnedBanner()?.setOnClickListener {
             val currentPinnedIds = chat.getEffectivePinnedMessageIds()

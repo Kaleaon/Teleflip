@@ -193,11 +193,13 @@ class MainActivityTranslationBarTest {
         assertEquals(View.VISIBLE, translationBanner.visibility)
         assertEquals("Translate to EN", translationBannerText.text.toString())
 
-        // Navigate up: message 0 -> pinned banner -> translation banner
+        // Single-slot top banner shows translation (higher priority than pinned) and cycles horizontally
         focusMessage(0)
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue(translationBanner.hasFocus())
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue(pinnedBanner.hasFocus())
-        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
         assertTrue(translationBanner.hasFocus())
         assertEquals("Options", leftSoftkey.text.toString())
         assertEquals("Translate", centerSoftkey.text.toString())
@@ -252,9 +254,9 @@ class MainActivityTranslationBarTest {
                 .itemView.findViewById<TextView>(R.id.tv_translation_footer).visibility,
         )
 
-        // D-pad Down moves from translation banner back to pinned banner
+        // D-pad Down moves from the single-slot top banner directly back to message 0
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
-        assertTrue(pinnedBanner.hasFocus())
+        assertTrue(rv.findViewHolderForAdapterPosition(0)!!.itemView.hasFocus())
     }
 
     @Test
