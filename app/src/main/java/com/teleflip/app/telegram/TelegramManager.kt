@@ -50,6 +50,7 @@ import com.teleflip.app.model.ProxyType
 import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.SearchFilterPolicy
+import com.teleflip.app.model.SearchOutcome
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.model.SharedMediaPolicy
 import com.teleflip.app.model.SlowModeState
@@ -2757,7 +2758,7 @@ class TelegramManager(
 
     fun searchChats(
         query: String,
-        onResult: (List<ChatModel>) -> Unit,
+        onResult: (SearchOutcome<ChatModel>) -> Unit,
     ) = searchFlow.searchChats(query, onResult)
 
     fun getRecentlyOpenedChats(
@@ -2780,12 +2781,12 @@ class TelegramManager(
      */
     fun searchPublicChats(
         query: String,
-        onFound: (List<ChatModel>) -> Unit,
+        onFound: (SearchOutcome<ChatModel>) -> Unit,
     ) = searchFlow.searchPublicChats(query, onFound)
 
     fun searchContacts(
         query: String,
-        onResult: (List<ChatModel>) -> Unit,
+        onResult: (SearchOutcome<ChatModel>) -> Unit,
     ) = searchFlow.searchContacts(query, onResult)
 
     fun searchMessages(
@@ -2795,7 +2796,7 @@ class TelegramManager(
         attachmentFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
         minDate: Int = 0,
         maxDate: Int = 0,
-        onResult: (totalCount: Int, results: List<MessageSearchResult>, nextOffset: String) -> Unit,
+        onResult: (SearchOutcome<MessageSearchResult>) -> Unit,
     ) = searchFlow.searchMessages(query, offset, limit, attachmentFilter, minDate, maxDate, onResult)
 
     fun jumpToDate(
@@ -2916,7 +2917,7 @@ class TelegramManager(
 
     fun searchChatMessagesFiltered(
         params: ChatMessageSearchParams,
-        onResult: (totalCount: Int, results: List<MessageSearchResult>, nextFromMessageId: Long) -> Unit,
+        onResult: (SearchOutcome<MessageSearchResult>) -> Unit,
     ) = searchFlow.searchChatMessagesFiltered(params, onResult)
 
     fun findNextUnreadMention(

@@ -15,10 +15,12 @@ class MessageSearchResultAdapter(
     private val onItemClick: (MessageSearchResult) -> Unit,
     private val onSearchResultAccessibilityAction: ((actionId: Int, result: MessageSearchResult) -> Boolean)? = null,
     private val isChatScoped: Boolean = false,
+    private val onRetryLoadMore: (() -> Unit)? = null,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     companion object {
         const val VIEW_TYPE_ITEM = 0
         const val VIEW_TYPE_LOADING = 1
+        const val VIEW_TYPE_RETRY = 2
     }
 
     private val items = mutableListOf<MessageSearchResult>()
@@ -36,8 +38,20 @@ class MessageSearchResultAdapter(
     var isLoadingMore: Boolean = false
         private set
 
+    var retryFooterMessage: String? = null
+        private set
+
+    val resultCount: Int
+        get() = items.size
+
+    private val hasFooter: Boolean
+        get() = isLoadingMore || retryFooterMessage != null
+
+    fun isRetryFooterPosition(position: Int): Boolean = !isLoadingMore && retryFooterMessage != null && position == items.size
+
     fun submitList(newItems: List<MessageSearchResult>) {
         isLoadingMore = false
+        retryFooterMessage = null
         items.clear()
         items.addAll(newItems)
         notifyDataSetChanged()
@@ -52,12 +66,37 @@ class MessageSearchResultAdapter(
 
     fun setLoadingMore(show: Boolean) {
         if (isLoadingMore == show) return
+        val hadRetry = retryFooterMessage != null
         if (show) {
+            retryFooterMessage = null
             isLoadingMore = true
-            notifyItemInserted(items.size)
+            if (hadRetry) {
+                notifyItemChanged(items.size)
+            } else {
+                notifyItemInserted(items.size)
+            }
         } else {
             isLoadingMore = false
             notifyItemRemoved(items.size)
+        }
+    }
+
+    fun setRetryFooter(message: String?) {
+        if (message == null) {
+            if (retryFooterMessage != null) {
+                retryFooterMessage = null
+                notifyItemRemoved(items.size)
+            }
+            return
+        }
+        val wasLoading = isLoadingMore
+        val hadRetry = retryFooterMessage != null
+        isLoadingMore = false
+        retryFooterMessage = message
+        if (wasLoading || hadRetry) {
+            notifyItemChanged(items.size)
+        } else {
+            notifyItemInserted(items.size)
         }
     }
 
@@ -66,10 +105,10 @@ class MessageSearchResultAdapter(
     }
 
     override fun getItemViewType(position: Int): Int {
-        return if (isLoadingMore && position == items.size) {
-            VIEW_TYPE_LOADING
-        } else {
-            VIEW_TYPE_ITEM
+        return when {
+            isLoadingMore && position == items.size -> VIEW_TYPE_LOADING
+            retryFooterMessage != null && position == items.size -> VIEW_TYPE_RETRY
+            else -> VIEW_TYPE_ITEM
         }
     }
 
@@ -78,12 +117,19 @@ class MessageSearchResultAdapter(
         viewType: Int,
     ): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return if (viewType == VIEW_TYPE_LOADING) {
-            val view = inflater.inflate(R.layout.item_search_message_loading, parent, false)
-            LoadingViewHolder(view)
-        } else {
-            val view = inflater.inflate(R.layout.view_search_message_item, parent, false)
-            ViewHolder(view)
+        return when (viewType) {
+            VIEW_TYPE_LOADING -> {
+                val view = inflater.inflate(R.layout.item_search_message_loading, parent, false)
+                LoadingViewHolder(view)
+            }
+            VIEW_TYPE_RETRY -> {
+                val view = inflater.inflate(R.layout.item_search_message_retry, parent, false)
+                RetryViewHolder(view)
+            }
+            else -> {
+                val view = inflater.inflate(R.layout.view_search_message_item, parent, false)
+                ViewHolder(view)
+            }
         }
     }
 
@@ -91,8 +137,9 @@ class MessageSearchResultAdapter(
         holder: RecyclerView.ViewHolder,
         position: Int,
     ) {
-        if (holder is ViewHolder && position < items.size) {
-            holder.bind(items[position])
+        when (holder) {
+            is ViewHolder -> if (position < items.size) holder.bind(items[position])
+            is RetryViewHolder -> holder.bind(retryFooterMessage.orEmpty())
         }
     }
 
@@ -103,9 +150,21 @@ class MessageSearchResultAdapter(
         }
     }
 
-    override fun getItemCount(): Int = items.size + if (isLoadingMore) 1 else 0
+    override fun getItemCount(): Int = items.size + if (hasFooter) 1 else 0
 
     class LoadingViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView)
+
+    inner class RetryViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val tvMessage: TextView = itemView.findViewById(R.id.tv_search_retry_footer_message)
+
+        fun bind(message: String) {
+            tvMessage.text = message
+            itemView.contentDescription = "$message. Press OK to retry."
+            itemView.setOnClickListener {
+                onRetryLoadMore?.invoke()
+            }
+        }
+    }
 
     inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val tvTitle: TextView = itemView.findViewById(R.id.tv_search_chat_title)

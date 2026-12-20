@@ -4,6 +4,9 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.SearchErrorReason
+import com.teleflip.app.model.SearchOutcome
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -123,8 +126,8 @@ class GroupSearchTest {
     @Test
     fun searchPublicChatsReturnsFoundGroups() {
         val m = manager()
-        var found: List<com.teleflip.app.model.ChatModel>? = null
-        m.searchPublicChats("dumbphones") { found = it }
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchPublicChats("dumbphones") { outcome = it }
 
         val searchSend = capturedSends().first { it.first is TdApi.SearchPublicChats }
         searchSend.second.onResult(
@@ -142,16 +145,34 @@ class GroupSearchTest {
         Thread.sleep(300)
         ShadowLooper.idleMainLooper()
 
-        assertEquals(2, found?.size)
-        assertEquals(listOf("Dumbphones", "Flip Phones"), found?.map { it.title })
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals(2, outcome?.items?.size)
+        assertEquals(listOf("Dumbphones", "Flip Phones"), outcome?.items?.map { it.title })
+    }
+
+    @Test
+    fun searchPublicChatsErrorReturnsFailureOutcome() {
+        val m = manager()
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchPublicChats("dumbphones") { outcome = it }
+
+        val searchSend = capturedSends().first { it.first is TdApi.SearchPublicChats }
+        searchSend.second.onResult(TdApi.Error(503, "Network unreachable"))
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(200)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(outcome is SearchOutcome.Failure)
+        assertEquals(SearchErrorReason.NETWORK_UNAVAILABLE, (outcome as SearchOutcome.Failure).error)
     }
 
     @Test
     fun searchPublicChatsEmptyQueryReturnsEmptyWithoutSending() {
         val m = manager()
-        var found: List<com.teleflip.app.model.ChatModel>? = null
-        m.searchPublicChats("   ") { found = it }
-        assertEquals(emptyList<com.teleflip.app.model.ChatModel>(), found)
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchPublicChats("   ") { outcome = it }
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals(emptyList<ChatModel>(), outcome?.items)
         org.mockito.Mockito.verifyNoInteractions(mockClient)
     }
 

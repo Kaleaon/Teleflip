@@ -7,6 +7,8 @@ import android.content.SharedPreferences
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageSearchResult
+import com.teleflip.app.model.SearchErrorReason
+import com.teleflip.app.model.SearchOutcome
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -128,8 +130,8 @@ class SearchFlowTest {
             ),
         )
 
-        var found: List<ChatModel>? = null
-        m.searchContacts("alice") { found = it }
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchContacts("alice") { outcome = it }
 
         val searchSend = capturedSends().first { it.first is TdApi.SearchContacts }
         assertEquals("alice", (searchSend.first as TdApi.SearchContacts).query)
@@ -156,8 +158,9 @@ class SearchFlowTest {
         Thread.sleep(200)
         ShadowLooper.idleMainLooper()
 
-        assertEquals(listOf(100L, 10L), found?.map { it.id })
-        assertEquals(listOf("Alice Remote", "Alice Local"), found?.map { it.title })
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals(listOf(100L, 10L), outcome?.items?.map { it.id })
+        assertEquals(listOf("Alice Remote", "Alice Local"), outcome?.items?.map { it.title })
     }
 
     @Test
@@ -168,10 +171,10 @@ class SearchFlowTest {
         )
 
         var callCount = 0
-        var found: List<ChatModel>? = null
+        var outcome: SearchOutcome<ChatModel>? = null
         m.searchContacts("bob") {
             callCount++
-            found = it
+            outcome = it
         }
 
         val searchSend = capturedSends().first { it.first is TdApi.SearchContacts }
@@ -187,13 +190,15 @@ class SearchFlowTest {
         create201.second.onResult(privateChat(201L, "Bob Remote"))
 
         ShadowLooper.idleMainLooper()
-        assertNull(found)
+        assertNull(outcome)
 
         Thread.sleep(2200)
         ShadowLooper.idleMainLooper()
 
         assertEquals(1, callCount)
-        assertEquals(listOf(201L, 20L), found?.map { it.id })
+        assertTrue(outcome is SearchOutcome.Partial)
+        assertEquals(SearchErrorReason.TIMEOUT, (outcome as SearchOutcome.Partial).error)
+        assertEquals(listOf(201L, 20L), outcome?.items?.map { it.id })
     }
 
     @Test
@@ -203,8 +208,8 @@ class SearchFlowTest {
             listOf(ChatModel(30L, "Carol Local", "Hi", "12:00", 0, ChatType.DIRECT, "CL")),
         )
 
-        var found: List<ChatModel>? = null
-        m.searchContacts("carol") { found = it }
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchContacts("carol") { outcome = it }
 
         val searchSend = capturedSends().first { it.first is TdApi.SearchContacts }
         searchSend.second.onResult(TdApi.Error(500, "Server error"))
@@ -213,7 +218,26 @@ class SearchFlowTest {
         Thread.sleep(200)
         ShadowLooper.idleMainLooper()
 
-        assertEquals(listOf(30L), found?.map { it.id })
+        assertTrue(outcome is SearchOutcome.Partial)
+        assertEquals(SearchErrorReason.SERVER_ERROR, (outcome as SearchOutcome.Partial).error)
+        assertEquals(listOf(30L), outcome?.items?.map { it.id })
+    }
+
+    @Test
+    fun searchContactsErrorWithNoLocalMatchesReturnsFailure() {
+        val m = manager()
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchContacts("nobody") { outcome = it }
+
+        val searchSend = capturedSends().first { it.first is TdApi.SearchContacts }
+        searchSend.second.onResult(TdApi.Error(503, "offline"))
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(200)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(outcome is SearchOutcome.Failure)
+        assertEquals(SearchErrorReason.NETWORK_UNAVAILABLE, (outcome as SearchOutcome.Failure).error)
     }
 
     @Test
@@ -223,8 +247,8 @@ class SearchFlowTest {
             listOf(ChatModel(300L, "Project Local", "Notes", "12:00", 0, ChatType.GROUP, "PL")),
         )
 
-        var found: List<ChatModel>? = null
-        m.searchChats("project") { found = it }
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchChats("project") { outcome = it }
 
         val sends = capturedSends()
         val localSearch = sends.first { it.first is TdApi.SearchChats }
@@ -250,7 +274,7 @@ class SearchFlowTest {
 
         // Must wait for GetChat callbacks before emitting results.
         ShadowLooper.idleMainLooper()
-        assertNull(found)
+        assertNull(outcome)
 
         getChatSends.forEach { (fn, handler) ->
             val id = (fn as TdApi.GetChat).chatId
@@ -261,7 +285,8 @@ class SearchFlowTest {
         Thread.sleep(200)
         ShadowLooper.idleMainLooper()
 
-        assertEquals(listOf(301L, 302L, 303L, 300L), found?.map { it.id })
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals(listOf(301L, 302L, 303L, 300L), outcome?.items?.map { it.id })
     }
 
     @Test
@@ -272,10 +297,10 @@ class SearchFlowTest {
         )
 
         var callCount = 0
-        var found: List<ChatModel>? = null
+        var outcome: SearchOutcome<ChatModel>? = null
         m.searchChats("delta") {
             callCount++
-            found = it
+            outcome = it
         }
 
         val sends = capturedSends()
@@ -297,13 +322,15 @@ class SearchFlowTest {
         get401.second.onResult(supergroupChat(401L, "Delta Server"))
 
         ShadowLooper.idleMainLooper()
-        assertNull(found)
+        assertNull(outcome)
 
         Thread.sleep(2200)
         ShadowLooper.idleMainLooper()
 
         assertEquals(1, callCount)
-        assertEquals(listOf(401L, 400L), found?.map { it.id })
+        assertTrue(outcome is SearchOutcome.Partial)
+        assertEquals(SearchErrorReason.TIMEOUT, (outcome as SearchOutcome.Partial).error)
+        assertEquals(listOf(401L, 400L), outcome?.items?.map { it.id })
     }
 
     @Test
@@ -313,8 +340,8 @@ class SearchFlowTest {
             listOf(ChatModel(500L, "Echo Local", "Notes", "12:00", 0, ChatType.GROUP, "EL")),
         )
 
-        var found: List<ChatModel>? = null
-        m.searchChats("echo") { found = it }
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchChats("echo") { outcome = it }
 
         val sends = capturedSends()
         sends.first { it.first is TdApi.SearchChats }.second.onResult(
@@ -332,7 +359,27 @@ class SearchFlowTest {
         Thread.sleep(200)
         ShadowLooper.idleMainLooper()
 
-        assertEquals(listOf(501L, 500L), found?.map { it.id })
+        assertTrue(outcome is SearchOutcome.Partial)
+        assertEquals(SearchErrorReason.NETWORK_UNAVAILABLE, (outcome as SearchOutcome.Partial).error)
+        assertEquals(listOf(501L, 500L), outcome?.items?.map { it.id })
+    }
+
+    @Test
+    fun searchChatsFailureWithNoLocalMatchesReturnsFailure() {
+        val m = manager()
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchChats("missing") { outcome = it }
+
+        val sends = capturedSends()
+        sends.first { it.first is TdApi.SearchChats }.second.onResult(TdApi.Error(503, "offline"))
+        sends.first { it.first is TdApi.SearchChatsOnServer }.second.onResult(TdApi.Error(503, "offline"))
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(200)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(outcome is SearchOutcome.Failure)
+        assertEquals(SearchErrorReason.NETWORK_UNAVAILABLE, (outcome as SearchOutcome.Failure).error)
     }
 
     @Test
@@ -343,7 +390,7 @@ class SearchFlowTest {
         )
 
         var results: List<MessageSearchResult>? = null
-        m.searchMessages("archive") { _, list, _ -> results = list }
+        m.searchMessages("archive") { outcome -> results = outcome.items }
 
         val searchSend = capturedSends().first { it.first is TdApi.SearchMessages }
         val req = searchSend.first as TdApi.SearchMessages
@@ -431,5 +478,41 @@ class SearchFlowTest {
 
         val addSend = capturedSends().first { it.first is TdApi.AddRecentlyFoundChat }
         assertEquals(901L, (addSend.first as TdApi.AddRecentlyFoundChat).chatId)
+    }
+
+    @Test
+    fun searchMessagesTdErrorReturnsFailureOutcome() {
+        val m = manager()
+        var outcome: SearchOutcome<MessageSearchResult>? = null
+        m.searchMessages("dinner") { outcome = it }
+
+        val searchSend = capturedSends().first { it.first is TdApi.SearchMessages }
+        searchSend.second.onResult(TdApi.Error(429, "Too Many Requests"))
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(200)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(outcome is SearchOutcome.Failure)
+        assertEquals(SearchErrorReason.RATE_LIMITED, (outcome as SearchOutcome.Failure).error)
+    }
+
+    @Test
+    fun searchChatMessagesFilteredTdErrorReturnsFailureOutcome() {
+        val m = manager()
+        var outcome: SearchOutcome<MessageSearchResult>? = null
+        m.searchChatMessagesFiltered(
+            TelegramManager.ChatMessageSearchParams(chatId = 10L, query = "dinner"),
+        ) { outcome = it }
+
+        val searchSend = capturedSends().first { it.first is TdApi.SearchChatMessages }
+        searchSend.second.onResult(TdApi.Error(503, "Network unreachable"))
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(200)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(outcome is SearchOutcome.Failure)
+        assertEquals(SearchErrorReason.NETWORK_UNAVAILABLE, (outcome as SearchOutcome.Failure).error)
     }
 }
