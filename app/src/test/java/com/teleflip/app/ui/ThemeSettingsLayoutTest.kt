@@ -3,6 +3,7 @@
 package com.teleflip.app.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -215,5 +216,127 @@ class ThemeSettingsLayoutTest {
                 applyAt < superAt,
             )
         }
+    }
+
+    @Test
+    fun everyThemeStyleDefinesDialogThemeAndBannerAttributes() {
+        val themesFile = repoFile("app/src/main/res/values/themes.xml")
+        val themesDoc = parseXml(themesFile)
+        val styles = themesDoc.getElementsByTagName("style")
+        val checkedStyles = mutableSetOf<String>()
+        for (i in 0 until styles.length) {
+            val style = styles.item(i)
+            val name = style.attributes.getNamedItem("name").nodeValue
+            if (!name.startsWith("Theme.TeleFlip")) continue
+            checkedStyles.add(name)
+            val items =
+                (0 until style.childNodes.length)
+                    .mapNotNull { style.childNodes.item(it) }
+                    .filter { it.nodeName == "item" }
+                    .associate {
+                        it.attributes.getNamedItem("name").nodeValue to it.textContent.trim()
+                    }
+            assertEquals(
+                "Style $name must point android:dialogTheme at itself",
+                "@style/$name",
+                items["android:dialogTheme"],
+            )
+            assertTrue(
+                "Style $name must define tfRecordBannerBg",
+                !items["tfRecordBannerBg"].isNullOrBlank(),
+            )
+            assertTrue(
+                "Style $name must define tfSlowModeBannerBg",
+                !items["tfSlowModeBannerBg"].isNullOrBlank(),
+            )
+        }
+        assertTrue("Theme.TeleFlip must be checked", checkedStyles.contains("Theme.TeleFlip"))
+        for (palette in ThemePalettes.ALL) {
+            assertTrue(
+                "Style for ${palette.id} must be checked",
+                checkedStyles.contains(ThemePalettes.styleNameFor(palette.id)),
+            )
+        }
+    }
+
+    @Test
+    fun baseDialogInheritsHostThemeInsteadOfForcingDarkTheme() {
+        val source = repoFile("app/src/main/java/com/teleflip/app/ui/BaseDialog.kt").readText()
+        assertFalse(
+            "BaseDialog must not hardcode R.style.Theme_TeleFlip",
+            source.contains("R.style.Theme_TeleFlip"),
+        )
+        assertTrue(
+            "BaseDialog must default themeResId to 0 so dialogs inherit host Activity theme",
+            source.contains("themeResId: Int = 0"),
+        )
+    }
+
+    @Test
+    fun uiKotlinFilesAvoidStaticRColorLookups() {
+        val uiDir = repoFile("app/src/main/java/com/teleflip/app/ui/BaseDialog.kt").parentFile
+        assertNotNull("ui directory should exist", uiDir)
+        val offenders =
+            uiDir!!
+                .listFiles { file -> file.isFile && file.extension == "kt" }
+                .orEmpty()
+                .sortedBy { it.name }
+                .filter { file -> file.readText().contains("R.color.") }
+                .map { it.name }
+        assertEquals(
+            "ui/ Kotlin files must resolve semantic ?attr/tf* colors via ThemeApplier.resolveColor instead of static R.color",
+            emptyList<String>(),
+            offenders,
+        )
+    }
+
+    @Test
+    fun conversationBannersAndExportDialogUseSemanticThemeAttributes() {
+        val conversationDoc = parseXml(repoFile("app/src/main/res/layout/view_chat_conversation.xml"))
+        val recordBanner = findNodeById(conversationDoc, "@+id/layout_voice_recording")
+        val recordTimer = findNodeById(conversationDoc, "@+id/tv_record_timer")
+        val slowModeBanner = findNodeById(conversationDoc, "@+id/layout_slow_mode_banner")
+        assertNotNull(recordBanner)
+        assertNotNull(recordTimer)
+        assertNotNull(slowModeBanner)
+        assertEquals(
+            "?attr/tfRecordBannerBg",
+            recordBanner?.attributes?.getNamedItemNS(androidNs, "background")?.nodeValue,
+        )
+        assertEquals(
+            "?attr/tfTextError",
+            recordTimer?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
+        )
+        assertEquals(
+            "?attr/tfSlowModeBannerBg",
+            slowModeBanner?.attributes?.getNamedItemNS(androidNs, "background")?.nodeValue,
+        )
+
+        val exportXml = repoFile("app/src/main/res/layout/dialog_export_progress.xml").readText()
+        assertFalse(
+            "dialog_export_progress.xml must not hardcode hex colors",
+            Regex("android:(background|textColor)=\"#[0-9A-Fa-f]{6,8}\"").containsMatchIn(exportXml),
+        )
+        val exportDoc = parseXml(repoFile("app/src/main/res/layout/dialog_export_progress.xml"))
+        assertEquals(
+            "?attr/tfSurface",
+            exportDoc.documentElement.getAttributeNS(androidNs, "background"),
+        )
+        assertEquals(
+            "?attr/tfTextAccent",
+            findNodeById(exportDoc, "@+id/tv_export_title")?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
+        )
+        assertEquals(
+            "?attr/tfTextPrimary",
+            findNodeById(exportDoc, "@+id/tv_export_chat_name")?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
+        )
+        assertEquals(
+            "?attr/tfTextHint",
+            findNodeById(exportDoc, "@+id/tv_export_status")?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
+        )
+        assertEquals(
+            "?attr/tfTextPrimary",
+            findNodeById(exportDoc, "@+id/btn_cancel_export")?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
+        )
     }
 }

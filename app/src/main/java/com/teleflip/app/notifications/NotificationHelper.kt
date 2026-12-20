@@ -10,6 +10,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
@@ -19,6 +20,7 @@ import com.teleflip.app.R
 import com.teleflip.app.calls.CallLabels
 import com.teleflip.app.security.PasscodeManager
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 data class IncomingMessageNotification(
     val chatId: Long,
@@ -63,6 +65,7 @@ object NotificationHelper {
     @VisibleForTesting
     fun resetChannelsCreatedForTests() {
         channelsCreated = false
+        resetCustomChannelsAndWakeLockForTests()
     }
 
     @VisibleForTesting
@@ -361,6 +364,15 @@ object NotificationHelper {
     }
 }
 
+@VisibleForTesting
+fun NotificationHelper.resetCustomChannelsAndWakeLockForTests() {
+    registeredCustomChannels.clear()
+    synchronized(wakeLockLock) {
+        sharedWakeLock = null
+        wakeLockExpiresAtElapsedMs = Long.MIN_VALUE
+    }
+}
+
 fun NotificationHelper.cancelAllMessageNotifications(context: Context) {
     val activeChatIds = messageBuffer.activeChatIds()
     messageBuffer.clearAll()
@@ -508,6 +520,11 @@ private const val SUMMARY_MARK_ALL_READ_REQUEST_CODE = 4203
 private const val WAKE_LOCK_MESSAGE_MS = 3000L
 private const val WAKE_LOCK_CALL_MS = 10000L
 
+private val registeredCustomChannels = ConcurrentHashMap<Long, String>()
+private val wakeLockLock = Any()
+private var sharedWakeLock: PowerManager.WakeLock? = null
+private var wakeLockExpiresAtElapsedMs: Long = Long.MIN_VALUE
+
 private fun resolveMessageChannel(
     nm: NotificationManager,
     chatId: Long,
@@ -520,24 +537,33 @@ private fun resolveMessageChannel(
     }
     if (!customSoundUri.isNullOrBlank()) {
         val perChatChannelId = "${NotificationHelper.CHANNEL_CHAT_PREFIX}$chatId"
-        val uri = Uri.parse(customSoundUri)
-        val audioAttrs =
-            AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                .build()
-        val chatChannel =
-            NotificationChannel(
-                perChatChannelId,
-                "$chatTitle Notifications",
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = "Custom notifications for $chatTitle"
-                setSound(uri, audioAttrs)
-                enableVibration(true)
-                enableLights(true)
+        if (registeredCustomChannels[chatId] == customSoundUri) {
+            return perChatChannelId
+        }
+        synchronized(registeredCustomChannels) {
+            if (registeredCustomChannels[chatId] == customSoundUri) {
+                return perChatChannelId
             }
-        nm.createNotificationChannel(chatChannel)
+            val uri = Uri.parse(customSoundUri)
+            val audioAttrs =
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .build()
+            val chatChannel =
+                NotificationChannel(
+                    perChatChannelId,
+                    "$chatTitle Notifications",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "Custom notifications for $chatTitle"
+                    setSound(uri, audioAttrs)
+                    enableVibration(true)
+                    enableLights(true)
+                }
+            nm.createNotificationChannel(chatChannel)
+            registeredCustomChannels[chatId] = customSoundUri
+        }
         return perChatChannelId
     }
     return NotificationHelper.CHANNEL_MESSAGES
@@ -847,11 +873,26 @@ private fun acquireWakeLock(
     context: Context,
     timeoutMs: Long,
 ) {
+    if (timeoutMs <= 0L) return
     try {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val wl = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "teleflip:notification_wake")
-        wl?.setReferenceCounted(false)
-        wl?.acquire(timeoutMs)
+        synchronized(wakeLockLock) {
+            val wl =
+                sharedWakeLock ?: run {
+                    val appContext = context.applicationContext ?: context
+                    val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+                    pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "teleflip:notification_wake").apply {
+                        setReferenceCounted(false)
+                    }.also {
+                        sharedWakeLock = it
+                    }
+                }
+            val requestedExpiryMs = SystemClock.elapsedRealtime() + timeoutMs
+            if (wakeLockExpiresAtElapsedMs >= requestedExpiryMs) {
+                return
+            }
+            wl.acquire(timeoutMs)
+            wakeLockExpiresAtElapsedMs = requestedExpiryMs
+        }
     } catch (ignored: Throwable) {
         // Safe no-op in headless unit tests where PowerManager is unavailable
     }

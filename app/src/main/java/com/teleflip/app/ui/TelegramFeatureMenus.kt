@@ -33,6 +33,7 @@ class TelegramFeatureMenus(
     var onSwitchInline: (ChatModel?, String) -> Unit = { _, _ -> }
     var currentChatProvider: () -> ChatModel? = { null }
     var hashtagSearchLauncher: ((ChatModel?, String) -> Unit)? = null
+    var forwardSaveDialogsProvider: (() -> ForwardSaveDialogs)? = null
 
     // Mini Apps (B11): confirm + resolve + open, own holder.
     val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
@@ -87,6 +88,22 @@ class TelegramFeatureMenus(
             openMessage = openMessage,
             currentChatProvider = { currentChatProvider() },
             hashtagSearchLauncher = { hashtagSearchLauncher },
+        )
+    }
+
+    // Multi-message modal picker and Left Softkey batch Actions submenu.
+    private val messageSelectionDialogs by lazy {
+        MessageSelectionDialogs(
+            activity = activity,
+            manager = manager,
+            apiProvider = { api },
+            menu = ::menu,
+            confirm = ::confirm,
+            notify = notify,
+            forwardDialogsProvider = {
+                forwardSaveDialogsProvider?.invoke()
+                    ?: createFallbackForwardSaveDialogs(activity, manager, notify) { currentChatProvider()?.title.orEmpty() }
+            },
         )
     }
 
@@ -634,78 +651,10 @@ class TelegramFeatureMenus(
         }
     }
 
-    fun selectMessages(chat: ChatModel) {
-        val messages =
-            manager.messages.value[chat.id].orEmpty().filter {
-                it.status == com.teleflip.app.model.MessageStatus.READ || it.status == com.teleflip.app.model.MessageStatus.SENT
-            }.takeLast(100).reversed()
-        if (messages.isEmpty()) {
-            notify("Load messages before selecting", false)
-            return
-        }
-        val selected = linkedSetOf<Long>()
-
-        fun picker(page: Int) {
-            lateinit var dialog: OptionsMenuDialog
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "Forward selected (${selected.size})") {
-                    if (selected.isEmpty()) {
-                        notify("Select some messages first", true)
-                    } else {
-                        menu(
-                            "Forward to chat",
-                            manager.chats.value.filterNot { it.isSecretChat }.mapIndexed { i, destination ->
-                                MenuOption(i + 1, destination.title) {
-                                    confirm("Forward ${selected.size} messages?", destination.title) {
-                                        api.forward(
-                                            chat.id,
-                                            destination.id,
-                                            selected.toLongArray(),
-                                        ) { display(it) { accepted -> notify("Forwarding ${accepted.messages.filterNotNull().size} messages", false) } }
-                                    }
-                                }
-                            },
-                        )
-                    }
-                },
-            )
-            options.add(
-                MenuOption(2, "Delete selected (${selected.size})") {
-                    if (selected.isEmpty()) {
-                        notify("Select some messages first", true)
-                    } else {
-                        menu(
-                            "Delete selected",
-                            listOf(
-                                MenuOption(1, "For me") {
-                                    confirm("Delete ${selected.size} messages?", "Only from your history") {
-                                        manager.deleteSelectedMessages(chat.id, selected.toLongArray(), false) { display(it) { notify("Messages deleted", false) } }
-                                    }
-                                },
-                                MenuOption(2, "For everyone") {
-                                    confirm("Delete ${selected.size} messages?", "For everyone in the chat, if permitted") {
-                                        manager.deleteSelectedMessages(chat.id, selected.toLongArray(), true) { display(it) { notify("Messages deleted", false) } }
-                                    }
-                                },
-                            ),
-                        )
-                    }
-                },
-            )
-            messages.forEach { message ->
-                options.add(
-                    MenuOption(options.size + 1, "${if (message.id in selected) "✓" else "○"} ${message.text.take(70)}") {
-                        if (!selected.add(message.id)) selected.remove(message.id)
-                        picker(dialog.currentPage)
-                    },
-                )
-            }
-            dialog = OptionsMenuDialog(activity, "Select loaded messages • ${selected.size} selected", options, page)
-            dialog.show()
-        }
-        picker(0)
-    }
+    fun selectMessages(
+        chat: ChatModel,
+        initialSelectedIds: Set<Long> = emptySet(),
+    ) = messageSelectionDialogs.show(chat, initialSelectedIds)
 
     fun privacy() = privacyMenus.open()
 

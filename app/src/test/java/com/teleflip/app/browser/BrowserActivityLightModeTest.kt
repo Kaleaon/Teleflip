@@ -72,6 +72,8 @@ class RecordingShadowWebView : ShadowWebView() {
         var nextPreservedIndex = -1
         var nextInspectJson: String? = null
         var nextStepSpatialResult: String? = null
+        var nextHighlightMetadataJson: String? = null
+        var nextDescribeJson: String? = null
         var reloadCount = 0
         var nextInputConnection: InputConnection? = null
         var nextInputType: Int? = null
@@ -84,6 +86,8 @@ class RecordingShadowWebView : ShadowWebView() {
             nextPreservedIndex = -1
             nextInspectJson = null
             nextStepSpatialResult = null
+            nextHighlightMetadataJson = null
+            nextDescribeJson = null
             reloadCount = 0
             nextInputConnection = null
             nextInputType = null
@@ -99,6 +103,8 @@ class RecordingShadowWebView : ShadowWebView() {
                     callback.onReceiveValue("""{"count":$nextCollectCount,"preservedIndex":$nextPreservedIndex}""")
                 script.contains("window.__teleflip.inspect(") -> callback.onReceiveValue(nextInspectJson)
                 script.contains("window.__teleflip.stepSpatial(") -> callback.onReceiveValue(nextStepSpatialResult)
+                script.startsWith("window.__teleflip.highlight(") -> callback.onReceiveValue(nextHighlightMetadataJson)
+                script.contains("window.__teleflip.describe(") -> callback.onReceiveValue(nextDescribeJson)
             }
         }
     }

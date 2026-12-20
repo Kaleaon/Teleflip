@@ -216,7 +216,7 @@ class AccountSwitchDeferralTest {
     }
 
     @Test
-    fun chatListOptionsMenuShowsAccountsRowAtTop() {
+    fun chatListOptionsMenuShowsAccountsRowInMoreTools() {
         AccountSlots.setActiveSlot(context, 1)
         AccountSlots.markOccupied(context, 1)
         AccountSlots.markOccupied(context, 2)
@@ -235,9 +235,23 @@ class AccountSwitchDeferralTest {
         optionsDialogs.showChatListOptionsMenu()
         ShadowLooper.idleMainLooper()
 
-        val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-        assertNotNull("Expected Chat Options dialog to open", dialog)
-        val rv = dialog!!.findViewById<RecyclerView>(R.id.rv_menu_options)
+        val rootDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected Chat Options dialog to open", rootDialog)
+        val rootRv = rootDialog!!.findViewById<RecyclerView>(R.id.rv_menu_options)
+        assertNotNull(rootRv)
+        rootRv.measure(
+            View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+        )
+        rootRv.layout(0, 0, 320, 480)
+        val moreToolsPos = (rootRv.adapter?.itemCount ?: 0) - 1
+        assertTrue("Expected More Tools row at end of root menu", moreToolsPos >= 0)
+        rootRv.findViewHolderForAdapterPosition(moreToolsPos)?.itemView?.performClick()
+        ShadowLooper.idleMainLooper()
+
+        val moreToolsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected More Tools dialog to open", moreToolsDialog)
+        val rv = moreToolsDialog!!.findViewById<RecyclerView>(R.id.rv_menu_options)
         assertNotNull(rv)
         rv.measure(
             View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
@@ -245,7 +259,7 @@ class AccountSwitchDeferralTest {
         )
         rv.layout(0, 0, 320, 480)
         val firstRow = rv.findViewHolderForAdapterPosition(0)?.itemView
-        assertNotNull("Expected first menu row to be bound", firstRow)
+        assertNotNull("Expected first More Tools menu row to be bound", firstRow)
         val rowText =
             buildString {
                 fun collect(v: View) {
@@ -260,7 +274,7 @@ class AccountSwitchDeferralTest {
             "Expected Accounts row with active name and occupied count, got: $rowText",
             rowText.contains("👥 Accounts: Personal (2 of 3)"),
         )
-        dialog.dismiss()
+        moreToolsDialog.dismiss()
         controller.pause().stop().destroy()
         ShadowLooper.idleMainLooper()
     }

@@ -188,4 +188,38 @@ class McpSettingsDialogTest {
 
         dialog.dismiss()
     }
+
+    @Test
+    fun testSpeechTestButtonShownInFocusChainAndInvokesCallback() {
+        var speechTestOpened = false
+        val dialog = McpSettingsDialog(context, onOpenSpeechTest = { speechTestOpened = true })
+        dialog.show()
+
+        val root = dialog.window!!.decorView as android.view.ViewGroup
+        val finder = android.view.FocusFinder.getInstance()
+        val btnDisable = dialog.findViewById<Button>(R.id.btn_mcp_disable)
+        val btnSpeechTest = dialog.findViewById<Button>(R.id.btn_mcp_speech_test)
+        val btnClose = dialog.findViewById<Button>(R.id.btn_mcp_close)
+
+        assertEquals(View.VISIBLE, btnSpeechTest.visibility)
+
+        fun stepFocus(
+            from: View,
+            direction: Int,
+        ): View? {
+            val next = finder.findNextFocus(root, from, direction)
+            next?.requestFocus(direction)
+            return root.findFocus()
+        }
+
+        btnDisable.requestFocus()
+        assertEquals(btnSpeechTest, stepFocus(btnDisable, View.FOCUS_DOWN))
+        assertEquals(btnClose, stepFocus(btnSpeechTest, View.FOCUS_DOWN))
+        assertEquals(btnSpeechTest, stepFocus(btnClose, View.FOCUS_UP))
+        assertEquals(btnDisable, stepFocus(btnSpeechTest, View.FOCUS_UP))
+
+        btnSpeechTest.performClick()
+        assertTrue("Clicking MCP Speech Test must invoke callback", speechTestOpened)
+        assertFalse("McpSettingsDialog should dismiss when launching speech test", dialog.isShowing)
+    }
 }

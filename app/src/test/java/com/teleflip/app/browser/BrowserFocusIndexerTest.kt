@@ -421,6 +421,61 @@ class BrowserFocusIndexerTest {
         assertFalse(shouldObserveBrowserDom(true, false, false, BrowserMode.LINK_JUMP, true, true))
     }
 
+    @Test
+    fun testLinkStepperAnnouncesModeEntrySteppingAndPostClickToggleStateChange() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        webView.settings.javaScriptEnabled = true
+
+        val dpadController = DpadWebViewController()
+        dpadController.onPageLoaded(3)
+        dpadController.toggleMode()
+
+        val announcements = mutableListOf<String>()
+        val announcer = BrowserLinkAnnouncer(activity) { announcements.add(it) }
+        val stepper =
+            BrowserLinkStepper(
+                controller = dpadController,
+                webView = webView,
+                announcePosition = {},
+                formController = null,
+                postClickRefreshDelayMs = 100L,
+                announcer = announcer,
+            )
+
+        // Mode entry emits one uninterrupted announcement combining "Link mode" and control metadata
+        RecordingShadowWebView.nextHighlightMetadataJson =
+            """{"index":0,"name":"Dark mode","role":"switch","states":["unchecked"]}"""
+        stepper.highlightInitialLink()
+        assertEquals(listOf("Link mode, Dark mode, switch, off, 1 of 3"), announcements)
+
+        // Spatial step announces target control metadata
+        RecordingShadowWebView.nextStepSpatialResult =
+            """{"index":1,"name":"Accept terms","role":"checkbox","states":["unchecked"]}"""
+        stepper.stepSpatialLink(SpatialDirection.DOWN)
+        assertEquals("Accept terms, checkbox, not checked, 2 of 3", announcements.last())
+
+        // Number key jump announces control metadata
+        RecordingShadowWebView.nextHighlightMetadataJson =
+            """{"index":2,"name":"More details","role":"button","states":["collapsed"]}"""
+        stepper.jumpToLink(3)
+        assertEquals("More details, button, collapsed, 3 of 3", announcements.last())
+
+        // Clicking disclosure re-describes after refreshAfterClick and announces updated state
+        RecordingShadowWebView.nextCollectCount = 3
+        RecordingShadowWebView.nextPreservedIndex = 2
+        RecordingShadowWebView.nextDescribeJson =
+            """{"index":2,"name":"More details","role":"button","states":["expanded"]}"""
+        stepper.clickCurrentLink()
+        ShadowLooper.idleMainLooper(150, TimeUnit.MILLISECONDS)
+
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip.describe(2)") })
+        assertEquals("More details, expanded", announcements.last())
+
+        activityController.pause().stop().destroy()
+    }
+
     private fun focusWebViewContainer(activity: BrowserActivity): WebView {
         val container = activity.findViewById<FrameLayout>(R.id.browser_webview_container)
         container.isFocusable = true

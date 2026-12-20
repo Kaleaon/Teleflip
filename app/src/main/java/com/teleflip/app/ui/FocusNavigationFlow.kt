@@ -85,6 +85,7 @@ class FocusNavigationFlow(
         val focused = views.currentFocus() ?: views.decorFindFocus() ?: return false
         val shouldFocusOverlay =
             when (state.currentScreen()) {
+                Screen.CALLS -> focused.id == R.id.tab_calls_all || focused.id == R.id.tab_calls_missed
                 Screen.PROFILE -> focused == views.profileFocusControls().firstOrNull { it.visibility == View.VISIBLE }
                 Screen.SETTINGS -> {
                     val nextUp = focused.focusSearch(View.FOCUS_UP)
