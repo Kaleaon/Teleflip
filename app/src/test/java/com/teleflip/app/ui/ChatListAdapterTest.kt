@@ -66,6 +66,7 @@ class ChatListAdapterTest {
                 mentionAlertsOff = true,
                 pinnedAlertsOff = true,
                 storiesMuted = true,
+                previewHidden = true,
             )
         adapter.submitList(listOf(plain))
 

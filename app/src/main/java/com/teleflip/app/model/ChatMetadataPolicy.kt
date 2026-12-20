@@ -287,5 +287,6 @@ private fun privacyAndPhotoLabels(chat: ChatModel): List<String> =
         MentionNotificationsLabel.metaSuffix(chat.mentionAlertsOff),
         PinnedNotificationsLabel.metaSuffix(chat.pinnedAlertsOff),
         MutedStoriesLabel.metaSuffix(chat.storiesMuted),
+        PreviewHiddenLabel.metaSuffix(chat.previewHidden),
         CannotBeReportedLabel.metaSuffix(chat.cannotBeReported),
     )

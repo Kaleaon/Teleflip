@@ -11,6 +11,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MentionNotificationsLabel
 import com.teleflip.app.model.MutedStoriesLabel
 import com.teleflip.app.model.PinnedNotificationsLabel
+import com.teleflip.app.model.PreviewHiddenLabel
 import com.teleflip.app.model.VideoChatLabel
 import kotlinx.coroutines.flow.StateFlow
 import org.drinkless.tdlib.Client
@@ -213,6 +214,8 @@ class ChatModelFlow(
             chat.notificationSettings?.let { PinnedNotificationsLabel.isOff(it) } ?: (existingModel?.pinnedAlertsOff ?: false)
         val storiesMuted =
             chat.notificationSettings?.let { MutedStoriesLabel.isMuted(it) } ?: (existingModel?.storiesMuted ?: false)
+        val previewHidden =
+            chat.notificationSettings?.let { PreviewHiddenLabel.isHidden(it) } ?: (existingModel?.previewHidden ?: false)
         val cloudDraft = DraftFlow.fromTdDraft(chat.draftMessage)
         if (!cloudDraft.isEmpty && !chatDrafts.containsKey(chat.id)) {
             chatDrafts[chat.id] = cloudDraft
@@ -413,7 +416,7 @@ class ChatModelFlow(
                 voiceNotesRestricted = existingModel?.voiceNotesRestricted ?: false, privateForwards = existingModel?.privateForwards ?: false,
                 privateCalls = existingModel?.privateCalls ?: false, phonePrivacyException = existingModel?.phonePrivacyException ?: false,
                 cannotBeCalled = existingModel?.cannotBeCalled ?: false, memberListUnavailable = existingModel?.memberListUnavailable ?: false,
-                noVideoCalls = existingModel?.noVideoCalls ?: false, hasProfileAudio = existingModel?.hasProfileAudio ?: false,
+                noVideoCalls = existingModel?.noVideoCalls ?: false, hasProfileAudio = existingModel?.hasProfileAudio ?: false, previewHidden = previewHidden,
             )
 
         synchronized(pendingChats) {

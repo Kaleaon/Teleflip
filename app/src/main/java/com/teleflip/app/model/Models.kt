@@ -779,6 +779,16 @@ data class ChatModel(
     // alert and renders nothing.
     // Positive-only. Display only.
     val storiesMuted: Boolean = false,
+    // Notification previews hidden
+    // for this chat, from TdApi
+    // .ChatNotificationSettings
+    // .showPreview when not using
+    // the default (slice 405):
+    // false is unknown or previews
+    // still show and renders
+    // nothing. Positive-only.
+    // Display only.
+    val previewHidden: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

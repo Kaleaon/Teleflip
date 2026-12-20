@@ -408,6 +408,7 @@ data class CachedChat(
     val mentionAlertsOff: Boolean = false,
     val pinnedAlertsOff: Boolean = false,
     val storiesMuted: Boolean = false,
+    val previewHidden: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -640,7 +641,7 @@ data class CachedChat(
             isBroadcastGroup = isBroadcastGroup, cannotBeReported = cannotBeReported, noVideoCalls = noVideoCalls, hasProfileAudio = hasProfileAudio,
             hasDirectMessagesGroup = hasDirectMessagesGroup, hasCustomEmojiStickerSet = hasCustomEmojiStickerSet,
             hasForumTabs = hasForumTabs, mentionAlertsOff = mentionAlertsOff, pinnedAlertsOff = pinnedAlertsOff, storiesMuted = storiesMuted,
-            isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
+            isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup, previewHidden = previewHidden,
             signMessages = signMessages,
             showMessageSender = showMessageSender,
             hasForumSidebar = hasForumSidebar,
@@ -743,7 +744,7 @@ data class CachedChat(
                 hasForumTabs = model.hasForumTabs, cannotBeReported = model.cannotBeReported, noVideoCalls = model.noVideoCalls,
                 hasCustomEmojiStickerSet = model.hasCustomEmojiStickerSet, mentionAlertsOff = model.mentionAlertsOff, pinnedAlertsOff = model.pinnedAlertsOff,
                 isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup, storiesMuted = model.storiesMuted,
-                signMessages = model.signMessages,
+                signMessages = model.signMessages, previewHidden = model.previewHidden,
                 showMessageSender = model.showMessageSender,
                 hasForumSidebar = model.hasForumSidebar,
                 isSlowModeEnabled = model.isSlowModeEnabled,
@@ -1477,6 +1478,7 @@ object ChatCacheCodec {
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
         w.trueBooleanField("pinnedAlertsOff", chat.pinnedAlertsOff)
         w.trueBooleanField("storiesMuted", chat.storiesMuted)
+        w.trueBooleanField("previewHidden", chat.previewHidden)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1647,7 +1649,7 @@ object ChatCacheCodec {
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false),
             secretChatState = fieldInt(fields, "secretChatState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),
-            hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false),
+            hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false), previewHidden = fieldBoolean(fields, "previewHidden", false),
             hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0),
