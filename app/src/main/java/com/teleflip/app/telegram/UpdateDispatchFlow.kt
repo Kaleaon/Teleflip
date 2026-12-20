@@ -205,6 +205,7 @@ class UpdateDispatchFlow(
                                     it.editCommandsLink != null || it.editDescriptionLink != null ||
                                         it.editDescriptionMediaLink != null || it.editSettingsLink != null
                                 } ?: false,
+                            botShortDescription = BotShortDescriptionLabel.normalize(fullInfo.botInfo?.shortDescription),
                             phonePrivacyException = fullInfo.needPhoneNumberPrivacyException,
                             cannotBeCalled = !fullInfo.canBeCalled,
                             noVideoCalls = !fullInfo.supportsVideoCalls,

@@ -1247,6 +1247,9 @@ data class ChatModel(
     // Slice 440: botInfo.edit*Link presence;
     // positive-only, links never stored.
     val botCanEdit: Boolean = false,
+    // Slice 441: botInfo.shortDescription;
+    // positive-only, display only.
+    val botShortDescription: String = "",
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

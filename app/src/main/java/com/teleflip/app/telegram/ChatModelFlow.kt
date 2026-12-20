@@ -317,7 +317,7 @@ class ChatModelFlow(
                 // carry over so a refresh does not wipe
                 // the last reported story state.
                 activeStoryState = existingModel?.activeStoryState ?: 0, botCanVerifyAccounts = existingModel?.botCanVerifyAccounts ?: false,
-                botGroupAdminRights = existingModel?.botGroupAdminRights ?: false,
+                botGroupAdminRights = existingModel?.botGroupAdminRights ?: false, botShortDescription = existingModel?.botShortDescription ?: "",
                 botChannelAdminRights = existingModel?.botChannelAdminRights ?: false, botCanEdit = existingModel?.botCanEdit ?: false,
                 // User-side flag (TdApi.User), not in
                 // TdApi.Chat: carry over like the
