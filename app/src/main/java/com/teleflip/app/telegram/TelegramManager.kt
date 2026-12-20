@@ -807,6 +807,12 @@ class TelegramManager(
             managerSettingsFlow.keypadTimeoutMs = value
         }
 
+    var undoTimeoutSeconds: Int
+        get() = managerSettingsFlow.undoTimeoutSeconds
+        set(value) {
+            managerSettingsFlow.undoTimeoutSeconds = value
+        }
+
     var backgroundPushEnabled: Boolean
         get() = managerSettingsFlow.backgroundPushEnabled
         set(value) {
@@ -1285,6 +1291,12 @@ class TelegramManager(
         chatList: ChatListTarget = ChatListTarget.Main,
         onResult: ((Boolean) -> Unit)? = null,
     ) = pinFlow.toggleChatPin(chatId, currentPinned, chatList, onResult)
+
+    fun setPinnedChats(
+        chatList: ChatListTarget,
+        chatIds: List<Long>,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = pinFlow.setPinnedChats(chatList, chatIds, onResult)
 
     fun togglePinMessage(
         chatId: Long,
