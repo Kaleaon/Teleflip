@@ -603,6 +603,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // unknown or no topics.
     val botHasTopics: Boolean = false,
+    // Slice 419 bot topic-creation marker,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding as
+    // unknown or topic creation not allowed.
+    val botAllowsTopicCreation: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -697,7 +702,7 @@ data class CachedChat(
             isSupport = isSupport,
             isMutualContact = isMutualContact,
             isContact = isContact, botCanManageBots = botCanManageBots, botHasTopics = botHasTopics,
-            isInaccessibleUser = isInaccessibleUser,
+            isInaccessibleUser = isInaccessibleUser, botAllowsTopicCreation = botAllowsTopicCreation,
             addedToAttachmentMenu = addedToAttachmentMenu,
             isDeletedAccount = isDeletedAccount,
             isVerified = isVerified, botCanJoinGroups = botCanJoinGroups, botConnectsToBusiness = botConnectsToBusiness,
@@ -799,7 +804,7 @@ data class CachedChat(
                 isSupport = model.isSupport,
                 isMutualContact = model.isMutualContact,
                 isContact = model.isContact, botCanManageBots = model.botCanManageBots, botHasTopics = model.botHasTopics,
-                isInaccessibleUser = model.isInaccessibleUser,
+                isInaccessibleUser = model.isInaccessibleUser, botAllowsTopicCreation = model.botAllowsTopicCreation,
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
                 isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
                 isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages, botConnectsToBusiness = model.botConnectsToBusiness,
@@ -1518,6 +1523,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botConnectsToBusiness", chat.botConnectsToBusiness)
         w.trueBooleanField("botCanManageBots", chat.botCanManageBots)
         w.trueBooleanField("botHasTopics", chat.botHasTopics)
+        w.trueBooleanField("botAllowsTopicCreation", chat.botAllowsTopicCreation)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1670,7 +1676,7 @@ object ChatCacheCodec {
             hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false),
             hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false), botConnectsToBusiness = fieldBoolean(fields, "botConnectsToBusiness", false),
-            isTranslatable = fieldBoolean(fields, "isTranslatable", false),
+            isTranslatable = fieldBoolean(fields, "isTranslatable", false), botAllowsTopicCreation = fieldBoolean(fields, "botAllowsTopicCreation", false),
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false),
             defaultDisableNotification = fieldBoolean(fields, "defaultDisableNotification", false),
             blockListState = fieldInt(fields, "blockListState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),

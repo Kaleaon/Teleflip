@@ -1130,6 +1130,15 @@ data class ChatModel(
     // and renders nothing. Display only; never
     // marks anything read or opens a topic.
     val botHasTopics: Boolean = false,
+    // True when this direct chat's bot allows users
+    // to create topics (TdApi.UserTypeBot
+    // .allowsUsersToCreateTopics), kept live via
+    // UserCacheFlow (slice 419). Positive-only:
+    // false is unknown, not a bot, or topic creation
+    // not allowed, and renders nothing. Display
+    // only; never marks anything read or creates
+    // a topic.
+    val botAllowsTopicCreation: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

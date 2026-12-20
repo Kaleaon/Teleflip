@@ -190,6 +190,7 @@ class UserCacheFlow(
                 botConnectsToBusiness = botType?.canConnectToBusiness == true,
                 botCanManageBots = botType?.canManageBots == true,
                 botHasTopics = botType?.hasTopics == true,
+                botAllowsTopicCreation = botType?.allowsUsersToCreateTopics == true,
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
                 restrictionState = restrictionState,
