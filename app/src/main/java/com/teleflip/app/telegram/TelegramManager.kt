@@ -806,6 +806,12 @@ class TelegramManager(
             managerSettingsFlow.keypadTimeoutMs = value
         }
 
+    var undoTimeoutSeconds: Int
+        get() = managerSettingsFlow.undoTimeoutSeconds
+        set(value) {
+            managerSettingsFlow.undoTimeoutSeconds = value
+        }
+
     var backgroundPushEnabled: Boolean
         get() = managerSettingsFlow.backgroundPushEnabled
         set(value) {
@@ -944,6 +950,11 @@ class TelegramManager(
             clearPendingSenderRefs = { messageLoadFlow.clearPendingSenderRefs() },
             resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
             clearSavedMessages = { savedMessagesFlow.clear() },
+            resetNotificationMuteState = {
+                notificationMuteFlow.onAccountSlotSwitched(
+                    com.teleflip.app.storage.AccountSlots.activeSlot(context),
+                )
+            },
         )
     }
 
@@ -1164,8 +1175,9 @@ class TelegramManager(
 
     fun refreshOutgoingPaidMessageStarCount(
         chatId: Long,
+        forceRefresh: Boolean = false,
         onResult: ((Long) -> Unit)? = null,
-    ) = paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, onResult)
+    ) = paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, forceRefresh, onResult)
 
     private val _operationError = MutableStateFlow<String?>(null)
     val operationError: StateFlow<String?> = _operationError.asStateFlow()
@@ -1278,6 +1290,12 @@ class TelegramManager(
         chatList: ChatListTarget = ChatListTarget.Main,
         onResult: ((Boolean) -> Unit)? = null,
     ) = pinFlow.toggleChatPin(chatId, currentPinned, chatList, onResult)
+
+    fun setPinnedChats(
+        chatList: ChatListTarget,
+        chatIds: List<Long>,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = pinFlow.setPinnedChats(chatList, chatIds, onResult)
 
     fun togglePinMessage(
         chatId: Long,
@@ -2831,6 +2849,9 @@ class TelegramManager(
             avatarDownloadsInFlight.clear()
             missedNotifiedCallIds.clear()
             messageLoadFlow.clearPendingSenderRefs()
+            if (paidMessagePriceFlowDelegate.isInitialized()) {
+                paidMessagePriceFlow.onTrimMemory(level)
+            }
             trimInactiveDownloadProgressSizes()
         }
     }
@@ -3340,6 +3361,8 @@ class TelegramManager(
 
     fun getPersistedMutedChatIds(): MutableSet<String> = notificationMuteFlow.getPersistedMutedChatIds()
 
+    internal fun flushNotificationMuteWritesForTesting() = notificationMuteFlow.flushPendingWrites()
+
     fun persistChatMuted(
         chatId: Long,
         isMuted: Boolean,
@@ -3490,6 +3513,7 @@ class TelegramManager(
             clearAllChatActions = { clearAllChatActions() },
             clearAccountScopedState = { clearAccountScopedState() },
             start = { start() },
+            clearMutePrefsForSlot = { slot -> notificationMuteFlow.clearSlotOnLogout(slot) },
         )
     }
 
@@ -4075,20 +4099,23 @@ class TelegramManager(
             getSenderDisplayName = { message -> getSenderDisplayName(message) },
             extractMessageTextForMessage = { message -> extractMessageTextForMessage(message) },
             formatTime = { millis -> formatTime(millis) },
+            addPublicSearchChat = { chat -> chatModelFlow.addOrUpdatePublicSearchChat(chat) },
         )
     }
 
-    private val paidMessagePriceFlow by lazy {
-        PaidMessagePriceFlow(
-            scope = scope,
-            sendQuery = { query -> sendQuery(query) },
-            chatMap = chatMap,
-            mutateChat = { chatId, transform ->
-                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
-            },
-            tag = tag,
-        )
-    }
+    private val paidMessagePriceFlowDelegate =
+        lazy {
+            PaidMessagePriceFlow(
+                scope = scope,
+                sendQuery = { query -> sendQuery(query) },
+                chatMap = chatMap,
+                mutateChat = { chatId, transform ->
+                    chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+                },
+                tag = tag,
+            )
+        }
+    private val paidMessagePriceFlow: PaidMessagePriceFlow by paidMessagePriceFlowDelegate
 
     private val pollDiceFlow by lazy {
         PollDiceFlow(
@@ -4322,6 +4349,7 @@ class TelegramManager(
             getPersistedMutedChatIds = { getPersistedMutedChatIds() },
             persistChatMuted = { chatId, isMuted -> persistChatMuted(chatId, isMuted) },
             scheduleChatListFlush = { scheduleChatListFlush() },
+            isPersistedChatMuted = { chatId -> notificationMuteFlow.isPersistedChatMuted(chatId) },
         )
     }
 
@@ -4530,7 +4558,7 @@ class TelegramManager(
             retainSavedFingerprints = { keys -> chatCacheFlow.retainSavedFingerprints(keys) },
             onChatOpened = { chatId ->
                 if (tdClient != null && _authState.value == AuthState.Ready) {
-                    paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
+                    paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, forceRefresh = false)
                 }
                 if (tdClient != null) {
                     wallpaperThemeFlow.ensureChatWallpaperDownloaded(chatId)

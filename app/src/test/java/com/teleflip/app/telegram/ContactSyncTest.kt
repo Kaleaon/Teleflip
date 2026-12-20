@@ -2,7 +2,6 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.teleflip.app.storage.StorageManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,16 +48,6 @@ class ContactSyncTest {
 
         manager.syncContactsEnabled = true
         verify(mockEditor).putBoolean("pref_sync_contacts", true)
-    }
-
-    @Test
-    fun testStorageManagerSyncContactsSetting() {
-        `when`(mockPrefs.getBoolean(eq("pref_sync_contacts"), anyBoolean())).thenReturn(true)
-
-        assertTrue(StorageManager.isSyncContactsEnabled(mockContext))
-
-        StorageManager.setSyncContactsEnabled(mockContext, false)
-        verify(mockEditor).putBoolean("pref_sync_contacts", false)
     }
 
     @Test

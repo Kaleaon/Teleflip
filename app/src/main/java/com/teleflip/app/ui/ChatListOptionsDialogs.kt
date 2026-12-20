@@ -36,6 +36,8 @@ interface ChatListChatHost {
 
     fun activeChatListTarget(): ChatListTarget
 
+    fun isAllFoldersAggregateTab(): Boolean = false
+
     fun unreadChatsInActiveTab(): List<ChatModel> = emptyList()
 
     fun activeTabName(): String = "All"
@@ -226,6 +228,25 @@ class ChatListOptionsDialogs(
                 }
             },
         )
+        if (
+            PinnedChatsReorderPolicy.shouldShowReorderOption(
+                target = chatListTarget,
+                isAllFoldersAggregateTab = hosts.chat.isAllFoldersAggregateTab(),
+                allChats = telegramManager.chats.value,
+                chatFolders = telegramManager.chatFolders.value,
+                folderChatIds = telegramManager.folderChatIds.value,
+            )
+        ) {
+            options.add(
+                MenuOption(options.size + 1, "📌 Reorder pinned chats") {
+                    PinnedChatsReorderDialog(
+                        context = activity,
+                        telegramManager = telegramManager,
+                        chatListTarget = chatListTarget,
+                    ).show()
+                },
+            )
+        }
         val muteLabel = if (focusedChat.isMuted) "🔔 Unmute ${focusedChat.title}" else "🔇 Mute Notifications..."
         options.add(
             MenuOption(options.size + 1, muteLabel) {
