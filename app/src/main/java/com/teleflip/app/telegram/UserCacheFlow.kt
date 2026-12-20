@@ -166,6 +166,7 @@ class UserCacheFlow(
         // empty and silent.
         val userLanguageCode =
             UserLanguageLabel.normalize(user.languageCode)
+        val botType = user.type as? TdApi.UserTypeBot
         // Candidate-copy comparison instead of a
         // per-flag changed chain: equal means no
         // flag moved (and keeps detekt complexity
@@ -183,16 +184,12 @@ class UserCacheFlow(
                 isDeletedAccount = user.type is TdApi.UserTypeDeleted,
                 isVerified = user.verificationStatus?.isVerified ?: false,
                 isBot = user.type is TdApi.UserTypeBot,
-                botReadsAllGroupMessages =
-                    (user.type as? TdApi.UserTypeBot)?.canReadAllGroupMessages ?: false,
-                botCanJoinGroups =
-                    (user.type as? TdApi.UserTypeBot)?.canJoinGroups ?: false,
-                botNeedsLocation =
-                    (user.type as? TdApi.UserTypeBot)?.needLocation ?: false,
-                botConnectsToBusiness =
-                    (user.type as? TdApi.UserTypeBot)?.canConnectToBusiness ?: false,
-                botCanManageBots =
-                    (user.type as? TdApi.UserTypeBot)?.canManageBots ?: false,
+                botReadsAllGroupMessages = botType?.canReadAllGroupMessages == true,
+                botCanJoinGroups = botType?.canJoinGroups == true,
+                botNeedsLocation = botType?.needLocation == true,
+                botConnectsToBusiness = botType?.canConnectToBusiness == true,
+                botCanManageBots = botType?.canManageBots == true,
+                botHasTopics = botType?.hasTopics == true,
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
                 restrictionState = restrictionState,

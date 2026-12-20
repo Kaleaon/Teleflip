@@ -325,7 +325,7 @@ class ChatModelFlow(
                 isSupport = existingModel?.isSupport ?: false,
                 isMutualContact = existingModel?.isMutualContact ?: false,
                 isContact = existingModel?.isContact ?: false, botCanManageBots = existingModel?.botCanManageBots ?: false,
-                isInaccessibleUser = existingModel?.isInaccessibleUser ?: false,
+                isInaccessibleUser = existingModel?.isInaccessibleUser ?: false, botHasTopics = existingModel?.botHasTopics ?: false,
                 addedToAttachmentMenu = existingModel?.addedToAttachmentMenu ?: false,
                 isDeletedAccount = existingModel?.isDeletedAccount ?: false,
                 isVerified = existingModel?.isVerified ?: false, botCanJoinGroups = existingModel?.botCanJoinGroups ?: false,

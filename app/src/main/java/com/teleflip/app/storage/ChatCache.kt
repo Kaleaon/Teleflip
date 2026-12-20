@@ -598,6 +598,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // unknown or cannot manage bots.
     val botCanManageBots: Boolean = false,
+    // Slice 418 bot topics marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // unknown or no topics.
+    val botHasTopics: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -691,7 +696,7 @@ data class CachedChat(
             restrictsNewChats = restrictsNewChats,
             isSupport = isSupport,
             isMutualContact = isMutualContact,
-            isContact = isContact, botCanManageBots = botCanManageBots,
+            isContact = isContact, botCanManageBots = botCanManageBots, botHasTopics = botHasTopics,
             isInaccessibleUser = isInaccessibleUser,
             addedToAttachmentMenu = addedToAttachmentMenu,
             isDeletedAccount = isDeletedAccount,
@@ -793,7 +798,7 @@ data class CachedChat(
                 restrictsNewChats = model.restrictsNewChats,
                 isSupport = model.isSupport,
                 isMutualContact = model.isMutualContact,
-                isContact = model.isContact, botCanManageBots = model.botCanManageBots,
+                isContact = model.isContact, botCanManageBots = model.botCanManageBots, botHasTopics = model.botHasTopics,
                 isInaccessibleUser = model.isInaccessibleUser,
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
                 isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
@@ -1512,6 +1517,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botNeedsLocation", chat.botNeedsLocation)
         w.trueBooleanField("botConnectsToBusiness", chat.botConnectsToBusiness)
         w.trueBooleanField("botCanManageBots", chat.botCanManageBots)
+        w.trueBooleanField("botHasTopics", chat.botHasTopics)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1673,7 +1679,7 @@ object ChatCacheCodec {
             hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false), botNeedsLocation = fieldBoolean(fields, "botNeedsLocation", false),
             hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false), botCanManageBots = fieldBoolean(fields, "botCanManageBots", false),
             hasGiftColors = fieldBoolean(fields, "hasGiftColors", false), hasProfileAccentColor = fieldBoolean(fields, "hasProfileAccentColor", false),
-            hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false),
+            hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false), botHasTopics = fieldBoolean(fields, "botHasTopics", false),
             hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
             actionBarState = fieldInt(fields, "actionBarState", 0), storyPosterHidden = fieldBoolean(fields, "storyPosterHidden", false),
             hasTextComposition = fieldBoolean(fields, "hasTextComposition", false), hasCustomStorySound = fieldBoolean(fields, "hasCustomStorySound", false),

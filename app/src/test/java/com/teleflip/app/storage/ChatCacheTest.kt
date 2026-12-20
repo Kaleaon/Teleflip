@@ -167,7 +167,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isTopicsLockedGroup)
         assertEquals(false, legacy?.isTagEditableGroup)
         assertEquals(listOf(0, 0), listOf(legacy?.secretChatState, legacy?.secretChatOrigin))
-        assertEquals(listOf(false, false), listOf(legacy?.hasHiddenMembers, legacy?.hasAggressiveAntiSpamEnabled))
+        assertEquals(listOf(false, false, false), listOf(legacy?.hasHiddenMembers, legacy?.hasAggressiveAntiSpamEnabled, legacy?.botHasTopics))
         assertEquals(false, legacy?.usesUnofficialApp)
         assertEquals(0, legacy?.groupInCommonCount)
         assertEquals(false, legacy?.hasPinnedStories)
@@ -331,7 +331,7 @@ class ChatCacheTest {
                 isPollsOffGroup = true,
                 isInfoLockedGroup = true,
                 isTopicsLockedGroup = true,
-                isTagEditableGroup = true, secretChatOrigin = 1, botCanManageBots = true,
+                isTagEditableGroup = true, secretChatOrigin = 1, botCanManageBots = true, botHasTopics = true,
                 secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
                 hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true, mainProfileTabState = 1,
                 previewHidden = true, storyPosterHidden = true, hasCustomStorySound = true, hasCustomSound = true, muteUntilEpochSeconds = 1800000000L,
@@ -661,7 +661,7 @@ class ChatCacheTest {
             "isAdministeredDirectMessagesGroup",
             "signMessages",
             "boostLevel", "userRatingLevel", "botReadsAllGroupMessages", "botCanJoinGroups", "botNeedsLocation", "botConnectsToBusiness", "botCanManageBots",
-            "memberCount",
+            "memberCount", "botHasTopics",
             "supergroupCreatedDate",
             "myRoleState",
             "basicGroupState",
@@ -786,6 +786,6 @@ private fun sampleChat(id: Long): CachedChat =
         basicGroupState = 2,
         publicUsername = "linkpoint_flip",
         userLanguageCode = "en",
-        isVerified = true,
+        isVerified = true, botHasTopics = true,
         isBot = true, botReadsAllGroupMessages = true, botCanJoinGroups = true, botNeedsLocation = true, botConnectsToBusiness = true, botCanManageBots = true,
     )
