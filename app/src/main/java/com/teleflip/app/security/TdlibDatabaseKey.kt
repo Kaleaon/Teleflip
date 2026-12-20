@@ -3,10 +3,7 @@
 package com.teleflip.app.security
 
 import java.security.SecureRandom
-import java.util.Base64
-import javax.crypto.Cipher
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
  * TDLib database encryption key handling (standards gap SEC-03).
@@ -39,15 +36,6 @@ import javax.crypto.spec.GCMParameterSpec
 object TdlibDatabaseKey {
     /** Database key size in bytes (256-bit). */
     const val KEY_BYTES: Int = 32
-
-    /** GCM authentication tag size in bits. */
-    private const val GCM_TAG_BITS = 128
-
-    /** GCM nonce size in bytes (96-bit, fresh random per wrap). */
-    private const val GCM_IV_BYTES = 12
-
-    private const val TRANSFORMATION = "AES/GCM/NoPadding"
-    private const val STORAGE_VERSION = "v1"
 
     /** What to pass to TDLib for this launch, decided from the on-disk state. */
     sealed interface Resolution {
@@ -93,17 +81,7 @@ object TdlibDatabaseKey {
         wrappingKey: SecretKey,
     ): String? {
         if (key.size != KEY_BYTES) return null
-        return try {
-            val iv = ByteArray(GCM_IV_BYTES)
-            SecureRandom().nextBytes(iv)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, wrappingKey, GCMParameterSpec(GCM_TAG_BITS, iv))
-            val ciphertext = cipher.doFinal(key)
-            val encoder = Base64.getEncoder().withoutPadding()
-            "$STORAGE_VERSION.${encoder.encodeToString(iv)}.${encoder.encodeToString(ciphertext)}"
-        } catch (_: Exception) {
-            null
-        }
+        return AesGcmEnvelopeCodec.wrap(key, wrappingKey)
     }
 
     /**
@@ -114,23 +92,7 @@ object TdlibDatabaseKey {
     fun decryptFromStorage(
         stored: String?,
         wrappingKey: SecretKey,
-    ): ByteArray? {
-        if (stored == null) return null
-        return try {
-            val parts = stored.split(".")
-            if (parts.size != 3 || parts[0] != STORAGE_VERSION) return null
-            val decoder = Base64.getDecoder()
-            val iv = decoder.decode(parts[1])
-            val ciphertext = decoder.decode(parts[2])
-            if (iv.size != GCM_IV_BYTES || ciphertext.isEmpty()) return null
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, wrappingKey, GCMParameterSpec(GCM_TAG_BITS, iv))
-            val key = cipher.doFinal(ciphertext)
-            if (key.size != KEY_BYTES) null else key
-        } catch (_: Exception) {
-            null
-        }
-    }
+    ): ByteArray? = AesGcmEnvelopeCodec.unwrap(stored, wrappingKey)?.takeIf { it.size == KEY_BYTES }
 
     /**
      * Decide what to pass to TDLib.

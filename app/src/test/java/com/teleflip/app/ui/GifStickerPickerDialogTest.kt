@@ -38,6 +38,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
@@ -1160,8 +1162,6 @@ class GifStickerPickerDialogTest {
         dialog.show()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        val packCountBefore = dialog.packCount
-        val packIndexBefore = dialog.currentPackIndex
         dialog.dismiss()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
@@ -1171,10 +1171,133 @@ class GifStickerPickerDialogTest {
             listOf(StickerSetModel(99L, "LateSet", listOf(StickerItem(912, "🔥", null, "LateSet")))),
         )
 
-        assertEquals(packCountBefore, dialog.packCount)
-        assertEquals(packIndexBefore, dialog.currentPackIndex)
-        assertTrue(dialog.packs.first { it.title == "Saved GIFs" }.items.isEmpty())
-        assertTrue(dialog.packs.first { it.title == "Saved Stickers" }.items.isEmpty())
+        assertEquals(0, dialog.packCount)
+        assertTrue(dialog.packs.isEmpty())
+    }
+
+    @Test
+    fun testOnStopClearsPacksAndDetachesGridAdapter() {
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_picker_grid)
+        assertNotNull(rv.adapter)
+        assertTrue(dialog.packs.isNotEmpty())
+
+        dialog.dismiss()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("onStop() must clear packs", dialog.packs.isEmpty())
+        assertNull("onStop() must detach RecyclerView adapter", rv.adapter)
+    }
+
+    @Test
+    fun testPickerSendClosuresDoNotCaptureDialogInstance() {
+        val activity = Robolectric.buildActivity(androidx.appcompat.app.AppCompatActivity::class.java).create().get()
+        val coordinator =
+            PaidMessageSendCoordinator(
+                activity = activity,
+                telegramManager = { telegramManager },
+                starsTopUpRecovery = { mock(StarsTopUpRecoveryCoordinator::class.java) },
+                notify = { _, _ -> },
+                layoutPaidMessageBanner = { null },
+                tvPaidMessageBannerText = { null },
+                btnSendMessage = { null },
+                activeChat = { testChat },
+                isEditing = { false },
+            )
+
+        telegramManager.saveGif(
+            fileId = 2233,
+            duration = 3,
+            caption = "Leak Check GIF",
+            filePath = "/tmp/leak_check.mp4",
+        )
+        val gifDialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+                paidMessageSendCoordinator = coordinator,
+            )
+        gifDialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val sendGifMethod =
+            GifStickerPickerDialog::class.java.getDeclaredMethod("sendGifItem", PickerItem::class.java).apply {
+                isAccessible = true
+            }
+        sendGifMethod.invoke(
+            gifDialog,
+            PickerItem(
+                id = "gif_2233",
+                title = "Leak Check GIF",
+                emoji = "",
+                isGif = true,
+                fileId = 2233,
+                filePath = "/tmp/leak_check.mp4",
+                rawGif = SavedGifItem(2233, "/tmp/leak_check.mp4", 3, "Leak Check GIF"),
+            ),
+        )
+        gifDialog.dismiss()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val gifAction = coordinator.pendingSendActionForTesting(testChat.id)
+        assertNotNull("GIF send must record a pending send action", gifAction)
+        assertNoDialogReference(gifAction!!)
+
+        val stickerChat = testChat.copy(id = 1002L)
+        val stickerDialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = stickerChat,
+                telegramManager = telegramManager,
+                initialIsGif = false,
+                paidMessageSendCoordinator = coordinator,
+            )
+        stickerDialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val sendStickerMethod =
+            GifStickerPickerDialog::class.java.getDeclaredMethod("sendStickerItem", PickerItem::class.java).apply {
+                isAccessible = true
+            }
+        sendStickerMethod.invoke(
+            stickerDialog,
+            PickerItem(
+                id = "sticker_4455",
+                title = "Sticker",
+                emoji = "🔥",
+                isGif = false,
+                fileId = 4455,
+            ),
+        )
+        stickerDialog.dismiss()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val stickerAction = coordinator.pendingSendActionForTesting(stickerChat.id)
+        assertNotNull("Sticker send must record a pending send action", stickerAction)
+        assertNoDialogReference(stickerAction!!)
+    }
+
+    private fun assertNoDialogReference(action: Any) {
+        val fields = action.javaClass.declaredFields
+        for (field in fields) {
+            field.isAccessible = true
+            val value = field.get(action)
+            assertFalse(
+                "Closure field ${field.name} must not capture GifStickerPickerDialog",
+                value is GifStickerPickerDialog,
+            )
+        }
     }
 
     @Test

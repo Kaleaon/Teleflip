@@ -98,6 +98,8 @@ class ChatListTabFilter(
         return ChatListTarget.Main
     }
 
+    fun isAllFoldersAggregateTab(): Boolean = isFoldersTabSelected && activeChatListTarget() !is ChatListTarget.Folder
+
     fun isTabView(view: View): Boolean =
         when (view.id) {
             R.id.tab_all,

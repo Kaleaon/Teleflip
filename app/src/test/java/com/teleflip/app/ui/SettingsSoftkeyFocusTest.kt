@@ -66,6 +66,7 @@ class SettingsSoftkeyFocusTest {
         val idsAfterInputs =
             listOf(
                 R.id.btn_keypad_timeout,
+                R.id.btn_undo_timeout,
                 R.id.btn_toggle_bg_notifications,
                 R.id.btn_notification_scopes,
                 R.id.btn_sync_contacts,

@@ -17,6 +17,10 @@ class SoftkeyManager(
         tvRight: TextView,
     ) : this(null, tvLeft, tvCenter, tvRight)
 
+    private var baseLeftLabel: String = ""
+    private var leftOverrideLabel: String? = null
+    private var leftOverrideClick: (() -> Unit)? = null
+
     private var baseRightLabel: String = ""
     private var rightOverrideLabel: String? = null
     private var rightOverrideClick: (() -> Unit)? = null
@@ -29,13 +33,28 @@ class SoftkeyManager(
         AccessibilitySemantics.applyButtonRole(tvLeft)
         AccessibilitySemantics.applyButtonRole(tvCenter)
         AccessibilitySemantics.applyButtonRole(tvRight)
-        tvLeft.setOnClickListener { onLeftClick?.invoke() }
+        tvLeft.setOnClickListener { (leftOverrideClick ?: onLeftClick)?.invoke() }
         tvCenter.setOnClickListener { onCenterClick?.invoke() }
         tvRight.setOnClickListener { (rightOverrideClick ?: onRightClick)?.invoke() }
     }
 
     fun setSoftkeyBarVisible(visible: Boolean) {
         softkeyBar?.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    fun setLeftOverride(
+        label: String,
+        onClick: () -> Unit,
+    ) {
+        leftOverrideLabel = label
+        leftOverrideClick = onClick
+        applyLeftSoftkey()
+    }
+
+    fun clearLeftOverride() {
+        leftOverrideLabel = null
+        leftOverrideClick = null
+        applyLeftSoftkey()
     }
 
     fun setRightOverride(
@@ -61,6 +80,12 @@ class SoftkeyManager(
     fun updateRightLabel(right: String) {
         baseRightLabel = right
         applyRightSoftkey()
+    }
+
+    private fun applyLeftSoftkey() {
+        val effectiveLeft = leftOverrideLabel ?: baseLeftLabel
+        val hasAction = (leftOverrideClick ?: onLeftClick) != null
+        applySoftkeySlot(tvLeft, effectiveLeft, hasAction)
     }
 
     private fun applyRightSoftkey() {
@@ -99,7 +124,8 @@ class SoftkeyManager(
         this.onCenterClick = onCenter
         this.onRightClick = onRight
 
-        applySoftkeySlot(tvLeft, left, onLeft != null)
+        baseLeftLabel = left
+        applyLeftSoftkey()
         applySoftkeySlot(tvCenter, center, onCenter != null)
         baseRightLabel = right
         applyRightSoftkey()
@@ -121,7 +147,7 @@ class SoftkeyManager(
     ): Boolean {
         val callback =
             when {
-                SoftkeyUtils.isSoftLeftKey(keyCode) -> onLeftClick
+                SoftkeyUtils.isSoftLeftKey(keyCode) -> leftOverrideClick ?: onLeftClick
                 SoftkeyUtils.isSoftRightKey(keyCode) -> rightOverrideClick ?: onRightClick
                 keyCode == KeyEvent.KEYCODE_CALL -> onCenterClick
                 SoftkeyUtils.isCenterKey(keyCode) && onCenterClick != null -> onCenterClick

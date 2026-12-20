@@ -4,11 +4,15 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.model.ChatFolderModel
+import com.teleflip.app.model.ChatFolderPolicy
+import com.teleflip.app.model.ChatFolderPosition
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.ui.PinnedChatsReorderPolicy
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -333,5 +337,210 @@ class ChatPinPersistenceTest {
         assertTrue(unpinned.isArchived)
         assertFalse(unpinned.isPinned)
         assertEquals(120L, unpinned.order)
+    }
+
+    @Test
+    fun setPinnedChatsForMainSendsRequestAppliesOptimisticOrderAndRollsBackOnError() {
+        val sentQueries = CopyOnWriteArrayList<TdApi.Function<*>>()
+        var shouldFail = false
+        val mockClient = mock(Client::class.java)
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            sentQueries.add(query)
+            if (query is TdApi.SetPinnedChats && shouldFail) {
+                handler?.onResult(TdApi.Error(400, "PIN_REORDER_FAILED"))
+            } else {
+                handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(mockClient).send(any(), any())
+
+        val manager = manager().also { it.setTdClientForTesting(mockClient) }
+        val mom = ChatModel(601L, "Mom", "Hi", "10:00", 0, ChatType.DIRECT, "M", isPinned = true, order = 300L)
+        val work = ChatModel(602L, "Work Team", "Standup", "10:01", 0, ChatType.GROUP, "WT", isPinned = true, order = 200L)
+        val saved = ChatModel(603L, "Saved Messages", "Note", "10:02", 0, ChatType.DIRECT, "SM", isPinned = true, order = 100L)
+        manager.setChatsForTesting(listOf(mom, work, saved))
+
+        var callbackOk: Boolean? = null
+        var callbackErr: String? = null
+        manager.setPinnedChats(ChatListTarget.Main, listOf(602L, 601L, 603L)) { ok, err ->
+            callbackOk = ok
+            callbackErr = err
+        }
+        manager.flushChatListNowForTesting()
+
+        val req = sentQueries.filterIsInstance<TdApi.SetPinnedChats>().last()
+        assertTrue(req.chatList is TdApi.ChatListMain)
+        assertEquals(listOf(602L, 601L, 603L), req.chatIds.toList())
+        assertEquals(true, callbackOk)
+        assertEquals(null, callbackErr)
+        assertEquals(listOf(602L, 601L, 603L), manager.chats.value.map { it.id })
+
+        // Now fail a subsequent reorder and verify rollback + error reporting
+        shouldFail = true
+        var failOk: Boolean? = null
+        var failErr: String? = null
+        manager.setPinnedChats(ChatListTarget.Main, listOf(603L, 602L, 601L)) { ok, err ->
+            failOk = ok
+            failErr = err
+        }
+        manager.flushChatListNowForTesting()
+
+        assertEquals(false, failOk)
+        assertEquals("PIN_REORDER_FAILED", failErr)
+        assertEquals("PIN_REORDER_FAILED", manager.operationError.value)
+        assertEquals(listOf(602L, 601L, 603L), manager.chats.value.map { it.id })
+    }
+
+    @Test
+    fun setPinnedChatsForArchiveSendsRequestAppliesOptimisticOrderAndRollsBackOnError() {
+        val sentQueries = CopyOnWriteArrayList<TdApi.Function<*>>()
+        var shouldFail = false
+        val mockClient = mock(Client::class.java)
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            sentQueries.add(query)
+            if (query is TdApi.SetPinnedChats && shouldFail) {
+                handler?.onResult(TdApi.Error(400, "ARCHIVE_PIN_ERROR"))
+            } else {
+                handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(mockClient).send(any(), any())
+
+        val manager = manager().also { it.setTdClientForTesting(mockClient) }
+        val arch1 = ChatModel(701L, "Arch A", "Hi", "10:00", 0, ChatType.GROUP, "AA", isPinned = true, isArchived = true, order = 500L)
+        val arch2 = ChatModel(702L, "Arch B", "Yo", "10:01", 0, ChatType.GROUP, "AB", isPinned = true, isArchived = true, order = 400L)
+        manager.setChatsForTesting(listOf(arch1, arch2))
+
+        manager.setPinnedChats(ChatListTarget.Archive, listOf(702L, 701L))
+        manager.flushChatListNowForTesting()
+
+        val req = sentQueries.filterIsInstance<TdApi.SetPinnedChats>().last()
+        assertTrue(req.chatList is TdApi.ChatListArchive)
+        assertEquals(listOf(702L, 701L), req.chatIds.toList())
+        assertEquals(listOf(702L, 701L), manager.chats.value.filter { it.isArchived }.map { it.id })
+
+        shouldFail = true
+        manager.setPinnedChats(ChatListTarget.Archive, listOf(701L, 702L))
+        manager.flushChatListNowForTesting()
+
+        assertEquals("ARCHIVE_PIN_ERROR", manager.operationError.value)
+        assertEquals(listOf(702L, 701L), manager.chats.value.filter { it.isArchived }.map { it.id })
+    }
+
+    @Test
+    fun setPinnedChatsForFolderSendsRequestUpdatesFolderOrderAndRollsBackOnError() {
+        val sentQueries = CopyOnWriteArrayList<TdApi.Function<*>>()
+        var shouldFail = false
+        val mockClient = mock(Client::class.java)
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            sentQueries.add(query)
+            if (query is TdApi.SetPinnedChats && shouldFail) {
+                handler?.onResult(TdApi.Error(400, "FOLDER_PIN_ERROR"))
+            } else {
+                handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(mockClient).send(any(), any())
+
+        val folderId = 42
+        val manager = manager().also { it.setTdClientForTesting(mockClient) }
+        val c1 =
+            ChatModel(
+                id = 801L,
+                title = "Alpha",
+                lastMessage = "Hi",
+                time = "10:00",
+                unreadCount = 0,
+                chatType = ChatType.GROUP,
+                avatarLetters = "AL",
+                folderPositions = mapOf(folderId to ChatFolderPosition(order = 200L, isPinned = true)),
+            )
+        val c2 =
+            ChatModel(
+                id = 802L,
+                title = "Beta",
+                lastMessage = "Yo",
+                time = "10:01",
+                unreadCount = 0,
+                chatType = ChatType.GROUP,
+                avatarLetters = "BE",
+                folderPositions = mapOf(folderId to ChatFolderPosition(order = 100L, isPinned = true)),
+            )
+        val folder = ChatFolderModel(id = folderId, title = "Work", pinnedChatIds = listOf(801L, 802L))
+        manager.setChatsForTesting(listOf(c1, c2))
+        manager.setChatFoldersForTesting(listOf(folder))
+
+        manager.setPinnedChats(ChatListTarget.Folder(folderId), listOf(802L, 801L))
+        manager.flushChatListNowForTesting()
+
+        val req = sentQueries.filterIsInstance<TdApi.SetPinnedChats>().last()
+        assertTrue(req.chatList is TdApi.ChatListFolder)
+        assertEquals(folderId, (req.chatList as TdApi.ChatListFolder).chatFolderId)
+        assertEquals(listOf(802L, 801L), req.chatIds.toList())
+
+        val updatedFolder = manager.chatFolders.value.first { it.id == folderId }
+        assertEquals(listOf(802L, 801L), updatedFolder.pinnedChatIds)
+        val sortedAfterMove = ChatFolderPolicy.filterAndSortForFolder(manager.chats.value, updatedFolder)
+        assertEquals(listOf(802L, 801L), sortedAfterMove.map { it.id })
+
+        // Fail next reorder and verify rollback of both pinnedChatIds and folderPositions
+        shouldFail = true
+        manager.setPinnedChats(ChatListTarget.Folder(folderId), listOf(801L, 802L))
+        manager.flushChatListNowForTesting()
+
+        assertEquals("FOLDER_PIN_ERROR", manager.operationError.value)
+        val rolledBackFolder = manager.chatFolders.value.first { it.id == folderId }
+        assertEquals(listOf(802L, 801L), rolledBackFolder.pinnedChatIds)
+        val sortedAfterRollback = ChatFolderPolicy.filterAndSortForFolder(manager.chats.value, rolledBackFolder)
+        assertEquals(listOf(802L, 801L), sortedAfterRollback.map { it.id })
+    }
+
+    @Test
+    fun reorderPinnedChatsOptionOnlyShownWhenActiveListHasAtLeastTwoPinnedChats() {
+        val mainPin1 = ChatModel(1L, "Mom", "Hi", "10:00", 0, ChatType.DIRECT, "M", isPinned = true, order = 20L)
+        val mainPin2 = ChatModel(2L, "Work", "Hi", "10:01", 0, ChatType.GROUP, "W", isPinned = true, order = 10L)
+        val archPin1 = ChatModel(3L, "Arch1", "Hi", "10:02", 0, ChatType.GROUP, "A1", isPinned = true, isArchived = true, order = 20L)
+        val archPin2 = ChatModel(4L, "Arch2", "Hi", "10:03", 0, ChatType.GROUP, "A2", isPinned = true, isArchived = true, order = 10L)
+        val folder = ChatFolderModel(id = 7, title = "Team", pinnedChatIds = listOf(1L, 2L))
+
+        assertFalse(
+            "Hidden when 0 pinned chats",
+            PinnedChatsReorderPolicy.shouldShowReorderOption(ChatListTarget.Main, false, emptyList()),
+        )
+        assertFalse(
+            "Hidden when only 1 pinned chat",
+            PinnedChatsReorderPolicy.shouldShowReorderOption(ChatListTarget.Main, false, listOf(mainPin1)),
+        )
+        assertTrue(
+            "Shown when Main has >= 2 pinned chats",
+            PinnedChatsReorderPolicy.shouldShowReorderOption(ChatListTarget.Main, false, listOf(mainPin1, mainPin2)),
+        )
+        assertFalse(
+            "Hidden on All Folders aggregate tab even if Main has >= 2 pinned chats",
+            PinnedChatsReorderPolicy.shouldShowReorderOption(ChatListTarget.Main, true, listOf(mainPin1, mainPin2)),
+        )
+        assertFalse(
+            "Hidden in Archive when only 1 archived chat is pinned",
+            PinnedChatsReorderPolicy.shouldShowReorderOption(ChatListTarget.Archive, false, listOf(mainPin1, mainPin2, archPin1)),
+        )
+        assertTrue(
+            "Shown in Archive when >= 2 archived chats are pinned",
+            PinnedChatsReorderPolicy.shouldShowReorderOption(ChatListTarget.Archive, false, listOf(archPin1, archPin2)),
+        )
+        assertTrue(
+            "Shown in Folder when >= 2 folder chats are pinned",
+            PinnedChatsReorderPolicy.shouldShowReorderOption(
+                target = ChatListTarget.Folder(7),
+                isAllFoldersAggregateTab = false,
+                allChats = listOf(mainPin1, mainPin2),
+                chatFolders = listOf(folder),
+            ),
+        )
     }
 }

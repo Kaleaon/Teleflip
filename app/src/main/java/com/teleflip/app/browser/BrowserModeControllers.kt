@@ -2,9 +2,7 @@ package com.teleflip.app.browser
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Message
@@ -17,7 +15,6 @@ import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.SafeBrowsingResponse
-import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -229,7 +226,6 @@ class BrowserModeControllers(
     // never lands on the page he is on now.
     private val geolocationController = BrowserGeolocationController(webView, activity, announce)
     private val mediaPermissionController = BrowserMediaPermissionController(activity, announce)
-    private val fileChooserController = BrowserFileChooserController(activity, announce)
     private val jsDialogController = BrowserJsDialogController(activity)
     private val newWindowController = BrowserNewWindowController(webView, activity, announce)
     private val fullscreenController =
@@ -398,19 +394,6 @@ class BrowserModeControllers(
     /** The page withdrew its camera/microphone request. */
     fun onMediaPermissionCanceled(request: PermissionRequest) = mediaPermissionController.onPermissionRequestCanceled(request)
 
-    /** A page asked Joe to choose a file to upload. */
-    fun onShowFileChooser(
-        callback: ValueCallback<Array<Uri>>,
-        params: WebChromeClient.FileChooserParams,
-    ): Boolean = fileChooserController.onShowFileChooser(callback, params)
-
-    /** The file picker returned; true when the result was ours. */
-    fun onFileChooserResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?,
-    ): Boolean = fileChooserController.onActivityResult(requestCode, resultCode, data)
-
     /** A page called alert(): keypad dialog naming the site. */
     fun onJsAlert(
         url: String?,
@@ -469,7 +452,6 @@ class BrowserModeControllers(
         httpAuthController.destroy()
         geolocationController.destroy()
         mediaPermissionController.destroy()
-        fileChooserController.destroy()
         safeBrowsingHitController.destroy()
         formResubmissionController.destroy()
         clientCertController.destroy()

@@ -101,6 +101,7 @@ class UndoFlowTest {
         val undoFlow: UndoFlow
 
         init {
+            `when`(telegramManager.undoTimeoutSeconds).thenReturn(PendingActionUndoController.DEFAULT_COUNTDOWN_SECONDS)
             `when`(activity.findViewById<View>(R.id.layout_undo_banner)).thenReturn(banner)
             `when`(activity.findViewById<TextView>(R.id.tv_undo_banner_text)).thenReturn(tvBannerText)
 

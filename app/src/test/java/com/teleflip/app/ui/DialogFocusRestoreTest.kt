@@ -1,9 +1,11 @@
 package com.teleflip.app.ui
 
 import android.content.Context
+import android.graphics.Rect
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.FrameLayout
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -386,5 +388,182 @@ class DialogFocusRestoreTest {
         assertEquals(0, activity.activeDialogCount)
         assertEquals(View.VISIBLE, softkeyBar.visibility)
         assertTrue("PromptDialog dismissal should restore focus to trigger view", testButton.hasFocus())
+    }
+
+    @Test
+    fun testOptionsMenuCenterKeyChainedDialogCancelsRestoreAndPreservesOriginalFocus() {
+        var requestFocusCalls = 0
+        val events = mutableListOf<Int>()
+        val testButton =
+            object : Button(activity) {
+                override fun requestFocus(
+                    direction: Int,
+                    previouslyFocusedRect: Rect?,
+                ): Boolean {
+                    requestFocusCalls++
+                    return super.requestFocus(direction, previouslyFocusedRect)
+                }
+
+                override fun sendAccessibilityEvent(eventType: Int) {
+                    events.add(eventType)
+                    super.sendAccessibilityEvent(eventType)
+                }
+            }.apply {
+                id = View.generateViewId()
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
+        val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        mainContainer.addView(testButton)
+        testButton.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(testButton.hasFocus())
+
+        val softkeyBar = activity.findViewById<View>(R.id.softkey_bar)
+        var confirmDialog: PromptDialog? = null
+        val optionsMenu =
+            OptionsMenuDialog(
+                activity,
+                title = "Actions",
+                options =
+                    listOf(
+                        MenuOption(1, "Delete") {
+                            confirmDialog =
+                                PromptDialog(
+                                    activity,
+                                    PromptSpec(
+                                        title = "Confirm Delete",
+                                        message = "Are you sure?",
+                                        positive = PromptAction("Delete"),
+                                        negative = PromptAction("Cancel"),
+                                    ),
+                                ).also { it.show() }
+                        },
+                    ),
+            )
+        optionsMenu.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(testButton, activity.savedFocusView)
+        assertEquals(1, activity.activeDialogCount)
+
+        testButton.clearFocus()
+        requestFocusCalls = 0
+        events.clear()
+
+        // Trigger center-key selection: OptionsMenuDialog calls dismiss() synchronously before option.action.invoke()
+        assertTrue(optionsMenu.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        optionsMenu.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse("OptionsMenuDialog should be dismissed", optionsMenu.isShowing)
+        assertNotNull("Confirmation dialog should have opened", confirmDialog)
+        assertTrue("Confirmation dialog should be showing", confirmDialog!!.isShowing)
+        assertEquals(1, activity.activeDialogCount)
+        assertEquals("Chained dialog must inherit original savedFocusView", testButton, activity.savedFocusView)
+        assertEquals(View.GONE, softkeyBar.visibility)
+        assertEquals("Cancelled restore runnable must not call requestFocus() on underlying view", 0, requestFocusCalls)
+        assertFalse(
+            "Cancelled restore runnable must not emit TYPE_VIEW_FOCUSED while chained dialog is open, got: $events",
+            events.contains(AccessibilityEvent.TYPE_VIEW_FOCUSED),
+        )
+
+        confirmDialog!!.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(0, activity.activeDialogCount)
+        assertNull(activity.savedFocusView)
+        assertEquals(View.VISIBLE, softkeyBar.visibility)
+        assertTrue("Original trigger view should regain focus when final dialog closes", testButton.hasFocus())
+        assertTrue(
+            "Expected TYPE_VIEW_FOCUSED on original trigger view after final dialog dismiss, got: $events",
+            events.contains(AccessibilityEvent.TYPE_VIEW_FOCUSED),
+        )
+    }
+
+    @Test
+    fun testOptionsMenuNumberShortcutChainedDialogCancelsRestoreAndPreservesOriginalFocus() {
+        var requestFocusCalls = 0
+        val events = mutableListOf<Int>()
+        val testButton =
+            object : Button(activity) {
+                override fun requestFocus(
+                    direction: Int,
+                    previouslyFocusedRect: Rect?,
+                ): Boolean {
+                    requestFocusCalls++
+                    return super.requestFocus(direction, previouslyFocusedRect)
+                }
+
+                override fun sendAccessibilityEvent(eventType: Int) {
+                    events.add(eventType)
+                    super.sendAccessibilityEvent(eventType)
+                }
+            }.apply {
+                id = View.generateViewId()
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
+        val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        mainContainer.addView(testButton)
+        testButton.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(testButton.hasFocus())
+
+        val softkeyBar = activity.findViewById<View>(R.id.softkey_bar)
+        var textDialog: KeypadTextDialog? = null
+        val optionsMenu =
+            OptionsMenuDialog(
+                activity,
+                title = "Actions",
+                options =
+                    listOf(
+                        MenuOption(1, "Rename") {
+                            textDialog =
+                                KeypadTextDialog(
+                                    activity,
+                                    title = "Rename",
+                                    onSubmit = {},
+                                ).also { it.show() }
+                        },
+                    ),
+            )
+        optionsMenu.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(testButton, activity.savedFocusView)
+        assertEquals(1, activity.activeDialogCount)
+
+        testButton.clearFocus()
+        requestFocusCalls = 0
+        events.clear()
+
+        // Trigger 1-9 number shortcut: OptionsMenuDialog calls dismiss() synchronously before option.action.invoke()
+        assertTrue(optionsMenu.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1)))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse("OptionsMenuDialog should be dismissed", optionsMenu.isShowing)
+        assertNotNull("Text input dialog should have opened", textDialog)
+        assertTrue("Text input dialog should be showing", textDialog!!.isShowing)
+        assertEquals(1, activity.activeDialogCount)
+        assertEquals("Chained dialog must inherit original savedFocusView", testButton, activity.savedFocusView)
+        assertEquals(View.GONE, softkeyBar.visibility)
+        assertEquals("Cancelled restore runnable must not call requestFocus() on underlying view", 0, requestFocusCalls)
+        assertFalse(
+            "Cancelled restore runnable must not emit TYPE_VIEW_FOCUSED while chained dialog is open, got: $events",
+            events.contains(AccessibilityEvent.TYPE_VIEW_FOCUSED),
+        )
+
+        textDialog!!.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(0, activity.activeDialogCount)
+        assertNull(activity.savedFocusView)
+        assertEquals(View.VISIBLE, softkeyBar.visibility)
+        assertTrue("Original trigger view should regain focus when final dialog closes", testButton.hasFocus())
+        assertTrue(
+            "Expected TYPE_VIEW_FOCUSED on original trigger view after final dialog dismiss, got: $events",
+            events.contains(AccessibilityEvent.TYPE_VIEW_FOCUSED),
+        )
     }
 }

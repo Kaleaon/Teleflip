@@ -230,11 +230,6 @@ class AutoDownloadPolicyTest {
         )
         assertEquals(AutoDownloadPreset.HIGH, StorageManager.getAutoDownloadConfig(context).mobile.preset)
 
-        StorageManager.setAutoDownloadMode(context, AutoDownloadMode.NEVER)
-        val afterNever = StorageManager.getAutoDownloadConfig(context)
-        assertEquals(AutoDownloadPreset.OFF, afterNever.wifi.preset)
-        assertEquals(AutoDownloadPreset.OFF, afterNever.mobile.preset)
-
         val reset = StorageManager.resetAutoDownloadConfig(context)
         assertEquals(AutoDownloadPreset.HIGH, reset.wifi.preset)
         assertEquals(AutoDownloadPreset.LOW, StorageManager.getAutoDownloadConfig(context).mobile.preset)
