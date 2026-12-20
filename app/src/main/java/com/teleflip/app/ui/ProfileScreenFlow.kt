@@ -147,7 +147,10 @@ class ProfileScreenFlow(
                     try {
                         activity.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
                     } catch (e: Exception) {
-                        actions.notify("Could not open dialer: ${e.message}", true)
+                        actions.notify(
+                            com.teleflip.app.model.UserErrorFormatter.formatException(e, "Could not open phone dialer."),
+                            true,
+                        )
                     }
                 }
             }

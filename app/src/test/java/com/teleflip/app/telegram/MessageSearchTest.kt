@@ -62,8 +62,8 @@ class MessageSearchTest {
         telegramManager.setMessagesForTesting(testMessages)
 
         var searchResults: List<MessageSearchResult>? = null
-        telegramManager.searchMessages("hello") { _, results, _ ->
-            searchResults = results
+        telegramManager.searchMessages("hello") { outcome ->
+            searchResults = outcome.items
         }
 
         assertNotNull(searchResults)
@@ -144,8 +144,8 @@ class MessageSearchTest {
         }.`when`(mockClient).send(any(), any())
 
         var searchResults: List<MessageSearchResult>? = null
-        telegramManager.searchMessages("online") { _, results, _ ->
-            searchResults = results
+        telegramManager.searchMessages("online") { outcome ->
+            searchResults = outcome.items
         }
         ShadowLooper.idleMainLooper()
 

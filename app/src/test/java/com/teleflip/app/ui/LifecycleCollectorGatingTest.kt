@@ -22,6 +22,8 @@ import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.WallpaperOption
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadProgress
+import com.teleflip.app.telegram.LoadState
+import com.teleflip.app.telegram.MessageLoadKey
 import com.teleflip.app.telegram.PaidMessageSendError
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,7 +68,9 @@ class LifecycleCollectorGatingTest {
         val chatWallpapers = MutableStateFlow<Map<Long, WallpaperOption>>(emptyMap())
         val chatThemes = MutableStateFlow<Map<Long, String>>(emptyMap())
         val chats = MutableStateFlow<List<ChatModel>>(emptyList())
+        val chatListLoadState = MutableStateFlow(LoadState.IDLE)
         val messages = MutableStateFlow<Map<Long, List<MessageModel>>>(emptyMap())
+        val messageLoadStates = MutableStateFlow<Map<MessageLoadKey, LoadState>>(emptyMap())
         val downloadProgress = MutableStateFlow<Map<Int, DownloadProgress>>(emptyMap())
         val activeCall = MutableStateFlow<ActiveCall?>(null)
         val chatActions = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -90,7 +94,9 @@ class LifecycleCollectorGatingTest {
             `when`(tm.chatWallpapers).thenReturn(chatWallpapers)
             `when`(tm.chatThemes).thenReturn(chatThemes)
             `when`(tm.chats).thenReturn(chats)
+            `when`(tm.chatListLoadState).thenReturn(chatListLoadState)
             `when`(tm.messages).thenReturn(messages)
+            `when`(tm.messageLoadStates).thenReturn(messageLoadStates)
             `when`(tm.downloadProgress).thenReturn(downloadProgress)
             `when`(tm.activeCall).thenReturn(activeCall)
             `when`(tm.chatActions).thenReturn(chatActions)

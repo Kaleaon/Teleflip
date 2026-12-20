@@ -23,6 +23,7 @@ import com.teleflip.app.model.SavedMessagesFilter
 import com.teleflip.app.model.UnreadDividerPolicy
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.LoadState
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -160,6 +161,7 @@ class TelegramStateFlow(
     private val siblings: TelegramStateSiblings,
 ) {
     private var lastAnnouncedConnectionStatus: String? = null
+    private var lastObservedChatListLoadState: LoadState? = null
     private var lastRenderedFolderTabsView: View? = null
     private var lastRenderedVisibleFolders: List<ChatFolderModel>? = null
     private var lastRenderedMessageChatId: Long? = null
@@ -411,6 +413,18 @@ class TelegramStateFlow(
                 handleChatsUpdate(chats)
             }
         }
+        launch {
+            stateA.telegramManager().chatListLoadState.collectLatest { loadState ->
+                val previous = lastObservedChatListLoadState
+                lastObservedChatListLoadState = loadState
+                if (previous == null || loadState == previous) return@collectLatest
+                if (stateA.currentScreen() == Screen.CHAT_LIST) {
+                    val chats = stateA.telegramManager().chats.value
+                    val filtered = actionsB.filterChatsForCurrentTab(chats)
+                    updateChatListEmptyState(filtered, wasEmpty = false)
+                }
+            }
+        }
     }
 
     private fun handleChatsUpdate(chats: List<ChatModel>) {
@@ -444,7 +458,7 @@ class TelegramStateFlow(
         stateB.chatListAdapter()?.submitList(filtered) {
             restoreChatListFocusAfterSubmit(filtered, rv, isListFocused, wasAtTop, anchorChatId, anchorTop)
         }
-        updateChatListEmptyState(chats, filtered, wasEmpty)
+        updateChatListEmptyState(filtered, wasEmpty)
     }
 
     private fun restoreChatListFocusAfterSubmit(
@@ -507,7 +521,6 @@ class TelegramStateFlow(
     }
 
     private fun updateChatListEmptyState(
-        chats: List<ChatModel>,
         filtered: List<ChatModel>,
         wasEmpty: Boolean,
     ) {
@@ -528,7 +541,7 @@ class TelegramStateFlow(
                 }
             }
         } else if (stateC.tabDebounceJob()?.isActive != true) {
-            if (chats.isEmpty() && stateA.telegramManager().connectionState.value != "Offline") {
+            if (stateA.telegramManager().chatListLoadState.value == LoadState.LOADING) {
                 progressView?.visibility = View.VISIBLE
                 emptyView?.visibility = View.GONE
             } else {
@@ -545,6 +558,11 @@ class TelegramStateFlow(
         launch {
             stateA.telegramManager().messages.collectLatest { map ->
                 handleMessagesUpdate(map)
+            }
+        }
+        launch {
+            stateA.telegramManager().messageLoadStates.collectLatest {
+                updateActiveConversationLoadStateUi()
             }
         }
     }
@@ -692,9 +710,42 @@ class TelegramStateFlow(
         }
         actionsB.updatePinnedMessageBanner(chat, list)
         actionsC.requestVisibleTranslationsIfActive(chat, list)
+        updateConversationLoadStateUi(chat, list)
         if (!savedFilter.isActive) {
             maybeAutoLoadOlderMessages(chat.id, list)
         }
+    }
+
+    private fun updateActiveConversationLoadStateUi() {
+        val chat = stateB.activeChat() ?: return
+        if (stateA.currentScreen() != Screen.CONVERSATION) return
+        val historyHidden = siblings.pendingUndoController().isHistoryHidden(chat.id)
+        val (_, rawChatMessages) = resolveSavedFilterAndMessages(chat, stateA.telegramManager().messages.value)
+        val visible = visibleMessagesForChat(chat, historyHidden, rawChatMessages)
+        updateConversationLoadStateUi(chat, visible)
+    }
+
+    private fun updateConversationLoadStateUi(
+        chat: ChatModel,
+        visibleMessages: List<MessageModel>,
+    ) {
+        val progressView = activity.findViewById<View>(R.id.progress_messages)
+        val emptyView = activity.findViewById<View>(R.id.layout_messages_empty)
+        if (visibleMessages.isNotEmpty()) {
+            progressView?.visibility = View.GONE
+            emptyView?.visibility = View.GONE
+            return
+        }
+        val topicId =
+            ForumTopicNavPolicy.historyTopicId(
+                isForum = chat.isForum,
+                activeTopicId = chat.activeTopicId,
+            )
+        val isLoading =
+            !isSavedMessagesScoped(chat) &&
+                stateA.telegramManager().messageLoadStateFor(chat.id, topicId) == LoadState.LOADING
+        progressView?.visibility = if (isLoading) View.VISIBLE else View.GONE
+        emptyView?.visibility = if (isLoading) View.GONE else View.VISIBLE
     }
 
     private fun resolveAnchorMessageId(

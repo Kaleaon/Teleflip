@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SharedMediaPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import org.drinkless.tdlib.TdApi
  * message-text extraction, message-list merging, and history
  * loading arrive as seams so behaviour is unchanged.
  */
+@Suppress("LongParameterList")
 class SharedMediaFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
@@ -23,6 +25,9 @@ class SharedMediaFlow(
     private val extractMessageText: (TdApi.MessageContent?) -> String,
     private val handleMessagesList: (Array<TdApi.Message>) -> Unit,
     private val loadMessages: (Long, Long, Int, Boolean, Int) -> Unit,
+    private val toMessageModel: (TdApi.Message) -> MessageModel,
+    private val onHistoryLoading: (Long) -> Unit = {},
+    private val onHistoryError: (Long) -> Unit = {},
 ) {
     // =========================================================================
     // Shared-Media Browser (parity queue B9)
@@ -60,6 +65,7 @@ class SharedMediaFlow(
             }
         client.send(req) { obj ->
             if (obj is TdApi.FoundChatMessages) {
+                val keepViewerModel = SharedMediaPolicy.opensInViewer(category)
                 val page =
                     SharedMediaPolicy.Page(
                         totalCount = obj.totalCount,
@@ -70,6 +76,7 @@ class SharedMediaFlow(
                                     detail = sharedMediaDetail(msg.content),
                                     senderName = getSenderDisplayName(msg),
                                     dateLabel = sharedMediaDateLabel(msg.date),
+                                    viewerMessage = if (keepViewerModel) toMessageModel(msg) else null,
                                 )
                             },
                         nextFromMessageId = obj.nextFromMessageId,
@@ -180,12 +187,14 @@ class SharedMediaFlow(
             onResult(false)
             return
         }
+        onHistoryLoading(chatId)
         client.send(TdApi.GetMessage(chatId, messageId)) { obj ->
             if (obj is TdApi.Message) {
                 handleMessagesList(arrayOf(obj))
                 loadMessages(chatId, obj.id, 30, true, -15)
                 scope.launch(Dispatchers.Main) { onResult(true) }
             } else {
+                onHistoryError(chatId)
                 scope.launch(Dispatchers.Main) { onResult(false) }
             }
         }
@@ -208,11 +217,13 @@ class SharedMediaFlow(
             onResult(false)
             return
         }
+        onHistoryLoading(chatId)
         client.send(TdApi.GetChatHistory(chatId, lastReadInboxMessageId, -15, 30, false)) { obj ->
             if (obj is TdApi.Messages && obj.messages.isNotEmpty()) {
                 handleMessagesList(obj.messages)
                 scope.launch(Dispatchers.Main) { onResult(true) }
             } else {
+                onHistoryError(chatId)
                 scope.launch(Dispatchers.Main) { onResult(false) }
             }
         }

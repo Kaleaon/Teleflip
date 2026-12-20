@@ -70,6 +70,7 @@ class ReplyEditComposeFlow(
     private val host: ReplyEditComposeHost,
     private val mentionDraftTracker: MentionDraftTracker? = null,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
+    private val onReplyEditContextChanged: ((String?, Boolean) -> Unit)? = null,
 ) {
     @JvmOverloads
     fun startReplyToMessage(
@@ -80,14 +81,19 @@ class ReplyEditComposeFlow(
         host.setActiveReplyMessage(msg)
         host.activeReplyQuote = quote
         host.setActiveEditMessage(null)
-        views.layoutReplyEditBar()?.visibility = View.VISIBLE
-        views.tvReplyEditPreview()?.text =
+        val preview =
             if (quote != null) {
                 QuoteReplyPolicy.formatReplyBarPreview(msg.senderName, quote)
             } else {
                 val snippet = msg.text.ifBlank { msg.mediaCaption }.take(35)
                 "↩ Reply to ${msg.senderName}: $snippet"
             }
+        if (onReplyEditContextChanged != null) {
+            onReplyEditContextChanged.invoke(preview, false)
+        } else {
+            views.layoutReplyEditBar()?.visibility = View.VISIBLE
+            views.tvReplyEditPreview()?.text = preview
+        }
         views.etComposeInput()?.requestFocus()
         host.activeChat()?.let { chat ->
             host.updateComposeSoftkeys(chat)
@@ -119,17 +125,23 @@ class ReplyEditComposeFlow(
         host.setActiveEditMessage(msg)
         host.setActiveReplyMessage(null)
         host.activeReplyQuote = null
-        views.layoutReplyEditBar()?.visibility = View.VISIBLE
-        if (isCaptionableMedia(msg)) {
-            val editableCaption = MarkdownEntitySerializer.serialize(msg.mediaCaption, msg.formatting)
-            views.tvReplyEditPreview()?.text = "✏️ Editing Caption: ${msg.mediaCaption.take(35)}"
-            views.etComposeInput()?.setText(editableCaption)
-            views.etComposeInput()?.setSelection(editableCaption.length)
+        val preview =
+            if (isCaptionableMedia(msg)) {
+                val editableCaption = MarkdownEntitySerializer.serialize(msg.mediaCaption, msg.formatting)
+                views.etComposeInput()?.setText(editableCaption)
+                views.etComposeInput()?.setSelection(editableCaption.length)
+                "✏️ Editing Caption: ${msg.mediaCaption.take(35)}"
+            } else {
+                val editableText = MarkdownEntitySerializer.serialize(msg.text, msg.formatting)
+                views.etComposeInput()?.setText(editableText)
+                views.etComposeInput()?.setSelection(editableText.length)
+                "✏️ Editing: ${msg.text.take(35)}"
+            }
+        if (onReplyEditContextChanged != null) {
+            onReplyEditContextChanged.invoke(preview, true)
         } else {
-            val editableText = MarkdownEntitySerializer.serialize(msg.text, msg.formatting)
-            views.tvReplyEditPreview()?.text = "✏️ Editing: ${msg.text.take(35)}"
-            views.etComposeInput()?.setText(editableText)
-            views.etComposeInput()?.setSelection(editableText.length)
+            views.layoutReplyEditBar()?.visibility = View.VISIBLE
+            views.tvReplyEditPreview()?.text = preview
         }
         views.etComposeInput()?.requestFocus()
         host.activeChat()?.let {
@@ -146,7 +158,11 @@ class ReplyEditComposeFlow(
         host.activeReplyQuote = null
         host.setActiveEditMessage(null)
         views.tvReplyEditPreview()?.text = ""
-        views.layoutReplyEditBar()?.visibility = View.GONE
+        if (onReplyEditContextChanged != null) {
+            onReplyEditContextChanged.invoke(null, false)
+        } else {
+            views.layoutReplyEditBar()?.visibility = View.GONE
+        }
         if (wasEditing) {
             mentionDraftTracker?.clear()
             views.etComposeInput()?.setText("")

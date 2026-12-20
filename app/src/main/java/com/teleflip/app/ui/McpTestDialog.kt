@@ -120,7 +120,7 @@ class McpTestDialog(
 
         if (!McpConfig.isConfigured(config)) {
             tvStatus?.text = context.getString(R.string.mcp_not_configured)
-            btnRecord?.text = "Open MCP settings"
+            btnRecord?.text = "Open speech server settings"
             btnRecord?.setOnClickListener {
                 dismiss()
                 onOpenSettings?.invoke()

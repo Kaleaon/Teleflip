@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatFolderInvitePolicy
 import com.teleflip.app.model.ChatFolderModel
@@ -459,16 +460,31 @@ class ChatFoldersDialog(
     }
 
     private fun updateEditorLabels() {
-        btnRuleContacts?.text = toggleLabel(editingRules.includeContacts, "Contacts")
-        btnRuleNonContacts?.text = toggleLabel(editingRules.includeNonContacts, "Non-Contacts")
-        btnRuleGroups?.text = toggleLabel(editingRules.includeGroups, "Groups")
-        btnRuleChannels?.text = toggleLabel(editingRules.includeChannels, "Channels")
-        btnRuleBots?.text = toggleLabel(editingRules.includeBots, "Bots")
-        btnRuleExclMuted?.text = toggleLabel(editingRules.excludeMuted, "Exclude Muted Chats")
-        btnRuleExclRead?.text = toggleLabel(editingRules.excludeRead, "Exclude Read Chats")
-        btnRuleExclArchived?.text = toggleLabel(editingRules.excludeArchived, "Exclude Archived Chats")
+        updateRuleToggle(btnRuleContacts, editingRules.includeContacts, "Contacts")
+        updateRuleToggle(btnRuleNonContacts, editingRules.includeNonContacts, "Non-Contacts")
+        updateRuleToggle(btnRuleGroups, editingRules.includeGroups, "Groups")
+        updateRuleToggle(btnRuleChannels, editingRules.includeChannels, "Channels")
+        updateRuleToggle(btnRuleBots, editingRules.includeBots, "Bots")
+        updateRuleToggle(btnRuleExclMuted, editingRules.excludeMuted, "Exclude Muted Chats")
+        updateRuleToggle(btnRuleExclRead, editingRules.excludeRead, "Exclude Read Chats")
+        updateRuleToggle(btnRuleExclArchived, editingRules.excludeArchived, "Exclude Archived Chats")
         btnIncludedChats?.text = "➕ Included Chats (${editingIncludedIds.size})"
         btnExcludedChats?.text = "🚫 Excluded Chats (${editingExcludedIds.size})"
+    }
+
+    private fun updateRuleToggle(
+        button: Button?,
+        checked: Boolean,
+        label: String,
+    ) {
+        button ?: return
+        button.text = toggleLabel(checked, label)
+        AccessibilitySemantics.applyToggle(
+            view = button,
+            checked = checked,
+            role = AccessibilitySemantics.ToggleRole.CHECK_BOX,
+            label = label,
+        )
     }
 
     private fun toggleLabel(
@@ -531,7 +547,7 @@ class ChatFoldersDialog(
         chats.forEach { chat ->
             val btn =
                 Button(context).apply {
-                    text = toggleLabel(chat.id in targetSet, chat.title)
+                    updateRuleToggle(this, chat.id in targetSet, chat.title)
                     textSize = 14f
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     setTextColor(resolveThemeColor(R.attr.tfTextPrimary))
@@ -555,7 +571,7 @@ class ChatFoldersDialog(
                             targetSet.add(chat.id)
                             oppositeSet.remove(chat.id)
                         }
-                        text = toggleLabel(chat.id in targetSet, chat.title)
+                        updateRuleToggle(this, chat.id in targetSet, chat.title)
                     }
                 }
             container.addView(btn)
@@ -569,7 +585,7 @@ class ChatFoldersDialog(
             val chatTitle = titleById[chatId]?.ifBlank { null } ?: "Chat #$chatId"
             val btn =
                 Button(context).apply {
-                    text = toggleLabel(chatId in editingLinkChatIds, chatTitle)
+                    updateRuleToggle(this, chatId in editingLinkChatIds, chatTitle)
                     textSize = 14f
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     setTextColor(resolveThemeColor(R.attr.tfTextPrimary))
@@ -590,7 +606,7 @@ class ChatFoldersDialog(
                         if (!editingLinkChatIds.add(chatId)) {
                             editingLinkChatIds.remove(chatId)
                         }
-                        text = toggleLabel(chatId in editingLinkChatIds, chatTitle)
+                        updateRuleToggle(this, chatId in editingLinkChatIds, chatTitle)
                     }
                 }
             container.addView(btn)

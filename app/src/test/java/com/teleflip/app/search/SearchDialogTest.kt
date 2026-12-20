@@ -18,6 +18,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.SearchOutcome
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MessageSearchResultAdapter
@@ -106,8 +107,8 @@ class SearchDialogTest {
         val tm = createTelegramManager()
         var searchResults: List<ChatModel>? = null
 
-        tm.searchChats("News") { results ->
-            searchResults = results
+        tm.searchChats("News") { outcome ->
+            searchResults = outcome.items
         }
 
         assertNotNull(searchResults)
@@ -120,8 +121,8 @@ class SearchDialogTest {
         val tm = createTelegramManager()
         var searchResults: List<ChatModel>? = null
 
-        tm.searchContacts("Alice") { results ->
-            searchResults = results
+        tm.searchContacts("Alice") { outcome ->
+            searchResults = outcome.items
         }
 
         assertNotNull(searchResults)
@@ -135,8 +136,8 @@ class SearchDialogTest {
         val tm = createTelegramManager()
         var msgResults: List<MessageSearchResult>? = null
 
-        tm.searchMessages("dinner") { _, results, _ ->
-            msgResults = results
+        tm.searchMessages("dinner") { outcome ->
+            msgResults = outcome.items
         }
 
         assertNotNull(msgResults)
@@ -150,11 +151,11 @@ class SearchDialogTest {
         var chatResults: List<ChatModel>? = null
         var messageResults: List<MessageSearchResult>? = null
 
-        tm.searchChats("   ") { results ->
-            chatResults = results
+        tm.searchChats("   ") { outcome ->
+            chatResults = outcome.items
         }
-        tm.searchMessages("") { _, results, _ ->
-            messageResults = results
+        tm.searchMessages("") { outcome ->
+            messageResults = outcome.items
         }
 
         assertNotNull(chatResults)
@@ -168,8 +169,8 @@ class SearchDialogTest {
         val tm = createTelegramManager()
         var messageResults: List<MessageSearchResult>? = null
 
-        tm.searchMessages("a") { _, results, _ ->
-            messageResults = results
+        tm.searchMessages("a") { outcome ->
+            messageResults = outcome.items
         }
 
         assertNotNull(messageResults)
@@ -179,6 +180,7 @@ class SearchDialogTest {
     @Test
     fun testDpadLeftRightSwitchTabsWhenSearchInputHasFocus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -208,6 +210,7 @@ class SearchDialogTest {
     @Test
     fun testVendorSoftkeyKeycodes() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -238,6 +241,7 @@ class SearchDialogTest {
     @Test
     fun testSoftkeyManagerIntegrationAndLabels() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -263,6 +267,7 @@ class SearchDialogTest {
     @Test
     fun testDpadDownWhenEmptyFocusesActiveTabHeader() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         RecentSearchQueryStore(context).clear()
         val tm = createTelegramManager()
         tm.setChatsForTesting(emptyList())
@@ -285,6 +290,7 @@ class SearchDialogTest {
     @Test
     fun testDpadLeftRightSwitchTabsWhenSearchInputDoesNotHaveFocus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -315,6 +321,7 @@ class SearchDialogTest {
     @Test
     fun testDpadRightCommitsMultiTapWhenSearchInputHasFocus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -351,8 +358,8 @@ class SearchDialogTest {
             searchCallCount++
             lastSearchQuery = invocation.getArgument(0) as String
             @Suppress("UNCHECKED_CAST")
-            val callback = invocation.getArgument(1) as (List<ChatModel>) -> Unit
-            callback(emptyList())
+            val callback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            callback(SearchOutcome.Success(emptyList()))
             null
         }.`when`(tm).searchChats(anyString(), anyKotlin())
 
@@ -385,8 +392,8 @@ class SearchDialogTest {
             val q = invocation.getArgument(0) as String
             searchedQueries.add(q)
             @Suppress("UNCHECKED_CAST")
-            val callback = invocation.getArgument(1) as (List<ChatModel>) -> Unit
-            callback(emptyList())
+            val callback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            callback(SearchOutcome.Success(emptyList()))
             null
         }.`when`(tm).searchChats(anyString(), anyKotlin())
 
@@ -422,19 +429,19 @@ class SearchDialogTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.setTheme(R.style.Theme_TeleFlip)
 
-        var pendingCallback: ((List<ChatModel>) -> Unit)? = null
-        var secondCallback: ((List<ChatModel>) -> Unit)? = null
+        var pendingCallback: ((SearchOutcome<ChatModel>) -> Unit)? = null
+        var secondCallback: ((SearchOutcome<ChatModel>) -> Unit)? = null
 
         val tm = mock(TelegramManager::class.java)
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            pendingCallback = invocation.getArgument(1) as (List<ChatModel>) -> Unit
+            pendingCallback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
             null
         }.`when`(tm).searchChats(eqKotlin("Query1"), anyKotlin())
 
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            secondCallback = invocation.getArgument(1) as (List<ChatModel>) -> Unit
+            secondCallback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
             null
         }.`when`(tm).searchChats(eqKotlin("Query2"), anyKotlin())
 
@@ -442,8 +449,8 @@ class SearchDialogTest {
         // the mock must answer it or the spinner never hides.
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            val callback = invocation.getArgument(1) as (List<ChatModel>) -> Unit
-            callback(emptyList())
+            val callback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            callback(SearchOutcome.Success(emptyList()))
             null
         }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
 
@@ -465,14 +472,14 @@ class SearchDialogTest {
 
         // Now invoke first (stale) callback
         val staleResult = listOf(ChatModel(99L, "Stale Chat", "Old msg", "10:00", 0, ChatType.DIRECT, "SC"))
-        pendingCallback?.invoke(staleResult)
+        pendingCallback?.invoke(SearchOutcome.Success(staleResult))
 
         // Progress bar should still be visible because Query2 is active and hasn't finished
         assertEquals(View.VISIBLE, progressBar.visibility)
 
         // Now invoke second callback
         val validResult = listOf(ChatModel(100L, "Valid Chat", "New msg", "10:05", 0, ChatType.DIRECT, "VC"))
-        secondCallback?.invoke(validResult)
+        secondCallback?.invoke(SearchOutcome.Success(validResult))
 
         // Progress bar should now be GONE
         assertEquals(View.GONE, progressBar.visibility)
@@ -615,6 +622,7 @@ class SearchDialogTest {
     @Test
     fun testSearchInputModeBadgeVisibleAndUpdatesOnPound() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -719,8 +727,8 @@ class SearchDialogTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.setTheme(R.style.Theme_TeleFlip)
 
-        var page2Callback: ((Int, List<MessageSearchResult>, String) -> Unit)? = null
-        var page3Callback: ((Int, List<MessageSearchResult>, String) -> Unit)? = null
+        var page2Callback: ((SearchOutcome<MessageSearchResult>) -> Unit)? = null
+        var page3Callback: ((SearchOutcome<MessageSearchResult>) -> Unit)? = null
         var page2CallCount = 0
 
         val tm = mock(TelegramManager::class.java)
@@ -728,9 +736,9 @@ class SearchDialogTest {
             val offset = invocation.getArgument(1) as String
 
             @Suppress("UNCHECKED_CAST")
-            val cb = invocation.getArgument(6) as (Int, List<MessageSearchResult>, String) -> Unit
+            val cb = invocation.getArgument(6) as (SearchOutcome<MessageSearchResult>) -> Unit
             when (offset) {
-                "" -> cb(10, sampleMessageResults(5, startId = 1L), "page2")
+                "" -> cb(SearchOutcome.Success(sampleMessageResults(5, startId = 1L), totalCount = 10, nextOffset = "page2"))
                 "page2" -> {
                     page2CallCount++
                     page2Callback = cb
@@ -769,20 +777,20 @@ class SearchDialogTest {
         assertEquals(6, adapter.itemCount)
 
         // Deliver page 2 results
-        page2Callback?.invoke(10, sampleMessageResults(2, startId = 6L), "page3")
+        page2Callback?.invoke(SearchOutcome.Success(sampleMessageResults(2, startId = 6L), totalCount = 10, nextOffset = "page3"))
         assertFalse("Footer should hide after page 2 arrives", adapter.isLoadingMore)
         assertEquals(7, adapter.itemCount)
         assertEquals(MessageSearchResultAdapter.VIEW_TYPE_ITEM, adapter.getItemViewType(6))
 
-        // Trigger page 3 and simulate failure (empty results + empty nextOffset)
+        // Trigger page 3 and simulate empty final page
         rvResults.layout(0, 0, 320, 480)
         triggerDpadDown(dialog, 1)
         assertNotNull("Page 3 callback should be pending", page3Callback)
         assertTrue("Footer should be shown while loading page 3", adapter.isLoadingMore)
         assertEquals(8, adapter.itemCount)
 
-        page3Callback?.invoke(0, emptyList(), "")
-        assertFalse("Footer should hide when pagination fails or returns empty", adapter.isLoadingMore)
+        page3Callback?.invoke(SearchOutcome.Success(emptyList(), totalCount = 0, nextOffset = ""))
+        assertFalse("Footer should hide when pagination returns empty", adapter.isLoadingMore)
         assertEquals(7, adapter.itemCount)
 
         dialog.dismiss()
@@ -793,20 +801,24 @@ class SearchDialogTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.setTheme(R.style.Theme_TeleFlip)
 
-        var pendingPaginationCallback: ((Int, List<MessageSearchResult>, String) -> Unit)? = null
+        var pendingPaginationCallback: ((SearchOutcome<MessageSearchResult>) -> Unit)? = null
         val tm = mock(TelegramManager::class.java)
         doAnswer { invocation ->
             val offset = invocation.getArgument(1) as String
 
             @Suppress("UNCHECKED_CAST")
-            val cb = invocation.getArgument(6) as (Int, List<MessageSearchResult>, String) -> Unit
-            if (offset.isEmpty()) cb(10, sampleMessageResults(5, startId = 1L), "page2") else pendingPaginationCallback = cb
+            val cb = invocation.getArgument(6) as (SearchOutcome<MessageSearchResult>) -> Unit
+            if (offset.isEmpty()) {
+                cb(SearchOutcome.Success(sampleMessageResults(5, startId = 1L), totalCount = 10, nextOffset = "page2"))
+            } else {
+                pendingPaginationCallback = cb
+            }
             null
         }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin(), anyInt(), anyInt(), anyKotlin())
 
         val emptyChatsAnswer: (org.mockito.invocation.InvocationOnMock) -> Unit = { invocation ->
             @Suppress("UNCHECKED_CAST")
-            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(emptyList()))
         }
         doAnswer(emptyChatsAnswer).`when`(tm).searchChats(anyString(), anyKotlin())
         doAnswer(emptyChatsAnswer).`when`(tm).searchPublicChats(anyString(), anyKotlin())
@@ -831,7 +843,7 @@ class SearchDialogTest {
         assertEquals(5, adapter.itemCount)
 
         // Stale pagination response after tab switch must be ignored
-        pendingPaginationCallback?.invoke(10, sampleMessageResults(2, startId = 20L), "")
+        pendingPaginationCallback?.invoke(SearchOutcome.Success(sampleMessageResults(2, startId = 20L), totalCount = 10, nextOffset = ""))
         assertFalse(adapter.isLoadingMore)
         assertEquals(5, adapter.itemCount)
 
@@ -920,12 +932,12 @@ class SearchDialogTest {
         doAnswer { invocation ->
             searchedQueries.add(invocation.getArgument(0) as String)
             @Suppress("UNCHECKED_CAST")
-            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(listOf(recentChat))
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(listOf(recentChat)))
             null
         }.`when`(tm).searchChats(anyString(), anyKotlin())
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(emptyList()))
             null
         }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
 
@@ -997,12 +1009,12 @@ class SearchDialogTest {
         }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(listOf(liveChat))
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(listOf(liveChat)))
             null
         }.`when`(tm).searchChats(anyString(), anyKotlin())
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(emptyList()))
             null
         }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
 
@@ -1045,12 +1057,12 @@ class SearchDialogTest {
         }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(chats)
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(chats))
             null
         }.`when`(tm).searchChats(anyString(), anyKotlin())
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(emptyList()))
             null
         }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
         doAnswer { invocation ->

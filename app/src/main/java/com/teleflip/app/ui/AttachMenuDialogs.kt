@@ -104,6 +104,7 @@ class AttachMenuMenus(
     val chatMuteBlockedUsersDialogs: ChatMuteBlockedUsersDialogs,
     val sharedMediaDialogs: SharedMediaDialogs,
     val savedMessagesDialogs: (() -> SavedMessagesDialogs)? = null,
+    val overflowJumpActions: () -> List<OverflowJumpAction> = { emptyList() },
 )
 
 /**
@@ -137,6 +138,7 @@ class AttachMenuDialogs(
         commitInputEngines()
         val options = mutableListOf<MenuOption>()
         addConnectionRecoveryOptions(options)
+        addOverflowJumpOptions(options)
         addPasteOption(options)
         addComposeAndMediaOptions(chat, options)
         options.add(
@@ -195,6 +197,16 @@ class AttachMenuDialogs(
                 ),
             onCancel = { showChatAndAdminMenu(chat) },
         ).show()
+    }
+
+    private fun addOverflowJumpOptions(options: MutableList<MenuOption>) {
+        menus.overflowJumpActions().forEach { jumpAction ->
+            options.add(
+                MenuOption(options.size + 1, jumpAction.label) {
+                    jumpAction.onInvoke()
+                },
+            )
+        }
     }
 
     private fun addConnectionRecoveryOptions(options: MutableList<MenuOption>) {

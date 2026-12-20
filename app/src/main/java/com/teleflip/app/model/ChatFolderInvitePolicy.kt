@@ -102,7 +102,7 @@ object ChatFolderInvitePolicy {
         if (trimmed.isEmpty()) return "Could not complete folder link action."
         val upper = trimmed.uppercase(Locale.US)
         val mapped = FOLDER_INVITE_ERROR_MESSAGES.firstOrNull { (keys, _) -> keys.any { upper.contains(it) } }?.second
-        return mapped ?: "Folder link error: $trimmed"
+        return mapped ?: TdlibErrorPolicy.formatUserError(0, trimmed, "Could not complete folder link action.")
     }
 }
 

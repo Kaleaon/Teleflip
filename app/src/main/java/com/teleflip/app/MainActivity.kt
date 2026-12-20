@@ -97,6 +97,9 @@ import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatTranslationCoordinator
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
+import com.teleflip.app.ui.ConversationBannerCoordinator
+import com.teleflip.app.ui.ConversationBannerHost
+import com.teleflip.app.ui.ConversationBannerViews
 import com.teleflip.app.ui.ConversationBinding
 import com.teleflip.app.ui.ConversationDpadActions
 import com.teleflip.app.ui.ConversationDpadFlow
@@ -276,6 +279,7 @@ import com.teleflip.app.ui.TelegramStateStateB
 import com.teleflip.app.ui.TelegramStateStateC
 import com.teleflip.app.ui.TelegramStateStateD
 import com.teleflip.app.ui.ThemeApplier
+import com.teleflip.app.ui.TopBannerSlot
 import com.teleflip.app.ui.TranslationBannerFlow
 import com.teleflip.app.ui.TranslationBannerHost
 import com.teleflip.app.ui.TranslationBannerViews
@@ -341,6 +345,55 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
+    private val conversationBannerCoordinator: ConversationBannerCoordinator by lazy {
+        ConversationBannerCoordinator(
+            views =
+                ConversationBannerViews(
+                    layoutTopBannerSlot = { screenBindingHost.current<ConversationBinding>()?.layoutTopBannerSlot },
+                    tvTopBannerCounter = { screenBindingHost.current<ConversationBinding>()?.tvTopBannerCounter },
+                    layoutChatActionBanner = { layoutChatActionBanner },
+                    btnActionBannerDismiss = { btnActionBannerDismiss },
+                    layoutSavedFilterBanner = { layoutSavedFilterBanner },
+                    layoutTranslationBanner = { layoutTranslationBanner },
+                    layoutPinnedBanner = { layoutPinnedBanner },
+                    layoutJumpControls = { screenBindingHost.current<ConversationBinding>()?.layoutJumpControls },
+                    layoutUnreadJumpBar = { layoutUnreadJumpBar },
+                    btnJumpBack = { btnJumpBack },
+                    btnJumpUnreadMention = { btnJumpUnreadMention },
+                    btnJumpUnreadReaction = { btnJumpUnreadReaction },
+                    btnJumpToBottom = { btnJumpToBottom },
+                    layoutBottomContextSlot = { screenBindingHost.current<ConversationBinding>()?.layoutBottomContextSlot },
+                    layoutReplyEditBar = { layoutReplyEditBar },
+                    tvReplyEditPreview = { tvReplyEditPreview },
+                    layoutSlowModeBanner = { layoutSlowModeBanner },
+                    tvSlowModeBannerText = { tvSlowModeBannerText },
+                    layoutPaidMessageBanner = { layoutPaidMessageBanner },
+                    tvPaidMessageBannerText = { tvPaidMessageBannerText },
+                ),
+            host =
+                ConversationBannerHost(
+                    isCompactWidth240Dp = { resources.configuration.screenWidthDp in 1..240 },
+                    isCompactLandscape320x240 = {
+                        val config = resources.configuration
+                        config.screenHeightDp in 1..240 && config.screenWidthDp > config.screenHeightDp
+                    },
+                    currentFocus = { currentFocus ?: window?.decorView?.findFocus() },
+                    focusChatActionPrimary = { chatActionBannerFlow.focusBannerPrimary() },
+                    clearFocusedMessageId = { focusedMessageId = null },
+                    restoreFocusAfterTopBannerHidden = {
+                        restoreFocusAfterConversationControlHidden(preferTopMessage = true)
+                    },
+                    restoreFocusAfterJumpPillHidden = {
+                        restoreFocusAfterConversationControlHidden(preferTopMessage = false)
+                    },
+                    onInvokeJumpBack = { popJumpBackPosition() },
+                    onInvokeJumpUnreadMention = { activeChat?.let { unreadJumpBarFlow.jumpToNextUnreadMention(it) } },
+                    onInvokeJumpUnreadReaction = { activeChat?.let { unreadJumpBarFlow.jumpToNextUnreadReaction(it) } },
+                    onInvokeJumpToBottom = { btnJumpToBottom?.performClick() },
+                ),
+        )
+    }
+
     private val paidMessageSendCoordinatorLazy =
         lazy {
             PaidMessageSendCoordinator(
@@ -353,6 +406,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 btnSendMessage = { btnSendMessage },
                 activeChat = { activeChat },
                 isEditing = { activeEditMessage != null },
+                onPaidMessageStarCountChanged = { starCount ->
+                    conversationBannerCoordinator.setPaidMessageStarCount(starCount)
+                },
             )
         }
     private val paidMessageSendCoordinator: PaidMessageSendCoordinator by paidMessageSendCoordinatorLazy
@@ -637,6 +693,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             layoutSlowModeBanner = { layoutSlowModeBanner },
             tvSlowModeBannerText = { tvSlowModeBannerText },
             notify = { text, error -> showToast(text, error) },
+            onSlowModeRemainingChanged = { remainingSec ->
+                conversationBannerCoordinator.setSlowModeRemainingSeconds(remainingSec)
+            },
         )
     }
 
@@ -699,6 +758,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             includeUnreadJumpBar = false,
                         )
                     },
+                    cycleTopBanner = { delta -> conversationBannerCoordinator.cycleTopBanner(delta) },
+                    expandTopBannerAndFocus = { conversationBannerCoordinator.expandTopBannerAndFocus() },
+                    visibleJumpPills = { conversationBannerCoordinator.visibleJumpPills() },
                 ),
         )
     }
@@ -785,6 +847,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     clearAllUnreadMentions = { chat -> unreadJumpBarFlow.clearAllMentions(chat) },
                     clearAllUnreadReactions = { chat -> unreadJumpBarFlow.clearAllReactions(chat) },
                     clearSavedMessagesFilter = { chat -> savedMessagesDialogs.clearTagOrQueryFilter(chat) },
+                    focusDisplayedTopBanner = { conversationBannerCoordinator.focusDisplayedTopBanner() },
+                    expandTopBannerAndFocus = { conversationBannerCoordinator.expandTopBannerAndFocus() },
                 ),
         )
     }
@@ -1400,6 +1464,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
                     unreadJumpBarFlow = { unreadJumpBarFlow },
                     savedMessagesDialogs = { savedMessagesDialogs },
+                    bannerCoordinator = { conversationBannerCoordinator },
                 ),
         )
     }
@@ -1684,6 +1749,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
             telegramManager,
             { text, error -> showToast(text, error) },
             { chatId, messageId -> chatHistoryDialogs.jumpConversationToMessage(chatId, messageId) },
+            openMediaViewer = { msg, playlist, position, onOptions ->
+                openMediaViewer(
+                    msg = msg,
+                    playlist = playlist,
+                    playlistPosition = position,
+                    onOptions = onOptions,
+                )
+            },
         )
     }
 
@@ -1970,6 +2043,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     chatMuteBlockedUsersDialogs = chatMuteBlockedUsersDialogs,
                     sharedMediaDialogs = sharedMediaDialogs,
                     savedMessagesDialogs = { savedMessagesDialogs },
+                    overflowJumpActions = { conversationBannerCoordinator.overflowJumpActions() },
                 ),
         )
     }
@@ -2878,6 +2952,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         inviteJoinDialogs.showAddMemberToGroupMenu(chat)
                     },
                 ),
+            onTopBannerStateChanged = { active ->
+                conversationBannerCoordinator.setTopBannerActive(TopBannerSlot.CHAT_ACTION, active)
+            },
         )
     }
 
@@ -2938,6 +3015,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                     override fun keypadTimeoutMs(): Long = telegramManager.keypadTimeoutMs
                 },
+            onTopBannerStateChanged = { active ->
+                conversationBannerCoordinator.setTopBannerActive(TopBannerSlot.TRANSLATION, active)
+            },
         )
     }
 
@@ -2975,6 +3055,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         recordJumpBackAnchor(chatId, targetMessageId)
                     }
                 },
+            onTopBannerStateChanged = { active ->
+                conversationBannerCoordinator.setTopBannerActive(TopBannerSlot.PINNED, active)
+            },
         )
     }
 
@@ -3007,6 +3090,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         this@MainActivity.showToast(message, isError)
                     }
                 },
+            onUnreadJumpCountsChanged = { mentionCount, reactionCount ->
+                conversationBannerCoordinator.setUnreadJumpCounts(mentionCount, reactionCount)
+            },
         )
     }
 
@@ -3087,6 +3173,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             activeReplyMessageId = { activeReplyMessage?.id ?: 0L },
             clearReplyOrEditMode = { clearReplyOrEditMode() },
             paidMessageSendCoordinator = { paidMessageSendCoordinator },
+            isMediaSpoilerRevealed = { id -> messageAdapter?.isMediaSpoilerRevealed(id) == true },
         )
     }
 
@@ -3166,6 +3253,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 },
             mentionDraftTracker = mentionDraftTracker,
             paidMessageSendCoordinator = { paidMessageSendCoordinator },
+            onReplyEditContextChanged = { baseText, isEditing ->
+                conversationBannerCoordinator.setReplyEditState(baseText, isEditing)
+            },
         )
     }
 
@@ -5047,12 +5137,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     private fun updateJumpBackUi() {
         val hasEntries = conversationJumpBackStack.hasEntries(activeChat?.id)
-        val btn = btnJumpBack
-        val hadFocus = btn?.hasFocus() == true
-        btn?.visibility = if (hasEntries) View.VISIBLE else View.GONE
-        if (!hasEntries && hadFocus) {
-            restoreFocusAfterConversationControlHidden(preferTopMessage = false)
-        }
+        conversationBannerCoordinator.setJumpBackActive(hasEntries)
         if (currentScreen == Screen.CONVERSATION &&
             currentAudioCaptureMode() == AudioCaptureMode.NONE &&
             ::softkeyManager.isInitialized
@@ -5130,14 +5215,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
         val bannerText = SavedMessagesPolicy.filterBannerText(telegramManager.activeSavedMessagesFilter.value)
         if (bannerText != null) {
             tvSavedFilterBannerText?.text = bannerText
-            layoutSavedFilterBanner?.visibility = View.VISIBLE
-        } else {
-            val hadFocus = layoutSavedFilterBanner?.hasFocus() == true
-            layoutSavedFilterBanner?.visibility = View.GONE
-            if (hadFocus) {
-                conversationFocusFlow.restoreFocusAfterConversationControlHidden(preferTopMessage = true)
-            }
         }
+        conversationBannerCoordinator.setTopBannerActive(TopBannerSlot.SAVED_FILTER, bannerText != null)
     }
 
     private fun requestOlderMessagesFromTop() {

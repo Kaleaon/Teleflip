@@ -35,6 +35,7 @@ internal class ViewerFlowBindings(
     val mediaLabelProvider: () -> String,
     val onMessageUpdated: (MessageModel) -> Unit,
     val onDownloadState: (ViewerDownloadState) -> Unit,
+    val playlistProvider: () -> List<MessageModel> = { emptyList() },
 )
 
 internal fun observeViewerFlows(
@@ -46,10 +47,9 @@ internal fun observeViewerFlows(
             updates.collect { chats ->
                 val active = bindings.currentMessage()
                 val messages = chats[active.chatId].orEmpty()
-                val updated =
-                    messages.find { it.id == active.id }
-                        ?: messages.find { active.mediaFileId != 0 && it.mediaFileId == active.mediaFileId }
-                if (updated != null) bindings.onMessageUpdated(updated)
+                MediaViewerGalleryOverlay
+                    .collectMatchingUpdates(messages, bindings.playlistProvider(), active)
+                    .forEach { updated -> bindings.onMessageUpdated(updated) }
             }
         }
     }

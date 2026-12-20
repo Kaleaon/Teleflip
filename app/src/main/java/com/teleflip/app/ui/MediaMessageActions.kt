@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.media.VideoNoteRecorder
+import com.teleflip.app.model.ChatMediaPlaylistPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChecklistPolicy
@@ -43,6 +44,7 @@ class MediaMessageActions(
     private val activeReplyMessageId: () -> Long = { 0L },
     private val clearReplyOrEditMode: () -> Unit = {},
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
+    private val isMediaSpoilerRevealed: (Long) -> Boolean = { false },
 ) {
     fun openChatMedia(msg: MessageModel) {
         if (msg.isExpiredMedia) {
@@ -53,7 +55,17 @@ class MediaMessageActions(
             openViewOnceMediaViewer(msg)
             return
         }
-        openMediaViewer(msg)
+        if (msg.mediaType == MediaType.PAID_MEDIA) {
+            openMediaViewer(msg)
+            return
+        }
+        val loaded = telegramManager.messages.value[msg.chatId].orEmpty()
+        val result = ChatMediaPlaylistPolicy.build(loaded, msg, isMediaSpoilerRevealed)
+        openMediaViewer(
+            msg = msg,
+            playlist = result.items,
+            playlistPosition = result.initialIndex,
+        )
     }
 
     fun openViewOnceMediaViewer(msg: MessageModel): ViewOnceMediaDialog? {
@@ -456,7 +468,7 @@ class MediaMessageActions(
                     ready.mediaFilePath ?: ready.text,
                 )
             if (DocumentMediaPolicy.opensInApp(kind)) {
-                openMediaViewer(ready)
+                openChatMedia(ready)
                 return@withDownloadedMedia
             }
             if (kind == DocumentMediaPolicy.Kind.APK) {

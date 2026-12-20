@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import java.util.Locale
+
 /**
  * Classification for the generic TdApi.Error branch in TelegramManager
  * (bug-report triage Dec 10 2026, 18:39 CST). That branch filed an
@@ -13,6 +15,8 @@ package com.teleflip.app.model
  * on the shared result handler.
  */
 object TdlibErrorPolicy {
+    const val DEFAULT_USER_ERROR = "Something went wrong. Please try again."
+
     enum class Kind {
         EXPECTED_USER,
         UNEXPECTED,
@@ -39,6 +43,131 @@ object TdlibErrorPolicy {
             "slowmode_wait",
         )
 
+    private val floodWaitRegex =
+        Regex("""(?:FLOOD_WAIT_|retry after\s+)(\d+)""", RegexOption.IGNORE_CASE)
+
+    private val uppercaseTokenRegex =
+        Regex("""\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b""")
+
+    private val allCapsSingleTokenRegex =
+        Regex("""^[A-Z0-9_]{4,}$""")
+
+    private val technicalMarkers =
+        listOf(
+            "tdlib",
+            "tdapi",
+            "exception",
+            "bad request:",
+            "internal server error",
+            "rpc_call_fail",
+            "java.",
+            "android.",
+            "kotlin.",
+            "content://",
+            "file://",
+            "/data/",
+            "/storage/",
+        )
+
+    private val userErrorMappings: List<Pair<List<String>, String>> =
+        listOf(
+            // Auth errors
+            listOf("PHONE_NUMBER_INVALID") to
+                "Phone number is not valid. Check the country code and try again.",
+            listOf("PHONE_NUMBER_BANNED") to
+                "This phone number is banned from Telegram.",
+            listOf("PHONE_NUMBER_FLOOD") to
+                "Too many login attempts for this number. Wait and try again later.",
+            listOf("PHONE_NUMBER_UNOCCUPIED") to
+                "This phone number is not registered on Telegram.",
+            listOf("PHONE_CODE_EXPIRED") to
+                "Verification code has expired. Request a new code and try again.",
+            listOf("PHONE_CODE_INVALID") to
+                "Verification code is not valid. Check the code and try again.",
+            listOf("PHONE_CODE_EMPTY") to
+                "Enter the verification code and try again.",
+            listOf("PHONE_CODE_HASH_EMPTY") to
+                "Verification session expired. Request a new code.",
+            listOf("PASSWORD_HASH_INVALID") to
+                "Incorrect 2-step verification password. Try again.",
+            listOf("PASSWORD_RECOVERY_NA") to
+                "Password recovery is not available for this account.",
+            listOf("PASSWORD_RECOVERY_EXPIRED") to
+                "Recovery code has expired. Request a new code.",
+            listOf("EMAIL_INVALID", "EMAIL_NOT_ALLOWED") to
+                "Email address is not valid. Check it and try again.",
+            listOf("EMAIL_VERIFY_EXPIRED") to
+                "Email verification code has expired. Request a new code.",
+            listOf("CODE_INVALID") to
+                "Verification code is not valid. Check the code and try again.",
+            listOf("FIRSTNAME_INVALID") to
+                "First name is not valid. Enter a valid name and try again.",
+            listOf("LASTNAME_INVALID") to
+                "Last name is not valid. Enter a valid name and try again.",
+            listOf("AUTH_TOKEN_EXPIRED", "AUTH_TOKEN_INVALID") to
+                "QR login code expired. Try again.",
+            listOf("SESSION_PASSWORD_NEEDED") to
+                "2-step verification password is required.",
+            listOf("AUTH_RESTART") to
+                "Login session timed out. Please try again.",
+            // Rate limits (slow mode; flood wait handled separately with duration)
+            listOf("SLOWMODE_WAIT") to
+                "Slow mode is active in this chat. Wait before sending again.",
+            // Permission & access errors
+            listOf("CHAT_WRITE_FORBIDDEN", "HAVE NO WRITE ACCESS") to
+                "You do not have permission to post in this chat.",
+            listOf("CHAT_ADMIN_REQUIRED", "NEED ADMINISTRATOR RIGHTS", "RIGHT_FORBIDDEN", "NOT ENOUGH RIGHTS") to
+                "You need administrator permission for this action.",
+            listOf("CHANNEL_PRIVATE", "CAN'T ACCESS THE CHAT", "CHAT_RESTRICTED") to
+                "This chat is private or you no longer have access.",
+            listOf("USER_BANNED_IN_CHANNEL", "USER_KICKED") to
+                "You are not allowed to perform this action in this chat.",
+            listOf("USER_PRIVACY_RESTRICTED") to
+                "This user's privacy settings do not allow that.",
+            listOf("PEER_FLOOD") to
+                "You cannot message this person right now due to Telegram limits.",
+            listOf("USER_IS_BLOCKED") to
+                "You cannot message this user because you are blocked.",
+            listOf(
+                "CHAT_SEND_MEDIA_FORBIDDEN",
+                "CHAT_SEND_PHOTOS_FORBIDDEN",
+                "CHAT_SEND_VIDEOS_FORBIDDEN",
+                "CHAT_SEND_STICKERS_FORBIDDEN",
+                "CHAT_SEND_GIFS_FORBIDDEN",
+                "CHAT_SEND_POLLS_FORBIDDEN",
+            ) to "Sending this type of media is not allowed in this chat.",
+            // Missing target / validation errors
+            listOf("CHAT NOT FOUND", "CHAT_ID_INVALID", "PEER_ID_INVALID") to
+                "Chat not found.",
+            listOf("MESSAGE NOT FOUND", "MESSAGE_ID_INVALID") to
+                "Message was deleted or could not be found.",
+            listOf("USER NOT FOUND", "USER_ID_INVALID", "USERNAME_NOT_OCCUPIED") to
+                "User not found.",
+            listOf("USERNAME_INVALID") to
+                "Username is not valid.",
+            listOf("MESSAGE_TOO_LONG") to
+                "Message is too long. Shorten it and try again.",
+            listOf("MESSAGE_NOT_MODIFIED") to
+                "No changes were made.",
+            listOf("MESSAGE_EDIT_TIME_EXPIRED") to
+                "This message can no longer be edited.",
+            listOf("INVITE_HASH_EXPIRED") to
+                "This invite link has expired.",
+            listOf("INVITE_HASH_INVALID") to
+                "This invite link is not valid.",
+            listOf("USER_ALREADY_PARTICIPANT") to
+                "Already a member of this chat.",
+            listOf("CHANNELS_TOO_MUCH") to
+                "You have joined the maximum number of groups and channels.",
+            // Connection & initialization errors
+            listOf("TDLIB IS NOT INITIALIZED", "NOT INITIALIZED", "CLIENT IS CLOSED") to
+                "Connecting to Telegram. Try again in a moment.",
+            listOf("LOCK FILE", "ALREADY IN USE") to
+                "Telegram is reconnecting. Please wait a moment.",
+            listOf("TIMEOUT", "TIMED OUT", "NETWORK", "CONNECTION", "NO INTERNET", "UNREACHABLE", "FAILED TO CONNECT") to
+                "Connection problem. Check your signal and try again.",
+        )
+
     fun classify(
         code: Int,
         message: String?,
@@ -51,4 +180,60 @@ object TdlibErrorPolicy {
 
     /** Only unexpected errors are bug-report material. */
     fun shouldReport(kind: Kind): Boolean = kind == Kind.UNEXPECTED
+
+    /**
+     * Translate TDLib protocol codes and internal strings into concise
+     * plain-language guidance for small flip-phone screens.
+     *
+     * Raw error codes and messages should still be sent to AdbReporter / Log.e
+     * separately for diagnostics.
+     */
+    fun formatUserError(
+        code: Int = 0,
+        message: String?,
+        fallback: String = DEFAULT_USER_ERROR,
+    ): String {
+        val trimmed = message?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            return formatByStatusCode(code) ?: fallback
+        }
+        formatFloodWait(trimmed)?.let { return it }
+        val upper = trimmed.uppercase(Locale.US)
+        userErrorMappings.firstOrNull { (keys, _) -> keys.any { upper.contains(it) } }?.let { return it.second }
+        formatByStatusCode(code)?.let { return it }
+        return if (isRawTechnicalMessage(trimmed)) fallback else trimmed
+    }
+
+    private fun formatFloodWait(text: String): String? {
+        val match = floodWaitRegex.find(text)
+        val isFlood = match != null || text.contains("FLOOD_WAIT", ignoreCase = true)
+        if (!isFlood) return null
+        val seconds = match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        return when {
+            seconds <= 0 -> "Too many requests. Please wait a moment and try again."
+            seconds == 1 -> "Too many requests. Try again in 1 second."
+            seconds < 60 -> "Too many requests. Try again in $seconds seconds."
+            else -> {
+                val minutes = (seconds + 59) / 60
+                val unit = if (minutes == 1) "minute" else "minutes"
+                "Too many requests. Try again in $minutes $unit."
+            }
+        }
+    }
+
+    private fun formatByStatusCode(code: Int): String? =
+        when {
+            code == 401 -> "Your session expired. Please sign in again."
+            code == 403 -> "You do not have permission to do that."
+            code == 420 -> "Too many requests. Please wait a moment and try again."
+            code >= 500 -> "Telegram is temporarily unavailable. Try again in a moment."
+            else -> null
+        }
+
+    private fun isRawTechnicalMessage(text: String): Boolean {
+        if (uppercaseTokenRegex.containsMatchIn(text)) return true
+        if (allCapsSingleTokenRegex.matches(text)) return true
+        val lower = text.lowercase(Locale.US)
+        return technicalMarkers.any { lower.contains(it) }
+    }
 }

@@ -57,7 +57,11 @@ class ReportStatsDialogs(
         }
         telegramManager.reportChat(chat.id, optionId, messageIds, text) { step, error ->
             when {
-                error != null -> notify(error, true)
+                error != null ->
+                    notify(
+                        com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not report this chat."),
+                        true,
+                    )
                 step == null ->
                     notify("Could not report this chat", true)
                 step is ReportChatPolicy.Step.Done ->
@@ -134,7 +138,10 @@ class ReportStatsDialogs(
         commitInputEngines()
         telegramManager.loadChatStatistics(chat.id) { lines, error ->
             if (error != null) {
-                notify(error, true)
+                notify(
+                    com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not load chat statistics."),
+                    true,
+                )
                 return@loadChatStatistics
             }
             if (lines.isEmpty()) {
@@ -161,7 +168,10 @@ class ReportStatsDialogs(
         commitInputEngines()
         telegramManager.loadChatBoostStatus(chat.id) { lines, prepaid, error ->
             if (error != null) {
-                notify(error, true)
+                notify(
+                    com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not load boost status."),
+                    true,
+                )
                 return@loadChatBoostStatus
             }
             if (lines.isEmpty()) {
@@ -239,7 +249,7 @@ class ReportStatsDialogs(
                             showChatBoostMenu(chat)
                         } else {
                             notify(
-                                error ?: "Could not launch giveaway",
+                                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not launch giveaway."),
                                 true,
                             )
                         }
@@ -255,7 +265,10 @@ class ReportStatsDialogs(
         commitInputEngines()
         telegramManager.loadPremiumStars { lines, error ->
             if (error != null) {
-                notify(error, true)
+                notify(
+                    com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not load Premium & Stars."),
+                    true,
+                )
                 return@loadPremiumStars
             }
             if (lines.isEmpty()) {

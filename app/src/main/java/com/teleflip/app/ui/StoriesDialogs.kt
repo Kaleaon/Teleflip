@@ -126,7 +126,15 @@ class StoriesDialogs(
                         if (isActivityActive()) notify("Could not read that file", true)
                     }
                     is StoryCopyResult.Failure -> {
-                        if (isActivityActive()) notify("Failed to load story file: ${copyResult.message}", true)
+                        if (isActivityActive()) {
+                            notify(
+                                com.teleflip.app.model.UserErrorFormatter.formatException(
+                                    copyResult.error,
+                                    "Could not load story file. Pick another file and try again.",
+                                ),
+                                true,
+                            )
+                        }
                     }
                 }
             }
@@ -178,7 +186,10 @@ class StoriesDialogs(
                             notify("Story posted", false)
                         } else {
                             deleteStoryCacheFileAsync(filePath)
-                            notify(error ?: "Could not post story", true)
+                            notify(
+                                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not post story."),
+                                true,
+                            )
                         }
                     }
                 }
@@ -292,7 +303,10 @@ class StoriesDialogs(
         telegramManager.fetchStoryDetail(chatId, storyId) { detail, error ->
             activity.runOnUiThread {
                 if (detail == null) {
-                    notify(error ?: "Could not load story", true)
+                    notify(
+                        com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not load story."),
+                        true,
+                    )
                 } else {
                     displayStoryDetail(poster, title, index, detail)
                 }
@@ -524,7 +538,10 @@ class StoriesDialogs(
                     if (sent) {
                         notify("Reply sent", false)
                     } else {
-                        notify(error ?: "Could not reply to story", true)
+                        notify(
+                            com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not reply to story."),
+                            true,
+                        )
                     }
                 }
             }
@@ -573,7 +590,10 @@ class StoriesDialogs(
                 val msg = if (reactionKey == null) "Reaction removed" else "Reacted with $reactionKey"
                 notify(msg, false)
             } else {
-                notify(error ?: "Could not update story reaction", true)
+                notify(
+                    com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not update story reaction."),
+                    true,
+                )
             }
         }
     }
@@ -586,7 +606,10 @@ class StoriesDialogs(
         telegramManager.getStoryInteractions(storyId, offset = offset) { page, error ->
             if (activity.isFinishing || activity.isDestroyed) return@getStoryInteractions
             if (page == null) {
-                notify(error ?: "Could not load story viewers", true)
+                notify(
+                    com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not load story viewers."),
+                    true,
+                )
                 return@getStoryInteractions
             }
             if (page.items.isEmpty()) {
@@ -631,7 +654,10 @@ class StoriesDialogs(
                     onDetailUpdated(detail.copy(caption = trimmed.ifBlank { null }))
                     notify("Story caption updated", false)
                 } else {
-                    notify(error ?: "Could not edit story caption", true)
+                    notify(
+                        com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not edit story caption."),
+                        true,
+                    )
                 }
             }
         }.show()
@@ -651,7 +677,10 @@ class StoriesDialogs(
                         onDeleted()
                         notify("Story deleted", false)
                     } else {
-                        notify(error ?: "Could not delete story", true)
+                        notify(
+                            com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not delete story."),
+                            true,
+                        )
                     }
                 }
             },
@@ -672,7 +701,7 @@ private sealed class StoryCopyResult {
 
     object Unreadable : StoryCopyResult()
 
-    data class Failure(val message: String?) : StoryCopyResult()
+    data class Failure(val error: Throwable) : StoryCopyResult()
 }
 
 private suspend fun copyStoryUriToCache(
@@ -708,7 +737,7 @@ private suspend fun copyStoryUriToCache(
         } catch (e: Exception) {
             tempFile?.delete()
             if (e is CancellationException) throw e
-            StoryCopyResult.Failure(e.message)
+            StoryCopyResult.Failure(e)
         }
     }
 
