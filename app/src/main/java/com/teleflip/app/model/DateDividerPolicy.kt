@@ -7,6 +7,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /*
  * Date dividers between days in the message list (Joe,
@@ -22,6 +23,13 @@ import java.util.Locale
  * testable.
  */
 object DateDividerPolicy {
+    private const val SECONDS_PER_DAY = 86_400L
+    private const val PATTERN_SAME_YEAR = "EEE, MMM d"
+    private const val PATTERN_OTHER_YEAR = "MMM d, yyyy"
+
+    private val sameYearFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
+    private val otherYearFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
+
     /**
      * Divider label for a message sent at [dateSeconds]
      * (epoch seconds) following one sent at
@@ -38,22 +46,46 @@ object DateDividerPolicy {
         locale: Locale = Locale.US,
     ): String? {
         if (dateSeconds <= 0) return null
-        val day = dayOf(dateSeconds, zone)
-        if (previousDateSeconds > 0 && dayOf(previousDateSeconds, zone) == day) {
+        if (previousDateSeconds == dateSeconds) return null
+        val epochDay = epochDayOf(dateSeconds, zone)
+        if (previousDateSeconds > 0 && epochDayOf(previousDateSeconds, zone) == epochDay) {
             return null
         }
-        return when (day) {
-            today -> "Today"
-            today.minusDays(1) -> "Yesterday"
+        val todayEpochDay = today.toEpochDay()
+        return when (epochDay) {
+            todayEpochDay -> "Today"
+            todayEpochDay - 1L -> "Yesterday"
             else -> {
-                val pattern = if (day.year == today.year) "EEE, MMM d" else "MMM d, yyyy"
-                day.format(DateTimeFormatter.ofPattern(pattern, locale))
+                val day = LocalDate.ofEpochDay(epochDay)
+                day.format(formatterFor(sameYear = day.year == today.year, locale = locale))
             }
         }
     }
 
-    private fun dayOf(
+    internal fun formatterFor(
+        sameYear: Boolean,
+        locale: Locale,
+    ): DateTimeFormatter {
+        val cache = if (sameYear) sameYearFormatters else otherYearFormatters
+        val cached = cache[locale]
+        if (cached != null) return cached
+        val pattern = if (sameYear) PATTERN_SAME_YEAR else PATTERN_OTHER_YEAR
+        val created = DateTimeFormatter.ofPattern(pattern, locale)
+        return cache.putIfAbsent(locale, created) ?: created
+    }
+
+    private fun epochDayOf(
         dateSeconds: Int,
         zone: ZoneId,
-    ): LocalDate = Instant.ofEpochSecond(dateSeconds.toLong()).atZone(zone).toLocalDate()
+    ): Long {
+        val epochSec = dateSeconds.toLong()
+        val rules = zone.rules
+        val offsetSeconds =
+            if (rules.isFixedOffset) {
+                rules.getOffset(Instant.EPOCH).totalSeconds
+            } else {
+                rules.getOffset(Instant.ofEpochSecond(epochSec)).totalSeconds
+            }
+        return Math.floorDiv(epochSec + offsetSeconds, SECONDS_PER_DAY)
+    }
 }

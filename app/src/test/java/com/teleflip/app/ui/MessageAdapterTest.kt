@@ -30,6 +30,10 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class MessageAdapterTest {
@@ -508,5 +512,111 @@ class MessageAdapterTest {
         spoilerAdapter.onBindViewHolder(viewHolder, 2)
         assertEquals(View.GONE, ivPhoto.visibility)
         assertNull(ivPhoto.drawable)
+    }
+
+    @Test
+    fun testMetaLineFormattingAndContentDescriptionOutput() {
+        // Plain message skips prefix/suffix concatenation and returns time directly
+        assertSame(msg1Text.time, formatMessageMetaLine(msg1Text))
+        assertEquals("", metaLineSuffixes(msg1Text))
+        assertNull(metaContentDescription(msg1Text))
+
+        val rich =
+            msg1Text.copy(
+                isPinned = true,
+                isEdited = true,
+                viewCount = 12,
+                viaBotUsername = "gif",
+                containsUnreadMention = true,
+                canBeSaved = false,
+                isEphemeral = true,
+            )
+        assertEquals("📌 edited 10:00 AM 👁️ 12 · via @gif · @ mention · protected · only visible to you", formatMessageMetaLine(rich))
+        assertEquals(
+            listOfNotNull(
+                com.teleflip.app.model.ViewCountLabel.contentDescription(rich.viewCount, rich.forwardCount, rich.replyCount),
+                com.teleflip.app.model.ViaBotLabel.contentDescription(rich.viaBotUsername),
+                com.teleflip.app.model.UnreadMentionLabel.contentDescription(rich.containsUnreadMention),
+                com.teleflip.app.model.ProtectedContentLabel.contentDescription(rich.canBeSaved),
+                com.teleflip.app.model.EphemeralLabel.contentDescription(rich.isEphemeral),
+            ).joinToString(", "),
+            metaContentDescription(rich),
+        )
+    }
+
+    @Test
+    fun testMessageListenersDispatchAfterRecyclingAndNotAfterOnViewRecycled() {
+        val focusedIds = mutableListOf<Long>()
+        val clickedIds = mutableListOf<Long>()
+        val customAdapter =
+            MessageAdapter(
+                onMessageFocused = { focusedIds.add(it.id) },
+                onMessageAction = { clickedIds.add(it.id) },
+            )
+        customAdapter.submitList(listOf(msg1Text, msg2Voice))
+
+        val parent = FrameLayout(context)
+        val holder = customAdapter.onCreateViewHolder(parent, 0)
+
+        customAdapter.onBindViewHolder(holder, 0)
+        holder.itemView.onFocusChangeListener?.onFocusChange(holder.itemView, true)
+        holder.itemView.performClick()
+
+        // Rebind same holder to msg2Voice (recycling)
+        customAdapter.onBindViewHolder(holder, 1)
+        holder.itemView.onFocusChangeListener?.onFocusChange(holder.itemView, true)
+        holder.itemView.performClick()
+
+        assertEquals(listOf(101L, 102L), focusedIds)
+        assertEquals(listOf(101L, 102L), clickedIds)
+
+        // After onViewRecycled, stale message must never dispatch
+        customAdapter.onViewRecycled(holder)
+        holder.itemView.onFocusChangeListener?.onFocusChange(holder.itemView, true)
+        holder.itemView.performClick()
+
+        assertEquals(listOf(101L, 102L), focusedIds)
+        assertEquals(listOf(101L, 102L), clickedIds)
+    }
+
+    @Test
+    fun testDateContextCacheReusesSameDayAndRefreshesAcrossMidnightDstTimezoneAndLocale() {
+        var currentZone = ZoneId.of("America/Chicago")
+        var currentLocale = Locale.US
+        var nowMillis = ZonedDateTime.of(2026, 3, 8, 1, 30, 0, 0, currentZone).toInstant().toEpochMilli()
+
+        val cache =
+            DateContextCache(
+                nowMillisProvider = { nowMillis },
+                zoneProvider = { currentZone },
+                localeProvider = { currentLocale },
+            )
+
+        val first = cache.current()
+        assertEquals(LocalDate.of(2026, 3, 8), first.today)
+
+        // Later on same DST spring-forward day (23-hour day): exact same cached snapshot reused
+        nowMillis = ZonedDateTime.of(2026, 3, 8, 23, 59, 59, 0, currentZone).toInstant().toEpochMilli()
+        val sameDay = cache.current()
+        assertSame(first, sameDay)
+
+        // Midnight rollover after 23-hour DST day refreshes cached today
+        nowMillis = ZonedDateTime.of(2026, 3, 9, 0, 0, 0, 0, currentZone).toInstant().toEpochMilli()
+        val afterMidnight = cache.current()
+        assertNotSame(first, afterMidnight)
+        assertEquals(LocalDate.of(2026, 3, 9), afterMidnight.today)
+
+        // Timezone shift refreshes snapshot and recomputes calendar day
+        nowMillis = ZonedDateTime.of(2026, 3, 9, 20, 0, 0, 0, ZoneId.of("UTC")).toInstant().toEpochMilli()
+        currentZone = ZoneId.of("Asia/Tokyo")
+        val afterZoneShift = cache.current()
+        assertEquals(LocalDate.of(2026, 3, 10), afterZoneShift.today)
+        assertEquals(ZoneId.of("Asia/Tokyo"), afterZoneShift.zone)
+
+        // Locale change refreshes snapshot
+        currentLocale = Locale.FRANCE
+        val afterLocaleShift = cache.current()
+        assertNotSame(afterZoneShift, afterLocaleShift)
+        assertEquals(Locale.FRANCE, afterLocaleShift.locale)
     }
 }

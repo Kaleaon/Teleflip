@@ -72,6 +72,7 @@ import com.teleflip.app.telegram.DownloadProgressFormatter
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -139,6 +140,8 @@ class MessageAdapter(
     private var unreadDividerCount: Int = 0
 
     private val focusRestorer = RecyclerViewFocusRestorer()
+
+    internal var dateContextCache = DateContextCache()
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
@@ -344,13 +347,14 @@ class MessageAdapter(
         val message = getItem(position)
         val previousDateSeconds =
             if (position > 0) getItem(position - 1).dateSeconds else 0
+        val dateContext = dateContextCache.current()
         val dividerLabel =
             DateDividerPolicy.dividerLabel(
                 previousDateSeconds,
                 message.dateSeconds,
-                LocalDate.now(),
-                ZoneId.systemDefault(),
-                Locale.getDefault(),
+                dateContext.today,
+                dateContext.zone,
+                dateContext.locale,
             )
         val unreadDividerLabel =
             UnreadDividerPolicy.dividerLabel(
@@ -372,22 +376,25 @@ class MessageAdapter(
         if (payloads.isEmpty()) {
             super.onBindViewHolder(holder, position, payloads)
         } else {
+            val message = getItem(position)
             var handled = false
             for (payload in payloads) {
                 if (payload == PAYLOAD_PLAYBACK_STATE) {
-                    holder.bindPlaybackState(getItem(position))
+                    holder.bindPlaybackState(message)
                     handled = true
                 }
                 if (payload == PAYLOAD_DOWNLOAD_PROGRESS) {
-                    holder.bindDownloadProgress(getItem(position), progressByFileId[getItem(position).mediaFileId])
+                    holder.bindDownloadProgress(message, progressByFileId[message.mediaFileId])
                     handled = true
                 }
                 if (payload == PAYLOAD_TRANSLATION_STATE) {
-                    holder.bindTranslationState(getItem(position))
+                    holder.bindTranslationState(message)
                     handled = true
                 }
             }
-            if (!handled) {
+            if (handled) {
+                holder.updateBoundMessage(message)
+            } else {
                 super.onBindViewHolder(holder, position, payloads)
             }
         }
@@ -395,6 +402,7 @@ class MessageAdapter(
 
     override fun onViewRecycled(holder: MessageViewHolder) {
         super.onViewRecycled(holder)
+        holder.clearBoundMessage()
         holder.clearImage()
         holder.clearDownloadProgress()
         AccessibilityActionManager.clearActions(holder.itemView)
@@ -471,6 +479,27 @@ class MessageAdapter(
         private val tvStatus: TextView = itemView.findViewById(R.id.tv_read_status)
 
         private val reactionDisposables = mutableListOf<Disposable>()
+        private var boundMessage: MessageModel? = null
+
+        init {
+            itemView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    boundMessage?.let { onMessageFocused?.invoke(it) }
+                }
+            }
+
+            itemView.setOnClickListener {
+                boundMessage?.let { onMessageAction?.invoke(it) }
+            }
+        }
+
+        fun updateBoundMessage(message: MessageModel) {
+            boundMessage = message
+        }
+
+        fun clearBoundMessage() {
+            boundMessage = null
+        }
 
         fun clearReactionDisposables() {
             reactionDisposables.forEach { it.dispose() }
@@ -1004,17 +1033,8 @@ class MessageAdapter(
                 bindInlineControlFocus(tvReactions, message, visible = false)
             }
 
-            val metaPrefix =
-                buildString {
-                    if (message.isViewOnce) append("1x ")
-                    if (message.selfDestructSeconds > 0) append("⏱️${message.selfDestructSeconds}s ")
-                    MessageEffectLabel.metaPrefix(message.effectId, message.effectEmoji)
-                        ?.let { append(it) }
-                    if (message.isPinned) append("📌 ")
-                    if (message.isEdited) append("edited ")
-                }
-            tvTime.text =
-                "$metaPrefix${message.time}${metaLineSuffixes(message)}"
+            boundMessage = message
+            tvTime.text = formatMessageMetaLine(message)
             tvTime.contentDescription =
                 metaContentDescription(message)
 
@@ -1040,16 +1060,6 @@ class MessageAdapter(
                 }
             } else {
                 tvStatus.visibility = View.GONE
-            }
-
-            itemView.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) {
-                    onMessageFocused?.invoke(message)
-                }
-            }
-
-            itemView.setOnClickListener {
-                onMessageAction?.invoke(message)
             }
 
             AccessibilityActionManager.bindActions(itemView, message, messageAccessibilityActionListener)
@@ -1521,144 +1531,196 @@ private fun playbackStateText(
     }
 }
 
+internal class DateContextCache(
+    private val nowMillisProvider: () -> Long = System::currentTimeMillis,
+    private val zoneProvider: () -> ZoneId = ZoneId::systemDefault,
+    private val localeProvider: () -> Locale = Locale::getDefault,
+) {
+    internal class Snapshot(
+        val today: LocalDate,
+        val zone: ZoneId,
+        val locale: Locale,
+    ) {
+        fun matches(
+            otherZone: ZoneId,
+            otherLocale: Locale,
+        ): Boolean = zone == otherZone && locale == otherLocale
+    }
+
+    private var cachedSnapshot: Snapshot? = null
+    private var cachedDayStartMillis: Long = Long.MIN_VALUE
+    private var cachedNextDayStartMillis: Long = Long.MIN_VALUE
+
+    fun current(): Snapshot {
+        val nowMillis = nowMillisProvider()
+        val currentZone = zoneProvider()
+        val currentLocale = localeProvider()
+        val existing = cachedSnapshot
+        val sameDay = nowMillis in cachedDayStartMillis until cachedNextDayStartMillis
+        if (existing != null && sameDay && existing.matches(currentZone, currentLocale)) {
+            return existing
+        }
+        val today = Instant.ofEpochMilli(nowMillis).atZone(currentZone).toLocalDate()
+        cachedDayStartMillis = today.atStartOfDay(currentZone).toInstant().toEpochMilli()
+        cachedNextDayStartMillis = today.plusDays(1).atStartOfDay(currentZone).toInstant().toEpochMilli()
+        return Snapshot(today, currentZone, currentLocale).also { cachedSnapshot = it }
+    }
+}
+
+internal fun messageMetaPrefix(message: MessageModel): String {
+    val effectPrefix = MessageEffectLabel.metaPrefix(message.effectId, message.effectEmoji)
+    val hasTimingOrEffect = message.isViewOnce || message.selfDestructSeconds > 0 || effectPrefix != null
+    val hasBadge = message.isPinned || message.isEdited
+    if (!hasTimingOrEffect && !hasBadge) return ""
+    return buildString {
+        if (message.isViewOnce) append("1x ")
+        if (message.selfDestructSeconds > 0) append("⏱️${message.selfDestructSeconds}s ")
+        if (effectPrefix != null) append(effectPrefix)
+        if (message.isPinned) append("📌 ")
+        if (message.isEdited) append("edited ")
+    }
+}
+
+internal fun formatMessageMetaLine(message: MessageModel): String {
+    val metaPrefix = messageMetaPrefix(message)
+    val suffixes = metaLineSuffixes(message)
+    return if (metaPrefix.isEmpty() && suffixes.isEmpty()) {
+        message.time
+    } else {
+        "$metaPrefix${message.time}$suffixes"
+    }
+}
+
+internal fun StringBuilder.appendIfNotNull(value: String?) {
+    if (value != null) append(value)
+}
+
+internal fun StringBuilder.appendCommaSeparated(value: String?) {
+    if (value != null) {
+        if (isNotEmpty()) append(", ")
+        append(value)
+    }
+}
+
 /**
  * Meta-line suffixes after the time (counts, signature,
  * paid/boost/via-bot/mention/poll/restriction/imported),
  * assembled at file level so MessageViewHolder stays
  * under detekt's LargeClass limit.
  */
-private fun metaLineSuffixes(message: MessageModel): String =
-    listOfNotNull(
-        ViewCountLabel.metaSuffix(
-            message.viewCount,
-            message.forwardCount,
-            message.replyCount,
-        ),
-        AuthorSignatureLabel.metaSuffix(
-            message.authorSignature,
-            message.senderName,
-        ),
-        PaidMessageLabel.metaSuffix(message.paidMessageStarCount),
-        SenderBoostLabel.metaSuffix(message.senderBoostCount),
-        ViaBotLabel.metaSuffix(message.viaBotUsername),
-        UnreadMentionLabel.metaSuffix(message.containsUnreadMention),
-        UnreadPollVotesLabel.metaSuffix(message.containsUnreadPollVotes),
-        RestrictionLabel.metaSuffix(
-            message.hasSensitiveContent,
-            message.restrictionReason,
-        ),
-        ImportedMessageLabel.metaSuffix(
-            message.importedSenderName,
-            message.importedDateSeconds,
-        ),
-        TimestampedMediaLabel.metaSuffix(message.hasTimestampedMedia),
-        UnreadReactionsLabel.metaSuffix(message.unreadReactionCount),
-        AutoDeleteLabel.metaSuffix(message.autoDeleteInSeconds),
-        BusinessBotLabel.metaSuffix(message.senderBusinessBotUserId),
-        OfflineMessageLabel.metaSuffix(message.isFromOffline),
-        ProtectedContentLabel.metaSuffix(message.canBeSaved),
-        MediaAlbumLabel.metaSuffix(message.mediaAlbumId),
-        GuestBotLabel.metaSuffix(message.hasGuestBotCaller),
+internal fun metaLineSuffixes(message: MessageModel): String {
+    val sb = StringBuilder()
+    sb.appendIfNotNull(ViewCountLabel.metaSuffix(message.viewCount, message.forwardCount, message.replyCount))
+    sb.appendIfNotNull(AuthorSignatureLabel.metaSuffix(message.authorSignature, message.senderName))
+    sb.appendIfNotNull(PaidMessageLabel.metaSuffix(message.paidMessageStarCount))
+    sb.appendIfNotNull(SenderBoostLabel.metaSuffix(message.senderBoostCount))
+    sb.appendIfNotNull(ViaBotLabel.metaSuffix(message.viaBotUsername))
+    sb.appendIfNotNull(UnreadMentionLabel.metaSuffix(message.containsUnreadMention))
+    sb.appendIfNotNull(UnreadPollVotesLabel.metaSuffix(message.containsUnreadPollVotes))
+    sb.appendIfNotNull(RestrictionLabel.metaSuffix(message.hasSensitiveContent, message.restrictionReason))
+    sb.appendIfNotNull(ImportedMessageLabel.metaSuffix(message.importedSenderName, message.importedDateSeconds))
+    sb.appendIfNotNull(TimestampedMediaLabel.metaSuffix(message.hasTimestampedMedia))
+    sb.appendIfNotNull(UnreadReactionsLabel.metaSuffix(message.unreadReactionCount))
+    sb.appendIfNotNull(AutoDeleteLabel.metaSuffix(message.autoDeleteInSeconds))
+    sb.appendIfNotNull(BusinessBotLabel.metaSuffix(message.senderBusinessBotUserId))
+    sb.appendIfNotNull(OfflineMessageLabel.metaSuffix(message.isFromOffline))
+    sb.appendIfNotNull(ProtectedContentLabel.metaSuffix(message.canBeSaved))
+    sb.appendIfNotNull(MediaAlbumLabel.metaSuffix(message.mediaAlbumId))
+    sb.appendIfNotNull(GuestBotLabel.metaSuffix(message.hasGuestBotCaller))
+    sb.appendIfNotNull(
         PaidSuggestedPostLabel.metaSuffix(
             message.isPaidStarSuggestedPost,
             message.isPaidGramSuggestedPost,
         ),
+    )
+    sb.appendIfNotNull(
         SuggestedPostLabel.metaSuffix(
             message.suggestedPostState,
             message.suggestedPostStarCount,
             message.suggestedPostGramCentCount,
         ),
-        MessageSummaryLabel.metaSuffix(message.summaryLanguageCode),
-        SelfDestructLabel.metaSuffix(message.selfDestructInSeconds),
-        EphemeralLabel.metaSuffix(message.isEphemeral),
-    ).joinToString("")
+    )
+    sb.appendIfNotNull(MessageSummaryLabel.metaSuffix(message.summaryLanguageCode))
+    sb.appendIfNotNull(SelfDestructLabel.metaSuffix(message.selfDestructInSeconds))
+    sb.appendIfNotNull(EphemeralLabel.metaSuffix(message.isEphemeral))
+    return if (sb.isEmpty()) "" else sb.toString()
+}
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
-private fun metaContentDescription(message: MessageModel): String? =
-    listOfNotNull(
+internal fun metaContentDescription(message: MessageModel): String? {
+    val sb = StringBuilder()
+    sb.appendCommaSeparated(
         MessageEffectLabel.contentDescription(
             message.effectId,
             message.effectEmoji,
             message.effectIsPremium,
         ),
+    )
+    sb.appendCommaSeparated(
         ViewCountLabel.contentDescription(
             message.viewCount,
             message.forwardCount,
             message.replyCount,
         ),
+    )
+    sb.appendCommaSeparated(
         AuthorSignatureLabel.contentDescription(
             message.authorSignature,
             message.senderName,
         ),
+    )
+    sb.appendCommaSeparated(
         SenderTagLabel.contentDescription(
             message.senderTag,
             message.senderName,
         ),
-        PaidMessageLabel.contentDescription(
-            message.paidMessageStarCount,
-        ),
-        SenderBoostLabel.contentDescription(
-            message.senderBoostCount,
-        ),
+    )
+    sb.appendCommaSeparated(PaidMessageLabel.contentDescription(message.paidMessageStarCount))
+    sb.appendCommaSeparated(SenderBoostLabel.contentDescription(message.senderBoostCount))
+    sb.appendCommaSeparated(
         FactCheckLabel.contentDescription(
             message.factCheckText,
             message.factCheckCountryCode,
         ),
-        ViaBotLabel.contentDescription(
-            message.viaBotUsername,
-        ),
-        UnreadMentionLabel.contentDescription(
-            message.containsUnreadMention,
-        ),
-        UnreadPollVotesLabel.contentDescription(
-            message.containsUnreadPollVotes,
-        ),
+    )
+    sb.appendCommaSeparated(ViaBotLabel.contentDescription(message.viaBotUsername))
+    sb.appendCommaSeparated(UnreadMentionLabel.contentDescription(message.containsUnreadMention))
+    sb.appendCommaSeparated(UnreadPollVotesLabel.contentDescription(message.containsUnreadPollVotes))
+    sb.appendCommaSeparated(
         RestrictionLabel.contentDescription(
             message.hasSensitiveContent,
             message.restrictionReason,
         ),
+    )
+    sb.appendCommaSeparated(
         ImportedMessageLabel.contentDescription(
             message.importedSenderName,
             message.importedDateSeconds,
         ),
-        TimestampedMediaLabel.contentDescription(
-            message.hasTimestampedMedia,
-        ),
-        UnreadReactionsLabel.contentDescription(
-            message.unreadReactionCount,
-        ),
-        AutoDeleteLabel.contentDescription(
-            message.autoDeleteInSeconds,
-        ),
-        BusinessBotLabel.contentDescription(
-            message.senderBusinessBotUserId,
-        ),
-        OfflineMessageLabel.contentDescription(
-            message.isFromOffline,
-        ),
-        ProtectedContentLabel.contentDescription(
-            message.canBeSaved,
-        ),
-        MediaAlbumLabel.contentDescription(
-            message.mediaAlbumId,
-        ),
-        GuestBotLabel.contentDescription(
-            message.hasGuestBotCaller,
-        ),
+    )
+    sb.appendCommaSeparated(TimestampedMediaLabel.contentDescription(message.hasTimestampedMedia))
+    sb.appendCommaSeparated(UnreadReactionsLabel.contentDescription(message.unreadReactionCount))
+    sb.appendCommaSeparated(AutoDeleteLabel.contentDescription(message.autoDeleteInSeconds))
+    sb.appendCommaSeparated(BusinessBotLabel.contentDescription(message.senderBusinessBotUserId))
+    sb.appendCommaSeparated(OfflineMessageLabel.contentDescription(message.isFromOffline))
+    sb.appendCommaSeparated(ProtectedContentLabel.contentDescription(message.canBeSaved))
+    sb.appendCommaSeparated(MediaAlbumLabel.contentDescription(message.mediaAlbumId))
+    sb.appendCommaSeparated(GuestBotLabel.contentDescription(message.hasGuestBotCaller))
+    sb.appendCommaSeparated(
         PaidSuggestedPostLabel.contentDescription(
             message.isPaidStarSuggestedPost,
             message.isPaidGramSuggestedPost,
         ),
+    )
+    sb.appendCommaSeparated(
         SuggestedPostLabel.contentDescription(
             message.suggestedPostState,
             message.suggestedPostStarCount,
             message.suggestedPostGramCentCount,
         ),
-        MessageSummaryLabel.contentDescription(
-            message.summaryLanguageCode,
-        ),
-        SelfDestructLabel.contentDescription(
-            message.selfDestructInSeconds,
-        ),
-        EphemeralLabel.contentDescription(message.isEphemeral),
-    ).joinToString(", ").ifEmpty { null }
+    )
+    sb.appendCommaSeparated(MessageSummaryLabel.contentDescription(message.summaryLanguageCode))
+    sb.appendCommaSeparated(SelfDestructLabel.contentDescription(message.selfDestructInSeconds))
+    sb.appendCommaSeparated(EphemeralLabel.contentDescription(message.isEphemeral))
+    return if (sb.isEmpty()) null else sb.toString()
+}

@@ -113,8 +113,33 @@ class ChatListAdapter(
         holder.bind(getItem(position), position)
     }
 
+    override fun onBindViewHolder(
+        holder: ChatViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.isEmpty()) {
+            super.onBindViewHolder(holder, position, payloads)
+            return
+        }
+        var mask = 0
+        var hasKnownPayload = false
+        for (payload in payloads) {
+            if (payload is Int && (payload and ChatDiffCallback.PAYLOAD_ALL) != 0) {
+                mask = mask or payload
+                hasKnownPayload = true
+            }
+        }
+        if (!hasKnownPayload) {
+            super.onBindViewHolder(holder, position, payloads)
+            return
+        }
+        holder.bindPartial(getItem(position), mask)
+    }
+
     override fun onViewRecycled(holder: ChatViewHolder) {
         super.onViewRecycled(holder)
+        holder.clearBoundChat()
         holder.clearImage()
         AccessibilityActionManager.clearActions(holder.itemView)
     }
@@ -131,10 +156,25 @@ class ChatListAdapter(
         private val tvLastMsg: TextView = itemView.findViewById(R.id.tv_last_message)
         private val tvUnread: TextView = itemView.findViewById(R.id.tv_unread_count)
 
+        private var boundChat: ChatModel? = null
+
+        init {
+            itemView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    boundChat?.let { onChatFocused?.invoke(it) }
+                }
+            }
+
+            itemView.setOnClickListener {
+                boundChat?.let { onChatSelected(it) }
+            }
+        }
+
         fun bind(
             chat: ChatModel,
             position: Int,
         ) {
+            boundChat = chat
             val context = itemView.context
             ivAvatar.contentDescription = ContentDescriptionFormatter.getAvatarDescription(context, chat.title)
 
@@ -149,12 +189,7 @@ class ChatListAdapter(
             // Render photo avatar or fallback to colored letter initials
             ivAvatar.loadCircularAvatarOrFallback(chat.avatarPath, chat.avatarLetters, tvAvatar)
 
-            val titlePrefix =
-                buildString {
-                    if (chat.isSecretChat) append("🔒 ")
-                    if (chat.isForum) append("🧵 ")
-                }
-            tvTitle.text = "$titlePrefix${chat.title}"
+            tvTitle.text = formatChatTitle(chat)
             tvStarBadge.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
             tvMuteBadge?.visibility = if (chat.isMuted) View.VISIBLE else View.GONE
 
@@ -169,7 +204,31 @@ class ChatListAdapter(
                 }
 
             bindMeta(chat)
+            bindLastMessage(chat)
+            bindUnreadBadge(chat)
 
+            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
+        }
+
+        fun bindPartial(
+            chat: ChatModel,
+            payloadMask: Int,
+        ) {
+            boundChat = chat
+            if ((payloadMask and ChatDiffCallback.PAYLOAD_TIME) != 0) {
+                bindMeta(chat)
+            }
+            if ((payloadMask and ChatDiffCallback.PAYLOAD_PREVIEW) != 0) {
+                bindLastMessage(chat)
+            }
+            if ((payloadMask and ChatDiffCallback.PAYLOAD_UNREAD) != 0) {
+                bindUnreadBadge(chat)
+            }
+            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
+        }
+
+        private fun bindLastMessage(chat: ChatModel) {
+            val context = itemView.context
             when {
                 chat.activeChatAction.isNotBlank() -> {
                     tvLastMsg.text = chat.activeChatAction
@@ -184,7 +243,9 @@ class ChatListAdapter(
                     tvLastMsg.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
                 }
             }
+        }
 
+        private fun bindUnreadBadge(chat: ChatModel) {
             val hasUnreadBadge =
                 chat.unreadCount > 0 ||
                     chat.isMarkedUnread ||
@@ -205,28 +266,16 @@ class ChatListAdapter(
                     chat.unreadReactionCount,
                     chat.unreadPollVoteCount,
                 )
-
-            itemView.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) {
-                    onChatFocused?.invoke(chat)
-                }
-            }
-
-            itemView.setOnClickListener {
-                onChatSelected(chat)
-            }
-
-            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
         }
 
         private fun bindMeta(chat: ChatModel) {
             val warning = ChatMetadataPolicy.criticalWarning(chat)
             val metaSuffix = warning?.suffix.orEmpty()
             tvTime.text =
-                if (chat.time.isBlank()) {
-                    metaSuffix.removePrefix(" · ")
-                } else {
-                    chat.time + metaSuffix
+                when {
+                    chat.time.isBlank() -> metaSuffix.removePrefix(" · ")
+                    metaSuffix.isEmpty() -> chat.time
+                    else -> chat.time + metaSuffix
                 }
             val timeColorAttr =
                 if (warning?.isAlert == true) R.attr.tfTextError else R.attr.tfTextSecondary
@@ -234,8 +283,20 @@ class ChatListAdapter(
             tvTime.contentDescription = ChatMetadataPolicy.timeContentDescription(chat)
         }
 
+        fun clearBoundChat() {
+            boundChat = null
+        }
+
         fun clearImage() {
             ivAvatar.clearCoilImage()
         }
     }
 }
+
+internal fun formatChatTitle(chat: ChatModel): String =
+    when {
+        !chat.isSecretChat && !chat.isForum -> chat.title
+        chat.isSecretChat && chat.isForum -> "🔒 🧵 ${chat.title}"
+        chat.isSecretChat -> "🔒 ${chat.title}"
+        else -> "🧵 ${chat.title}"
+    }
