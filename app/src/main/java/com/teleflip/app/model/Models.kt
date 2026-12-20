@@ -1236,6 +1236,10 @@ data class ChatModel(
     // presence; positive-only, organization/
     // icon/description never stored.
     val botCanVerifyAccounts: Boolean = false,
+    // Slice 438: botInfo.defaultGroup-
+    // AdministratorRights presence;
+    // positive-only, rights never stored.
+    val botGroupAdminRights: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

@@ -298,8 +298,7 @@ class ChatModelFlow(
                 hasForumTabs = existingModel?.hasForumTabs ?: false,
                 isAdministeredDirectMessagesGroup =
                     existingModel?.isAdministeredDirectMessagesGroup ?: false,
-                signMessages =
-                    existingModel?.signMessages ?: false,
+                signMessages = existingModel?.signMessages ?: false,
                 showMessageSender =
                     existingModel?.showMessageSender ?: false,
                 hasForumSidebar =
@@ -318,6 +317,7 @@ class ChatModelFlow(
                 // carry over so a refresh does not wipe
                 // the last reported story state.
                 activeStoryState = existingModel?.activeStoryState ?: 0, botCanVerifyAccounts = existingModel?.botCanVerifyAccounts ?: false,
+                botGroupAdminRights = existingModel?.botGroupAdminRights ?: false,
                 // User-side flag (TdApi.User), not in
                 // TdApi.Chat: carry over like the
                 // supergroup fields above.

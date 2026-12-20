@@ -668,6 +668,8 @@ data class CachedChat(
     val botHasAffiliateProgram: Boolean = false,
     // Slice 437 bot can-verify marker, cold-start.
     val botCanVerifyAccounts: Boolean = false,
+    // Slice 438 bot group-admin-rights marker, cold-start.
+    val botGroupAdminRights: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -755,7 +757,7 @@ data class CachedChat(
             supergroupCreatedDate = supergroupCreatedDate, botHasMenuButton = botHasMenuButton,
             myRoleState = myRoleState, botHasAffiliateProgram = botHasAffiliateProgram,
             basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts,
-            publicUsername = publicUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl,
+            publicUsername = publicUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl, botGroupAdminRights = botGroupAdminRights,
             userLanguageCode = userLanguageCode, botInlinePlaceholder = botInlinePlaceholder,
             isCloseFriend = isCloseFriend,
             restrictsNewChats = restrictsNewChats,
@@ -855,7 +857,7 @@ data class CachedChat(
                 boostLevel = model.boostLevel, botHasManager = model.botHasManager, ratingAtMaximumLevel = model.ratingAtMaximumLevel,
                 memberCount = model.memberCount, pendingRatingLevel = model.pendingRatingLevel, botHasMediaPreviews = model.botHasMediaPreviews,
                 supergroupCreatedDate = model.supergroupCreatedDate, botCanManageEmojiStatus = model.botCanManageEmojiStatus,
-                myRoleState = model.myRoleState, botHasMenuButton = model.botHasMenuButton,
+                myRoleState = model.myRoleState, botHasMenuButton = model.botHasMenuButton, botGroupAdminRights = model.botGroupAdminRights,
                 basicGroupState = model.basicGroupState, botHasAffiliateProgram = model.botHasAffiliateProgram,
                 publicUsername = model.publicUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl, botCanVerifyAccounts = model.botCanVerifyAccounts,
                 userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder,
@@ -1597,6 +1599,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botHasMenuButton", chat.botHasMenuButton)
         w.trueBooleanField("botHasAffiliateProgram", chat.botHasAffiliateProgram)
         w.trueBooleanField("botCanVerifyAccounts", chat.botCanVerifyAccounts)
+        w.trueBooleanField("botGroupAdminRights", chat.botGroupAdminRights)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1781,7 +1784,7 @@ object ChatCacheCodec {
             secretChatState = fieldInt(fields, "secretChatState", 0), secretChatOrigin = fieldInt(fields, "secretChatOrigin", 0),
             hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false), previewHidden = fieldBoolean(fields, "previewHidden", false),
             hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
-            usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false),
+            usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false), botGroupAdminRights = fieldBoolean(fields, "botGroupAdminRights", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0), ratingAtMaximumLevel = fieldBoolean(fields, "ratingAtMaximumLevel", false),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false), storiesMuted = fieldBoolean(fields, "storiesMuted", false),
             giftCount = fieldInt(fields, "giftCount", 0), myBoostCount = fieldInt(fields, "myBoostCount", 0),
