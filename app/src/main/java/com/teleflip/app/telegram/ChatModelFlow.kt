@@ -11,6 +11,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.CustomSoundLabel
 import com.teleflip.app.model.CustomStorySoundLabel
 import com.teleflip.app.model.MentionNotificationsLabel
+import com.teleflip.app.model.MuteDurationLabel
 import com.teleflip.app.model.MutedStoriesLabel
 import com.teleflip.app.model.PinnedNotificationsLabel
 import com.teleflip.app.model.PreviewHiddenLabel
@@ -225,6 +226,8 @@ class ChatModelFlow(
             chat.notificationSettings?.let { CustomStorySoundLabel.isCustom(it) } ?: (existingModel?.hasCustomStorySound ?: false)
         val hasCustomSound =
             chat.notificationSettings?.let { CustomSoundLabel.isCustom(it) } ?: (existingModel?.hasCustomSound ?: false)
+        val muteUntilEpochSeconds =
+            chat.notificationSettings?.let { MuteDurationLabel.untilEpochSeconds(it) } ?: (existingModel?.muteUntilEpochSeconds ?: 0L)
         val cloudDraft = DraftFlow.fromTdDraft(chat.draftMessage)
         if (!cloudDraft.isEmpty && !chatDrafts.containsKey(chat.id)) {
             chatDrafts[chat.id] = cloudDraft
@@ -427,6 +430,7 @@ class ChatModelFlow(
                 cannotBeCalled = existingModel?.cannotBeCalled ?: false, memberListUnavailable = existingModel?.memberListUnavailable ?: false,
                 noVideoCalls = existingModel?.noVideoCalls ?: false, hasProfileAudio = existingModel?.hasProfileAudio ?: false, hasCustomSound = hasCustomSound,
                 previewHidden = previewHidden, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound,
+                muteUntilEpochSeconds = muteUntilEpochSeconds,
             )
 
         synchronized(pendingChats) {

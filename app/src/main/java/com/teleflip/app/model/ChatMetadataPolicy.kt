@@ -291,5 +291,6 @@ private fun privacyAndPhotoLabels(chat: ChatModel): List<String> =
         StoryPosterHiddenLabel.metaSuffix(chat.storyPosterHidden),
         CustomStorySoundLabel.metaSuffix(chat.hasCustomStorySound),
         CustomSoundLabel.metaSuffix(chat.hasCustomSound),
+        MuteDurationLabel.metaSuffix(chat.muteUntilEpochSeconds),
         CannotBeReportedLabel.metaSuffix(chat.cannotBeReported),
     )

@@ -819,6 +819,18 @@ data class ChatModel(
     // nothing. Positive-only.
     // Display only.
     val hasCustomSound: Boolean = false,
+    // Custom mute expiry (epoch
+    // seconds), from TdApi
+    // .ChatNotificationSettings
+    // .muteFor (time left, converted
+    // at receipt) when not using the
+    // default (slice 410): 0 is
+    // unknown, default/scope mute,
+    // or unmuted and renders
+    // nothing; the badge alone does
+    // not say for how long.
+    // Positive-only. Display only.
+    val muteUntilEpochSeconds: Long = 0L,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

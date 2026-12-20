@@ -70,6 +70,7 @@ class ChatListAdapterTest {
                 storyPosterHidden = true,
                 hasCustomStorySound = true,
                 hasCustomSound = true,
+                muteUntilEpochSeconds = 4102444800L,
             )
         adapter.submitList(listOf(plain))
 
