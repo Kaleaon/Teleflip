@@ -778,27 +778,11 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                 ) {
                     modeControllers.onDownloadComplete()
                     if (isDestroyed || isFinishing) return
-                    showDownloadResult(fileName, result)
+                    showBrowserDownloadResult(this@BrowserActivity, fileName, result)
                 }
             },
         )
         downloadController.start(url, userAgent, target)
-    }
-
-    private fun showDownloadResult(
-        fileName: String,
-        result: UpdateDownloadResult,
-    ) {
-        when (result) {
-            is UpdateDownloadResult.Success ->
-                StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_done, fileName))
-            UpdateDownloadResult.Cancelled ->
-                StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_cancelled))
-            is UpdateDownloadResult.Incomplete ->
-                StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_incomplete), isError = true)
-            is UpdateDownloadResult.Failed ->
-                StatusMessageDispatcher.showStatus(this, result.reason, isError = true)
-        }
     }
 
     /**
@@ -1346,5 +1330,22 @@ internal fun applyReactiveDomCount(
         if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
         BrowserFocusIndexer.highlight(webView, -1, scrollIntoView = false)
         onSoftkeysChanged()
+    }
+}
+
+private fun showBrowserDownloadResult(
+    context: Context,
+    fileName: String,
+    result: UpdateDownloadResult,
+) {
+    when (result) {
+        is UpdateDownloadResult.Success ->
+            StatusMessageDispatcher.showStatus(context, context.getString(R.string.browser_download_done, fileName))
+        UpdateDownloadResult.Cancelled ->
+            StatusMessageDispatcher.showStatus(context, context.getString(R.string.browser_download_cancelled))
+        is UpdateDownloadResult.Incomplete ->
+            StatusMessageDispatcher.showStatus(context, context.getString(R.string.browser_download_incomplete), isError = true)
+        is UpdateDownloadResult.Failed ->
+            StatusMessageDispatcher.showStatus(context, result.reason, isError = true)
     }
 }
