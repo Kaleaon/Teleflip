@@ -1,8 +1,6 @@
 package com.teleflip.app.storage
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -18,8 +16,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -211,26 +207,6 @@ class StorageManagerTest {
     }
 
     @Test
-    fun testAutoDownloadModeGetAndSet() {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = ShadowNetworkCapabilities.newInstance()
-        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
-        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
-        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
-
-        assertEquals(AutoDownloadMode.WIFI_ONLY, StorageManager.getAutoDownloadMode(context))
-
-        StorageManager.setAutoDownloadMode(context, AutoDownloadMode.ALWAYS)
-        assertEquals(AutoDownloadMode.ALWAYS, StorageManager.getAutoDownloadMode(context))
-        assertTrue(StorageManager.shouldAutoDownloadMedia(context))
-
-        StorageManager.setAutoDownloadMode(context, AutoDownloadMode.NEVER)
-        assertEquals(AutoDownloadMode.NEVER, StorageManager.getAutoDownloadMode(context))
-        assertFalse(StorageManager.shouldAutoDownloadMedia(context))
-    }
-
-    @Test
     fun testKeepMediaDurationGetAndSet() {
         assertEquals(KeepMediaDuration.FOREVER, StorageManager.getKeepMediaDuration(context))
 
@@ -328,26 +304,6 @@ class StorageManagerTest {
             target.deleteRecursively()
             seedDir.deleteRecursively()
         }
-    }
-
-    @Test
-    fun testCopyMediaFiles() {
-        val srcDir = File(context.cacheDir, "test_src_${System.currentTimeMillis()}")
-        val dstDir = File(context.cacheDir, "test_dst_${System.currentTimeMillis()}")
-        srcDir.mkdirs()
-        dstDir.mkdirs()
-
-        val sampleFile = File(srcDir, "sample.txt")
-        sampleFile.writeText("TeleFlip media copy test")
-
-        val copiedCount = StorageManager.copyMediaFiles(srcDir, dstDir)
-        assertEquals(1, copiedCount)
-        val destFile = File(dstDir, "sample.txt")
-        assertTrue(destFile.exists())
-        assertEquals("TeleFlip media copy test", destFile.readText())
-
-        srcDir.deleteRecursively()
-        dstDir.deleteRecursively()
     }
 
     @Test

@@ -50,6 +50,7 @@ class FileUpdateFlow(
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val localFilePath: (TdApi.File) -> String?,
     private val clearPendingDownload: (Int) -> Unit,
+    private val updateWallpaperFilePath: (Int, String?) -> Unit = { _, _ -> },
 ) {
     fun removeDownloadProgress(fileId: Int) {
         lastProgressEmittedAtMs.remove(fileId)
@@ -104,6 +105,7 @@ class FileUpdateFlow(
             avatarDownloadsInFlight.remove(file.id)
         }
         updateCustomEmojiFilePath(file.id, path)
+        updateWallpaperFilePath(file.id, path)
         updateIndexedChatAvatars(file.id, path)
         updateIndexedMessages(file.id, path)
         if (path != null && com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(context)) {

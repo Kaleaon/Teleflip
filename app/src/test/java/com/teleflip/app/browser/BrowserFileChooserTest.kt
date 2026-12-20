@@ -3,10 +3,16 @@
 package com.teleflip.app.browser
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
 import android.net.Uri
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.R
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +22,8 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(AndroidJUnit4::class)
 class BrowserFileChooserTest {
@@ -135,7 +143,8 @@ class BrowserFileChooserTest {
     fun `destroy cancels pending ValueCallback silently once and clears state`() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val announcements = mutableListOf<String>()
-        val controller = BrowserFileChooserController(activity) { announcements.add(it) }
+        val launched = mutableListOf<Intent>()
+        val controller = BrowserFileChooserController(activity, announcements::add, launched::add)
         val received = mutableListOf<Array<Uri>?>()
         val callback = ValueCallback<Array<Uri>> { value -> received.add(value) }
         val params = mock(WebChromeClient.FileChooserParams::class.java)
@@ -143,6 +152,7 @@ class BrowserFileChooserTest {
         `when`(params.mode).thenReturn(WebChromeClient.FileChooserParams.MODE_OPEN)
 
         assertTrue(controller.onShowFileChooser(callback, params))
+        assertEquals(1, launched.size)
 
         controller.destroy()
         controller.destroy()
@@ -150,6 +160,121 @@ class BrowserFileChooserTest {
         assertEquals(1, received.size)
         assertNull(received.single())
         assertTrue(announcements.isEmpty())
-        assertFalse(controller.onActivityResult(7101, Activity.RESULT_CANCELED, null))
+        val lateIntent = Intent().setData(Uri.parse("content://com.example/late.png"))
+        assertFalse(controller.onActivityResult(Activity.RESULT_OK, lateIntent))
+        assertFalse(controller.onActivityResult(Activity.RESULT_CANCELED, null))
+        assertEquals(1, received.size)
+        assertTrue(announcements.isEmpty())
+    }
+
+    @Test
+    fun `successful single and multiple URI delivery invokes callback and announces`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val announcements = mutableListOf<String>()
+        val launched = mutableListOf<Intent>()
+        val controller = BrowserFileChooserController(activity, announcements::add, launched::add)
+
+        val singleReceived = mutableListOf<Array<Uri>?>()
+        val singleParams = mock(WebChromeClient.FileChooserParams::class.java)
+        `when`(singleParams.acceptTypes).thenReturn(arrayOf("image/png"))
+        `when`(singleParams.mode).thenReturn(WebChromeClient.FileChooserParams.MODE_OPEN)
+
+        assertTrue(controller.onShowFileChooser({ singleReceived.add(it) }, singleParams))
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT, launched.last().action)
+        assertEquals("image/png", launched.last().type)
+        assertFalse(launched.last().getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, true))
+
+        val singleUri = Uri.parse("content://com.example/one.png")
+        assertTrue(controller.onActivityResult(Activity.RESULT_OK, Intent().setData(singleUri)))
+        assertEquals(1, singleReceived.size)
+        assertArrayEquals(arrayOf(singleUri), singleReceived.single())
+        assertEquals(listOf(activity.getString(R.string.browser_file_chooser_chosen)), announcements)
+
+        announcements.clear()
+        val multiReceived = mutableListOf<Array<Uri>?>()
+        val multiParams = mock(WebChromeClient.FileChooserParams::class.java)
+        `when`(multiParams.acceptTypes).thenReturn(arrayOf("image/png", "application/pdf"))
+        `when`(multiParams.mode).thenReturn(WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
+
+        assertTrue(controller.onShowFileChooser({ multiReceived.add(it) }, multiParams))
+        assertTrue(launched.last().getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
+
+        val uriA = Uri.parse("content://com.example/a.png")
+        val uriB = Uri.parse("content://com.example/b.pdf")
+        val clipData =
+            ClipData.newRawUri("files", uriA).apply {
+                addItem(ClipData.Item(uriB))
+            }
+        assertTrue(controller.onActivityResult(Activity.RESULT_OK, Intent().apply { this.clipData = clipData }))
+        assertEquals(1, multiReceived.size)
+        assertArrayEquals(arrayOf(uriA, uriB), multiReceived.single())
+        assertEquals(listOf(activity.getString(R.string.browser_file_chooser_chosen)), announcements)
+    }
+
+    @Test
+    fun `canceled result delivers null without announcing`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val announcements = mutableListOf<String>()
+        val controller = BrowserFileChooserController(activity, announcements::add) {}
+        val received = mutableListOf<Array<Uri>?>()
+        val params = mock(WebChromeClient.FileChooserParams::class.java)
+        `when`(params.acceptTypes).thenReturn(emptyArray())
+        `when`(params.mode).thenReturn(WebChromeClient.FileChooserParams.MODE_OPEN)
+
+        assertTrue(controller.onShowFileChooser({ received.add(it) }, params))
+        assertTrue(controller.onActivityResult(Activity.RESULT_CANCELED, null))
+
+        assertEquals(1, received.size)
+        assertNull(received.single())
+        assertTrue(announcements.isEmpty())
+    }
+
+    @Test
+    fun `ActivityNotFoundException cancels callback and shows error status`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val announcements = mutableListOf<String>()
+        val controller =
+            BrowserFileChooserController(activity, announcements::add) {
+                throw ActivityNotFoundException("No picker")
+            }
+        val received = mutableListOf<Array<Uri>?>()
+        val params = mock(WebChromeClient.FileChooserParams::class.java)
+        `when`(params.acceptTypes).thenReturn(emptyArray())
+        `when`(params.mode).thenReturn(WebChromeClient.FileChooserParams.MODE_OPEN)
+
+        assertTrue(controller.onShowFileChooser({ received.add(it) }, params))
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(1, received.size)
+        assertNull(received.single())
+        assertTrue(announcements.isEmpty())
+        val statusText =
+            activity.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.text?.toString()
+                ?: ShadowToast.getTextOfLatestToast()
+        assertEquals(
+            activity.getString(R.string.browser_file_chooser_unavailable),
+            statusText,
+        )
+        assertFalse(controller.onActivityResult(Activity.RESULT_CANCELED, null))
+    }
+
+    @Test
+    fun `late result while activity is finishing delivers null without announcing`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val announcements = mutableListOf<String>()
+        val controller = BrowserFileChooserController(activity, announcements::add) {}
+        val received = mutableListOf<Array<Uri>?>()
+        val params = mock(WebChromeClient.FileChooserParams::class.java)
+        `when`(params.acceptTypes).thenReturn(emptyArray())
+        `when`(params.mode).thenReturn(WebChromeClient.FileChooserParams.MODE_OPEN)
+
+        assertTrue(controller.onShowFileChooser({ received.add(it) }, params))
+        activity.finish()
+
+        val uri = Uri.parse("content://com.example/late.png")
+        assertTrue(controller.onActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
+        assertEquals(1, received.size)
+        assertNull(received.single())
+        assertTrue(announcements.isEmpty())
     }
 }

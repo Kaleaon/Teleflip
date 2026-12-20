@@ -1,73 +1,91 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="?attr/tfSurface"
-    android:padding="12dp">
+    android:background="?attr/tfSurface">
 
-    <com.teleflip.app.ui.SectionHeaderView
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="System Diagnostics &amp; Error Log"
-        android:textColor="?attr/tfFocusGold"
-        android:textSize="15sp"
-        android:textStyle="bold"
-        android:paddingBottom="6dp" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
-    <TextView
-        android:id="@+id/tv_diag_summary"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="ADB Tag: TELEFLIP_REPORT\nLog File: /sdcard/.../teleflip_reports.log"
-        android:textColor="?attr/tfTextSecondary"
-        android:textSize="12sp"
-        android:paddingBottom="6dp" />
+        <com.teleflip.app.ui.SectionHeaderView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="System Diagnostics &amp; Error Log"
+            android:textColor="?attr/tfFocusGold"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:paddingBottom="2dp" />
+
+        <TextView
+            android:id="@+id/tv_diag_summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ADB Tag: TELEFLIP_REPORT\nLog File: /sdcard/.../teleflip_reports.log"
+            android:textColor="?attr/tfTextSecondary"
+            android:textSize="12sp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:paddingBottom="2dp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/tfSoftkeyDivider"
+            android:layout_marginBottom="2dp" />
+
+        <ScrollView
+            android:id="@+id/scroll_diag_logs"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_scroll_focus_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusDown="@+id/btn_close_diag">
+
+            <TextView
+                android:id="@+id/tv_diag_logs"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Loading logs..."
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="12sp"
+                android:fontFamily="monospace"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:padding="4dp" />
+
+        </ScrollView>
+
+        <Button
+            android:id="@+id/btn_close_diag"
+            style="@style/Widget.TeleFlip.Button.Compact36"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Close (or Press Back)"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@+id/scroll_diag_logs"
+            android:layout_marginTop="4dp" />
+
+    </LinearLayout>
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="?attr/tfSoftkeyDivider"
-        android:layout_marginBottom="6dp" />
-
-    <ScrollView
-        android:id="@+id/scroll_diag_logs"
-        android:layout_width="match_parent"
-        android:layout_height="220dp"
-        android:background="@drawable/bg_scroll_focus_selector"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:nextFocusDown="@+id/btn_close_diag">
-
-        <TextView
-            android:id="@+id/tv_diag_logs"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Loading logs..."
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="12sp"
-            android:fontFamily="monospace"
-            android:focusable="false"
-            android:focusableInTouchMode="false"
-            android:padding="4dp" />
-
-    </ScrollView>
-
-    <Button
-        android:id="@+id/btn_close_diag"
-        style="@style/Widget.TeleFlip.Button.Compact38"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Close (or Press Back)"
-        android:textColor="?attr/tfTextPrimary"
-        android:textSize="14sp"
-        android:textStyle="bold"
-        android:background="@drawable/bg_button_selector"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:nextFocusUp="@+id/scroll_diag_logs"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp" />
+        android:background="?attr/tfSoftkeyDivider" />
 
     <include layout="@layout/layout_softkeys" />
 

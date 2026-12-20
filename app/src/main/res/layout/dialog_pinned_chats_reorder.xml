@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/tfBackground">
+
+    <!-- Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="?attr/tfSurface"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/tv_pinned_reorder_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="📌 Reorder Pinned Chats"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:singleLine="true"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/tv_pinned_reorder_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Main · Keypad 1-9 order"
+            android:textColor="?attr/tfTextSecondary"
+            android:textSize="12sp"
+            android:layout_marginTop="2dp"
+            android:singleLine="true"
+            android:ellipsize="end" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <!-- Scrollable Pinned Chats List -->
+    <ScrollView
+        android:id="@+id/scroll_pinned_chats_reorder"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="10dp">
+
+            <TextView
+                android:id="@+id/tv_pinned_reorder_error"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/tfTextError"
+                android:textSize="12sp"
+                android:visibility="gone"
+                android:accessibilityLiveRegion="assertive"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/tv_pinned_reorder_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Pin at least two chats to reorder them."
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:visibility="gone"
+                android:layout_marginBottom="8dp" />
+
+            <LinearLayout
+                android:id="@+id/layout_pinned_chats_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Single-line Confirmation Banner -->
+    <View
+        android:id="@+id/divider_pinned_reorder_status"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tv_pinned_reorder_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/tfSurface"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:textColor="?attr/tfTextAccent"
+        android:textSize="12sp"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:accessibilityLiveRegion="polite"
+        android:visibility="gone" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

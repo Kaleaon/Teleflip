@@ -140,6 +140,21 @@
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusUp="@+id/btn_mcp_save"
+                android:nextFocusDown="@+id/btn_mcp_speech_test"
+                android:layout_marginBottom="6dp" />
+
+            <Button
+                android:id="@+id/btn_mcp_speech_test"
+                style="@style/Widget.TeleFlip.Button.Compact38"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/mcp_test_title"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="14sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/btn_mcp_disable"
                 android:nextFocusDown="@+id/btn_mcp_close"
                 android:layout_marginBottom="6dp" />
 
@@ -154,7 +169,7 @@
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/btn_mcp_disable"
+                android:nextFocusUp="@+id/btn_mcp_speech_test"
                 android:layout_marginTop="4dp" />
 
         </LinearLayout>

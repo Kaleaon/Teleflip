@@ -9,7 +9,6 @@ import android.text.SpannableStringBuilder
 import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
 import android.text.style.StyleSpan
-import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
@@ -95,7 +94,7 @@ object StickerEffectDecorator {
             ssb.append(ViewCountLabel.compact(reaction.totalCount.coerceAtLeast(1)))
             if (key == ReactionMapper.PAID_KEY) {
                 ssb.setSpan(
-                    ForegroundColorSpan(ContextCompat.getColor(context, R.color.focus_highlight_gold)),
+                    ForegroundColorSpan(ThemeApplier.resolveColor(context, R.attr.tfFocusGold)),
                     chipStart,
                     ssb.length,
                     Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,

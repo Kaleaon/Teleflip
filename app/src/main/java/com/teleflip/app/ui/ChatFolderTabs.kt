@@ -93,7 +93,7 @@ class ChatFolderTabs(
                     setTag(R.id.tag_folder_tab_title, folder.title)
                     text = formatFolderTabLabel(folder.title, unread)
                     contentDescription = formatFolderTabContentDescription(folder.title, unread)
-                    setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                    setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextPrimary))
                     textSize = 13f
                     gravity = android.view.Gravity.CENTER
                     minWidth = dpToPx(48)

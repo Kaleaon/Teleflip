@@ -104,7 +104,6 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_passcode_reset_confirm.xml",
             "app/src/main/res/layout/dialog_qr_scanner.xml",
             "app/src/main/res/layout/dialog_search.xml",
-            "app/src/main/res/layout/dialog_search_in_chat.xml",
             "app/src/main/res/layout/dialog_symbol_item.xml",
             "app/src/main/res/layout/dialog_symbols.xml",
             "app/src/main/res/layout/dialog_telegram_faq.xml",
@@ -127,6 +126,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_sticker_pack_preview.xml",
             "app/src/main/res/layout/dialog_encryption_key.xml",
             "app/src/main/res/layout/dialog_create_checklist.xml",
+            "app/src/main/res/layout/dialog_pinned_chats_reorder.xml",
             "app/src/main/res/layout/dialog_saved_messages_hub.xml",
             "app/src/main/res/layout/item_saved_messages_hub.xml",
             // QR scanner dialog (CI #1746 drift): badge/hint raised
@@ -272,8 +272,6 @@ class TextSizeDriftTest {
                 listOf("@+id/btn_close_keypad" to minPrimarySp),
             "app/src/main/res/layout/dialog_new_chat.xml" to
                 listOf("@+id/btn_cancel_new_chat" to minPrimarySp),
-            "app/src/main/res/layout/dialog_search_in_chat.xml" to
-                listOf("@+id/tv_search_in_chat_title" to minPrimarySp),
             "app/src/main/res/layout/view_active_call_overlay.xml" to
                 listOf("@+id/tv_overlay_name" to minPrimarySp),
             "app/src/main/res/layout/view_login.xml" to
@@ -548,7 +546,6 @@ private val textWidgetTags =
  */
 private val fixedHeightContainerAllowlist =
     setOf(
-        "dialog_diagnostics.xml:ScrollView:@+id/scroll_diag_logs:220dp",
         "dialog_media_picker.xml:FrameLayout:<no-id>:280dp",
         "item_gif_grid.xml:LinearLayout:<no-id>:100dp",
         "item_sticker_grid.xml:FrameLayout:<no-id>:72dp",

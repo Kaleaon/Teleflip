@@ -184,6 +184,13 @@ object AccountSlotPolicy {
         } else {
             "chatcache-acct${normalizeSlot(slot)}"
         }
+
+    /**
+     * Dedicated per-account SharedPreferences file name for notification mute
+     * sets, sound-mute sets, custom sound URIs, and scope flags, isolated from
+     * the shared `teleflip_prefs` file.
+     */
+    fun mutePrefsName(slot: Int): String = "teleflip_mute_prefs_acct${normalizeSlot(slot)}"
 }
 
 /*

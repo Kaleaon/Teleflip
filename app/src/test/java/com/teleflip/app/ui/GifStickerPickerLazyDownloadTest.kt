@@ -350,7 +350,7 @@ class GifStickerPickerLazyDownloadTest {
         pendingCallbacks.forEach { it() }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        assertTrue("Late callback after dismiss must not populate pack items", dialog.currentPack?.items?.isEmpty() == true)
+        assertTrue("Late callback after dismiss must not populate pack items", dialog.packs.isEmpty())
         assertTrue("Late callback after dismiss must not issue downloads", downloadIds.isEmpty())
     }
 

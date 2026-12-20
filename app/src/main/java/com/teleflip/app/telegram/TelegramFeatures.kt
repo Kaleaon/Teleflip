@@ -498,13 +498,26 @@ class TelegramFeatures(
         fromChatId: Long,
         destinationId: Long,
         ids: LongArray,
+        sendCopy: Boolean = false,
+        removeCaption: Boolean = false,
         done: (Result<TdApi.Messages>) -> Unit,
     ) {
         if (ids.isEmpty() || ids.size > 100) {
             done(Result.failure(IllegalArgumentException("Select 1–100 messages")))
             return
         }
-        query(TdApi.ForwardMessages(destinationId, null, fromChatId, ids.distinct().sorted().toLongArray(), null, false, false), done)
+        query(
+            TdApi.ForwardMessages(
+                destinationId,
+                null,
+                fromChatId,
+                ids.distinct().sorted().toLongArray(),
+                null,
+                sendCopy,
+                removeCaption,
+            ),
+            done,
+        )
     }
 
     @Suppress("LongParameterList")

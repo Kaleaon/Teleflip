@@ -28,15 +28,22 @@ class DialogFocusFlow(
 
     var savedFocusView: View? = null
 
+    private var pendingRestoreRunnable: Runnable? = null
+    private var pendingRestoreContainer: View? = null
+    private var pendingRestoreTarget: View? = null
+    private var restoreGeneration: Long = 0L
+
     fun captureFocusForDialog() {
+        val inheritedTarget = cancelPendingRestore()
         if (activeDialogCount == 0 && savedFocusView == null) {
-            savedFocusView = currentFocusedView()
+            savedFocusView = inheritedTarget ?: currentFocusedView()
         }
     }
 
     fun onDialogShown() {
+        val inheritedTarget = cancelPendingRestore()
         if (activeDialogCount == 0 && savedFocusView == null) {
-            savedFocusView = currentFocusedView()
+            savedFocusView = inheritedTarget ?: currentFocusedView()
         }
         activeDialogCount++
         softkeyManager().setSoftkeyBarVisible(false)
@@ -51,26 +58,51 @@ class DialogFocusFlow(
             softkeyManager().setSoftkeyBarVisible(true)
             val targetView = savedFocusView
             savedFocusView = null
+            cancelPendingRestore()
+            val generation = restoreGeneration
             val postContainer = targetView?.takeIf { it.isAttachedToWindow } ?: mainContainer()
-            postContainer.post {
-                val container = mainContainer()
-                val focusedView =
-                    if (canRestoreFocusTo(targetView) && targetView?.requestFocus() == true) {
-                        targetView
-                    } else {
-                        focusCurrentScreenTopTarget()
-                        val current = container.findFocus()
-                        if (current == null || current == container) {
-                            focusFirstVisibleDescendant(container)
-                        } else {
-                            current
-                        }
+            val restoreRunnable =
+                Runnable {
+                    if (activeDialogCount > 0 || restoreGeneration != generation) {
+                        return@Runnable
                     }
-                focusedView?.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
-            }
+                    pendingRestoreRunnable = null
+                    pendingRestoreContainer = null
+                    pendingRestoreTarget = null
+                    val container = mainContainer()
+                    val focusedView =
+                        if (canRestoreFocusTo(targetView) && targetView?.requestFocus() == true) {
+                            targetView
+                        } else {
+                            focusCurrentScreenTopTarget()
+                            val current = container.findFocus()
+                            if (current == null || current == container) {
+                                focusFirstVisibleDescendant(container)
+                            } else {
+                                current
+                            }
+                        }
+                    focusedView?.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+                }
+            pendingRestoreTarget = targetView
+            pendingRestoreContainer = postContainer
+            pendingRestoreRunnable = restoreRunnable
+            postContainer.post(restoreRunnable)
         }
         updateActiveCallOverlay()
         updateUndoBannerAndSoftkey()
+    }
+
+    private fun cancelPendingRestore(): View? {
+        pendingRestoreRunnable?.let { runnable ->
+            pendingRestoreContainer?.removeCallbacks(runnable)
+        }
+        val inheritedTarget = pendingRestoreTarget
+        pendingRestoreRunnable = null
+        pendingRestoreContainer = null
+        pendingRestoreTarget = null
+        restoreGeneration++
+        return inheritedTarget
     }
 
     private fun currentFocusedView(): View? = activity.currentFocus ?: activity.window?.decorView?.findFocus()

@@ -111,6 +111,21 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/liv_api_hash"
+            android:nextFocusDown="@id/btn_undo_timeout"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Undo Timeout Setting -->
+        <Button
+            android:id="@+id/btn_undo_timeout"
+            style="@style/Widget.TeleFlip.Button.Action42"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="↩ Undo Timeout: 5s (Default)"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_keypad_timeout"
             android:nextFocusDown="@id/btn_toggle_bg_notifications"
             android:layout_marginBottom="12dp" />
 
@@ -125,7 +140,7 @@
             android:textSize="13sp"
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_keypad_timeout"
+            android:nextFocusUp="@id/btn_undo_timeout"
             android:nextFocusDown="@id/btn_notification_scopes"
             android:layout_marginBottom="12dp" />
 
@@ -699,6 +714,21 @@
             android:background="@drawable/bg_item_selector"
             android:focusable="true"
             android:nextFocusUp="@id/btn_telegram_faq"
+            android:nextFocusDown="@id/btn_diagnostics"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Diagnostics & Error Log Button -->
+        <Button
+            android:id="@+id/btn_diagnostics"
+            style="@style/Widget.TeleFlip.Button.Action42"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="🩺 Diagnostics &amp; Error Log"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="14sp"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:nextFocusUp="@id/btn_send_bug_reports"
             android:nextFocusDown="@id/btn_save_config"
             android:layout_marginBottom="14dp" />
 
@@ -714,7 +744,7 @@
             android:textStyle="bold"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
-            android:nextFocusUp="@id/btn_send_bug_reports"
+            android:nextFocusUp="@id/btn_diagnostics"
             android:nextFocusDown="@id/btn_logout"
             android:layout_marginBottom="12dp" />
 
