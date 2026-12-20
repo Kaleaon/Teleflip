@@ -156,6 +156,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> =
         BasicGroupStateLabel.metaSuffix(chat.basicGroupState),
         SecretChatStateLabel.metaSuffix(chat.secretChatState),
         SecretChatOriginLabel.metaSuffix(chat.secretChatOrigin),
+        SecretChatLayerLabel.metaSuffix(chat.secretChatLayer),
         VerificationWarningLabel.metaSuffix(chat.verificationWarningState),
         RestrictedChatLabel.metaSuffix(chat.restrictionState),
         PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount),

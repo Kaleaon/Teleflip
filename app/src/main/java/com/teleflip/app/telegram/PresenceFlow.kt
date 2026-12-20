@@ -321,8 +321,9 @@ class PresenceFlow(
                 isClosed = secretChat.state is TdApi.SecretChatStateClosed,
             )
         val origin = SecretChatOriginLabel.originOf(secretChat.isOutbound)
-        val changedPending = applySecretChatStateTo(pendingChats, secretChat.id, state, origin)
-        val changedLive = applySecretChatStateTo(chatMap, secretChat.id, state, origin)
+        val layer = secretChat.layer.coerceAtLeast(0)
+        val changedPending = applySecretChatStateTo(pendingChats, secretChat.id, state, origin, layer)
+        val changedLive = applySecretChatStateTo(chatMap, secretChat.id, state, origin, layer)
         if (changedPending || changedLive) {
             scheduleChatListFlush()
         }
@@ -333,6 +334,7 @@ class PresenceFlow(
         secretChatId: Int,
         state: Int,
         origin: Int,
+        layer: Int,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -341,7 +343,7 @@ class PresenceFlow(
                     it.value.isSecretChat && it.value.secretChatId == secretChatId
                 }
             entry?.let {
-                val updated = it.value.copy(secretChatState = state, secretChatOrigin = origin)
+                val updated = it.value.copy(secretChatState = state, secretChatOrigin = origin, secretChatLayer = layer)
                 if (updated != it.value) {
                     chatsById[it.key] = updated
                     changed = true

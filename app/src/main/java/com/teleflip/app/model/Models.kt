@@ -340,6 +340,12 @@ data class ChatModel(
     // or not a secret chat, 1 started by you,
     // 2 started by them. Display only.
     val secretChatOrigin: Int = 0,
+    // TdApi.SecretChat.layer (protocol layer of
+    // the secret chat), kept live by
+    // UpdateSecretChat (slice 431). Positive-only:
+    // 0 = unknown or not a secret chat, silent.
+    // Display only.
+    val secretChatLayer: Int = 0,
     // Supergroup member list is hidden from
     // ordinary members, from
     // TdApi.SupergroupFullInfo.hasHiddenMembers

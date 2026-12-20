@@ -253,6 +253,10 @@ data class CachedChat(
     // for the same cold-start reason. Default
     // 0 keeps older lines decoding as unknown.
     val secretChatOrigin: Int = 0,
+    // Slice 431 secret-chat layer, persisted for
+    // the same cold-start reason. Default 0
+    // keeps older lines decoding as unknown.
+    val secretChatLayer: Int = 0,
     // Slice 353 hidden-members marker, persisted
     // so it shows on cold start before
     // UpdateSupergroupFullInfo answers. Default
@@ -704,7 +708,7 @@ data class CachedChat(
             isInfoLockedGroup = isInfoLockedGroup,
             isTopicsLockedGroup = isTopicsLockedGroup,
             isTagEditableGroup = isTagEditableGroup,
-            secretChatState = secretChatState, secretChatOrigin = secretChatOrigin,
+            secretChatState = secretChatState, secretChatOrigin = secretChatOrigin, secretChatLayer = secretChatLayer,
             hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers, canSetLocation = canSetLocation, canSetStickerSet = canSetStickerSet,
             hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
             usesUnofficialApp = usesUnofficialApp, canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam, canGetStatistics = canGetStatistics,
@@ -805,7 +809,7 @@ data class CachedChat(
                 isInfoLockedGroup = model.isInfoLockedGroup,
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
                 isTagEditableGroup = model.isTagEditableGroup,
-                secretChatState = model.secretChatState, secretChatOrigin = model.secretChatOrigin,
+                secretChatState = model.secretChatState, secretChatOrigin = model.secretChatOrigin, secretChatLayer = model.secretChatLayer,
                 hasHiddenMembers = model.hasHiddenMembers, canHideMembers = model.canHideMembers, canSetLocation = model.canSetLocation,
                 hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled, canGetRevenueStatistics = model.canGetRevenueStatistics,
                 usesUnofficialApp = model.usesUnofficialApp, canToggleAggressiveAntiSpam = model.canToggleAggressiveAntiSpam,
@@ -1621,6 +1625,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasMessageSenderChoice", chat.hasMessageSenderChoice)
         w.nonZeroIntField("secretChatState", chat.secretChatState)
         w.nonZeroIntField("secretChatOrigin", chat.secretChatOrigin)
+        w.nonZeroIntField("secretChatLayer", chat.secretChatLayer.coerceAtLeast(0))
         w.trueBooleanField("hasHiddenMembers", chat.hasHiddenMembers)
         w.trueBooleanField("hasAggressiveAntiSpamEnabled", chat.hasAggressiveAntiSpamEnabled)
         w.trueBooleanField("usesUnofficialApp", chat.usesUnofficialApp)
@@ -1714,7 +1719,7 @@ object ChatCacheCodec {
     fun decodeChat(line: String): CachedChat? {
         val fields = JsonParser(line).parseObject() ?: return null
         return CachedChat(
-            id = fieldLong(fields, "id", 0L),
+            id = fieldLong(fields, "id", 0L), secretChatLayer = fieldInt(fields, "secretChatLayer", 0),
             title = fieldString(fields, "title", ""), botCanJoinAttachmentMenu = fieldBoolean(fields, "botCanJoinAttachmentMenu", false),
             lastMessage = fieldString(fields, "lastMessage", ""), botHasTopicSidebar = fieldBoolean(fields, "botHasTopicSidebar", false),
             time = fieldString(fields, "time", ""), botActiveUserCount = fieldInt(fields, "botActiveUserCount", 0),

@@ -166,7 +166,10 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isInfoLockedGroup)
         assertEquals(false, legacy?.isTopicsLockedGroup)
         assertEquals(listOf(false, false), listOf(legacy?.isTagEditableGroup, legacy?.botHasTopicSidebar))
-        assertEquals(listOf(0, 0, false, false), listOf(legacy?.secretChatState, legacy?.secretChatOrigin, legacy?.botAllowsTopicCreation, legacy?.botIsGuard))
+        assertEquals(
+            listOf(0, 0, 0, false, false),
+            listOf(legacy?.secretChatState, legacy?.secretChatOrigin, legacy?.secretChatLayer, legacy?.botAllowsTopicCreation, legacy?.botIsGuard),
+        )
         assertEquals(listOf(false, false, false), listOf(legacy?.hasHiddenMembers, legacy?.hasAggressiveAntiSpamEnabled, legacy?.botHasTopics))
         assertEquals(listOf(false, false, false), listOf(legacy?.usesUnofficialApp, legacy?.botSupportsGuestQueries, legacy?.botCanJoinAttachmentMenu))
         assertEquals(0, legacy?.groupInCommonCount)
@@ -331,7 +334,8 @@ class ChatCacheTest {
                 isPollsOffGroup = true,
                 isInfoLockedGroup = true,
                 isTopicsLockedGroup = true, botSupportsGuestQueries = true, botCanJoinAttachmentMenu = true, botHasTopicSidebar = true,
-                isTagEditableGroup = true, secretChatOrigin = 1, botCanManageBots = true, botHasTopics = true, botAllowsTopicCreation = true, botIsGuard = true,
+                isTagEditableGroup = true, secretChatOrigin = 1, secretChatLayer = 144, botCanManageBots = true, botHasTopics = true,
+                botAllowsTopicCreation = true, botIsGuard = true,
                 secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
                 hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true, mainProfileTabState = 1,
                 previewHidden = true, storyPosterHidden = true, hasCustomStorySound = true, hasCustomSound = true, muteUntilEpochSeconds = 1800000000L,
@@ -666,7 +670,8 @@ class ChatCacheTest {
             "myRoleState", "pendingRatingLevel",
             "basicGroupState",
             "isTagEditableGroup",
-            "secretChatState", "secretChatOrigin", "hasCustomEmojiStickerSet", "mentionAlertsOff", "pinnedAlertsOff", "storiesMuted", "previewHidden",
+            "secretChatState", "secretChatOrigin", "secretChatLayer", "hasCustomEmojiStickerSet", "mentionAlertsOff", "pinnedAlertsOff",
+            "storiesMuted", "previewHidden",
             "storyPosterHidden", "hasCustomStorySound", "hasCustomSound", "muteUntilEpochSeconds", "birthdateCode",
             "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics", "canGetStarRevenueStatistics",
             "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction", "hasTonWalletCard", "hasBusinessInfo", "hasPublicPhoto", "hasPersonalPhoto",
@@ -758,7 +763,7 @@ private fun sampleChat(id: Long): CachedChat =
         isPollsOffGroup = true,
         isInfoLockedGroup = true,
         isTopicsLockedGroup = true,
-        isTagEditableGroup = true, secretChatOrigin = 1,
+        isTagEditableGroup = true, secretChatOrigin = 1, secretChatLayer = 144,
         secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
         hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true,
         previewHidden = true, storyPosterHidden = true, hasCustomStorySound = true, hasCustomSound = true, muteUntilEpochSeconds = 1800000000L,
