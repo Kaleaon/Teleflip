@@ -213,7 +213,7 @@
     <string name="mcp_token_hint">Bearer token (optional)</string>
     <string name="mcp_not_configured">Speech server not set up yet</string>
     <string name="mcp_server_unreachable">Server unreachable</string>
-    <string name="mcp_test_title">🎤 MCP Speech Test</string>
+    <string name="mcp_test_title">🎤 Speech Server Test</string>
     <string name="mcp_record_clip">Record test clip</string>
     <string name="mcp_stop_and_send">Stop &amp; send</string>
     <string name="mcp_send_last">Send last recording</string>

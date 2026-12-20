@@ -126,7 +126,8 @@ class ChatBoostPolicyTest {
         assertTrue(ChatBoostPolicy.formatError("BOOST_WAIT_COOLDOWN").contains("cooldown", ignoreCase = true))
         assertTrue(ChatBoostPolicy.formatError("CHAT_INVALID").contains("cannot be boosted", ignoreCase = true))
         assertTrue(ChatBoostPolicy.formatError("BOOST_LINK_INVALID").contains("invalid", ignoreCase = true))
-        assertEquals("Boost error: NETWORK_TIMEOUT", ChatBoostPolicy.formatError("NETWORK_TIMEOUT"))
+        assertEquals("Connection problem. Check your signal and try again.", ChatBoostPolicy.formatError("NETWORK_TIMEOUT"))
+        assertEquals("Could not complete boost action.", ChatBoostPolicy.formatError("CUSTOM_UNKNOWN_CODE"))
         assertEquals("Could not complete boost action.", ChatBoostPolicy.formatError("  "))
     }
 }

@@ -100,6 +100,9 @@ class MediaViewerDialog(
 
     internal var titleProvider: ((MessageModel, Int, Int) -> String)? = null
 
+    internal val currentMessage: MessageModel
+        get() = message
+
     private var ivPhoto: ImageView? = null
     private var vvVideo: VideoView? = null
     private var tvZoomBadge: TextView? = null
@@ -128,11 +131,14 @@ class MediaViewerDialog(
     private var mediaResolveJob: Job? = null
 
     private var layoutViewerControls: View? = null
+    private var layoutStepControls: View? = null
+    private var btnPrev: Button? = null
     private var btnPlayPause: Button? = null
     private var btnRewind: Button? = null
     private var btnFastForward: Button? = null
     private var btnSpeed: Button? = null
     private var btnSave: Button? = null
+    private var btnNext: Button? = null
     private var layoutFooterActions: View? = null
     private var footerButtons: List<Button> = emptyList()
 
@@ -241,6 +247,7 @@ class MediaViewerDialog(
             mediaLabelProvider = { resolveDownloadMediaLabel(isVideoMedia) },
             onMessageUpdated = ::updateMessage,
             onDownloadState = applyDownloadState,
+            playlistProvider = { playlist },
         )
     }
 
@@ -299,14 +306,19 @@ class MediaViewerDialog(
             }
 
         layoutViewerControls = findViewById(R.id.layout_viewer_controls)
+        layoutStepControls = findViewById(R.id.layout_viewer_step_controls)
+        btnPrev = findViewById(R.id.btn_viewer_prev)
         btnPlayPause = findViewById(R.id.btn_viewer_play_pause)
         btnRewind = findViewById(R.id.btn_viewer_rewind)
         btnFastForward = findViewById(R.id.btn_viewer_fast_forward)
         btnSpeed = findViewById(R.id.btn_viewer_speed)
         btnSave = findViewById(R.id.btn_viewer_save)
+        btnNext = findViewById(R.id.btn_viewer_next)
 
         listOf(
+            Triple(btnPrev, "Previous media (7)") { onStepAdjacent?.invoke(-1) ?: stepPicture(-1) },
             Triple(btnSave, "Save media") { onSaveMedia(message) },
+            Triple(btnNext, "Next media (9)") { onStepAdjacent?.invoke(1) ?: stepPicture(1) },
             Triple(btnPlayPause, "Play or pause video") { toggleVideoPlayback() },
             Triple(btnRewind, "Rewind 5 seconds") { seekVideoBy(-5000) },
             Triple(btnFastForward, "Fast forward 5 seconds") { seekVideoBy(5000) },
@@ -322,6 +334,7 @@ class MediaViewerDialog(
                     listOf(
                         listOfNotNull(btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave),
                         footerButtons,
+                        listOfNotNull(btnPrev, btnNext),
                     ),
                 currentFocus = { currentFocus },
                 labelFor = { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) },
@@ -400,34 +413,36 @@ class MediaViewerDialog(
 
         setupControlBarButtons()
 
+        val positionTag = if (playlist.size > 1) " (${playlistIndex + 1}/${playlist.size})" else ""
         when (currentMessage.mediaType) {
             MediaType.VIDEO, MediaType.ANIMATION -> {
                 val isGif = currentMessage.mediaType == MediaType.ANIMATION
-                tvTitle?.text = if (isGif) "🎞️ GIF Viewer" else "📹 Video Player"
+                val baseTitle = if (isGif) "🎞️ GIF Viewer" else "📹 Video Player"
+                tvTitle?.text = "$baseTitle$positionTag"
                 tvZoomBadge?.text = if (isGif) "LOOP" else formatSpeedLabel(playbackSpeed)
                 updateSoftkeysForVideo()
             }
             MediaType.DOCUMENT -> {
                 when (documentKind) {
                     DocumentMediaPolicy.Kind.VIDEO -> {
-                        tvTitle?.text = "📹 Video Player"
+                        tvTitle?.text = "📹 Video Player$positionTag"
                         tvZoomBadge?.text = formatSpeedLabel(playbackSpeed)
                         updateSoftkeysForVideo()
                     }
                     DocumentMediaPolicy.Kind.GIF -> {
-                        tvTitle?.text = "🎞️ GIF Viewer"
+                        tvTitle?.text = "🎞️ GIF Viewer$positionTag"
                         tvZoomBadge?.text = "LOOP"
                         updateSoftkeysForPhoto()
                     }
                     else -> {
-                        tvTitle?.text = "📷 Photo Viewer"
+                        tvTitle?.text = "📷 Photo Viewer$positionTag"
                         updateSoftkeysForPhoto()
                     }
                 }
             }
             MediaType.STICKER -> {
                 val emoji = currentMessage.stickerEmoji.ifBlank { "Sticker" }
-                tvTitle?.text = "🎨 $emoji Viewer"
+                tvTitle?.text = "🎨 $emoji Viewer$positionTag"
                 if (currentMessage.stickerFormat == "webm") {
                     updateSoftkeysForVideo()
                 } else {
@@ -439,7 +454,6 @@ class MediaViewerDialog(
                     tvTitle?.text = "🔒 Locked Media (⭐ ${currentMessage.starCount} Stars)"
                     updateSoftkeysForLocked()
                 } else {
-                    val positionTag = if (playlist.size > 1) " (${playlistIndex + 1}/${playlist.size})" else ""
                     tvTitle?.text = "🔓 Unlocked Paid Media$positionTag"
                     if (isVideoMedia) {
                         updateSoftkeysForVideo()
@@ -449,7 +463,7 @@ class MediaViewerDialog(
                 }
             }
             else -> {
-                tvTitle?.text = "📷 Photo Viewer"
+                tvTitle?.text = "📷 Photo Viewer$positionTag"
                 updateSoftkeysForPhoto()
             }
         }
@@ -867,6 +881,13 @@ class MediaViewerDialog(
     }
 
     private fun setupControlBarButtons() {
+        val showStepButtons =
+            playlist.size > 1 && !(message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked)
+        layoutStepControls?.visibility = if (showStepButtons) View.VISIBLE else View.GONE
+        btnPrev?.visibility = if (showStepButtons) View.VISIBLE else View.GONE
+        btnNext?.visibility = if (showStepButtons) View.VISIBLE else View.GONE
+        btnPrev?.alpha = if (playlistIndex > 0) 1.0f else 0.45f
+        btnNext?.alpha = if (playlistIndex < playlist.size - 1) 1.0f else 0.45f
         if (isVideoMedia) {
             layoutViewerControls?.visibility = View.VISIBLE
             btnPlayPause?.visibility = View.VISIBLE
@@ -1095,7 +1116,8 @@ class MediaViewerDialog(
         message = playlist[next]
         resetZoomAndPan()
         renderMedia()
-        announce("${message.text}, ${playlistIndex + 1} of ${playlist.size}")
+        val label = MediaViewerGalleryOverlay.stepAnnouncementLabel(message, isVideoMedia)
+        announce("$label, ${playlistIndex + 1} of ${playlist.size}")
         return true
     }
 

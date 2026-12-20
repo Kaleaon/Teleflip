@@ -61,7 +61,9 @@ import com.teleflip.app.model.LocationGroupLabel
 import com.teleflip.app.model.MainProfileTabLabel
 import com.teleflip.app.model.MemberCountLabel
 import com.teleflip.app.model.MemberListUnavailableLabel
+import com.teleflip.app.model.MentionNotificationsLabel
 import com.teleflip.app.model.MessageSenderLabel
+import com.teleflip.app.model.MutedStoriesLabel
 import com.teleflip.app.model.MutualContactLabel
 import com.teleflip.app.model.MyBoostLabel
 import com.teleflip.app.model.MyRoleLabel
@@ -76,6 +78,7 @@ import com.teleflip.app.model.PendingJoinRequestsLabel
 import com.teleflip.app.model.PersonalChatLabel
 import com.teleflip.app.model.PersonalPhotoLabel
 import com.teleflip.app.model.PhonePrivacyExceptionLabel
+import com.teleflip.app.model.PinnedNotificationsLabel
 import com.teleflip.app.model.PinnedStoriesLabel
 import com.teleflip.app.model.PinningOffLabel
 import com.teleflip.app.model.PollsOffLabel
@@ -394,6 +397,9 @@ class ChatListAdapter(
                 GiftButtonLabel.contentDescription(chat.showsGiftButton),
                 UserRatingLabel.contentDescription(chat.userRatingLevel),
                 CustomEmojiStickerSetLabel.contentDescription(chat.hasCustomEmojiStickerSet),
+                MentionNotificationsLabel.contentDescription(chat.mentionAlertsOff),
+                PinnedNotificationsLabel.contentDescription(chat.pinnedAlertsOff),
+                MutedStoriesLabel.contentDescription(chat.storiesMuted),
                 MemberListUnavailableLabel.contentDescription(chat.memberListUnavailable),
                 CannotBeReportedLabel.contentDescription(chat.cannotBeReported),
                 MainProfileTabLabel.contentDescription(chat.mainProfileTabState),
@@ -674,6 +680,9 @@ private fun secondaryProfileMetaSuffixes(chat: ChatModel): List<String> =
         GiftButtonLabel.metaSuffix(chat.showsGiftButton),
         UserRatingLabel.metaSuffix(chat.userRatingLevel),
         CustomEmojiStickerSetLabel.metaSuffix(chat.hasCustomEmojiStickerSet),
+        MentionNotificationsLabel.metaSuffix(chat.mentionAlertsOff),
+        PinnedNotificationsLabel.metaSuffix(chat.pinnedAlertsOff),
+        MutedStoriesLabel.metaSuffix(chat.storiesMuted),
         MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable),
         CannotBeReportedLabel.metaSuffix(chat.cannotBeReported),
         MainProfileTabLabel.metaSuffix(chat.mainProfileTabState),

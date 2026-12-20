@@ -405,6 +405,9 @@ data class CachedChat(
     val showsGiftButton: Boolean = false,
     val userRatingLevel: Int = 0,
     val hasCustomEmojiStickerSet: Boolean = false,
+    val mentionAlertsOff: Boolean = false,
+    val pinnedAlertsOff: Boolean = false,
+    val storiesMuted: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -636,7 +639,7 @@ data class CachedChat(
             isDirectMessagesGroup = isDirectMessagesGroup, memberListUnavailable = memberListUnavailable, userRatingLevel = userRatingLevel,
             isBroadcastGroup = isBroadcastGroup, cannotBeReported = cannotBeReported, noVideoCalls = noVideoCalls, hasProfileAudio = hasProfileAudio,
             hasDirectMessagesGroup = hasDirectMessagesGroup, hasCustomEmojiStickerSet = hasCustomEmojiStickerSet,
-            hasForumTabs = hasForumTabs,
+            hasForumTabs = hasForumTabs, mentionAlertsOff = mentionAlertsOff, pinnedAlertsOff = pinnedAlertsOff, storiesMuted = storiesMuted,
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
             signMessages = signMessages,
             showMessageSender = showMessageSender,
@@ -738,8 +741,8 @@ data class CachedChat(
                 isBroadcastGroup = model.isBroadcastGroup, phonePrivacyException = model.phonePrivacyException, cannotBeCalled = model.cannotBeCalled,
                 hasDirectMessagesGroup = model.hasDirectMessagesGroup, memberListUnavailable = model.memberListUnavailable,
                 hasForumTabs = model.hasForumTabs, cannotBeReported = model.cannotBeReported, noVideoCalls = model.noVideoCalls,
-                hasCustomEmojiStickerSet = model.hasCustomEmojiStickerSet,
-                isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup,
+                hasCustomEmojiStickerSet = model.hasCustomEmojiStickerSet, mentionAlertsOff = model.mentionAlertsOff, pinnedAlertsOff = model.pinnedAlertsOff,
+                isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup, storiesMuted = model.storiesMuted,
                 signMessages = model.signMessages,
                 showMessageSender = model.showMessageSender,
                 hasForumSidebar = model.hasForumSidebar,
@@ -1471,6 +1474,9 @@ object ChatCacheCodec {
         w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
+        w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
+        w.trueBooleanField("pinnedAlertsOff", chat.pinnedAlertsOff)
+        w.trueBooleanField("storiesMuted", chat.storiesMuted)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1640,12 +1646,12 @@ object ChatCacheCodec {
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false),
-            secretChatState = fieldInt(fields, "secretChatState", 0),
+            secretChatState = fieldInt(fields, "secretChatState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),
             hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false),
             hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0),
-            hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false),
+            hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false), storiesMuted = fieldBoolean(fields, "storiesMuted", false),
             giftCount = fieldInt(fields, "giftCount", 0), myBoostCount = fieldInt(fields, "myBoostCount", 0),
             hasPostedToProfileStories = fieldBoolean(fields, "hasPostedToProfileStories", false),
             unrestrictBoostCount = fieldInt(fields, "unrestrictBoostCount", 0), restrictedCount = fieldInt(fields, "restrictedCount", 0),
@@ -1695,7 +1701,7 @@ object ChatCacheCodec {
             lastMessageDate = fieldLong(fields, "lastMessageDate", 0L), cannotBeReported = fieldBoolean(fields, "cannotBeReported", false),
             noVideoCalls = fieldBoolean(fields, "noVideoCalls", false), isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
             hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false), hasTonWalletCard = fieldBoolean(fields, "hasTonWalletCard", false),
-            avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null },
+            avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null }, mentionAlertsOff = fieldBoolean(fields, "mentionAlertsOff", false),
             folderPositions = ChatFolderPolicy.decodeFolderPositions(fieldStringList(fields, "folderPositions")),
         )
     }

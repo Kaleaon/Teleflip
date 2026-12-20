@@ -513,7 +513,10 @@ class CallsScreen(
         try {
             activity.startActivity(dialIntent)
         } catch (e: Exception) {
-            notify("Could not open phone dialer: ${e.message}", true)
+            notify(
+                com.teleflip.app.model.UserErrorFormatter.formatException(e, "Could not open phone dialer."),
+                true,
+            )
         }
     }
 

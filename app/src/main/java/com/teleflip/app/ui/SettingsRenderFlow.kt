@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.BuildConfig
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.McpConfig
@@ -131,6 +132,7 @@ class SettingsRenderFlow(
         val etId = livId?.editText
         val etHash = livHash?.editText
         val btnKeypadTimeout = view.findViewById<Button>(R.id.btn_keypad_timeout)
+        val btnUndoTimeout = view.findViewById<Button>(R.id.btn_undo_timeout)
         val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val btnNotificationScopes = view.findViewById<Button>(R.id.btn_notification_scopes)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
@@ -230,6 +232,7 @@ class SettingsRenderFlow(
                     btnKeepMedia?.text = "⏳ Keep Media: ${snapshot.keepMedia.label}"
                     btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes)}"
                     btnSaveToGallery?.text = "📁 Save to Downloads: ${if (snapshot.saveEnabled) "ON" else "OFF"}"
+                    applySettingsSwitch(btnSaveToGallery, snapshot.saveEnabled, "Save to Downloads")
                 }
         }
         updateStorageLabels()
@@ -499,19 +502,11 @@ class SettingsRenderFlow(
         }
         btnDiagnostics?.setOnClickListener { DiagnosticsDialog(activity).show() }
 
-        fun updateBgPushLabel(enabled: Boolean) {
-            btnBgPush?.text =
-                if (enabled) {
-                    "🔔 Closed-Flip Background Push: ON"
-                } else {
-                    "🔕 Closed-Flip Background Push: OFF"
-                }
-        }
-        updateBgPushLabel(stateA.telegramManager().backgroundPushEnabled)
+        updateBgPushButton(btnBgPush, stateA.telegramManager().backgroundPushEnabled)
         btnBgPush?.setOnClickListener {
             val newState = !stateA.telegramManager().backgroundPushEnabled
             stateA.telegramManager().backgroundPushEnabled = newState
-            updateBgPushLabel(newState)
+            updateBgPushButton(btnBgPush, newState)
             TeleFlipNotificationService.startOrStop(activity, newState)
             actionsA.showToast(if (newState) "Closed-flip background notifications enabled" else "Background notifications disabled", false)
         }
@@ -519,14 +514,11 @@ class SettingsRenderFlow(
             dialogsA.chatMuteBlockedUsersDialogs().showNotificationScopesMenu()
         }
 
-        fun updateSyncContactsLabel(enabled: Boolean) {
-            btnSyncContacts?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
-        }
-        updateSyncContactsLabel(stateA.telegramManager().syncContactsEnabled)
+        updateSyncContactsButton(btnSyncContacts, stateA.telegramManager().syncContactsEnabled)
         btnSyncContacts?.setOnClickListener {
             val newState = !stateA.telegramManager().syncContactsEnabled
             stateA.telegramManager().syncContactsEnabled = newState
-            updateSyncContactsLabel(newState)
+            updateSyncContactsButton(btnSyncContacts, newState)
             if (newState) {
                 val hasPerm =
                     ContextCompat.checkSelfPermission(
@@ -584,6 +576,12 @@ class SettingsRenderFlow(
         btnKeypadTimeout?.setOnClickListener {
             showKeypadTimeoutDialog(btnKeypadTimeout, binding) { updateKeypadTimeoutLabel() }
         }
+        bindUndoTimeoutButton(
+            activity = activity,
+            btnUndoTimeout = btnUndoTimeout,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
 
         val doSave = {
             actionsA.commitActiveInputEngines()
@@ -648,6 +646,7 @@ class SettingsRenderFlow(
                 etId,
                 etHash,
                 btnKeypadTimeout,
+                btnUndoTimeout,
                 btnBgPush,
                 btnNotificationScopes,
                 btnSyncContacts,
@@ -766,6 +765,133 @@ class SettingsRenderFlow(
                 TIMEOUT_SLOW_MS to "900 ms (Slow)",
             )
     }
+}
+
+private fun applySettingsSwitch(
+    button: Button?,
+    enabled: Boolean,
+    label: String,
+) {
+    AccessibilitySemantics.applyToggle(
+        view = button,
+        checked = enabled,
+        role = AccessibilitySemantics.ToggleRole.SWITCH,
+        label = label,
+    )
+}
+
+private fun updateBgPushButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text =
+        if (enabled) {
+            "🔔 Closed-Flip Background Push: ON"
+        } else {
+            "🔕 Closed-Flip Background Push: OFF"
+        }
+    applySettingsSwitch(button, enabled, "Closed-Flip Background Push")
+}
+
+private fun updateSyncContactsButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
+    applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindAccountTtlButton(
+    activity: AppCompatActivity,
+    stateA: SettingsRenderStateA,
+    dialogsA: SettingsRenderDialogsA,
+    btnAccountTtl: Button?,
+    binding: SettingsBinding,
+) {
+    if (btnAccountTtl == null) return
+    var currentTtlDays: Int? = null
+    stateA.telegramManager().features.accountTtl { result ->
+        result.onSuccess { ttl ->
+            activity.runOnUiThread {
+                if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                currentTtlDays = ttl.days
+                btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
+            }
+        }
+    }
+    btnAccountTtl.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.openAccountTtl(
+            cachedDays = currentTtlDays,
+            onUpdated = { updatedDays ->
+                currentTtlDays = updatedDays
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
+                    btnAccountTtl.post { btnAccountTtl.requestFocus() }
+                }
+            },
+            onCancel = {
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnAccountTtl.post { btnAccountTtl.requestFocus() }
+                }
+            },
+        )
+    }
+}
+
+private val UNDO_TIMEOUT_OPTIONS =
+    listOf(
+        5 to "5s (Default)",
+        15 to "15s",
+        30 to "30s",
+        60 to "60s",
+        0 to "Manual (Off)",
+    )
+
+private fun undoTimeoutLabel(seconds: Int): String = UNDO_TIMEOUT_OPTIONS.firstOrNull { it.first == seconds }?.second ?: "5s (Default)"
+
+private fun bindUndoTimeoutButton(
+    activity: AppCompatActivity,
+    btnUndoTimeout: Button?,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (btnUndoTimeout == null) return
+
+    fun updateLabel() {
+        btnUndoTimeout.text = "↩ Undo Timeout: ${undoTimeoutLabel(telegramManager.undoTimeoutSeconds)}"
+    }
+    updateLabel()
+    btnUndoTimeout.setOnClickListener {
+        showUndoTimeoutDialog(activity, btnUndoTimeout, telegramManager, showToast) {
+            updateLabel()
+        }
+    }
+}
+
+private fun showUndoTimeoutDialog(
+    activity: AppCompatActivity,
+    btnUndoTimeout: Button,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+    onChanged: () -> Unit,
+) {
+    val activeSeconds = telegramManager.undoTimeoutSeconds
+    val menuOptions =
+        UNDO_TIMEOUT_OPTIONS.mapIndexed { idx, (seconds, label) ->
+            val check = if (seconds == activeSeconds) "✓ " else ""
+            MenuOption(idx + 1, "$check↩ $label") {
+                telegramManager.undoTimeoutSeconds = seconds
+                onChanged()
+                showToast("Undo timeout set to $label", false)
+                btnUndoTimeout.post { btnUndoTimeout.requestFocus() }
+            }
+        }
+    OptionsMenuDialog(
+        context = activity,
+        title = "↩ Undo Timeout",
+        options = menuOptions,
+        onCancel = { btnUndoTimeout.post { btnUndoTimeout.requestFocus() } },
+    ).show()
 }
 
 private fun bindTranslationLanguageButton(
@@ -900,43 +1026,6 @@ private fun bindArchiveMuteNonContactsButton(
             onDone = {
                 if (!binding.isUnbound && !activity.isDestroyed) {
                     btnArchiveMute.post { btnArchiveMute.requestFocus() }
-                }
-            },
-        )
-    }
-}
-
-private fun bindAccountTtlButton(
-    activity: AppCompatActivity,
-    stateA: SettingsRenderStateA,
-    dialogsA: SettingsRenderDialogsA,
-    btnAccountTtl: Button?,
-    binding: SettingsBinding,
-) {
-    if (btnAccountTtl == null) return
-    var currentTtlDays: Int? = null
-    stateA.telegramManager().features.accountTtl { result ->
-        result.onSuccess { ttl ->
-            activity.runOnUiThread {
-                if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
-                currentTtlDays = ttl.days
-                btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
-            }
-        }
-    }
-    btnAccountTtl.setOnClickListener {
-        dialogsA.featureMenus().privacyMenus.openAccountTtl(
-            cachedDays = currentTtlDays,
-            onUpdated = { updatedDays ->
-                currentTtlDays = updatedDays
-                if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnAccountTtl.text = "Account auto-delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
-                    btnAccountTtl.post { btnAccountTtl.requestFocus() }
-                }
-            },
-            onCancel = {
-                if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnAccountTtl.post { btnAccountTtl.requestFocus() }
                 }
             },
         )

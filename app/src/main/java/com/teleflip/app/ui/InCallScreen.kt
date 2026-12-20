@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.calls.CallLabels
 import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.CallAudioRouteType
@@ -177,6 +178,13 @@ class InCallScreen(
 
         tvMuteInd?.text = if (call.isMuted) "🎤 Mic: Muted" else "🎤 Mic: On"
         btnMute?.text = if (call.isMuted) "Unmute Mic" else "Mute Mic"
+        AccessibilitySemantics.applyToggle(
+            view = btnMute,
+            checked = call.isMuted,
+            role = AccessibilitySemantics.ToggleRole.SWITCH,
+            label = "Mute Microphone",
+            stateDescription = if (call.isMuted) "Muted" else "Unmuted",
+        )
         updateAudioRouteUi(call, tvSpeakerInd, btnSpeaker)
 
         when (call.state) {
@@ -283,6 +291,20 @@ class InCallScreen(
                 call.isSpeakerOn -> "Earpiece"
                 else -> "Speaker"
             }
+        if (hasPicker) {
+            AccessibilitySemantics.applyButtonRole(
+                view = btnSpeaker,
+                label = "Audio Output",
+            )
+        } else {
+            AccessibilitySemantics.applyToggle(
+                view = btnSpeaker,
+                checked = call.isSpeakerOn,
+                role = AccessibilitySemantics.ToggleRole.SWITCH,
+                label = "Speakerphone",
+                stateDescription = if (call.isSpeakerOn) "On" else "Off",
+            )
+        }
         val dialog = audioRouteDialog
         if (dialog != null && dialog.isShowing) {
             if (call.state == CallState.DISCARDED || call.state == CallState.ERROR || call.state == CallState.HANGING_UP) {

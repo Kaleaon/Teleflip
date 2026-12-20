@@ -104,214 +104,253 @@
 
     </LinearLayout>
 
-    <!-- In-Chat Action Banner (Shown when TDLib ChatActionBar is active) -->
+    <!-- Single-Slot Prioritized Top Banner Container (capped at 32dp) -->
     <LinearLayout
-        android:id="@+id/layout_chat_action_banner"
+        android:id="@+id/layout_top_banner_slot"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="36dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:addStatesFromChildren="true"
-        android:background="@drawable/bg_action_banner_selector"
-        android:paddingStart="8dp"
-        android:paddingEnd="6dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:visibility="gone">
+        android:background="?attr/tfSurface">
 
-        <TextView
-            android:id="@+id/tv_action_banner_text"
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Unknown sender"
-            android:textColor="?attr/tfFocusGold"
-            android:textSize="12sp"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:focusable="false"
-            android:layout_marginEnd="6dp" />
+            android:layout_weight="1">
 
-        <Button
-            android:id="@+id/btn_action_banner_primary"
-            android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:minWidth="44dp"
-            android:minHeight="28dp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
-            android:text="Add"
-            android:textAllCaps="false"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:background="@drawable/bg_button_selector"
-            android:focusable="true"
-            android:clickable="true" />
+            <!-- In-Chat Action Banner (Priority 1) -->
+            <LinearLayout
+                android:id="@+id/layout_chat_action_banner"
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:addStatesFromChildren="true"
+                android:background="@drawable/bg_action_banner_selector"
+                android:paddingStart="8dp"
+                android:paddingEnd="4dp"
+                android:visibility="gone">
 
-        <Button
-            android:id="@+id/btn_action_banner_secondary"
+                <TextView
+                    android:id="@+id/tv_action_banner_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Unknown sender"
+                    android:textColor="?attr/tfFocusGold"
+                    android:textSize="12sp"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:layout_marginEnd="4dp" />
+
+                <Button
+                    android:id="@+id/btn_action_banner_primary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:minWidth="36dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:paddingTop="0dp"
+                    android:paddingBottom="0dp"
+                    android:text="Add"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:clickable="true" />
+
+                <Button
+                    android:id="@+id/btn_action_banner_secondary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:minWidth="36dp"
+                    android:minHeight="24dp"
+                    android:layout_marginStart="4dp"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:paddingTop="0dp"
+                    android:paddingBottom="0dp"
+                    android:text="Report/Block"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/tfTextError"
+                    android:textSize="12sp"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:background="@drawable/bg_action_banner_destructive_selector"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/btn_action_banner_dismiss"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:minWidth="28dp"
+                    android:minHeight="24dp"
+                    android:layout_marginStart="4dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="0dp"
+                    android:paddingBottom="0dp"
+                    android:text="✕"
+                    android:textColor="?attr/tfTextSecondary"
+                    android:textSize="12sp"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:contentDescription="Dismiss action banner"
+                    android:background="@drawable/bg_item_selector"
+                    android:focusable="true"
+                    android:clickable="true" />
+
+            </LinearLayout>
+
+            <!-- Saved Messages Active Filter Banner (Priority 2) -->
+            <LinearLayout
+                android:id="@+id/layout_saved_filter_banner"
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="8dp"
+                android:paddingEnd="6dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusDown="@+id/rv_messages"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_saved_filter_banner_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="🏷 Filter active"
+                    android:textColor="?attr/tfFocusGold"
+                    android:textSize="12sp"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+
+            </LinearLayout>
+
+            <!-- Chat Translation Banner (Priority 3) -->
+            <LinearLayout
+                android:id="@+id/layout_translation_banner"
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="8dp"
+                android:paddingEnd="6dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusDown="@+id/rv_messages"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_translation_banner_icon"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🌐"
+                    android:textColor="?attr/tfFocus"
+                    android:textSize="12sp"
+                    android:layout_marginEnd="4dp"
+                    android:focusable="false" />
+
+                <TextView
+                    android:id="@+id/tv_translation_banner_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Translate to EN"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:focusable="false" />
+
+                <TextView
+                    android:id="@+id/tv_translation_banner_lang"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/bg_tab_indicator"
+                    android:paddingStart="5dp"
+                    android:paddingEnd="5dp"
+                    android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
+                    android:text="EN"
+                    android:textColor="?attr/tfFocus"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:focusable="false" />
+
+            </LinearLayout>
+
+            <!-- Pinned Message Banner (Priority 4) -->
+            <LinearLayout
+                android:id="@+id/layout_pinned_banner"
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="8dp"
+                android:paddingEnd="6dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusDown="@+id/rv_messages"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_pinned_banner_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="📌 Pinned message"
+                    android:textColor="?attr/tfFocusGold"
+                    android:textSize="12sp"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+
+            </LinearLayout>
+
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/tv_top_banner_counter"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:minWidth="44dp"
-            android:minHeight="28dp"
+            android:layout_height="24dp"
             android:layout_marginStart="4dp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
-            android:text="Report/Block"
-            android:textAllCaps="false"
-            android:textColor="?attr/tfTextError"
-            android:textSize="12sp"
-            android:background="@drawable/bg_action_banner_destructive_selector"
-            android:focusable="true"
-            android:clickable="true"
-            android:visibility="gone" />
-
-        <Button
-            android:id="@+id/btn_action_banner_dismiss"
-            android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:minWidth="32dp"
-            android:minHeight="28dp"
-            android:layout_marginStart="4dp"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
-            android:text="✕"
+            android:layout_marginEnd="6dp"
+            android:gravity="center"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:background="@drawable/bg_tab_indicator"
+            android:text="1/2"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp"
-            android:contentDescription="Dismiss action banner"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:clickable="true" />
-
-    </LinearLayout>
-
-    <!-- Chat Translation Banner (Shown when chat is translatable or auto-translated) -->
-    <LinearLayout
-        android:id="@+id/layout_translation_banner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/bg_item_selector"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
-        android:layout_marginTop="4dp"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp"
-        android:focusable="true"
-        android:clickable="true"
-        android:nextFocusDown="@+id/layout_pinned_banner"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/tv_translation_banner_icon"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="🌐"
-            android:textColor="?attr/tfFocus"
-            android:textSize="12sp"
-            android:layout_marginEnd="6dp"
-            android:focusable="false" />
-
-        <TextView
-            android:id="@+id/tv_translation_banner_text"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Translate to EN"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="12sp"
             android:textStyle="bold"
             android:maxLines="1"
-            android:ellipsize="end"
-            android:focusable="false" />
-
-        <TextView
-            android:id="@+id/tv_translation_banner_lang"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/bg_tab_indicator"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
-            android:text="EN"
-            android:textColor="?attr/tfFocus"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:maxLines="1"
-            android:focusable="false" />
-
-    </LinearLayout>
-
-    <!-- Saved Messages Active Filter Banner -->
-    <LinearLayout
-        android:id="@+id/layout_saved_filter_banner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/bg_item_selector"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:focusable="true"
-        android:clickable="true"
-        android:nextFocusDown="@+id/rv_messages"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/tv_saved_filter_banner_text"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="🏷 Filter active"
-            android:textColor="?attr/tfFocusGold"
-            android:textSize="12sp"
-            android:maxLines="1"
-            android:ellipsize="end" />
-
-    </LinearLayout>
-
-    <!-- Pinned Message Banner (Shown when chat has a pinned message) -->
-    <LinearLayout
-        android:id="@+id/layout_pinned_banner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/bg_item_selector"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:focusable="true"
-        android:clickable="true"
-        android:nextFocusDown="@+id/rv_messages"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/tv_pinned_banner_text"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="📌 Pinned message"
-            android:textColor="?attr/tfFocusGold"
-            android:textSize="12sp"
-            android:maxLines="1"
-            android:ellipsize="end" />
+            android:singleLine="true"
+            android:focusable="false"
+            android:clickable="true"
+            android:visibility="gone" />
 
     </LinearLayout>
 
@@ -381,147 +420,245 @@
             android:layout_gravity="center"
             android:visibility="gone" />
 
-        <!-- Floating Jump Controls -->
+        <!-- Unified Horizontal Floating Jump Pill Strip (capped at 28dp) -->
         <LinearLayout
             android:id="@+id/layout_jump_controls"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="8dp"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
+            android:layout_marginBottom="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <!-- Return to Previous Position Button -->
+            <!-- Return to Previous Position Pill -->
             <Button
                 android:id="@+id/btn_jump_back"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_marginBottom="4dp"
-                android:background="@drawable/bg_button_selector"
+                android:layout_height="26dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_unread_jump_pill_selector"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="0dp"
+                android:paddingBottom="0dp"
                 android:text="↩ Return to previous"
+                android:textAllCaps="false"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:ellipsize="end"
                 android:visibility="gone" />
 
-            <!-- Jump to Bottom Button -->
+            <!-- Unread Mention / Reaction Pills -->
+            <LinearLayout
+                android:id="@+id/layout_unread_jump_bar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/btn_jump_unread_mention"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:layout_marginEnd="4dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="0dp"
+                    android:paddingBottom="0dp"
+                    android:background="@drawable/bg_unread_jump_pill_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:clickable="true"
+                    android:text="@ 0"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/btn_jump_unread_reaction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:layout_marginEnd="4dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="0dp"
+                    android:paddingBottom="0dp"
+                    android:background="@drawable/bg_unread_jump_pill_selector"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:clickable="true"
+                    android:text="♡ 0"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:visibility="gone" />
+
+            </LinearLayout>
+
+            <!-- Jump to Bottom Pill -->
             <Button
                 android:id="@+id/btn_jump_to_bottom"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_button_selector"
+                android:layout_height="26dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:background="@drawable/bg_unread_jump_pill_selector"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="0dp"
+                android:paddingBottom="0dp"
                 android:text="⬇ Jump to Bottom [0]"
+                android:textAllCaps="false"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:ellipsize="end"
                 android:visibility="gone" />
 
         </LinearLayout>
 
     </FrameLayout>
 
-    <!-- Unread Mention / Reaction Jump Bar (Shown when unreadMentionCount > 0 or unreadReactionCount > 0) -->
-    <LinearLayout
-        android:id="@+id/layout_unread_jump_bar"
+    <!-- Single Compose-Adjacent Context Slot (capped at 28dp: reply/edit, slow mode, or paid chat) -->
+    <FrameLayout
+        android:id="@+id/layout_bottom_context_slot"
         android:layout_width="match_parent"
-        android:layout_height="34dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="?attr/tfSurface"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:visibility="gone">
+        android:layout_height="wrap_content">
 
-        <Button
-            android:id="@+id/btn_jump_unread_mention"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:layout_marginEnd="6dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
-            android:background="@drawable/bg_unread_jump_pill_selector"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:clickable="true"
-            android:text="@ 0"
-            android:textAllCaps="false"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <Button
-            android:id="@+id/btn_jump_unread_reaction"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
-            android:background="@drawable/bg_unread_jump_pill_selector"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:clickable="true"
-            android:text="♡ 0"
-            android:textAllCaps="false"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-    </LinearLayout>
-
-    <!-- Reply / Edit Context Banner (Visible when replying to or editing a message) -->
-    <LinearLayout
-        android:id="@+id/layout_reply_edit_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/bg_item_selector"
-        android:paddingStart="10dp"
-        android:paddingEnd="8dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:focusable="true"
-        android:clickable="true"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/tv_reply_edit_preview"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="↩ Replying to message..."
-            android:textColor="?attr/tfFocusGold"
-            android:textSize="12sp"
-            android:maxLines="1"
-            android:ellipsize="end" />
-
-        <Button
-            android:id="@+id/btn_cancel_reply_edit"
-            android:layout_width="wrap_content"
+        <!-- Reply / Edit Context Banner (Priority 1) -->
+        <LinearLayout
+            android:id="@+id/layout_reply_edit_bar"
+            android:layout_width="match_parent"
             android:layout_height="28dp"
-            android:minWidth="40dp"
-            android:text="✕"
-            android:textColor="?attr/tfTextSecondary"
-            android:textSize="12sp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
             android:background="@drawable/bg_item_selector"
-            android:focusable="true" />
+            android:paddingStart="8dp"
+            android:paddingEnd="6dp"
+            android:focusable="true"
+            android:clickable="true"
+            android:visibility="gone">
 
-    </LinearLayout>
+            <TextView
+                android:id="@+id/tv_reply_edit_preview"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="↩ Replying to message..."
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="12sp"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:ellipsize="end" />
+
+            <Button
+                android:id="@+id/btn_cancel_reply_edit"
+                android:layout_width="wrap_content"
+                android:layout_height="24dp"
+                android:minWidth="32dp"
+                android:minHeight="24dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:paddingTop="0dp"
+                android:paddingBottom="0dp"
+                android:text="✕"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true" />
+
+        </LinearLayout>
+
+        <!-- Slow Mode Cooldown Banner (Priority 2) -->
+        <LinearLayout
+            android:id="@+id/layout_slow_mode_banner"
+            android:layout_width="match_parent"
+            android:layout_height="28dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?attr/tfSlowModeBannerBg"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⏳"
+                android:textSize="12sp"
+                android:layout_marginEnd="6dp" />
+
+            <TextView
+                android:id="@+id/tv_slow_mode_banner_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Slow mode active: wait 00:00 to send next message"
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="12sp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:maxLines="1" />
+
+        </LinearLayout>
+
+        <!-- Paid-Chat Star Price Banner (Priority 3, non-focusable) -->
+        <LinearLayout
+            android:id="@+id/layout_paid_message_banner"
+            android:layout_width="match_parent"
+            android:layout_height="28dp"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:background="?attr/tfSurface"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:clickable="false"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_paid_message_banner_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="⭐ Paid chat: 50 Stars per message"
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="12sp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:maxLines="1"
+                android:focusable="false"
+                android:focusableInTouchMode="false" />
+
+        </LinearLayout>
+
+    </FrameLayout>
 
     <!-- Voice Recording Live Bar (Visible during Push-to-Talk) -->
     <LinearLayout
@@ -564,40 +701,6 @@
             android:textColor="?attr/tfTextPrimary"
             android:textSize="12sp"
             android:accessibilityLiveRegion="polite"
-            android:ellipsize="end"
-            android:maxLines="1" />
-
-    </LinearLayout>
-
-    <!-- Slow Mode Cooldown Banner -->
-    <LinearLayout
-        android:id="@+id/layout_slow_mode_banner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="?attr/tfSlowModeBannerBg"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:visibility="gone">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="⏳"
-            android:textSize="12sp"
-            android:layout_marginEnd="6dp" />
-
-        <TextView
-            android:id="@+id/tv_slow_mode_banner_text"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Slow mode active: wait 00:00 to send next message"
-            android:textColor="?attr/tfFocusGold"
-            android:textSize="12sp"
             android:ellipsize="end"
             android:maxLines="1" />
 
@@ -674,38 +777,6 @@
             android:layout_height="wrap_content"
             android:scrollbars="vertical"
             android:visibility="gone" />
-
-    </LinearLayout>
-
-    <!-- Paid-Chat Star Price Banner (non-focusable, directly above compose box) -->
-    <LinearLayout
-        android:id="@+id/layout_paid_message_banner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center"
-        android:background="?attr/tfSurface"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
-        android:focusable="false"
-        android:focusableInTouchMode="false"
-        android:clickable="false"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/tv_paid_message_banner_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="⭐ Paid chat: 50 Stars per message"
-            android:textColor="?attr/tfFocusGold"
-            android:textSize="12sp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:focusable="false"
-            android:focusableInTouchMode="false" />
 
     </LinearLayout>
 

@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import android.widget.Button
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.mcp.control.McpControl
 
 /**
@@ -48,6 +49,12 @@ class McpControlDialog(
         fun refreshViews() {
             tvStatus?.text = "Status: ${McpControl.statusLine()}"
             btnToggle?.text = if (McpControl.enabled) "Turn MCP controls OFF" else "Turn MCP controls ON"
+            AccessibilitySemantics.applyToggle(
+                view = btnToggle,
+                checked = McpControl.enabled,
+                role = AccessibilitySemantics.ToggleRole.SWITCH,
+                label = "MCP controls",
+            )
             btnCopy?.isEnabled = McpControl.enabled
             val recent = McpControl.events(context).takeLast(12)
             tvEvents?.text = if (recent.isEmpty()) "No events yet." else recent.joinToString("\n")

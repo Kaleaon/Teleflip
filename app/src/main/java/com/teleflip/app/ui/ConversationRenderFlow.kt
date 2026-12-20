@@ -144,6 +144,7 @@ class ConversationRenderSiblingsB(
     val swapScreenBinding: (ConversationBinding) -> Unit = {},
     val unreadJumpBarFlow: () -> UnreadJumpBarFlow,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
+    val bannerCoordinator: () -> ConversationBannerCoordinator? = { null },
 )
 
 /**
@@ -178,6 +179,10 @@ class ConversationRenderFlow(
                 onUnbindInlineDrawer = { siblingsB.inlineBotDrawerController().unbind() },
             )
         siblingsB.swapScreenBinding(binding)
+        siblingsB.bannerCoordinator()?.reset()
+        binding.tvTopBannerCounter?.setOnClickListener {
+            siblingsB.bannerCoordinator()?.cycleTopBanner(1)
+        }
         state.setActiveChat(chat)
         state.setPendingTargetMessageId(targetMessageId)
         state.setCurrentScreen(Screen.CONVERSATION)
@@ -476,6 +481,7 @@ class ConversationRenderFlow(
             if (hasFocus) {
                 state.setFocusedMessageId(null)
             }
+            siblingsB.bannerCoordinator()?.onComposeFocusChanged(hasFocus)
             if (hasFocus && composeState.audioCaptureMode() == AudioCaptureMode.NONE) {
                 siblingsB.conversationKeypadSoftkeyFlow().updateComposeSoftkeys(chat)
             } else if (!hasFocus) {
@@ -527,8 +533,23 @@ class ConversationRenderFlow(
                 lastLoadedId in 1L until active.lastMessageId
         val scrolledAboveBottom = totalCount > 0 && lastVisible >= 0 && lastVisible < totalCount - 2
         val btn = viewsC.btnJumpToBottom() ?: return
-        if (scrolledAboveBottom || hasUnloadedNewer) {
-            btn.text = UnreadDividerPolicy.jumpToBottomLabel(active.unreadCount)
+        val activeJump = scrolledAboveBottom || hasUnloadedNewer
+        val coordinator = siblingsB.bannerCoordinator()
+        if (coordinator != null) {
+            val label = if (activeJump) UnreadDividerPolicy.jumpToBottomLabel(active.unreadCount) else ""
+            coordinator.setJumpToBottomActive(activeJump, label)
+            return
+        }
+        applyJumpToBottomFallback(btn, activeJump, active.unreadCount)
+    }
+
+    private fun applyJumpToBottomFallback(
+        btn: Button,
+        activeJump: Boolean,
+        unreadCount: Int,
+    ) {
+        if (activeJump) {
+            btn.text = UnreadDividerPolicy.jumpToBottomLabel(unreadCount)
             btn.visibility = View.VISIBLE
         } else {
             val hadFocus = btn.hasFocus()
@@ -734,11 +755,20 @@ class ConversationRenderFlow(
             } else {
                 null
             }
+        val coordinator = siblingsB.bannerCoordinator()
         if (bannerText != null) {
             binding.tvSavedFilterBannerText?.text = bannerText
-            binding.layoutSavedFilterBanner?.visibility = View.VISIBLE
+            if (coordinator != null) {
+                coordinator.setTopBannerActive(TopBannerSlot.SAVED_FILTER, true)
+            } else {
+                binding.layoutSavedFilterBanner?.visibility = View.VISIBLE
+            }
         } else {
-            binding.layoutSavedFilterBanner?.visibility = View.GONE
+            if (coordinator != null) {
+                coordinator.setTopBannerActive(TopBannerSlot.SAVED_FILTER, false)
+            } else {
+                binding.layoutSavedFilterBanner?.visibility = View.GONE
+            }
         }
     }
 }

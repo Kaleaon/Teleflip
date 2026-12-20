@@ -806,6 +806,12 @@ class TelegramManager(
             managerSettingsFlow.keypadTimeoutMs = value
         }
 
+    var undoTimeoutSeconds: Int
+        get() = managerSettingsFlow.undoTimeoutSeconds
+        set(value) {
+            managerSettingsFlow.undoTimeoutSeconds = value
+        }
+
     var backgroundPushEnabled: Boolean
         get() = managerSettingsFlow.backgroundPushEnabled
         set(value) {
@@ -1188,8 +1194,8 @@ class TelegramManager(
             Log.d(tag, "Suppressed operation error due to slow mode wait: $message")
             return
         }
-        _operationError.value = message
         Log.e(tag, message)
+        _operationError.value = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, message)
     }
 
     private fun dispatchMessage(request: TdApi.SendMessage) = messageSendFlow.dispatchMessage(request)
@@ -1286,6 +1292,12 @@ class TelegramManager(
         chatList: ChatListTarget = ChatListTarget.Main,
         onResult: ((Boolean) -> Unit)? = null,
     ) = pinFlow.toggleChatPin(chatId, currentPinned, chatList, onResult)
+
+    fun setPinnedChats(
+        chatList: ChatListTarget,
+        chatIds: List<Long>,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = pinFlow.setPinnedChats(chatList, chatIds, onResult)
 
     fun togglePinMessage(
         chatId: Long,
@@ -4086,6 +4098,7 @@ class TelegramManager(
             loadMessages = { chatId, fromMessageId, limit, wholeChatHistory, offset ->
                 loadMessages(chatId, fromMessageId, limit, wholeChatHistory, offset)
             },
+            toMessageModel = { msg -> toMessageModel(msg) },
             onHistoryLoading = { chatId -> messageLoadFlow.markMessagesLoading(chatId) },
             onHistoryError = { chatId -> messageLoadFlow.markMessagesError(chatId) },
         )

@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SharedMediaPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ class SharedMediaFlow(
     private val extractMessageText: (TdApi.MessageContent?) -> String,
     private val handleMessagesList: (Array<TdApi.Message>) -> Unit,
     private val loadMessages: (Long, Long, Int, Boolean, Int) -> Unit,
+    private val toMessageModel: (TdApi.Message) -> MessageModel,
     private val onHistoryLoading: (Long) -> Unit = {},
     private val onHistoryError: (Long) -> Unit = {},
 ) {
@@ -63,6 +65,7 @@ class SharedMediaFlow(
             }
         client.send(req) { obj ->
             if (obj is TdApi.FoundChatMessages) {
+                val keepViewerModel = SharedMediaPolicy.opensInViewer(category)
                 val page =
                     SharedMediaPolicy.Page(
                         totalCount = obj.totalCount,
@@ -73,6 +76,7 @@ class SharedMediaFlow(
                                     detail = sharedMediaDetail(msg.content),
                                     senderName = getSenderDisplayName(msg),
                                     dateLabel = sharedMediaDateLabel(msg.date),
+                                    viewerMessage = if (keepViewerModel) toMessageModel(msg) else null,
                                 )
                             },
                         nextFromMessageId = obj.nextFromMessageId,

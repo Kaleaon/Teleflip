@@ -265,11 +265,11 @@ class MainActivityQuoteJumpBackTest {
         assertEquals("Return", tvCenterSoftkey.text.toString())
         assertEquals("Return", tvRightSoftkey.text.toString())
 
-        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_DOWN))
-        assertTrue("Jump to bottom should focus stepping down from Return chip", btnJumpToBottom.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("Jump to bottom should focus stepping right from Return chip", btnJumpToBottom.isFocused)
 
-        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
-        assertTrue("Return chip should focus stepping up from Jump to bottom", btnJumpBack.isFocused)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue("Return chip should focus stepping left from Jump to bottom", btnJumpBack.isFocused)
 
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
         assertNotNull("Message list should focus stepping up from Return chip", getField("focusedMessageId"))
