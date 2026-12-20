@@ -219,6 +219,47 @@ class ThemeSettingsLayoutTest {
     }
 
     @Test
+    fun duplicateButtonsRemovedAndPrivacyRowsStandardized() {
+        val file = repoFile("app/src/main/res/layout/view_settings.xml")
+        val doc = parseXml(file)
+
+        assertEquals(
+            "btn_edit_profile must be removed from view_settings.xml",
+            null,
+            findNodeById(doc, "@+id/btn_edit_profile"),
+        )
+        assertEquals(
+            "btn_back_to_chats must be removed from view_settings.xml",
+            null,
+            findNodeById(doc, "@+id/btn_back_to_chats"),
+        )
+
+        val privacyButtons =
+            listOf(
+                "@+id/btn_telegram_privacy",
+                "@+id/btn_archive_mute_non_contacts",
+                "@+id/btn_account_ttl",
+                "@+id/btn_two_step",
+            )
+        for (id in privacyButtons) {
+            val node = findNodeById(doc, id)
+            assertNotNull("$id should exist in view_settings.xml", node)
+            assertEquals(
+                "$id must use 13sp textSize",
+                "13sp",
+                node?.attributes?.getNamedItemNS(androidNs, "textSize")?.nodeValue,
+            )
+            assertEquals(
+                "$id must use 42dp height",
+                "42dp",
+                node?.attributes?.getNamedItemNS(androidNs, "layout_height")?.nodeValue,
+            )
+            val label = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue.orEmpty()
+            assertTrue("$id must have a leading icon prefix (actual: $label)", label.isNotEmpty() && !label[0].isLetterOrDigit())
+        }
+    }
+
+    @Test
     fun everyThemeStyleDefinesDialogThemeAndBannerAttributes() {
         val themesFile = repoFile("app/src/main/res/values/themes.xml")
         val themesDoc = parseXml(themesFile)

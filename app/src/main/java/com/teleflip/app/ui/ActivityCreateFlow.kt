@@ -34,6 +34,7 @@ class ActivityCreateState(
     val telegramManager: () -> TelegramManager,
     val setPendingTargetChatId: (Long) -> Unit,
     val setPendingOpenMissedCalls: (Boolean) -> Unit,
+    val onReopenSettings: ((SettingsCategory?, Int?) -> Unit)? = null,
 )
 
 /** MainActivity views/managers the create flow initialises. */
@@ -76,6 +77,8 @@ class ActivityCreateConstants(
     val phonePermRequestCode: Int,
     val notificationPermRequestCode: Int,
     val extraReopenSettings: String,
+    val extraReopenSettingsCategory: String = SettingsRenderFlow.EXTRA_REOPEN_SETTINGS_CATEGORY,
+    val extraReopenSettingsFocusId: String = SettingsRenderFlow.EXTRA_REOPEN_SETTINGS_FOCUS_ID,
 )
 
 /**
@@ -95,6 +98,7 @@ class ActivityCreateFlow(
     private val actions: ActivityCreateActions,
     private val dialogs: ActivityCreateDialogs,
     private val constants: ActivityCreateConstants,
+    private val handleSettingsBack: () -> Boolean = { false },
 ) {
     fun onCreate() {
         setupContentPermissionsAndViews()
@@ -220,6 +224,9 @@ class ActivityCreateFlow(
                             dialogs.inCallScreen().minimizeCall()
                         }
                         Screen.SETTINGS -> {
+                            if (handleSettingsBack()) {
+                                return
+                            }
                             if (state.telegramManager().authState.value is AuthState.Ready) {
                                 actions.showChatListScreen()
                             } else {
@@ -285,8 +292,14 @@ class ActivityCreateFlow(
         // pendingNavigationAction and Settings returns after unlock.
         if (activity.intent?.getBooleanExtra(constants.extraReopenSettings, false) == true) {
             activity.intent.removeExtra(constants.extraReopenSettings)
+            val categoryName = activity.intent.getStringExtra(constants.extraReopenSettingsCategory)
+            val focusViewId = activity.intent.getIntExtra(constants.extraReopenSettingsFocusId, View.NO_ID)
+            activity.intent.removeExtra(constants.extraReopenSettingsCategory)
+            activity.intent.removeExtra(constants.extraReopenSettingsFocusId)
             if (!hadPendingChatTarget) {
-                actions.showSettingsScreen()
+                val category = SettingsCategory.fromNameOrNull(categoryName)
+                val targetFocusId = focusViewId.takeIf { it != View.NO_ID }
+                state.onReopenSettings?.invoke(category, targetFocusId) ?: actions.showSettingsScreen()
             }
         }
     }
