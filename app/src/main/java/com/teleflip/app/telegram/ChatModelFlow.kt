@@ -298,7 +298,7 @@ class ChatModelFlow(
                 hasForumTabs = existingModel?.hasForumTabs ?: false,
                 isAdministeredDirectMessagesGroup =
                     existingModel?.isAdministeredDirectMessagesGroup ?: false,
-                signMessages = existingModel?.signMessages ?: false,
+                signMessages = existingModel?.signMessages ?: false, botCommandCount = existingModel?.botCommandCount ?: 0,
                 showMessageSender =
                     existingModel?.showMessageSender ?: false,
                 hasForumSidebar =

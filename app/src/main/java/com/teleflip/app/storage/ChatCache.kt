@@ -676,6 +676,8 @@ data class CachedChat(
     val botCanEdit: Boolean = false,
     // Slice 441 bot short description, cold-start.
     val botShortDescription: String = "",
+    // Slice 442 bot command count, cold-start.
+    val botCommandCount: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -766,7 +768,7 @@ data class CachedChat(
             publicUsername = publicUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl, botGroupAdminRights = botGroupAdminRights,
             userLanguageCode = userLanguageCode, botInlinePlaceholder = botInlinePlaceholder,
             isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit, botShortDescription = botShortDescription,
-            restrictsNewChats = restrictsNewChats,
+            restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
             isMutualContact = isMutualContact, botHasTopicSidebar = botHasTopicSidebar, botActiveUserCount = botActiveUserCount,
             isContact = isContact, botCanManageBots = botCanManageBots, botHasTopics = botHasTopics,
@@ -868,7 +870,7 @@ data class CachedChat(
                 publicUsername = model.publicUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl, botCanVerifyAccounts = model.botCanVerifyAccounts,
                 userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder,
                 isCloseFriend = model.isCloseFriend, botChannelAdminRights = model.botChannelAdminRights, botCanEdit = model.botCanEdit,
-                restrictsNewChats = model.restrictsNewChats, botShortDescription = model.botShortDescription,
+                restrictsNewChats = model.restrictsNewChats, botShortDescription = model.botShortDescription, botCommandCount = model.botCommandCount,
                 isSupport = model.isSupport, botCanJoinAttachmentMenu = model.botCanJoinAttachmentMenu,
                 isMutualContact = model.isMutualContact, botHasTopicSidebar = model.botHasTopicSidebar, botActiveUserCount = model.botActiveUserCount,
                 isContact = model.isContact, botCanManageBots = model.botCanManageBots, botHasTopics = model.botHasTopics,
@@ -1609,6 +1611,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botChannelAdminRights", chat.botChannelAdminRights)
         w.trueBooleanField("botCanEdit", chat.botCanEdit)
         w.nonEmptyStringField("botShortDescription", chat.botShortDescription.trim())
+        w.nonZeroIntField("botCommandCount", chat.botCommandCount.coerceAtLeast(0))
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1809,7 +1812,7 @@ object ChatCacheCodec {
             hasLocation = fieldBoolean(fields, "hasLocation", false), isInCommunity = fieldBoolean(fields, "isInCommunity", false),
             isDirectMessagesGroup = fieldBoolean(fields, "isDirectMessagesGroup", false), botShortDescription = fieldString(fields, "botShortDescription", ""),
             isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false), userRatingLevel = fieldInt(fields, "userRatingLevel", 0),
-            hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false),
+            hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false), botCommandCount = fieldInt(fields, "botCommandCount", 0),
             hasForumTabs = fieldBoolean(fields, "hasForumTabs", false), showsGiftButton = fieldBoolean(fields, "showsGiftButton", false),
             isAdministeredDirectMessagesGroup = fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
             signMessages = fieldBoolean(fields, "signMessages", false), hasCustomEmojiStickerSet = fieldBoolean(fields, "hasCustomEmojiStickerSet", false),
