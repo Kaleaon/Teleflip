@@ -770,6 +770,15 @@ data class ChatModel(
     // and renders nothing.
     // Positive-only. Display only.
     val pinnedAlertsOff: Boolean = false,
+    // Story notifications muted for
+    // this chat, from TdApi
+    // .ChatNotificationSettings
+    // .muteStories when not using
+    // the default (slice 404): false
+    // is unknown or stories still
+    // alert and renders nothing.
+    // Positive-only. Display only.
+    val storiesMuted: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),
