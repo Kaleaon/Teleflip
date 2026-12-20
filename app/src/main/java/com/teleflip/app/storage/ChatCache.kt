@@ -593,6 +593,11 @@ data class CachedChat(
     // Default false keeps older lines decoding as
     // unknown or no business connection.
     val botConnectsToBusiness: Boolean = false,
+    // Slice 417 bot manage-bots marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // unknown or cannot manage bots.
+    val botCanManageBots: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -686,7 +691,7 @@ data class CachedChat(
             restrictsNewChats = restrictsNewChats,
             isSupport = isSupport,
             isMutualContact = isMutualContact,
-            isContact = isContact,
+            isContact = isContact, botCanManageBots = botCanManageBots,
             isInaccessibleUser = isInaccessibleUser,
             addedToAttachmentMenu = addedToAttachmentMenu,
             isDeletedAccount = isDeletedAccount,
@@ -788,7 +793,7 @@ data class CachedChat(
                 restrictsNewChats = model.restrictsNewChats,
                 isSupport = model.isSupport,
                 isMutualContact = model.isMutualContact,
-                isContact = model.isContact,
+                isContact = model.isContact, botCanManageBots = model.botCanManageBots,
                 isInaccessibleUser = model.isInaccessibleUser,
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
                 isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
@@ -1506,6 +1511,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botCanJoinGroups", chat.botCanJoinGroups)
         w.trueBooleanField("botNeedsLocation", chat.botNeedsLocation)
         w.trueBooleanField("botConnectsToBusiness", chat.botConnectsToBusiness)
+        w.trueBooleanField("botCanManageBots", chat.botCanManageBots)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1665,7 +1671,7 @@ object ChatCacheCodec {
             videoChatState = fieldInt(fields, "videoChatState", 0), botReadsAllGroupMessages = fieldBoolean(fields, "botReadsAllGroupMessages", false),
             pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0), botCanJoinGroups = fieldBoolean(fields, "botCanJoinGroups", false),
             hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false), botNeedsLocation = fieldBoolean(fields, "botNeedsLocation", false),
-            hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false),
+            hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false), botCanManageBots = fieldBoolean(fields, "botCanManageBots", false),
             hasGiftColors = fieldBoolean(fields, "hasGiftColors", false), hasProfileAccentColor = fieldBoolean(fields, "hasProfileAccentColor", false),
             hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false),
             hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),

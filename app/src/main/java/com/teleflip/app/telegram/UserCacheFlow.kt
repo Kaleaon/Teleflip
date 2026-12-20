@@ -191,6 +191,8 @@ class UserCacheFlow(
                     (user.type as? TdApi.UserTypeBot)?.needLocation ?: false,
                 botConnectsToBusiness =
                     (user.type as? TdApi.UserTypeBot)?.canConnectToBusiness ?: false,
+                botCanManageBots =
+                    (user.type as? TdApi.UserTypeBot)?.canManageBots ?: false,
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
                 restrictionState = restrictionState,

@@ -324,7 +324,7 @@ class ChatModelFlow(
                 restrictsNewChats = existingModel?.restrictsNewChats ?: false,
                 isSupport = existingModel?.isSupport ?: false,
                 isMutualContact = existingModel?.isMutualContact ?: false,
-                isContact = existingModel?.isContact ?: false,
+                isContact = existingModel?.isContact ?: false, botCanManageBots = existingModel?.botCanManageBots ?: false,
                 isInaccessibleUser = existingModel?.isInaccessibleUser ?: false,
                 addedToAttachmentMenu = existingModel?.addedToAttachmentMenu ?: false,
                 isDeletedAccount = existingModel?.isDeletedAccount ?: false,
