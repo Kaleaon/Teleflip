@@ -1098,6 +1098,14 @@ data class ChatModel(
     // chat only, and renders nothing. Display
     // only; never marks anything read.
     val botCanJoinGroups: Boolean = false,
+    // True when this direct chat's bot needs the
+    // user's location to work (TdApi.UserTypeBot
+    // .needLocation), kept live via UserCacheFlow
+    // (slice 415). Positive-only: false is
+    // unknown, not a bot, or no location needed,
+    // and renders nothing. Display only; never
+    // marks anything read or shares location.
+    val botNeedsLocation: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

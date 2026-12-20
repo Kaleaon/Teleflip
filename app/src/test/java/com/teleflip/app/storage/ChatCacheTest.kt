@@ -198,7 +198,7 @@ class ChatCacheTest {
         assertTrue(legacy?.isVerified == false && legacy?.isBot == false && legacy?.privateForwards == false && legacy?.privateCalls == false)
         assertEquals(0, legacy?.restrictionState)
         assertEquals(listOf(0L, 0L, 0L), listOf(legacy?.paidMessageStarCount, legacy?.muteUntilEpochSeconds, legacy?.birthdateCode?.toLong()))
-        assertEquals(listOf(false, false, false), listOf(legacy?.hasAutomaticTranslation, legacy?.hasLinkedChat, legacy?.botCanJoinGroups))
+        assertEquals(listOf(false, false, false), listOf(legacy?.hasAutomaticTranslation, legacy?.hasLinkedChat, legacy?.botNeedsLocation))
         assertTrue(legacy?.joinByRequest == false && legacy?.joinToSendMessages == false && legacy?.cannotBeCalled == false)
         assertTrue(legacy?.phonePrivacyException == false && legacy?.memberListUnavailable == false && legacy?.cannotBeReported == false)
         assertEquals(listOf(false, false, false, false), listOf(legacy?.hasLocation, legacy?.noVideoCalls, legacy?.hasProfileAudio, legacy?.hasTonWalletCard))
@@ -212,7 +212,7 @@ class ChatCacheTest {
         )
         assertEquals(listOf(false, false, false), listOf(legacy?.signMessages, legacy?.showMessageSender, legacy?.hasCustomSound))
         assertEquals(listOf(false, false, false), listOf(legacy?.hasForumSidebar, legacy?.isSlowModeEnabled, legacy?.botReadsAllGroupMessages))
-        assertEquals(listOf(0, 0), listOf(legacy?.boostLevel, legacy?.userRatingLevel))
+        assertEquals(listOf(0, 0, false), listOf(legacy?.boostLevel, legacy?.userRatingLevel, legacy?.botCanJoinGroups))
         assertEquals(listOf(0, 0), listOf(legacy?.memberCount, legacy?.supergroupCreatedDate))
         assertEquals(0, legacy?.myRoleState)
         assertEquals(0, legacy?.basicGroupState)
@@ -338,7 +338,7 @@ class ChatCacheTest {
                 usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true, mentionAlertsOff = true, pinnedAlertsOff = true,
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3, birthdateCode = 19920601,
                 restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true, botReadsAllGroupMessages = true, botCanJoinGroups = true,
-                verificationWarningState = 1, restrictionState = 2, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
+                verificationWarningState = 1, restrictionState = 2, botNeedsLocation = true, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
                 paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true,
                 hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true, memberListUnavailable = true, cannotBeReported = true,
                 joinByRequest = true, joinToSendMessages = true, hasLocation = true, canSetStickerSet = true, hasProfileAudio = true, hasTonWalletCard = true,
@@ -660,7 +660,7 @@ class ChatCacheTest {
             "hasForumTabs",
             "isAdministeredDirectMessagesGroup",
             "signMessages",
-            "boostLevel", "userRatingLevel", "botReadsAllGroupMessages", "botCanJoinGroups",
+            "boostLevel", "userRatingLevel", "botReadsAllGroupMessages", "botCanJoinGroups", "botNeedsLocation",
             "memberCount",
             "supergroupCreatedDate",
             "myRoleState",
@@ -787,5 +787,5 @@ private fun sampleChat(id: Long): CachedChat =
         publicUsername = "linkpoint_flip",
         userLanguageCode = "en",
         isVerified = true,
-        isBot = true, botReadsAllGroupMessages = true, botCanJoinGroups = true,
+        isBot = true, botReadsAllGroupMessages = true, botCanJoinGroups = true, botNeedsLocation = true,
     )

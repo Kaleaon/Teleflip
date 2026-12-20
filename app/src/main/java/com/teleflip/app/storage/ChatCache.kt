@@ -583,6 +583,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // unknown or direct chat only.
     val botCanJoinGroups: Boolean = false,
+    // Slice 415 bot location marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // unknown or no location needed.
+    val botNeedsLocation: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -681,7 +686,7 @@ data class CachedChat(
             addedToAttachmentMenu = addedToAttachmentMenu,
             isDeletedAccount = isDeletedAccount,
             isVerified = isVerified, botCanJoinGroups = botCanJoinGroups,
-            isBot = isBot, botReadsAllGroupMessages = botReadsAllGroupMessages,
+            isBot = isBot, botReadsAllGroupMessages = botReadsAllGroupMessages, botNeedsLocation = botNeedsLocation,
         )
 
     companion object {
@@ -783,7 +788,7 @@ data class CachedChat(
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
                 isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
                 isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages,
-                isBot = model.isBot, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
+                isBot = model.isBot, botNeedsLocation = model.botNeedsLocation, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
             )
     }
 }
@@ -1494,6 +1499,7 @@ object ChatCacheCodec {
         w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
         w.trueBooleanField("botReadsAllGroupMessages", chat.botReadsAllGroupMessages)
         w.trueBooleanField("botCanJoinGroups", chat.botCanJoinGroups)
+        w.trueBooleanField("botNeedsLocation", chat.botNeedsLocation)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1652,7 +1658,7 @@ object ChatCacheCodec {
             blockListState = fieldInt(fields, "blockListState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),
             videoChatState = fieldInt(fields, "videoChatState", 0), botReadsAllGroupMessages = fieldBoolean(fields, "botReadsAllGroupMessages", false),
             pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0), botCanJoinGroups = fieldBoolean(fields, "botCanJoinGroups", false),
-            hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false),
+            hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false), botNeedsLocation = fieldBoolean(fields, "botNeedsLocation", false),
             hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false),
             hasGiftColors = fieldBoolean(fields, "hasGiftColors", false), hasProfileAccentColor = fieldBoolean(fields, "hasProfileAccentColor", false),
             hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false),

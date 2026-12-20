@@ -187,6 +187,8 @@ class UserCacheFlow(
                     (user.type as? TdApi.UserTypeBot)?.canReadAllGroupMessages ?: false,
                 botCanJoinGroups =
                     (user.type as? TdApi.UserTypeBot)?.canJoinGroups ?: false,
+                botNeedsLocation =
+                    (user.type as? TdApi.UserTypeBot)?.needLocation ?: false,
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
                 restrictionState = restrictionState,

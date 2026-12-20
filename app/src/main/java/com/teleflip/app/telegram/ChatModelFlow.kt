@@ -330,7 +330,7 @@ class ChatModelFlow(
                 isDeletedAccount = existingModel?.isDeletedAccount ?: false,
                 isVerified = existingModel?.isVerified ?: false, botCanJoinGroups = existingModel?.botCanJoinGroups ?: false,
                 isBot = existingModel?.isBot ?: false, botReadsAllGroupMessages = existingModel?.botReadsAllGroupMessages ?: false,
-                activeTopicId = existingModel?.activeTopicId ?: 0L,
+                activeTopicId = existingModel?.activeTopicId ?: 0L, botNeedsLocation = existingModel?.botNeedsLocation ?: false,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
