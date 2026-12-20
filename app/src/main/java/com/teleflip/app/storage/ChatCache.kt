@@ -411,6 +411,7 @@ data class CachedChat(
     val previewHidden: Boolean = false,
     val storyPosterHidden: Boolean = false,
     val hasCustomStorySound: Boolean = false,
+    val hasCustomSound: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -644,7 +645,7 @@ data class CachedChat(
             hasDirectMessagesGroup = hasDirectMessagesGroup, hasCustomEmojiStickerSet = hasCustomEmojiStickerSet,
             hasForumTabs = hasForumTabs, mentionAlertsOff = mentionAlertsOff, pinnedAlertsOff = pinnedAlertsOff, storiesMuted = storiesMuted,
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup, previewHidden = previewHidden,
-            signMessages = signMessages, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound,
+            signMessages = signMessages, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound, hasCustomSound = hasCustomSound,
             showMessageSender = showMessageSender,
             hasForumSidebar = hasForumSidebar,
             isSlowModeEnabled = isSlowModeEnabled,
@@ -746,7 +747,7 @@ data class CachedChat(
                 hasForumTabs = model.hasForumTabs, cannotBeReported = model.cannotBeReported, noVideoCalls = model.noVideoCalls,
                 hasCustomEmojiStickerSet = model.hasCustomEmojiStickerSet, mentionAlertsOff = model.mentionAlertsOff, pinnedAlertsOff = model.pinnedAlertsOff,
                 isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup, storiesMuted = model.storiesMuted,
-                signMessages = model.signMessages, previewHidden = model.previewHidden,
+                signMessages = model.signMessages, previewHidden = model.previewHidden, hasCustomSound = model.hasCustomSound,
                 showMessageSender = model.showMessageSender, storyPosterHidden = model.storyPosterHidden, hasCustomStorySound = model.hasCustomStorySound,
                 hasForumSidebar = model.hasForumSidebar,
                 isSlowModeEnabled = model.isSlowModeEnabled,
@@ -1483,6 +1484,7 @@ object ChatCacheCodec {
         w.trueBooleanField("previewHidden", chat.previewHidden)
         w.trueBooleanField("storyPosterHidden", chat.storyPosterHidden)
         w.trueBooleanField("hasCustomStorySound", chat.hasCustomStorySound)
+        w.trueBooleanField("hasCustomSound", chat.hasCustomSound)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1675,7 +1677,7 @@ object ChatCacheCodec {
             hasForumTabs = fieldBoolean(fields, "hasForumTabs", false), showsGiftButton = fieldBoolean(fields, "showsGiftButton", false),
             isAdministeredDirectMessagesGroup = fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
             signMessages = fieldBoolean(fields, "signMessages", false), hasCustomEmojiStickerSet = fieldBoolean(fields, "hasCustomEmojiStickerSet", false),
-            showMessageSender = fieldBoolean(fields, "showMessageSender", false),
+            showMessageSender = fieldBoolean(fields, "showMessageSender", false), hasCustomSound = fieldBoolean(fields, "hasCustomSound", false),
             hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false),
             isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false),
             boostLevel = fieldInt(fields, "boostLevel", 0), wasUpgradedFromBasicGroup = fieldBoolean(fields, "wasUpgradedFromBasicGroup", false),

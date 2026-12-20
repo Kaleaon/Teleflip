@@ -808,6 +808,17 @@ data class ChatModel(
     // sound and renders nothing.
     // Positive-only. Display only.
     val hasCustomStorySound: Boolean = false,
+    // Custom notification sound for
+    // this chat, from TdApi
+    // .ChatNotificationSettings
+    // .soundId when not using the
+    // default (slice 409): false is
+    // unknown, default sound, or
+    // sound-muted (soundId 0, tracked
+    // separately) and renders
+    // nothing. Positive-only.
+    // Display only.
+    val hasCustomSound: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

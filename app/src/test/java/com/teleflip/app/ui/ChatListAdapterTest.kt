@@ -69,6 +69,7 @@ class ChatListAdapterTest {
                 previewHidden = true,
                 storyPosterHidden = true,
                 hasCustomStorySound = true,
+                hasCustomSound = true,
             )
         adapter.submitList(listOf(plain))
 

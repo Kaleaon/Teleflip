@@ -8,6 +8,7 @@ import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.CustomSoundLabel
 import com.teleflip.app.model.CustomStorySoundLabel
 import com.teleflip.app.model.MentionNotificationsLabel
 import com.teleflip.app.model.MutedStoriesLabel
@@ -222,6 +223,8 @@ class ChatModelFlow(
             chat.notificationSettings?.let { StoryPosterHiddenLabel.isHidden(it) } ?: (existingModel?.storyPosterHidden ?: false)
         val hasCustomStorySound =
             chat.notificationSettings?.let { CustomStorySoundLabel.isCustom(it) } ?: (existingModel?.hasCustomStorySound ?: false)
+        val hasCustomSound =
+            chat.notificationSettings?.let { CustomSoundLabel.isCustom(it) } ?: (existingModel?.hasCustomSound ?: false)
         val cloudDraft = DraftFlow.fromTdDraft(chat.draftMessage)
         if (!cloudDraft.isEmpty && !chatDrafts.containsKey(chat.id)) {
             chatDrafts[chat.id] = cloudDraft
@@ -422,7 +425,7 @@ class ChatModelFlow(
                 voiceNotesRestricted = existingModel?.voiceNotesRestricted ?: false, privateForwards = existingModel?.privateForwards ?: false,
                 privateCalls = existingModel?.privateCalls ?: false, phonePrivacyException = existingModel?.phonePrivacyException ?: false,
                 cannotBeCalled = existingModel?.cannotBeCalled ?: false, memberListUnavailable = existingModel?.memberListUnavailable ?: false,
-                noVideoCalls = existingModel?.noVideoCalls ?: false, hasProfileAudio = existingModel?.hasProfileAudio ?: false,
+                noVideoCalls = existingModel?.noVideoCalls ?: false, hasProfileAudio = existingModel?.hasProfileAudio ?: false, hasCustomSound = hasCustomSound,
                 previewHidden = previewHidden, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound,
             )
 

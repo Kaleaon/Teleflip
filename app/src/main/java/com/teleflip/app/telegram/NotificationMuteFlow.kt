@@ -6,6 +6,7 @@ import com.teleflip.app.model.AccountSlotPolicy
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.CustomSoundLabel
 import com.teleflip.app.model.CustomStorySoundLabel
 import com.teleflip.app.model.MentionNotificationsLabel
 import com.teleflip.app.model.MutedStoriesLabel
@@ -318,6 +319,7 @@ class NotificationMuteFlow(
                 previewHidden = PreviewHiddenLabel.isHidden(notificationSettings),
                 storyPosterHidden = StoryPosterHiddenLabel.isHidden(notificationSettings),
                 hasCustomStorySound = CustomStorySoundLabel.isCustom(notificationSettings),
+                hasCustomSound = CustomSoundLabel.isCustom(notificationSettings),
             )
         }
     }
