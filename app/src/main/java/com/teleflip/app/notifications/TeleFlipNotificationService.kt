@@ -21,8 +21,12 @@ import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 
 class TeleFlipNotificationService : Service() {
+    private val networkTypeLock = Any()
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var telephonyManager: TelephonyManager? = null
+    private var telephonyManagerInitialized = false
+    private var lastNetworkTypeClass: Class<out TdApi.NetworkType>? = null
 
     companion object {
         private const val FG_NOTIFICATION_ID = 4201
@@ -130,7 +134,8 @@ class TeleFlipNotificationService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun registerNetworkCallback() {
+    @androidx.annotation.VisibleForTesting
+    internal fun registerNetworkCallback() {
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
             connectivityManager = cm
@@ -149,7 +154,7 @@ class TeleFlipNotificationService : Service() {
                         network: Network,
                         networkCapabilities: NetworkCapabilities,
                     ) {
-                        updateCurrentNetworkType(cm)
+                        updateCurrentNetworkType(networkCapabilities)
                     }
                 }
             networkCallback = callback
@@ -164,27 +169,60 @@ class TeleFlipNotificationService : Service() {
         } catch (_: Throwable) {
         }
         networkCallback = null
+        synchronized(networkTypeLock) {
+            lastNetworkTypeClass = null
+        }
     }
 
     private fun updateCurrentNetworkType(cm: ConnectivityManager) {
         try {
-            val type = getTdNetworkType(cm)
-            val telegramManager = TelegramManager.getInstance(applicationContext)
-            telegramManager.setNetworkType(type)
+            dispatchNetworkType(getTdNetworkType(cm))
         } catch (_: Throwable) {
         }
     }
 
+    private fun updateCurrentNetworkType(caps: NetworkCapabilities) {
+        try {
+            dispatchNetworkType(getTdNetworkType(caps))
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun dispatchNetworkType(type: TdApi.NetworkType) {
+        val typeClass = type.javaClass
+        synchronized(networkTypeLock) {
+            if (lastNetworkTypeClass == typeClass) {
+                return
+            }
+            lastNetworkTypeClass = typeClass
+        }
+        val telegramManager = TelegramManager.getInstance(applicationContext)
+        telegramManager.setNetworkType(type)
+    }
+
+    private fun getCachedTelephonyManager(): TelephonyManager? =
+        synchronized(networkTypeLock) {
+            if (!telephonyManagerInitialized) {
+                telephonyManager = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+                telephonyManagerInitialized = true
+            }
+            telephonyManager
+        }
+
     private fun getTdNetworkType(cm: ConnectivityManager): TdApi.NetworkType {
         val activeNetwork = cm.activeNetwork ?: return TdApi.NetworkTypeNone()
-        val caps = cm.getNetworkCapabilities(activeNetwork) ?: return TdApi.NetworkTypeNone()
-        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+        val caps = cm.getNetworkCapabilities(activeNetwork)
+        return getTdNetworkType(caps)
+    }
+
+    private fun getTdNetworkType(caps: NetworkCapabilities?): TdApi.NetworkType {
+        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
             return TdApi.NetworkTypeNone()
         }
         return when {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> TdApi.NetworkTypeWiFi()
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
-                val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+                val tm = getCachedTelephonyManager()
                 if (tm?.isNetworkRoaming == true) {
                     TdApi.NetworkTypeMobileRoaming()
                 } else {

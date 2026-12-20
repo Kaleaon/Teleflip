@@ -8,7 +8,6 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.telegram.TelegramManager
@@ -108,14 +107,7 @@ internal class SearchRecentsViewHelper(
 
     fun isChipView(view: View?): Boolean = view != null && view.parent === recentChipsRow
 
-    private fun resolvePrimaryTextColor(): Int {
-        val typedValue = TypedValue()
-        return if (context.theme.resolveAttribute(R.attr.tfTextPrimary, typedValue, true)) {
-            typedValue.data
-        } else {
-            ContextCompat.getColor(context, R.color.text_primary)
-        }
-    }
+    private fun resolvePrimaryTextColor(): Int = ThemeApplier.resolveColor(context, R.attr.tfTextPrimary)
 
     companion object {
         private const val RECENT_CHATS_LIMIT = 20

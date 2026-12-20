@@ -2,11 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.security
 
-import java.security.SecureRandom
-import java.util.Base64
-import javax.crypto.Cipher
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Generic AES-GCM envelope + migration decision for small credential
@@ -46,15 +42,6 @@ import javax.crypto.spec.GCMParameterSpec
  * API 26+; the app's minSdk is 26.
  */
 object CredentialEnvelope {
-    /** GCM authentication tag size in bits. */
-    private const val GCM_TAG_BITS = 128
-
-    /** GCM nonce size in bytes (96-bit, fresh random per wrap). */
-    private const val GCM_IV_BYTES = 12
-
-    private const val TRANSFORMATION = "AES/GCM/NoPadding"
-    private const val STORAGE_VERSION = "v1"
-
     /** What to do with a credential on this read, decided from the on-disk state. */
     sealed interface Resolution {
         /** An encrypted blob decrypted cleanly: use this value. */
@@ -89,17 +76,7 @@ object CredentialEnvelope {
         wrappingKey: SecretKey,
     ): String? {
         if (plaintext.isEmpty()) return null
-        return try {
-            val iv = ByteArray(GCM_IV_BYTES)
-            SecureRandom().nextBytes(iv)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, wrappingKey, GCMParameterSpec(GCM_TAG_BITS, iv))
-            val ciphertext = cipher.doFinal(plaintext)
-            val encoder = Base64.getEncoder().withoutPadding()
-            "$STORAGE_VERSION.${encoder.encodeToString(iv)}.${encoder.encodeToString(ciphertext)}"
-        } catch (_: Exception) {
-            null
-        }
+        return AesGcmEnvelopeCodec.wrap(plaintext, wrappingKey)
     }
 
     /**
@@ -110,23 +87,7 @@ object CredentialEnvelope {
     fun unwrap(
         stored: String?,
         wrappingKey: SecretKey,
-    ): ByteArray? {
-        if (stored == null) return null
-        return try {
-            val parts = stored.split(".")
-            if (parts.size != 3 || parts[0] != STORAGE_VERSION) return null
-            val decoder = Base64.getDecoder()
-            val iv = decoder.decode(parts[1])
-            val ciphertext = decoder.decode(parts[2])
-            if (iv.size != GCM_IV_BYTES || ciphertext.isEmpty()) return null
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, wrappingKey, GCMParameterSpec(GCM_TAG_BITS, iv))
-            val plaintext = cipher.doFinal(ciphertext)
-            if (plaintext.isEmpty()) null else plaintext
-        } catch (_: Exception) {
-            null
-        }
-    }
+    ): ByteArray? = AesGcmEnvelopeCodec.unwrap(stored, wrappingKey)?.takeIf { it.isNotEmpty() }
 
     /** Encode a credential string as UTF-8 bytes for [wrap]. */
     fun encode(value: String): ByteArray = value.toByteArray(Charsets.UTF_8)

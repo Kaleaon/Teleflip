@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSelectPolicy
 import com.teleflip.app.storage.DownloadDirectory
 import com.teleflip.app.storage.MediaSaveTarget
 import com.teleflip.app.storage.MediaStoreSaver
@@ -160,6 +161,124 @@ class ForwardSaveDialogs(
                         notify("Forwarded to ${targetChat.title}", false)
                     } else {
                         notify("Failed to forward message", true)
+                    }
+                }
+            },
+        )
+
+        OptionsMenuDialog(activity, "Forward Options (${targetChat.title})", options).show()
+    }
+
+    fun showBatchForwardDialog(
+        fromChatId: Long,
+        messages: List<MessageModel>,
+    ) {
+        val forwardable = MessageSelectPolicy.filterForwardable(messages)
+        if (forwardable.isEmpty()) {
+            notify("Selected messages cannot be forwarded", true)
+            return
+        }
+        val targetChats = telegramManager.chats.value.filter { !it.isSecretChat && it.id != fromChatId }
+        if (targetChats.isEmpty()) {
+            notify("No other chats available to forward to", false)
+            return
+        }
+        val types = targetChats.map { it.chatType }
+        val options =
+            ForwardTargetCategory.available(types).mapIndexed { index, category ->
+                MenuOption(
+                    index + 1,
+                    category.menuLabel(ForwardTargetCategory.countIn(category, types)),
+                ) {
+                    showBatchForwardCategoryPicker(fromChatId, forwardable, targetChats, category)
+                }
+            }
+        OptionsMenuDialog(activity, "Forward ${forwardable.size} Messages To...", options).show()
+    }
+
+    private fun showBatchForwardCategoryPicker(
+        fromChatId: Long,
+        messages: List<MessageModel>,
+        targetChats: List<ChatModel>,
+        category: ForwardTargetCategory,
+    ) {
+        host.showChatPickerDialog(
+            title = "Forward ${messages.size} Messages To... — ${category.menuName}",
+            chats = targetChats.filter { category.matches(it.chatType) },
+            onChatChosen = { chat -> showBatchForwardCustomizationDialog(fromChatId, messages, chat) },
+            onCancel = { showBatchForwardDialog(fromChatId, messages) },
+            rowLabel = { chat ->
+                ForwardTargetCategory.rowLabel(chat.title, chat.chatType, chat.isSecretChat)
+            },
+        )
+    }
+
+    private fun showBatchForwardCustomizationDialog(
+        fromChatId: Long,
+        messages: List<MessageModel>,
+        targetChat: ChatModel,
+        sendCopy: Boolean = false,
+        removeCaption: Boolean = false,
+    ) {
+        val options = mutableListOf<MenuOption>()
+        val hasCaption = MessageSelectPolicy.hasAnyCaption(messages)
+
+        val senderLabel = if (sendCopy) "✓ Hide Sender Name" else "Hide Sender Name"
+        options.add(
+            MenuOption(options.size + 1, senderLabel) {
+                showBatchForwardCustomizationDialog(
+                    fromChatId = fromChatId,
+                    messages = messages,
+                    targetChat = targetChat,
+                    sendCopy = !sendCopy,
+                    removeCaption = removeCaption,
+                )
+            },
+        )
+
+        if (hasCaption) {
+            val captionLabel = if (removeCaption) "✓ Remove Caption" else "Remove Caption"
+            options.add(
+                MenuOption(options.size + 1, captionLabel) {
+                    showBatchForwardCustomizationDialog(
+                        fromChatId = fromChatId,
+                        messages = messages,
+                        targetChat = targetChat,
+                        sendCopy = sendCopy,
+                        removeCaption = !removeCaption,
+                    )
+                },
+            )
+        }
+
+        val sendLabel = if (messages.size == 1) "Send Message" else "Send ${messages.size} Messages"
+        options.add(
+            MenuOption(options.size + 1, sendLabel) {
+                val sortedIds = messages.map { it.id }.sorted().toLongArray()
+                telegramManager.features.forward(
+                    fromChatId = fromChatId,
+                    destinationId = targetChat.id,
+                    ids = sortedIds,
+                    sendCopy = sendCopy,
+                    removeCaption = removeCaption,
+                ) { result ->
+                    activity.runOnUiThread {
+                        if (isActivityInactive()) return@runOnUiThread
+                        result.fold(
+                            onSuccess = { accepted ->
+                                val count = accepted.messages.filterNotNull().size.coerceAtLeast(sortedIds.size)
+                                val label =
+                                    if (count == 1) {
+                                        "Forwarded to ${targetChat.title}"
+                                    } else {
+                                        "Forwarded $count messages to ${targetChat.title}"
+                                    }
+                                notify(label, false)
+                            },
+                            onFailure = { err ->
+                                notify(err.message ?: "Failed to forward messages", true)
+                            },
+                        )
                     }
                 }
             },

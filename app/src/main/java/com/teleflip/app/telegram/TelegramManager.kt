@@ -511,7 +511,21 @@ class TelegramManager(
     private val _currentUser = MutableStateFlow<UserProfileModel?>(null)
     val currentUser: StateFlow<UserProfileModel?> = _currentUser.asStateFlow()
 
-    private var tdClient: Client? = null
+    private val networkTypeLock = Any()
+    private var lastNetworkTypeClass: Class<out TdApi.NetworkType>? = null
+
+    @Volatile
+    private var activeTdClient: Client? = null
+    private var tdClient: Client?
+        get() = activeTdClient
+        set(value) {
+            synchronized(networkTypeLock) {
+                if (activeTdClient !== value) {
+                    activeTdClient = value
+                    lastNetworkTypeClass = null
+                }
+            }
+        }
 
     @androidx.annotation.VisibleForTesting
     internal fun setTdClientForTesting(client: Client?) {
@@ -651,6 +665,15 @@ class TelegramManager(
         /** Live presence entries kept resident (heap slice 3). */
         const val USER_STATUS_CACHE_LIMIT = 1024
 
+        /** Per-chat wallpaper entries kept resident. */
+        const val CHAT_WALLPAPER_CACHE_LIMIT = 128
+
+        /** Per-chat emoji theme entries kept resident. */
+        const val CHAT_THEME_CACHE_LIMIT = 128
+
+        /** Per-chat slow-mode entries kept resident. */
+        const val SLOW_MODE_STATE_CACHE_LIMIT = 128
+
         /** Premium/phone/chat-id side-cache entries (heap slice 3). */
         const val USER_SIDE_CACHE_LIMIT = 2048
 
@@ -783,6 +806,12 @@ class TelegramManager(
             managerSettingsFlow.keypadTimeoutMs = value
         }
 
+    var undoTimeoutSeconds: Int
+        get() = managerSettingsFlow.undoTimeoutSeconds
+        set(value) {
+            managerSettingsFlow.undoTimeoutSeconds = value
+        }
+
     var backgroundPushEnabled: Boolean
         get() = managerSettingsFlow.backgroundPushEnabled
         set(value) {
@@ -832,7 +861,12 @@ class TelegramManager(
     // (CODE-01 slice 125); stubs keep the original signatures.
     fun start() = clientLifecycleFlow.start()
 
-    fun stop() = clientLifecycleFlow.stop()
+    fun stop() {
+        synchronized(networkTypeLock) {
+            lastNetworkTypeClass = null
+        }
+        clientLifecycleFlow.stop()
+    }
 
     fun quiesceForSessionBackupBlocking(timeoutMs: Long): Boolean = clientLifecycleFlow.quiesceForSessionBackupBlocking(timeoutMs)
 
@@ -916,6 +950,11 @@ class TelegramManager(
             clearPendingSenderRefs = { messageLoadFlow.clearPendingSenderRefs() },
             resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
             clearSavedMessages = { savedMessagesFlow.clear() },
+            resetNotificationMuteState = {
+                notificationMuteFlow.onAccountSlotSwitched(
+                    com.teleflip.app.storage.AccountSlots.activeSlot(context),
+                )
+            },
         )
     }
 
@@ -1136,8 +1175,9 @@ class TelegramManager(
 
     fun refreshOutgoingPaidMessageStarCount(
         chatId: Long,
+        forceRefresh: Boolean = false,
         onResult: ((Long) -> Unit)? = null,
-    ) = paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, onResult)
+    ) = paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, forceRefresh, onResult)
 
     private val _operationError = MutableStateFlow<String?>(null)
     val operationError: StateFlow<String?> = _operationError.asStateFlow()
@@ -1250,6 +1290,12 @@ class TelegramManager(
         chatList: ChatListTarget = ChatListTarget.Main,
         onResult: ((Boolean) -> Unit)? = null,
     ) = pinFlow.toggleChatPin(chatId, currentPinned, chatList, onResult)
+
+    fun setPinnedChats(
+        chatList: ChatListTarget,
+        chatIds: List<Long>,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = pinFlow.setPinnedChats(chatList, chatIds, onResult)
 
     fun togglePinMessage(
         chatId: Long,
@@ -2782,6 +2828,12 @@ class TelegramManager(
             inlineBots.clearCache()
         }
         if (MemoryTrimPolicy.shouldClearLookupCaches(level)) {
+            if (wallpaperThemeFlowDelegate.isInitialized()) {
+                wallpaperThemeFlow.onTrimMemory(level)
+            }
+            if (presenceFlowDelegate.isInitialized()) {
+                presenceFlow.onTrimMemory(level)
+            }
             downloadedFilePaths.clear()
             subscriberCache.clear()
             chatIdToUserId.clear()
@@ -2797,6 +2849,9 @@ class TelegramManager(
             avatarDownloadsInFlight.clear()
             missedNotifiedCallIds.clear()
             messageLoadFlow.clearPendingSenderRefs()
+            if (paidMessagePriceFlowDelegate.isInitialized()) {
+                paidMessagePriceFlow.onTrimMemory(level)
+            }
             trimInactiveDownloadProgressSizes()
         }
     }
@@ -2807,6 +2862,9 @@ class TelegramManager(
         lastProgressEmittedPercent.remove(fileId)
         pausedDownloadIds.remove(fileId)
         avatarDownloadsInFlight.remove(fileId)
+        if (wallpaperThemeFlowDelegate.isInitialized()) {
+            wallpaperThemeFlow.clearDownloadInFlight(fileId)
+        }
     }
 
     private fun trimInactiveDownloadProgressSizes() {
@@ -3303,6 +3361,8 @@ class TelegramManager(
 
     fun getPersistedMutedChatIds(): MutableSet<String> = notificationMuteFlow.getPersistedMutedChatIds()
 
+    internal fun flushNotificationMuteWritesForTesting() = notificationMuteFlow.flushPendingWrites()
+
     fun persistChatMuted(
         chatId: Long,
         isMuted: Boolean,
@@ -3374,7 +3434,15 @@ class TelegramManager(
     fun shouldShowChatPreview(chatId: Long): Boolean = notificationMuteFlow.shouldShowChatPreview(chatId)
 
     fun setNetworkType(type: TdApi.NetworkType) {
-        tdClient?.send(TdApi.SetNetworkType(type)) { /* no-op */ }
+        val typeClass = type.javaClass
+        val client =
+            synchronized(networkTypeLock) {
+                val current = activeTdClient ?: return
+                if (lastNetworkTypeClass == typeClass) return
+                lastNetworkTypeClass = typeClass
+                current
+            }
+        client.send(TdApi.SetNetworkType(type)) { /* no-op */ }
     }
 
     fun toggleChatMute(
@@ -3445,6 +3513,7 @@ class TelegramManager(
             clearAllChatActions = { clearAllChatActions() },
             clearAccountScopedState = { clearAccountScopedState() },
             start = { start() },
+            clearMutePrefsForSlot = { slot -> notificationMuteFlow.clearSlotOnLogout(slot) },
         )
     }
 
@@ -3934,14 +4003,21 @@ class TelegramManager(
         )
     }
 
-    private val wallpaperThemeFlow by lazy {
-        WallpaperThemeFlow(
-            scope = scope,
-            tdClient = { tdClient },
-            localFilePath = { file -> localFilePath(file) },
-            requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
-        )
-    }
+    private val wallpaperThemeFlowDelegate =
+        lazy {
+            WallpaperThemeFlow(
+                scope = scope,
+                tdClient = { tdClient },
+                localFilePath = { file -> localFilePath(file) },
+                requestFileDownload = { fileId, priority, recordPending ->
+                    requestFileDownload(fileId, priority, recordPending)
+                },
+                openChatId = { openChatId },
+            )
+        }
+
+    private val wallpaperThemeFlow: WallpaperThemeFlow
+        get() = wallpaperThemeFlowDelegate.value
 
     private val inviteJoinFlow by lazy {
         InviteJoinFlow(
@@ -4023,20 +4099,23 @@ class TelegramManager(
             getSenderDisplayName = { message -> getSenderDisplayName(message) },
             extractMessageTextForMessage = { message -> extractMessageTextForMessage(message) },
             formatTime = { millis -> formatTime(millis) },
+            addPublicSearchChat = { chat -> chatModelFlow.addOrUpdatePublicSearchChat(chat) },
         )
     }
 
-    private val paidMessagePriceFlow by lazy {
-        PaidMessagePriceFlow(
-            scope = scope,
-            sendQuery = { query -> sendQuery(query) },
-            chatMap = chatMap,
-            mutateChat = { chatId, transform ->
-                chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
-            },
-            tag = tag,
-        )
-    }
+    private val paidMessagePriceFlowDelegate =
+        lazy {
+            PaidMessagePriceFlow(
+                scope = scope,
+                sendQuery = { query -> sendQuery(query) },
+                chatMap = chatMap,
+                mutateChat = { chatId, transform ->
+                    chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+                },
+                tag = tag,
+            )
+        }
+    private val paidMessagePriceFlow: PaidMessagePriceFlow by paidMessagePriceFlowDelegate
 
     private val pollDiceFlow by lazy {
         PollDiceFlow(
@@ -4270,6 +4349,7 @@ class TelegramManager(
             getPersistedMutedChatIds = { getPersistedMutedChatIds() },
             persistChatMuted = { chatId, isMuted -> persistChatMuted(chatId, isMuted) },
             scheduleChatListFlush = { scheduleChatListFlush() },
+            isPersistedChatMuted = { chatId -> notificationMuteFlow.isPersistedChatMuted(chatId) },
         )
     }
 
@@ -4314,6 +4394,11 @@ class TelegramManager(
             messages = _messages,
             localFilePath = { file -> localFilePath(file) },
             clearPendingDownload = { fileId -> clearPendingDownload(fileId) },
+            updateWallpaperFilePath = { fileId, path ->
+                if (wallpaperThemeFlowDelegate.isInitialized()) {
+                    wallpaperThemeFlow.onWallpaperFileUpdated(fileId, path)
+                }
+            },
         )
     }
 
@@ -4365,22 +4450,27 @@ class TelegramManager(
     private val chatCacheFlow: ChatCacheFlow
         get() = chatCacheFlowDelegate.value
 
-    private val presenceFlow by lazy {
-        PresenceFlow(
-            scope = scope,
-            tdClient = { tdClient },
-            chats = _chats,
-            chatMap = chatMap,
-            pendingChats = pendingChats,
-            supergroupToChatIdMap = supergroupToChatIdMap,
-            basicGroupToChatIdMap = basicGroupToChatIdMap,
-            userCache = userCache,
-            sendQuery = { query -> sendQuery(query) },
-            updateUserCache = { user -> updateUserCache(user) },
-            scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
-            tag = tag,
-        )
-    }
+    private val presenceFlowDelegate =
+        lazy {
+            PresenceFlow(
+                scope = scope,
+                tdClient = { tdClient },
+                chats = _chats,
+                chatMap = chatMap,
+                pendingChats = pendingChats,
+                supergroupToChatIdMap = supergroupToChatIdMap,
+                basicGroupToChatIdMap = basicGroupToChatIdMap,
+                userCache = userCache,
+                sendQuery = { query -> sendQuery(query) },
+                updateUserCache = { user -> updateUserCache(user) },
+                scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
+                tag = tag,
+                openChatId = { openChatId },
+            )
+        }
+
+    private val presenceFlow: PresenceFlow
+        get() = presenceFlowDelegate.value
 
     private val chatBatchFlow by lazy {
         ChatBatchFlow(
@@ -4468,7 +4558,10 @@ class TelegramManager(
             retainSavedFingerprints = { keys -> chatCacheFlow.retainSavedFingerprints(keys) },
             onChatOpened = { chatId ->
                 if (tdClient != null && _authState.value == AuthState.Ready) {
-                    paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId)
+                    paidMessagePriceFlow.refreshOutgoingPaidMessageStarCount(chatId, forceRefresh = false)
+                }
+                if (tdClient != null) {
+                    wallpaperThemeFlow.ensureChatWallpaperDownloaded(chatId)
                 }
             },
             replaceIndexedMessages = { retained -> fileReferenceIndex.replaceMessages(retained) },

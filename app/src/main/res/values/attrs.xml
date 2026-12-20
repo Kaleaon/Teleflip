@@ -44,4 +44,6 @@
     <attr name="tfBadgeText" format="color" />
     <attr name="tfOnline" format="color" />
     <attr name="tfOffline" format="color" />
+    <attr name="tfRecordBannerBg" format="color" />
+    <attr name="tfSlowModeBannerBg" format="color" />
 </resources>

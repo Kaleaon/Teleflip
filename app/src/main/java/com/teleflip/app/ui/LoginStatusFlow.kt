@@ -4,7 +4,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
@@ -38,7 +37,7 @@ class LoginStatusFlow(
                 tvStatus.text =
                     err?.let { com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, it) }
                         ?: "Could not connect to Telegram. Press Retry to try again."
-                tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             }
         } else {
             btnRetry.visibility = View.GONE

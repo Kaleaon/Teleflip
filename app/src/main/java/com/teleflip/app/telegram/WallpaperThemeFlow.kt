@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatWallpaperPolicy
+import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.WallpaperKind
 import com.teleflip.app.model.WallpaperOption
 import kotlinx.coroutines.CoroutineScope
@@ -13,23 +14,25 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Per-chat wallpaper (parity B5) and emoji-theme (parity D2)
- * handling extracted verbatim from TelegramManager (CODE-01
- * slice 71): background mapping for the picker/renderer, recording
+ * handling extracted from TelegramManager (CODE-01 slice 71):
+ * background mapping for the picker/renderer, recording
  * TdApi.Chat.background / UpdateChatBackground and TdApi.Chat.theme
- * / UpdateChatTheme, installed-background loading, and the set/clear
- * requests. TelegramManager keeps delegating stubs for every entry
- * point; the coroutine scope, TDLib client lookup, local-file-path
- * resolver, and file-download request arrive as seams so behaviour
- * is unchanged.
+ * / UpdateChatTheme, installed-background loading, on-demand
+ * ephemeral wallpaper downloads, and the set/clear requests.
  */
 class WallpaperThemeFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
     private val localFilePath: (TdApi.File) -> String?,
-    private val requestFileDownload: (Int, Int) -> Unit,
+    private val requestFileDownload: (Int, Int, Boolean) -> Unit,
+    private val openChatId: () -> Long = { 0L },
+    private val maxWallpaperEntries: Int = TelegramManager.CHAT_WALLPAPER_CACHE_LIMIT,
+    private val maxThemeEntries: Int = TelegramManager.CHAT_THEME_CACHE_LIMIT,
 ) {
     // B5 chat wallpaper: each chat's current background, from
     // TdApi.Chat.background and UpdateChatBackground. A chat with no
@@ -43,7 +46,13 @@ class WallpaperThemeFlow(
     private val _chatThemes = MutableStateFlow<Map<Long, String>>(emptyMap())
     val chatThemes: StateFlow<Map<Long, String>> = _chatThemes.asStateFlow()
 
+    // Ephemeral wallpaper downloads currently in flight, deduplicated
+    // by file id (matching avatarDownloadsInFlight in ChatModelFlow).
+    private val wallpaperDownloadsInFlight: MutableSet<Int> =
+        Collections.newSetFromMap(ConcurrentHashMap<Int, Boolean>())
+
     internal fun clearChatWallpapers() {
+        wallpaperDownloadsInFlight.clear()
         _chatWallpapers.value = emptyMap()
     }
 
@@ -51,7 +60,78 @@ class WallpaperThemeFlow(
         _chatThemes.value = emptyMap()
     }
 
-    /** Map one TDLib background onto the pure picker/renderer model. */
+    internal fun clearDownloadInFlight(fileId: Int) {
+        if (fileId > 0) {
+            wallpaperDownloadsInFlight.remove(fileId)
+        }
+    }
+
+    /**
+     * Request an ephemeral download for [chatId]'s wallpaper document
+     * if it is configured and not yet available locally.
+     */
+    internal fun ensureChatWallpaperDownloaded(chatId: Long) {
+        val option = _chatWallpapers.value[chatId] ?: return
+        requestWallpaperDownloadIfNeeded(option)
+    }
+
+    /**
+     * Update cached [WallpaperOption.documentPath] entries when TDLib
+     * reports a completed or cleared wallpaper file, and release the
+     * in-flight deduplication entry.
+     */
+    internal fun onWallpaperFileUpdated(
+        fileId: Int,
+        path: String?,
+    ) {
+        if (fileId <= 0) return
+        wallpaperDownloadsInFlight.remove(fileId)
+        _chatWallpapers.update { current ->
+            if (current.isEmpty()) return@update current
+            var updated: LinkedHashMap<Long, WallpaperOption>? = null
+            for ((chatId, option) in current) {
+                if (option.documentFileId == fileId && option.documentPath != path) {
+                    if (updated == null) {
+                        updated = LinkedHashMap(current)
+                    }
+                    updated[chatId] = option.copy(documentPath = path)
+                }
+            }
+            updated ?: current
+        }
+    }
+
+    /**
+     * Trim non-active wallpaper and theme entries under lookup-cache
+     * memory pressure, retaining only the currently open chat.
+     */
+    fun onTrimMemory(level: Int) {
+        if (!MemoryTrimPolicy.shouldClearLookupCaches(level)) return
+        val activeChatId = openChatId()
+        _chatWallpapers.update { current -> retainActiveChat(current, activeChatId) }
+        _chatThemes.update { current -> retainActiveChat(current, activeChatId) }
+        val activeFileId =
+            if (activeChatId != 0L) {
+                _chatWallpapers.value[activeChatId]?.documentFileId ?: 0
+            } else {
+                0
+            }
+        if (activeFileId > 0) {
+            wallpaperDownloadsInFlight.retainAll(setOf(activeFileId))
+        } else {
+            wallpaperDownloadsInFlight.clear()
+        }
+    }
+
+    private fun requestWallpaperDownloadIfNeeded(option: WallpaperOption) {
+        val fileId = option.documentFileId
+        if (fileId <= 0 || !option.documentPath.isNullOrBlank()) return
+        if (wallpaperDownloadsInFlight.add(fileId)) {
+            requestFileDownload(fileId, 1, false)
+        }
+    }
+
+    /** Map one TDLib background onto the pure picker/renderer model without downloading. */
     private fun wallpaperOption(
         background: TdApi.Background,
         darkThemeDimming: Int = 0,
@@ -66,11 +146,6 @@ class WallpaperThemeFlow(
             }
         val documentFile = background.document?.document
         val localPath = documentFile?.let { localFilePath(it) }
-        if (documentFile != null && localPath == null && !documentFile.local.isDownloadingActive) {
-            // Wallpaper art is small next to media; fetch it so the
-            // conversation can paint it instead of the palette colour.
-            requestFileDownload(documentFile.id, 1)
-        }
         return WallpaperOption(
             id = background.id,
             name = background.name.orEmpty(),
@@ -98,7 +173,14 @@ class WallpaperThemeFlow(
     ) {
         val option = background?.background?.let { wallpaperOption(it, background.darkThemeDimming) }
         _chatWallpapers.update { current ->
-            if (option == null) current - chatId else current + (chatId to option)
+            if (option == null) {
+                removeIfPresent(current, chatId)
+            } else {
+                boundedPut(current, chatId, option, maxWallpaperEntries)
+            }
+        }
+        if (option != null && chatId != 0L && chatId == openChatId()) {
+            requestWallpaperDownloadIfNeeded(option)
         }
     }
 
@@ -145,7 +227,10 @@ class WallpaperThemeFlow(
         client.send(request) { obj ->
             val ok = obj is TdApi.Ok
             if (ok) {
-                _chatWallpapers.update { it + (chatId to option) }
+                _chatWallpapers.update { current ->
+                    boundedPut(current, chatId, option, maxWallpaperEntries)
+                }
+                requestWallpaperDownloadIfNeeded(option)
             }
             scope.launch(Dispatchers.Main) { onResult(ok) }
         }
@@ -164,7 +249,7 @@ class WallpaperThemeFlow(
         client.send(TdApi.DeleteChatBackground(chatId, false)) { obj ->
             val ok = obj is TdApi.Ok
             if (ok) {
-                _chatWallpapers.update { it - chatId }
+                _chatWallpapers.update { current -> removeIfPresent(current, chatId) }
             }
             scope.launch(Dispatchers.Main) { onResult(ok) }
         }
@@ -182,7 +267,11 @@ class WallpaperThemeFlow(
                 else -> null
             }
         _chatThemes.update { current ->
-            if (name.isNullOrBlank()) current - chatId else current + (chatId to name)
+            if (name.isNullOrBlank()) {
+                removeIfPresent(current, chatId)
+            } else {
+                boundedPut(current, chatId, name, maxThemeEntries)
+            }
         }
     }
 
@@ -207,10 +296,53 @@ class WallpaperThemeFlow(
             val ok = obj is TdApi.Ok
             if (ok) {
                 _chatThemes.update { current ->
-                    if (themeName.isNullOrBlank()) current - chatId else current + (chatId to themeName)
+                    if (themeName.isNullOrBlank()) {
+                        removeIfPresent(current, chatId)
+                    } else {
+                        boundedPut(current, chatId, themeName, maxThemeEntries)
+                    }
                 }
             }
             scope.launch(Dispatchers.Main) { onResult(ok) }
+        }
+    }
+
+    private fun <V> boundedPut(
+        current: Map<Long, V>,
+        chatId: Long,
+        value: V,
+        maxEntries: Int,
+    ): Map<Long, V> {
+        if (current.containsKey(chatId) && current[chatId] == value && current.size <= maxEntries) {
+            return current
+        }
+        val next = LinkedHashMap(current)
+        next.remove(chatId)
+        next[chatId] = value
+        while (next.size > maxEntries) {
+            next.remove(next.keys.first())
+        }
+        return next
+    }
+
+    private fun <V> removeIfPresent(
+        current: Map<Long, V>,
+        chatId: Long,
+    ): Map<Long, V> {
+        if (!current.containsKey(chatId)) return current
+        return current - chatId
+    }
+
+    private fun <V> retainActiveChat(
+        current: Map<Long, V>,
+        activeChatId: Long,
+    ): Map<Long, V> {
+        if (current.isEmpty()) return current
+        val activeValue = if (activeChatId != 0L) current[activeChatId] else null
+        return when {
+            activeValue == null -> emptyMap()
+            current.size == 1 && current.containsKey(activeChatId) -> current
+            else -> mapOf(activeChatId to activeValue)
         }
     }
 }

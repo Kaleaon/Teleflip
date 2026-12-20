@@ -210,4 +210,144 @@ class PendingActionUndoControllerTest {
             runCurrent()
             assertTrue(committed.isEmpty())
         }
+
+    @Test
+    fun sixtySecondCountdownWaitsFullDurationBeforeCommit() =
+        runTest {
+            val committed = mutableListOf<PendingUndoAction>()
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = { committed.add(it) },
+                    onUndo = {},
+                    countdownSecondsProvider = { 60 },
+                )
+
+            val action = PendingUndoAction.ClearHistory(chatId = 404L, chatTitle = "LongTimer", revoke = false)
+            controller.schedule(action)
+
+            assertEquals(60, controller.state.value?.remainingSeconds)
+            assertEquals("Clearing LongTimer history in 60s", controller.state.value?.bannerText)
+            assertEquals("Undo (60s)", controller.state.value?.undoSoftkeyLabel)
+
+            advanceTimeBy(59_000L)
+            runCurrent()
+            assertEquals(1, controller.state.value?.remainingSeconds)
+            assertTrue(committed.isEmpty())
+
+            advanceTimeBy(1_000L)
+            runCurrent()
+            assertNull(controller.state.value)
+            assertEquals(listOf(action), committed)
+        }
+
+    @Test
+    fun manualModeNeverAutoCommitsAndOmitsSecondsFromLabels() =
+        runTest {
+            val committed = mutableListOf<PendingUndoAction>()
+            val undone = mutableListOf<PendingUndoAction>()
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = { committed.add(it) },
+                    onUndo = { undone.add(it) },
+                    countdownSecondsProvider = { null },
+                )
+
+            val action =
+                PendingUndoAction.DeleteChat(
+                    chatId = 505L,
+                    chatTitle = "Alice",
+                    chatType = ChatType.DIRECT,
+                    isSecretChat = false,
+                    secretChatId = 0,
+                    revoke = false,
+                )
+            controller.schedule(action)
+
+            val state = controller.state.value
+            assertNotNull(state)
+            assertNull(state?.remainingSeconds)
+            assertTrue(state?.isManualMode == true)
+            assertEquals("Deleting Alice", state?.bannerText)
+            assertEquals("Undo", state?.undoSoftkeyLabel)
+            assertEquals("Deleting Alice. Confirm or undo.", state?.initialAnnouncement)
+
+            advanceTimeBy(120_000L)
+            runCurrent()
+            assertTrue(committed.isEmpty())
+            assertTrue(undone.isEmpty())
+            assertTrue(controller.isChatHidden(505L))
+            assertEquals(action, controller.state.value?.action)
+        }
+
+    @Test
+    fun manualModeSupportsExplicitCommitAndUndo() =
+        runTest {
+            val committed = mutableListOf<PendingUndoAction>()
+            val undone = mutableListOf<PendingUndoAction>()
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = { committed.add(it) },
+                    onUndo = { undone.add(it) },
+                    countdownSecondsProvider = { null },
+                )
+
+            val first = PendingUndoAction.ArchiveChat(chatId = 601L, chatTitle = "ArchiveMe")
+            controller.schedule(first)
+            assertEquals("Archived ArchiveMe", controller.state.value?.bannerText)
+            assertEquals(first, controller.commitPendingImmediately())
+            assertNull(controller.state.value)
+            assertEquals(listOf(first), committed)
+
+            val second = PendingUndoAction.DeleteFolder(folderId = 12, folderTitle = "News")
+            controller.schedule(second)
+            assertEquals("Deleting folder News", controller.state.value?.bannerText)
+            assertEquals(second, controller.undo())
+            assertNull(controller.state.value)
+            assertEquals(listOf(second), undone)
+            assertEquals(listOf(first), committed)
+        }
+
+    @Test
+    fun manualModeFlushesPreviousPendingActionWhenSchedulingNext() =
+        runTest {
+            val committed = mutableListOf<PendingUndoAction>()
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = { committed.add(it) },
+                    onUndo = {},
+                    countdownSecondsProvider = { null },
+                )
+
+            val first = PendingUndoAction.ClearHistory(chatId = 701L, chatTitle = "First", revoke = false)
+            val second = PendingUndoAction.ClearHistory(chatId = 702L, chatTitle = "Second", revoke = false)
+
+            controller.schedule(first)
+            controller.schedule(second)
+
+            assertEquals(listOf(first), committed)
+            assertEquals(second, controller.state.value?.action)
+            assertNull(controller.state.value?.remainingSeconds)
+        }
+
+    @Test
+    fun timedAnnouncementIsConcise() =
+        runTest {
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = {},
+                    onUndo = {},
+                    countdownSecondsProvider = { 15 },
+                )
+
+            val action = PendingUndoAction.ArchiveChat(chatId = 801L, chatTitle = "Updates")
+            controller.schedule(action)
+
+            assertEquals("Archived Updates (15s). Undo available.", controller.state.value?.initialAnnouncement)
+            controller.undo()
+        }
 }

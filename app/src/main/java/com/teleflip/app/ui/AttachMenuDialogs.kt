@@ -35,8 +35,6 @@ interface AttachComposeHost {
         chat: ChatModel,
         initialIsGif: Boolean,
     )
-
-    fun showSymbols()
 }
 
 /**
@@ -139,10 +137,64 @@ class AttachMenuDialogs(
         commitInputEngines()
         val options = mutableListOf<MenuOption>()
         addConnectionRecoveryOptions(options)
+        addPasteOption(options)
         addComposeAndMediaOptions(chat, options)
+        options.add(
+            MenuOption(options.size + 1, "Chat & Admin...") {
+                showChatAndAdminMenu(chat)
+            },
+        )
+        var dialogRef: OptionsMenuDialog? = null
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Attach",
+                options = options,
+                leftLabel = "Chat",
+                onLeft = {
+                    dialogRef?.dismiss()
+                    showChatAndAdminMenu(chat)
+                },
+            )
+        dialogRef = dialog
+        dialog.show()
+    }
+
+    fun showChatAndAdminMenu(chat: ChatModel) {
+        val options = mutableListOf<MenuOption>()
         addChatOptions(chat, options)
         addHistoryAndAdminOptions(chat, options)
-        OptionsMenuDialog(activity, "Attach & Actions", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "Chat & Admin",
+            options = options,
+            onCancel = { showAttachMenu(chat) },
+        ).show()
+    }
+
+    private fun showExportChatHistoryMenu(chat: ChatModel) {
+        OptionsMenuDialog(
+            context = activity,
+            title = "Export Chat History",
+            options =
+                listOf(
+                    MenuOption(
+                        id = 1,
+                        title = "💾 Download to SD Card / Storage...",
+                        subtitle = "Full archive with HTML, TXT, JSON & media",
+                    ) {
+                        historyHost.showExportChatHistory(chat)
+                    },
+                    MenuOption(
+                        id = 2,
+                        title = "📥 Quick Export (JSON / HTML)",
+                        subtitle = "Quick text export by format",
+                    ) {
+                        historyHost.showChatExportFormat(chat.id, chat.title)
+                    },
+                ),
+            onCancel = { showChatAndAdminMenu(chat) },
+        ).show()
     }
 
     private fun addConnectionRecoveryOptions(options: MutableList<MenuOption>) {
@@ -167,10 +219,7 @@ class AttachMenuDialogs(
         )
     }
 
-    private fun addComposeAndMediaOptions(
-        chat: ChatModel,
-        options: MutableList<MenuOption>,
-    ) {
+    private fun addPasteOption(options: MutableList<MenuOption>) {
         // Paste is a menu item because this phone has no touch long-press or
         // Ctrl+V: when something is copied, Paste appears at the top of the
         // menu and inserts at the compose cursor.
@@ -189,6 +238,12 @@ class AttachMenuDialogs(
                 },
             )
         }
+    }
+
+    private fun addComposeAndMediaOptions(
+        chat: ChatModel,
+        options: MutableList<MenuOption>,
+    ) {
         options.add(
             MenuOption(options.size + 1, "Quick Replies") {
                 chatHost.showQuickReplies(chat)
@@ -231,6 +286,9 @@ class AttachMenuDialogs(
                 composeHost.showSendMediaPicker(chat, isPhoto = false)
             },
         )
+        options.add(MenuOption(options.size + 1, "Send photo album (2–10 photos)") { historyHost.pickPhotoAlbum(chat) })
+        options.add(MenuOption(options.size + 1, "Share a contact") { menus.featureMenus.contactPicker(chat.id) })
+        options.add(MenuOption(options.size + 1, "Insert formatting") { historyHost.showFormattingMenu() })
         options.add(
             MenuOption(options.size + 1, "📊 Create Telegram Poll") {
                 menus.sendOptionsDialogs.showCreatePollDialog(chat)
@@ -281,11 +339,6 @@ class AttachMenuDialogs(
                 },
             )
         }
-        options.add(
-            MenuOption(options.size + 1, "Symbols & Emoji (*)") {
-                composeHost.showSymbols()
-            },
-        )
         if (chat.chatType == ChatType.GROUP) {
             options.add(
                 MenuOption(options.size + 1, "@ Mention Member") {
@@ -368,36 +421,40 @@ class AttachMenuDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "💾 Download Chat to SD Card / Storage...") {
-                historyHost.showExportChatHistory(chat)
+            MenuOption(options.size + 1, "💾 Export Chat History...") {
+                showExportChatHistoryMenu(chat)
             },
         )
-        options.add(
-            MenuOption(options.size + 1, "🗑️ Clear Chat History") {
-                historyHost.showClearChatHistory(chat)
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📥 Export Chat History") {
-                historyHost.showChatExportFormat(chat.id, chat.title)
-            },
-        )
-        options.add(MenuOption(options.size + 1, "Send photo album (2–10 photos)") { historyHost.pickPhotoAlbum(chat) })
-        options.add(MenuOption(options.size + 1, "Share a contact") { menus.featureMenus.contactPicker(chat.id) })
         options.add(MenuOption(options.size + 1, "Select / forward / delete messages") { menus.featureMenus.selectMessages(chat) })
         options.add(MenuOption(options.size + 1, "Scheduled messages") { menus.featureMenus.scheduled(chat) })
-        options.add(MenuOption(options.size + 1, "Insert formatting") { historyHost.showFormattingMenu() })
         if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
             options.add(MenuOption(options.size + 1, "Join group / channel") { menus.featureMenus.join(chat) })
         }
         options.add(
-            MenuOption(options.size + 1, ChatDeletionPolicy.deleteMenuLabel(chat)) {
+            MenuOption(
+                id = options.size + 1,
+                title = "🗑️ Clear Chat History",
+                isDestructive = true,
+            ) {
+                historyHost.showClearChatHistory(chat)
+            },
+        )
+        options.add(
+            MenuOption(
+                id = options.size + 1,
+                title = ChatDeletionPolicy.deleteMenuLabel(chat),
+                isDestructive = true,
+            ) {
                 historyHost.showDeleteChat(chat)
             },
         )
         if (!chat.isSecretChat) {
             options.add(
-                MenuOption(options.size + 1, ReportChatPolicy.menuLabel(chat.title)) {
+                MenuOption(
+                    id = options.size + 1,
+                    title = ReportChatPolicy.menuLabel(chat.title),
+                    isDestructive = true,
+                ) {
                     historyHost.showReportChat(chat)
                 },
             )
