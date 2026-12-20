@@ -39,6 +39,45 @@ class TdlibErrorPolicyTest {
     }
 
     @Test
+    fun bannedOrKickedInChannelIsExpectedWithPopup() {
+        // Dec 20 2026 regression: forwarding into a channel the
+        // account is banned in filed an ERROR report on 1.2.3.
+        // Popup stays (the send really failed); report goes.
+        val kind = TdlibErrorPolicy.classify(400, "USER_BANNED_IN_CHANNEL")
+        assertEquals(TdlibErrorPolicy.Kind.EXPECTED_USER, kind)
+        assertFalse(TdlibErrorPolicy.shouldReport(kind))
+        assertTrue(TdlibErrorPolicy.shouldPopup(kind))
+        assertEquals(
+            TdlibErrorPolicy.Kind.EXPECTED_USER,
+            TdlibErrorPolicy.classify(400, "USER_KICKED"),
+        )
+        assertEquals(
+            "You are not allowed to perform this action in this chat.",
+            TdlibErrorPolicy.formatUserError(400, "USER_BANNED_IN_CHANNEL"),
+        )
+    }
+
+    @Test
+    fun supergroupNotFoundIsSilent() {
+        // Dec 20 2026 regression: fresh sign-in full-info sweep
+        // burst a dozen-plus of these in ~3 s. Log only — neither
+        // a bug report nor a popup burst.
+        val kind = TdlibErrorPolicy.classify(400, "Supergroup not found")
+        assertEquals(TdlibErrorPolicy.Kind.EXPECTED_SILENT, kind)
+        assertFalse(TdlibErrorPolicy.shouldReport(kind))
+        assertFalse(TdlibErrorPolicy.shouldPopup(kind))
+        // A familiar phrase on a server-fault code is still a fault.
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(500, "Supergroup not found"),
+        )
+        assertEquals(
+            "Chat not found.",
+            TdlibErrorPolicy.formatUserError(400, "Supergroup not found"),
+        )
+    }
+
+    @Test
     fun rateLimitsAreExpected() {
         assertEquals(
             TdlibErrorPolicy.Kind.EXPECTED_USER,

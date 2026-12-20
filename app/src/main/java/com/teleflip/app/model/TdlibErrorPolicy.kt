@@ -19,6 +19,7 @@ object TdlibErrorPolicy {
 
     enum class Kind {
         EXPECTED_USER,
+        EXPECTED_SILENT,
         UNEXPECTED,
     }
 
@@ -36,11 +37,28 @@ object TdlibErrorPolicy {
             // CHANNEL_PRIVATE popups).
             "can't access the chat",
             "channel_private",
+            // Dec 20 2026, 1.2.3 on the Schok: forwarding into a
+            // channel the account is banned in filed an ERROR
+            // report; the failure popup is correct, the report is
+            // noise. USER_KICKED is the same family (both already
+            // share a formatUserError mapping below).
+            "user_banned_in_channel",
+            "user_kicked",
             "chat not found",
             "message not found",
             "user not found",
             "flood_wait",
             "slowmode_wait",
+        )
+
+    // Background-sweep answers: log-only, no popup either. Dec 20
+    // 2026 fresh sign-in: a dozen-plus "Supergroup not found" 400s
+    // inside ~3 s from the initial full-info sweep over dead
+    // supergroups — demoting those to EXPECTED_USER would trade a
+    // report burst for a popup burst, so they stay silent.
+    private val silentPhrases =
+        listOf(
+            "supergroup not found",
         )
 
     private val floodWaitRegex =
@@ -137,7 +155,7 @@ object TdlibErrorPolicy {
                 "CHAT_SEND_POLLS_FORBIDDEN",
             ) to "Sending this type of media is not allowed in this chat.",
             // Missing target / validation errors
-            listOf("CHAT NOT FOUND", "CHAT_ID_INVALID", "PEER_ID_INVALID") to
+            listOf("CHAT NOT FOUND", "SUPERGROUP NOT FOUND", "CHAT_ID_INVALID", "PEER_ID_INVALID") to
                 "Chat not found.",
             listOf("MESSAGE NOT FOUND", "MESSAGE_ID_INVALID") to
                 "Message was deleted or could not be found.",
@@ -174,12 +192,20 @@ object TdlibErrorPolicy {
     ): Kind {
         val text = message.orEmpty()
         val expectedCode = code == 400 || code == 403 || code == 420
+        val silentText = silentPhrases.any { text.contains(it, ignoreCase = true) }
         val expectedText = expectedPhrases.any { text.contains(it, ignoreCase = true) }
-        return if (expectedCode && expectedText) Kind.EXPECTED_USER else Kind.UNEXPECTED
+        return when {
+            expectedCode && silentText -> Kind.EXPECTED_SILENT
+            expectedCode && expectedText -> Kind.EXPECTED_USER
+            else -> Kind.UNEXPECTED
+        }
     }
 
     /** Only unexpected errors are bug-report material. */
     fun shouldReport(kind: Kind): Boolean = kind == Kind.UNEXPECTED
+
+    /** Only expected user-facing errors earn a popup; silent ones log only. */
+    fun shouldPopup(kind: Kind): Boolean = kind == Kind.EXPECTED_USER
 
     /**
      * Translate TDLib protocol codes and internal strings into concise

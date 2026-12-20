@@ -693,13 +693,16 @@ class UpdateDispatchFlow(
                 // write access, stale target, rate limit) are not
                 // bugs: local log + a popup the user can act on,
                 // never an ERROR bug report (triage Dec 10 18:39).
+                // Silent expected errors (background-sweep stale
+                // supergroups, Dec 20) log only — no popup burst.
                 // The popup only fires once logged in; during auth
                 // the errorMessage mapping below owns the surface.
-                if (TdlibErrorPolicy.shouldReport(TdlibErrorPolicy.classify(err.code, err.message))) {
+                val errorKind = TdlibErrorPolicy.classify(err.code, err.message)
+                if (TdlibErrorPolicy.shouldReport(errorKind)) {
                     com.teleflip.app.report.AdbReporter.reportError(tag, "TDLib Server Error [Code: ${err.code}]: ${err.message}")
                 } else {
                     com.teleflip.app.report.AdbReporter.reportWarning(tag, "Expected TDLib error [Code: ${err.code}]: ${err.message}")
-                    if (authState.value is AuthState.Ready && msg.isNotBlank()) {
+                    if (TdlibErrorPolicy.shouldPopup(errorKind) && authState.value is AuthState.Ready && msg.isNotBlank()) {
                         reportOperationError(userMsg)
                     }
                 }
