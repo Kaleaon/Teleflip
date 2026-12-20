@@ -672,6 +672,8 @@ data class CachedChat(
     val botGroupAdminRights: Boolean = false,
     // Slice 439 bot channel-admin-rights marker, cold-start.
     val botChannelAdminRights: Boolean = false,
+    // Slice 440 bot-you-can-edit marker, cold-start.
+    val botCanEdit: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -761,7 +763,7 @@ data class CachedChat(
             basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts,
             publicUsername = publicUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl, botGroupAdminRights = botGroupAdminRights,
             userLanguageCode = userLanguageCode, botInlinePlaceholder = botInlinePlaceholder,
-            isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights,
+            isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit,
             restrictsNewChats = restrictsNewChats,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
             isMutualContact = isMutualContact, botHasTopicSidebar = botHasTopicSidebar, botActiveUserCount = botActiveUserCount,
@@ -863,7 +865,7 @@ data class CachedChat(
                 basicGroupState = model.basicGroupState, botHasAffiliateProgram = model.botHasAffiliateProgram,
                 publicUsername = model.publicUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl, botCanVerifyAccounts = model.botCanVerifyAccounts,
                 userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder,
-                isCloseFriend = model.isCloseFriend, botChannelAdminRights = model.botChannelAdminRights,
+                isCloseFriend = model.isCloseFriend, botChannelAdminRights = model.botChannelAdminRights, botCanEdit = model.botCanEdit,
                 restrictsNewChats = model.restrictsNewChats,
                 isSupport = model.isSupport, botCanJoinAttachmentMenu = model.botCanJoinAttachmentMenu,
                 isMutualContact = model.isMutualContact, botHasTopicSidebar = model.botHasTopicSidebar, botActiveUserCount = model.botActiveUserCount,
@@ -1603,6 +1605,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botCanVerifyAccounts", chat.botCanVerifyAccounts)
         w.trueBooleanField("botGroupAdminRights", chat.botGroupAdminRights)
         w.trueBooleanField("botChannelAdminRights", chat.botChannelAdminRights)
+        w.trueBooleanField("botCanEdit", chat.botCanEdit)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1786,7 +1789,7 @@ object ChatCacheCodec {
             secretChatState = fieldInt(fields, "secretChatState", 0), secretChatOrigin = fieldInt(fields, "secretChatOrigin", 0),
             hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false), previewHidden = fieldBoolean(fields, "previewHidden", false),
             hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
-            botChannelAdminRights = fieldBoolean(fields, "botChannelAdminRights", false),
+            botChannelAdminRights = fieldBoolean(fields, "botChannelAdminRights", false), botCanEdit = fieldBoolean(fields, "botCanEdit", false),
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false), botGroupAdminRights = fieldBoolean(fields, "botGroupAdminRights", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0), ratingAtMaximumLevel = fieldBoolean(fields, "ratingAtMaximumLevel", false),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false), storiesMuted = fieldBoolean(fields, "storiesMuted", false),

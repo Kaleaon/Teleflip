@@ -1244,6 +1244,9 @@ data class ChatModel(
     // AdministratorRights presence;
     // positive-only, rights never stored.
     val botChannelAdminRights: Boolean = false,
+    // Slice 440: botInfo.edit*Link presence;
+    // positive-only, links never stored.
+    val botCanEdit: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

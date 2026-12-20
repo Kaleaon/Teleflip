@@ -200,6 +200,11 @@ class UpdateDispatchFlow(
                             voiceNotesRestricted = fullInfo.hasRestrictedVoiceAndVideoNoteMessages,
                             privateForwards = fullInfo.hasPrivateForwards,
                             privateCalls = fullInfo.hasPrivateCalls, botChannelAdminRights = fullInfo.botInfo?.defaultChannelAdministratorRights != null,
+                            botCanEdit =
+                                fullInfo.botInfo?.let {
+                                    it.editCommandsLink != null || it.editDescriptionLink != null ||
+                                        it.editDescriptionMediaLink != null || it.editSettingsLink != null
+                                } ?: false,
                             phonePrivacyException = fullInfo.needPhoneNumberPrivacyException,
                             cannotBeCalled = !fullInfo.canBeCalled,
                             noVideoCalls = !fullInfo.supportsVideoCalls,
