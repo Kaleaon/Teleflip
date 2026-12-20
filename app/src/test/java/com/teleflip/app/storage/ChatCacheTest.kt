@@ -166,7 +166,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isInfoLockedGroup)
         assertEquals(false, legacy?.isTopicsLockedGroup)
         assertEquals(false, legacy?.isTagEditableGroup)
-        assertEquals(listOf(0, 0, false), listOf(legacy?.secretChatState, legacy?.secretChatOrigin, legacy?.botAllowsTopicCreation))
+        assertEquals(listOf(0, 0, false, false), listOf(legacy?.secretChatState, legacy?.secretChatOrigin, legacy?.botAllowsTopicCreation, legacy?.botIsGuard))
         assertEquals(listOf(false, false, false), listOf(legacy?.hasHiddenMembers, legacy?.hasAggressiveAntiSpamEnabled, legacy?.botHasTopics))
         assertEquals(false, legacy?.usesUnofficialApp)
         assertEquals(0, legacy?.groupInCommonCount)
@@ -331,7 +331,7 @@ class ChatCacheTest {
                 isPollsOffGroup = true,
                 isInfoLockedGroup = true,
                 isTopicsLockedGroup = true,
-                isTagEditableGroup = true, secretChatOrigin = 1, botCanManageBots = true, botHasTopics = true, botAllowsTopicCreation = true,
+                isTagEditableGroup = true, secretChatOrigin = 1, botCanManageBots = true, botHasTopics = true, botAllowsTopicCreation = true, botIsGuard = true,
                 secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
                 hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true, mainProfileTabState = 1,
                 previewHidden = true, storyPosterHidden = true, hasCustomStorySound = true, hasCustomSound = true, muteUntilEpochSeconds = 1800000000L,
@@ -661,7 +661,7 @@ class ChatCacheTest {
             "isAdministeredDirectMessagesGroup",
             "signMessages",
             "boostLevel", "userRatingLevel", "botReadsAllGroupMessages", "botCanJoinGroups", "botNeedsLocation", "botConnectsToBusiness", "botCanManageBots",
-            "memberCount", "botHasTopics", "botAllowsTopicCreation",
+            "memberCount", "botHasTopics", "botAllowsTopicCreation", "botIsGuard",
             "supergroupCreatedDate",
             "myRoleState",
             "basicGroupState",
@@ -786,6 +786,6 @@ private fun sampleChat(id: Long): CachedChat =
         basicGroupState = 2,
         publicUsername = "linkpoint_flip",
         userLanguageCode = "en",
-        isVerified = true, botHasTopics = true, botAllowsTopicCreation = true,
+        isVerified = true, botHasTopics = true, botAllowsTopicCreation = true, botIsGuard = true,
         isBot = true, botReadsAllGroupMessages = true, botCanJoinGroups = true, botNeedsLocation = true, botConnectsToBusiness = true, botCanManageBots = true,
     )

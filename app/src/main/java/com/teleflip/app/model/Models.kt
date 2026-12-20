@@ -1139,6 +1139,13 @@ data class ChatModel(
     // only; never marks anything read or creates
     // a topic.
     val botAllowsTopicCreation: Boolean = false,
+    // True when this direct chat's bot is a guard
+    // bot (TdApi.UserTypeBot.isGuard), kept live
+    // via UserCacheFlow (slice 420). Positive-only:
+    // false is unknown, not a bot, or not a guard,
+    // and renders nothing. Display only; never
+    // marks anything read.
+    val botIsGuard: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
