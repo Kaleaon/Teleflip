@@ -312,7 +312,7 @@ class ChatModelFlow(
                 myRoleState = existingModel?.myRoleState ?: 0,
                 basicGroupState = existingModel?.basicGroupState ?: 0,
                 publicUsername = existingModel?.publicUsername ?: "",
-                userLanguageCode = existingModel?.userLanguageCode ?: "",
+                userLanguageCode = existingModel?.userLanguageCode ?: "", botInlinePlaceholder = existingModel?.botInlinePlaceholder ?: "",
                 // Live-only (UpdateChatActiveStories);
                 // carry over so a refresh does not wipe
                 // the last reported story state.

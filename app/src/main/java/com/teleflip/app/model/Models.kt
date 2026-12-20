@@ -1178,6 +1178,14 @@ data class ChatModel(
     // reported users, and renders nothing.
     // Display only; never marks anything read.
     val botActiveUserCount: Int = 0,
+    // Inline-query placeholder of this direct
+    // chat's bot (TdApi.UserTypeBot
+    // .inlineQueryPlaceholder), kept live via
+    // UserCacheFlow (slice 426). Positive-
+    // only: empty is unknown, not a bot, or
+    // no placeholder, and renders nothing.
+    // Display only; never marks anything read.
+    val botInlinePlaceholder: String = "",
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

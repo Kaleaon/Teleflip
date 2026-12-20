@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BotActiveUsersLabel
+import com.teleflip.app.model.BotInlinePlaceholderLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -197,6 +198,7 @@ class UserCacheFlow(
                 botCanJoinAttachmentMenu = botType?.canBeAddedToAttachmentMenu == true,
                 botHasTopicSidebar = botType?.hasTopicSidebar == true,
                 botActiveUserCount = BotActiveUsersLabel.normalize(botType?.activeUserCount),
+                botInlinePlaceholder = BotInlinePlaceholderLabel.normalize(botType?.inlineQueryPlaceholder),
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
                 restrictionState = restrictionState,
