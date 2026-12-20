@@ -211,6 +211,9 @@ class UndoFlowTimeoutTest {
         activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0, 0))
         activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0, 0))
         shadowOf(Looper.getMainLooper()).idle()
+        activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4, 0))
+        activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_4, 0))
+        shadowOf(Looper.getMainLooper()).idle()
 
         val btnUndoTimeout = activity.findViewById<Button>(R.id.btn_undo_timeout)
         assertNotNull(btnUndoTimeout)

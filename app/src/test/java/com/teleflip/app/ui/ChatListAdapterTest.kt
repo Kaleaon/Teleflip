@@ -52,11 +52,9 @@ class ChatListAdapterTest {
     }
 
     @Test
-    fun testMetaSuffixAndContentDescriptionOutput() {
-        val plain = baseChat()
-        assertEquals("", chatMetaSuffix(plain))
-        assertNull(chatMetaContentDescription(plain))
-
+    fun testBindMetaUsesChatMetadataPolicyAndPartialPayloadUpdatesMentions() {
+        val adapter = ChatListAdapter()
+        val plain = baseChat(id = 20L)
         val rich =
             plain.copy(
                 isVerified = true,
@@ -69,32 +67,30 @@ class ChatListAdapterTest {
                 pinnedAlertsOff = true,
                 storiesMuted = true,
             )
-        // With time present, chatMetaSuffix caps to 1 prioritized suffix (actionable outranks identity/group).
-        assertEquals(" · @2", chatMetaSuffix(rich))
-        // With blank time, chatMetaSuffix allows up to 2 prioritized suffixes.
-        assertEquals(" · @2 · scheduled", chatMetaSuffix(rich.copy(time = "")))
-        // Secondary profile alert markers render when no higher-tier suffix is set.
-        assertEquals(
-            " · mention alerts off · pinned alerts off",
-            chatMetaSuffix(plain.copy(time = "", mentionAlertsOff = true, pinnedAlertsOff = true)),
-        )
-        assertEquals(
-            com.teleflip.app.model.MutedStoriesLabel.metaSuffix(true),
-            chatMetaSuffix(plain.copy(storiesMuted = true)),
-        )
-        assertEquals(
-            listOfNotNull(
-                com.teleflip.app.model.PublicUsernameLabel.contentDescription(rich.publicUsername),
-                com.teleflip.app.model.MentionNotificationsLabel.contentDescription(rich.mentionAlertsOff),
-                com.teleflip.app.model.PinnedNotificationsLabel.contentDescription(rich.pinnedAlertsOff),
-                com.teleflip.app.model.MutedStoriesLabel.contentDescription(rich.storiesMuted),
-                com.teleflip.app.model.VerifiedLabel.contentDescription(rich.isVerified),
-                com.teleflip.app.model.BotLabel.contentDescription(rich.isBot),
-                com.teleflip.app.model.ScheduledMessagesLabel.contentDescription(rich.hasScheduledMessages),
-                com.teleflip.app.model.ProtectedContentLabel.contentDescription(canBeSaved = !rich.hasProtectedContent),
-            ).joinToString(", "),
-            chatMetaContentDescription(rich),
-        )
+        adapter.submitList(listOf(plain))
+
+        val parent = FrameLayout(context)
+        val holder = adapter.onCreateViewHolder(parent, 0)
+        adapter.onBindViewHolder(holder, 0)
+
+        val tvTime = holder.itemView.findViewById<TextView>(R.id.tv_chat_time)
+        assertEquals("10:00", tvTime.text.toString())
+        assertEquals("10:00", tvTime.contentDescription?.toString())
+
+        // Secondary flags alone do not clutter tv_chat_time, while critical mention warning surfaces.
+        holder.bind(rich, 0)
+        assertEquals("10:00 · @2", tvTime.text.toString())
+        assertEquals("10:00, 2 unread mentions", tvTime.contentDescription?.toString())
+
+        // Blank time omits leading separator and comma.
+        holder.bind(rich.copy(time = ""), 0)
+        assertEquals("@2", tvTime.text.toString())
+        assertEquals("2 unread mentions", tvTime.contentDescription?.toString())
+
+        // Blank time with no critical warning yields empty text and null contentDescription.
+        holder.bind(plain.copy(time = ""), 0)
+        assertEquals("", tvTime.text.toString())
+        assertNull(tvTime.contentDescription)
     }
 
     @Test

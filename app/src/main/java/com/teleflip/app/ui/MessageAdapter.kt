@@ -1591,6 +1591,17 @@ internal fun formatMessageMetaLine(message: MessageModel): String {
     }
 }
 
+internal fun StringBuilder.appendIfNotNull(value: String?) {
+    if (value != null) append(value)
+}
+
+internal fun StringBuilder.appendCommaSeparated(value: String?) {
+    if (value != null) {
+        if (isNotEmpty()) append(", ")
+        append(value)
+    }
+}
+
 /**
  * Meta-line suffixes after the time (counts, signature,
  * paid/boost/via-bot/mention/poll/restriction/imported),

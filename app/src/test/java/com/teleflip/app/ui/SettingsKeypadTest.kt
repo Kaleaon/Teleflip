@@ -57,9 +57,10 @@ class SettingsKeypadTest {
         val activity = controller.get()
         activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
 
-        // Press '0' from Chat List screen to open Settings screen
+        // Press '0' from Chat List screen to open Settings screen, then '7' for Developer & API
         dispatchKey(activity, KeyEvent.KEYCODE_0)
         assertEquals(Screen.SETTINGS, activity.currentScreen)
+        dispatchKey(activity, KeyEvent.KEYCODE_7)
 
         val etApiId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
         val etApiHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
@@ -109,6 +110,7 @@ class SettingsKeypadTest {
 
         dispatchKey(activity, KeyEvent.KEYCODE_0)
         assertEquals(Screen.SETTINGS, activity.currentScreen)
+        dispatchKey(activity, KeyEvent.KEYCODE_7)
 
         val etApiHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
         assertNotNull(etApiHash)
@@ -140,6 +142,7 @@ class SettingsKeypadTest {
 
         dispatchKey(activity, KeyEvent.KEYCODE_0)
         assertEquals(Screen.SETTINGS, activity.currentScreen)
+        dispatchKey(activity, KeyEvent.KEYCODE_7)
 
         val etApiId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
         val etApiHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText

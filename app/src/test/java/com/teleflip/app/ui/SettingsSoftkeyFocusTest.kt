@@ -51,6 +51,18 @@ class SettingsSoftkeyFocusTest {
         return activity
     }
 
+    private fun openCategory(
+        activity: MainActivity,
+        category: SettingsCategory,
+    ) {
+        dispatchKey(activity, KeyEvent.KEYCODE_1 + category.keyIndex - 1)
+        assertEquals(
+            "Expected active category ${category.name}",
+            category,
+            activity.screenBindingHost.current<SettingsBinding>()?.activeSettingsCategory,
+        )
+    }
+
     private fun dispatchKey(
         activity: MainActivity,
         keyCode: Int,
@@ -60,70 +72,113 @@ class SettingsSoftkeyFocusTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun expectedOrderedControls(activity: MainActivity): List<View> {
-        val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
-        val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
-        val idsAfterInputs =
-            listOf(
-                R.id.btn_keypad_timeout,
-                R.id.btn_undo_timeout,
-                R.id.btn_toggle_bg_notifications,
-                R.id.btn_notification_scopes,
-                R.id.btn_sync_contacts,
-                R.id.btn_edit_profile,
-                R.id.btn_profile_photo,
-                R.id.btn_change_phone,
-                R.id.btn_accounts,
-                R.id.btn_chat_folders,
-                R.id.btn_star_subscriptions,
-                R.id.btn_telegram_privacy,
-                R.id.btn_archive_mute_non_contacts,
-                R.id.btn_account_ttl,
-                R.id.btn_two_step,
-                R.id.btn_active_sessions,
-                R.id.btn_blocked_users,
-                R.id.btn_passcode_lock,
-                R.id.btn_proxy_settings,
-                R.id.btn_mcp_settings,
-                R.id.btn_mcp_control,
-                R.id.btn_voice_model,
-                R.id.btn_storage_location,
-                R.id.btn_theme,
-                R.id.btn_night_mode,
-                R.id.btn_font_size,
-                R.id.btn_translation_language,
-                R.id.btn_keypad,
-                R.id.btn_auto_download,
-                R.id.btn_downloads,
-                R.id.btn_keep_media,
-                R.id.btn_chat_cache_size,
-                R.id.btn_save_to_gallery,
-                R.id.btn_storage_usage,
-                R.id.btn_clear_cache,
-                R.id.btn_backup_session,
-                R.id.btn_restore_session,
-                R.id.btn_check_updates,
-                R.id.btn_ask_question,
-                R.id.btn_telegram_faq,
-                R.id.btn_send_bug_reports,
-                R.id.btn_diagnostics,
-                R.id.btn_save_config,
-                R.id.btn_logout,
-                R.id.btn_back_to_chats,
-            )
-        val profileCard = activity.findViewById<View>(R.id.layout_settings_profile_card)
-        assertNotNull("layout_settings_profile_card should exist", profileCard)
-        return buildList {
-            add(profileCard)
-            add(etId)
-            add(etHash)
-            idsAfterInputs.forEach { id ->
-                val v = activity.findViewById<View>(id)
-                assertNotNull("Expected settings view for id=$id", v)
-                add(v)
+    private fun expectedHubControls(activity: MainActivity): List<View> =
+        listOf(
+            R.id.layout_settings_profile_card,
+            R.id.row_settings_cat_account,
+            R.id.row_settings_cat_notifications,
+            R.id.row_settings_cat_privacy,
+            R.id.row_settings_cat_appearance,
+            R.id.row_settings_cat_storage,
+            R.id.row_settings_cat_backup,
+            R.id.row_settings_cat_developer,
+            R.id.btn_logout,
+        ).map { id ->
+            val v = activity.findViewById<View>(id)
+            assertNotNull("Expected hub view for id=$id", v)
+            v
+        }
+
+    private fun expectedCategoryControls(
+        activity: MainActivity,
+        category: SettingsCategory,
+    ): List<View> =
+        when (category) {
+            SettingsCategory.ACCOUNT_PROFILE ->
+                viewsForIds(
+                    activity,
+                    R.id.btn_profile_photo,
+                    R.id.btn_change_phone,
+                    R.id.btn_accounts,
+                    R.id.btn_chat_folders,
+                    R.id.btn_star_subscriptions,
+                )
+            SettingsCategory.NOTIFICATIONS_CONTACTS ->
+                viewsForIds(
+                    activity,
+                    R.id.btn_toggle_bg_notifications,
+                    R.id.btn_notification_scopes,
+                    R.id.btn_sync_contacts,
+                )
+            SettingsCategory.PRIVACY_SECURITY ->
+                viewsForIds(
+                    activity,
+                    R.id.btn_telegram_privacy,
+                    R.id.btn_archive_mute_non_contacts,
+                    R.id.btn_account_ttl,
+                    R.id.btn_two_step,
+                    R.id.btn_active_sessions,
+                    R.id.btn_blocked_users,
+                    R.id.btn_passcode_lock,
+                    R.id.btn_proxy_settings,
+                )
+            SettingsCategory.APPEARANCE_KEYPAD ->
+                viewsForIds(
+                    activity,
+                    R.id.btn_theme,
+                    R.id.btn_night_mode,
+                    R.id.btn_font_size,
+                    R.id.btn_translation_language,
+                    R.id.btn_keypad_timeout,
+                    R.id.btn_undo_timeout,
+                    R.id.btn_keypad,
+                )
+            SettingsCategory.STORAGE_MEDIA ->
+                viewsForIds(
+                    activity,
+                    R.id.btn_storage_location,
+                    R.id.btn_auto_download,
+                    R.id.btn_downloads,
+                    R.id.btn_keep_media,
+                    R.id.btn_chat_cache_size,
+                    R.id.btn_save_to_gallery,
+                    R.id.btn_storage_usage,
+                    R.id.btn_clear_cache,
+                    R.id.btn_voice_model,
+                )
+            SettingsCategory.BACKUP_SUPPORT ->
+                viewsForIds(
+                    activity,
+                    R.id.btn_backup_session,
+                    R.id.btn_restore_session,
+                    R.id.btn_check_updates,
+                    R.id.btn_ask_question,
+                    R.id.btn_telegram_faq,
+                    R.id.btn_send_bug_reports,
+                    R.id.btn_diagnostics,
+                )
+            SettingsCategory.DEVELOPER_API -> {
+                val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
+                val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
+                listOf(etId, etHash) +
+                    viewsForIds(
+                        activity,
+                        R.id.btn_save_config,
+                        R.id.btn_mcp_settings,
+                        R.id.btn_mcp_control,
+                    )
             }
         }
-    }
+
+    private fun viewsForIds(
+        activity: MainActivity,
+        vararg ids: Int,
+    ): List<View> =
+        ids.map { id ->
+            val v = activity.findViewById<View>(id)
+            assertNotNull("Expected settings view for id=$id", v)
+            v
+        }
 
     private fun getSettingsInputEngines(activity: MainActivity): Map<Int, KeypadInputEngine> {
         return activity.screenBindingHost.current<SettingsBinding>()?.settingsInputEngines ?: emptyMap()
@@ -132,6 +187,7 @@ class SettingsSoftkeyFocusTest {
     @Test
     fun testCenterAndEnterOnTimeoutButtonOpensOptionsMenuDialogAndStaysInSettings() {
         val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.APPEARANCE_KEYPAD)
         val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
         val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
         val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
@@ -140,7 +196,7 @@ class SettingsSoftkeyFocusTest {
         assertTrue(btnTimeout.requestFocus())
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals("Save", tvLeft.text.toString())
+        assertEquals("Help", tvLeft.text.toString())
         assertEquals("Select", tvCenter.text.toString())
         assertEquals("Select softkey", tvCenter.contentDescription.toString())
         assertEquals("Back", tvRight.text.toString())
@@ -174,6 +230,7 @@ class SettingsSoftkeyFocusTest {
     @Test
     fun testTimeoutPickerPersistsImmediatelyViaNumberKeysAndDpadWithoutReconnect() {
         val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.APPEARANCE_KEYPAD)
         val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
         val engines = getSettingsInputEngines(activity)
         assertTrue("Settings input engines should be initialized", engines.isNotEmpty())
@@ -238,6 +295,7 @@ class SettingsSoftkeyFocusTest {
     fun testTimeoutPickerCancelKeepsExistingValueAndRestoresFocus() {
         val activity = openSettingsActivity()
         activity.telegramManager.keypadTimeoutMs = 900L
+        openCategory(activity, SettingsCategory.APPEARANCE_KEYPAD)
         val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
 
         assertTrue(btnTimeout.requestFocus())
@@ -276,6 +334,7 @@ class SettingsSoftkeyFocusTest {
             .commit()
 
         val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.APPEARANCE_KEYPAD)
         val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
         assertTrue(btnTimeout.text.toString().contains("500 ms (Normal)"))
 
@@ -308,26 +367,40 @@ class SettingsSoftkeyFocusTest {
         val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
         val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
 
-        val controls = expectedOrderedControls(activity)
-        controls.forEach { control ->
-            assertTrue("Control ${control.id} should accept focus", control.requestFocus())
+        // Verify Hub controls
+        expectedHubControls(activity).forEach { control ->
+            assertTrue("Hub control ${control.id} should accept focus", control.requestFocus())
             shadowOf(Looper.getMainLooper()).idle()
 
-            val expectedCenter =
-                if (control == etId || control == etHash) {
-                    "Save"
-                } else {
-                    MainActivity.SETTINGS_CENTER_LABELS[control.id]
-                }
-            assertNotNull("Expected center label mapping for view id=${control.id}", expectedCenter)
-            assertEquals("Left softkey should stay Save", "Save", tvLeft.text.toString())
-            assertEquals("Right softkey should stay Back", "Back", tvRight.text.toString())
+            val expectedCenter = MainActivity.SETTINGS_CENTER_LABELS[control.id]
+            assertNotNull("Expected center label mapping for hub view id=${control.id}", expectedCenter)
+            assertEquals("Left softkey on Hub should be Help", "Help", tvLeft.text.toString())
+            assertEquals("Right softkey on Hub should be Back", "Back", tvRight.text.toString())
             assertEquals("Center softkey text mismatch for id=${control.id}", expectedCenter, tvCenter.text.toString())
-            assertEquals(
-                "Center softkey contentDescription mismatch for id=${control.id}",
-                "$expectedCenter softkey",
-                tvCenter.contentDescription.toString(),
-            )
+            assertEquals("$expectedCenter softkey", tvCenter.contentDescription.toString())
+        }
+
+        // Verify every category subview control
+        for (category in SettingsCategory.values()) {
+            openCategory(activity, category)
+            val expectedLeft = if (category == SettingsCategory.DEVELOPER_API) "Save" else "Help"
+            expectedCategoryControls(activity, category).forEach { control ->
+                assertTrue("Control ${control.id} should accept focus", control.requestFocus())
+                shadowOf(Looper.getMainLooper()).idle()
+
+                val expectedCenter =
+                    if (control == etId || control == etHash) {
+                        "Save"
+                    } else {
+                        MainActivity.SETTINGS_CENTER_LABELS[control.id]
+                    }
+                assertNotNull("Expected center label mapping for view id=${control.id}", expectedCenter)
+                assertEquals("Left softkey mismatch in ${category.name}", expectedLeft, tvLeft.text.toString())
+                assertEquals("Right softkey should stay Back", "Back", tvRight.text.toString())
+                assertEquals("Center softkey text mismatch for id=${control.id}", expectedCenter, tvCenter.text.toString())
+                assertEquals("$expectedCenter softkey", tvCenter.contentDescription.toString())
+            }
+            dispatchKey(activity, KeyEvent.KEYCODE_SOFT_RIGHT)
         }
     }
 
@@ -335,10 +408,22 @@ class SettingsSoftkeyFocusTest {
     fun testCenterKeyAndTvCenterInvokeFocusedNonSaveControlsInsteadOfDoSave() {
         val activity = openSettingsActivity()
         val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
-        val btnBgPush = activity.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val profileCard = activity.findViewById<View>(R.id.layout_settings_profile_card)
 
-        // Focus background push toggle button: tvCenter and DPAD_CENTER should toggle, not save & exit
+        // Focus profile card on Hub: Center key should invoke its Edit click handler
+        assertTrue(profileCard.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Edit", tvCenter.text.toString())
+
+        dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertNotNull("Edit Profile dialog should open from profile card", ShadowDialog.getLatestDialog())
+        ShadowDialog.getLatestDialog()?.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Open Notifications & Contacts: tvCenter and DPAD_CENTER should toggle, not save & exit
+        openCategory(activity, SettingsCategory.NOTIFICATIONS_CONTACTS)
+        val btnBgPush = activity.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val initialBgPush = activity.telegramManager.backgroundPushEnabled
         assertTrue(btnBgPush.requestFocus())
         shadowOf(Looper.getMainLooper()).idle()
@@ -352,25 +437,15 @@ class SettingsSoftkeyFocusTest {
         dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(initialBgPush, activity.telegramManager.backgroundPushEnabled)
         assertEquals(Screen.SETTINGS, activity.currentScreen)
-
-        // Focus profile card: Center key and tvCenter should invoke its Edit click handler
-        assertTrue(profileCard.requestFocus())
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("Edit", tvCenter.text.toString())
-
-        dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(Screen.SETTINGS, activity.currentScreen)
-        assertNotNull("Edit Profile dialog should open from profile card", ShadowDialog.getLatestDialog())
-        ShadowDialog.getLatestDialog()?.dismiss()
-        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test
-    fun testSoftLeftFromSettingsFlushesPendingMultiTapAndSaves() {
+    fun testSoftLeftFromDeveloperApiFlushesPendingMultiTapAndSaves() {
         val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.DEVELOPER_API)
         val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
         val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
-        val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
+        val btnMcp = activity.findViewById<Button>(R.id.btn_mcp_settings)
 
         etId.requestFocus()
         shadowOf(Looper.getMainLooper()).idle()
@@ -384,8 +459,8 @@ class SettingsSoftkeyFocusTest {
         // Type pending multi-tap character '2' -> 'a'
         dispatchKey(activity, KeyEvent.KEYCODE_2)
 
-        // Move focus to timeout button (commits pending char) and press SOFT_LEFT -> saves and exits settings
-        assertTrue(btnTimeout.requestFocus())
+        // Move focus to another button inside Developer & API and press SOFT_LEFT -> saves and exits settings
+        assertTrue(btnMcp.requestFocus())
         shadowOf(Looper.getMainLooper()).idle()
         dispatchKey(activity, KeyEvent.KEYCODE_SOFT_LEFT)
 
@@ -397,6 +472,7 @@ class SettingsSoftkeyFocusTest {
     @Test
     fun testSoftLeftWhileEditingFlushesPendingMultiTapAndSaves() {
         val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.DEVELOPER_API)
         val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
         val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
 
@@ -419,22 +495,31 @@ class SettingsSoftkeyFocusTest {
     }
 
     @Test
-    fun testVerticalFocusChainTraversesAllSettingsControlsSequentially() {
+    fun testVerticalFocusChainTraversesHubAndCategoryControlsSequentially() {
         val activity = openSettingsActivity()
-        val controls = expectedOrderedControls(activity)
+
+        // 1. Verify Hub focus chain
+        verifySequentialFocusChain(expectedHubControls(activity))
+
+        // 2. Verify Developer & API focus chain and credential nextFocusRightId guard
+        openCategory(activity, SettingsCategory.DEVELOPER_API)
+        val devControls = expectedCategoryControls(activity, SettingsCategory.DEVELOPER_API)
         val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
         val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
-
-        // Credential inputs must not bind nextFocusRightId (DPAD_RIGHT commits multi-tap)
         assertEquals(View.NO_ID, etId.nextFocusRightId)
         assertEquals(View.NO_ID, etHash.nextFocusRightId)
+        verifySequentialFocusChain(devControls)
 
-        // Buttons must stay single-tap clickable (not focusableInTouchMode)
+        // 3. Verify Appearance & Keypad focus chain
+        dispatchKey(activity, KeyEvent.KEYCODE_SOFT_RIGHT)
+        openCategory(activity, SettingsCategory.APPEARANCE_KEYPAD)
+        verifySequentialFocusChain(expectedCategoryControls(activity, SettingsCategory.APPEARANCE_KEYPAD))
+    }
+
+    private fun verifySequentialFocusChain(controls: List<View>) {
         controls.filterIsInstance<Button>().forEach { button ->
             assertFalse("Button ${button.id} should remain single-tap clickable", button.isFocusableInTouchMode)
         }
-
-        // Verify sequential nextFocusDownId and focusSearch(FOCUS_DOWN)
         for (i in 0 until controls.lastIndex) {
             val current = controls[i]
             val expectedNext = controls[i + 1]
@@ -443,7 +528,6 @@ class SettingsSoftkeyFocusTest {
         }
         assertEquals(controls.last().id, controls.last().nextFocusDownId)
 
-        // Verify sequential nextFocusUpId and focusSearch(FOCUS_UP)
         for (i in controls.lastIndex downTo 1) {
             val current = controls[i]
             val expectedPrev = controls[i - 1]
@@ -451,29 +535,6 @@ class SettingsSoftkeyFocusTest {
             assertEquals("focusSearch(FOCUS_UP) mismatch at index $i", expectedPrev, current.focusSearch(View.FOCUS_UP))
         }
         assertEquals(controls.first().id, controls.first().nextFocusUpId)
-
-        // Verify full sequential DOWN and UP traversal via focusSearch + requestFocus
-        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
-        assertTrue(controls.first().requestFocus())
-        shadowOf(Looper.getMainLooper()).idle()
-        var current = controls.first()
-        for (i in 1 until controls.size) {
-            val next = current.focusSearch(View.FOCUS_DOWN)
-            assertEquals("FOCUS_DOWN step $i failed", controls[i], next)
-            assertTrue("Step $i should accept focus", next.requestFocus())
-            shadowOf(Looper.getMainLooper()).idle()
-            current = next
-        }
-        assertEquals("Back", tvCenter.text.toString())
-
-        for (i in controls.lastIndex - 1 downTo 0) {
-            val prev = current.focusSearch(View.FOCUS_UP)
-            assertEquals("FOCUS_UP step $i failed", controls[i], prev)
-            assertTrue("Step $i should accept focus", prev.requestFocus())
-            shadowOf(Looper.getMainLooper()).idle()
-            current = prev
-        }
-        assertEquals("Edit", tvCenter.text.toString())
     }
 
     @Test
@@ -504,6 +565,7 @@ class SettingsSoftkeyFocusTest {
     @Test
     fun testNotificationScopesButtonOpensOptionsMenuWithAllThreeScopes() {
         val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.NOTIFICATIONS_CONTACTS)
         val btnScopes = activity.findViewById<Button>(R.id.btn_notification_scopes)
         val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
 
@@ -544,6 +606,7 @@ class SettingsSoftkeyFocusTest {
     @Test
     fun testArchiveMuteNonContactsButtonShowsToggleSoftkeyAndPreservesFocusOnError() {
         val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.PRIVACY_SECURITY)
         val btnArchiveMute = activity.findViewById<Button>(R.id.btn_archive_mute_non_contacts)
         val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
 

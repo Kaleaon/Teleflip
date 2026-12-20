@@ -205,6 +205,9 @@ class SettingsBinding(
     val settingsInputEngines: MutableMap<Int, KeypadInputEngine> = mutableMapOf()
     var settingsFocusControls: List<View> = emptyList()
     var settingsSoftkeyUpdater: ((View?) -> Unit)? = null
+    var activeSettingsCategory: SettingsCategory? = null
+    var navigateSettingsBack: (() -> Boolean)? = null
+    var handleSettingsKeypadShortcut: ((Int) -> Boolean)? = null
     var currentUserJob: Job? = null
     var storageLabelsJob: Job? = null
     var proxyLabelJob: Job? = null
@@ -236,6 +239,9 @@ class SettingsBinding(
         settingsInputEngines.clear()
         settingsFocusControls = emptyList()
         settingsSoftkeyUpdater = null
+        activeSettingsCategory = null
+        navigateSettingsBack = null
+        handleSettingsKeypadShortcut = null
     }
 }
 
