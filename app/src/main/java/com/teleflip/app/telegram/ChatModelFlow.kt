@@ -309,7 +309,7 @@ class ChatModelFlow(
                 boostLevel = existingModel?.boostLevel ?: 0, botPrivacyPolicyUrl = existingModel?.botPrivacyPolicyUrl ?: "",
                 memberCount = existingModel?.memberCount ?: 0, botHasManager = existingModel?.botHasManager ?: false,
                 supergroupCreatedDate = existingModel?.supergroupCreatedDate ?: 0,
-                myRoleState = existingModel?.myRoleState ?: 0,
+                myRoleState = existingModel?.myRoleState ?: 0, ratingAtMaximumLevel = existingModel?.ratingAtMaximumLevel ?: false,
                 basicGroupState = existingModel?.basicGroupState ?: 0,
                 publicUsername = existingModel?.publicUsername ?: "",
                 userLanguageCode = existingModel?.userLanguageCode ?: "", botInlinePlaceholder = existingModel?.botInlinePlaceholder ?: "",

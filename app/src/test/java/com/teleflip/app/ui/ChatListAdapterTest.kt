@@ -72,7 +72,7 @@ class ChatListAdapterTest {
                 hasCustomSound = true, botCanJoinAttachmentMenu = true, botHasTopicSidebar = true, botActiveUserCount = 1234,
                 muteUntilEpochSeconds = 4102444800L, botInlinePlaceholder = "Search GIFs", botSupportsGuestQueries = true,
                 birthdateCode = 19920601, botPrivacyPolicyUrl = "https://example.com/privacy", botCanManageBots = true, botHasTopics = true,
-                botAllowsTopicCreation = true, botIsGuard = true, botHasManager = true,
+                botAllowsTopicCreation = true, botIsGuard = true, botHasManager = true, userRatingLevel = 3, ratingAtMaximumLevel = true,
                 secretChatOrigin = 1, botReadsAllGroupMessages = true, botCanJoinGroups = true, botNeedsLocation = true, botConnectsToBusiness = true,
             )
         adapter.submitList(listOf(plain))

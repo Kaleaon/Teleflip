@@ -171,7 +171,7 @@ class ChatCacheTest {
         assertEquals(listOf(false, false, false), listOf(legacy?.usesUnofficialApp, legacy?.botSupportsGuestQueries, legacy?.botCanJoinAttachmentMenu))
         assertEquals(0, legacy?.groupInCommonCount)
         assertEquals(false, legacy?.hasPinnedStories)
-        assertEquals(listOf(0, 0, false), listOf(legacy?.giftCount, legacy?.botActiveUserCount, legacy?.botHasManager))
+        assertEquals(listOf(0, 0, false, false), listOf(legacy?.giftCount, legacy?.botActiveUserCount, legacy?.botHasManager, legacy?.ratingAtMaximumLevel))
         assertEquals(listOf("", 0, ""), listOf(legacy?.botInlinePlaceholder, legacy?.myBoostCount, legacy?.botPrivacyPolicyUrl))
         assertEquals(false, legacy?.hasPostedToProfileStories)
         assertEquals(0, legacy?.unrestrictBoostCount)
@@ -313,7 +313,7 @@ class ChatCacheTest {
                 videoChatState = 1,
                 pendingJoinRequestCount = 1,
                 hasEmojiStatus = true, botInlinePlaceholder = "Search GIFs", botPrivacyPolicyUrl = "https://example.com/privacy", botHasManager = true,
-                hasReplyKeyboard = true,
+                hasReplyKeyboard = true, ratingAtMaximumLevel = true,
                 hasGiftColors = true, hasProfileAccentColor = true,
                 hasEmojiBackground = true,
                 hasBusinessBotManageBar = true,
@@ -662,7 +662,7 @@ class ChatCacheTest {
             "signMessages",
             "boostLevel", "userRatingLevel", "botReadsAllGroupMessages", "botCanJoinGroups", "botNeedsLocation", "botConnectsToBusiness", "botCanManageBots",
             "memberCount", "botHasTopics", "botAllowsTopicCreation", "botIsGuard", "botSupportsGuestQueries", "botCanJoinAttachmentMenu", "botHasTopicSidebar",
-            "supergroupCreatedDate", "botActiveUserCount", "botInlinePlaceholder", "botPrivacyPolicyUrl", "botHasManager",
+            "supergroupCreatedDate", "botActiveUserCount", "botInlinePlaceholder", "botPrivacyPolicyUrl", "botHasManager", "ratingAtMaximumLevel",
             "myRoleState",
             "basicGroupState",
             "isTagEditableGroup",
@@ -775,7 +775,7 @@ private fun sampleChat(id: Long): CachedChat =
         isDirectMessagesGroup = true, isBroadcastGroup = true, botVerified = true, voiceNotesRestricted = true, privateForwards = true, privateCalls = true,
         hasDirectMessagesGroup = true, hasForumTabs = true, sponsoredMessagesEnabled = true, mainProfileTabState = 1,
         isAdministeredDirectMessagesGroup = true,
-        signMessages = true,
+        signMessages = true, ratingAtMaximumLevel = true,
         showMessageSender = true,
         hasForumSidebar = true,
         isSlowModeEnabled = true,

@@ -1198,6 +1198,9 @@ data class ChatModel(
     // Slice 428: botInfo.managerBotUserId != 0;
     // positive-only, raw id never shown.
     val botHasManager: Boolean = false,
+    // Slice 429: rating.isMaximumLevelReached;
+    // positive-only, score never stored.
+    val ratingAtMaximumLevel: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
