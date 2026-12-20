@@ -670,6 +670,8 @@ data class CachedChat(
     val botCanVerifyAccounts: Boolean = false,
     // Slice 438 bot group-admin-rights marker, cold-start.
     val botGroupAdminRights: Boolean = false,
+    // Slice 439 bot channel-admin-rights marker, cold-start.
+    val botChannelAdminRights: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -759,7 +761,7 @@ data class CachedChat(
             basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts,
             publicUsername = publicUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl, botGroupAdminRights = botGroupAdminRights,
             userLanguageCode = userLanguageCode, botInlinePlaceholder = botInlinePlaceholder,
-            isCloseFriend = isCloseFriend,
+            isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights,
             restrictsNewChats = restrictsNewChats,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
             isMutualContact = isMutualContact, botHasTopicSidebar = botHasTopicSidebar, botActiveUserCount = botActiveUserCount,
@@ -861,7 +863,7 @@ data class CachedChat(
                 basicGroupState = model.basicGroupState, botHasAffiliateProgram = model.botHasAffiliateProgram,
                 publicUsername = model.publicUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl, botCanVerifyAccounts = model.botCanVerifyAccounts,
                 userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder,
-                isCloseFriend = model.isCloseFriend,
+                isCloseFriend = model.isCloseFriend, botChannelAdminRights = model.botChannelAdminRights,
                 restrictsNewChats = model.restrictsNewChats,
                 isSupport = model.isSupport, botCanJoinAttachmentMenu = model.botCanJoinAttachmentMenu,
                 isMutualContact = model.isMutualContact, botHasTopicSidebar = model.botHasTopicSidebar, botActiveUserCount = model.botActiveUserCount,
@@ -1600,6 +1602,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botHasAffiliateProgram", chat.botHasAffiliateProgram)
         w.trueBooleanField("botCanVerifyAccounts", chat.botCanVerifyAccounts)
         w.trueBooleanField("botGroupAdminRights", chat.botGroupAdminRights)
+        w.trueBooleanField("botChannelAdminRights", chat.botChannelAdminRights)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1769,7 +1772,6 @@ object ChatCacheCodec {
             hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
             actionBarState = fieldInt(fields, "actionBarState", 0), storyPosterHidden = fieldBoolean(fields, "storyPosterHidden", false),
             hasTextComposition = fieldBoolean(fields, "hasTextComposition", false), hasCustomStorySound = fieldBoolean(fields, "hasCustomStorySound", false),
-            availableReactionsState = fieldInt(fields, "availableReactionsState", 0),
             hasMessageSenderChoice = fieldBoolean(fields, "hasMessageSenderChoice", false),
             isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false), isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
             isReactionsOffGroup = fieldBoolean(fields, "isReactionsOffGroup", false),
@@ -1779,11 +1781,12 @@ object ChatCacheCodec {
             isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false), botCanManageEmojiStatus = fieldBoolean(fields, "botCanManageEmojiStatus", false),
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false), botHasMenuButton = fieldBoolean(fields, "botHasMenuButton", false),
             botHasAffiliateProgram = fieldBoolean(fields, "botHasAffiliateProgram", false),
-            isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
+            isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false), availableReactionsState = fieldInt(fields, "availableReactionsState", 0),
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false), botCanVerifyAccounts = fieldBoolean(fields, "botCanVerifyAccounts", false),
             secretChatState = fieldInt(fields, "secretChatState", 0), secretChatOrigin = fieldInt(fields, "secretChatOrigin", 0),
             hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false), previewHidden = fieldBoolean(fields, "previewHidden", false),
             hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
+            botChannelAdminRights = fieldBoolean(fields, "botChannelAdminRights", false),
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false), botGroupAdminRights = fieldBoolean(fields, "botGroupAdminRights", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0), ratingAtMaximumLevel = fieldBoolean(fields, "ratingAtMaximumLevel", false),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false), storiesMuted = fieldBoolean(fields, "storiesMuted", false),

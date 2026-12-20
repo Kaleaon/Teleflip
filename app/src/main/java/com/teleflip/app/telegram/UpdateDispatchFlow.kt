@@ -199,7 +199,7 @@ class UpdateDispatchFlow(
                             sponsoredMessagesEnabled = fullInfo.hasSponsoredMessagesEnabled,
                             voiceNotesRestricted = fullInfo.hasRestrictedVoiceAndVideoNoteMessages,
                             privateForwards = fullInfo.hasPrivateForwards,
-                            privateCalls = fullInfo.hasPrivateCalls,
+                            privateCalls = fullInfo.hasPrivateCalls, botChannelAdminRights = fullInfo.botInfo?.defaultChannelAdministratorRights != null,
                             phonePrivacyException = fullInfo.needPhoneNumberPrivacyException,
                             cannotBeCalled = !fullInfo.canBeCalled,
                             noVideoCalls = !fullInfo.supportsVideoCalls,

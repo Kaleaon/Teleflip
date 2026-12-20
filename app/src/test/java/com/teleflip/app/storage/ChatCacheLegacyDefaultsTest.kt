@@ -38,6 +38,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.videoChatHasDefaultParticipant)
         assertTrue(legacy?.botHasMediaPreviews == false && legacy?.botCanVerifyAccounts == false && legacy?.botGroupAdminRights == false)
         assertTrue(legacy?.botCanManageEmojiStatus == false && legacy?.botHasMenuButton == false && legacy?.botHasAffiliateProgram == false)
+        assertTrue(legacy?.botChannelAdminRights == false)
         assertEquals(0, legacy?.pendingJoinRequestCount)
         assertEquals(false, legacy?.hasEmojiStatus)
         assertEquals(false, legacy?.hasReplyKeyboard)

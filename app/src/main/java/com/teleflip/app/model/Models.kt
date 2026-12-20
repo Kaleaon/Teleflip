@@ -1240,6 +1240,10 @@ data class ChatModel(
     // AdministratorRights presence;
     // positive-only, rights never stored.
     val botGroupAdminRights: Boolean = false,
+    // Slice 439: botInfo.defaultChannel-
+    // AdministratorRights presence;
+    // positive-only, rights never stored.
+    val botChannelAdminRights: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
