@@ -1019,9 +1019,10 @@ private fun applyVideoChat(
     update: TdApi.UpdateChatVideoChat,
 ) {
     val state = videoChatStateOf(update.videoChat)
+    val hasDefaultParticipant = videoChatHasDefaultParticipantOf(update.videoChat)
     mutateChat(update.chatId) {
-        if (it.videoChatState != state) {
-            it.copy(videoChatState = state)
+        if (it.videoChatState != state || it.videoChatHasDefaultParticipant != hasDefaultParticipant) {
+            it.copy(videoChatState = state, videoChatHasDefaultParticipant = hasDefaultParticipant)
         } else {
             it
         }

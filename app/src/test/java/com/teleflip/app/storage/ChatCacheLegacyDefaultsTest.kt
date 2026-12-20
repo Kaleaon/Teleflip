@@ -35,6 +35,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.defaultDisableNotification)
         assertEquals(0, legacy?.blockListState)
         assertEquals(0, legacy?.videoChatState)
+        assertEquals(false, legacy?.videoChatHasDefaultParticipant)
         assertEquals(0, legacy?.pendingJoinRequestCount)
         assertEquals(false, legacy?.hasEmojiStatus)
         assertEquals(false, legacy?.hasReplyKeyboard)

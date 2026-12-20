@@ -177,6 +177,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> =
         WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages),
         DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification),
         VideoChatLabel.metaSuffix(chat.videoChatState),
+        VideoChatLabel.defaultParticipantMetaSuffix(chat.videoChatHasDefaultParticipant),
         PendingJoinRequestsLabel.metaSuffix(chat.pendingJoinRequestCount),
         ChatActionBarLabel.metaSuffix(chat.actionBarState),
         TextCompositionLabel.metaSuffix(chat.hasTextComposition),

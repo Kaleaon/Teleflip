@@ -26,6 +26,14 @@ class VideoChatLabelTest {
     }
 
     @Test
+    fun defaultParticipantRendersSuffixAndSpokenForm() {
+        assertEquals(" · video chat default participant", VideoChatLabel.defaultParticipantMetaSuffix(true))
+        assertEquals("video chat default participant set", VideoChatLabel.defaultParticipantContentDescription(true))
+        assertNull(VideoChatLabel.defaultParticipantMetaSuffix(false))
+        assertNull(VideoChatLabel.defaultParticipantContentDescription(false))
+    }
+
+    @Test
     fun liveVideoChatRendersSuffixAndSpokenForm() {
         assertEquals(
             " · live video chat",

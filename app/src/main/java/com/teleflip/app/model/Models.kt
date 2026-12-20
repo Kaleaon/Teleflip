@@ -189,6 +189,14 @@ data class ChatModel(
     // 0 none, 1 video chat, 2 live with
     // participants. Display only.
     val videoChatState: Int = 0,
+    // Slice 432: TdApi.VideoChat
+    // .defaultParticipantId != null while a
+    // video chat exists, kept live by
+    // UpdateChatVideoChat. Positive-only:
+    // false = unknown / no video chat / no
+    // default participant. The raw sender id
+    // is never stored or shown. Display only.
+    val videoChatHasDefaultParticipant: Boolean = false,
     // TdApi.Chat.pendingJoinRequests.totalCount,
     // kept live by UpdateChatPendingJoinRequests.
     // 0 when none. Display only.

@@ -138,6 +138,11 @@ data class CachedChat(
     // the same cold-start reason. Default 0 keeps
     // older lines decoding as no video chat.
     val videoChatState: Int = 0,
+    // Slice 432 video-chat default-participant
+    // marker, persisted for the same cold-start
+    // reason. Default false keeps older lines
+    // decoding as no default participant.
+    val videoChatHasDefaultParticipant: Boolean = false,
     // Slice 284 pending-join-requests marker,
     // persisted for the same cold-start reason.
     // Default 0 keeps older lines decoding as
@@ -686,7 +691,7 @@ data class CachedChat(
             hasWelcomeMessages = hasWelcomeMessages,
             defaultDisableNotification = defaultDisableNotification,
             blockListState = blockListState,
-            videoChatState = videoChatState,
+            videoChatState = videoChatState, videoChatHasDefaultParticipant = videoChatHasDefaultParticipant,
             pendingJoinRequestCount = pendingJoinRequestCount,
             hasEmojiStatus = hasEmojiStatus,
             hasReplyKeyboard = hasReplyKeyboard,
@@ -787,7 +792,7 @@ data class CachedChat(
                 hasWelcomeMessages = model.hasWelcomeMessages,
                 defaultDisableNotification = model.defaultDisableNotification,
                 blockListState = model.blockListState,
-                videoChatState = model.videoChatState,
+                videoChatState = model.videoChatState, videoChatHasDefaultParticipant = model.videoChatHasDefaultParticipant,
                 pendingJoinRequestCount = model.pendingJoinRequestCount,
                 hasEmojiStatus = model.hasEmojiStatus,
                 hasReplyKeyboard = model.hasReplyKeyboard,
@@ -1612,6 +1617,7 @@ object ChatCacheCodec {
         w.trueBooleanField("defaultDisableNotification", chat.defaultDisableNotification)
         w.nonZeroIntField("blockListState", chat.blockListState)
         w.nonZeroIntField("videoChatState", chat.videoChatState)
+        w.trueBooleanField("videoChatHasDefaultParticipant", chat.videoChatHasDefaultParticipant)
         w.nonZeroIntField("pendingJoinRequestCount", chat.pendingJoinRequestCount)
         w.trueBooleanField("hasEmojiStatus", chat.hasEmojiStatus)
         w.trueBooleanField("hasReplyKeyboard", chat.hasReplyKeyboard)
@@ -1724,13 +1730,13 @@ object ChatCacheCodec {
             lastMessage = fieldString(fields, "lastMessage", ""), botHasTopicSidebar = fieldBoolean(fields, "botHasTopicSidebar", false),
             time = fieldString(fields, "time", ""), botActiveUserCount = fieldInt(fields, "botActiveUserCount", 0),
             unreadCount = fieldInt(fields, "unreadCount", 0), botSupportsGuestQueries = fieldBoolean(fields, "botSupportsGuestQueries", false),
-            // Absent (pre-slice-275 cache lines) or explicit null
-            // decodes as 0 via fieldInt's default.
+            // Absent (pre-slice-275 lines) or explicit null decodes as 0.
             unreadMentionCount = fieldInt(fields, "unreadMentionCount", 0), botInlinePlaceholder = fieldString(fields, "botInlinePlaceholder", ""),
             unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0), botPrivacyPolicyUrl = fieldString(fields, "botPrivacyPolicyUrl", ""),
             unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0), botHasManager = fieldBoolean(fields, "botHasManager", false),
             hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false), pendingRatingLevel = fieldInt(fields, "pendingRatingLevel", 0),
             hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
+            videoChatHasDefaultParticipant = fieldBoolean(fields, "videoChatHasDefaultParticipant", false),
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false), botConnectsToBusiness = fieldBoolean(fields, "botConnectsToBusiness", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false), botAllowsTopicCreation = fieldBoolean(fields, "botAllowsTopicCreation", false),
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false), botIsGuard = fieldBoolean(fields, "botIsGuard", false),
@@ -1747,8 +1753,7 @@ object ChatCacheCodec {
             hasTextComposition = fieldBoolean(fields, "hasTextComposition", false), hasCustomStorySound = fieldBoolean(fields, "hasCustomStorySound", false),
             availableReactionsState = fieldInt(fields, "availableReactionsState", 0),
             hasMessageSenderChoice = fieldBoolean(fields, "hasMessageSenderChoice", false),
-            isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false),
-            isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
+            isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false), isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
             isReactionsOffGroup = fieldBoolean(fields, "isReactionsOffGroup", false),
             isLinkPreviewsOffGroup = fieldBoolean(fields, "isLinkPreviewsOffGroup", false),
             isPinningOffGroup = fieldBoolean(fields, "isPinningOffGroup", false),

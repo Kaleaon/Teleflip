@@ -350,7 +350,7 @@ class ChatModelFlow(
                 hasWelcomeMessages = chat.hasWelcomeMessages, cannotBeReported = !chat.canBeReported,
                 defaultDisableNotification = chat.defaultDisableNotification,
                 blockListState = blockListStateOf(chat.blockList),
-                videoChatState = videoChatStateOf(chat.videoChat),
+                videoChatState = videoChatStateOf(chat.videoChat), videoChatHasDefaultParticipant = videoChatHasDefaultParticipantOf(chat.videoChat),
                 pendingJoinRequestCount =
                     chat.pendingJoinRequests?.totalCount ?: 0,
                 hasEmojiStatus = chat.emojiStatus != null,
@@ -459,6 +459,9 @@ internal fun videoChatStateOf(videoChat: TdApi.VideoChat?): Int =
         videoChat.hasParticipants -> VideoChatLabel.LIVE
         else -> VideoChatLabel.EMPTY
     }
+
+/** True when an existing video chat has a default participant. */
+internal fun videoChatHasDefaultParticipantOf(vc: TdApi.VideoChat?): Boolean = vc != null && vc.groupCallId != 0 && vc.defaultParticipantId != null
 
 /**
  * Maps a TDLib chat action bar to structured
