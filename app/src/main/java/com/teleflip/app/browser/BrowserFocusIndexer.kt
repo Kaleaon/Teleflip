@@ -27,6 +27,12 @@ object BrowserFocusIndexer {
     /** JS interface name for debounced MutationObserver re-index notifications. */
     internal const val DOM_BRIDGE_NAME = "__teleflipDomBridge"
 
+    /** Idempotent injected `<style>` element ID for the dual-color focus ring. */
+    internal const val FOCUS_STYLE_ID = "teleflip-focus-ring"
+
+    /** Marker attribute applied to the currently focused link-jump element. */
+    internal const val FOCUS_ATTR = "data-teleflip-focus"
+
     /** CSS selector matching native interactive controls and ARIA interactive widgets. */
     internal const val INTERACTIVE_SELECTOR =
         "a[href], button, input, textarea, select, " +
@@ -64,11 +70,36 @@ object BrowserFocusIndexer {
             if (!el || el.isConnected === false) return null;
             return el;
           }
+          function ensureFocusStyle() {
+            if (!document || typeof document.getElementById !== 'function' || typeof document.createElement !== 'function') return;
+            if (document.getElementById('$FOCUS_STYLE_ID')) return;
+            var parent = document.head || document.documentElement;
+            if (!parent || typeof parent.appendChild !== 'function') return;
+            var style = document.createElement('style');
+            style.id = '$FOCUS_STYLE_ID';
+            style.textContent = '$FOCUS_RING_CSS';
+            parent.appendChild(style);
+          }
           function clearHighlight() {
             if (highlightedEl) {
-              highlightedEl.style.outline = '';
+              if (typeof highlightedEl.removeAttribute === 'function') {
+                highlightedEl.removeAttribute('$FOCUS_ATTR');
+              }
               highlightedEl = null;
             }
+          }
+          function isTextEntry(el) {
+            var tag = (el.tagName || '').toLowerCase();
+            if (tag === 'textarea' || isEditable(el)) return true;
+            if (tag === 'input') {
+              var type = ((el.getAttribute && el.getAttribute('type')) || el.type || 'text').toLowerCase();
+              return !actionTypes[type];
+            }
+            return false;
+          }
+          function focusElement(el) {
+            if (isTextEntry(el) || typeof el.focus !== 'function') return;
+            try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
           }
           function isEditable(el) {
             return Boolean(el.isContentEditable) ||
@@ -155,19 +186,18 @@ object BrowserFocusIndexer {
             return startObserver();
           }
           function cleanLabelText(lbl) {
+            if (typeof lbl.cloneNode !== 'function') return (lbl.textContent || '').replace(/\s+/g, ' ').trim();
             var clone = lbl.cloneNode(true);
-            var controls = clone.querySelectorAll('input, textarea, select, button');
+            var controls = clone.querySelectorAll ? clone.querySelectorAll('input, textarea, select, button') : [];
             for (var c = 0; c < controls.length; c++) controls[c].remove();
             return (clone.textContent || '').replace(/\s+/g, ' ').trim();
           }
-          function labelFor(el) {
-            var aria = el.getAttribute && el.getAttribute('aria-label');
-            if (aria && aria.trim()) return aria.trim();
+          function associatedLabelText(el) {
             if (el.labels && el.labels.length > 0) {
               var lt = cleanLabelText(el.labels[0]);
               if (lt) return lt;
             }
-            if (el.id) {
+            if (el.id && typeof document.querySelector === 'function') {
               var lbl = document.querySelector('label[for="' + el.id.replace(/"/g, '\\"') + '"]');
               if (lbl) {
                 var txt = cleanLabelText(lbl);
@@ -179,8 +209,16 @@ object BrowserFocusIndexer {
               var pt = cleanLabelText(parentLabel);
               if (pt) return pt;
             }
+            return '';
+          }
+          function labelFor(el) {
+            var aria = el.getAttribute && el.getAttribute('aria-label');
+            if (aria && aria.trim()) return aria.trim();
+            var assoc = associatedLabelText(el);
+            if (assoc) return assoc;
             return (el.placeholder || el.name || el.title || '').trim();
           }
+          $FOCUS_SEMANTICS_SCRIPT
           function inspect(i) {
             var el = items[i];
             if (!el) return null;
@@ -315,13 +353,17 @@ object BrowserFocusIndexer {
           function highlight(i, shouldScroll) {
             clearHighlight();
             var el = items[i];
-            if (!el) return false;
-            el.style.outline = '3px solid #ffcc00';
+            if (!el) return null;
+            ensureFocusStyle();
+            if (typeof el.setAttribute === 'function') {
+              el.setAttribute('$FOCUS_ATTR', '1');
+            }
+            focusElement(el);
             if (shouldScroll !== false) {
               el.scrollIntoView({ block: 'center' });
             }
             highlightedEl = el;
-            return true;
+            return describe(i);
           }
           function centerOf(el) {
             var r = el.getBoundingClientRect();
@@ -365,10 +407,12 @@ object BrowserFocusIndexer {
               return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)];
             }));
           }
+          ensureFocusStyle();
           return {
             collect: collect,
             reindex: reindex,
             highlight: highlight,
+            describe: describe,
             stepSpatial: stepSpatial,
             rects: rects,
             inspect: inspect,
@@ -428,11 +472,12 @@ object BrowserFocusIndexer {
         )
     }
 
-    /** Outlines link [index] and optionally scrolls it into view. Pass -1 to clear. */
+    /** Outlines link [index], syncs DOM focus, and optionally returns accessible metadata. Pass -1 to clear. */
     fun highlight(
         webView: WebView,
         index: Int,
         scrollIntoView: Boolean = true,
+        onResult: ((BrowserFocusMetadata?) -> Unit)? = null,
     ) {
         val script =
             if (scrollIntoView) {
@@ -440,7 +485,14 @@ object BrowserFocusIndexer {
             } else {
                 "window.__teleflip.highlight($index, false)"
             }
-        webView.evaluateJavascript(script, null)
+        if (onResult == null) {
+            webView.evaluateJavascript(script, null)
+        } else {
+            webView.evaluateJavascript(
+                script,
+                ValueCallback { raw -> onResult(BrowserLinkAnnouncer.parseMetadata(raw, index)) },
+            )
+        }
     }
 
     /**
@@ -539,6 +591,144 @@ fun BrowserFocusIndexer.reindex(
         },
     )
 }
+
+/**
+ * Steps spatially in [direction] from [currentIndex] inside WebView JS and
+ * returns both the winning index and its accessible metadata in a single call.
+ */
+fun BrowserFocusIndexer.stepSpatialWithMetadata(
+    webView: WebView,
+    currentIndex: Int,
+    direction: SpatialDirection,
+    onResult: (Int, BrowserFocusMetadata?) -> Unit,
+) {
+    val script =
+        "(function(){if(!window.__teleflip||!window.__teleflip.stepSpatial)return -1;" +
+            "var r=window.__teleflip.stepSpatial($currentIndex, '${direction.name}');" +
+            "return r>=0&&window.__teleflip.describe?window.__teleflip.describe(r):r;})()"
+    webView.evaluateJavascript(
+        script,
+        ValueCallback { raw ->
+            val (index, metadata) = BrowserLinkAnnouncer.parseStepSpatialResult(raw)
+            onResult(index, metadata)
+        },
+    )
+}
+
+/** Looks up accessible name, role, and state metadata for element [index]. */
+fun BrowserFocusIndexer.describe(
+    webView: WebView,
+    index: Int,
+    onResult: (BrowserFocusMetadata?) -> Unit,
+) {
+    val script =
+        "window.__teleflip && window.__teleflip.describe ? window.__teleflip.describe($index) : null"
+    webView.evaluateJavascript(
+        script,
+        ValueCallback { raw -> onResult(BrowserLinkAnnouncer.parseMetadata(raw, index)) },
+    )
+}
+
+private const val FOCUS_RING_CSS =
+    "[data-teleflip-focus=\"1\"]{" +
+        "outline:3px solid #000000!important;" +
+        "outline-offset:2px!important;" +
+        "box-shadow:0 0 0 2px #ffffff,0 0 0 5px #000000!important;" +
+        "}"
+
+private const val FOCUS_SEMANTICS_SCRIPT =
+    """
+          function accessibleName(el) {
+            var tag = (el.tagName || '').toLowerCase();
+            var type = tag === 'input' ? (((el.getAttribute && el.getAttribute('type')) || el.type || 'text').toLowerCase()) : '';
+            var labelledBy = el.getAttribute && el.getAttribute('aria-labelledby');
+            if (labelledBy && labelledBy.trim() && typeof document.getElementById === 'function') {
+              var ids = labelledBy.trim().split(/\s+/);
+              var parts = [];
+              for (var k = 0; k < ids.length; k++) {
+                var ref = document.getElementById(ids[k]);
+                if (ref) {
+                  var rt = (ref.textContent || '').replace(/\s+/g, ' ').trim();
+                  if (rt) parts.push(rt);
+                }
+              }
+              if (parts.length) return parts.join(' ');
+            }
+            var aria = el.getAttribute && el.getAttribute('aria-label');
+            if (aria && aria.trim()) return aria.trim();
+            var assoc = associatedLabelText(el);
+            if (assoc) return assoc;
+            if (tag === 'input' && type === 'image') {
+              var imgAlt = ((el.getAttribute && el.getAttribute('alt')) || el.alt || '').trim();
+              if (imgAlt) return imgAlt;
+            }
+            if (typeof el.querySelector === 'function') {
+              var img = el.querySelector('img[alt]');
+              if (img) {
+                var innerAlt = ((img.getAttribute && img.getAttribute('alt')) || img.alt || '').trim();
+                if (innerAlt) return innerAlt;
+              }
+            }
+            if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') {
+              var txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+              if (txt) return txt;
+            }
+            if ((tag === 'input' && type !== 'password' && type !== 'hidden') || tag === 'textarea') {
+              var val = (el.value || '').trim();
+              if (val) return val;
+            }
+            var title = ((el.getAttribute && el.getAttribute('title')) || el.title || '').trim();
+            if (title) return title;
+            return ((el.getAttribute && el.getAttribute('placeholder')) || el.placeholder || '').trim();
+          }
+          function computeRole(el) {
+            var explicit = ((el.getAttribute && el.getAttribute('role')) || '').trim().toLowerCase();
+            if (explicit) return explicit.split(/\s+/)[0];
+            var tag = (el.tagName || '').toLowerCase();
+            if (tag === 'a') return 'link';
+            if (tag === 'button') return 'button';
+            if (tag === 'textarea') return 'textbox';
+            if (tag === 'select') return el.multiple ? 'listbox' : 'combobox';
+            if (tag === 'input') {
+              var type = ((el.getAttribute && el.getAttribute('type')) || el.type || 'text').toLowerCase();
+              if (type === 'checkbox') return 'checkbox';
+              if (type === 'radio') return 'radio';
+              if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image' || type === 'file') return 'button';
+              if (type === 'range') return 'slider';
+              if (type === 'search') return 'searchbox';
+              return 'textbox';
+            }
+            return isEditable(el) ? 'textbox' : '';
+          }
+          function computeStates(el) {
+            var states = [];
+            var tag = (el.tagName || '').toLowerCase();
+            var type = tag === 'input' ? (((el.getAttribute && el.getAttribute('type')) || el.type || 'text').toLowerCase()) : '';
+            var ac = el.getAttribute && el.getAttribute('aria-checked');
+            if (ac === 'true') states.push('checked');
+            else if (ac === 'false') states.push('unchecked');
+            else if (ac === 'mixed') states.push('mixed');
+            else if (tag === 'input' && (type === 'checkbox' || type === 'radio')) states.push(el.checked ? 'checked' : 'unchecked');
+            var ae = el.getAttribute && el.getAttribute('aria-expanded');
+            if (ae === 'true') states.push('expanded');
+            else if (ae === 'false') states.push('collapsed');
+            var as = el.getAttribute && el.getAttribute('aria-selected');
+            if (as === 'true') states.push('selected');
+            else if (as === 'false') states.push('not_selected');
+            var ap = el.getAttribute && el.getAttribute('aria-pressed');
+            if (ap === 'true') states.push('pressed');
+            else if (ap === 'false') states.push('not_pressed');
+            else if (ap === 'mixed' && states.indexOf('mixed') === -1) states.push('mixed');
+            var cur = el.getAttribute && el.getAttribute('aria-current');
+            if (cur && cur !== 'false') states.push('current');
+            return states;
+          }
+          function describe(i) {
+            var el = items[i];
+            if (!el) return null;
+            return JSON.stringify({ index: i, name: accessibleName(el), role: computeRole(el), states: computeStates(el) });
+          }
+    """
 
 /** Updates selected option indices on a `<select multiple>` element and dispatches input/change events. */
 internal fun setBrowserSelectedOptions(

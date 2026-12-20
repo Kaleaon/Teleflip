@@ -126,16 +126,21 @@ class ForumTopicDialogs(
      * pick an icon colour, then create. The old row silently
      * used the compose draft or invented "Discussion #N".
      */
-    private fun promptNewForumTopicName(chat: ChatModel) {
+    private fun promptNewForumTopicName(
+        chat: ChatModel,
+        initial: String = "",
+    ) {
         KeypadTextDialog(
             activity,
             "Name for the new topic",
+            initial = initial,
             submitLabel = "Next",
+            onCancel = { showForumTopicsMenu(chat) },
         ) { typed ->
             val error = ForumTopicCreatePolicy.nameError(typed)
             if (error != null) {
                 notify(error, true)
-                promptNewForumTopicName(chat)
+                promptNewForumTopicName(chat, initial = typed)
             } else {
                 showForumTopicColourMenu(chat, ForumTopicCreatePolicy.normalizeName(typed))
             }
@@ -162,7 +167,12 @@ class ForumTopicDialogs(
                     }
                 }
             }
-        OptionsMenuDialog(activity, ForumTopicCreatePolicy.colourMenuTitle(name), options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = ForumTopicCreatePolicy.colourMenuTitle(name),
+            options = options,
+            onCancel = { promptNewForumTopicName(chat, initial = name) },
+        ).show()
     }
 
     /** Manage Topics submenu: pick a visible topic to open its Topic Actions menu. */
@@ -173,16 +183,22 @@ class ForumTopicDialogs(
         val options =
             topics.mapIndexed { idx, topic ->
                 MenuOption(idx + 1, ForumTopicNavPolicy.topicLabel(topic, chat.activeTopicId)) {
-                    showTopicActionsMenu(chat, topic)
+                    showTopicActionsMenu(chat, topic, topics)
                 }
             }
-        OptionsMenuDialog(activity, ForumTopicManagePolicy.MANAGE_PICKER_TITLE, options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = ForumTopicManagePolicy.MANAGE_PICKER_TITLE,
+            options = options,
+            onCancel = { showForumTopicsMenu(chat) },
+        ).show()
     }
 
     /** Topic Actions menu: rename, close/reopen, pin/unpin, and delete as permitted. */
     private fun showTopicActionsMenu(
         chat: ChatModel,
         topic: ForumTopicModel,
+        topics: List<ForumTopicModel>,
     ) {
         val rights = telegramManager.forumTopicRights(chat.id)
         val actions = ForumTopicManagePolicy.eligibleActions(topic, rights)
@@ -196,20 +212,26 @@ class ForumTopicDialogs(
                 MenuOption(
                     id = idx + 1,
                     title = ForumTopicManagePolicy.actionLabel(action, topic),
-                    action = { handleTopicAction(chat, topic, action) },
+                    action = { handleTopicAction(chat, topic, action, topics) },
                     isDestructive = action == ForumTopicManagePolicy.TopicAction.DELETE,
                 )
             }
-        OptionsMenuDialog(activity, ForumTopicManagePolicy.topicActionsTitle(topic), options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = ForumTopicManagePolicy.topicActionsTitle(topic),
+            options = options,
+            onCancel = { showManageTopicsPicker(chat, topics) },
+        ).show()
     }
 
     private fun handleTopicAction(
         chat: ChatModel,
         topic: ForumTopicModel,
         action: ForumTopicManagePolicy.TopicAction,
+        topics: List<ForumTopicModel>,
     ) {
         when (action) {
-            ForumTopicManagePolicy.TopicAction.RENAME -> promptRenameForumTopic(chat, topic, topic.name)
+            ForumTopicManagePolicy.TopicAction.RENAME -> promptRenameForumTopic(chat, topic, topic.name, topics)
             ForumTopicManagePolicy.TopicAction.TOGGLE_CLOSED -> toggleTopicClosed(chat, topic)
             ForumTopicManagePolicy.TopicAction.TOGGLE_PIN -> toggleTopicPin(chat, topic)
             ForumTopicManagePolicy.TopicAction.DELETE -> confirmDeleteForumTopic(chat, topic)
@@ -220,17 +242,19 @@ class ForumTopicDialogs(
         chat: ChatModel,
         topic: ForumTopicModel,
         prefill: String,
+        topics: List<ForumTopicModel>,
     ) {
         KeypadTextDialog(
             activity,
             ForumTopicManagePolicy.renameDialogTitle(topic),
             initial = prefill,
             submitLabel = "Save",
+            onCancel = { showTopicActionsMenu(chat, topic, topics) },
         ) { typed ->
             val error = ForumTopicCreatePolicy.nameError(typed)
             if (error != null) {
                 notify(error, true)
-                promptRenameForumTopic(chat, topic, typed)
+                promptRenameForumTopic(chat, topic, typed, topics)
             } else {
                 val normalized = ForumTopicCreatePolicy.normalizeName(typed)
                 telegramManager.renameForumTopic(chat.id, topic.topicId, normalized) { savedName, errorMsg ->

@@ -4,7 +4,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
@@ -36,7 +35,7 @@ class LoginStatusFlow(
             if (!loginStatusOwnedByAuthState()) {
                 val err = authStateErrorMessage(telegramManager.authState.value)
                 tvStatus.text = err?.let { "⚠️ Error: $it" } ?: "⚠️ Connection Init Error. Native client failed to start."
-                tvStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             }
         } else {
             btnRetry.visibility = View.GONE

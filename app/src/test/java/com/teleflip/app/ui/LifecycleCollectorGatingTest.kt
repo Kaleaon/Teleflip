@@ -462,6 +462,75 @@ class LifecycleCollectorGatingTest {
     }
 
     @Test
+    fun presenceCollectorIgnoresUnrelatedAndEquivalentStatusUpdates() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create()
+        val activity = controller.get()
+        val flows = FakeTelegramFlows()
+        val tm = flows.toMockManager()
+        val directChat = sampleChat(500L)
+        `when`(tm.getDirectChatUserId(500L)).thenReturn(77L)
+        var headerActionLookups = 0
+        `when`(tm.getActiveChatAction(500L, 0L)).thenAnswer {
+            headerActionLookups++
+            ""
+        }
+        var currentDirectStatus: TdApi.UserStatus = TdApi.UserStatusOnline(100)
+        `when`(tm.getUserStatus(77L)).thenAnswer { currentDirectStatus }
+
+        val tvSubtitle = TextView(activity)
+        val presenceFlow =
+            ConversationPresenceReadFlow(
+                activity = activity,
+                telegramManager = { tm },
+                scope = { activity.lifecycleScope },
+                currentScreen = { Screen.CONVERSATION },
+                activeChat = { directChat },
+                tvConvSubtitle = { tvSubtitle },
+            )
+        flows.userStatuses.value = mapOf(77L to TdApi.UserStatusOnline(100))
+        presenceFlow.startConversationStatusUpdates(directChat)
+        controller.start().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("Online", tvSubtitle.text.toString())
+        val baselineLookups = headerActionLookups
+
+        // Unrelated contact status updates must not recompute header subtitle.
+        flows.userStatuses.value =
+            mapOf(
+                77L to TdApi.UserStatusOnline(100),
+                88L to TdApi.UserStatusOnline(200),
+                99L to TdApi.UserStatusRecently(),
+            )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(baselineLookups, headerActionLookups)
+
+        // Equivalent online expiry refresh for the active peer must not redraw either.
+        flows.userStatuses.value =
+            mapOf(
+                77L to TdApi.UserStatusOnline(500),
+                88L to TdApi.UserStatusOnline(200),
+            )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(baselineLookups, headerActionLookups)
+
+        // Real status transition for the active peer updates the subtitle.
+        currentDirectStatus = TdApi.UserStatusRecently()
+        flows.userStatuses.value =
+            mapOf(
+                77L to TdApi.UserStatusRecently(),
+                88L to TdApi.UserStatusOnline(200),
+            )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(baselineLookups + 1, headerActionLookups)
+        assertEquals("Last seen recently", tvSubtitle.text.toString())
+
+        presenceFlow.cancelStatusUpdates()
+        controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
     fun undoCountdownStillCommitsWhileActivityIsStopped() {
         val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create()
         val activity = controller.get()
@@ -469,6 +538,7 @@ class LifecycleCollectorGatingTest {
         activity.setContentView(container)
 
         val tm = mock(TelegramManager::class.java)
+        `when`(tm.undoTimeoutSeconds).thenReturn(PendingActionUndoController.DEFAULT_COUNTDOWN_SECONDS)
         val softkeyManager = mock(SoftkeyManager::class.java)
         val undoHost =
             object : UndoHost {

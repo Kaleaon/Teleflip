@@ -30,24 +30,41 @@ class VoiceRecorder(private val context: Context) {
     internal var recorder: MediaRecorder? = null
     internal var currentFile: File? = null
     private var startTimeMillis: Long = 0
+    private var accumulatedDurationMillis: Long = 0
     internal var isRecording = false
+    internal var isPaused = false
     private var recordingSessionId: Long = 0
 
     internal var mediaRecorderFactory: () -> MediaRecorder = { createMediaRecorder() }
     internal var outputDirProvider: () -> File = { StorageManager.getCacheSubdirectory(context, "voice_recordings") }
+    internal var clockMillis: () -> Long = { System.currentTimeMillis() }
 
     private val handler = Handler(Looper.getMainLooper())
     private var onTickListener: ((Int) -> Unit)? = null
     private var onErrorListener: ((VoiceRecorderError, String) -> Unit)? = null
 
+    private fun currentElapsedMillisLocked(): Long {
+        val activeSegment =
+            if (isRecording && !isPaused && startTimeMillis > 0L) {
+                (clockMillis() - startTimeMillis).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+        return accumulatedDurationMillis + activeSegment
+    }
+
     private val tickerRunnable =
         object : Runnable {
             override fun run() {
-                if (isRecording) {
-                    val elapsed = ((System.currentTimeMillis() - startTimeMillis) / 1000).toInt()
-                    onTickListener?.invoke(elapsed)
-                    handler.postDelayed(this, 500)
+                val elapsed: Int
+                val listener: ((Int) -> Unit)?
+                synchronized(stateLock) {
+                    if (!isRecording || isPaused) return
+                    elapsed = (currentElapsedMillisLocked() / 1000L).toInt()
+                    listener = onTickListener
                 }
+                listener?.invoke(elapsed)
+                handler.postDelayed(this, 500)
             }
         }
 
@@ -169,7 +186,9 @@ class VoiceRecorder(private val context: Context) {
 
             synchronized(stateLock) {
                 isRecording = true
-                startTimeMillis = System.currentTimeMillis()
+                isPaused = false
+                accumulatedDurationMillis = 0L
+                startTimeMillis = clockMillis()
                 onTickListener = onTick
                 onErrorListener = onError
             }
@@ -185,14 +204,70 @@ class VoiceRecorder(private val context: Context) {
         }
     }
 
+    fun pauseRecording(): Boolean {
+        val rec: MediaRecorder?
+        val sessionId: Long
+        synchronized(stateLock) {
+            if (!isRecording || isPaused) return false
+            rec = recorder
+            sessionId = recordingSessionId
+        }
+        if (rec == null) return false
+        return try {
+            rec.pause()
+            synchronized(stateLock) {
+                if (!isRecording || sessionId != recordingSessionId) return false
+                accumulatedDurationMillis = currentElapsedMillisLocked()
+                isPaused = true
+            }
+            handler.removeCallbacks(tickerRunnable)
+            true
+        } catch (e: RuntimeException) {
+            Log.e(tag, "Failed to pause recording: ${e.message}")
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            handleRuntimeFailure(sessionId, classifyException(e), detail)
+            false
+        }
+    }
+
+    fun resumeRecording(): Boolean {
+        val rec: MediaRecorder?
+        val sessionId: Long
+        synchronized(stateLock) {
+            if (!isRecording || !isPaused) return false
+            rec = recorder
+            sessionId = recordingSessionId
+        }
+        if (rec == null) return false
+        return try {
+            rec.resume()
+            synchronized(stateLock) {
+                if (!isRecording || sessionId != recordingSessionId) return false
+                startTimeMillis = clockMillis()
+                isPaused = false
+            }
+            handler.removeCallbacks(tickerRunnable)
+            handler.post(tickerRunnable)
+            true
+        } catch (e: RuntimeException) {
+            Log.e(tag, "Failed to resume recording: ${e.message}")
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            handleRuntimeFailure(sessionId, classifyException(e), detail)
+            false
+        }
+    }
+
     fun stopRecording(): VoiceRecording? {
         val rec: MediaRecorder?
         val durationSec: Int
         val file: File?
         synchronized(stateLock) {
             if (!isRecording) return null
-            durationSec = Math.max(1, ((System.currentTimeMillis() - startTimeMillis) / 1000).toInt())
+            durationSec = Math.max(1, (currentElapsedMillisLocked() / 1000L).toInt())
             isRecording = false
+            isPaused = false
+            accumulatedDurationMillis = 0L
+            startTimeMillis = 0L
             recordingSessionId++
             onTickListener = null
             onErrorListener = null
@@ -230,6 +305,9 @@ class VoiceRecorder(private val context: Context) {
         val file: File?
         synchronized(stateLock) {
             isRecording = false
+            isPaused = false
+            accumulatedDurationMillis = 0L
+            startTimeMillis = 0L
             recordingSessionId++
             onTickListener = null
             onErrorListener = null
@@ -259,4 +337,6 @@ class VoiceRecorder(private val context: Context) {
     }
 
     fun isRecording(): Boolean = isRecording
+
+    fun isPaused(): Boolean = isPaused
 }

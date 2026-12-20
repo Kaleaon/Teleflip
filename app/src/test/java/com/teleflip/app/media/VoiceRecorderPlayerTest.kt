@@ -1,5 +1,6 @@
 package com.teleflip.app.media
 
+import android.Manifest
 import android.content.Context
 import android.media.MediaPlayer
 import android.media.MediaRecorder
@@ -12,6 +13,8 @@ import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.ui.MenuOption
+import com.teleflip.app.ui.OptionsMenuDialog
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -31,6 +34,7 @@ import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowMediaPlayer
@@ -38,7 +42,9 @@ import org.robolectric.shadows.util.DataSource
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
 
+@Suppress("LargeClass")
 @RunWith(RobolectricTestRunner::class)
 class VoiceRecorderPlayerTest {
     @Test
@@ -685,6 +691,305 @@ class VoiceRecorderPlayerTest {
         assertNull("SymbolsDialog should not open when compose input is hidden", ShadowDialog.getLatestDialog())
         val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
         Mockito.verify(mockClient, Mockito.never()).send(captor.capture(), Mockito.any())
+    }
+
+    @Test
+    fun testVoiceRecorderPauseAndResumeExcludesPausedDuration() {
+        val tempDir = Files.createTempDirectory("voice_pause_resume").toFile()
+        try {
+            var nowMs = 10_000L
+            val recorder = VoiceRecorder(dummyContext())
+            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            recorder.mediaRecorderFactory = { mockMediaRecorder }
+            recorder.outputDirProvider = { tempDir }
+            recorder.clockMillis = { nowMs }
+
+            val ticks = mutableListOf<Int>()
+            assertTrue(recorder.startRecording(onTick = { ticks.add(it) }))
+            ShadowLooper.idleMainLooper()
+            assertEquals(listOf(0), ticks)
+            assertFalse(recorder.isPaused())
+
+            // Record for 4 seconds then pause
+            nowMs += 4_000L
+            ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+            assertEquals(4, ticks.last())
+
+            assertTrue("pauseRecording should succeed while active", recorder.pauseRecording())
+            assertTrue("isRecording should stay true while paused", recorder.isRecording())
+            assertTrue("isPaused should be true while paused", recorder.isPaused())
+            assertFalse("Second pauseRecording should be a no-op", recorder.pauseRecording())
+            verify(mockMediaRecorder).pause()
+
+            // Advance time by 20s while paused: ticker must stay stopped
+            val tickCountAtPause = ticks.size
+            nowMs += 20_000L
+            ShadowLooper.idleMainLooper(2_000, TimeUnit.MILLISECONDS)
+            assertEquals("Ticker should not fire while paused", tickCountAtPause, ticks.size)
+
+            // Resume and record 3 more seconds
+            assertTrue("resumeRecording should succeed while paused", recorder.resumeRecording())
+            assertFalse("isPaused should be false after resume", recorder.isPaused())
+            verify(mockMediaRecorder).resume()
+            ShadowLooper.idleMainLooper()
+            assertEquals("Resumed tick should continue from accumulated 4s", 4, ticks.last())
+
+            nowMs += 3_000L
+            val activeFile = recorder.currentFile!!
+            activeFile.writeBytes(byteArrayOf(1, 2, 3, 4))
+
+            val recording = recorder.stopRecording()
+            assertNotNull("stopRecording should return recording", recording)
+            assertEquals("Final duration should exclude paused gap (4s + 3s)", 7, recording!!.durationSeconds)
+            assertFalse(recorder.isRecording())
+            assertFalse(recorder.isPaused())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testVoiceRecorderStopAndCancelFromPausedCleanUpState() {
+        val tempDir = Files.createTempDirectory("voice_stop_paused").toFile()
+        try {
+            var nowMs = 5_000L
+            val recorder = VoiceRecorder(dummyContext())
+            val firstMock = mock(MediaRecorder::class.java)
+            recorder.mediaRecorderFactory = { firstMock }
+            recorder.outputDirProvider = { tempDir }
+            recorder.clockMillis = { nowMs }
+
+            // 1. Stop directly from paused state
+            assertTrue(recorder.startRecording(onTick = {}))
+            nowMs += 6_000L
+            assertTrue(recorder.pauseRecording())
+            nowMs += 15_000L
+            val stoppedFile = recorder.currentFile!!
+            stoppedFile.writeBytes(byteArrayOf(9, 8, 7, 6))
+
+            val recording = recorder.stopRecording()
+            assertNotNull("Stopping from paused state should return VoiceRecording", recording)
+            assertEquals("Duration should reflect active time before pause", 6, recording!!.durationSeconds)
+            assertFalse(recorder.isRecording())
+            assertFalse(recorder.isPaused())
+            assertNull(recorder.recorder)
+            verify(firstMock).pause()
+            verify(firstMock).stop()
+            verify(firstMock).release()
+
+            // 2. Cancel directly from paused state deletes temp file
+            val secondMock = mock(MediaRecorder::class.java)
+            recorder.mediaRecorderFactory = { secondMock }
+            assertTrue(recorder.startRecording(onTick = {}))
+            val cancelledFile = recorder.currentFile!!
+            cancelledFile.writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(recorder.pauseRecording())
+
+            recorder.cancelRecording()
+            assertFalse(recorder.isRecording())
+            assertFalse(recorder.isPaused())
+            assertNull(recorder.recorder)
+            assertNull(recorder.currentFile)
+            assertFalse("Paused temp file should be deleted on cancel", cancelledFile.exists())
+            verify(secondMock).pause()
+            verify(secondMock).stop()
+            verify(secondMock).release()
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testVoiceRecorderPauseAndResumeExceptionsTriggerRuntimeFailure() {
+        val tempDir = Files.createTempDirectory("voice_pause_err").toFile()
+        try {
+            // Pause throws IllegalStateException
+            val pauseRecorder = VoiceRecorder(dummyContext())
+            val mockPauseFail = mock(MediaRecorder::class.java)
+            doThrow(IllegalStateException("pause not supported")).`when`(mockPauseFail).pause()
+            pauseRecorder.mediaRecorderFactory = { mockPauseFail }
+            pauseRecorder.outputDirProvider = { tempDir }
+
+            var pauseError: VoiceRecorderError? = null
+            assertTrue(pauseRecorder.startRecording(onTick = {}, onError = { err, _ -> pauseError = err }))
+            val pauseFile = pauseRecorder.currentFile!!
+            pauseFile.writeBytes(byteArrayOf(1, 2))
+
+            assertFalse(pauseRecorder.pauseRecording())
+            assertEquals(VoiceRecorderError.HARDWARE_UNAVAILABLE, pauseError)
+            assertFalse(pauseRecorder.isRecording())
+            assertFalse(pauseRecorder.isPaused())
+            assertFalse("Temp file should be deleted on pause failure", pauseFile.exists())
+            verify(mockPauseFail).release()
+
+            // Resume throws RuntimeException
+            val resumeRecorder = VoiceRecorder(dummyContext())
+            val mockResumeFail = mock(MediaRecorder::class.java)
+            doThrow(RuntimeException("resume failed")).`when`(mockResumeFail).resume()
+            resumeRecorder.mediaRecorderFactory = { mockResumeFail }
+            resumeRecorder.outputDirProvider = { tempDir }
+
+            var resumeError: VoiceRecorderError? = null
+            assertTrue(resumeRecorder.startRecording(onTick = {}, onError = { err, _ -> resumeError = err }))
+            val resumeFile = resumeRecorder.currentFile!!
+            resumeFile.writeBytes(byteArrayOf(3, 4))
+            assertTrue(resumeRecorder.pauseRecording())
+
+            assertFalse(resumeRecorder.resumeRecording())
+            assertEquals(VoiceRecorderError.RUNTIME_ERROR, resumeError)
+            assertFalse(resumeRecorder.isRecording())
+            assertFalse(resumeRecorder.isPaused())
+            assertFalse("Temp file should be deleted on resume failure", resumeFile.exists())
+            verify(mockResumeFail).release()
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testVoiceRecordingSoftkeysTogglePauseAndResumeWithChatActions() {
+        val tempDir = Files.createTempDirectory("voice_flow_pause").toFile()
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val (activity, mockClient, chat) = createConversationActivity()
+        val mockMediaRecorder = mock(MediaRecorder::class.java)
+        activity.voiceRecorder.mediaRecorderFactory = { mockMediaRecorder }
+        activity.voiceRecorder.outputDirProvider = { tempDir }
+
+        try {
+            Mockito.reset(mockClient)
+            activity.startVoiceRecordingFlow(chat)
+            ShadowLooper.idleMainLooper()
+
+            assertEquals("Pause", activity.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+            assertEquals("Stop", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+            assertEquals("Discard", activity.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
+            assertEquals("Recording… (LSK: Pause, OK: Stop)", activity.findViewById<TextView>(R.id.tv_record_status).text.toString())
+            assertEquals("🔴", activity.findViewById<TextView>(R.id.tv_record_icon).text.toString())
+
+            // Press LSK to pause
+            Mockito.reset(mockClient)
+            activity.findViewById<View>(R.id.tv_softkey_left).performClick()
+            ShadowLooper.idleMainLooper()
+
+            assertTrue("Recorder should remain recording while paused", activity.voiceRecorder.isRecording())
+            assertTrue("Recorder should be paused after LSK", activity.voiceRecorder.isPaused())
+            assertEquals("Resume", activity.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+            assertEquals("Stop", activity.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+            assertEquals("Discard", activity.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
+            assertEquals("Paused (LSK: Resume, OK: Stop)", activity.findViewById<TextView>(R.id.tv_record_status).text.toString())
+            assertEquals("⏸", activity.findViewById<TextView>(R.id.tv_record_icon).text.toString())
+
+            val pauseCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            verify(mockClient, atLeastOnce()).send(pauseCaptor.capture(), Mockito.any())
+            assertTrue(
+                "Pausing recording should send ChatActionCancel",
+                pauseCaptor.allValues.filterIsInstance<TdApi.SendChatAction>().any {
+                    it.chatId == chat.id && it.action is TdApi.ChatActionCancel
+                },
+            )
+
+            // Keypad typing must remain blocked while paused
+            val composeInput = activity.findViewById<EditText>(R.id.et_message_input)
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+            assertEquals("Compose input must stay empty while paused", "", composeInput.text.toString())
+
+            // Press LSK again to resume
+            Mockito.reset(mockClient)
+            activity.findViewById<View>(R.id.tv_softkey_left).performClick()
+            ShadowLooper.idleMainLooper()
+
+            assertFalse("Recorder should no longer be paused after Resume", activity.voiceRecorder.isPaused())
+            assertEquals("Pause", activity.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+            assertEquals("Recording… (LSK: Pause, OK: Stop)", activity.findViewById<TextView>(R.id.tv_record_status).text.toString())
+            assertEquals("🔴", activity.findViewById<TextView>(R.id.tv_record_icon).text.toString())
+
+            val resumeCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            verify(mockClient, atLeastOnce()).send(resumeCaptor.capture(), Mockito.any())
+            assertTrue(
+                "Resuming recording should send ChatActionRecordingVoiceNote",
+                resumeCaptor.allValues.filterIsInstance<TdApi.SendChatAction>().any {
+                    it.chatId == chat.id && it.action is TdApi.ChatActionRecordingVoiceNote
+                },
+            )
+        } finally {
+            activity.cancelActiveVoiceOperations(chat)
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testVoiceReviewSendMenuDispatchesSilentAndScheduledOptions() {
+        val (activity, mockClient, chat) = createConversationActivity()
+        val silentFile = createNonEmptyAudioFile("review_silent")
+        val scheduledFile = createNonEmptyAudioFile("review_scheduled")
+
+        try {
+            // 1. Send Silently from review delivery menu
+            enterReviewMode(activity, chat, silentFile)
+            Mockito.reset(mockClient)
+            ShadowDialog.reset()
+
+            activity.findViewById<View>(R.id.tv_softkey_right).performClick()
+            ShadowLooper.idleMainLooper()
+
+            val deliveryDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+            assertNotNull("Expected delivery OptionsMenuDialog on Send softkey", deliveryDialog)
+            val deliveryOptions = extractMenuOptions(deliveryDialog!!)
+            assertTrue("Expected normal send option", deliveryOptions.any { it.title.contains("Send Voice Note") })
+            assertTrue("Expected view-once option in direct chat", deliveryOptions.any { it.title.contains("View Once") })
+            assertTrue("Expected Send Silently option", deliveryOptions.any { it.title.contains("Send Silently") })
+            assertTrue("Expected Schedule Send option", deliveryOptions.any { it.title.contains("Schedule Send") })
+
+            deliveryOptions.first { it.title.contains("Send Silently") }.action()
+            ShadowLooper.idleMainLooper()
+
+            val silentCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            verify(mockClient, atLeastOnce()).send(silentCaptor.capture(), Mockito.any())
+            val silentSend = silentCaptor.allValues.filterIsInstance<TdApi.SendMessage>().firstOrNull()
+            assertNotNull("Expected TdApi.SendMessage for silent voice note", silentSend)
+            assertTrue(silentSend!!.inputMessageContent is TdApi.InputMessageVoiceNote)
+            assertTrue("Expected disableNotification=true", silentSend.options.disableNotification)
+            assertNull("Expected null schedulingState for silent send", silentSend.options.schedulingState)
+
+            // 2. Schedule Send from review delivery menu
+            enterReviewMode(activity, chat, scheduledFile)
+            Mockito.reset(mockClient)
+            ShadowDialog.reset()
+
+            activity.findViewById<View>(R.id.tv_softkey_right).performClick()
+            ShadowLooper.idleMainLooper()
+
+            val scheduleDeliveryDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            val scheduleOption = extractMenuOptions(scheduleDeliveryDialog).first { it.title.contains("Schedule Send") }
+            scheduleOption.action()
+            ShadowLooper.idleMainLooper()
+
+            val timePickerDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            extractMenuOptions(timePickerDialog).first { it.title.contains("In 10 minutes") }.action()
+            ShadowLooper.idleMainLooper()
+
+            val scheduledCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            verify(mockClient, atLeastOnce()).send(scheduledCaptor.capture(), Mockito.any())
+            val scheduledSend = scheduledCaptor.allValues.filterIsInstance<TdApi.SendMessage>().firstOrNull()
+            assertNotNull("Expected TdApi.SendMessage for scheduled voice note", scheduledSend)
+            assertTrue(scheduledSend!!.inputMessageContent is TdApi.InputMessageVoiceNote)
+            assertFalse("Expected disableNotification=false for scheduled send", scheduledSend.options.disableNotification)
+            assertTrue(
+                "Expected MessageSchedulingStateSendAtDate",
+                scheduledSend.options.schedulingState is TdApi.MessageSchedulingStateSendAtDate,
+            )
+        } finally {
+            activity.cancelActiveVoiceOperations(chat)
+            silentFile.delete()
+            scheduledFile.delete()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun extractMenuOptions(dialog: OptionsMenuDialog): List<MenuOption> {
+        val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
+        optionsField.isAccessible = true
+        return optionsField.get(dialog) as List<MenuOption>
     }
 
     private fun createConversationActivity(): Triple<MainActivity, Client, ChatModel> {

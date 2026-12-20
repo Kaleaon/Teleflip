@@ -11,6 +11,7 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,5 +131,68 @@ class MessageAdapterPlaybackProgressTest {
         adapter.setPlaybackProgress(201L, 83_000, 296_000)
         adapter.onBindViewHolder(holder, 0, mutableListOf(MessageAdapter.PAYLOAD_PLAYBACK_STATE))
         assertEquals("🎤 [Voice Message] ⏸ Playing 1:23 / 4:56 (1.0x)", mediaText(holder))
+    }
+
+    @Test
+    fun fullBindInvokesTranslationResolverOncePerRow() {
+        var resolverCalls = 0
+        val textMsg =
+            MessageModel(
+                id = 203L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "Hola",
+                time = "10:04 AM",
+                isOutbound = false,
+                status = MessageStatus.READ,
+                mediaType = MediaType.NONE,
+            )
+        adapter = MessageAdapter()
+        adapter.translationResolver = {
+            resolverCalls++
+            "Hello" to "en"
+        }
+        adapter.submitList(listOf(textMsg))
+
+        val holder = bindAt(0)
+        assertEquals(1, resolverCalls)
+        assertEquals("Hello", holder.itemView.findViewById<TextView>(R.id.tv_message_text).text.toString())
+    }
+
+    @Test
+    fun playbackPayloadSkipsTranslationResolverForVoiceAndCaptionlessAudio() {
+        var resolverCalls = 0
+        val captionedAudioMsg =
+            audioMsg.copy(
+                id = 204L,
+                mediaCaption = "Cancion",
+            )
+        adapter = MessageAdapter()
+        adapter.translationResolver = {
+            resolverCalls++
+            "Song" to "en"
+        }
+        adapter.submitList(listOf(voiceMsg, audioMsg, captionedAudioMsg))
+
+        val voiceHolder = bindAt(0)
+        val audioHolder = bindAt(1)
+        val captionedHolder = bindAt(2)
+        resolverCalls = 0
+
+        adapter.setPlayingMessageId(201L)
+        adapter.setPlaybackProgress(201L, 12_000, 42_000)
+        adapter.onBindViewHolder(voiceHolder, 0, mutableListOf(MessageAdapter.PAYLOAD_PLAYBACK_STATE))
+        assertEquals(0, resolverCalls)
+
+        adapter.setPlayingMessageId(202L)
+        adapter.setPlaybackProgress(202L, 12_000, 296_000)
+        adapter.onBindViewHolder(audioHolder, 1, mutableListOf(MessageAdapter.PAYLOAD_PLAYBACK_STATE))
+        assertEquals(0, resolverCalls)
+
+        adapter.setPlayingMessageId(204L)
+        adapter.setPlaybackProgress(204L, 12_000, 296_000)
+        adapter.onBindViewHolder(captionedHolder, 2, mutableListOf(MessageAdapter.PAYLOAD_PLAYBACK_STATE))
+        assertEquals(1, resolverCalls)
+        assertTrue(mediaText(captionedHolder).contains("Song"))
     }
 }

@@ -32,6 +32,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -189,6 +191,11 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
     internal var errorUrl: String? = null
 
     private val downloadController = BrowserDownloadController()
+    private val fileChooserLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            fileChooserController.onActivityResult(result.resultCode, result.data)
+        }
+    private val fileChooserController = BrowserFileChooserController(this, ::announce, fileChooserLauncher::launch)
     private var systemFontScale: Float = 1.0f
 
     // Font-size setting (parity B6): same wrap as MainActivity so
@@ -314,34 +321,25 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         BrowserProcessTerminator.onActivityDestroyed(appContext, hasActiveDownload = downloadStillRunning)
     }
 
-    @Deprecated("File picker result; see BrowserFileChooserController")
-    override fun onActivityResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?,
-    ) {
-        if (!modeControllers.onFileChooserResult(requestCode, resultCode, data)) {
-            super.onActivityResult(requestCode, resultCode, data)
-        }
-    }
-
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val keyCode = event.keyCode
-        if (::softkeyManager.isInitialized && softkeyManager.handleKeyEvent(keyCode, event)) return true
-
-        val isDownOrUp = event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP
-        val isInitialDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
-
-        if (::addressBar.isInitialized && addressBar.editText.hasFocus()) {
-            if (inputEngine?.handleKeyEvent(keyCode, event) == true) return true
-            if (isAddressBarShortcutKey(keyCode) && isDownOrUp) {
-                if (isInitialDown) handleAddressBarShortcut(keyCode, ::goFromAddressBar, ::focusWebView)
-                return true
-            }
-            return super.dispatchKeyEvent(event)
-        }
-
+        val addressBarFocused = ::addressBar.isInitialized && addressBar.editText.hasFocus()
         val nativeTextInputActive = ::webView.isInitialized && webView.isNativeTextInputActive
+        val isFullscreen = ::modeControllers.isInitialized && modeControllers.isFullscreen
+        if (::softkeyManager.isInitialized &&
+            BrowserLightModeInputRouting.handleSoftkeyEvent(
+                softkeyManager,
+                event,
+                controller.mode,
+                nativeTextInputActive,
+                addressBarFocused,
+                isFullscreen,
+            )
+        ) {
+            return true
+        }
+        if (addressBarFocused) {
+            return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) || super.dispatchKeyEvent(event)
+        }
         if (dispatchPageKey(event, controller.mode, nativeTextInputActive, ::modeControllers.isInitialized, { modeControllers }, ::handleBrowserKey)) {
             return true
         }
@@ -358,7 +356,16 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         domObserverBridge =
             createDomObserverBridge(this, controller, webView, { lightModeController.isLightMode() || readerMode }, ::updateSoftkeys)
         val forms = BrowserFormController(this, webView, ::focusWebView)
-        linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, forms, onReindexed = { updateSoftkeys() })
+        val linkAnnouncer = BrowserLinkAnnouncer(this, ::announce)
+        linkStepper =
+            BrowserLinkStepper(
+                controller,
+                webView,
+                ::announceLinkPosition,
+                forms,
+                onReindexed = { updateSoftkeys() },
+                announcer = linkAnnouncer,
+            )
         zoomController = BrowserZoomController(webView, this, ::announce)
         findController = BrowserFindController(webView, this, ::announce, ::updateSoftkeys)
         lightModeController =
@@ -579,7 +586,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                     view: WebView,
                     callback: ValueCallback<Array<Uri>>,
                     params: FileChooserParams,
-                ): Boolean = modeControllers.onShowFileChooser(callback, params)
+                ): Boolean = fileChooserController.onShowFileChooser(callback, params)
 
                 override fun onJsAlert(
                     view: WebView,
@@ -926,9 +933,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                 return@collect
             }
             if (canObserveDom()) startBrowserDomObserver(webView)
-            BrowserFocusIndexer.highlight(webView, controller.currentIndex)
-            announceLinkPosition(controller.currentIndex)
-            announce(getString(R.string.browser_link_mode))
+            linkStepper.highlightInitialLink()
             updateSoftkeys()
         }
     }
@@ -956,7 +961,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
     }
 
     private fun announce(message: String) {
-        (currentFocus ?: webView).announceForAccessibility(message)
+        StatusMessageDispatcher.showStatus(this, message)
     }
 
     private fun handleBack() {
@@ -972,12 +977,13 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                 StatusMessageDispatcher.showStatus(this, getString(R.string.browser_download_cancelling))
             }
             ::addressBar.isInitialized && addressBar.editText.hasFocus() -> focusWebView()
+            ::webView.isInitialized && BrowserLightModeInputRouting.exitNativeTextInput(webView, ::updateSoftkeys) -> Unit
             ::miniAppBridge.isInitialized && miniAppBridge.handleBack() -> Unit
             // A page is still loading: first Back stops the
             // load and keeps what arrived; a second goes back.
             ::modeControllers.isInitialized && modeControllers.stopLoadingForBack() -> Unit
             ::webView.isInitialized && webView.canGoBack() -> webView.goBack()
-            else -> if (miniAppSession && ::miniAppBridge.isInitialized) miniAppBridge.requestUserClose() else finish()
+            else -> closeBrowserForBack(miniAppSession, ::miniAppBridge.isInitialized, { miniAppBridge.requestUserClose() }, ::finish)
         }
     }
 
@@ -1118,6 +1124,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         if (::miniAppBridge.isInitialized) miniAppBridge.detach(closingActivity = closingActivity)
         domObserverBridge?.detach()
         domObserverBridge = null
+        fileChooserController.destroy()
         if (::modeControllers.isInitialized) modeControllers.destroy()
     }
 
@@ -1148,6 +1155,33 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         internal const val TEST_PAGE_BASE_URL = "https://example.test/"
         private const val CLEAR_HIGHLIGHT_INDEX = -1
     }
+}
+
+private fun dispatchAddressBarKey(
+    event: KeyEvent,
+    inputEngine: KeypadInputEngine?,
+    onGo: () -> Unit,
+    onFocusWebView: () -> Unit,
+): Boolean {
+    val keyCode = event.keyCode
+    if (inputEngine?.handleKeyEvent(keyCode, event) == true) return true
+    val isDownOrUp = event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP
+    if (isAddressBarShortcutKey(keyCode) && isDownOrUp) {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            handleAddressBarShortcut(keyCode, onGo, onFocusWebView)
+        }
+        return true
+    }
+    return false
+}
+
+private fun closeBrowserForBack(
+    miniAppSession: Boolean,
+    hasMiniAppBridge: Boolean,
+    requestUserClose: () -> Unit,
+    finish: () -> Unit,
+) {
+    if (miniAppSession && hasMiniAppBridge) requestUserClose() else finish()
 }
 
 private fun isAddressBarShortcutKey(keyCode: Int): Boolean =
@@ -1197,7 +1231,8 @@ private fun isBrowserOwnedKey(
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
         -> isFullscreen || mode != BrowserMode.NATIVE_FOCUS
-        KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
+        KeyEvent.KEYCODE_STAR -> true
+        KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
         KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
         KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
         KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,

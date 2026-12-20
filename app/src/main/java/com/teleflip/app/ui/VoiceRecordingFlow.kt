@@ -16,7 +16,6 @@ import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
-import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageListAnchorPolicy
 import org.drinkless.tdlib.TdApi
 import java.util.Locale
@@ -55,6 +54,7 @@ class VoiceRecordingViews(
     val tvRecordTimer: () -> TextView?,
     val tvRecordStatus: () -> TextView?,
     val rvMessages: () -> RecyclerView? = { null },
+    val tvRecordIcon: () -> TextView? = { null },
 )
 
 /**
@@ -67,6 +67,7 @@ class VoiceRecordingViews(
  * and softkeys arrive as lambdas because they are only ready after
  * `onCreate` wiring.
  */
+@Suppress("LongParameterList")
 class VoiceRecordingFlow(
     private val activity: AppCompatActivity,
     private val reqAudioPerm: Int,
@@ -74,9 +75,18 @@ class VoiceRecordingFlow(
     private val voiceRecorder: () -> VoiceRecorder,
     private val voicePlayer: () -> VoicePlayer,
     private val softkeyManager: () -> SoftkeyManager,
-    private val sendVoiceNote: (Long, String, Int, Long, Boolean) -> Unit,
+    private val sendVoiceNote: (
+        Long,
+        String,
+        Int,
+        Long,
+        Boolean,
+        Boolean,
+        TdApi.MessageSchedulingState?,
+    ) -> Unit,
     private val views: VoiceRecordingViews,
     private val host: VoiceRecordingHost,
+    private val sendOptionsDialogs: (() -> SendOptionsDialogs)? = null,
 ) {
     var pendingRecording: VoiceRecording? = null
 
@@ -104,6 +114,7 @@ class VoiceRecordingFlow(
             views.layoutCompose()?.visibility = View.GONE
             views.layoutVoiceRecording()?.requestFocus()
         } else {
+            views.tvRecordIcon()?.text = "🔴"
             views.layoutVoiceRecording()?.visibility = View.GONE
             views.layoutCompose()?.visibility = View.VISIBLE
         }
@@ -156,8 +167,9 @@ class VoiceRecordingFlow(
         }
 
         swapRecordingBars(showRecording = true)
+        views.tvRecordIcon()?.text = "🔴"
         views.tvRecordTimer()?.text = "00:00"
-        views.tvRecordStatus()?.text = "Recording… (Press OK to Stop)"
+        views.tvRecordStatus()?.text = "Recording… (LSK: Pause, OK: Stop)"
 
         var errorHandled = false
         val started =
@@ -182,15 +194,43 @@ class VoiceRecordingFlow(
         host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
         views.layoutVoiceRecording()?.announceForAccessibility("Voice recording started")
 
-        // Accessible Flip Phone Softkeys: Press Center/OK to Stop and review before sending
+        updateActiveRecordingSoftkeys(chat, isPaused = false)
+    }
+
+    private fun updateActiveRecordingSoftkeys(
+        chat: ChatModel,
+        isPaused: Boolean,
+    ) {
         softkeyManager().update(
-            left = "Cancel",
+            left = if (isPaused) "Resume" else "Pause",
             center = "Stop",
             right = "Discard",
-            onLeft = { cancelVoiceRecordingUI(chat) },
+            onLeft = { toggleVoiceRecordingPause(chat) },
             onCenter = { stopVoiceRecordingForReview(chat) },
             onRight = { cancelVoiceRecordingUI(chat) },
         )
+    }
+
+    fun toggleVoiceRecordingPause(chat: ChatModel) {
+        val recorder = voiceRecorder()
+        if (!recorder.isRecording()) return
+        if (recorder.isPaused()) {
+            if (recorder.resumeRecording()) {
+                views.tvRecordIcon()?.text = "🔴"
+                views.tvRecordStatus()?.text = "Recording… (LSK: Pause, OK: Stop)"
+                views.layoutVoiceRecording()?.announceForAccessibility("Voice recording resumed")
+                host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
+                updateActiveRecordingSoftkeys(chat, isPaused = false)
+            }
+        } else {
+            if (recorder.pauseRecording()) {
+                views.tvRecordIcon()?.text = "⏸"
+                views.tvRecordStatus()?.text = "Paused (LSK: Resume, OK: Stop)"
+                views.layoutVoiceRecording()?.announceForAccessibility("Voice recording paused")
+                host.onVoiceRecordingAction(chat, TdApi.ChatActionCancel())
+                updateActiveRecordingSoftkeys(chat, isPaused = true)
+            }
+        }
     }
 
     fun stopVoiceRecordingForReview(chat: ChatModel) {
@@ -206,6 +246,7 @@ class VoiceRecordingFlow(
 
         pendingRecording = recording
         swapRecordingBars(showRecording = true)
+        views.tvRecordIcon()?.text = "🔴"
         views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
         views.tvRecordStatus()?.text = "Preview ready (OK: Play)"
         views.layoutVoiceRecording()?.announceForAccessibility("Voice recording ready for review")
@@ -222,23 +263,30 @@ class VoiceRecordingFlow(
             right = "Send",
             onLeft = { discardPendingVoiceRecording(chat) },
             onCenter = { togglePendingVoicePlayback(chat) },
-            onRight = {
-                if (chat.chatType == ChatType.DIRECT && !chat.isSecretChat) {
-                    showVoiceSendOptions(chat)
-                } else {
-                    sendPendingVoiceRecording(chat, isViewOnce = false)
-                }
-            },
+            onRight = { showVoiceSendOptions(chat) },
         )
     }
 
     private fun showVoiceSendOptions(chat: ChatModel) {
-        val options =
-            listOf(
-                MenuOption(1, "🎤 Send Voice Note") { sendPendingVoiceRecording(chat, isViewOnce = false) },
-                MenuOption(2, "1️⃣ Send View Once") { sendPendingVoiceRecording(chat, isViewOnce = true) },
-            )
-        OptionsMenuDialog(activity, "Send Voice Note", options).show()
+        val dialogs = sendOptionsDialogs?.invoke()
+        if (dialogs != null) {
+            dialogs.showMediaDeliveryMenu(
+                chat = chat,
+                title = "Send Voice Note",
+                normalLabel = "🎤 Send Voice Note",
+                allowSpoiler = false,
+                allowViewOnce = true,
+            ) { selection ->
+                sendPendingVoiceRecording(
+                    chat = chat,
+                    isViewOnce = selection.isViewOnce,
+                    disableNotification = selection.disableNotification,
+                    schedulingState = selection.schedulingState,
+                )
+            }
+        } else {
+            sendPendingVoiceRecording(chat, isViewOnce = false)
+        }
     }
 
     fun togglePendingVoicePlayback(chat: ChatModel) {
@@ -351,6 +399,8 @@ class VoiceRecordingFlow(
     fun sendPendingVoiceRecording(
         chat: ChatModel,
         isViewOnce: Boolean = false,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
     ) {
         val recording = pendingRecording ?: return
         pendingRecording = null
@@ -359,13 +409,28 @@ class VoiceRecordingFlow(
 
         if (recording.file.exists() && recording.file.length() > 0L) {
             val replyId = host.activeReplyMessageId()
-            sendVoiceNote(chat.id, recording.file.absolutePath, recording.durationSeconds, replyId, isViewOnce)
+            sendVoiceNote(
+                chat.id,
+                recording.file.absolutePath,
+                recording.durationSeconds,
+                replyId,
+                isViewOnce,
+                disableNotification,
+                schedulingState,
+            )
             if (replyId != 0L) host.clearReplyOrEditMode()
             val statusText =
-                if (isViewOnce) {
-                    "Sending view-once voice note (${recording.durationSeconds}s)…"
-                } else {
-                    "Sending voice note (${recording.durationSeconds}s)…"
+                when {
+                    isViewOnce ->
+                        "Sending view-once voice note (${recording.durationSeconds}s)…"
+                    schedulingState is TdApi.MessageSchedulingStateSendWhenOnline ->
+                        "Scheduling voice note for when online (${recording.durationSeconds}s)…"
+                    schedulingState != null ->
+                        "Scheduling voice note (${recording.durationSeconds}s)…"
+                    disableNotification ->
+                        "Sending silent voice note (${recording.durationSeconds}s)…"
+                    else ->
+                        "Sending voice note (${recording.durationSeconds}s)…"
                 }
             notify(statusText, false)
         } else {

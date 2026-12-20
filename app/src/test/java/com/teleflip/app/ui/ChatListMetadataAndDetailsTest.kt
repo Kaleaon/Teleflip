@@ -157,6 +157,9 @@ class ChatListMetadataAndDetailsTest {
         val tm = mock(TelegramManager::class.java)
         `when`(tm.missedCallCount).thenReturn(kotlinx.coroutines.flow.MutableStateFlow(0))
         `when`(tm.storyPosters).thenReturn(kotlinx.coroutines.flow.MutableStateFlow(emptyList()))
+        `when`(tm.chats).thenReturn(kotlinx.coroutines.flow.MutableStateFlow(listOf(chat)))
+        `when`(tm.chatFolders).thenReturn(kotlinx.coroutines.flow.MutableStateFlow(emptyList()))
+        `when`(tm.folderChatIds).thenReturn(kotlinx.coroutines.flow.MutableStateFlow(emptyMap()))
 
         val dialogs =
             ChatListOptionsDialogs(
@@ -186,17 +189,9 @@ class ChatListMetadataAndDetailsTest {
 
                                 override fun showSettings() = Unit
 
-                                override fun showChatFoldersManager(openerView: View?) = Unit
-
-                                override fun folderOpenerView(): View? = null
-
                                 override fun openBrowser() = Unit
 
                                 override fun showImageBrowser() = Unit
-
-                                override fun showMcpTest() = Unit
-
-                                override fun showLogoutConfirmation() = Unit
                             },
                         chat =
                             object : ChatListChatHost {
@@ -211,20 +206,29 @@ class ChatListMetadataAndDetailsTest {
             )
 
         dialogs.showChatListOptionsMenu()
-        val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-        assertNotNull("Expected OptionsMenuDialog to be shown", dialog)
+        val rootDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected root OptionsMenuDialog to be shown", rootDialog)
 
         val field = OptionsMenuDialog::class.java.getDeclaredField("options")
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
-        val options = field.get(dialog) as List<MenuOption>
-        val detailsOption = options.firstOrNull { it.title.contains("Chat Details") }
-        assertNotNull("Chat Options menu must include Chat Details", detailsOption)
+        val rootOptions = field.get(rootDialog) as List<MenuOption>
+        val thisChatOption = rootOptions.firstOrNull { it.title.contains("This Chat:") }
+        assertNotNull("Chat Options menu must include This Chat submenu", thisChatOption)
+        thisChatOption!!.action.invoke()
+
+        val thisChatDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Expected This Chat submenu dialog to be shown", thisChatDialog)
+        @Suppress("UNCHECKED_CAST")
+        val chatOptions = field.get(thisChatDialog) as List<MenuOption>
+        val detailsOption = chatOptions.firstOrNull { it.title.contains("Chat Details") }
+        assertNotNull("This Chat submenu must include Chat Details", detailsOption)
 
         detailsOption!!.action.invoke()
         assertEquals(chat, openedDetailsFor)
 
-        dialog?.dismiss()
+        thisChatDialog?.dismiss()
+        rootDialog?.dismiss()
         controller.destroy()
     }
 
