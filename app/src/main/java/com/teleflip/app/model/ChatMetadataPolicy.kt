@@ -246,6 +246,7 @@ private fun profileAttributeLabels(chat: ChatModel): List<String> =
         VerifiedLabel.metaSuffix(chat.isVerified),
         BotLabel.metaSuffix(chat.isBot),
         BotGroupReadLabel.metaSuffix(chat.botReadsAllGroupMessages),
+        BotGroupJoinLabel.metaSuffix(chat.botCanJoinGroups),
         BotVerificationLabel.metaSuffix(chat.botVerified),
         SupportAccountLabel.metaSuffix(chat.isSupport),
         MutualContactLabel.metaSuffix(chat.isMutualContact),

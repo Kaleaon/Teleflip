@@ -1090,6 +1090,14 @@ data class ChatModel(
     // mode on, and renders nothing. Display
     // only; never marks anything read.
     val botReadsAllGroupMessages: Boolean = false,
+    // True when this direct chat's bot can be
+    // added to groups (TdApi.UserTypeBot
+    // .canJoinGroups), kept live via
+    // UserCacheFlow (slice 414). Positive-only:
+    // false is unknown, not a bot, or direct
+    // chat only, and renders nothing. Display
+    // only; never marks anything read.
+    val botCanJoinGroups: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

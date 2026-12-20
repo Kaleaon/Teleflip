@@ -578,6 +578,11 @@ data class CachedChat(
     // false keeps older lines decoding as
     // unknown or privacy mode on.
     val botReadsAllGroupMessages: Boolean = false,
+    // Slice 414 bot group-join marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // unknown or direct chat only.
+    val botCanJoinGroups: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -675,7 +680,7 @@ data class CachedChat(
             isInaccessibleUser = isInaccessibleUser,
             addedToAttachmentMenu = addedToAttachmentMenu,
             isDeletedAccount = isDeletedAccount,
-            isVerified = isVerified,
+            isVerified = isVerified, botCanJoinGroups = botCanJoinGroups,
             isBot = isBot, botReadsAllGroupMessages = botReadsAllGroupMessages,
         )
 
@@ -776,7 +781,7 @@ data class CachedChat(
                 isContact = model.isContact,
                 isInaccessibleUser = model.isInaccessibleUser,
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
-                isDeletedAccount = model.isDeletedAccount,
+                isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
                 isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages,
                 isBot = model.isBot, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
             )
@@ -1488,6 +1493,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasPersonalPhoto", chat.hasPersonalPhoto)
         w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
         w.trueBooleanField("botReadsAllGroupMessages", chat.botReadsAllGroupMessages)
+        w.trueBooleanField("botCanJoinGroups", chat.botCanJoinGroups)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1645,7 +1651,7 @@ object ChatCacheCodec {
             defaultDisableNotification = fieldBoolean(fields, "defaultDisableNotification", false),
             blockListState = fieldInt(fields, "blockListState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),
             videoChatState = fieldInt(fields, "videoChatState", 0), botReadsAllGroupMessages = fieldBoolean(fields, "botReadsAllGroupMessages", false),
-            pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0),
+            pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0), botCanJoinGroups = fieldBoolean(fields, "botCanJoinGroups", false),
             hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false),
             hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false),
             hasGiftColors = fieldBoolean(fields, "hasGiftColors", false), hasProfileAccentColor = fieldBoolean(fields, "hasProfileAccentColor", false),

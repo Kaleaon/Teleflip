@@ -328,7 +328,7 @@ class ChatModelFlow(
                 isInaccessibleUser = existingModel?.isInaccessibleUser ?: false,
                 addedToAttachmentMenu = existingModel?.addedToAttachmentMenu ?: false,
                 isDeletedAccount = existingModel?.isDeletedAccount ?: false,
-                isVerified = existingModel?.isVerified ?: false,
+                isVerified = existingModel?.isVerified ?: false, botCanJoinGroups = existingModel?.botCanJoinGroups ?: false,
                 isBot = existingModel?.isBot ?: false, botReadsAllGroupMessages = existingModel?.botReadsAllGroupMessages ?: false,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
