@@ -1225,6 +1225,9 @@ data class ChatModel(
     // Slice 434: botInfo.canManageEmojiStatus;
     // positive-only, display only.
     val botCanManageEmojiStatus: Boolean = false,
+    // Slice 435: botInfo.menuButton presence;
+    // positive-only, text/url never stored.
+    val botHasMenuButton: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

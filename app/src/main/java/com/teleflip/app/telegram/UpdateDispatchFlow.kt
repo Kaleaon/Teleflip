@@ -192,7 +192,7 @@ class UpdateDispatchFlow(
                             groupInCommonCount = fullInfo.groupInCommonCount, botHasManager = (fullInfo.botInfo?.managerBotUserId ?: 0L) != 0L,
                             giftCount = fullInfo.giftCount, botPrivacyPolicyUrl = BotPrivacyPolicyLabel.normalize(fullInfo.botInfo?.privacyPolicyUrl),
                             setChatBackground = fullInfo.setChatBackground, botHasMediaPreviews = fullInfo.botInfo?.hasMediaPreviews ?: false,
-                            botCanManageEmojiStatus = fullInfo.botInfo?.canManageEmojiStatus ?: false,
+                            botCanManageEmojiStatus = fullInfo.botInfo?.canManageEmojiStatus ?: false, botHasMenuButton = fullInfo.botInfo?.menuButton != null,
                             hasPersonalChat = fullInfo.personalChatId != 0L,
                             hasSharedTheme = fullInfo.shareTheme != null,
                             botVerified = fullInfo.botVerification != null,
