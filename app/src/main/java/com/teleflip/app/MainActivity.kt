@@ -1684,6 +1684,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
             telegramManager,
             { text, error -> showToast(text, error) },
             { chatId, messageId -> chatHistoryDialogs.jumpConversationToMessage(chatId, messageId) },
+            openMediaViewer = { msg, playlist, position, onOptions ->
+                openMediaViewer(
+                    msg = msg,
+                    playlist = playlist,
+                    playlistPosition = position,
+                    onOptions = onOptions,
+                )
+            },
         )
     }
 
@@ -3086,6 +3094,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             activeReplyMessageId = { activeReplyMessage?.id ?: 0L },
             clearReplyOrEditMode = { clearReplyOrEditMode() },
             paidMessageSendCoordinator = { paidMessageSendCoordinator },
+            isMediaSpoilerRevealed = { id -> messageAdapter?.isMediaSpoilerRevealed(id) == true },
         )
     }
 

@@ -4085,6 +4085,7 @@ class TelegramManager(
             loadMessages = { chatId, fromMessageId, limit, wholeChatHistory, offset ->
                 loadMessages(chatId, fromMessageId, limit, wholeChatHistory, offset)
             },
+            toMessageModel = { msg -> toMessageModel(msg) },
         )
     }
 
