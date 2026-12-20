@@ -50,6 +50,7 @@ import com.teleflip.app.model.ProxyType
 import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.SearchFilterPolicy
+import com.teleflip.app.model.SearchOutcome
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.model.SharedMediaPolicy
 import com.teleflip.app.model.SlowModeState
@@ -950,6 +951,8 @@ class TelegramManager(
             clearPendingSenderRefs = { messageLoadFlow.clearPendingSenderRefs() },
             resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
             clearSavedMessages = { savedMessagesFlow.clear() },
+            resetChatListLoadState = { chatLoadFlow.resetLoadState() },
+            clearMessageLoadStates = { messageLoadFlow.clearMessageLoadStates() },
             resetNotificationMuteState = {
                 notificationMuteFlow.onAccountSlotSwitched(
                     com.teleflip.app.storage.AccountSlots.activeSlot(context),
@@ -1192,8 +1195,8 @@ class TelegramManager(
             Log.d(tag, "Suppressed operation error due to slow mode wait: $message")
             return
         }
-        _operationError.value = message
         Log.e(tag, message)
+        _operationError.value = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, message)
     }
 
     private fun dispatchMessage(request: TdApi.SendMessage) = messageSendFlow.dispatchMessage(request)
@@ -2605,6 +2608,9 @@ class TelegramManager(
         message: MessageModel,
     ) = messageAppendFlow.appendMessage(chatId, message)
 
+    val chatListLoadState: StateFlow<LoadState>
+        get() = chatLoadFlow.chatListLoadState
+
     fun loadChats(limit: Int = 30) = chatLoadFlow.loadChats(limit)
 
     fun loadActiveStories() = storiesFlow.loadActiveStories()
@@ -2685,6 +2691,14 @@ class TelegramManager(
 
     private fun handleUpdateUnreadChatCount(update: TdApi.UpdateUnreadChatCount) = chatFoldersFlow.handleUpdateUnreadChatCount(update)
 
+    val messageLoadStates: StateFlow<Map<MessageLoadKey, LoadState>>
+        get() = messageLoadFlow.messageLoadStates
+
+    fun messageLoadStateFor(
+        chatId: Long,
+        topicId: Long = 0L,
+    ): LoadState = messageLoadFlow.messageLoadStateFor(chatId, topicId)
+
     fun loadMessages(
         chatId: Long,
         fromMessageId: Long = 0,
@@ -2744,7 +2758,7 @@ class TelegramManager(
 
     fun searchChats(
         query: String,
-        onResult: (List<ChatModel>) -> Unit,
+        onResult: (SearchOutcome<ChatModel>) -> Unit,
     ) = searchFlow.searchChats(query, onResult)
 
     fun getRecentlyOpenedChats(
@@ -2767,12 +2781,12 @@ class TelegramManager(
      */
     fun searchPublicChats(
         query: String,
-        onFound: (List<ChatModel>) -> Unit,
+        onFound: (SearchOutcome<ChatModel>) -> Unit,
     ) = searchFlow.searchPublicChats(query, onFound)
 
     fun searchContacts(
         query: String,
-        onResult: (List<ChatModel>) -> Unit,
+        onResult: (SearchOutcome<ChatModel>) -> Unit,
     ) = searchFlow.searchContacts(query, onResult)
 
     fun searchMessages(
@@ -2782,7 +2796,7 @@ class TelegramManager(
         attachmentFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
         minDate: Int = 0,
         maxDate: Int = 0,
-        onResult: (totalCount: Int, results: List<MessageSearchResult>, nextOffset: String) -> Unit,
+        onResult: (SearchOutcome<MessageSearchResult>) -> Unit,
     ) = searchFlow.searchMessages(query, offset, limit, attachmentFilter, minDate, maxDate, onResult)
 
     fun jumpToDate(
@@ -2903,7 +2917,7 @@ class TelegramManager(
 
     fun searchChatMessagesFiltered(
         params: ChatMessageSearchParams,
-        onResult: (totalCount: Int, results: List<MessageSearchResult>, nextFromMessageId: Long) -> Unit,
+        onResult: (SearchOutcome<MessageSearchResult>) -> Unit,
     ) = searchFlow.searchChatMessagesFiltered(params, onResult)
 
     fun findNextUnreadMention(
@@ -4085,6 +4099,9 @@ class TelegramManager(
             loadMessages = { chatId, fromMessageId, limit, wholeChatHistory, offset ->
                 loadMessages(chatId, fromMessageId, limit, wholeChatHistory, offset)
             },
+            toMessageModel = { msg -> toMessageModel(msg) },
+            onHistoryLoading = { chatId -> messageLoadFlow.markMessagesLoading(chatId) },
+            onHistoryError = { chatId -> messageLoadFlow.markMessagesError(chatId) },
         )
     }
 
@@ -4279,7 +4296,7 @@ class TelegramManager(
         )
     }
 
-    private val messageListFlow by lazy {
+    private val messageListFlow: MessageListFlow by lazy {
         MessageListFlow(
             messages = _messages,
             chats = chats,
@@ -4295,6 +4312,9 @@ class TelegramManager(
             },
             resolveReplyPreviewAsync = { chatId, replyToId ->
                 resolveReplyPreviewAsync(chatId, replyToId)
+            },
+            onMessagesLoaded = { chatId, topicId ->
+                messageLoadFlow.markMessagesLoaded(chatId, topicId)
             },
         )
     }
@@ -4569,7 +4589,7 @@ class TelegramManager(
         )
     }
 
-    private val messageLoadFlow by lazy {
+    private val messageLoadFlow: MessageLoadFlow by lazy {
         MessageLoadFlow(
             tdClient = { tdClient },
             resultHandler = this,
@@ -4581,6 +4601,9 @@ class TelegramManager(
             userCache = userCache,
             pinnedSeedCacheLimit = PINNED_SEED_CACHE_LIMIT,
             pendingSenderCacheLimit = PENDING_SENDER_CACHE_LIMIT,
+            onMessagesResult = { chatId, topicId, msgs ->
+                messageListFlow.handleMessagesList(msgs, requestedChatId = chatId, requestedTopicId = topicId)
+            },
         )
     }
 

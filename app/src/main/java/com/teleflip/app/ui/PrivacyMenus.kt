@@ -86,7 +86,13 @@ class PrivacyMenus(
                                 }
                             },
                             onFailure = { error ->
-                                notify(error.message ?: "Unable to check archive settings", true)
+                                notify(
+                                    com.teleflip.app.model.UserErrorFormatter.formatCallbackError(
+                                        error,
+                                        "Unable to check archive settings.",
+                                    ),
+                                    true,
+                                )
                                 onDone()
                             },
                         )
@@ -121,7 +127,13 @@ class PrivacyMenus(
                         )
                     },
                     onFailure = { error ->
-                        notify(error.message ?: "Unable to load archive settings", true)
+                        notify(
+                            com.teleflip.app.model.UserErrorFormatter.formatCallbackError(
+                                error,
+                                "Unable to load archive settings.",
+                            ),
+                            true,
+                        )
                         onDone()
                     },
                 )
@@ -144,7 +156,13 @@ class PrivacyMenus(
                         onUpdated(updated)
                     },
                     onFailure = { error ->
-                        notify(error.message ?: "Unable to update archive settings", true)
+                        notify(
+                            com.teleflip.app.model.UserErrorFormatter.formatCallbackError(
+                                error,
+                                "Unable to update archive settings.",
+                            ),
+                            true,
+                        )
                     },
                 )
                 onDone()
@@ -215,7 +233,13 @@ class PrivacyMenus(
                         if (cachedDays != null) {
                             showAccountTtlPicker(cachedDays, onUpdated, onCancel)
                         } else {
-                            notify(error.message ?: "Unable to load account auto-delete timer", true)
+                            notify(
+                                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(
+                                    error,
+                                    "Unable to load account auto-delete timer.",
+                                ),
+                                true,
+                            )
                             onCancel?.invoke()
                         }
                     },
@@ -447,7 +471,12 @@ class PrivacyMenus(
             if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
             result.fold(
                 onSuccess = action,
-                onFailure = { notify(it.message ?: "Telegram operation failed", true) },
+                onFailure = {
+                    notify(
+                        com.teleflip.app.model.UserErrorFormatter.formatCallbackError(it, "Could not complete privacy action."),
+                        true,
+                    )
+                },
             )
         }
     }

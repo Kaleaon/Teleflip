@@ -139,6 +139,6 @@ class ChatFolderInvitePolicyTest {
         assertTrue(ChatFolderInvitePolicy.formatError("FILTER_NOT_SUPPORTED").contains("cannot be shared", ignoreCase = true))
         assertTrue(ChatFolderInvitePolicy.formatError("CHAT_ADMIN_REQUIRED").contains("permission", ignoreCase = true))
         assertEquals("Could not complete folder link action.", ChatFolderInvitePolicy.formatError(""))
-        assertEquals("Folder link error: CUSTOM_ERR", ChatFolderInvitePolicy.formatError("CUSTOM_ERR"))
+        assertEquals("Could not complete folder link action.", ChatFolderInvitePolicy.formatError("CUSTOM_ERR"))
     }
 }

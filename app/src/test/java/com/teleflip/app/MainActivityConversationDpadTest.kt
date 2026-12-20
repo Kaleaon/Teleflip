@@ -277,11 +277,7 @@ class MainActivityConversationDpadTest {
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
         assertTrue("Reply bar should regain focus", replyBar.isFocused)
 
-        // Continue Up: reply bar -> btn_jump_to_bottom -> rv_messages
-        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
-        assertTrue("Jump to bottom button should receive focus", btnJumpToBottom.isFocused)
-        assertEquals("Bottom", tvCenterSoftkey.text.toString())
-
+        // Continue Up: reply bar -> rv_messages directly (<= 2 Up presses from compose)
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
         assertNotNull("Message list should receive focus", getField("focusedMessageId"))
 

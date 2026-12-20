@@ -78,4 +78,48 @@ class SharedMediaPolicyTest {
         assertEquals("3 KB", SharedMediaPolicy.sizeLabel(3072))
         assertEquals("1.5 MB", SharedMediaPolicy.sizeLabel(1572864))
     }
+
+    @Test
+    fun opensInViewerOnlyForPhotosVideosAndGifs() {
+        assertTrue(SharedMediaPolicy.opensInViewer(SharedMediaPolicy.Category.PHOTOS))
+        assertTrue(SharedMediaPolicy.opensInViewer(SharedMediaPolicy.Category.VIDEOS))
+        assertTrue(SharedMediaPolicy.opensInViewer(SharedMediaPolicy.Category.GIFS))
+        assertFalse(SharedMediaPolicy.opensInViewer(SharedMediaPolicy.Category.FILES))
+        assertFalse(SharedMediaPolicy.opensInViewer(SharedMediaPolicy.Category.LINKS))
+        assertFalse(SharedMediaPolicy.opensInViewer(SharedMediaPolicy.Category.VOICE))
+        assertFalse(SharedMediaPolicy.opensInViewer(SharedMediaPolicy.Category.AUDIO))
+    }
+
+    @Test
+    fun buildViewerPlaylistPreservesOrderAndExcludesIneligibleItems() {
+        fun photoModel(
+            id: Long,
+            hasSpoiler: Boolean = false,
+            isViewOnce: Boolean = false,
+        ) = MessageModel(
+            id = id,
+            chatId = 100L,
+            senderName = "Joe",
+            text = "",
+            time = "12:00",
+            isOutbound = false,
+            mediaType = MediaType.PHOTO,
+            hasSpoiler = hasSpoiler,
+            isViewOnce = isViewOnce,
+        )
+
+        val items =
+            listOf(
+                SharedMediaPolicy.Item(30L, "Newest", "Joe", "2026-12-10", viewerMessage = photoModel(30L)),
+                SharedMediaPolicy.Item(25L, "Spoiler", "Joe", "2026-12-10", viewerMessage = photoModel(25L, hasSpoiler = true)),
+                SharedMediaPolicy.Item(20L, "Middle", "Joe", "2026-12-10", viewerMessage = photoModel(20L)),
+                SharedMediaPolicy.Item(15L, "ViewOnce", "Joe", "2026-12-10", viewerMessage = photoModel(15L, isViewOnce = true)),
+                SharedMediaPolicy.Item(10L, "Oldest", "Joe", "2026-12-10", viewerMessage = photoModel(10L)),
+            )
+
+        val built = SharedMediaPolicy.buildViewerPlaylist(items, selectedMessageId = 20L)
+        assertEquals(listOf(30L, 20L, 10L), built?.items?.map { it.id })
+        assertEquals(1, built?.initialIndex)
+        assertEquals(null, SharedMediaPolicy.buildViewerPlaylist(items, selectedMessageId = 25L))
+    }
 }

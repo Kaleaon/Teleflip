@@ -31,6 +31,7 @@ class SlowModeResendFlow(
     private val layoutSlowModeBanner: () -> View?,
     private val tvSlowModeBannerText: () -> TextView?,
     private val notify: (String, Boolean) -> Unit,
+    private val onSlowModeRemainingChanged: ((Int) -> Unit)? = null,
 ) {
     private var slowModeTickerJob: Job? = null
     private var lastResendTimestamp = 0L
@@ -43,7 +44,11 @@ class SlowModeResendFlow(
                 var keepRunning = true
                 while (isActive && keepRunning) {
                     if (currentScreen() != Screen.CONVERSATION || activeChat()?.id != chatId) {
-                        layoutSlowModeBanner()?.visibility = View.GONE
+                        if (onSlowModeRemainingChanged != null) {
+                            onSlowModeRemainingChanged.invoke(0)
+                        } else {
+                            layoutSlowModeBanner()?.visibility = View.GONE
+                        }
                         keepRunning = false
                     } else {
                         val remainingSec = telegramManager().getSlowModeRemainingSeconds(chatId)
@@ -53,16 +58,25 @@ class SlowModeResendFlow(
                             val formattedTime = String.format(java.util.Locale.US, "%02d:%02d", minutes, secs)
                             val bannerText = "Slow mode active: wait $formattedTime to send next message"
 
-                            tvSlowModeBannerText()?.text = bannerText
-                            if (layoutSlowModeBanner()?.visibility != View.VISIBLE) {
-                                layoutSlowModeBanner()?.visibility = View.VISIBLE
-                                tvSlowModeBannerText()?.contentDescription = bannerText
-                                layoutSlowModeBanner()?.announceForAccessibility(bannerText)
+                            if (onSlowModeRemainingChanged != null) {
+                                onSlowModeRemainingChanged.invoke(remainingSec)
+                                if (!wasVisible) {
+                                    layoutSlowModeBanner()?.announceForAccessibility(bannerText)
+                                }
+                            } else {
+                                tvSlowModeBannerText()?.text = bannerText
+                                if (layoutSlowModeBanner()?.visibility != View.VISIBLE) {
+                                    layoutSlowModeBanner()?.visibility = View.VISIBLE
+                                    tvSlowModeBannerText()?.contentDescription = bannerText
+                                    layoutSlowModeBanner()?.announceForAccessibility(bannerText)
+                                }
                             }
                             wasVisible = true
                             delay(1000L)
                         } else {
-                            if (wasVisible || layoutSlowModeBanner()?.visibility == View.VISIBLE) {
+                            if (onSlowModeRemainingChanged != null) {
+                                onSlowModeRemainingChanged.invoke(0)
+                            } else if (wasVisible || layoutSlowModeBanner()?.visibility == View.VISIBLE) {
                                 layoutSlowModeBanner()?.visibility = View.GONE
                             }
                             keepRunning = false

@@ -41,14 +41,19 @@ class TranslationBannerFlow(
     private val coordinator: ChatTranslationCoordinator,
     private val views: TranslationBannerViews,
     private val host: TranslationBannerHost,
+    private val onTopBannerStateChanged: ((Boolean) -> Unit)? = null,
 ) {
     fun updateBanner(chat: ChatModel) {
         val banner = views.layoutTranslationBanner() ?: return
         if (!coordinator.shouldShowBanner(chat)) {
-            val hadFocus = banner.hasFocus()
-            banner.visibility = View.GONE
-            if (hadFocus) {
-                restoreFocusFromTranslationBanner()
+            if (onTopBannerStateChanged != null) {
+                onTopBannerStateChanged.invoke(false)
+            } else {
+                val hadFocus = banner.hasFocus()
+                banner.visibility = View.GONE
+                if (hadFocus) {
+                    restoreFocusFromTranslationBanner()
+                }
             }
             return
         }
@@ -58,7 +63,9 @@ class TranslationBannerFlow(
         val label = TranslationLanguagePolicy.bannerLabel(lang, isTranslated)
         val badge = TranslationLanguagePolicy.badgeCode(lang)
 
-        banner.visibility = View.VISIBLE
+        if (onTopBannerStateChanged == null) {
+            banner.visibility = View.VISIBLE
+        }
         banner.isFocusable = true
         banner.isClickable = true
         banner.contentDescription = label
@@ -68,6 +75,7 @@ class TranslationBannerFlow(
         banner.setOnClickListener {
             toggleTranslation(chat)
         }
+        onTopBannerStateChanged?.invoke(true)
         if (banner.hasFocus()) {
             host.refreshFocusedBannerSoftkeys(chat)
         }

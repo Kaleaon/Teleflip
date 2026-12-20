@@ -88,8 +88,7 @@ object StickerPackPolicy {
             detail.contains("STICKERSET_INVALID", ignoreCase = true) ||
                 detail.contains("not found", ignoreCase = true) ->
                 "Sticker pack not found or was deleted"
-            detail.isEmpty() -> "Could not load sticker pack"
-            else -> "Could not load sticker pack: $detail"
+            else -> TdlibErrorPolicy.formatUserError(0, detail, "Could not load sticker pack")
         }
     }
 

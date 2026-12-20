@@ -82,6 +82,13 @@
         <item name="android:paddingBottom">2dp</item>
     </style>
 
+    <style name="Widget.TeleFlip.Button.Compact24">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">24dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+
     <!-- Base scalable EditText (referenced by Theme.TeleFlip editTextStyle). -->
     <style name="Widget.TeleFlip.EditText" parent="Widget.AppCompat.EditText">
         <item name="android:layout_height">wrap_content</item>
@@ -158,6 +165,13 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:paddingTop">4dp</item>
         <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.HeaderBar.Bar28">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">28dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
     </style>
 
     <style name="Widget.TeleFlip.HeaderBar.Bar32">

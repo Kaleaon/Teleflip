@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.telegram.TelegramManager
@@ -178,11 +179,13 @@ class ChatNotificationSettingsDialog(
                     MuteDurationMode.CUSTOM to btnCustom,
                 )
             buttons.forEach { (m, btn) ->
-                if (m == selectedMode) {
+                val isSelected = m == selectedMode
+                if (isSelected) {
                     btn?.setBackgroundResource(R.drawable.bg_button_selector)
                 } else {
                     btn?.setBackgroundResource(R.drawable.bg_item_selector)
                 }
+                AccessibilitySemantics.applyRadioOption(btn, selected = isSelected)
             }
             if (selectedMode == MuteDurationMode.CUSTOM) {
                 layoutCustom?.visibility = View.VISIBLE
@@ -202,9 +205,15 @@ class ChatNotificationSettingsDialog(
 
         fun updateUnitSelection(unit: CustomTimeUnit) {
             selectedUnit = unit
-            btnMinutes?.setBackgroundResource(if (unit == CustomTimeUnit.MINUTES) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
-            btnHours?.setBackgroundResource(if (unit == CustomTimeUnit.HOURS) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
-            btnDays?.setBackgroundResource(if (unit == CustomTimeUnit.DAYS) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
+            val isMinutes = unit == CustomTimeUnit.MINUTES
+            val isHours = unit == CustomTimeUnit.HOURS
+            val isDays = unit == CustomTimeUnit.DAYS
+            btnMinutes?.setBackgroundResource(if (isMinutes) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
+            btnHours?.setBackgroundResource(if (isHours) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
+            btnDays?.setBackgroundResource(if (isDays) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
+            AccessibilitySemantics.applyRadioOption(btnMinutes, selected = isMinutes)
+            AccessibilitySemantics.applyRadioOption(btnHours, selected = isHours)
+            AccessibilitySemantics.applyRadioOption(btnDays, selected = isDays)
         }
 
         fun updateSoundToggleUI() {
@@ -213,6 +222,13 @@ class ChatNotificationSettingsDialog(
             } else {
                 btnToggleSound?.text = "🔊 Sound: ON"
             }
+            AccessibilitySemantics.applyToggle(
+                view = btnToggleSound,
+                checked = !isSoundMuted,
+                role = AccessibilitySemantics.ToggleRole.SWITCH,
+                label = "Notification sound",
+                stateDescription = if (isSoundMuted) "Muted" else "On",
+            )
         }
 
         fun updateToneUI() {

@@ -16,6 +16,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.SearchFilterPolicy
+import com.teleflip.app.model.SearchOutcome
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
@@ -64,8 +65,7 @@ class SearchDialog(
     private lateinit var btnFilterDate: TextView
     private lateinit var btnFilterSender: TextView
     internal lateinit var rvResults: RecyclerView
-    private lateinit var layoutEmpty: View
-    private lateinit var tvEmptyTitle: TextView
+    internal lateinit var errorHelper: SearchErrorViewHelper
     private lateinit var progressBar: ProgressBar
     internal lateinit var recentsHelper: SearchRecentsViewHelper
 
@@ -168,8 +168,7 @@ class SearchDialog(
         btnFilterDate = findViewById(R.id.btn_search_filter_date)
         btnFilterSender = findViewById(R.id.btn_search_filter_sender)
         rvResults = findViewById(R.id.rv_search_results)
-        layoutEmpty = findViewById(R.id.layout_search_empty)
-        tvEmptyTitle = findViewById(R.id.tv_search_empty_title)
+        errorHelper = SearchErrorViewHelper.attach(this) { retryCurrentSearch() }
         progressBar = findViewById(R.id.progress_search)
         recentsHelper =
             SearchRecentsViewHelper.attach(this) { query ->
@@ -194,39 +193,19 @@ class SearchDialog(
     private fun setupAdapters() {
         rvResults.layoutManager = LinearLayoutManager(context)
         rvResults.itemAnimator = null
-
-        chatAdapter =
-            ChatListAdapter(
-                onChatSelected = { chat -> openSelectedChat(chat) },
-                onChatAction = { actionId, chat ->
-                    if (actionId == R.id.action_chat_open) {
-                        openSelectedChat(chat)
-                        true
-                    } else {
-                        false
-                    }
-                },
-            )
-
-        messageSearchAdapter =
-            MessageSearchResultAdapter(
-                onItemClick = { result ->
+        val (chats, messages) =
+            createSearchAdapters(
+                isChatScoped = isChatScoped,
+                onChatSelected = { openSelectedChat(it) },
+                onMessageSelected = { result ->
                     recentsHelper.recordQuery(currentQuery)
                     dismiss()
                     onMessageSelected(result.chatId, result.messageId)
                 },
-                onSearchResultAccessibilityAction = { actionId, result ->
-                    if (actionId == R.id.action_search_jump) {
-                        recentsHelper.recordQuery(currentQuery)
-                        dismiss()
-                        onMessageSelected(result.chatId, result.messageId)
-                        true
-                    } else {
-                        false
-                    }
-                },
-                isChatScoped = isChatScoped,
+                onRetryLoadMore = { retryLoadMoreMessageResults() },
             )
+        chatAdapter = chats
+        messageSearchAdapter = messages
     }
 
     internal fun setAttachmentFilter(filter: SearchFilterPolicy.AttachmentFilter) {
@@ -378,22 +357,18 @@ class SearchDialog(
 
     private fun showPromptEmptyState(requestId: Long) {
         progressBar.visibility = View.GONE
+        errorHelper.hideErrorUi()
         chatAdapter?.submitList(emptyList())
         messageSearchAdapter?.submitList(emptyList())
-        tvEmptyTitle.text =
-            if (currentTab == SearchTab.MESSAGES) {
-                "Type a keyword or choose a filter"
-            } else {
-                "Type a keyword to search"
-            }
+        errorHelper.setPromptText(currentTab == SearchTab.MESSAGES)
         if (isChatScoped || currentTab != SearchTab.CHATS) {
             recentsHelper.hideAll()
-            layoutEmpty.visibility = View.VISIBLE
+            errorHelper.layoutEmpty.visibility = View.VISIBLE
             return
         }
         recentsHelper.showBlankState(
             telegramManager = telegramManager,
-            layoutEmpty = layoutEmpty,
+            layoutEmpty = errorHelper.layoutEmpty,
             isStillBlankChatsState = { requestId == searchSequence && currentQuery.trim().isEmpty() && currentTab == SearchTab.CHATS },
         ) { recentChats ->
             val focusedBefore = currentFocus
@@ -404,6 +379,7 @@ class SearchDialog(
 
     private fun canLoadMoreMessages(totalItemCount: Int): Boolean {
         if (isMessageLoading || totalItemCount >= maxResultsLimit) return false
+        if (messageSearchAdapter?.retryFooterMessage != null) return false
         return if (isChatScoped) chatNextFromMessageId != 0L else messageNextOffset.isNotEmpty()
     }
 
@@ -425,8 +401,8 @@ class SearchDialog(
         }
 
         recentsHelper.hideAll()
+        errorHelper.hideAllStatus()
         progressBar.visibility = View.VISIBLE
-        layoutEmpty.visibility = View.GONE
         @Suppress("DEPRECATION")
         progressBar.announceForAccessibility("Searching")
 
@@ -437,21 +413,33 @@ class SearchDialog(
         }
     }
 
+    private fun retryCurrentSearch() {
+        errorHelper.announceRetryingSearch()
+        triggerImmediateSearch()
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun retryLoadMoreMessageResults() {
+        messageSearchAdapter?.setRetryFooter(null)
+        rvResults.announceForAccessibility("Retrying loading more messages")
+        loadMoreMessageResults()
+    }
+
     private fun performContactSearch(
         trimmed: String,
         requestId: Long,
     ) {
-        telegramManager.searchContacts(trimmed) { results ->
+        telegramManager.searchContacts(trimmed) { outcome ->
             if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchContacts
             val focusedBefore = currentFocus
             progressBar.visibility = View.GONE
-            chatAdapter?.submitList(results)
-            if (results.isEmpty()) {
-                showEmptyMessage("No contacts found for \"$trimmed\"")
-            } else {
-                layoutEmpty.visibility = View.GONE
-            }
-            restoreFocusIfNeeded(focusedBefore)
+            errorHelper.renderOutcome(
+                outcome = outcome,
+                maxItems = maxResultsLimit,
+                emptyMessage = { "No contacts found for \"$trimmed\"" },
+                submitItems = { chatAdapter?.submitList(it) },
+                onNonFailureRendered = { restoreFocusIfNeeded(focusedBefore) },
+            )
         }
     }
 
@@ -463,8 +451,9 @@ class SearchDialog(
         messageNextOffset = ""
         chatNextFromMessageId = 0L
         messageSearchAdapter?.setLoadingMore(false)
-        dispatchMessageSearch(trimmed, offset = "", fromMessageId = 0L, limit = 20, requestId = requestId) { results ->
-            finishMessageSearch(trimmed, results)
+        messageSearchAdapter?.setRetryFooter(null)
+        dispatchMessageSearch(trimmed, offset = "", fromMessageId = 0L, limit = 20, requestId = requestId) { outcome ->
+            finishMessageSearch(trimmed, outcome)
         }
     }
 
@@ -474,7 +463,7 @@ class SearchDialog(
         fromMessageId: Long,
         limit: Int,
         requestId: Long,
-        onResults: (List<MessageSearchResult>) -> Unit,
+        onOutcome: (SearchOutcome<MessageSearchResult>) -> Unit,
     ) {
         val chat = scopedChat
         if (chat != null) {
@@ -490,10 +479,12 @@ class SearchDialog(
                     fromMessageId = fromMessageId,
                     limit = limit,
                 )
-            telegramManager.searchChatMessagesFiltered(params) { _, results, nextFromId ->
+            telegramManager.searchChatMessagesFiltered(params) { outcome ->
                 if (requestId == searchSequence && trimmed == currentQuery.trim()) {
-                    chatNextFromMessageId = nextFromId
-                    onResults(results)
+                    if (outcome !is SearchOutcome.Failure) {
+                        chatNextFromMessageId = outcome.nextFromMessageId
+                    }
+                    onOutcome(outcome)
                 }
             }
         } else {
@@ -504,10 +495,12 @@ class SearchDialog(
                 attachmentFilter = currentAttachmentFilter,
                 minDate = currentDateBounds.minDateSec,
                 maxDate = currentDateBounds.maxDateSec,
-            ) { _, results, nextOffset ->
+            ) { outcome ->
                 if (requestId == searchSequence && trimmed == currentQuery.trim()) {
-                    messageNextOffset = nextOffset
-                    onResults(results)
+                    if (outcome !is SearchOutcome.Failure) {
+                        messageNextOffset = outcome.nextOffset
+                    }
+                    onOutcome(outcome)
                 }
             }
         }
@@ -515,33 +508,25 @@ class SearchDialog(
 
     private fun finishMessageSearch(
         trimmed: String,
-        results: List<MessageSearchResult>,
+        outcome: SearchOutcome<MessageSearchResult>,
     ) {
         val focusedBefore = currentFocus
         isMessageLoading = false
         progressBar.visibility = View.GONE
-        val truncated = results.take(maxResultsLimit)
-        messageSearchAdapter?.submitList(truncated)
-        if (truncated.isEmpty()) {
-            showEmptyMessage(
+        errorHelper.renderOutcome(
+            outcome = outcome,
+            maxItems = maxResultsLimit,
+            emptyMessage = {
                 SearchFilterPolicy.buildEmptyResultsMessage(
                     trimmed,
                     currentAttachmentFilter,
                     currentDateBounds,
                     currentSenderName,
-                ),
-            )
-        } else {
-            layoutEmpty.visibility = View.GONE
-        }
-        restoreFocusIfNeeded(focusedBefore)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun showEmptyMessage(message: String) {
-        layoutEmpty.visibility = View.VISIBLE
-        tvEmptyTitle.text = message
-        tvEmptyTitle.announceForAccessibility(message)
+                )
+            },
+            submitItems = { messageSearchAdapter?.submitList(it) },
+            onNonFailureRendered = { restoreFocusIfNeeded(focusedBefore) },
+        )
     }
 
     /**
@@ -552,20 +537,20 @@ class SearchDialog(
         trimmed: String,
         requestId: Long,
     ) {
-        telegramManager.searchChats(trimmed) { results ->
+        telegramManager.searchChats(trimmed) { chatOutcome ->
             if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchChats
-            telegramManager.searchPublicChats(trimmed) { public ->
+            telegramManager.searchPublicChats(trimmed) { publicOutcome ->
                 if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchPublicChats
-                val merged = (results + public).distinctBy { it.id }.take(maxResultsLimit)
                 val focusedBefore = currentFocus
                 progressBar.visibility = View.GONE
-                chatAdapter?.submitList(merged)
-                if (merged.isEmpty()) {
-                    showEmptyMessage("No chats found for \"$trimmed\"")
-                } else {
-                    layoutEmpty.visibility = View.GONE
-                }
-                restoreFocusIfNeeded(focusedBefore)
+                errorHelper.renderMergedChatOutcomes(
+                    chatOutcome = chatOutcome,
+                    publicOutcome = publicOutcome,
+                    maxItems = maxResultsLimit,
+                    trimmed = trimmed,
+                    submitItems = { chatAdapter?.submitList(it) },
+                    onNonFailureRendered = { restoreFocusIfNeeded(focusedBefore) },
+                )
             }
         }
     }
@@ -575,10 +560,12 @@ class SearchDialog(
         messageNextOffset = ""
         chatNextFromMessageId = 0L
         messageSearchAdapter?.setLoadingMore(false)
+        messageSearchAdapter?.setRetryFooter(null)
     }
 
+    @Suppress("DEPRECATION")
     internal fun loadMoreMessageResults() {
-        val currentCount = messageSearchAdapter?.itemCount ?: 0
+        val currentCount = messageSearchAdapter?.resultCount ?: 0
         val trimmed = currentQuery.trim()
         if (!canLoadMoreMessages(currentCount) || !canRunCurrentSearch(trimmed)) return
 
@@ -594,11 +581,19 @@ class SearchDialog(
         } else {
             messageSearchAdapter?.setLoadingMore(true)
         }
-        dispatchMessageSearch(trimmed, messageNextOffset, chatNextFromMessageId, limitToFetch, requestId) { results ->
+        dispatchMessageSearch(trimmed, messageNextOffset, chatNextFromMessageId, limitToFetch, requestId) { outcome ->
             isMessageLoading = false
-            messageSearchAdapter?.setLoadingMore(false)
-            val remaining = maxResultsLimit - (messageSearchAdapter?.itemCount ?: 0)
-            if (remaining > 0 && results.isNotEmpty()) messageSearchAdapter?.addMoreItems(results.take(remaining))
+            if (outcome is SearchOutcome.Failure) {
+                messageSearchAdapter?.setRetryFooter(outcome.error.paginationRetryText)
+                rvResults.announceForAccessibility(outcome.error.paginationRetryText)
+            } else {
+                messageSearchAdapter?.setLoadingMore(false)
+                messageSearchAdapter?.setRetryFooter(null)
+                val remaining = maxResultsLimit - (messageSearchAdapter?.resultCount ?: 0)
+                if (remaining > 0 && outcome.items.isNotEmpty()) {
+                    messageSearchAdapter?.addMoreItems(outcome.items.take(remaining))
+                }
+            }
         }
     }
 
@@ -633,7 +628,7 @@ class SearchDialog(
 
     internal fun handleCenterPress(): Boolean {
         val focused = currentFocus
-        if (isFilterView(focused) || recentsHelper.isChipView(focused)) {
+        if (isFilterView(focused) || recentsHelper.isChipView(focused) || errorHelper.isActionableErrorView(focused)) {
             focused?.performClick()
             return true
         }
@@ -644,7 +639,11 @@ class SearchDialog(
                 null
             }
         val pos = itemView?.let { rvResults.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
-        if (pos != RecyclerView.NO_POSITION && openResultAt(pos)) {
+        if (pos != RecyclerView.NO_POSITION && activateAdapterPosition(pos)) {
+            return true
+        }
+        if (errorHelper.isRetryButtonVisible()) {
+            errorHelper.btnSearchRetry.performClick()
             return true
         }
         if ((rvResults.adapter?.itemCount ?: 0) > 0) {
@@ -652,6 +651,14 @@ class SearchDialog(
             return true
         }
         return false
+    }
+
+    private fun activateAdapterPosition(pos: Int): Boolean {
+        if (currentTab == SearchTab.MESSAGES && messageSearchAdapter?.isRetryFooterPosition(pos) == true) {
+            retryLoadMoreMessageResults()
+            return true
+        }
+        return openResultAt(pos)
     }
 
     internal fun openResultAt(index: Int): Boolean {
@@ -681,6 +688,41 @@ class SearchDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean = keyRouter.handleKeyDown(keyCode, event) { super.onKeyDown(keyCode, event) }
+}
+
+private fun createSearchAdapters(
+    isChatScoped: Boolean,
+    onChatSelected: (ChatModel) -> Unit,
+    onMessageSelected: (MessageSearchResult) -> Unit,
+    onRetryLoadMore: () -> Unit,
+): Pair<ChatListAdapter, MessageSearchResultAdapter> {
+    val chatAdapter =
+        ChatListAdapter(
+            onChatSelected = onChatSelected,
+            onChatAction = { actionId, chat ->
+                if (actionId == R.id.action_chat_open) {
+                    onChatSelected(chat)
+                    true
+                } else {
+                    false
+                }
+            },
+        )
+    val messageAdapter =
+        MessageSearchResultAdapter(
+            onItemClick = onMessageSelected,
+            onSearchResultAccessibilityAction = { actionId, result ->
+                if (actionId == R.id.action_search_jump) {
+                    onMessageSelected(result)
+                    true
+                } else {
+                    false
+                }
+            },
+            isChatScoped = isChatScoped,
+            onRetryLoadMore = onRetryLoadMore,
+        )
+    return chatAdapter to messageAdapter
 }
 
 private fun bindSearchFilterButtons(

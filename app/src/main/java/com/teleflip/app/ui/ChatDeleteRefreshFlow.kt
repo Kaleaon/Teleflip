@@ -94,6 +94,10 @@ class ChatDeleteRefreshFlow(
                 rawList
             }
         state.messageAdapter()?.submitList(list)
+        val progressView = activity.findViewById<View>(R.id.progress_messages)
+        val emptyView = activity.findViewById<View>(R.id.layout_messages_empty)
+        progressView?.visibility = View.GONE
+        emptyView?.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
     }
 
     fun showLogoutConfirmationDialog(

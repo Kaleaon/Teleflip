@@ -110,6 +110,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_update.xml",
             "app/src/main/res/layout/item_country.xml",
             "app/src/main/res/layout/item_search_message_loading.xml",
+            "app/src/main/res/layout/item_search_message_retry.xml",
             "app/src/main/res/layout/item_sticker_grid.xml",
             "app/src/main/res/layout/layout_softkeys.xml",
             "app/src/main/res/layout/dialog_add_contact.xml",
@@ -129,6 +130,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_pinned_chats_reorder.xml",
             "app/src/main/res/layout/dialog_saved_messages_hub.xml",
             "app/src/main/res/layout/item_saved_messages_hub.xml",
+            "app/src/main/res/layout/dialog_pinned_chats_reorder.xml",
             // QR scanner dialog (CI #1746 drift): badge/hint raised
             // to the 12sp metadata floor, status to 14sp primary.
             "app/src/main/res/layout/dialog_qr_scanner.xml",

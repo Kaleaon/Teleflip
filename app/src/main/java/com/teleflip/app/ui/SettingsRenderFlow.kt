@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.BuildConfig
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.McpConfig
@@ -231,6 +232,7 @@ class SettingsRenderFlow(
                     btnKeepMedia?.text = "⏳ Keep Media: ${snapshot.keepMedia.label}"
                     btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes)}"
                     btnSaveToGallery?.text = "📁 Save to Downloads: ${if (snapshot.saveEnabled) "ON" else "OFF"}"
+                    applySettingsSwitch(btnSaveToGallery, snapshot.saveEnabled, "Save to Downloads")
                 }
         }
         updateStorageLabels()
@@ -500,19 +502,11 @@ class SettingsRenderFlow(
         }
         btnDiagnostics?.setOnClickListener { DiagnosticsDialog(activity).show() }
 
-        fun updateBgPushLabel(enabled: Boolean) {
-            btnBgPush?.text =
-                if (enabled) {
-                    "🔔 Closed-Flip Background Push: ON"
-                } else {
-                    "🔕 Closed-Flip Background Push: OFF"
-                }
-        }
-        updateBgPushLabel(stateA.telegramManager().backgroundPushEnabled)
+        updateBgPushButton(btnBgPush, stateA.telegramManager().backgroundPushEnabled)
         btnBgPush?.setOnClickListener {
             val newState = !stateA.telegramManager().backgroundPushEnabled
             stateA.telegramManager().backgroundPushEnabled = newState
-            updateBgPushLabel(newState)
+            updateBgPushButton(btnBgPush, newState)
             TeleFlipNotificationService.startOrStop(activity, newState)
             actionsA.showToast(if (newState) "Closed-flip background notifications enabled" else "Background notifications disabled", false)
         }
@@ -520,14 +514,11 @@ class SettingsRenderFlow(
             dialogsA.chatMuteBlockedUsersDialogs().showNotificationScopesMenu()
         }
 
-        fun updateSyncContactsLabel(enabled: Boolean) {
-            btnSyncContacts?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
-        }
-        updateSyncContactsLabel(stateA.telegramManager().syncContactsEnabled)
+        updateSyncContactsButton(btnSyncContacts, stateA.telegramManager().syncContactsEnabled)
         btnSyncContacts?.setOnClickListener {
             val newState = !stateA.telegramManager().syncContactsEnabled
             stateA.telegramManager().syncContactsEnabled = newState
-            updateSyncContactsLabel(newState)
+            updateSyncContactsButton(btnSyncContacts, newState)
             if (newState) {
                 val hasPerm =
                     ContextCompat.checkSelfPermission(
@@ -774,6 +765,40 @@ class SettingsRenderFlow(
                 TIMEOUT_SLOW_MS to "900 ms (Slow)",
             )
     }
+}
+
+private fun applySettingsSwitch(
+    button: Button?,
+    enabled: Boolean,
+    label: String,
+) {
+    AccessibilitySemantics.applyToggle(
+        view = button,
+        checked = enabled,
+        role = AccessibilitySemantics.ToggleRole.SWITCH,
+        label = label,
+    )
+}
+
+private fun updateBgPushButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text =
+        if (enabled) {
+            "🔔 Closed-Flip Background Push: ON"
+        } else {
+            "🔕 Closed-Flip Background Push: OFF"
+        }
+    applySettingsSwitch(button, enabled, "Closed-Flip Background Push")
+}
+
+private fun updateSyncContactsButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
+    applySettingsSwitch(button, enabled, "Sync Contacts")
 }
 
 private fun bindAccountTtlButton(

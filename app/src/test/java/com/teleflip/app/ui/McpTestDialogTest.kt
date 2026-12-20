@@ -34,7 +34,7 @@ class McpTestDialogTest {
         dialog.show()
 
         val btnRecord = dialog.findViewById<Button>(R.id.btn_mcp_record)
-        assertEquals("Open MCP settings", btnRecord.text.toString())
+        assertEquals("Open speech server settings", btnRecord.text.toString())
         val status = dialog.findViewById<TextView>(R.id.tv_mcp_test_status)
         assertTrue(status.text.toString().contains("not set up", ignoreCase = true))
 
