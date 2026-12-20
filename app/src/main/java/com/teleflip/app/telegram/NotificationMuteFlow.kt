@@ -629,6 +629,10 @@ class NotificationMuteFlow(
                     this.showPreview = currentSettings.showPreview
                     this.useDefaultMuteStories = currentSettings.useDefaultMuteStories
                     this.muteStories = currentSettings.muteStories
+                    this.useDefaultStorySound = currentSettings.useDefaultStorySound
+                    this.storySoundId = currentSettings.storySoundId
+                    this.useDefaultShowStoryPoster = currentSettings.useDefaultShowStoryPoster
+                    this.showStoryPoster = currentSettings.showStoryPoster
                     this.useDefaultDisablePinnedMessageNotifications = currentSettings.useDefaultDisablePinnedMessageNotifications
                     this.disablePinnedMessageNotifications = currentSettings.disablePinnedMessageNotifications
                     this.useDefaultDisableMentionNotifications = currentSettings.useDefaultDisableMentionNotifications
@@ -637,6 +641,8 @@ class NotificationMuteFlow(
                     this.useDefaultSound = true
                     this.useDefaultShowPreview = true
                     this.useDefaultMuteStories = true
+                    this.useDefaultStorySound = true
+                    this.useDefaultShowStoryPoster = true
                     this.useDefaultDisablePinnedMessageNotifications = true
                     this.useDefaultDisableMentionNotifications = true
                 }

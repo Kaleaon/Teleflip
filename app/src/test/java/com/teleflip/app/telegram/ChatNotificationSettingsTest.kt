@@ -122,6 +122,8 @@ class ChatNotificationSettingsTest {
         assertEquals(2700, setReq.notificationSettings.muteFor)
         assertFalse(setReq.notificationSettings.useDefaultSound)
         assertEquals(0L, setReq.notificationSettings.soundId)
+        assertTrue(setReq.notificationSettings.useDefaultStorySound)
+        assertTrue(setReq.notificationSettings.useDefaultShowStoryPoster)
     }
 
     @Test
@@ -140,6 +142,29 @@ class ChatNotificationSettingsTest {
         assertFalse(manager.isChatMuted(202L))
         assertFalse(manager.isChatSoundMuted(202L))
         assertEquals(toneUri, manager.getChatSoundUri(202L))
+    }
+
+    @Test
+    fun testSetChatNotificationSettings_preservesStorySoundAndPoster() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+        manager.handleChatNotificationSettingsUpdated(
+            404L,
+            TdApi.ChatNotificationSettings().apply {
+                useDefaultStorySound = false
+                storySoundId = 77L
+                useDefaultShowStoryPoster = false
+                showStoryPoster = true
+            },
+        )
+        manager.setChatNotificationSettings(chatId = 404L, muteForSeconds = 3600)
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), any())
+        val sent = captor.allValues.filterIsInstance<TdApi.SetChatNotificationSettings>().first()
+        assertFalse(sent.notificationSettings.useDefaultStorySound)
+        assertEquals(77L, sent.notificationSettings.storySoundId)
+        assertFalse(sent.notificationSettings.useDefaultShowStoryPoster)
+        assertTrue(sent.notificationSettings.showStoryPoster)
     }
 
     @Test
