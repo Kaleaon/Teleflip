@@ -12,8 +12,8 @@ import com.teleflip.app.R
 import com.teleflip.app.ui.StatusMessageDispatcher
 
 /**
- * Page file uploads, owned outside [BrowserActivity]
- * behind [BrowserModeControllers].
+ * Page file uploads, driven by an AndroidX ActivityResultLauncher
+ * owned by [BrowserActivity].
  *
  * No file-chooser handler was installed, so a page's
  * upload button did nothing at all. Now the system
@@ -41,6 +41,7 @@ import com.teleflip.app.ui.StatusMessageDispatcher
 class BrowserFileChooserController(
     private val activity: Activity,
     private val announce: (String) -> Unit,
+    private val launchPicker: (Intent) -> Unit,
 ) {
     private var pending: ValueCallback<Array<Uri>>? = null
     private var pendingAllowMultiple = false
@@ -73,8 +74,7 @@ class BrowserFileChooserController(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         return try {
-            @Suppress("DEPRECATION")
-            activity.startActivityForResult(intent, REQUEST_CODE)
+            launchPicker(intent)
             true
         } catch (_: ActivityNotFoundException) {
             finish(emptyList())
@@ -87,13 +87,12 @@ class BrowserFileChooserController(
         }
     }
 
-    /** The picker returned. True when the result was ours. */
+    /** The picker returned. True when a pending request handled the result. */
     fun onActivityResult(
-        requestCode: Int,
         resultCode: Int,
         data: Intent?,
     ): Boolean {
-        if (requestCode != REQUEST_CODE || pending == null) return false
+        if (pending == null) return false
         if (resultCode != Activity.RESULT_OK || data == null) {
             finish(emptyList())
             return true
@@ -151,9 +150,5 @@ class BrowserFileChooserController(
         pending = null
         pendingAllowMultiple = false
         callback?.onReceiveValue(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
-    }
-
-    companion object {
-        private const val REQUEST_CODE = 7101
     }
 }

@@ -831,6 +831,20 @@
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:nextFocusUp="@id/btn_translation_language"
+                android:nextFocusDown="@id/btn_undo_timeout"
+                android:layout_marginBottom="10dp" />
+
+            <!-- Undo Timeout Setting -->
+            <Button
+                android:id="@+id/btn_undo_timeout"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:text="↩ Undo Timeout: 5s (Default)"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_keypad_timeout"
                 android:nextFocusDown="@id/btn_keypad"
                 android:layout_marginBottom="10dp" />
 
@@ -844,7 +858,7 @@
                 android:textSize="13sp"
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
-                android:nextFocusUp="@id/btn_keypad_timeout"
+                android:nextFocusUp="@id/btn_undo_timeout"
                 android:nextFocusDown="@id/btn_keypad"
                 android:layout_marginBottom="16dp" />
         </LinearLayout>

@@ -59,6 +59,7 @@ class CallsScreen(
     private val notify: (String, Boolean) -> Unit,
     private val softkeyManager: () -> SoftkeyManager,
     private val host: CallsScreenHost,
+    private val activeDialogCount: () -> Int = { 0 },
 ) {
     private companion object {
         const val PAGE_SIZE = 30
@@ -113,9 +114,17 @@ class CallsScreen(
 
         telegramManager.clearMissedCallCount()
 
-        // Explicit click only — no OnFocusChangeListener tab-switch handlers.
+        // Explicit click only — focus listener updates softkeys and never switches tabs.
         callsBinding.tabAll?.setOnClickListener { switchTab(onlyMissed = false) }
         callsBinding.tabMissed?.setOnClickListener { switchTab(onlyMissed = true) }
+        val tabFocusListener =
+            View.OnFocusChangeListener { _, _ ->
+                if (!isActiveCallOverlayFocused()) {
+                    applySoftkeys()
+                }
+            }
+        callsBinding.tabAll?.onFocusChangeListener = tabFocusListener
+        callsBinding.tabMissed?.onFocusChangeListener = tabFocusListener
         updateTabHighlight()
 
         val rv = callsBinding.rvCalls
@@ -123,7 +132,13 @@ class CallsScreen(
         rv?.itemAnimator = null
         val callAdapter =
             CallLogAdapter(
-                onCallFocused = { entry -> focusedMessageId = entry.messageId },
+                onCallFocused = { entry ->
+                    focusedMessageId = entry.messageId
+                    applySoftkeys()
+                },
+                onCallFocusLost = {
+                    applySoftkeys()
+                },
                 onCallSelected = { entry -> redialEntry(entry) },
             )
         callsBinding.adapter = callAdapter
@@ -153,19 +168,31 @@ class CallsScreen(
     }
 
     fun applySoftkeys() {
+        if (binding == null || isActiveCallOverlayFocused()) return
+        val focusedTab = focusedTabView()
+        val hasFocusedRow = focusedCallEntry() != null
+        val centerLabel =
+            when {
+                focusedTab != null -> "Select"
+                hasFocusedRow -> "Call"
+                else -> ""
+            }
+        val onCenterAction: (() -> Unit)? =
+            when {
+                focusedTab != null -> {
+                    { focusedTabView()?.performClick() }
+                }
+                hasFocusedRow -> {
+                    { redialFocusedCall() }
+                }
+                else -> null
+            }
         softkeyManager().update(
             left = "Options",
-            center = "Call",
+            center = centerLabel,
             right = "Back",
             onLeft = { showFocusedCallOptions() },
-            onCenter = {
-                val focusedTab = focusedTabView()
-                if (focusedTab != null) {
-                    focusedTab.performClick()
-                } else {
-                    redialFocusedCall()
-                }
-            },
+            onCenter = onCenterAction,
             onRight = { host.showChatList() },
         )
     }
@@ -346,7 +373,24 @@ class CallsScreen(
 
     private fun isTabFocused(): Boolean = focusedTabView() != null
 
+    private fun focusedCallEntry(): CallLogEntry? {
+        val rv = rvCalls ?: return null
+        if (rv.visibility != View.VISIBLE) return null
+        val currentAdapter = adapter ?: return null
+        val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus() ?: return null
+        val vh = rv.findContainingViewHolder(focused) ?: return null
+        val pos = vh.adapterPosition
+        if (pos == RecyclerView.NO_POSITION) return null
+        return currentAdapter.getItemAt(pos)
+    }
+
     private fun isActiveCallOverlayFocused(): Boolean = activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() == true
+
+    private fun hasOpenDialog(): Boolean = activeDialogCount() > 0
+
+    private fun shouldAutoFocusFirstCall(reset: Boolean): Boolean = reset && loadedEntries.isNotEmpty() && !isTabFocused() && !isOverlayOrDialogActive()
+
+    private fun isOverlayOrDialogActive(): Boolean = isActiveCallOverlayFocused() || hasOpenDialog()
 
     private fun focusSelectedTab() {
         val tab = if (isOnlyMissedTab) tabMissed else tabAll
@@ -395,6 +439,7 @@ class CallsScreen(
     ) {
         isLoadingPage = false
         progressView?.visibility = View.GONE
+        if (binding == null) return
 
         if (page == null) {
             if (error != null) {
@@ -414,10 +459,11 @@ class CallsScreen(
         hasMorePages = page.nextOffset.isNotBlank() && page.entries.isNotEmpty()
 
         adapter?.submitList(loadedEntries) {
-            if (reset && loadedEntries.isNotEmpty()) {
+            if (shouldAutoFocusFirstCall(reset)) {
                 focusedMessageId = loadedEntries.first().messageId
                 focusCallAt(0)
             }
+            applySoftkeys()
         }
         updateEmptyState()
     }
@@ -427,9 +473,10 @@ class CallsScreen(
         emptyLayout?.visibility = if (isEmpty) View.VISIBLE else View.GONE
         rvCalls?.visibility = if (isEmpty) View.GONE else View.VISIBLE
         emptyTitle?.text = if (isOnlyMissedTab) "No missed calls" else "No calls yet"
-        if (isEmpty && !isActiveCallOverlayFocused()) {
+        if (isEmpty && !isOverlayOrDialogActive()) {
             focusSelectedTab()
         }
+        applySoftkeys()
     }
 
     private fun focusCallAt(position: Int) {
@@ -443,6 +490,7 @@ class CallsScreen(
             return
         }
         rv.post {
+            if (isOverlayOrDialogActive()) return@post
             val delayedVh = rv.findViewHolderForAdapterPosition(position)
             if (delayedVh != null) {
                 delayedVh.itemView.requestFocus() || delayedVh.itemView.requestFocusFromTouch()

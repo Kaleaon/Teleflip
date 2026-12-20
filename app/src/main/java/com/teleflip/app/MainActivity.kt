@@ -342,19 +342,21 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
-    private val paidMessageSendCoordinator by lazy {
-        PaidMessageSendCoordinator(
-            activity = this,
-            telegramManager = { telegramManager },
-            starsTopUpRecovery = { starsTopUpRecovery },
-            notify = { text, error -> showToast(text, error) },
-            layoutPaidMessageBanner = { layoutPaidMessageBanner },
-            tvPaidMessageBannerText = { tvPaidMessageBannerText },
-            btnSendMessage = { btnSendMessage },
-            activeChat = { activeChat },
-            isEditing = { activeEditMessage != null },
-        )
-    }
+    private val paidMessageSendCoordinatorLazy =
+        lazy {
+            PaidMessageSendCoordinator(
+                activity = this,
+                telegramManager = { telegramManager },
+                starsTopUpRecovery = { starsTopUpRecovery },
+                notify = { text, error -> showToast(text, error) },
+                layoutPaidMessageBanner = { layoutPaidMessageBanner },
+                tvPaidMessageBannerText = { tvPaidMessageBannerText },
+                btnSendMessage = { btnSendMessage },
+                activeChat = { activeChat },
+                isEditing = { activeEditMessage != null },
+            )
+        }
+    private val paidMessageSendCoordinator: PaidMessageSendCoordinator by paidMessageSendCoordinatorLazy
 
     private val featureMenus: TelegramFeatureMenus by lazy {
         TelegramFeatureMenus(
@@ -731,6 +733,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showMessageOptionsMenu = { msg -> showMessageOptionsMenu(msg) },
                     showQuickReplies = { chat -> showQuickRepliesMenu(chat) },
                     jumpToBottom = { btnJumpToBottom?.performClick() == true },
+                    toggleFocusedVoiceMessage = { voicePlaybackFlow.toggleFocusedVoiceMessage() },
                 ),
         )
     }
@@ -1922,10 +1925,6 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         chat: ChatModel,
                         initialIsGif: Boolean,
                     ) = showGifStickerPickerDialog(chat, initialIsGif)
-
-                    override fun showSymbols() {
-                        showSymbolsDialog { sym -> composeInputEngine?.insertSymbol(sym) }
-                    }
                 },
             chatHost =
                 @Suppress("TooManyFunctions")
@@ -2444,6 +2443,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             override fun showDeleteChat(chat: ChatModel) = showDeleteChatDialog(chat)
 
                             override fun activeChatListTarget(): ChatListTarget = chatListTabFilter.activeChatListTarget()
+
+                            override fun isAllFoldersAggregateTab(): Boolean = chatListTabFilter.isAllFoldersAggregateTab()
 
                             override fun unreadChatsInActiveTab(): List<ChatModel> =
                                 filterChatsForCurrentTab(telegramManager.chats.value)
@@ -3536,6 +3537,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         screenBindingHost.swapScreenBinding(binding)
                     }
                 },
+            activeDialogCount = { activeDialogCount },
         )
     }
 
@@ -4086,6 +4088,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.row_settings_cat_backup to "Open",
                 R.id.row_settings_cat_developer to "Open",
                 R.id.btn_keypad_timeout to "Select",
+                R.id.btn_undo_timeout to "Select",
                 R.id.btn_toggle_bg_notifications to "Toggle",
                 R.id.btn_notification_scopes to "Open",
                 R.id.btn_sync_contacts to "Toggle",
@@ -4187,6 +4190,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             if (chatFolderAppearanceDialogsLazy.isInitialized()) {
                 chatFolderAppearanceDialogs.clearWallpaperState()
             }
+            if (paidMessageSendCoordinatorLazy.isInitialized()) {
+                paidMessageSendCoordinator.clear()
+            }
             if (chatTranslationCoordinatorLazy.isInitialized()) {
                 chatTranslationCoordinator.trimMemory(level)
             }
@@ -4197,6 +4203,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
         com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
         if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
             com.teleflip.app.mcp.control.McpControl.disable()
+        }
+        if (paidMessageSendCoordinatorLazy.isInitialized()) {
+            paidMessageSendCoordinator.clear()
         }
         super.onDestroy()
         lifecycleFlow.onDestroy()

@@ -32,6 +32,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -189,6 +191,11 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
     internal var errorUrl: String? = null
 
     private val downloadController = BrowserDownloadController()
+    private val fileChooserLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            fileChooserController.onActivityResult(result.resultCode, result.data)
+        }
+    private val fileChooserController = BrowserFileChooserController(this, ::announce, fileChooserLauncher::launch)
     private var systemFontScale: Float = 1.0f
 
     // Font-size setting (parity B6): same wrap as MainActivity so
@@ -314,17 +321,6 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         BrowserProcessTerminator.onActivityDestroyed(appContext, hasActiveDownload = downloadStillRunning)
     }
 
-    @Deprecated("File picker result; see BrowserFileChooserController")
-    override fun onActivityResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?,
-    ) {
-        if (!modeControllers.onFileChooserResult(requestCode, resultCode, data)) {
-            super.onActivityResult(requestCode, resultCode, data)
-        }
-    }
-
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val addressBarFocused = ::addressBar.isInitialized && addressBar.editText.hasFocus()
         val nativeTextInputActive = ::webView.isInitialized && webView.isNativeTextInputActive
@@ -360,7 +356,16 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         domObserverBridge =
             createDomObserverBridge(this, controller, webView, { lightModeController.isLightMode() || readerMode }, ::updateSoftkeys)
         val forms = BrowserFormController(this, webView, ::focusWebView)
-        linkStepper = BrowserLinkStepper(controller, webView, ::announceLinkPosition, forms, onReindexed = { updateSoftkeys() })
+        val linkAnnouncer = BrowserLinkAnnouncer(this, ::announce)
+        linkStepper =
+            BrowserLinkStepper(
+                controller,
+                webView,
+                ::announceLinkPosition,
+                forms,
+                onReindexed = { updateSoftkeys() },
+                announcer = linkAnnouncer,
+            )
         zoomController = BrowserZoomController(webView, this, ::announce)
         findController = BrowserFindController(webView, this, ::announce, ::updateSoftkeys)
         lightModeController =
@@ -581,7 +586,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                     view: WebView,
                     callback: ValueCallback<Array<Uri>>,
                     params: FileChooserParams,
-                ): Boolean = modeControllers.onShowFileChooser(callback, params)
+                ): Boolean = fileChooserController.onShowFileChooser(callback, params)
 
                 override fun onJsAlert(
                     view: WebView,
@@ -928,9 +933,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                 return@collect
             }
             if (canObserveDom()) startBrowserDomObserver(webView)
-            BrowserFocusIndexer.highlight(webView, controller.currentIndex)
-            announceLinkPosition(controller.currentIndex)
-            announce(getString(R.string.browser_link_mode))
+            linkStepper.highlightInitialLink()
             updateSoftkeys()
         }
     }
@@ -1121,6 +1124,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         if (::miniAppBridge.isInitialized) miniAppBridge.detach(closingActivity = closingActivity)
         domObserverBridge?.detach()
         domObserverBridge = null
+        fileChooserController.destroy()
         if (::modeControllers.isInitialized) modeControllers.destroy()
     }
 

@@ -5,7 +5,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -251,9 +250,9 @@ class TelegramStateFlow(
                     val tvStatus = activity.findViewById<TextView>(R.id.tv_login_status)
                     tvStatus?.text = failoverMsg
                     if (failoverMsg.startsWith("🟢")) {
-                        tvStatus?.setTextColor(ContextCompat.getColor(activity, R.color.focus_highlight_gold))
+                        tvStatus?.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
                     } else if (failoverMsg.startsWith("🔴") || failoverMsg.startsWith("⚠️")) {
-                        tvStatus?.setTextColor(ContextCompat.getColor(activity, R.color.text_error))
+                        tvStatus?.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                     }
                     tvStatus?.announceForAccessibility(failoverMsg)
                 }

@@ -74,6 +74,10 @@ class MediaMessageActions(
                     notify("Downloading view-once media…", false)
                 },
                 messageUpdates = telegramManager.messages,
+                downloadProgress = telegramManager.downloadProgress,
+                onRetryDownload = { fileId ->
+                    telegramManager.retryDownload(fileId)
+                },
             )
         dialog.show()
         return dialog
@@ -119,6 +123,10 @@ class MediaMessageActions(
                 onRequestDownload = { fileId ->
                     telegramManager.downloadFilePriority(fileId)
                     notify("Prioritizing media download...", false)
+                },
+                downloadProgress = telegramManager.downloadProgress,
+                onRetryDownload = { fileId ->
+                    telegramManager.retryDownload(fileId)
                 },
             ).apply {
                 this.titleProvider = titleProvider

@@ -284,6 +284,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_font_size,
                     R.id.btn_translation_language,
                     R.id.btn_keypad_timeout,
+                    R.id.btn_undo_timeout,
                     R.id.btn_keypad,
                 ),
             SettingsCategory.STORAGE_MEDIA to

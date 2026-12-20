@@ -167,6 +167,152 @@ class PinFlow(
         }
     }
 
+    private fun applyMainOrArchivePinnedOrder(orderedIds: List<Long>) {
+        if (orderedIds.isEmpty()) return
+        val maxExistingOrder =
+            synchronized(chatMap) {
+                orderedIds.mapNotNull { chatMap[it]?.order }.maxOrNull() ?: 0L
+            }
+        val topOrder = maxOf(maxExistingOrder, orderedIds.size.toLong())
+        orderedIds.forEachIndexed { index, chatId ->
+            val targetOrder = topOrder - index
+            mutateChat(chatId, true) { it.copy(isPinned = true, order = targetOrder) }
+        }
+    }
+
+    private fun rollbackMainOrArchivePinnedOrder(previousState: Map<Long, Pair<Boolean, Long>>) {
+        previousState.forEach { (chatId, state) ->
+            mutateChat(chatId, true) { it.copy(isPinned = state.first, order = state.second) }
+        }
+    }
+
+    private fun applyFolderPinnedOrder(
+        folderId: Int,
+        orderedIds: List<Long>,
+    ) {
+        if (orderedIds.isNotEmpty()) {
+            val maxExistingOrder =
+                synchronized(chatMap) {
+                    orderedIds.mapNotNull { chatMap[it]?.folderPositions?.get(folderId)?.order }.maxOrNull() ?: 0L
+                }
+            val topOrder = maxOf(maxExistingOrder, orderedIds.size.toLong())
+            orderedIds.forEachIndexed { index, chatId ->
+                val targetOrder = topOrder - index
+                mutateChat(chatId, false) { existing ->
+                    val updatedPositions =
+                        existing.folderPositions.toMutableMap().apply {
+                            put(folderId, ChatFolderPosition(order = targetOrder, isPinned = true))
+                        }
+                    existing.copy(folderPositions = updatedPositions)
+                }
+            }
+        }
+        chatFolders.update { folders ->
+            folders.map { folder ->
+                if (folder.id == folderId) folder.copy(pinnedChatIds = orderedIds) else folder
+            }
+        }
+    }
+
+    private fun rollbackFolderPinnedOrder(
+        folderId: Int,
+        previousPositions: Map<Long, ChatFolderPosition?>,
+        previousPinnedChatIds: List<Long>?,
+    ) {
+        previousPositions.forEach { (chatId, previousPosition) ->
+            mutateChat(chatId, false) { existing ->
+                val updatedPositions =
+                    existing.folderPositions.toMutableMap().apply {
+                        if (previousPosition != null) {
+                            put(folderId, previousPosition)
+                        } else {
+                            remove(folderId)
+                        }
+                    }
+                existing.copy(folderPositions = updatedPositions)
+            }
+        }
+        if (previousPinnedChatIds != null) {
+            chatFolders.update { folders ->
+                folders.map { folder ->
+                    if (folder.id == folderId) folder.copy(pinnedChatIds = previousPinnedChatIds) else folder
+                }
+            }
+        }
+    }
+
+    private fun dispatchSetPinnedResult(
+        onResult: ((Boolean, String?) -> Unit)?,
+        success: Boolean,
+        errorMessage: String?,
+    ) {
+        if (onResult == null) return
+        try {
+            scope.launch(Dispatchers.Main) { onResult.invoke(success, errorMessage) }
+        } catch (e: Throwable) {
+            onResult.invoke(success, errorMessage)
+        }
+    }
+
+    fun setPinnedChats(
+        chatList: ChatListTarget,
+        chatIds: List<Long>,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        val orderedIds = chatIds.distinct()
+        val previousMainOrArchiveState: Map<Long, Pair<Boolean, Long>> =
+            if (chatList is ChatListTarget.Main || chatList is ChatListTarget.Archive) {
+                synchronized(chatMap) {
+                    orderedIds.mapNotNull { id ->
+                        chatMap[id]?.let { chat -> id to (chat.isPinned to chat.order) }
+                    }.toMap()
+                }
+            } else {
+                emptyMap()
+            }
+        val previousFolderPositions: Map<Long, ChatFolderPosition?> =
+            if (chatList is ChatListTarget.Folder) {
+                synchronized(chatMap) {
+                    orderedIds.associateWith { id -> chatMap[id]?.folderPositions?.get(chatList.folderId) }
+                }
+            } else {
+                emptyMap()
+            }
+        val previousFolderPinnedIds =
+            if (chatList is ChatListTarget.Folder) {
+                chatFolders.value.find { it.id == chatList.folderId }?.pinnedChatIds
+            } else {
+                null
+            }
+
+        when (chatList) {
+            is ChatListTarget.Folder -> applyFolderPinnedOrder(chatList.folderId, orderedIds)
+            is ChatListTarget.Main, is ChatListTarget.Archive -> applyMainOrArchivePinnedOrder(orderedIds)
+        }
+
+        val client = tdClient()
+        if (client == null) {
+            onResult?.invoke(true, null)
+            return
+        }
+
+        val request = TdApi.SetPinnedChats(chatList.toTdApiChatList(), orderedIds.toLongArray())
+        client.send(request) { result ->
+            if (result is TdApi.Error) {
+                reportOperationError(result.message)
+                when (chatList) {
+                    is ChatListTarget.Folder ->
+                        rollbackFolderPinnedOrder(chatList.folderId, previousFolderPositions, previousFolderPinnedIds)
+                    is ChatListTarget.Main, is ChatListTarget.Archive ->
+                        rollbackMainOrArchivePinnedOrder(previousMainOrArchiveState)
+                }
+                dispatchSetPinnedResult(onResult, success = false, errorMessage = result.message)
+            } else {
+                dispatchSetPinnedResult(onResult, success = true, errorMessage = null)
+            }
+        }
+    }
+
     private fun updateLocalPinnedState(
         chatId: Long,
         messageId: Long,

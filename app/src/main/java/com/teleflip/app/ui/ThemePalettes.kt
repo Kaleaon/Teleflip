@@ -70,6 +70,8 @@ object ThemePalettes {
         val badgeUnreadText: Int,
         val online: Int,
         val offline: Int,
+        val recordBannerBg: Int,
+        val slowModeBannerBg: Int,
     )
 
     /** SharedPreferences key the Settings wiring will store the choice under. */
@@ -103,6 +105,8 @@ object ThemePalettes {
             badgeUnreadText = 0xFF0D1117.toInt(),
             online = 0xFF4CAF50.toInt(),
             offline = 0xFF8B95A1.toInt(),
+            recordBannerBg = 0xFF2E1111.toInt(),
+            slowModeBannerBg = 0xFF1E2A38.toInt(),
         )
 
     /** TeleFlip's own light theme, for daytime use. */
@@ -133,6 +137,8 @@ object ThemePalettes {
             badgeUnreadText = 0xFFFFFFFF.toInt(),
             online = 0xFF2E7D32.toInt(),
             offline = 0xFF6B7B8C.toInt(),
+            recordBannerBg = 0xFFFFDAD6.toInt(),
+            slowModeBannerBg = 0xFFE3EFFF.toInt(),
         )
 
     /** Linkpoint LCARS TNG (Okuda orange on pure black). */
@@ -163,6 +169,8 @@ object ThemePalettes {
             badgeUnreadText = 0xFF000000.toInt(),
             online = 0xFF4CAF50.toInt(),
             offline = 0xFF8B95A1.toInt(),
+            recordBannerBg = 0xFF330D0D.toInt(),
+            slowModeBannerBg = 0xFF241D3D.toInt(),
         )
 
     /** Linkpoint LCARS Blue (minted Ktheme theme, queue K18). */
@@ -193,6 +201,8 @@ object ThemePalettes {
             badgeUnreadText = 0xFF0C0814.toInt(),
             online = 0xFF4CAF50.toInt(),
             offline = 0xFF8B95A1.toInt(),
+            recordBannerBg = 0xFF2E111D.toInt(),
+            slowModeBannerBg = 0xFF1D1B38.toInt(),
         )
 
     /** Linkpoint Metro Zune (WP7 orange #F09609 on black). */
@@ -223,6 +233,8 @@ object ThemePalettes {
             badgeUnreadText = 0xFF000000.toInt(),
             online = 0xFF4CAF50.toInt(),
             offline = 0xFF8B95A1.toInt(),
+            recordBannerBg = 0xFF2E1111.toInt(),
+            slowModeBannerBg = 0xFF1A1A1A.toInt(),
         )
 
     /** Linkpoint Metro Magenta (minted Ktheme theme, queue K18). */
@@ -253,6 +265,8 @@ object ThemePalettes {
             badgeUnreadText = 0xFFFFFFFF.toInt(),
             online = 0xFF4CAF50.toInt(),
             offline = 0xFF8B95A1.toInt(),
+            recordBannerBg = 0xFF330D1A.toInt(),
+            slowModeBannerBg = 0xFF1F141C.toInt(),
         )
 
     /** Every palette the picker offers, in picker order. */
