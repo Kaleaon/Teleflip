@@ -46,8 +46,9 @@
 
             <Button
                 android:id="@+id/btn_start_direct_chat"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="1. 💬 Open / Start Chat (@user or +phone)"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -59,8 +60,9 @@
 
             <Button
                 android:id="@+id/btn_open_saved_messages"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="2. ⭐ Saved Messages (Cloud Storage)"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -71,8 +73,9 @@
 
             <Button
                 android:id="@+id/btn_create_group"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="3. 👥 Create New Group"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -83,8 +86,9 @@
 
             <Button
                 android:id="@+id/btn_create_channel"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="4. 📢 Create New Channel"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -95,8 +99,9 @@
 
             <Button
                 android:id="@+id/btn_start_secret_chat"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="5. 🔒 Start Secret Chat (E2E Encrypted)"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -107,8 +112,9 @@
 
             <Button
                 android:id="@+id/btn_cancel_new_chat"
+                style="@style/Widget.TeleFlip.Button.Compact36"
                 android:layout_width="match_parent"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
                 android:text="Cancel (Back)"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="14sp"

@@ -18,6 +18,8 @@
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:colorAccent">@color/tg_blue</item>
         <item name="android:defaultFocusHighlightEnabled">true</item>
+        <item name="buttonStyle">@style/Widget.TeleFlip.Button</item>
+        <item name="editTextStyle">@style/Widget.TeleFlip.EditText</item>
         <item name="tfBackground">#12161D</item>
         <item name="tfSurface">#1C222D</item>
         <item name="tfSurfaceFocused">#5B78A5</item>

@@ -8,8 +8,9 @@
     <!-- Top Overlay Header -->
     <LinearLayout
         android:id="@+id/layout_viewer_header"
+        style="@style/Widget.TeleFlip.HeaderBar.Bar40"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:background="?attr/tfSurface"
@@ -133,8 +134,14 @@
 
         <TextView
             android:id="@+id/tv_viewer_prev_indicator"
-            android:layout_width="24dp"
-            android:layout_height="32dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="24dp"
+            android:minHeight="32dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
             android:layout_gravity="center_vertical|start"
             android:layout_marginStart="4dp"
             android:background="?attr/tfSurface"
@@ -148,8 +155,14 @@
 
         <TextView
             android:id="@+id/tv_viewer_next_indicator"
-            android:layout_width="24dp"
-            android:layout_height="32dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="24dp"
+            android:minHeight="32dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
             android:layout_gravity="center_vertical|end"
             android:layout_marginEnd="4dp"
             android:background="?attr/tfSurface"
@@ -236,8 +249,9 @@
             <!-- Video Mode Buttons -->
             <Button
                 android:id="@+id/btn_viewer_play_pause"
+                style="@style/Widget.TeleFlip.Button.Compact36"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
                 android:text="Play"
@@ -249,8 +263,9 @@
 
             <Button
                 android:id="@+id/btn_viewer_rewind"
+                style="@style/Widget.TeleFlip.Button.Compact36"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
                 android:text="-5s"
@@ -262,8 +277,9 @@
 
             <Button
                 android:id="@+id/btn_viewer_fast_forward"
+                style="@style/Widget.TeleFlip.Button.Compact36"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
                 android:text="+5s"
@@ -275,8 +291,9 @@
 
             <Button
                 android:id="@+id/btn_viewer_speed"
+                style="@style/Widget.TeleFlip.Button.Compact36"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
                 android:text="1.0x"
@@ -289,8 +306,9 @@
             <!-- Common Save Button -->
             <Button
                 android:id="@+id/btn_viewer_save"
+                style="@style/Widget.TeleFlip.Button.Compact36"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
                 android:text="Save"
@@ -317,8 +335,9 @@
 
                 <Button
                     android:id="@+id/btn_zoom_in"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:text="Zoom +"
                     android:textColor="?attr/tfTextPrimary"
@@ -330,8 +349,9 @@
 
                 <Button
                     android:id="@+id/btn_zoom_out"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:text="Zoom -"
                     android:textColor="?attr/tfTextPrimary"
@@ -343,8 +363,9 @@
 
                 <Button
                     android:id="@+id/btn_pan_left"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:text="◀ Pan"
                     android:textColor="?attr/tfTextPrimary"
@@ -356,8 +377,9 @@
 
                 <Button
                     android:id="@+id/btn_pan_right"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:text="Pan ▶"
                     android:textColor="?attr/tfTextPrimary"
@@ -369,8 +391,9 @@
 
                 <Button
                     android:id="@+id/btn_pan_up"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:text="▲ Pan"
                     android:textColor="?attr/tfTextPrimary"
@@ -382,8 +405,9 @@
 
                 <Button
                     android:id="@+id/btn_pan_down"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:text="Pan ▼"
                     android:textColor="?attr/tfTextPrimary"
@@ -395,8 +419,9 @@
 
                 <Button
                     android:id="@+id/btn_reset"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:text="Reset"
                     android:textColor="?attr/tfTextPrimary"
@@ -408,8 +433,9 @@
 
                 <Button
                     android:id="@+id/btn_save"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:minWidth="60dp"
                     android:text="Save"
                     android:textColor="?attr/tfTextPrimary"
@@ -433,8 +459,9 @@
 
             <Button
                 android:id="@+id/btn_viewer_prev"
+                style="@style/Widget.TeleFlip.Button.Compact36"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
                 android:text="◀ 7"
@@ -446,8 +473,9 @@
 
             <Button
                 android:id="@+id/btn_viewer_next"
+                style="@style/Widget.TeleFlip.Button.Compact36"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
                 android:text="9 ▶"

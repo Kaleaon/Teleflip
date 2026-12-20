@@ -90,8 +90,9 @@
 
             <Button
                 android:id="@+id/btn_contact_save"
+                style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:text="Save Contact"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -105,8 +106,9 @@
 
             <Button
                 android:id="@+id/btn_contact_cancel"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="Cancel"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"

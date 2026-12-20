@@ -43,8 +43,8 @@
 
                 <TextView
                     android:id="@+id/tv_profile_avatar"
-                    android:layout_width="80dp"
-                    android:layout_height="80dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
                     android:gravity="center"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="26sp"
@@ -229,8 +229,9 @@
 
         <Button
             android:id="@+id/btn_profile_tg_call"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="📞 Call via Telegram"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -243,8 +244,9 @@
 
         <Button
             android:id="@+id/btn_profile_cell_call"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="📱 Call Cellular Phone"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -257,8 +259,9 @@
 
         <Button
             android:id="@+id/btn_profile_secret_chat"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🔒 Start Encrypted Secret Chat"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -271,8 +274,9 @@
 
         <Button
             android:id="@+id/btn_profile_encryption_key"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🔑 Encryption Key"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -286,8 +290,9 @@
 
         <Button
             android:id="@+id/btn_profile_self_destruct"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="⏱️ Self-Destruct Timer: Off"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -300,8 +305,9 @@
 
         <Button
             android:id="@+id/btn_profile_members"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="👥 Group Members &amp; Admins"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -315,8 +321,9 @@
 
         <Button
             android:id="@+id/btn_profile_forum_topics"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🧵 Forum Topics / Threads"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -330,8 +337,9 @@
 
         <Button
             android:id="@+id/btn_profile_send_msg"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="💬 Open Conversation"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -344,8 +352,9 @@
 
         <Button
             android:id="@+id/btn_profile_toggle_mute"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🔔 Notifications: Sound"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -358,8 +367,9 @@
 
         <Button
             android:id="@+id/btn_profile_add_contact"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="➕ Add to Contacts"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -373,8 +383,9 @@
 
         <Button
             android:id="@+id/btn_profile_edit_contact"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="✏️ Edit Contact"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -388,8 +399,9 @@
 
         <Button
             android:id="@+id/btn_profile_delete_contact"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🗑️ Delete Contact"
             android:textColor="?attr/tfTextError"
             android:textSize="13sp"
@@ -403,8 +415,9 @@
 
         <Button
             android:id="@+id/btn_profile_block_user"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🚫 Block User"
             android:textColor="?attr/tfTextError"
             android:textSize="13sp"
@@ -430,8 +443,9 @@
 
         <Button
             android:id="@+id/btn_profile_media_photos_videos"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🖼️ Photos &amp; Videos"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -444,8 +458,9 @@
 
         <Button
             android:id="@+id/btn_profile_media_files"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="📄 Files"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -458,8 +473,9 @@
 
         <Button
             android:id="@+id/btn_profile_media_links"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🔗 Links"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -472,8 +488,9 @@
 
         <Button
             android:id="@+id/btn_profile_media_music"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🎵 Music"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -486,8 +503,9 @@
 
         <Button
             android:id="@+id/btn_profile_media_voice"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🎤 Voice Notes"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -500,8 +518,9 @@
 
         <Button
             android:id="@+id/btn_profile_search"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="🔍 Search Messages"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -514,8 +533,9 @@
 
         <Button
             android:id="@+id/btn_profile_export_history"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="📥 Export Chat History"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"

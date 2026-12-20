@@ -59,13 +59,15 @@
                 android:layout_marginBottom="8dp">
 
                 <LinearLayout
+                    style="@style/Widget.TeleFlip.ButtonRow.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:layout_marginBottom="4dp">
 
                     <Button
                         android:id="@+id/btn_mute_preset_unmute"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -81,6 +83,7 @@
 
                     <Button
                         android:id="@+id/btn_mute_preset_1h"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -98,6 +101,7 @@
 
                     <Button
                         android:id="@+id/btn_mute_preset_8h"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -114,12 +118,14 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    style="@style/Widget.TeleFlip.ButtonRow.Compact36"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/btn_mute_preset_2d"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -136,6 +142,7 @@
 
                     <Button
                         android:id="@+id/btn_mute_preset_forever"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -154,6 +161,7 @@
 
                     <Button
                         android:id="@+id/btn_mute_preset_custom"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -192,8 +200,9 @@
 
                 <EditText
                     android:id="@+id/et_custom_duration_value"
+                    style="@style/Widget.TeleFlip.EditText.Input38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:background="@drawable/bg_edittext_selector"
                     android:hint="e.g. 45"
                     android:inputType="number"
@@ -209,12 +218,14 @@
                     android:layout_marginBottom="4dp" />
 
                 <LinearLayout
+                    style="@style/Widget.TeleFlip.ButtonRow.Compact34"
                     android:layout_width="match_parent"
-                    android:layout_height="34dp"
+                    android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/btn_unit_minutes"
+                        style="@style/Widget.TeleFlip.Button.Compact34"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -231,6 +242,7 @@
 
                     <Button
                         android:id="@+id/btn_unit_hours"
+                        style="@style/Widget.TeleFlip.Button.Compact34"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -249,6 +261,7 @@
 
                     <Button
                         android:id="@+id/btn_unit_days"
+                        style="@style/Widget.TeleFlip.Button.Compact34"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
@@ -279,8 +292,9 @@
 
             <Button
                 android:id="@+id/btn_toggle_sound_mute"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="🔊 Sound: ON"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -293,8 +307,9 @@
 
             <Button
                 android:id="@+id/btn_select_ringtone"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="🔔 Ringtone: Default"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -307,12 +322,14 @@
 
             <!-- Actions -->
             <LinearLayout
+                style="@style/Widget.TeleFlip.ButtonRow.Action40"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
                 <Button
                     android:id="@+id/btn_save_notification_settings"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
@@ -329,6 +346,7 @@
 
                 <Button
                     android:id="@+id/btn_cancel_notification_settings"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"

@@ -119,8 +119,14 @@
                 android:layout_marginBottom="6dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
                     android:gravity="center"
                     android:text="1"
                     android:textSize="12sp"
@@ -187,8 +193,14 @@
                 android:layout_marginBottom="6dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
                     android:gravity="center"
                     android:text="2"
                     android:textSize="12sp"
@@ -240,8 +252,14 @@
                 android:layout_marginBottom="6dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
                     android:gravity="center"
                     android:text="3"
                     android:textSize="12sp"
@@ -293,8 +311,14 @@
                 android:layout_marginBottom="6dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
                     android:gravity="center"
                     android:text="4"
                     android:textSize="12sp"
@@ -346,8 +370,14 @@
                 android:layout_marginBottom="6dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
                     android:gravity="center"
                     android:text="5"
                     android:textSize="12sp"
@@ -399,8 +429,14 @@
                 android:layout_marginBottom="6dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
                     android:gravity="center"
                     android:text="6"
                     android:textSize="12sp"
@@ -452,8 +488,14 @@
                 android:layout_marginBottom="10dp">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
                     android:gravity="center"
                     android:text="7"
                     android:textSize="12sp"
@@ -488,8 +530,9 @@
             <!-- Log Out Button -->
             <Button
                 android:id="@+id/btn_logout"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="Log Out"
                 android:textColor="?attr/tfTextError"
                 android:textSize="13sp"
@@ -514,8 +557,9 @@
             <!-- Profile Photo Button (parity C12) -->
             <Button
                 android:id="@+id/btn_profile_photo"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🖼️ Profile Photo: Set One"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -528,8 +572,9 @@
             <!-- Change Phone Number Button (parity D1) -->
             <Button
                 android:id="@+id/btn_change_phone"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="📞 Change Phone Number"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -542,8 +587,9 @@
             <!-- Accounts (parity B12): switch / add up to 3 accounts -->
             <Button
                 android:id="@+id/btn_accounts"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="👥 Accounts"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -556,8 +602,9 @@
             <!-- Chat Folders Manager -->
             <Button
                 android:id="@+id/btn_chat_folders"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="📁 Chat Folders"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -570,8 +617,9 @@
             <!-- Star Subscriptions -->
             <Button
                 android:id="@+id/btn_star_subscriptions"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="⭐ Star Subscriptions"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -595,8 +643,9 @@
             <!-- Closed Flip-Phone Background Push / Polling Toggle -->
             <Button
                 android:id="@+id/btn_toggle_bg_notifications"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🔔 Closed-Flip Background Push: ON"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -609,8 +658,9 @@
             <!-- Notifications & Sounds (TDLib scope mute & preview settings) -->
             <Button
                 android:id="@+id/btn_notification_scopes"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🔔 Notifications &amp; Sounds"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -623,8 +673,9 @@
             <!-- Sync Contacts Toggle -->
             <Button
                 android:id="@+id/btn_sync_contacts"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="👥 Sync Contacts: ON"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -647,8 +698,9 @@
 
             <Button
                 android:id="@+id/btn_telegram_privacy"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🛡️ Telegram Privacy"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -660,8 +712,9 @@
 
             <Button
                 android:id="@+id/btn_archive_mute_non_contacts"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="📥 Archive &amp; Mute Non-Contacts"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -673,8 +726,9 @@
 
             <Button
                 android:id="@+id/btn_account_ttl"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="⏳ Account Auto-Delete"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -686,8 +740,9 @@
 
             <Button
                 android:id="@+id/btn_two_step"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🔑 Two-Step Verification"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -700,8 +755,9 @@
             <!-- Active Sessions & Security Button -->
             <Button
                 android:id="@+id/btn_active_sessions"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="📱 Active Sessions &amp; Devices"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -714,8 +770,9 @@
             <!-- Blocked Users Button -->
             <Button
                 android:id="@+id/btn_blocked_users"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🚫 Blocked Users"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -728,8 +785,9 @@
             <!-- App Passcode Lock Button -->
             <Button
                 android:id="@+id/btn_passcode_lock"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🔒 App Passcode Lock: OFF"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -742,8 +800,9 @@
             <!-- Proxy Server Settings Button -->
             <Button
                 android:id="@+id/btn_proxy_settings"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🌐 Proxy Settings: Disabled"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -767,8 +826,9 @@
             <!-- Theme Picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)) -->
             <Button
                 android:id="@+id/btn_theme"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🎨 Theme: TeleFlip Dark"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -781,8 +841,9 @@
             <!-- Night Mode (parity §3.2): cycles Off / On / Auto (dark 8 PM-7 AM) -->
             <Button
                 android:id="@+id/btn_night_mode"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🌙 Night Mode: Off"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -795,8 +856,9 @@
             <!-- Font Size (parity B6): cycles Small/Normal/Large/Extra Large -->
             <Button
                 android:id="@+id/btn_font_size"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🔤 Font Size: Normal (100%)"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -809,8 +871,9 @@
             <!-- Translation Target Language -->
             <Button
                 android:id="@+id/btn_translation_language"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🌐 Translation Language: English (EN)"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -823,8 +886,9 @@
             <!-- Keypad Timeout Setting -->
             <Button
                 android:id="@+id/btn_keypad_timeout"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="⏱ Multi-tap Timeout: 500 ms (Normal)"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -837,8 +901,9 @@
             <!-- Undo Timeout Setting -->
             <Button
                 android:id="@+id/btn_undo_timeout"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="↩ Undo Timeout: 5s (Default)"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -851,8 +916,9 @@
             <!-- Keypad Reference (standards gap A11Y-02) -->
             <Button
                 android:id="@+id/btn_keypad"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="⌨️ Keypad Reference"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -876,8 +942,9 @@
             <!-- Storage Location (Internal vs SD Card) -->
             <Button
                 android:id="@+id/btn_storage_location"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="💾 Storage Location: Internal Storage"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -890,8 +957,9 @@
             <!-- Auto-Download Media Setting -->
             <Button
                 android:id="@+id/btn_auto_download"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="📥 Auto-Download: Wi-Fi Only"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -904,8 +972,9 @@
             <!-- Download Manager (parity B8): active downloads, pause/cancel -->
             <Button
                 android:id="@+id/btn_downloads"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="⬇ Downloads"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -918,8 +987,9 @@
             <!-- Keep Media Duration Setting -->
             <Button
                 android:id="@+id/btn_keep_media"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="⏳ Keep Media: Forever"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -932,8 +1002,9 @@
             <!-- Chat Cache Size Limit Setting (1.0.7 bug (b)) -->
             <Button
                 android:id="@+id/btn_chat_cache_size"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="💬 Chat Cache Size: 2 GB"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -946,8 +1017,9 @@
             <!-- Save Media to Public Downloads Setting -->
             <Button
                 android:id="@+id/btn_save_to_gallery"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="📁 Save Media to Downloads: OFF"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -960,8 +1032,9 @@
             <!-- Storage Usage Breakdown & Selective Cleanup -->
             <Button
                 android:id="@+id/btn_storage_usage"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="📊 Storage Usage"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -974,8 +1047,9 @@
             <!-- Clear Media Cache Button -->
             <Button
                 android:id="@+id/btn_clear_cache"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🧹 Clear Local Media Cache"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -988,8 +1062,9 @@
             <!-- On-Device Voice Model (parity B10): download state button -->
             <Button
                 android:id="@+id/btn_voice_model"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🎙️ Voice Model: Not downloaded"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -1013,8 +1088,9 @@
             <!-- Session Backup / Restore Buttons (parity A1) -->
             <Button
                 android:id="@+id/btn_backup_session"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="💾 Back Up Session"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -1026,8 +1102,9 @@
 
             <Button
                 android:id="@+id/btn_restore_session"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="💾 Restore Session"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -1040,8 +1117,9 @@
             <!-- Check for Updates Button (1.0.7 self-update) -->
             <Button
                 android:id="@+id/btn_check_updates"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🔄 Check for Updates"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -1066,8 +1144,9 @@
             <!-- Ask a Question (Official Telegram Volunteer Support) -->
             <Button
                 android:id="@+id/btn_ask_question"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="💬 Ask a Question"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -1080,8 +1159,9 @@
             <!-- In-App Telegram FAQ -->
             <Button
                 android:id="@+id/btn_telegram_faq"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="❓ Telegram FAQ"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -1094,8 +1174,9 @@
             <!-- Send Bug Reports Button -->
             <Button
                 android:id="@+id/btn_send_bug_reports"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="📧 Send Bug Reports"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -1108,8 +1189,9 @@
             <!-- Diagnostics & Error Log Button -->
             <Button
                 android:id="@+id/btn_diagnostics"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🩺 Diagnostics &amp; Error Log"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -1159,8 +1241,9 @@
             <!-- Save Button -->
             <Button
                 android:id="@+id/btn_save_config"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="Save &amp; Reconnect"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -1174,8 +1257,9 @@
             <!-- MCP Speech Server Settings Button -->
             <Button
                 android:id="@+id/btn_mcp_settings"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🎤 Speech Server: Not set up"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -1188,8 +1272,9 @@
             <!-- MCP Controls (Joe, Dec 18 2026): agent control of TeleFlip itself -->
             <Button
                 android:id="@+id/btn_mcp_control"
+                style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:text="🕹 MCP Controls: Off"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"

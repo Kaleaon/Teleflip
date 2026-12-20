@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Scalable widget and container styles for TeleFlip (WCAG 2.2 SC 1.4.4).
+        Every control family uses layout_height="wrap_content" with an explicit
+        minHeight matching the resting 1.0x flip-phone row height plus balanced
+        vertical padding so sp text can scale to 200% without vertical clipping.
+    -->
+
+    <!-- Namespace root for TeleFlip container and label styles. -->
+    <style name="Widget.TeleFlip" parent="" />
+
+    <!-- Base scalable Button (referenced by Theme.TeleFlip buttonStyle). -->
+    <style name="Widget.TeleFlip.Button" parent="Widget.AppCompat.Button">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <!-- Full-width action buttons (40dp - 44dp resting heights). -->
+    <style name="Widget.TeleFlip.Button.Action44">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.Button.Action42">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">42dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.Button.Action40">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <!-- Compact and multi-column buttons (26dp - 38dp resting heights). -->
+    <style name="Widget.TeleFlip.Button.Compact38">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">38dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.Button.Compact36">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.Button.Compact34">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">34dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.Button.Compact32">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">32dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.Button.Compact28">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">28dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.Button.Compact26">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">26dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.Button.Compact24">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">24dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+
+    <!-- Base scalable EditText (referenced by Theme.TeleFlip editTextStyle). -->
+    <style name="Widget.TeleFlip.EditText" parent="Widget.AppCompat.EditText">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <!-- Text input fields (38dp - 44dp resting heights). -->
+    <style name="Widget.TeleFlip.EditText.Input44">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.EditText.Input40">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.EditText.Input38">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">38dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <!-- Global softkey bar and labels. -->
+    <style name="Widget.TeleFlip.SoftkeyBar">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.SoftkeyLabel">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">32dp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+
+    <!-- Multi-column horizontal button row containers. -->
+    <style name="Widget.TeleFlip.ButtonRow">
+        <item name="android:layout_height">wrap_content</item>
+    </style>
+
+    <style name="Widget.TeleFlip.ButtonRow.Compact34">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">34dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.ButtonRow.Compact36">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">36dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.ButtonRow.Compact38">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">38dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.ButtonRow.Action40">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">40dp</item>
+    </style>
+
+    <!-- Scalable header, overlay, and bar containers. -->
+    <style name="Widget.TeleFlip.HeaderBar">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.HeaderBar.Bar28">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">28dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.HeaderBar.Bar32">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">32dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.HeaderBar.Bar34">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">34dp</item>
+        <item name="android:paddingTop">2dp</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.HeaderBar.Bar40">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.HeaderBar.Bar44">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="Widget.TeleFlip.HeaderBar.Bar48">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+</resources>

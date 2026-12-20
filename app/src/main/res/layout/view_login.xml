@@ -56,8 +56,9 @@
         <!-- Country Picker Button (visible only in WaitPhoneNumber) -->
         <Button
             android:id="@+id/btn_login_country"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="Country: USA (+1)"
             android:textColor="?attr/tfAccent"
             android:textSize="14sp"
@@ -128,8 +129,9 @@
         <!-- Paste from Clipboard (keypad phones have no long-press) -->
         <Button
             android:id="@+id/btn_paste_login"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="📋 Paste from Clipboard"
             android:textColor="?attr/tfAccent"
             android:textSize="13sp"
@@ -171,8 +173,9 @@
 
             <Button
                 android:id="@+id/btn_phone_login"
+                style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:text="Log in with Phone Number"
                 android:textColor="?attr/tfAccent"
                 android:textSize="13sp"
@@ -186,8 +189,9 @@
         <!-- Submit Button -->
         <Button
             android:id="@+id/btn_login_submit"
+            style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:text="Send Code"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="14sp"
@@ -199,8 +203,9 @@
         <!-- Resend Verification Code Button (WaitCode; no liveRegion to avoid 1s TalkBack ticks) -->
         <Button
             android:id="@+id/btn_resend_code"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="Resend Code"
             android:textColor="?attr/tfAccent"
             android:textSize="13sp"
@@ -213,8 +218,9 @@
         <!-- Edit Phone Number Button (WaitCode) -->
         <Button
             android:id="@+id/btn_edit_phone"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="Edit Phone Number"
             android:textColor="?attr/tfAccent"
             android:textSize="13sp"
@@ -227,8 +233,9 @@
         <!-- Retry Connection Button -->
         <Button
             android:id="@+id/btn_retry_connection"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="Retry Connection"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
@@ -241,8 +248,9 @@
         <!-- Forgot Password Button -->
         <Button
             android:id="@+id/btn_forgot_password"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="Forgot Password"
             android:textColor="?attr/tfAccent"
             android:textSize="13sp"
@@ -255,8 +263,9 @@
         <!-- Reset Account Button -->
         <Button
             android:id="@+id/btn_reset_account"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="Reset Account"
             android:textColor="?attr/tfTextError"
             android:textSize="13sp"
@@ -269,8 +278,9 @@
         <!-- Detected SIM Number Button -->
         <Button
             android:id="@+id/btn_use_sim_number"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="Use SIM Phone Number"
             android:textColor="?attr/tfAccent"
             android:textSize="13sp"
@@ -283,8 +293,9 @@
         <!-- Switch to QR Login Button -->
         <Button
             android:id="@+id/btn_qr_login"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="Log in with QR Code"
             android:textColor="?attr/tfAccent"
             android:textSize="13sp"
@@ -297,8 +308,9 @@
         <!-- Proxy Settings Button -->
         <Button
             android:id="@+id/btn_login_proxy"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="Proxy Settings"
             android:textColor="?attr/tfAccent"
             android:textSize="13sp"
@@ -311,8 +323,9 @@
         <!-- Switch Account Button (visible when another occupied account slot exists) -->
         <Button
             android:id="@+id/btn_switch_account"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="👥 Switch Account"
             android:textColor="?attr/tfAccent"
             android:textSize="13sp"
@@ -325,8 +338,9 @@
         <!-- Configure API Credentials Button -->
         <Button
             android:id="@+id/btn_config_credentials"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="API Credentials &amp; Settings"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="14sp"

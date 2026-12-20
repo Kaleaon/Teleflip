@@ -98,8 +98,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_tts_source"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="@string/mcp_tts_source_auto"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -113,8 +114,9 @@
             <!-- Action Buttons -->
             <Button
                 android:id="@+id/btn_mcp_save"
+                style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:text="⚡ Save &amp; Enable"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -128,8 +130,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_disable"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="🚫 Disable Speech Server"
                 android:textColor="?attr/tfTextError"
                 android:textSize="14sp"
@@ -142,8 +145,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_speech_test"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="@string/mcp_test_title"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
@@ -156,8 +160,9 @@
 
             <Button
                 android:id="@+id/btn_mcp_close"
+                style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:text="Close"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"

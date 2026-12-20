@@ -65,8 +65,9 @@
 
     <Button
         android:id="@+id/btn_close_faq"
+        style="@style/Widget.TeleFlip.Button.Compact38"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="wrap_content"
         android:text="Close (or Press Back)"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="14sp"

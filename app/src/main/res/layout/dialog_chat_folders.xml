@@ -72,8 +72,9 @@
 
                 <Button
                     android:id="@+id/btn_folder_new"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="➕ Create New Folder"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -100,8 +101,9 @@
 
                 <Button
                     android:id="@+id/btn_folders_close"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="Close"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -140,8 +142,9 @@
 
                 <Button
                     android:id="@+id/btn_rule_contacts"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="☐ Contacts"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -155,8 +158,9 @@
 
                 <Button
                     android:id="@+id/btn_rule_non_contacts"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="☐ Non-Contacts"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -170,8 +174,9 @@
 
                 <Button
                     android:id="@+id/btn_rule_groups"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="☐ Groups"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -185,8 +190,9 @@
 
                 <Button
                     android:id="@+id/btn_rule_channels"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="☐ Channels"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -200,8 +206,9 @@
 
                 <Button
                     android:id="@+id/btn_rule_bots"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="☐ Bots"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -224,8 +231,9 @@
 
                 <Button
                     android:id="@+id/btn_rule_exclude_muted"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="☐ Exclude Muted Chats"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -239,8 +247,9 @@
 
                 <Button
                     android:id="@+id/btn_rule_exclude_read"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="☐ Exclude Read Chats"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -254,8 +263,9 @@
 
                 <Button
                     android:id="@+id/btn_rule_exclude_archived"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="☐ Exclude Archived Chats"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -278,8 +288,9 @@
 
                 <Button
                     android:id="@+id/btn_folder_included_chats"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="➕ Included Chats (0)"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -293,8 +304,9 @@
 
                 <Button
                     android:id="@+id/btn_folder_excluded_chats"
+                    style="@style/Widget.TeleFlip.Button.Compact38"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_height="wrap_content"
                     android:text="🚫 Excluded Chats (0)"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -308,8 +320,9 @@
 
                 <Button
                     android:id="@+id/btn_folder_save"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="💾 Save Folder"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -320,8 +333,9 @@
 
                 <Button
                     android:id="@+id/btn_folder_share_links"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="🔗 Share Links"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -333,8 +347,9 @@
 
                 <Button
                     android:id="@+id/btn_folder_delete"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="🗑 Delete Folder"
                     android:textColor="?attr/tfTextError"
                     android:textSize="14sp"
@@ -346,8 +361,9 @@
 
                 <Button
                     android:id="@+id/btn_folder_cancel"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="Back"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -382,8 +398,9 @@
 
                 <Button
                     android:id="@+id/btn_chat_picker_done"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="Done"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -403,8 +420,9 @@
 
                 <Button
                     android:id="@+id/btn_share_link_create"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="+ Create Invite Link"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
@@ -431,8 +449,9 @@
 
                 <Button
                     android:id="@+id/btn_share_links_back"
+                    style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:text="Back"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"

@@ -10,7 +10,10 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
         <com.teleflip.app.ui.SectionHeaderView
             android:layout_width="match_parent"
@@ -19,7 +22,7 @@
             android:textColor="?attr/tfFocusGold"
             android:textSize="15sp"
             android:textStyle="bold"
-            android:paddingBottom="4dp" />
+            android:paddingBottom="2dp" />
 
         <TextView
             android:id="@+id/tv_diag_summary"
@@ -30,13 +33,13 @@
             android:textSize="12sp"
             android:maxLines="2"
             android:ellipsize="end"
-            android:paddingBottom="4dp" />
+            android:paddingBottom="2dp" />
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:background="?attr/tfSoftkeyDivider"
-            android:layout_marginBottom="4dp" />
+            android:layout_marginBottom="2dp" />
 
         <ScrollView
             android:id="@+id/scroll_diag_logs"
@@ -64,8 +67,9 @@
 
         <Button
             android:id="@+id/btn_close_diag"
+            style="@style/Widget.TeleFlip.Button.Compact36"
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="wrap_content"
             android:text="Close (or Press Back)"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="14sp"
@@ -74,7 +78,7 @@
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:nextFocusUp="@+id/scroll_diag_logs"
-            android:layout_marginTop="6dp" />
+            android:layout_marginTop="4dp" />
 
     </LinearLayout>
 

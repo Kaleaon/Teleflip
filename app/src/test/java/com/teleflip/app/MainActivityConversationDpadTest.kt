@@ -42,7 +42,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w320dp-h640dp")
+@Config(qualifiers = "w320dp-h800dp")
 class MainActivityConversationDpadTest {
     private lateinit var controller: ActivityController<MainActivity>
     private lateinit var activity: MainActivity

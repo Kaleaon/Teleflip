@@ -36,8 +36,8 @@
 
                 <TextView
                     android:id="@+id/tv_call_avatar"
-                    android:layout_width="96dp"
-                    android:layout_height="96dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
                     android:gravity="center"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="32sp"
@@ -122,8 +122,9 @@
 
         <Button
             android:id="@+id/btn_call_accept"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="📞 Accept Call"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="14sp"
@@ -146,8 +147,9 @@
 
             <Button
                 android:id="@+id/btn_call_mute"
+                style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Mute Mic"
                 android:textColor="?attr/tfTextPrimary"
@@ -163,8 +165,9 @@
 
             <Button
                 android:id="@+id/btn_call_speaker"
+                style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Speaker"
                 android:textColor="?attr/tfTextPrimary"
@@ -181,8 +184,9 @@
 
         <Button
             android:id="@+id/btn_call_end"
+            style="@style/Widget.TeleFlip.Button.Action40"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
             android:text="❌ End Call"
             android:textColor="?attr/tfTextError"
             android:textSize="14sp"

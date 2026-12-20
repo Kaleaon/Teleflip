@@ -2,9 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Document
+import org.w3c.dom.Element
+import org.w3c.dom.Node
+import org.xml.sax.InputSource
 import java.io.File
+import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -121,6 +127,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_sticker_pack_preview.xml",
             "app/src/main/res/layout/dialog_encryption_key.xml",
             "app/src/main/res/layout/dialog_create_checklist.xml",
+            "app/src/main/res/layout/dialog_pinned_chats_reorder.xml",
             "app/src/main/res/layout/dialog_saved_messages_hub.xml",
             "app/src/main/res/layout/item_saved_messages_hub.xml",
             "app/src/main/res/layout/dialog_pinned_chats_reorder.xml",
@@ -359,12 +366,19 @@ class TextSizeDriftTest {
         )
     }
 
-    private fun parseXml(file: File): org.w3c.dom.Document =
+    private fun parseXml(file: File): Document =
         DocumentBuilderFactory
             .newInstance()
             .apply { isNamespaceAware = true }
             .newDocumentBuilder()
             .parse(file)
+
+    private fun parseXmlString(xml: String): Document =
+        DocumentBuilderFactory
+            .newInstance()
+            .apply { isNamespaceAware = true }
+            .newDocumentBuilder()
+            .parse(InputSource(StringReader(xml)))
 
     private fun findNodeById(
         node: org.w3c.dom.Node,
@@ -466,4 +480,140 @@ class TextSizeDriftTest {
             )
         }
     }
+
+    @Test
+    fun noFixedDpHeightOnTextControlsOrContainers() {
+        val violations = mutableListOf<String>()
+        val seenAllowlist = mutableSetOf<String>()
+        for (relative in coveredFiles.distinct()) {
+            val file = repoFile(relative)
+            violations.addAll(collectFixedHeightViolations(parseXml(file), file.name, seenAllowlist))
+        }
+        assertTrue(
+            "Fixed dp layout_height violations (use wrap_content + minHeight):\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+        assertEquals(
+            "fixedHeightContainerAllowlist contains stale entries no longer present in layouts",
+            fixedHeightContainerAllowlist,
+            seenAllowlist,
+        )
+    }
+
+    @Test
+    fun fixedHeightGuardCatchesFixedControlAndContainer() {
+        val brokenLayout =
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btn_fixed"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:text="Fixed"
+                    android:textSize="14sp" />
+            </LinearLayout>
+            """.trimIndent()
+
+        val violations = collectFixedHeightViolations(parseXmlString(brokenLayout), "broken.xml", mutableSetOf())
+        assertEquals("Expected both fixed container and fixed button violations", 2, violations.size)
+    }
+}
+
+private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
+private val fixedDpHeightRegex = Regex("^\\d+(?:\\.\\d+)?dp$")
+private val textWidgetTags =
+    setOf(
+        "TextView",
+        "Button",
+        "EditText",
+        "CheckBox",
+        "RadioButton",
+        "Switch",
+        "ToggleButton",
+        "AutoCompleteTextView",
+        "AppCompatTextView",
+        "AppCompatButton",
+        "AppCompatEditText",
+    )
+
+/**
+ * Non-row parent containers that intentionally declare a fixed dp height
+ * (scrollable/grid viewports, fixed media/sticker tiles, and square avatar
+ * frames). Every entry must stay present on disk; no new fixed-height
+ * text-bearing container may be added without updating this list.
+ */
+private val fixedHeightContainerAllowlist =
+    setOf(
+        "dialog_media_picker.xml:FrameLayout:<no-id>:280dp",
+        "item_gif_grid.xml:LinearLayout:<no-id>:100dp",
+        "item_sticker_grid.xml:FrameLayout:<no-id>:72dp",
+        "view_call_log_item.xml:FrameLayout:<no-id>:40dp",
+        "view_chat_conversation.xml:FrameLayout:<no-id>:32dp",
+        "view_chat_item.xml:FrameLayout:<no-id>:40dp",
+        "view_in_call.xml:FrameLayout:<no-id>:96dp",
+        "view_profile.xml:FrameLayout:@+id/layout_profile_avatar_container:88dp",
+    )
+
+private fun isTextBearingWidget(element: Element): Boolean {
+    val simpleTag = element.tagName.substringAfterLast('.')
+    return simpleTag in textWidgetTags ||
+        element.getAttributeNS(ANDROID_NS, "textSize").isNotEmpty() ||
+        element.getAttributeNS(ANDROID_NS, "text").isNotEmpty() ||
+        element.getAttributeNS(ANDROID_NS, "hint").isNotEmpty()
+}
+
+private fun hasTextBearingDescendant(element: Element): Boolean {
+    val children = element.childNodes
+    for (i in 0 until children.length) {
+        val child = children.item(i)
+        if (child.nodeType == Node.ELEMENT_NODE) {
+            val childEl = child as Element
+            if (isTextBearingWidget(childEl) || hasTextBearingDescendant(childEl)) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+private fun isDisallowedFixedHeight(element: Element): Boolean {
+    val height = element.getAttributeNS(ANDROID_NS, "layout_height")
+    val isFlexible =
+        height.isEmpty() ||
+            height == "wrap_content" ||
+            height == "match_parent" ||
+            (height == "0dp" && element.getAttributeNS(ANDROID_NS, "layout_weight").isNotEmpty())
+    return !isFlexible && fixedDpHeightRegex.matches(height)
+}
+
+private fun collectFixedHeightViolations(
+    doc: Document,
+    fileName: String,
+    seenAllowlist: MutableSet<String>,
+): List<String> {
+    val violations = mutableListOf<String>()
+    val all = doc.getElementsByTagName("*")
+    for (i in 0 until all.length) {
+        val element = all.item(i) as Element
+        if (!isDisallowedFixedHeight(element)) continue
+        val height = element.getAttributeNS(ANDROID_NS, "layout_height")
+        val id = element.getAttributeNS(ANDROID_NS, "id").ifEmpty { "<no-id>" }
+        if (isTextBearingWidget(element)) {
+            violations.add("$fileName <${element.tagName} $id> declares fixed layout_height=$height")
+        } else if (hasTextBearingDescendant(element)) {
+            val key = "$fileName:${element.tagName}:$id:$height"
+            if (key in fixedHeightContainerAllowlist) {
+                seenAllowlist.add(key)
+            } else {
+                violations.add(
+                    "$fileName <${element.tagName} $id> holds text descendants with fixed layout_height=$height",
+                )
+            }
+        }
+    }
+    return violations
 }

@@ -17,9 +17,11 @@ import org.mockito.Mockito.mock
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ConversationBannerCoordinatorTest {
     private lateinit var activity: AppCompatActivity
     private lateinit var root: FrameLayout
@@ -35,6 +37,8 @@ class ConversationBannerCoordinatorTest {
         val view = LayoutInflater.from(activity).inflate(R.layout.view_chat_conversation, root, false)
         root.addView(view)
         activity.setContentView(root)
+        // Native graphics mode starts ViewRootImpl in touch mode; exit touch mode to match keypad focus.
+        activity.window?.decorView?.requestFocusFromTouch()
         binding = ConversationBinding(view, chatId = 1L)
     }
 

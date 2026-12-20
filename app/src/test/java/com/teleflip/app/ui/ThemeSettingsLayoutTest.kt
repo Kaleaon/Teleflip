@@ -250,9 +250,14 @@ class ThemeSettingsLayoutTest {
                 node?.attributes?.getNamedItemNS(androidNs, "textSize")?.nodeValue,
             )
             assertEquals(
-                "$id must use 42dp height",
-                "42dp",
+                "$id must use wrap_content height",
+                "wrap_content",
                 node?.attributes?.getNamedItemNS(androidNs, "layout_height")?.nodeValue,
+            )
+            assertEquals(
+                "$id must use Widget.TeleFlip.Button.Action42 style",
+                "@style/Widget.TeleFlip.Button.Action42",
+                node?.attributes?.getNamedItem("style")?.nodeValue,
             )
             val label = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue.orEmpty()
             assertTrue("$id must have a leading icon prefix (actual: $label)", label.isNotEmpty() && !label[0].isLetterOrDigit())

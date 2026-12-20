@@ -33,12 +33,15 @@ class FontSizePolicyTest {
 
     @Test
     fun effectiveScaleMultipliesSystemAndClamps() {
+        assertEquals(2.0f, FontSizePolicy.MAX_EFFECTIVE_SCALE, 0.001f)
         assertEquals(1.0f, FontSizePolicy.effectiveScale(1.0f, "normal"), 0.001f)
         assertEquals(1.15f, FontSizePolicy.effectiveScale(1.0f, "large"), 0.001f)
         assertEquals(1.38f, FontSizePolicy.effectiveScale(1.2f, "large"), 0.001f)
+        assertEquals(1.95f, FontSizePolicy.effectiveScale(1.5f, "extra_large"), 0.001f)
+        assertEquals(2.0f, FontSizePolicy.effectiveScale(2.0f, "normal"), 0.001f)
         assertEquals(
             FontSizePolicy.MAX_EFFECTIVE_SCALE,
-            FontSizePolicy.effectiveScale(1.5f, "extra_large"),
+            FontSizePolicy.effectiveScale(2.0f, "extra_large"),
             0.001f,
         )
         assertEquals(
