@@ -647,6 +647,8 @@ data class CachedChat(
     val botHasManager: Boolean = false,
     // Slice 429 maximum-rating marker, cold-start.
     val ratingAtMaximumLevel: Boolean = false,
+    // Slice 430 pending-rating level, cold-start.
+    val pendingRatingLevel: Int = 0,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -729,7 +731,7 @@ data class CachedChat(
             showMessageSender = showMessageSender, muteUntilEpochSeconds = muteUntilEpochSeconds,
             hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode,
             isSlowModeEnabled = isSlowModeEnabled,
-            boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel,
+            boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
             memberCount = memberCount,
             supergroupCreatedDate = supergroupCreatedDate,
             myRoleState = myRoleState,
@@ -832,7 +834,7 @@ data class CachedChat(
                 hasForumSidebar = model.hasForumSidebar, muteUntilEpochSeconds = model.muteUntilEpochSeconds,
                 isSlowModeEnabled = model.isSlowModeEnabled, birthdateCode = model.birthdateCode,
                 boostLevel = model.boostLevel, botHasManager = model.botHasManager, ratingAtMaximumLevel = model.ratingAtMaximumLevel,
-                memberCount = model.memberCount,
+                memberCount = model.memberCount, pendingRatingLevel = model.pendingRatingLevel,
                 supergroupCreatedDate = model.supergroupCreatedDate,
                 myRoleState = model.myRoleState,
                 basicGroupState = model.basicGroupState,
@@ -1573,6 +1575,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botHasManager", chat.botHasManager)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
+        w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
         w.trueBooleanField("pinnedAlertsOff", chat.pinnedAlertsOff)
@@ -1721,7 +1724,7 @@ object ChatCacheCodec {
             unreadMentionCount = fieldInt(fields, "unreadMentionCount", 0), botInlinePlaceholder = fieldString(fields, "botInlinePlaceholder", ""),
             unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0), botPrivacyPolicyUrl = fieldString(fields, "botPrivacyPolicyUrl", ""),
             unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0), botHasManager = fieldBoolean(fields, "botHasManager", false),
-            hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false),
+            hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false), pendingRatingLevel = fieldInt(fields, "pendingRatingLevel", 0),
             hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false),
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false), botConnectsToBusiness = fieldBoolean(fields, "botConnectsToBusiness", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false), botAllowsTopicCreation = fieldBoolean(fields, "botAllowsTopicCreation", false),

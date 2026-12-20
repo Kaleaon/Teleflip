@@ -209,7 +209,7 @@ class UpdateDispatchFlow(
                             hasPersonalPhoto = fullInfo.personalPhoto != null,
                             showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,
                             userRatingLevel = fullInfo.rating?.level ?: 0, ratingAtMaximumLevel = fullInfo.rating?.isMaximumLevelReached ?: false,
-                            birthdateCode = BirthdateLabel.codeOf(fullInfo.birthdate),
+                            birthdateCode = BirthdateLabel.codeOf(fullInfo.birthdate), pendingRatingLevel = fullInfo.pendingRating?.level ?: 0,
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )

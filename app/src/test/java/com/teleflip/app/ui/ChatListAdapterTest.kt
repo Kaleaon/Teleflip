@@ -57,7 +57,7 @@ class ChatListAdapterTest {
         val plain = baseChat(id = 20L)
         val rich =
             plain.copy(
-                isVerified = true,
+                isVerified = true, pendingRatingLevel = 4,
                 isBot = true,
                 publicUsername = "alice_bot",
                 hasScheduledMessages = true,

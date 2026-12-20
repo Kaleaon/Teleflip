@@ -1201,6 +1201,10 @@ data class ChatModel(
     // Slice 429: rating.isMaximumLevelReached;
     // positive-only, score never stored.
     val ratingAtMaximumLevel: Boolean = false,
+    // Slice 430: pendingRating.level; positive-
+    // only (0 = none/unknown), score/date never
+    // stored, silent when equal to current level.
+    val pendingRatingLevel: Int = 0,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

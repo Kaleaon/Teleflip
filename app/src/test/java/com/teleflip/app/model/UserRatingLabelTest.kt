@@ -7,31 +7,58 @@ import org.junit.Test
 class UserRatingLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(UserRatingLabel.metaSuffix(0, false))
-        assertNull(UserRatingLabel.contentDescription(0, false))
-        assertNull(UserRatingLabel.metaSuffix(-1, false))
-        assertNull(UserRatingLabel.contentDescription(-1, false))
-        assertNull(UserRatingLabel.metaSuffix(0, true))
-        assertNull(UserRatingLabel.contentDescription(0, true))
+        assertNull(UserRatingLabel.metaSuffix(0, false, 0))
+        assertNull(UserRatingLabel.contentDescription(0, false, 0))
+        assertNull(UserRatingLabel.metaSuffix(-1, false, -1))
+        assertNull(UserRatingLabel.contentDescription(-1, false, -1))
+        assertNull(UserRatingLabel.metaSuffix(0, true, 0))
+        assertNull(UserRatingLabel.contentDescription(0, true, 0))
+        // Pending equal to current, or none, stays silent.
+        assertEquals(" · rating level 3", UserRatingLabel.metaSuffix(3, false, 3))
+        assertEquals("Telegram rating level 3", UserRatingLabel.contentDescription(3, false, 0))
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · rating level 3",
-            UserRatingLabel.metaSuffix(3, false),
+            UserRatingLabel.metaSuffix(3, false, 0),
         )
         assertEquals(
             "Telegram rating level 3",
-            UserRatingLabel.contentDescription(3, false),
+            UserRatingLabel.contentDescription(3, false, 0),
         )
         assertEquals(
             " · rating level 3 (maximum)",
-            UserRatingLabel.metaSuffix(3, true),
+            UserRatingLabel.metaSuffix(3, true, 3),
         )
         assertEquals(
             "Telegram rating level 3, maximum level reached",
-            UserRatingLabel.contentDescription(3, true),
+            UserRatingLabel.contentDescription(3, true, 0),
+        )
+        assertEquals(
+            " · rating level 3, level 4 pending",
+            UserRatingLabel.metaSuffix(3, false, 4),
+        )
+        assertEquals(
+            "Telegram rating level 3, level 4 pending",
+            UserRatingLabel.contentDescription(3, false, 4),
+        )
+        assertEquals(
+            " · rating level 3 (maximum), level 2 pending",
+            UserRatingLabel.metaSuffix(3, true, 2),
+        )
+        assertEquals(
+            "Telegram rating level 3, maximum level reached, level 2 pending",
+            UserRatingLabel.contentDescription(3, true, 2),
+        )
+        assertEquals(
+            " · rating level 4 pending",
+            UserRatingLabel.metaSuffix(0, false, 4),
+        )
+        assertEquals(
+            "Telegram rating level 4 pending",
+            UserRatingLabel.contentDescription(0, false, 4),
         )
     }
 }
