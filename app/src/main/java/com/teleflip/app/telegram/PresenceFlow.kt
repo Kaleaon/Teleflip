@@ -11,6 +11,7 @@ import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MyRoleLabel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
+import com.teleflip.app.model.SecretChatOriginLabel
 import com.teleflip.app.model.SecretChatStateLabel
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.StatusRefreshPolicy
@@ -319,8 +320,9 @@ class PresenceFlow(
                 isPending = secretChat.state is TdApi.SecretChatStatePending,
                 isClosed = secretChat.state is TdApi.SecretChatStateClosed,
             )
-        val changedPending = applySecretChatStateTo(pendingChats, secretChat.id, state)
-        val changedLive = applySecretChatStateTo(chatMap, secretChat.id, state)
+        val origin = SecretChatOriginLabel.originOf(secretChat.isOutbound)
+        val changedPending = applySecretChatStateTo(pendingChats, secretChat.id, state, origin)
+        val changedLive = applySecretChatStateTo(chatMap, secretChat.id, state, origin)
         if (changedPending || changedLive) {
             scheduleChatListFlush()
         }
@@ -330,6 +332,7 @@ class PresenceFlow(
         chatsById: MutableMap<Long, ChatModel>,
         secretChatId: Int,
         state: Int,
+        origin: Int,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -338,7 +341,7 @@ class PresenceFlow(
                     it.value.isSecretChat && it.value.secretChatId == secretChatId
                 }
             entry?.let {
-                val updated = it.value.copy(secretChatState = state)
+                val updated = it.value.copy(secretChatState = state, secretChatOrigin = origin)
                 if (updated != it.value) {
                     chatsById[it.key] = updated
                     changed = true

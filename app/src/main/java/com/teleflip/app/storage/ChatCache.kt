@@ -249,6 +249,10 @@ data class CachedChat(
     // Default 0 keeps older lines decoding as
     // unknown or ready.
     val secretChatState: Int = 0,
+    // Slice 412 secret-chat origin, persisted
+    // for the same cold-start reason. Default
+    // 0 keeps older lines decoding as unknown.
+    val secretChatOrigin: Int = 0,
     // Slice 353 hidden-members marker, persisted
     // so it shows on cold start before
     // UpdateSupergroupFullInfo answers. Default
@@ -624,7 +628,7 @@ data class CachedChat(
             isInfoLockedGroup = isInfoLockedGroup,
             isTopicsLockedGroup = isTopicsLockedGroup,
             isTagEditableGroup = isTagEditableGroup,
-            secretChatState = secretChatState,
+            secretChatState = secretChatState, secretChatOrigin = secretChatOrigin,
             hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers, canSetLocation = canSetLocation, canSetStickerSet = canSetStickerSet,
             hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
             usesUnofficialApp = usesUnofficialApp, canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam, canGetStatistics = canGetStatistics,
@@ -725,7 +729,7 @@ data class CachedChat(
                 isInfoLockedGroup = model.isInfoLockedGroup,
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
                 isTagEditableGroup = model.isTagEditableGroup,
-                secretChatState = model.secretChatState, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
+                secretChatState = model.secretChatState, secretChatOrigin = model.secretChatOrigin,
                 hasHiddenMembers = model.hasHiddenMembers, canHideMembers = model.canHideMembers, canSetLocation = model.canSetLocation,
                 hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled, canGetRevenueStatistics = model.canGetRevenueStatistics,
                 usesUnofficialApp = model.usesUnofficialApp, canToggleAggressiveAntiSpam = model.canToggleAggressiveAntiSpam,
@@ -769,7 +773,7 @@ data class CachedChat(
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
                 isDeletedAccount = model.isDeletedAccount,
                 isVerified = model.isVerified,
-                isBot = model.isBot,
+                isBot = model.isBot, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
             )
     }
 }
@@ -1523,6 +1527,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("availableReactionsState", chat.availableReactionsState)
         w.trueBooleanField("hasMessageSenderChoice", chat.hasMessageSenderChoice)
         w.nonZeroIntField("secretChatState", chat.secretChatState)
+        w.nonZeroIntField("secretChatOrigin", chat.secretChatOrigin)
         w.trueBooleanField("hasHiddenMembers", chat.hasHiddenMembers)
         w.trueBooleanField("hasAggressiveAntiSpamEnabled", chat.hasAggressiveAntiSpamEnabled)
         w.trueBooleanField("usesUnofficialApp", chat.usesUnofficialApp)
@@ -1572,10 +1577,7 @@ object ChatCacheCodec {
         w.trueBooleanField("isBroadcastGroup", chat.isBroadcastGroup)
         w.trueBooleanField("hasDirectMessagesGroup", chat.hasDirectMessagesGroup)
         w.trueBooleanField("hasForumTabs", chat.hasForumTabs)
-        w.trueBooleanField(
-            "isAdministeredDirectMessagesGroup",
-            chat.isAdministeredDirectMessagesGroup,
-        )
+        w.trueBooleanField("isAdministeredDirectMessagesGroup", chat.isAdministeredDirectMessagesGroup)
         w.trueBooleanField("signMessages", chat.signMessages)
         w.trueBooleanField("showMessageSender", chat.showMessageSender)
         w.trueBooleanField("hasForumSidebar", chat.hasForumSidebar)
@@ -1635,7 +1637,7 @@ object ChatCacheCodec {
             isTranslatable = fieldBoolean(fields, "isTranslatable", false),
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false),
             defaultDisableNotification = fieldBoolean(fields, "defaultDisableNotification", false),
-            blockListState = fieldInt(fields, "blockListState", 0),
+            blockListState = fieldInt(fields, "blockListState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),
             videoChatState = fieldInt(fields, "videoChatState", 0),
             pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0),
             hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false),
@@ -1658,7 +1660,7 @@ object ChatCacheCodec {
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false),
-            secretChatState = fieldInt(fields, "secretChatState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),
+            secretChatState = fieldInt(fields, "secretChatState", 0), secretChatOrigin = fieldInt(fields, "secretChatOrigin", 0),
             hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false), previewHidden = fieldBoolean(fields, "previewHidden", false),
             hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false),

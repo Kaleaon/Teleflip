@@ -333,6 +333,13 @@ data class ChatModel(
     // a ready secret chat is ordinary and renders
     // nothing. Display only.
     val secretChatState: Int = 0,
+    // Who started the secret chat, from
+    // TdApi.SecretChat.isOutbound via
+    // UpdateSecretChat (slice 412).
+    // SecretChatOriginLabel codes: 0 unknown
+    // or not a secret chat, 1 started by you,
+    // 2 started by them. Display only.
+    val secretChatOrigin: Int = 0,
     // Supergroup member list is hidden from
     // ordinary members, from
     // TdApi.SupergroupFullInfo.hasHiddenMembers

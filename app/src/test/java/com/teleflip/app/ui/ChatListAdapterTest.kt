@@ -72,6 +72,7 @@ class ChatListAdapterTest {
                 hasCustomSound = true,
                 muteUntilEpochSeconds = 4102444800L,
                 birthdateCode = 19920601,
+                secretChatOrigin = 1,
             )
         adapter.submitList(listOf(plain))
 
