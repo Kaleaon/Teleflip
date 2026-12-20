@@ -208,7 +208,7 @@ class ChatCacheTest {
         assertEquals(listOf(false, false, false), listOf(legacy?.isBroadcastGroup, legacy?.hasPersonalPhoto, legacy?.showsGiftButton))
         assertEquals(listOf(false, false, false), listOf(legacy?.hasDirectMessagesGroup, legacy?.mentionAlertsOff, legacy?.pinnedAlertsOff))
         assertEquals(listOf(false, false, false), listOf(legacy?.hasForumTabs, legacy?.hasCustomEmojiStickerSet, legacy?.storiesMuted))
-        assertEquals(listOf(false, false), listOf(legacy?.isAdministeredDirectMessagesGroup, legacy?.previewHidden))
+        assertEquals(listOf(false, false, false), listOf(legacy?.isAdministeredDirectMessagesGroup, legacy?.previewHidden, legacy?.storyPosterHidden))
         assertEquals(false, legacy?.signMessages)
         assertEquals(false, legacy?.showMessageSender)
         assertEquals(false, legacy?.hasForumSidebar)
@@ -335,7 +335,8 @@ class ChatCacheTest {
                 isTopicsLockedGroup = true,
                 isTagEditableGroup = true,
                 secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
-                hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true, previewHidden = true,
+                hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true,
+                previewHidden = true, storyPosterHidden = true,
                 usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true, mentionAlertsOff = true, pinnedAlertsOff = true,
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
                 restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
@@ -667,7 +668,7 @@ class ChatCacheTest {
             "myRoleState",
             "basicGroupState",
             "isTagEditableGroup",
-            "secretChatState", "hasCustomEmojiStickerSet", "mentionAlertsOff", "pinnedAlertsOff", "storiesMuted", "previewHidden",
+            "secretChatState", "hasCustomEmojiStickerSet", "mentionAlertsOff", "pinnedAlertsOff", "storiesMuted", "previewHidden", "storyPosterHidden",
             "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics", "canGetStarRevenueStatistics",
             "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction", "hasTonWalletCard", "hasBusinessInfo", "hasPublicPhoto", "hasPersonalPhoto",
             "usesUnofficialApp", "setChatBackground", "hasPersonalChat", "hasSharedTheme", "botVerified", "sponsoredMessagesEnabled",
@@ -760,7 +761,8 @@ private fun sampleChat(id: Long): CachedChat =
         isTopicsLockedGroup = true,
         isTagEditableGroup = true,
         secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
-        hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true, previewHidden = true,
+        hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true,
+        previewHidden = true, storyPosterHidden = true,
         usesUnofficialApp = true, groupInCommonCount = 3, mentionAlertsOff = true, pinnedAlertsOff = true,
         hasPinnedStories = true, canSetStickerSet = true,
         giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,

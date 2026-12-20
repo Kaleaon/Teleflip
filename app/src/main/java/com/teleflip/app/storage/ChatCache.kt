@@ -409,6 +409,7 @@ data class CachedChat(
     val pinnedAlertsOff: Boolean = false,
     val storiesMuted: Boolean = false,
     val previewHidden: Boolean = false,
+    val storyPosterHidden: Boolean = false,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -642,7 +643,7 @@ data class CachedChat(
             hasDirectMessagesGroup = hasDirectMessagesGroup, hasCustomEmojiStickerSet = hasCustomEmojiStickerSet,
             hasForumTabs = hasForumTabs, mentionAlertsOff = mentionAlertsOff, pinnedAlertsOff = pinnedAlertsOff, storiesMuted = storiesMuted,
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup, previewHidden = previewHidden,
-            signMessages = signMessages,
+            signMessages = signMessages, storyPosterHidden = storyPosterHidden,
             showMessageSender = showMessageSender,
             hasForumSidebar = hasForumSidebar,
             isSlowModeEnabled = isSlowModeEnabled,
@@ -745,7 +746,7 @@ data class CachedChat(
                 hasCustomEmojiStickerSet = model.hasCustomEmojiStickerSet, mentionAlertsOff = model.mentionAlertsOff, pinnedAlertsOff = model.pinnedAlertsOff,
                 isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup, storiesMuted = model.storiesMuted,
                 signMessages = model.signMessages, previewHidden = model.previewHidden,
-                showMessageSender = model.showMessageSender,
+                showMessageSender = model.showMessageSender, storyPosterHidden = model.storyPosterHidden,
                 hasForumSidebar = model.hasForumSidebar,
                 isSlowModeEnabled = model.isSlowModeEnabled,
                 boostLevel = model.boostLevel,
@@ -1479,6 +1480,7 @@ object ChatCacheCodec {
         w.trueBooleanField("pinnedAlertsOff", chat.pinnedAlertsOff)
         w.trueBooleanField("storiesMuted", chat.storiesMuted)
         w.trueBooleanField("previewHidden", chat.previewHidden)
+        w.trueBooleanField("storyPosterHidden", chat.storyPosterHidden)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1633,7 +1635,7 @@ object ChatCacheCodec {
             hasGiftColors = fieldBoolean(fields, "hasGiftColors", false), hasProfileAccentColor = fieldBoolean(fields, "hasProfileAccentColor", false),
             hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false),
             hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
-            actionBarState = fieldInt(fields, "actionBarState", 0),
+            actionBarState = fieldInt(fields, "actionBarState", 0), storyPosterHidden = fieldBoolean(fields, "storyPosterHidden", false),
             hasTextComposition = fieldBoolean(fields, "hasTextComposition", false),
             availableReactionsState = fieldInt(fields, "availableReactionsState", 0),
             hasMessageSenderChoice = fieldBoolean(fields, "hasMessageSenderChoice", false),

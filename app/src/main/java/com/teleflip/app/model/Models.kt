@@ -789,6 +789,16 @@ data class ChatModel(
     // nothing. Positive-only.
     // Display only.
     val previewHidden: Boolean = false,
+    // Story posters hidden for
+    // this chat, from TdApi
+    // .ChatNotificationSettings
+    // .showStoryPoster when not
+    // using the default (slice
+    // 407): false is unknown or
+    // posters still show and
+    // renders nothing.
+    // Positive-only. Display only.
+    val storyPosterHidden: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),
