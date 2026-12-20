@@ -212,7 +212,7 @@ class ChatCacheTest {
             listOf(legacy?.isAdministeredDirectMessagesGroup, legacy?.previewHidden, legacy?.storyPosterHidden, legacy?.hasCustomStorySound),
         )
         assertEquals(listOf(false, false, false), listOf(legacy?.signMessages, legacy?.showMessageSender, legacy?.hasCustomSound))
-        assertEquals(listOf(false, false), listOf(legacy?.hasForumSidebar, legacy?.isSlowModeEnabled))
+        assertEquals(listOf(false, false, false), listOf(legacy?.hasForumSidebar, legacy?.isSlowModeEnabled, legacy?.botReadsAllGroupMessages))
         assertEquals(listOf(0, 0), listOf(legacy?.boostLevel, legacy?.userRatingLevel))
         assertEquals(listOf(0, 0), listOf(legacy?.memberCount, legacy?.supergroupCreatedDate))
         assertEquals(0, legacy?.myRoleState)
@@ -338,7 +338,7 @@ class ChatCacheTest {
                 previewHidden = true, storyPosterHidden = true, hasCustomStorySound = true, hasCustomSound = true, muteUntilEpochSeconds = 1800000000L,
                 usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true, mentionAlertsOff = true, pinnedAlertsOff = true,
                 giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3, birthdateCode = 19920601,
-                restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
+                restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true, botReadsAllGroupMessages = true,
                 verificationWarningState = 1, restrictionState = 2, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
                 paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true,
                 hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true, memberListUnavailable = true, cannotBeReported = true,
@@ -661,7 +661,7 @@ class ChatCacheTest {
             "hasForumTabs",
             "isAdministeredDirectMessagesGroup",
             "signMessages",
-            "boostLevel", "userRatingLevel",
+            "boostLevel", "userRatingLevel", "botReadsAllGroupMessages",
             "memberCount",
             "supergroupCreatedDate",
             "myRoleState",
@@ -788,5 +788,5 @@ private fun sampleChat(id: Long): CachedChat =
         publicUsername = "linkpoint_flip",
         userLanguageCode = "en",
         isVerified = true,
-        isBot = true,
+        isBot = true, botReadsAllGroupMessages = true,
     )

@@ -573,6 +573,11 @@ data class CachedChat(
     // cold-start reason. Default false keeps
     // older lines decoding as not a bot.
     val isBot: Boolean = false,
+    // Slice 413 bot group-read marker, persisted
+    // for the same cold-start reason. Default
+    // false keeps older lines decoding as
+    // unknown or privacy mode on.
+    val botReadsAllGroupMessages: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -671,7 +676,7 @@ data class CachedChat(
             addedToAttachmentMenu = addedToAttachmentMenu,
             isDeletedAccount = isDeletedAccount,
             isVerified = isVerified,
-            isBot = isBot,
+            isBot = isBot, botReadsAllGroupMessages = botReadsAllGroupMessages,
         )
 
     companion object {
@@ -772,7 +777,7 @@ data class CachedChat(
                 isInaccessibleUser = model.isInaccessibleUser,
                 addedToAttachmentMenu = model.addedToAttachmentMenu,
                 isDeletedAccount = model.isDeletedAccount,
-                isVerified = model.isVerified,
+                isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages,
                 isBot = model.isBot, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
             )
     }
@@ -1482,6 +1487,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasPublicPhoto", chat.hasPublicPhoto)
         w.trueBooleanField("hasPersonalPhoto", chat.hasPersonalPhoto)
         w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
+        w.trueBooleanField("botReadsAllGroupMessages", chat.botReadsAllGroupMessages)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1638,7 +1644,7 @@ object ChatCacheCodec {
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false),
             defaultDisableNotification = fieldBoolean(fields, "defaultDisableNotification", false),
             blockListState = fieldInt(fields, "blockListState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),
-            videoChatState = fieldInt(fields, "videoChatState", 0),
+            videoChatState = fieldInt(fields, "videoChatState", 0), botReadsAllGroupMessages = fieldBoolean(fields, "botReadsAllGroupMessages", false),
             pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0),
             hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false),
             hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false),

@@ -183,6 +183,8 @@ class UserCacheFlow(
                 isDeletedAccount = user.type is TdApi.UserTypeDeleted,
                 isVerified = user.verificationStatus?.isVerified ?: false,
                 isBot = user.type is TdApi.UserTypeBot,
+                botReadsAllGroupMessages =
+                    (user.type as? TdApi.UserTypeBot)?.canReadAllGroupMessages ?: false,
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
                 restrictionState = restrictionState,
