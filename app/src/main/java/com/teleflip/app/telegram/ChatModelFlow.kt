@@ -323,7 +323,7 @@ class ChatModelFlow(
                 isCloseFriend = existingModel?.isCloseFriend ?: false, botCanJoinAttachmentMenu = existingModel?.botCanJoinAttachmentMenu ?: false,
                 restrictsNewChats = existingModel?.restrictsNewChats ?: false, botHasTopicSidebar = existingModel?.botHasTopicSidebar ?: false,
                 isSupport = existingModel?.isSupport ?: false, botSupportsGuestQueries = existingModel?.botSupportsGuestQueries ?: false,
-                isMutualContact = existingModel?.isMutualContact ?: false,
+                isMutualContact = existingModel?.isMutualContact ?: false, botActiveUserCount = existingModel?.botActiveUserCount ?: 0,
                 isContact = existingModel?.isContact ?: false, botCanManageBots = existingModel?.botCanManageBots ?: false,
                 isInaccessibleUser = existingModel?.isInaccessibleUser ?: false, botHasTopics = existingModel?.botHasTopics ?: false,
                 addedToAttachmentMenu = existingModel?.addedToAttachmentMenu ?: false, botAllowsTopicCreation = existingModel?.botAllowsTopicCreation ?: false,

@@ -69,7 +69,7 @@ class ChatListAdapterTest {
                 previewHidden = true,
                 storyPosterHidden = true,
                 hasCustomStorySound = true,
-                hasCustomSound = true, botCanJoinAttachmentMenu = true, botHasTopicSidebar = true,
+                hasCustomSound = true, botCanJoinAttachmentMenu = true, botHasTopicSidebar = true, botActiveUserCount = 1234,
                 muteUntilEpochSeconds = 4102444800L, botSupportsGuestQueries = true,
                 birthdateCode = 19920601, botCanManageBots = true, botHasTopics = true, botAllowsTopicCreation = true, botIsGuard = true,
                 secretChatOrigin = 1, botReadsAllGroupMessages = true, botCanJoinGroups = true, botNeedsLocation = true, botConnectsToBusiness = true,

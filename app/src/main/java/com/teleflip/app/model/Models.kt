@@ -1170,6 +1170,14 @@ data class ChatModel(
     // sidebar, and renders nothing. Display
     // only; never marks anything read.
     val botHasTopicSidebar: Boolean = false,
+    // Monthly active users of this direct
+    // chat's bot (TdApi.UserTypeBot
+    // .activeUserCount), kept live via
+    // UserCacheFlow (slice 424). Positive-
+    // only: 0 is unknown, not a bot, or no
+    // reported users, and renders nothing.
+    // Display only; never marks anything read.
+    val botActiveUserCount: Int = 0,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
