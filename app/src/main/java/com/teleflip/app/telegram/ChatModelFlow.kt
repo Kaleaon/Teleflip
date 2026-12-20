@@ -312,7 +312,7 @@ class ChatModelFlow(
                 myRoleState = existingModel?.myRoleState ?: 0, ratingAtMaximumLevel = existingModel?.ratingAtMaximumLevel ?: false,
                 basicGroupState = existingModel?.basicGroupState ?: 0, botHasMediaPreviews = existingModel?.botHasMediaPreviews ?: false,
                 botCanManageEmojiStatus = existingModel?.botCanManageEmojiStatus ?: false, botHasMenuButton = existingModel?.botHasMenuButton ?: false,
-                publicUsername = existingModel?.publicUsername ?: "",
+                publicUsername = existingModel?.publicUsername ?: "", botHasAffiliateProgram = existingModel?.botHasAffiliateProgram ?: false,
                 userLanguageCode = existingModel?.userLanguageCode ?: "", botInlinePlaceholder = existingModel?.botInlinePlaceholder ?: "",
                 // Live-only (UpdateChatActiveStories);
                 // carry over so a refresh does not wipe

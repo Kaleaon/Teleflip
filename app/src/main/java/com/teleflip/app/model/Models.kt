@@ -1228,6 +1228,10 @@ data class ChatModel(
     // Slice 435: botInfo.menuButton presence;
     // positive-only, text/url never stored.
     val botHasMenuButton: Boolean = false,
+    // Slice 436: botInfo.affiliateProgram
+    // presence; positive-only, program
+    // terms/IDs never stored.
+    val botHasAffiliateProgram: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

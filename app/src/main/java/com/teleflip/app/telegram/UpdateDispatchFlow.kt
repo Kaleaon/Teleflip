@@ -193,7 +193,7 @@ class UpdateDispatchFlow(
                             giftCount = fullInfo.giftCount, botPrivacyPolicyUrl = BotPrivacyPolicyLabel.normalize(fullInfo.botInfo?.privacyPolicyUrl),
                             setChatBackground = fullInfo.setChatBackground, botHasMediaPreviews = fullInfo.botInfo?.hasMediaPreviews ?: false,
                             botCanManageEmojiStatus = fullInfo.botInfo?.canManageEmojiStatus ?: false, botHasMenuButton = fullInfo.botInfo?.menuButton != null,
-                            hasPersonalChat = fullInfo.personalChatId != 0L,
+                            hasPersonalChat = fullInfo.personalChatId != 0L, botHasAffiliateProgram = fullInfo.botInfo?.affiliateProgram != null,
                             hasSharedTheme = fullInfo.shareTheme != null,
                             botVerified = fullInfo.botVerification != null,
                             sponsoredMessagesEnabled = fullInfo.hasSponsoredMessagesEnabled,
