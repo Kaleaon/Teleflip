@@ -1146,6 +1146,14 @@ data class ChatModel(
     // and renders nothing. Display only; never
     // marks anything read.
     val botIsGuard: Boolean = false,
+    // True when this direct chat's bot supports
+    // guest queries (TdApi.UserTypeBot
+    // .supportsGuestQueries), kept live via
+    // UserCacheFlow (slice 421). Positive-only:
+    // false is unknown, not a bot, or no guest
+    // queries, and renders nothing. Display
+    // only; never marks anything read.
+    val botSupportsGuestQueries: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

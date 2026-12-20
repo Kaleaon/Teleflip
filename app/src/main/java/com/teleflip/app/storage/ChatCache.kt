@@ -613,6 +613,11 @@ data class CachedChat(
     // keeps older lines decoding as unknown or
     // not a guard.
     val botIsGuard: Boolean = false,
+    // Slice 421 bot guest-queries marker,
+    // persisted for the same cold-start reason.
+    // Default false keeps older lines decoding
+    // as unknown or no guest queries.
+    val botSupportsGuestQueries: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -708,7 +713,7 @@ data class CachedChat(
             isMutualContact = isMutualContact,
             isContact = isContact, botCanManageBots = botCanManageBots, botHasTopics = botHasTopics,
             isInaccessibleUser = isInaccessibleUser, botAllowsTopicCreation = botAllowsTopicCreation, botIsGuard = botIsGuard,
-            addedToAttachmentMenu = addedToAttachmentMenu,
+            addedToAttachmentMenu = addedToAttachmentMenu, botSupportsGuestQueries = botSupportsGuestQueries,
             isDeletedAccount = isDeletedAccount,
             isVerified = isVerified, botCanJoinGroups = botCanJoinGroups, botConnectsToBusiness = botConnectsToBusiness,
             isBot = isBot, botReadsAllGroupMessages = botReadsAllGroupMessages, botNeedsLocation = botNeedsLocation,
@@ -810,7 +815,7 @@ data class CachedChat(
                 isMutualContact = model.isMutualContact,
                 isContact = model.isContact, botCanManageBots = model.botCanManageBots, botHasTopics = model.botHasTopics,
                 isInaccessibleUser = model.isInaccessibleUser, botAllowsTopicCreation = model.botAllowsTopicCreation, botIsGuard = model.botIsGuard,
-                addedToAttachmentMenu = model.addedToAttachmentMenu,
+                addedToAttachmentMenu = model.addedToAttachmentMenu, botSupportsGuestQueries = model.botSupportsGuestQueries,
                 isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
                 isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages, botConnectsToBusiness = model.botConnectsToBusiness,
                 isBot = model.isBot, botNeedsLocation = model.botNeedsLocation, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
@@ -1530,6 +1535,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botHasTopics", chat.botHasTopics)
         w.trueBooleanField("botAllowsTopicCreation", chat.botAllowsTopicCreation)
         w.trueBooleanField("botIsGuard", chat.botIsGuard)
+        w.trueBooleanField("botSupportsGuestQueries", chat.botSupportsGuestQueries)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1673,7 +1679,7 @@ object ChatCacheCodec {
             title = fieldString(fields, "title", ""),
             lastMessage = fieldString(fields, "lastMessage", ""),
             time = fieldString(fields, "time", ""),
-            unreadCount = fieldInt(fields, "unreadCount", 0),
+            unreadCount = fieldInt(fields, "unreadCount", 0), botSupportsGuestQueries = fieldBoolean(fields, "botSupportsGuestQueries", false),
             // Absent (pre-slice-275 cache lines) or explicit null
             // decodes as 0 via fieldInt's default.
             unreadMentionCount = fieldInt(fields, "unreadMentionCount", 0),

@@ -322,7 +322,7 @@ class ChatModelFlow(
                 // supergroup fields above.
                 isCloseFriend = existingModel?.isCloseFriend ?: false,
                 restrictsNewChats = existingModel?.restrictsNewChats ?: false,
-                isSupport = existingModel?.isSupport ?: false,
+                isSupport = existingModel?.isSupport ?: false, botSupportsGuestQueries = existingModel?.botSupportsGuestQueries ?: false,
                 isMutualContact = existingModel?.isMutualContact ?: false,
                 isContact = existingModel?.isContact ?: false, botCanManageBots = existingModel?.botCanManageBots ?: false,
                 isInaccessibleUser = existingModel?.isInaccessibleUser ?: false, botHasTopics = existingModel?.botHasTopics ?: false,
