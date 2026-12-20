@@ -154,7 +154,11 @@ class ChatListOptionsDialogs(
 
     fun showChatListOptionsMenu() {
         commitInputEngines()
-        val focusedChat = hosts.nav.focusedOrTopChat()
+        val rawFocusedChat = hosts.nav.focusedOrTopChat()
+        val focusedChat =
+            rawFocusedChat?.let { chat ->
+                telegramManager.chats.value.find { it.id == chat.id } ?: chat
+            }
         val options = mutableListOf<MenuOption>()
 
         options.add(
