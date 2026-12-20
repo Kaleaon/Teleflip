@@ -321,7 +321,7 @@ class ChatModelFlow(
                 // TdApi.Chat: carry over like the
                 // supergroup fields above.
                 isCloseFriend = existingModel?.isCloseFriend ?: false, botCanJoinAttachmentMenu = existingModel?.botCanJoinAttachmentMenu ?: false,
-                restrictsNewChats = existingModel?.restrictsNewChats ?: false,
+                restrictsNewChats = existingModel?.restrictsNewChats ?: false, botHasTopicSidebar = existingModel?.botHasTopicSidebar ?: false,
                 isSupport = existingModel?.isSupport ?: false, botSupportsGuestQueries = existingModel?.botSupportsGuestQueries ?: false,
                 isMutualContact = existingModel?.isMutualContact ?: false,
                 isContact = existingModel?.isContact ?: false, botCanManageBots = existingModel?.botCanManageBots ?: false,

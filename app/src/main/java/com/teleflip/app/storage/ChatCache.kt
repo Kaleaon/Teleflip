@@ -623,6 +623,11 @@ data class CachedChat(
     // reason. Default false keeps older lines
     // decoding as unknown or cannot be added.
     val botCanJoinAttachmentMenu: Boolean = false,
+    // Slice 423 bot topic-sidebar marker,
+    // persisted for the same cold-start
+    // reason. Default false keeps older lines
+    // decoding as unknown or no topic sidebar.
+    val botHasTopicSidebar: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -715,7 +720,7 @@ data class CachedChat(
             isCloseFriend = isCloseFriend,
             restrictsNewChats = restrictsNewChats,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
-            isMutualContact = isMutualContact,
+            isMutualContact = isMutualContact, botHasTopicSidebar = botHasTopicSidebar,
             isContact = isContact, botCanManageBots = botCanManageBots, botHasTopics = botHasTopics,
             isInaccessibleUser = isInaccessibleUser, botAllowsTopicCreation = botAllowsTopicCreation, botIsGuard = botIsGuard,
             addedToAttachmentMenu = addedToAttachmentMenu, botSupportsGuestQueries = botSupportsGuestQueries,
@@ -817,7 +822,7 @@ data class CachedChat(
                 isCloseFriend = model.isCloseFriend,
                 restrictsNewChats = model.restrictsNewChats,
                 isSupport = model.isSupport, botCanJoinAttachmentMenu = model.botCanJoinAttachmentMenu,
-                isMutualContact = model.isMutualContact,
+                isMutualContact = model.isMutualContact, botHasTopicSidebar = model.botHasTopicSidebar,
                 isContact = model.isContact, botCanManageBots = model.botCanManageBots, botHasTopics = model.botHasTopics,
                 isInaccessibleUser = model.isInaccessibleUser, botAllowsTopicCreation = model.botAllowsTopicCreation, botIsGuard = model.botIsGuard,
                 addedToAttachmentMenu = model.addedToAttachmentMenu, botSupportsGuestQueries = model.botSupportsGuestQueries,
@@ -1542,6 +1547,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botIsGuard", chat.botIsGuard)
         w.trueBooleanField("botSupportsGuestQueries", chat.botSupportsGuestQueries)
         w.trueBooleanField("botCanJoinAttachmentMenu", chat.botCanJoinAttachmentMenu)
+        w.trueBooleanField("botHasTopicSidebar", chat.botHasTopicSidebar)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1683,7 +1689,7 @@ object ChatCacheCodec {
         return CachedChat(
             id = fieldLong(fields, "id", 0L),
             title = fieldString(fields, "title", ""), botCanJoinAttachmentMenu = fieldBoolean(fields, "botCanJoinAttachmentMenu", false),
-            lastMessage = fieldString(fields, "lastMessage", ""),
+            lastMessage = fieldString(fields, "lastMessage", ""), botHasTopicSidebar = fieldBoolean(fields, "botHasTopicSidebar", false),
             time = fieldString(fields, "time", ""),
             unreadCount = fieldInt(fields, "unreadCount", 0), botSupportsGuestQueries = fieldBoolean(fields, "botSupportsGuestQueries", false),
             // Absent (pre-slice-275 cache lines) or explicit null

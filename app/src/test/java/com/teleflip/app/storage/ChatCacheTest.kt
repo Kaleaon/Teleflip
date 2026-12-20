@@ -165,7 +165,7 @@ class ChatCacheTest {
         assertEquals(false, legacy?.isPollsOffGroup)
         assertEquals(false, legacy?.isInfoLockedGroup)
         assertEquals(false, legacy?.isTopicsLockedGroup)
-        assertEquals(false, legacy?.isTagEditableGroup)
+        assertEquals(listOf(false, false), listOf(legacy?.isTagEditableGroup, legacy?.botHasTopicSidebar))
         assertEquals(listOf(0, 0, false, false), listOf(legacy?.secretChatState, legacy?.secretChatOrigin, legacy?.botAllowsTopicCreation, legacy?.botIsGuard))
         assertEquals(listOf(false, false, false), listOf(legacy?.hasHiddenMembers, legacy?.hasAggressiveAntiSpamEnabled, legacy?.botHasTopics))
         assertEquals(listOf(false, false, false), listOf(legacy?.usesUnofficialApp, legacy?.botSupportsGuestQueries, legacy?.botCanJoinAttachmentMenu))
@@ -330,7 +330,7 @@ class ChatCacheTest {
                 isOtherMessagesOffGroup = true,
                 isPollsOffGroup = true,
                 isInfoLockedGroup = true,
-                isTopicsLockedGroup = true, botSupportsGuestQueries = true, botCanJoinAttachmentMenu = true,
+                isTopicsLockedGroup = true, botSupportsGuestQueries = true, botCanJoinAttachmentMenu = true, botHasTopicSidebar = true,
                 isTagEditableGroup = true, secretChatOrigin = 1, botCanManageBots = true, botHasTopics = true, botAllowsTopicCreation = true, botIsGuard = true,
                 secretChatState = 2, hasBusinessInfo = true, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
                 hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true, mainProfileTabState = 1,
@@ -661,7 +661,7 @@ class ChatCacheTest {
             "isAdministeredDirectMessagesGroup",
             "signMessages",
             "boostLevel", "userRatingLevel", "botReadsAllGroupMessages", "botCanJoinGroups", "botNeedsLocation", "botConnectsToBusiness", "botCanManageBots",
-            "memberCount", "botHasTopics", "botAllowsTopicCreation", "botIsGuard", "botSupportsGuestQueries", "botCanJoinAttachmentMenu",
+            "memberCount", "botHasTopics", "botAllowsTopicCreation", "botIsGuard", "botSupportsGuestQueries", "botCanJoinAttachmentMenu", "botHasTopicSidebar",
             "supergroupCreatedDate",
             "myRoleState",
             "basicGroupState",
@@ -785,7 +785,7 @@ private fun sampleChat(id: Long): CachedChat =
         myRoleState = 2,
         basicGroupState = 2,
         publicUsername = "linkpoint_flip",
-        userLanguageCode = "en", botCanJoinAttachmentMenu = true,
+        userLanguageCode = "en", botCanJoinAttachmentMenu = true, botHasTopicSidebar = true,
         isVerified = true, botHasTopics = true, botAllowsTopicCreation = true, botIsGuard = true, botSupportsGuestQueries = true,
         isBot = true, botReadsAllGroupMessages = true, botCanJoinGroups = true, botNeedsLocation = true, botConnectsToBusiness = true, botCanManageBots = true,
     )

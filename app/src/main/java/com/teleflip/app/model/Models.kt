@@ -1162,6 +1162,14 @@ data class ChatModel(
     // bot, or cannot be added, and renders
     // nothing. Display only; never marks read.
     val botCanJoinAttachmentMenu: Boolean = false,
+    // True when this direct chat's bot has a
+    // topic sidebar (TdApi.UserTypeBot
+    // .hasTopicSidebar), kept live via
+    // UserCacheFlow (slice 423). Positive-only:
+    // false is unknown, not a bot, or no topic
+    // sidebar, and renders nothing. Display
+    // only; never marks anything read.
+    val botHasTopicSidebar: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
