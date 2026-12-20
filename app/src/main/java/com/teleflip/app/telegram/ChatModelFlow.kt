@@ -317,7 +317,7 @@ class ChatModelFlow(
                 // Live-only (UpdateChatActiveStories);
                 // carry over so a refresh does not wipe
                 // the last reported story state.
-                activeStoryState = existingModel?.activeStoryState ?: 0,
+                activeStoryState = existingModel?.activeStoryState ?: 0, botCanVerifyAccounts = existingModel?.botCanVerifyAccounts ?: false,
                 // User-side flag (TdApi.User), not in
                 // TdApi.Chat: carry over like the
                 // supergroup fields above.

@@ -194,7 +194,7 @@ class UpdateDispatchFlow(
                             setChatBackground = fullInfo.setChatBackground, botHasMediaPreviews = fullInfo.botInfo?.hasMediaPreviews ?: false,
                             botCanManageEmojiStatus = fullInfo.botInfo?.canManageEmojiStatus ?: false, botHasMenuButton = fullInfo.botInfo?.menuButton != null,
                             hasPersonalChat = fullInfo.personalChatId != 0L, botHasAffiliateProgram = fullInfo.botInfo?.affiliateProgram != null,
-                            hasSharedTheme = fullInfo.shareTheme != null,
+                            hasSharedTheme = fullInfo.shareTheme != null, botCanVerifyAccounts = fullInfo.botInfo?.verificationParameters != null,
                             botVerified = fullInfo.botVerification != null,
                             sponsoredMessagesEnabled = fullInfo.hasSponsoredMessagesEnabled,
                             voiceNotesRestricted = fullInfo.hasRestrictedVoiceAndVideoNoteMessages,

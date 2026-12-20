@@ -1232,6 +1232,10 @@ data class ChatModel(
     // presence; positive-only, program
     // terms/IDs never stored.
     val botHasAffiliateProgram: Boolean = false,
+    // Slice 437: botInfo.verificationParameters
+    // presence; positive-only, organization/
+    // icon/description never stored.
+    val botCanVerifyAccounts: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

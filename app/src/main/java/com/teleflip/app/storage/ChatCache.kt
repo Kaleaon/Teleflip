@@ -666,6 +666,8 @@ data class CachedChat(
     val botHasMenuButton: Boolean = false,
     // Slice 436 bot affiliate-program marker, cold-start.
     val botHasAffiliateProgram: Boolean = false,
+    // Slice 437 bot can-verify marker, cold-start.
+    val botCanVerifyAccounts: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -752,7 +754,7 @@ data class CachedChat(
             memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews, botCanManageEmojiStatus = botCanManageEmojiStatus,
             supergroupCreatedDate = supergroupCreatedDate, botHasMenuButton = botHasMenuButton,
             myRoleState = myRoleState, botHasAffiliateProgram = botHasAffiliateProgram,
-            basicGroupState = basicGroupState,
+            basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts,
             publicUsername = publicUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl,
             userLanguageCode = userLanguageCode, botInlinePlaceholder = botInlinePlaceholder,
             isCloseFriend = isCloseFriend,
@@ -855,7 +857,7 @@ data class CachedChat(
                 supergroupCreatedDate = model.supergroupCreatedDate, botCanManageEmojiStatus = model.botCanManageEmojiStatus,
                 myRoleState = model.myRoleState, botHasMenuButton = model.botHasMenuButton,
                 basicGroupState = model.basicGroupState, botHasAffiliateProgram = model.botHasAffiliateProgram,
-                publicUsername = model.publicUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl,
+                publicUsername = model.publicUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl, botCanVerifyAccounts = model.botCanVerifyAccounts,
                 userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder,
                 isCloseFriend = model.isCloseFriend,
                 restrictsNewChats = model.restrictsNewChats,
@@ -1594,6 +1596,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botCanManageEmojiStatus", chat.botCanManageEmojiStatus)
         w.trueBooleanField("botHasMenuButton", chat.botHasMenuButton)
         w.trueBooleanField("botHasAffiliateProgram", chat.botHasAffiliateProgram)
+        w.trueBooleanField("botCanVerifyAccounts", chat.botCanVerifyAccounts)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1774,7 +1777,7 @@ object ChatCacheCodec {
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false), botHasMenuButton = fieldBoolean(fields, "botHasMenuButton", false),
             botHasAffiliateProgram = fieldBoolean(fields, "botHasAffiliateProgram", false),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
-            isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false),
+            isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false), botCanVerifyAccounts = fieldBoolean(fields, "botCanVerifyAccounts", false),
             secretChatState = fieldInt(fields, "secretChatState", 0), secretChatOrigin = fieldInt(fields, "secretChatOrigin", 0),
             hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false), previewHidden = fieldBoolean(fields, "previewHidden", false),
             hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
