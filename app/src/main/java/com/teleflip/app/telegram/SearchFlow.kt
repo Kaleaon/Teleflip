@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * sender/text/time formatting arrive as seams so behaviour is
  * unchanged.
  */
+@Suppress("LongParameterList")
 class SearchFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
@@ -35,6 +36,7 @@ class SearchFlow(
     private val getSenderDisplayName: (TdApi.Message) -> String,
     private val extractMessageTextForMessage: (TdApi.Message?) -> String,
     private val formatTime: (Long) -> String,
+    private val addPublicSearchChat: (TdApi.Chat) -> Unit = { chat -> resultHandler.onResult(chat) },
 ) {
     fun searchChats(
         query: String,
@@ -214,7 +216,7 @@ class SearchFlow(
             for (id in ids) {
                 tdClient()?.send(TdApi.GetChat(id)) { chatObj ->
                     if (chatObj is TdApi.Chat) {
-                        resultHandler.onResult(chatObj)
+                        addPublicSearchChat(chatObj)
                         // addOrUpdateChat stages the model in pendingChats
                         // and only flushes it to chatMap on the 120 ms
                         // batch job, so read the staged model here —

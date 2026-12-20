@@ -4,87 +4,102 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="?attr/tfSurface"
-    android:padding="8dp">
+    android:background="?attr/tfSurface">
 
-    <!-- Pack type and count -->
-    <TextView
-        android:id="@+id/tv_pack_meta"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Sticker Pack • 0 stickers"
-        android:textColor="?attr/tfFocusGold"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:gravity="center"
-        android:paddingBottom="2dp" />
-
-    <!-- Pack title -->
-    <TextView
-        android:id="@+id/tv_pack_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Sticker Pack"
-        android:textColor="?attr/tfTextPrimary"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        android:maxLines="1"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:paddingBottom="2dp" />
-
-    <!-- Install status -->
-    <TextView
-        android:id="@+id/tv_pack_status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Not installed"
-        android:textColor="?attr/tfTextSecondary"
-        android:textSize="12sp"
-        android:gravity="center"
-        android:paddingBottom="4dp" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="?attr/tfSoftkeyDivider"
-        android:layout_marginBottom="4dp" />
-
-    <!-- 3-Column Sticker Grid with Empty View -->
-    <FrameLayout
+    <LinearLayout
+        android:id="@+id/layout_pack_preview_content"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:padding="8dp">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rv_pack_preview_grid"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:descendantFocusability="afterDescendants"
-            android:focusable="true"
-            android:focusableInTouchMode="true" />
-
+        <!-- Pack type and count -->
         <TextView
-            android:id="@+id/tv_pack_preview_empty"
+            android:id="@+id/tv_pack_meta"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sticker Pack • 0 stickers"
+            android:textColor="?attr/tfFocusGold"
+            android:textSize="12sp"
+            android:textStyle="bold"
             android:gravity="center"
-            android:text="No stickers in this pack"
+            android:paddingBottom="2dp" />
+
+        <!-- Pack title -->
+        <TextView
+            android:id="@+id/tv_pack_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sticker Pack"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:paddingBottom="2dp" />
+
+        <!-- Install status -->
+        <TextView
+            android:id="@+id/tv_pack_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Not installed"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp"
-            android:visibility="gone" />
-    </FrameLayout>
+            android:gravity="center"
+            android:paddingBottom="4dp" />
 
-    <TextView
-        android:id="@+id/tv_pack_preview_hint"
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/tfSoftkeyDivider"
+            android:layout_marginBottom="4dp" />
+
+        <!-- 3-Column Sticker Grid with Empty View -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_pack_preview_grid"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:descendantFocusability="afterDescendants"
+                android:focusable="true"
+                android:focusableInTouchMode="true" />
+
+            <TextView
+                android:id="@+id/tv_pack_preview_empty"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="No stickers in this pack"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/tv_pack_preview_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="D-pad Browse • * Save Favorite"
+            android:textColor="?attr/tfTextSecondary"
+            android:textSize="12sp"
+            android:gravity="center"
+            android:paddingTop="2dp" />
+
+    </LinearLayout>
+
+    <View
+        android:id="@+id/view_pack_preview_softkey_divider"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="D-pad Browse • * Save Favorite"
-        android:textColor="?attr/tfTextSecondary"
-        android:textSize="12sp"
-        android:gravity="center"
-        android:paddingTop="2dp" />
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider" />
 
     <include layout="@layout/layout_softkeys" />
 

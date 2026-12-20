@@ -1,7 +1,11 @@
 package com.teleflip.app.telegram
 
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.SharedPreferences
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -9,17 +13,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import java.util.concurrent.CopyOnWriteArrayList
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -270,4 +279,193 @@ class PaidMessageFlowTest {
                 Dispatchers.resetMain()
             }
         }
+
+    @Test
+    fun updateOutgoingPaidMessageStarCountOmitsZeroForUnknownFreeChatWithoutCopyingMap() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val chatMap = mutableMapOf<Long, ChatModel>()
+            val priceFlow =
+                PaidMessagePriceFlow(
+                    scope = CoroutineScope(SupervisorJob() + dispatcher),
+                    sendQuery = { TdApi.Ok() },
+                    chatMap = chatMap,
+                    mutateChat = { _, _ -> false },
+                    tag = "PaidMessageFlowTest",
+                )
+
+            val initialMap = priceFlow.outgoingPaidMessageStarCounts.value
+            priceFlow.updateOutgoingPaidMessageStarCount(chatId = 101L, starCount = 0L)
+            assertTrue(priceFlow.outgoingPaidMessageStarCounts.value.isEmpty())
+            assertSame(initialMap, priceFlow.outgoingPaidMessageStarCounts.value)
+
+            priceFlow.updateOutgoingPaidMessageStarCount(chatId = 101L, starCount = 25L)
+            assertEquals(25L, priceFlow.outgoingPaidMessageStarCounts.value[101L])
+
+            priceFlow.updateOutgoingPaidMessageStarCount(chatId = 101L, starCount = 0L)
+            assertTrue(priceFlow.outgoingPaidMessageStarCounts.value.isEmpty())
+            assertEquals(0L, priceFlow.getOutgoingPaidMessageStarCount(101L))
+        }
+
+    @Test
+    fun refreshOutgoingPaidMessageStarCountThrottlesWithinTtlDeduplicatesInFlightAndSupportsForceRefresh() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                var now = 1_000L
+                var serverPrice = 0L
+                var gate: CompletableDeferred<Unit>? = null
+                val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
+                val chatMap =
+                    mutableMapOf(
+                        10L to
+                            ChatModel(
+                                id = 10L,
+                                title = "Free Alice",
+                                lastMessage = "",
+                                time = "",
+                                unreadCount = 0,
+                                chatType = ChatType.DIRECT,
+                                avatarLetters = "FA",
+                            ),
+                    )
+                val priceFlow =
+                    PaidMessagePriceFlow(
+                        scope = CoroutineScope(SupervisorJob() + dispatcher),
+                        sendQuery = { req ->
+                            requests.add(req)
+                            gate?.await()
+                            TdApi.UserFullInfo().apply { outgoingPaidMessageStarCount = serverPrice }
+                        },
+                        chatMap = chatMap,
+                        mutateChat = { id, transform ->
+                            val cur = chatMap[id] ?: return@PaidMessagePriceFlow false
+                            chatMap[id] = transform(cur)
+                            true
+                        },
+                        tag = "PaidMessageFlowTest",
+                        nowMs = { now },
+                        refreshTtlMs = 5_000L,
+                    )
+
+                // Concurrent opens deduplicate to a single in-flight RPC
+                val firstGate = CompletableDeferred<Unit>()
+                gate = firstGate
+                val results = mutableListOf<Long>()
+                priceFlow.refreshOutgoingPaidMessageStarCount(10L, forceRefresh = false) { results.add(it) }
+                priceFlow.refreshOutgoingPaidMessageStarCount(10L, forceRefresh = false) { results.add(it) }
+                runCurrent()
+                assertEquals(1, requests.filterIsInstance<TdApi.GetUserFullInfo>().size)
+
+                firstGate.complete(Unit)
+                advanceUntilIdle()
+                assertEquals(listOf(0L, 0L), results)
+                assertTrue(priceFlow.outgoingPaidMessageStarCounts.value.isEmpty())
+
+                // Second open within TTL skips GetUserFullInfo
+                gate = null
+                now += 2_000L
+                var cachedResult = -1L
+                priceFlow.refreshOutgoingPaidMessageStarCount(10L, forceRefresh = false) { cachedResult = it }
+                advanceUntilIdle()
+                assertEquals(0L, cachedResult)
+                assertEquals(1, requests.filterIsInstance<TdApi.GetUserFullInfo>().size)
+
+                // forceRefresh bypasses TTL and fetches updated price
+                serverPrice = 40L
+                var forcedResult = -1L
+                priceFlow.refreshOutgoingPaidMessageStarCount(10L, forceRefresh = true) { forcedResult = it }
+                advanceUntilIdle()
+                assertEquals(40L, forcedResult)
+                assertEquals(2, requests.filterIsInstance<TdApi.GetUserFullInfo>().size)
+
+                // After TTL expires, normal refresh queries again
+                now += 6_000L
+                serverPrice = 55L
+                var expiredResult = -1L
+                priceFlow.refreshOutgoingPaidMessageStarCount(10L, forceRefresh = false) { expiredResult = it }
+                advanceUntilIdle()
+                assertEquals(55L, expiredResult)
+                assertEquals(3, requests.filterIsInstance<TdApi.GetUserFullInfo>().size)
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun onTrimMemoryCriticalClearsCachedPricesAndRefreshTimestamps() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                var now = 1_000L
+                val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
+                val chatMap =
+                    mutableMapOf(
+                        10L to
+                            ChatModel(
+                                id = 10L,
+                                title = "Creator",
+                                lastMessage = "",
+                                time = "",
+                                unreadCount = 0,
+                                chatType = ChatType.DIRECT,
+                                avatarLetters = "CR",
+                            ),
+                    )
+                val priceFlow =
+                    PaidMessagePriceFlow(
+                        scope = CoroutineScope(SupervisorJob() + dispatcher),
+                        sendQuery = { req ->
+                            requests.add(req)
+                            TdApi.UserFullInfo().apply { outgoingPaidMessageStarCount = 20L }
+                        },
+                        chatMap = chatMap,
+                        mutateChat = { id, transform ->
+                            val cur = chatMap[id] ?: return@PaidMessagePriceFlow false
+                            chatMap[id] = transform(cur)
+                            true
+                        },
+                        tag = "PaidMessageFlowTest",
+                        nowMs = { now },
+                        refreshTtlMs = 60_000L,
+                    )
+
+                priceFlow.refreshOutgoingPaidMessageStarCount(10L, forceRefresh = false)
+                advanceUntilIdle()
+                assertEquals(20L, priceFlow.outgoingPaidMessageStarCounts.value[10L])
+                assertEquals(1, requests.size)
+
+                // Tier 1 trim preserves lookup caches and refresh timestamps
+                priceFlow.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+                assertEquals(20L, priceFlow.outgoingPaidMessageStarCounts.value[10L])
+                priceFlow.refreshOutgoingPaidMessageStarCount(10L, forceRefresh = false)
+                advanceUntilIdle()
+                assertEquals(1, requests.size)
+
+                // Tier 2 trim clears both cached prices and refresh timestamps
+                priceFlow.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+                assertTrue(priceFlow.outgoingPaidMessageStarCounts.value.isEmpty())
+                priceFlow.refreshOutgoingPaidMessageStarCount(10L, forceRefresh = false)
+                advanceUntilIdle()
+                assertEquals(2, requests.size)
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun telegramManagerOnTrimMemoryCriticalClearsPaidMessagePriceFlow() {
+        val context = mock(Context::class.java)
+        val prefs = mock(SharedPreferences::class.java)
+        `when`(context.getSharedPreferences(anyString(), anyInt())).thenReturn(prefs)
+        val manager = TelegramManager(context)
+
+        manager.updateOutgoingPaidMessageStarCount(chatId = 55L, starCount = 30L)
+        assertEquals(30L, manager.outgoingPaidMessageStarCounts.value[55L])
+
+        manager.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        assertTrue(manager.outgoingPaidMessageStarCounts.value.isEmpty())
+    }
 }

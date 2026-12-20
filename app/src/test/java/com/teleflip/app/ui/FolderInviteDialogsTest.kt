@@ -3,6 +3,7 @@
 package com.teleflip.app.ui
 
 import android.os.Looper
+import android.view.KeyEvent
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -15,7 +16,9 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -188,5 +191,87 @@ class FolderInviteDialogsTest {
         assertNotNull(expiredDialog)
         val expiredTitle = expiredDialog!!.findViewById<TextView>(R.id.tv_menu_title).text.toString()
         assertTrue(expiredTitle.contains("expired", ignoreCase = true))
+    }
+
+    @Test
+    fun togglingChatUpdatesPreviewInPlaceAndPreservesFocusOnToggledRow() {
+        val menus = createFeatureMenus()
+        menus.openTelegramLink("https://t.me/addlist/workTeam26")
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        rv.layout(0, 0, 480, 800)
+
+        // Focus second missing chat row (index 2 -> chat 202L) and toggle it with Center softkey
+        val secondChatItem = rv.findViewHolderForAdapterPosition(2)!!.itemView
+        secondChatItem.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        shadowOf(Looper.getMainLooper()).idle()
+        rv.layout(0, 0, 480, 800)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertSame("Toggling a chat must update the existing OptionsMenuDialog in place", dialog, ShadowDialog.getLatestDialog())
+        assertTrue("Dialog should remain open after toggling a chat", dialog.isShowing)
+
+        val confirmLabel =
+            rv.findViewHolderForAdapterPosition(0)!!
+                .itemView
+                .findViewById<TextView>(R.id.tv_option_label)
+                .text
+                .toString()
+        val toggledLabel =
+            rv.findViewHolderForAdapterPosition(2)!!
+                .itemView
+                .findViewById<TextView>(R.id.tv_option_label)
+                .text
+                .toString()
+        assertTrue("Confirm label should reflect updated selection count", confirmLabel.contains("(+1 new)"))
+        assertTrue("Toggled chat row should be unchecked", toggledLabel.startsWith("☐"))
+
+        val focusedPos = dialog.currentFocus?.let { rv.findContainingViewHolder(it)?.adapterPosition }
+        assertEquals("Focus must stay on toggled row index 2 instead of resetting to row 0", 2, focusedPos)
+
+        // Confirm at index 0 dismisses the dialog cleanly and submits only the remaining selected chat (201L)
+        rv.findViewHolderForAdapterPosition(0)?.itemView?.performClick()
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse("Confirming should dismiss the preview dialog", dialog.isShowing)
+        val addCall = sentQueries.filterIsInstance<TdApi.AddChatFolderByInviteLink>().firstOrNull()
+        assertNotNull(addCall)
+        assertEquals(listOf(201L), addCall?.chatIds?.toList())
+    }
+
+    @Test
+    fun closeOptionAndBackDismissPreviewDialogWithoutAddingFolder() {
+        val menus = createFeatureMenus()
+        menus.openTelegramLink("https://t.me/addlist/workTeam26")
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val firstDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val firstRv = firstDialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        firstRv.layout(0, 0, 480, 800)
+        val closePos = firstRv.adapter!!.itemCount - 1
+        firstRv.findViewHolderForAdapterPosition(closePos)?.itemView?.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse("Clicking Close should dismiss the preview dialog", firstDialog.isShowing)
+        assertTrue(sentQueries.filterIsInstance<TdApi.AddChatFolderByInviteLink>().isEmpty())
+
+        // Open again and dismiss with Back key
+        menus.openTelegramLink("https://t.me/addlist/workTeam26")
+        Thread.sleep(250)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val secondDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(secondDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse("Pressing Back should dismiss the preview dialog", secondDialog.isShowing)
+        assertTrue(sentQueries.filterIsInstance<TdApi.AddChatFolderByInviteLink>().isEmpty())
     }
 }

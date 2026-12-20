@@ -1,0 +1,441 @@
+package com.teleflip.app.mcp.control
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.mockito.Mockito
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.Socket
+import java.security.SecureRandom
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+class McpControlTest {
+    private lateinit var fakePrefs: InMemorySharedPreferences
+    private lateinit var mockContext: Context
+
+    @Before
+    fun setUp() {
+        McpControl.resetForTesting()
+        fakePrefs = InMemorySharedPreferences()
+        mockContext = Mockito.mock(Context::class.java)
+        Mockito.`when`(mockContext.applicationContext).thenReturn(mockContext)
+        Mockito.`when`(mockContext.getSharedPreferences("mcp_control", Context.MODE_PRIVATE)).thenReturn(fakePrefs)
+    }
+
+    @After
+    fun tearDown() {
+        McpControl.resetForTesting()
+    }
+
+    @Test
+    fun repeatedEnableDisableKeepsAtMostOneActiveSocketAndRelayThread() {
+        val openSockets = AtomicInteger(0)
+        val maxConcurrentSockets = AtomicInteger(0)
+        val observedTimeouts = CopyOnWriteArrayList<Int>()
+        val createdSockets = CopyOnWriteArrayList<BlockingFakeSocket>()
+
+        McpControl.initialBackoffMs = 50L
+        McpControl.socketConnector = { _, _, timeoutMs ->
+            observedTimeouts.add(timeoutMs)
+            val sock =
+                BlockingFakeSocket(
+                    onOpen = {
+                        val active = openSockets.incrementAndGet()
+                        maxConcurrentSockets.accumulateAndGet(active, Math::max)
+                    },
+                    onClose = {
+                        openSockets.decrementAndGet()
+                    },
+                )
+            createdSockets.add(sock)
+            sock
+        }
+
+        repeat(6) {
+            McpControl.enable(mockContext)
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (createdSockets.size <= it && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10L)
+            }
+            assertTrue("Expected at most one active relay thread", activeRelayThreadCount() <= 1)
+            McpControl.disable()
+            waitUntil(2_000L) { openSockets.get() == 0 && activeRelayThreadCount() == 0 }
+        }
+
+        assertTrue("Expected fake socket connector to be invoked", observedTimeouts.isNotEmpty())
+        assertTrue("All socket connects must use 15s timeout", observedTimeouts.all { it == 15_000 })
+        assertEquals(0, openSockets.get())
+        assertEquals(0, activeRelayThreadCount())
+        assertTrue("Expected at most one concurrent open socket, saw ${maxConcurrentSockets.get()}", maxConcurrentSockets.get() <= 1)
+        assertTrue("All created sockets must be closed", createdSockets.all { it.isClosed })
+    }
+
+    @Test
+    fun disableInterruptsBackoffSleepPromptlyAndNeverClosesSocketOnCallerThread() {
+        val callerThread = Thread.currentThread()
+        val closeOnCallerThread = AtomicBoolean(false)
+        val socketClosedLatch = CountDownLatch(1)
+        val enteredBackoffLatch = CountDownLatch(1)
+        val firstConnectLatch = CountDownLatch(1)
+        val connectAttempt = AtomicInteger(0)
+
+        McpControl.initialBackoffMs = 30_000L
+        McpControl.socketConnector = { _, _, _ ->
+            if (connectAttempt.incrementAndGet() == 1) {
+                firstConnectLatch.countDown()
+                BlockingFakeSocket(
+                    onOpen = {},
+                    onClose = {
+                        if (Thread.currentThread() == callerThread) {
+                            closeOnCallerThread.set(true)
+                        }
+                        socketClosedLatch.countDown()
+                    },
+                )
+            } else {
+                enteredBackoffLatch.countDown()
+                throw IOException("simulated relay failure")
+            }
+        }
+
+        // First test: disable() closes active socket off the caller thread.
+        McpControl.enable(mockContext)
+        assertTrue("Relay should connect first socket", firstConnectLatch.await(2, TimeUnit.SECONDS))
+        // Wait briefly for socket attachment.
+        Thread.sleep(50L)
+        McpControl.disable()
+        assertTrue("Socket should close asynchronously", socketClosedLatch.await(2, TimeUnit.SECONDS))
+        assertFalse("Socket.close() must never run on caller thread", closeOnCallerThread.get())
+        waitUntil(2_000L) { activeRelayThreadCount() == 0 }
+
+        // Second test: disable() during a 30s backoff sleep interrupts thread promptly.
+        McpControl.enable(mockContext)
+        assertTrue("Relay should fail connect and enter backoff sleep", enteredBackoffLatch.await(2, TimeUnit.SECONDS))
+        val relayThread = McpControl.activeRelayThreadForTesting()
+        assertNotNull(relayThread)
+        Thread.sleep(50L)
+        val startNanos = System.nanoTime()
+        McpControl.disable()
+        relayThread!!.join(2_000L)
+        val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
+        assertFalse("Relay thread should terminate promptly after disable()", relayThread.isAlive)
+        assertTrue("Expected prompt interrupt well below 30s backoff, took ${elapsedMs}ms", elapsedMs < 2_000L)
+        assertNull(McpControl.activeRelayThreadForTesting())
+    }
+
+    @Test
+    fun concurrentLogAndEventsPreserveEntriesWith200CapAndNoPerLogPrefsRewrite() {
+        McpControl.logFlushDelayMs = 200L
+        // Hydrate prefs first.
+        McpControl.events(mockContext)
+
+        val threadCount = 6
+        val perThreadWithinCap = 25
+        val executor = Executors.newFixedThreadPool(threadCount)
+        val startLatch = CountDownLatch(1)
+        val doneLatch = CountDownLatch(threadCount)
+        val readSnapshots = CopyOnWriteArrayList<List<String>>()
+
+        repeat(threadCount) { worker ->
+            executor.execute {
+                startLatch.await()
+                repeat(perThreadWithinCap) { i ->
+                    McpControl.log("w$worker-msg-$i")
+                    if (i % 5 == 0) {
+                        readSnapshots.add(McpControl.events(mockContext))
+                    }
+                }
+                doneLatch.countDown()
+            }
+        }
+        startLatch.countDown()
+        assertTrue(doneLatch.await(5, TimeUnit.SECONDS))
+
+        val totalWithinCap = threadCount * perThreadWithinCap
+        val allEvents = McpControl.events(mockContext)
+        assertEquals("No entries should be lost under concurrency", totalWithinCap, allEvents.size)
+        for (worker in 0 until threadCount) {
+            for (i in 0 until perThreadWithinCap) {
+                assertTrue(
+                    "Missing entry w$worker-msg-$i",
+                    allEvents.any { it.endsWith(" w$worker-msg-$i") },
+                )
+            }
+        }
+        assertTrue(
+            "Expected lazy coalesced SharedPreferences writes, not per-log writes (${fakePrefs.applyCount.get()} vs $totalWithinCap)",
+            fakePrefs.applyCount.get() < 5,
+        )
+
+        // Now exceed the 200-entry cap and verify cap enforcement.
+        repeat(150) { idx ->
+            McpControl.log("overflow-$idx")
+        }
+        val capped = McpControl.events(mockContext)
+        assertEquals(200, capped.size)
+        assertTrue(capped.last().endsWith(" overflow-149"))
+
+        // Wait for lazy flush to land on background thread.
+        waitUntil(2_000L) {
+            fakePrefs.getString("events", "")?.contains("overflow-149") == true
+        }
+        assertNotEquals(
+            "SharedPreferences flush must happen off caller thread",
+            Thread.currentThread().name,
+            fakePrefs.lastApplyThreadName,
+        )
+        assertTrue(
+            "Total prefs writes should remain tiny compared to 300 logs (${fakePrefs.applyCount.get()})",
+            fakePrefs.applyCount.get() < 10,
+        )
+        executor.shutdownNow()
+    }
+
+    @Test
+    fun sendFrameProducesValidRfc6455MaskedFramesReusingSharedSecureRandom() {
+        val nextBytesCalls = AtomicInteger(0)
+        val fixedMask = byteArrayOf(0x12, 0x34, 0x56, 0x78)
+        McpControl.secureRandom =
+            object : SecureRandom() {
+                override fun nextBytes(bytes: ByteArray) {
+                    nextBytesCalls.incrementAndGet()
+                    for (i in bytes.indices) {
+                        bytes[i] = fixedMask[i % fixedMask.size]
+                    }
+                }
+            }
+
+        val payloads =
+            listOf(
+                ByteArray(0),
+                "hello-teleflip".toByteArray(Charsets.UTF_8),
+                ByteArray(200) { (it and 0xFF).toByte() },
+                ByteArray(70_000) { ((it * 7) and 0xFF).toByte() },
+            )
+
+        for (payload in payloads) {
+            val out = ByteArrayOutputStream()
+            McpControl.sendFrame(out, 1, payload)
+            val wire = out.toByteArray()
+
+            assertEquals((0x80 or 1).toByte(), wire[0])
+            val second = wire[1].toInt() and 0xFF
+            assertTrue("Client frames must set MASK bit", (second and 0x80) != 0)
+            val lenCode = second and 0x7F
+            val (decodedLen, maskOffset) =
+                when {
+                    payload.size < 126 -> {
+                        assertEquals(payload.size, lenCode)
+                        payload.size to 2
+                    }
+                    payload.size <= 0xFFFF -> {
+                        assertEquals(126, lenCode)
+                        val len16 = ((wire[2].toInt() and 0xFF) shl 8) or (wire[3].toInt() and 0xFF)
+                        len16 to 4
+                    }
+                    else -> {
+                        assertEquals(127, lenCode)
+                        var len64 = 0L
+                        for (i in 0 until 8) {
+                            len64 = (len64 shl 8) or (wire[2 + i].toLong() and 0xFFL)
+                        }
+                        len64.toInt() to 10
+                    }
+                }
+            assertEquals(payload.size, decodedLen)
+            val wireMask = wire.copyOfRange(maskOffset, maskOffset + 4)
+            assertArrayEquals(fixedMask, wireMask)
+
+            val payloadOffset = maskOffset + 4
+            assertEquals(payloadOffset + payload.size, wire.size)
+            val unmasked = ByteArray(payload.size)
+            for (i in payload.indices) {
+                unmasked[i] = (wire[payloadOffset + i].toInt() xor wireMask[i and 3].toInt()).toByte()
+            }
+            assertArrayEquals(payload, unmasked)
+        }
+
+        assertEquals("Shared SecureRandom instance should be reused for all frames", payloads.size, nextBytesCalls.get())
+    }
+
+    private fun activeRelayThreadCount(): Int = Thread.getAllStackTraces().keys.count { it.name == "mcp-control-relay" && it.isAlive }
+
+    private fun waitUntil(
+        timeoutMs: Long,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(15L)
+        }
+    }
+
+    private class BlockingFakeSocket(
+        onOpen: () -> Unit,
+        private val onClose: () -> Unit,
+    ) : Socket() {
+        private val closed = AtomicBoolean(false)
+        private val closeLatch = CountDownLatch(1)
+
+        init {
+            onOpen()
+        }
+
+        override fun isClosed(): Boolean = closed.get()
+
+        override fun close() {
+            if (closed.compareAndSet(false, true)) {
+                closeLatch.countDown()
+                onClose()
+            }
+        }
+
+        override fun getInputStream(): InputStream =
+            object : InputStream() {
+                override fun read(): Int {
+                    try {
+                        closeLatch.await()
+                    } catch (ignored: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                    throw IOException("socket closed")
+                }
+            }
+
+        override fun getOutputStream(): OutputStream =
+            object : OutputStream() {
+                override fun write(b: Int) {
+                    if (closed.get()) throw IOException("socket closed")
+                }
+            }
+    }
+
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val values = LinkedHashMap<String, String>()
+        val applyCount = AtomicInteger(0)
+
+        @Volatile
+        var lastApplyThreadName: String? = null
+
+        @Synchronized
+        override fun getAll(): MutableMap<String, *> = HashMap(values)
+
+        @Synchronized
+        override fun getString(
+            key: String?,
+            defValue: String?,
+        ): String? = values[key] ?: defValue
+
+        override fun getStringSet(
+            key: String?,
+            defValues: MutableSet<String>?,
+        ): MutableSet<String>? = defValues
+
+        override fun getInt(
+            key: String?,
+            defValue: Int,
+        ): Int = defValue
+
+        override fun getLong(
+            key: String?,
+            defValue: Long,
+        ): Long = defValue
+
+        override fun getFloat(
+            key: String?,
+            defValue: Float,
+        ): Float = defValue
+
+        override fun getBoolean(
+            key: String?,
+            defValue: Boolean,
+        ): Boolean = defValue
+
+        @Synchronized
+        override fun contains(key: String?): Boolean = values.containsKey(key)
+
+        override fun edit(): SharedPreferences.Editor =
+            object : SharedPreferences.Editor {
+                private val pending = LinkedHashMap<String, String?>()
+
+                override fun putString(
+                    key: String?,
+                    value: String?,
+                ): SharedPreferences.Editor {
+                    if (key != null) pending[key] = value
+                    return this
+                }
+
+                override fun putStringSet(
+                    key: String?,
+                    values: MutableSet<String>?,
+                ): SharedPreferences.Editor = this
+
+                override fun putInt(
+                    key: String?,
+                    value: Int,
+                ): SharedPreferences.Editor = this
+
+                override fun putLong(
+                    key: String?,
+                    value: Long,
+                ): SharedPreferences.Editor = this
+
+                override fun putFloat(
+                    key: String?,
+                    value: Float,
+                ): SharedPreferences.Editor = this
+
+                override fun putBoolean(
+                    key: String?,
+                    value: Boolean,
+                ): SharedPreferences.Editor = this
+
+                override fun remove(key: String?): SharedPreferences.Editor {
+                    if (key != null) pending[key] = null
+                    return this
+                }
+
+                override fun clear(): SharedPreferences.Editor {
+                    pending.clear()
+                    return this
+                }
+
+                override fun commit(): Boolean {
+                    apply()
+                    return true
+                }
+
+                override fun apply() {
+                    applyCount.incrementAndGet()
+                    lastApplyThreadName = Thread.currentThread().name
+                    synchronized(this@InMemorySharedPreferences) {
+                        for ((k, v) in pending) {
+                            if (v == null) values.remove(k) else values[k] = v
+                        }
+                    }
+                }
+            }
+
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+    }
+}

@@ -74,6 +74,10 @@ class MediaMessageActions(
                     notify("Downloading view-once media…", false)
                 },
                 messageUpdates = telegramManager.messages,
+                downloadProgress = telegramManager.downloadProgress,
+                onRetryDownload = { fileId ->
+                    telegramManager.retryDownload(fileId)
+                },
             )
         dialog.show()
         return dialog
@@ -120,6 +124,10 @@ class MediaMessageActions(
                     telegramManager.downloadFilePriority(fileId)
                     notify("Prioritizing media download...", false)
                 },
+                downloadProgress = telegramManager.downloadProgress,
+                onRetryDownload = { fileId ->
+                    telegramManager.retryDownload(fileId)
+                },
             ).apply {
                 this.titleProvider = titleProvider
             }
@@ -153,7 +161,7 @@ class MediaMessageActions(
                 context = activity,
                 title = ChecklistPolicy.menuTitle(msg),
                 options = buildChecklistMenuOptions(msg),
-                centerSoftkeyLabel = "Toggle",
+                centerSoftkeyLabel = "Select",
                 dismissOnSelect = false,
             )
         val liveJob =
@@ -180,9 +188,14 @@ class MediaMessageActions(
     private fun buildChecklistMenuOptions(msg: MessageModel): List<MenuOption> {
         val options = mutableListOf<MenuOption>()
         val canMark = ChecklistPolicy.canMarkTasksAsDone(msg)
+        val taskSoftkeyLabel = if (canMark) "Toggle" else "Select"
         msg.checklistTasks.forEachIndexed { idx, task ->
             options.add(
-                MenuOption(idx + 1, ChecklistPolicy.taskRowLabel(task)) {
+                MenuOption(
+                    id = idx + 1,
+                    title = ChecklistPolicy.taskRowLabel(task),
+                    centerSoftkeyLabel = taskSoftkeyLabel,
+                ) {
                     if (!canMark) {
                         notify("Only the checklist creator can mark tasks done", false)
                     } else if (task.isDone) {
@@ -203,7 +216,11 @@ class MediaMessageActions(
         }
         if (ChecklistPolicy.canAddTasks(msg)) {
             options.add(
-                MenuOption(options.size + 1, "+ Add Task") {
+                MenuOption(
+                    id = options.size + 1,
+                    title = "+ Add Task",
+                    centerSoftkeyLabel = "Add",
+                ) {
                     showAddChecklistTaskDialog(msg)
                 },
             )

@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -321,5 +322,39 @@ class PaidMessageUiFlowTest {
         recoveryDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
         assertTrue(requests.any { it is TdApi.SearchPublicChat && it.username.equals("PremiumBot", ignoreCase = true) })
+    }
+
+    @Test
+    fun coordinatorBoundsPendingSendsAndClearsOnTrimMemoryAndDestroy() {
+        val field = MainActivity::class.java.getDeclaredField("paidMessageSendCoordinatorLazy").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val coordinatorLazy = field.get(activity) as Lazy<PaidMessageSendCoordinator>
+        val coordinator = coordinatorLazy.value
+
+        val totalChats = PaidMessageSendCoordinator.MAX_PENDING_SENDS + 4
+        for (i in 1..totalChats) {
+            val chat = freeChat.copy(id = 8000L + i, title = "Chat $i")
+            coordinator.confirmAndSend(chat = chat, messageCount = 1) {}
+        }
+
+        assertEquals(PaidMessageSendCoordinator.MAX_PENDING_SENDS, coordinator.pendingSendCountForTesting())
+        assertFalse("Oldest pending send must be evicted", coordinator.hasPendingSendForTesting(8001L))
+        assertTrue("Newest pending send must be retained", coordinator.hasPendingSendForTesting(8000L + totalChats))
+
+        activity.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(0, coordinator.pendingSendCountForTesting())
+
+        val destroyController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val destroyActivity = destroyController.get()
+
+        @Suppress("UNCHECKED_CAST")
+        val destroyCoordinator = (field.get(destroyActivity) as Lazy<PaidMessageSendCoordinator>).value
+        destroyCoordinator.confirmAndSend(chat = freeChat, messageCount = 1) {}
+        assertEquals(1, destroyCoordinator.pendingSendCountForTesting())
+
+        destroyController.pause().stop().destroy()
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, destroyCoordinator.pendingSendCountForTesting())
     }
 }

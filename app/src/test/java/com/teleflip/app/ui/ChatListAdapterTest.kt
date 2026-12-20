@@ -65,11 +65,23 @@ class ChatListAdapterTest {
                 hasScheduledMessages = true,
                 unreadMentionCount = 2,
                 hasProtectedContent = true,
+                mentionAlertsOff = true,
+                pinnedAlertsOff = true,
             )
-        assertEquals(" · @alice_bot · @2 · scheduled · protected · verified · bot", chatMetaSuffix(rich))
+        // With time present, chatMetaSuffix caps to 1 prioritized suffix (actionable outranks identity/group).
+        assertEquals(" · @2", chatMetaSuffix(rich))
+        // With blank time, chatMetaSuffix allows up to 2 prioritized suffixes.
+        assertEquals(" · @2 · scheduled", chatMetaSuffix(rich.copy(time = "")))
+        // Secondary profile alert markers render when no higher-tier suffix is set.
+        assertEquals(
+            " · mention alerts off · pinned alerts off",
+            chatMetaSuffix(plain.copy(time = "", mentionAlertsOff = true, pinnedAlertsOff = true)),
+        )
         assertEquals(
             listOfNotNull(
                 com.teleflip.app.model.PublicUsernameLabel.contentDescription(rich.publicUsername),
+                com.teleflip.app.model.MentionNotificationsLabel.contentDescription(rich.mentionAlertsOff),
+                com.teleflip.app.model.PinnedNotificationsLabel.contentDescription(rich.pinnedAlertsOff),
                 com.teleflip.app.model.VerifiedLabel.contentDescription(rich.isVerified),
                 com.teleflip.app.model.BotLabel.contentDescription(rich.isBot),
                 com.teleflip.app.model.ScheduledMessagesLabel.contentDescription(rich.hasScheduledMessages),

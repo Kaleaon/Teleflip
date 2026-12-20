@@ -10,7 +10,6 @@ import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
-import java.util.Locale
 
 /** Live view getters for [FocusedMessageSoftkeys]; the views
  * are re-bound on every conversation render, so they are read
@@ -118,21 +117,14 @@ class FocusedMessageSoftkeys(
             MediaType.VOICE, MediaType.AUDIO -> {
                 val isPlaying = msg.mediaFilePath != null && voicePlayer().isPlayingPath(msg.mediaFilePath)
                 val isPaused = msg.mediaFilePath != null && voicePlayer().isPausedPath(msg.mediaFilePath)
-                if (isPlaying) {
-                    val speedText = String.format(Locale.US, "Speed %.1fx", voicePlayer().currentSpeed)
-                    updateFocusedSoftkeys(msg, rightLabel, speedText) {
-                        voicePlayer().cyclePlaybackSpeed()
-                        views.messageAdapter()?.setPlaybackSpeed(voicePlayer().currentSpeed)
-                        updateSoftkeysForFocusedMessage(chat, msg)
+                val primaryLabel =
+                    when {
+                        isPlaying -> "Pause"
+                        isPaused -> "Resume"
+                        else -> "Play"
                     }
-                } else {
-                    updateFocusedSoftkeys(
-                        msg,
-                        rightLabel,
-                        if (isPaused) "Resume" else "Play",
-                    ) {
-                        menus.voicePlayback().handlePlayVoiceMessage(msg)
-                    }
+                updateFocusedSoftkeys(msg, rightLabel, primaryLabel) {
+                    menus.voicePlayback().handlePlayVoiceMessage(msg)
                 }
             }
             MediaType.LOCATION -> {

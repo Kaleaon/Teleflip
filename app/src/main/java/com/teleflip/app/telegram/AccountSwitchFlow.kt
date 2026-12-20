@@ -91,6 +91,7 @@ class AccountSwitchFlow(
     private val clearPendingSenderRefs: () -> Unit,
     private val resetChatCacheSavedState: () -> Unit,
     private val clearSavedMessages: () -> Unit = {},
+    private val resetNotificationMuteState: () -> Unit = {},
 ) {
     /**
      * Switch the active account slot (parity B12 slice 2). The
@@ -188,6 +189,7 @@ class AccountSwitchFlow(
         setCurrentUserIsPremium(false)
         groupMembersCache.clear()
         chatNotificationSettingsCache.clear()
+        resetNotificationMuteState()
         supergroupToChatIdMap.clear()
         forumCheckedSupergroups.clear()
         downloadedFilePaths.clear()

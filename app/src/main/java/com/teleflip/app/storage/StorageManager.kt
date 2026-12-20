@@ -3,6 +3,7 @@ package com.teleflip.app.storage
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Environment
@@ -60,7 +61,6 @@ object StorageManager {
     private const val PREF_AUTO_DOWNLOAD = "pref_auto_download_media"
     private const val PREF_KEEP_MEDIA = "pref_keep_media_days"
     private const val PREF_SAVE_TO_DOWNLOADS = "pref_save_to_downloads"
-    private const val PREF_SYNC_CONTACTS = "pref_sync_contacts"
 
     private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -69,6 +69,7 @@ object StorageManager {
     private const val BYTES_PER_GB = 1024L * 1024L * 1024L
     const val SECONDS_PER_DAY = 86400
     const val DEFAULT_CACHE_TTL_MS = 15_000L
+    internal const val NETWORK_TYPE_CACHE_TTL_MS = 2_000L
 
     private data class SdCardCache(
         val directory: File?,
@@ -83,6 +84,11 @@ object StorageManager {
 
     @Volatile
     private var sdCardCache: SdCardCache? = null
+
+    @Volatile
+    private var cachedAutoDownloadConfig: AutoDownloadConfig? = null
+
+    private val activeNetworkTypeCache = ActiveNetworkTypeCache()
 
     private val sdRefreshInFlight = AtomicBoolean(false)
 
@@ -111,6 +117,8 @@ object StorageManager {
     fun invalidateCache() {
         FallbackMediaResolver.clearResolvedPathCache()
         sdCardCache = null
+        cachedAutoDownloadConfig = null
+        activeNetworkTypeCache.invalidate()
         sdRefreshInFlight.set(false)
         internalFilesDirCache.clear()
         sdFilesDirCache.clear()
@@ -640,26 +648,12 @@ object StorageManager {
         return null
     }
 
-    fun getAutoDownloadMode(context: Context): AutoDownloadMode {
-        val prefs = getPrefs(context)
-        val raw = prefs.getString(PREF_AUTO_DOWNLOAD, AutoDownloadMode.WIFI_ONLY.name)
-        return try {
-            AutoDownloadMode.valueOf(raw ?: AutoDownloadMode.WIFI_ONLY.name)
-        } catch (_: Exception) {
-            AutoDownloadMode.WIFI_ONLY
-        }
+    fun getAutoDownloadConfig(context: Context): AutoDownloadConfig {
+        cachedAutoDownloadConfig?.let { return it }
+        val config = AutoDownloadPolicy.readConfig(getPrefs(context), PREF_AUTO_DOWNLOAD)
+        cachedAutoDownloadConfig = config
+        return config
     }
-
-    fun setAutoDownloadMode(
-        context: Context,
-        mode: AutoDownloadMode,
-    ) {
-        val prefs = getPrefs(context)
-        prefs.edit().putString(PREF_AUTO_DOWNLOAD, mode.name).apply()
-        AutoDownloadPolicy.writeConfig(prefs, AutoDownloadPolicy.migrateLegacyMode(mode))
-    }
-
-    fun getAutoDownloadConfig(context: Context): AutoDownloadConfig = AutoDownloadPolicy.readConfig(getPrefs(context), PREF_AUTO_DOWNLOAD)
 
     fun getNetworkAutoDownloadPolicy(
         context: Context,
@@ -672,11 +666,13 @@ object StorageManager {
         policy: NetworkAutoDownloadPolicy,
     ) {
         AutoDownloadPolicy.writeNetworkPolicy(getPrefs(context), network, policy)
+        cachedAutoDownloadConfig = cachedAutoDownloadConfig?.withPolicy(network, policy)
     }
 
     fun resetAutoDownloadConfig(context: Context): AutoDownloadConfig {
         val defaults = AutoDownloadPolicy.defaultConfig()
         AutoDownloadPolicy.writeConfig(getPrefs(context), defaults)
+        cachedAutoDownloadConfig = defaults
         return defaults
     }
 
@@ -694,30 +690,7 @@ object StorageManager {
         return getNetworkAutoDownloadPolicy(context, profile).shouldAutoDownload(mediaType, fileBytes)
     }
 
-    fun getActiveNetworkType(context: Context): ActiveNetworkType {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        return if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-            ActiveNetworkType.OFFLINE
-        } else if (
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-        ) {
-            ActiveNetworkType.WIFI
-        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
-            val isRoamingByCaps =
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
-            val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-            if (isRoamingByCaps || tm?.isNetworkRoaming == true) {
-                ActiveNetworkType.ROAMING
-            } else {
-                ActiveNetworkType.MOBILE
-            }
-        } else {
-            ActiveNetworkType.OFFLINE
-        }
-    }
+    fun getActiveNetworkType(context: Context): ActiveNetworkType = activeNetworkTypeCache.get(context, timeProvider)
 
     fun getKeepMediaDuration(context: Context): KeepMediaDuration {
         val prefs = getPrefs(context)
@@ -745,38 +718,125 @@ object StorageManager {
         val prefs = getPrefs(context)
         prefs.edit().putBoolean(PREF_SAVE_TO_DOWNLOADS, enabled).apply()
     }
+}
 
-    fun isSyncContactsEnabled(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(PREF_SYNC_CONTACTS, true)
-    }
+private class ActiveNetworkTypeCache {
+    private data class Entry(
+        val type: ActiveNetworkType,
+        val timestamp: Long,
+    )
 
-    fun setSyncContactsEnabled(
+    @Volatile
+    private var cached: Entry? = null
+
+    private val callbackLock = Any()
+
+    @Volatile
+    private var registeredCm: ConnectivityManager? = null
+
+    @Volatile
+    private var registeredCallback: ConnectivityManager.NetworkCallback? = null
+
+    @Volatile
+    private var attemptedCm: ConnectivityManager? = null
+
+    fun get(
         context: Context,
-        enabled: Boolean,
-    ) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(PREF_SYNC_CONTACTS, enabled).apply()
+        timeProvider: () -> Long,
+    ): ActiveNetworkType {
+        val now = timeProvider()
+        val entry = cached
+        if (entry != null && now - entry.timestamp in 0 until StorageManager.NETWORK_TYPE_CACHE_TTL_MS) {
+            return entry.type
+        }
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm != null) {
+            ensureCallbackRegistered(cm)
+        }
+        val resolved = resolveActiveNetworkType(context, cm)
+        cached = Entry(resolved, now)
+        return resolved
     }
 
-    fun copyMediaFiles(
-        fromDir: File,
-        toDir: File,
-    ): Int {
-        if (!fromDir.exists() || !fromDir.isDirectory) return 0
-        if (!toDir.exists()) toDir.mkdirs()
-        var count = 0
-        fromDir.walkTopDown().forEach { file ->
-            if (file.isFile) {
-                val relPath = file.relativeTo(fromDir).path
-                val destFile = File(toDir, relPath)
-                destFile.parentFile?.mkdirs()
-                if (!destFile.exists() || destFile.length() != file.length()) {
-                    file.copyTo(destFile, overwrite = true)
-                    count++
+    fun invalidate() {
+        cached = null
+        synchronized(callbackLock) {
+            unregisterCallbackLocked()
+            attemptedCm = null
+        }
+    }
+
+    private fun ensureCallbackRegistered(cm: ConnectivityManager) {
+        if (attemptedCm == cm) return
+        synchronized(callbackLock) {
+            if (attemptedCm == cm) return
+            unregisterCallbackLocked()
+            attemptedCm = cm
+            val callback =
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        cached = null
+                    }
+
+                    override fun onLost(network: Network) {
+                        cached = null
+                    }
+
+                    override fun onCapabilitiesChanged(
+                        network: Network,
+                        networkCapabilities: NetworkCapabilities,
+                    ) {
+                        cached = null
+                    }
                 }
+            try {
+                cm.registerDefaultNetworkCallback(callback)
+                registeredCm = cm
+                registeredCallback = callback
+            } catch (ignored: Throwable) {
+                // Fall back to the short TTL when callback registration fails.
             }
         }
-        return count
+    }
+
+    private fun unregisterCallbackLocked() {
+        val callback = registeredCallback
+        val cm = registeredCm
+        registeredCallback = null
+        registeredCm = null
+        if (callback != null && cm != null) {
+            try {
+                cm.unregisterNetworkCallback(callback)
+            } catch (ignored: Throwable) {
+                // Ignore cleanup failures if already unregistered.
+            }
+        }
+    }
+
+    private fun resolveActiveNetworkType(
+        context: Context,
+        cm: ConnectivityManager?,
+    ): ActiveNetworkType {
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        return if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            ActiveNetworkType.OFFLINE
+        } else if (
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        ) {
+            ActiveNetworkType.WIFI
+        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            val isRoamingByCaps =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+            val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            if (isRoamingByCaps || tm?.isNetworkRoaming == true) {
+                ActiveNetworkType.ROAMING
+            } else {
+                ActiveNetworkType.MOBILE
+            }
+        } else {
+            ActiveNetworkType.OFFLINE
+        }
     }
 }
