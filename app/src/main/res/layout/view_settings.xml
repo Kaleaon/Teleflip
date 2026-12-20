@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/scroll_settings"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/tfBackground"
@@ -9,22 +11,33 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="12dp">
 
+        <!-- Header Bar -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:layout_marginBottom="16dp">
+            android:paddingBottom="8dp">
 
             <com.teleflip.app.ui.SectionHeaderView
+                android:id="@+id/tv_settings_title"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Settings &amp; Configuration"
+                android:text="Settings"
                 android:textColor="?attr/tfAccent"
                 android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_settings_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Keys 1-7"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -34,749 +47,1243 @@
                 android:text="[#] 123"
                 android:textColor="?attr/tfFocusGold"
                 android:textSize="12sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Profile Section -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/tfSoftkeyDivider"
+            android:layout_marginBottom="10dp" />
+
+        <!-- ========================================================= -->
+        <!-- Settings Hub (Profile Card + 7 Categories + Log Out)       -->
+        <!-- ========================================================= -->
         <LinearLayout
-            android:id="@+id/layout_settings_profile_card"
+            android:id="@+id/layout_settings_hub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Profile Summary Card -->
+            <LinearLayout
+                android:id="@+id/layout_settings_profile_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_item_selector"
+                android:padding="12dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusUp="@id/layout_settings_profile_card"
+                android:nextFocusDown="@id/row_settings_cat_account"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:id="@+id/tv_settings_user"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Account: Not logged in"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_settings_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Status: Disconnected"
+                    android:textColor="?attr/tfTextSecondary"
+                    android:textSize="12sp"
+                    android:layout_marginTop="2dp" />
+            </LinearLayout>
+
+            <!-- 1. Account & Profile -->
+            <LinearLayout
+                android:id="@+id/row_settings_cat_account"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusUp="@id/layout_settings_profile_card"
+                android:nextFocusDown="@id/row_settings_cat_notifications"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:gravity="center"
+                    android:text="1"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_badge_text"
+                    android:background="@drawable/bg_settings_badge_selector"
+                    android:duplicateParentState="true" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="6dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Account &amp; Profile"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:singleLine="true"
+                        android:ellipsize="end" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Photo, Phone, Accounts, Folders"
+                        android:textColor="?attr/tfTextSecondary"
+                        android:textSize="12sp"
+                        android:singleLine="true"
+                        android:ellipsize="end" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_chevron"
+                    android:duplicateParentState="true" />
+            </LinearLayout>
+
+            <!-- 2. Notifications & Contacts -->
+            <LinearLayout
+                android:id="@+id/row_settings_cat_notifications"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusUp="@id/row_settings_cat_account"
+                android:nextFocusDown="@id/row_settings_cat_privacy"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:gravity="center"
+                    android:text="2"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_badge_text"
+                    android:background="@drawable/bg_settings_badge_selector"
+                    android:duplicateParentState="true" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="6dp"
+                    android:text="Notifications &amp; Contacts"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_chevron"
+                    android:duplicateParentState="true" />
+            </LinearLayout>
+
+            <!-- 3. Privacy & Security -->
+            <LinearLayout
+                android:id="@+id/row_settings_cat_privacy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusUp="@id/row_settings_cat_notifications"
+                android:nextFocusDown="@id/row_settings_cat_appearance"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:gravity="center"
+                    android:text="3"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_badge_text"
+                    android:background="@drawable/bg_settings_badge_selector"
+                    android:duplicateParentState="true" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="6dp"
+                    android:text="Privacy &amp; Security"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_chevron"
+                    android:duplicateParentState="true" />
+            </LinearLayout>
+
+            <!-- 4. Appearance & Keypad -->
+            <LinearLayout
+                android:id="@+id/row_settings_cat_appearance"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusUp="@id/row_settings_cat_privacy"
+                android:nextFocusDown="@id/row_settings_cat_storage"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:gravity="center"
+                    android:text="4"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_badge_text"
+                    android:background="@drawable/bg_settings_badge_selector"
+                    android:duplicateParentState="true" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="6dp"
+                    android:text="Appearance &amp; Keypad"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_chevron"
+                    android:duplicateParentState="true" />
+            </LinearLayout>
+
+            <!-- 5. Storage & Media -->
+            <LinearLayout
+                android:id="@+id/row_settings_cat_storage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusUp="@id/row_settings_cat_appearance"
+                android:nextFocusDown="@id/row_settings_cat_backup"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:gravity="center"
+                    android:text="5"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_badge_text"
+                    android:background="@drawable/bg_settings_badge_selector"
+                    android:duplicateParentState="true" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="6dp"
+                    android:text="Storage &amp; Media"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_chevron"
+                    android:duplicateParentState="true" />
+            </LinearLayout>
+
+            <!-- 6. Backup & Support -->
+            <LinearLayout
+                android:id="@+id/row_settings_cat_backup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusUp="@id/row_settings_cat_storage"
+                android:nextFocusDown="@id/row_settings_cat_developer"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:gravity="center"
+                    android:text="6"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_badge_text"
+                    android:background="@drawable/bg_settings_badge_selector"
+                    android:duplicateParentState="true" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="6dp"
+                    android:text="Backup &amp; Support"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_chevron"
+                    android:duplicateParentState="true" />
+            </LinearLayout>
+
+            <!-- 7. Developer & API -->
+            <LinearLayout
+                android:id="@+id/row_settings_cat_developer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusUp="@id/row_settings_cat_backup"
+                android:nextFocusDown="@id/btn_logout"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="24dp"
+                    android:minHeight="24dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:gravity="center"
+                    android:text="7"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_badge_text"
+                    android:background="@drawable/bg_settings_badge_selector"
+                    android:duplicateParentState="true" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="6dp"
+                    android:text="Developer &amp; API"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/color_settings_chevron"
+                    android:duplicateParentState="true" />
+            </LinearLayout>
+
+            <!-- Log Out Button -->
+            <Button
+                android:id="@+id/btn_logout"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Log Out"
+                android:textColor="?attr/tfTextError"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/row_settings_cat_developer"
+                android:nextFocusDown="@id/btn_logout"
+                android:layout_marginBottom="16dp" />
+        </LinearLayout>
+
+        <!-- ========================================================= -->
+        <!-- Category 1: Account & Profile                             -->
+        <!-- ========================================================= -->
+        <LinearLayout
+            android:id="@+id/layout_settings_cat_account"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:background="@drawable/bg_item_selector"
-            android:padding="12dp"
-            android:focusable="true"
-            android:clickable="true"
-            android:nextFocusUp="@id/layout_settings_profile_card"
-            android:nextFocusDown="@id/liv_api_id"
-            android:layout_marginBottom="12dp">
+            android:visibility="gone">
 
-            <TextView
-                android:id="@+id/tv_settings_user"
-                android:layout_width="wrap_content"
+            <!-- Profile Photo Button (parity C12) -->
+            <Button
+                android:id="@+id/btn_profile_photo"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Account: Not logged in"
+                android:text="🖼️ Profile Photo: Set One"
                 android:textColor="?attr/tfTextPrimary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_profile_photo"
+                android:nextFocusDown="@id/btn_change_phone"
+                android:layout_marginBottom="10dp" />
 
-            <TextView
-                android:id="@+id/tv_settings_status"
-                android:layout_width="wrap_content"
+            <!-- Change Phone Number Button (parity D1) -->
+            <Button
+                android:id="@+id/btn_change_phone"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Status: Disconnected"
-                android:textColor="?attr/tfTextSecondary"
-                android:textSize="12sp"
-                android:layout_marginTop="2dp" />
+                android:text="📞 Change Phone Number"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_profile_photo"
+                android:nextFocusDown="@id/btn_accounts"
+                android:layout_marginBottom="10dp" />
 
+            <!-- Accounts (parity B12): switch / add up to 3 accounts -->
+            <Button
+                android:id="@+id/btn_accounts"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="👥 Accounts"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_change_phone"
+                android:nextFocusDown="@id/btn_chat_folders"
+                android:layout_marginBottom="10dp" />
+
+            <!-- Chat Folders Manager -->
+            <Button
+                android:id="@+id/btn_chat_folders"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📁 Chat Folders"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_accounts"
+                android:nextFocusDown="@id/btn_star_subscriptions"
+                android:layout_marginBottom="10dp" />
+
+            <!-- Star Subscriptions -->
+            <Button
+                android:id="@+id/btn_star_subscriptions"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⭐ Star Subscriptions"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_chat_folders"
+                android:nextFocusDown="@id/btn_star_subscriptions"
+                android:layout_marginBottom="16dp" />
         </LinearLayout>
 
-        <!-- API ID Setting -->
-        <com.teleflip.app.ui.LabeledInputView
-            android:id="@+id/liv_api_id"
-            xmlns:app="http://schemas.android.com/apk/res-auto"
+        <!-- ========================================================= -->
+        <!-- Category 2: Notifications & Contacts                      -->
+        <!-- ========================================================= -->
+        <LinearLayout
+            android:id="@+id/layout_settings_cat_notifications"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:nextFocusUp="@id/layout_settings_profile_card"
-            android:nextFocusDown="@id/liv_api_hash"
-            app:inputLabel="Telegram API ID:"
-            app:inputHint="e.g. 21724"
-            app:inputType="number"
-            app:inputSingleLine="true" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <!-- API HASH Setting -->
-        <com.teleflip.app.ui.LabeledInputView
-            android:id="@+id/liv_api_hash"
-            xmlns:app="http://schemas.android.com/apk/res-auto"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:nextFocusUp="@id/liv_api_id"
-            android:nextFocusDown="@id/btn_keypad_timeout"
-            app:inputLabel="Telegram API Hash:"
-            app:inputHint="e.g. 3e0cb5da..."
-            app:inputType="text"
-            app:inputSingleLine="true" />
+            <!-- Closed Flip-Phone Background Push / Polling Toggle -->
+            <Button
+                android:id="@+id/btn_toggle_bg_notifications"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔔 Closed-Flip Background Push: ON"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_toggle_bg_notifications"
+                android:nextFocusDown="@id/btn_notification_scopes"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Keypad Timeout Setting -->
-        <Button
-            android:id="@+id/btn_keypad_timeout"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="⏱ Multi-tap Timeout: 500 ms (Normal)"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/liv_api_hash"
-            android:nextFocusDown="@id/btn_undo_timeout"
-            android:layout_marginBottom="12dp" />
+            <!-- Notifications & Sounds (TDLib scope mute & preview settings) -->
+            <Button
+                android:id="@+id/btn_notification_scopes"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔔 Notifications &amp; Sounds"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_toggle_bg_notifications"
+                android:nextFocusDown="@id/btn_sync_contacts"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Undo Timeout Setting -->
-        <Button
-            android:id="@+id/btn_undo_timeout"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="↩ Undo Timeout: 5s (Default)"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_keypad_timeout"
-            android:nextFocusDown="@id/btn_toggle_bg_notifications"
-            android:layout_marginBottom="12dp" />
+            <!-- Sync Contacts Toggle -->
+            <Button
+                android:id="@+id/btn_sync_contacts"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="👥 Sync Contacts: ON"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_notification_scopes"
+                android:nextFocusDown="@id/btn_sync_contacts"
+                android:layout_marginBottom="16dp" />
+        </LinearLayout>
 
-        <!-- Closed Flip-Phone Background Push / Polling Toggle -->
-        <Button
-            android:id="@+id/btn_toggle_bg_notifications"
-            style="@style/Widget.TeleFlip.Button.Action42"
+        <!-- ========================================================= -->
+        <!-- Category 3: Privacy & Security                            -->
+        <!-- ========================================================= -->
+        <LinearLayout
+            android:id="@+id/layout_settings_cat_privacy"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🔔 Closed-Flip Background Push: ON"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_undo_timeout"
-            android:nextFocusDown="@id/btn_notification_scopes"
-            android:layout_marginBottom="12dp" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <!-- Notifications & Sounds (TDLib scope mute & preview settings) -->
-        <Button
-            android:id="@+id/btn_notification_scopes"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🔔 Notifications &amp; Sounds"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_toggle_bg_notifications"
-            android:nextFocusDown="@id/btn_sync_contacts"
-            android:layout_marginBottom="12dp" />
+            <Button
+                android:id="@+id/btn_telegram_privacy"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🛡️ Telegram Privacy"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_telegram_privacy"
+                android:nextFocusDown="@id/btn_archive_mute_non_contacts"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Sync Contacts Toggle -->
-        <Button
-            android:id="@+id/btn_sync_contacts"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="👥 Sync Contacts: ON"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_notification_scopes"
-            android:nextFocusDown="@id/btn_edit_profile"
-            android:layout_marginBottom="12dp" />
+            <Button
+                android:id="@+id/btn_archive_mute_non_contacts"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📥 Archive &amp; Mute Non-Contacts"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_telegram_privacy"
+                android:nextFocusDown="@id/btn_account_ttl"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Edit Profile Button -->
-        <Button
-            android:id="@+id/btn_edit_profile"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="👤 Edit Profile (Name, Bio, Username)"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_sync_contacts"
-            android:nextFocusDown="@id/btn_profile_photo"
-            android:layout_marginBottom="12dp" />
+            <Button
+                android:id="@+id/btn_account_ttl"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⏳ Account Auto-Delete"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_archive_mute_non_contacts"
+                android:nextFocusDown="@id/btn_two_step"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Profile Photo Button (parity C12) -->
-        <Button
-            android:id="@+id/btn_profile_photo"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🖼️ Profile Photo: Set One"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_edit_profile"
-            android:nextFocusDown="@id/btn_change_phone"
-            android:layout_marginBottom="12dp" />
+            <Button
+                android:id="@+id/btn_two_step"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔑 Two-Step Verification"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_account_ttl"
+                android:nextFocusDown="@id/btn_active_sessions"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Change Phone Number Button (parity D1) -->
-        <Button
-            android:id="@+id/btn_change_phone"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="📞 Change Phone Number"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_profile_photo"
-            android:nextFocusDown="@id/btn_accounts"
-            android:layout_marginBottom="12dp" />
+            <!-- Active Sessions & Security Button -->
+            <Button
+                android:id="@+id/btn_active_sessions"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📱 Active Sessions &amp; Devices"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_two_step"
+                android:nextFocusDown="@id/btn_blocked_users"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Accounts (parity B12): switch / add up to 3 accounts -->
-        <Button
-            android:id="@+id/btn_accounts"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="👥 Accounts"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_change_phone"
-            android:nextFocusDown="@id/btn_chat_folders"
-            android:layout_marginBottom="12dp" />
+            <!-- Blocked Users Button -->
+            <Button
+                android:id="@+id/btn_blocked_users"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🚫 Blocked Users"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_active_sessions"
+                android:nextFocusDown="@id/btn_passcode_lock"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Chat Folders Manager -->
-        <Button
-            android:id="@+id/btn_chat_folders"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="📁 Chat Folders"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_accounts"
-            android:nextFocusDown="@id/btn_star_subscriptions"
-            android:layout_marginBottom="12dp" />
+            <!-- App Passcode Lock Button -->
+            <Button
+                android:id="@+id/btn_passcode_lock"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔒 App Passcode Lock: OFF"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_blocked_users"
+                android:nextFocusDown="@id/btn_proxy_settings"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Star Subscriptions -->
-        <Button
-            android:id="@+id/btn_star_subscriptions"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="⭐ Star Subscriptions"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_chat_folders"
-            android:nextFocusDown="@id/btn_telegram_privacy"
-            android:layout_marginBottom="12dp" />
+            <!-- Proxy Server Settings Button -->
+            <Button
+                android:id="@+id/btn_proxy_settings"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🌐 Proxy Settings: Disabled"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_passcode_lock"
+                android:nextFocusDown="@id/btn_proxy_settings"
+                android:layout_marginBottom="16dp" />
+        </LinearLayout>
 
-        <Button
-            android:id="@+id/btn_telegram_privacy"
+        <!-- ========================================================= -->
+        <!-- Category 4: Appearance & Keypad                           -->
+        <!-- ========================================================= -->
+        <LinearLayout
+            android:id="@+id/layout_settings_cat_appearance"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="42dp"
-            android:text="Telegram privacy"
-            android:textColor="?attr/tfTextPrimary"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_star_subscriptions"
-            android:nextFocusDown="@id/btn_archive_mute_non_contacts"
-            android:layout_marginBottom="12dp" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <Button
-            android:id="@+id/btn_archive_mute_non_contacts"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="42dp"
-            android:text="Archive &amp; mute non-contacts"
-            android:textColor="?attr/tfTextPrimary"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_telegram_privacy"
-            android:nextFocusDown="@id/btn_account_ttl"
-            android:layout_marginBottom="12dp" />
+            <!-- Theme Picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)) -->
+            <Button
+                android:id="@+id/btn_theme"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🎨 Theme: TeleFlip Dark"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_theme"
+                android:nextFocusDown="@id/btn_night_mode"
+                android:layout_marginBottom="10dp" />
 
-        <Button
-            android:id="@+id/btn_account_ttl"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="42dp"
-            android:text="Account auto-delete"
-            android:textColor="?attr/tfTextPrimary"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_archive_mute_non_contacts"
-            android:nextFocusDown="@id/btn_two_step"
-            android:layout_marginBottom="12dp" />
+            <!-- Night Mode (parity §3.2): cycles Off / On / Auto (dark 8 PM-7 AM) -->
+            <Button
+                android:id="@+id/btn_night_mode"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🌙 Night Mode: Off"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_theme"
+                android:nextFocusDown="@id/btn_font_size"
+                android:layout_marginBottom="10dp" />
 
-        <Button
-            android:id="@+id/btn_two_step"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="42dp"
-            android:text="Two-step verification"
-            android:textColor="?attr/tfTextPrimary"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_account_ttl"
-            android:nextFocusDown="@id/btn_active_sessions"
-            android:layout_marginBottom="12dp" />
-        <!-- Active Sessions & Security Button -->
-        <Button
-            android:id="@+id/btn_active_sessions"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="📱 Active Sessions &amp; Devices"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_two_step"
-            android:nextFocusDown="@id/btn_blocked_users"
-            android:layout_marginBottom="12dp" />
+            <!-- Font Size (parity B6): cycles Small/Normal/Large/Extra Large -->
+            <Button
+                android:id="@+id/btn_font_size"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔤 Font Size: Normal (100%)"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_night_mode"
+                android:nextFocusDown="@id/btn_translation_language"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Blocked Users Button -->
-        <Button
-            android:id="@+id/btn_blocked_users"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🚫 Blocked Users"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_active_sessions"
-            android:nextFocusDown="@id/btn_passcode_lock"
-            android:layout_marginBottom="12dp" />
+            <!-- Translation Target Language -->
+            <Button
+                android:id="@+id/btn_translation_language"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🌐 Translation Language: English (EN)"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_font_size"
+                android:nextFocusDown="@id/btn_keypad_timeout"
+                android:layout_marginBottom="10dp" />
 
-        <!-- App Passcode Lock Button -->
-        <Button
-            android:id="@+id/btn_passcode_lock"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🔒 App Passcode Lock: OFF"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_blocked_users"
-            android:nextFocusDown="@id/btn_proxy_settings"
-            android:layout_marginBottom="12dp" />
+            <!-- Keypad Timeout Setting -->
+            <Button
+                android:id="@+id/btn_keypad_timeout"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⏱ Multi-tap Timeout: 500 ms (Normal)"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_translation_language"
+                android:nextFocusDown="@id/btn_undo_timeout"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Proxy Server Settings Button -->
-        <Button
-            android:id="@+id/btn_proxy_settings"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🌐 Proxy Settings: Disabled"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_passcode_lock"
-            android:nextFocusDown="@id/btn_mcp_settings"
-            android:layout_marginBottom="12dp" />
+            <!-- Undo Timeout Setting -->
+            <Button
+                android:id="@+id/btn_undo_timeout"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="↩ Undo Timeout: 5s (Default)"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_keypad_timeout"
+                android:nextFocusDown="@id/btn_keypad"
+                android:layout_marginBottom="10dp" />
 
-        <!-- MCP Speech Server Settings Button -->
-        <Button
-            android:id="@+id/btn_mcp_settings"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🎤 Speech Server: Not set up"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_proxy_settings"
-            android:nextFocusDown="@id/btn_mcp_control"
-            android:layout_marginBottom="12dp" />
+            <!-- Keypad Reference (standards gap A11Y-02) -->
+            <Button
+                android:id="@+id/btn_keypad"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⌨️ Keypad Reference"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_undo_timeout"
+                android:nextFocusDown="@id/btn_keypad"
+                android:layout_marginBottom="16dp" />
+        </LinearLayout>
 
-        <!-- MCP Controls (Joe, Dec 18 2026): agent control of TeleFlip itself -->
-        <Button
-            android:id="@+id/btn_mcp_control"
-            style="@style/Widget.TeleFlip.Button.Action42"
+        <!-- ========================================================= -->
+        <!-- Category 5: Storage & Media                               -->
+        <!-- ========================================================= -->
+        <LinearLayout
+            android:id="@+id/layout_settings_cat_storage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🕹 MCP Controls: Off"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_mcp_settings"
-            android:nextFocusDown="@id/btn_voice_model"
-            android:layout_marginBottom="12dp" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <!-- On-Device Voice Model (parity B10): download state button -->
-        <Button
-            android:id="@+id/btn_voice_model"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🎙️ Voice Model: Not downloaded"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_mcp_control"
-            android:nextFocusDown="@id/btn_storage_location"
-            android:layout_marginBottom="12dp" />
+            <!-- Storage Location (Internal vs SD Card) -->
+            <Button
+                android:id="@+id/btn_storage_location"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="💾 Storage Location: Internal Storage"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_storage_location"
+                android:nextFocusDown="@id/btn_auto_download"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Storage Location (Internal vs SD Card) -->
-        <Button
-            android:id="@+id/btn_storage_location"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="💾 Storage Location: Internal Storage"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_voice_model"
-            android:nextFocusDown="@id/btn_theme"
-            android:layout_marginBottom="12dp" />
+            <!-- Auto-Download Media Setting -->
+            <Button
+                android:id="@+id/btn_auto_download"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📥 Auto-Download: Wi-Fi Only"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_storage_location"
+                android:nextFocusDown="@id/btn_downloads"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Theme Picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)) -->
-        <Button
-            android:id="@+id/btn_theme"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🎨 Theme: TeleFlip Dark"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_storage_location"
-            android:nextFocusDown="@id/btn_night_mode"
-            android:layout_marginBottom="12dp" />
+            <!-- Download Manager (parity B8): active downloads, pause/cancel -->
+            <Button
+                android:id="@+id/btn_downloads"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⬇ Downloads"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_auto_download"
+                android:nextFocusDown="@id/btn_keep_media"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Night Mode (parity §3.2): cycles Off / On / Auto (dark 8 PM-7 AM) -->
-        <Button
-            android:id="@+id/btn_night_mode"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🌙 Night Mode: Off"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_theme"
-            android:nextFocusDown="@id/btn_font_size"
-            android:layout_marginBottom="12dp" />
+            <!-- Keep Media Duration Setting -->
+            <Button
+                android:id="@+id/btn_keep_media"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⏳ Keep Media: Forever"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_downloads"
+                android:nextFocusDown="@id/btn_chat_cache_size"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Font Size (parity B6): cycles Small/Normal/Large/Extra Large -->
-        <Button
-            android:id="@+id/btn_font_size"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🔤 Font Size: Normal (100%)"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_night_mode"
-            android:nextFocusDown="@id/btn_translation_language"
-            android:layout_marginBottom="12dp" />
+            <!-- Chat Cache Size Limit Setting (1.0.7 bug (b)) -->
+            <Button
+                android:id="@+id/btn_chat_cache_size"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="💬 Chat Cache Size: 2 GB"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_keep_media"
+                android:nextFocusDown="@id/btn_save_to_gallery"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Translation Target Language -->
-        <Button
-            android:id="@+id/btn_translation_language"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🌐 Translation Language: English (EN)"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_font_size"
-            android:nextFocusDown="@id/btn_keypad"
-            android:layout_marginBottom="12dp" />
+            <!-- Save Media to Public Downloads Setting -->
+            <Button
+                android:id="@+id/btn_save_to_gallery"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📁 Save Media to Downloads: OFF"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_chat_cache_size"
+                android:nextFocusDown="@id/btn_storage_usage"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Keypad Reference (standards gap A11Y-02) -->
-        <Button
-            android:id="@+id/btn_keypad"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="⌨️ Keypad Reference"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_translation_language"
-            android:nextFocusDown="@id/btn_auto_download"
-            android:layout_marginBottom="12dp" />
+            <!-- Storage Usage Breakdown & Selective Cleanup -->
+            <Button
+                android:id="@+id/btn_storage_usage"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📊 Storage Usage"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_save_to_gallery"
+                android:nextFocusDown="@id/btn_clear_cache"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Auto-Download Media Setting -->
-        <Button
-            android:id="@+id/btn_auto_download"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="📥 Auto-Download: Wi-Fi Only"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_keypad"
-            android:nextFocusDown="@id/btn_downloads"
-            android:layout_marginBottom="12dp" />
+            <!-- Clear Media Cache Button -->
+            <Button
+                android:id="@+id/btn_clear_cache"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🧹 Clear Local Media Cache"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_storage_usage"
+                android:nextFocusDown="@id/btn_voice_model"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Download Manager (parity B8): active downloads, pause/cancel -->
-        <Button
-            android:id="@+id/btn_downloads"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="⬇ Downloads"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_auto_download"
-            android:nextFocusDown="@id/btn_keep_media"
-            android:layout_marginBottom="12dp" />
+            <!-- On-Device Voice Model (parity B10): download state button -->
+            <Button
+                android:id="@+id/btn_voice_model"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🎙️ Voice Model: Not downloaded"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_clear_cache"
+                android:nextFocusDown="@id/btn_voice_model"
+                android:layout_marginBottom="16dp" />
+        </LinearLayout>
 
-        <!-- Keep Media Duration Setting -->
-        <Button
-            android:id="@+id/btn_keep_media"
-            style="@style/Widget.TeleFlip.Button.Action42"
+        <!-- ========================================================= -->
+        <!-- Category 6: Backup & Support                              -->
+        <!-- ========================================================= -->
+        <LinearLayout
+            android:id="@+id/layout_settings_cat_backup"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="⏳ Keep Media: Forever"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_downloads"
-            android:nextFocusDown="@id/btn_chat_cache_size"
-            android:layout_marginBottom="12dp" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <!-- Chat Cache Size Limit Setting (1.0.7 bug (b)) -->
-        <Button
-            android:id="@+id/btn_chat_cache_size"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="💬 Chat Cache Size: 2 GB"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_keep_media"
-            android:nextFocusDown="@id/btn_save_to_gallery"
-            android:layout_marginBottom="12dp" />
+            <!-- Session Backup / Restore Buttons (parity A1) -->
+            <Button
+                android:id="@+id/btn_backup_session"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="💾 Back Up Session"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_backup_session"
+                android:nextFocusDown="@id/btn_restore_session"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Save Media to Public Downloads Setting -->
-        <Button
-            android:id="@+id/btn_save_to_gallery"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="📁 Save Media to Downloads: OFF"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_chat_cache_size"
-            android:nextFocusDown="@id/btn_storage_usage"
-            android:layout_marginBottom="12dp" />
+            <Button
+                android:id="@+id/btn_restore_session"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="💾 Restore Session"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_backup_session"
+                android:nextFocusDown="@id/btn_check_updates"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Storage Usage Breakdown & Selective Cleanup -->
-        <Button
-            android:id="@+id/btn_storage_usage"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="📊 Storage Usage"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_save_to_gallery"
-            android:nextFocusDown="@id/btn_clear_cache"
-            android:layout_marginBottom="12dp" />
+            <!-- Check for Updates Button (1.0.7 self-update) -->
+            <Button
+                android:id="@+id/btn_check_updates"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔄 Check for Updates"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_restore_session"
+                android:nextFocusDown="@id/btn_ask_question"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Clear Media Cache Button -->
-        <Button
-            android:id="@+id/btn_clear_cache"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🧹 Clear Local Media Cache"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_storage_usage"
-            android:nextFocusDown="@id/btn_backup_session"
-            android:layout_marginBottom="14dp" />
+            <!-- Help & Support Section -->
+            <com.teleflip.app.ui.SectionHeaderView
+                android:id="@+id/tv_settings_help_header"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Help &amp; Support"
+                android:textColor="?attr/tfAccent"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="8dp" />
 
-        <!-- Session Backup / Restore Buttons (parity A1: SD-card
-             session backup so an erase/reinstall keeps the login) -->
-        <Button
-            android:id="@+id/btn_backup_session"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="💾 Back Up Session"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_clear_cache"
-            android:nextFocusDown="@id/btn_restore_session"
-            android:layout_marginBottom="14dp" />
+            <!-- Ask a Question (Official Telegram Volunteer Support) -->
+            <Button
+                android:id="@+id/btn_ask_question"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="💬 Ask a Question"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_check_updates"
+                android:nextFocusDown="@id/btn_telegram_faq"
+                android:layout_marginBottom="10dp" />
 
-        <Button
-            android:id="@+id/btn_restore_session"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="💾 Restore Session"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_backup_session"
-            android:nextFocusDown="@id/btn_check_updates"
-            android:layout_marginBottom="14dp" />
+            <!-- In-App Telegram FAQ -->
+            <Button
+                android:id="@+id/btn_telegram_faq"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="❓ Telegram FAQ"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_ask_question"
+                android:nextFocusDown="@id/btn_send_bug_reports"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Check for Updates Button (1.0.7 self-update) -->
-        <Button
-            android:id="@+id/btn_check_updates"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🔄 Check for Updates"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_restore_session"
-            android:nextFocusDown="@id/btn_ask_question"
-            android:layout_marginBottom="14dp" />
+            <!-- Send Bug Reports Button -->
+            <Button
+                android:id="@+id/btn_send_bug_reports"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="📧 Send Bug Reports"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_telegram_faq"
+                android:nextFocusDown="@id/btn_diagnostics"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Help & Support Section -->
-        <com.teleflip.app.ui.SectionHeaderView
-            android:id="@+id/tv_settings_help_header"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Help &amp; Support"
-            android:textColor="?attr/tfAccent"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="8dp" />
+            <!-- Diagnostics & Error Log Button -->
+            <Button
+                android:id="@+id/btn_diagnostics"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🩺 Diagnostics &amp; Error Log"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_send_bug_reports"
+                android:nextFocusDown="@id/btn_diagnostics"
+                android:layout_marginBottom="16dp" />
+        </LinearLayout>
 
-        <!-- Ask a Question (Official Telegram Volunteer Support) -->
-        <Button
-            android:id="@+id/btn_ask_question"
-            style="@style/Widget.TeleFlip.Button.Action42"
+        <!-- ========================================================= -->
+        <!-- Category 7: Developer & API (Isolated Credentials)        -->
+        <!-- ========================================================= -->
+        <LinearLayout
+            android:id="@+id/layout_settings_cat_developer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="💬 Ask a Question"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_check_updates"
-            android:nextFocusDown="@id/btn_telegram_faq"
-            android:layout_marginBottom="12dp" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <!-- In-App Telegram FAQ -->
-        <Button
-            android:id="@+id/btn_telegram_faq"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="❓ Telegram FAQ"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_ask_question"
-            android:nextFocusDown="@id/btn_send_bug_reports"
-            android:layout_marginBottom="12dp" />
+            <!-- API ID Setting -->
+            <com.teleflip.app.ui.LabeledInputView
+                android:id="@+id/liv_api_id"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:nextFocusUp="@id/liv_api_id"
+                android:nextFocusDown="@id/liv_api_hash"
+                app:inputLabel="Telegram API ID:"
+                app:inputHint="e.g. 21724"
+                app:inputType="number"
+                app:inputSingleLine="true" />
 
-        <!-- Send Bug Reports Button (queue item 6: mail-composer send) -->
-        <Button
-            android:id="@+id/btn_send_bug_reports"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="📧 Send Bug Reports"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_telegram_faq"
-            android:nextFocusDown="@id/btn_diagnostics"
-            android:layout_marginBottom="12dp" />
+            <!-- API HASH Setting -->
+            <com.teleflip.app.ui.LabeledInputView
+                android:id="@+id/liv_api_hash"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:nextFocusUp="@id/liv_api_id"
+                android:nextFocusDown="@id/btn_save_config"
+                app:inputLabel="Telegram API Hash:"
+                app:inputHint="e.g. 3e0cb5da..."
+                app:inputType="text"
+                app:inputSingleLine="true" />
 
-        <!-- Diagnostics & Error Log Button -->
-        <Button
-            android:id="@+id/btn_diagnostics"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🩺 Diagnostics &amp; Error Log"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="14sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_send_bug_reports"
-            android:nextFocusDown="@id/btn_save_config"
-            android:layout_marginBottom="14dp" />
+            <!-- Save Button -->
+            <Button
+                android:id="@+id/btn_save_config"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Save &amp; Reconnect"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_button_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/liv_api_hash"
+                android:nextFocusDown="@id/btn_mcp_settings"
+                android:layout_marginBottom="12dp" />
 
-        <!-- Save Button -->
-        <Button
-            android:id="@+id/btn_save_config"
-            style="@style/Widget.TeleFlip.Button.Action42"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Save &amp; Reconnect"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:background="@drawable/bg_button_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_diagnostics"
-            android:nextFocusDown="@id/btn_logout"
-            android:layout_marginBottom="12dp" />
+            <!-- MCP Speech Server Settings Button -->
+            <Button
+                android:id="@+id/btn_mcp_settings"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🎤 Speech Server: Not set up"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_save_config"
+                android:nextFocusDown="@id/btn_mcp_control"
+                android:layout_marginBottom="10dp" />
 
-        <!-- Log Out Button -->
-        <Button
-            android:id="@+id/btn_logout"
-            style="@style/Widget.TeleFlip.Button.Action40"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Log Out"
-            android:textColor="?attr/tfTextError"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_save_config"
-            android:nextFocusDown="@id/btn_back_to_chats"
-            android:layout_marginBottom="12dp" />
-
-        <!-- Back to Chats Button -->
-        <Button
-            android:id="@+id/btn_back_to_chats"
-            style="@style/Widget.TeleFlip.Button.Action40"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Back"
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:nextFocusUp="@id/btn_logout"
-            android:nextFocusDown="@id/btn_back_to_chats"
-            android:layout_marginBottom="20dp" />
+            <!-- MCP Controls (Joe, Dec 18 2026): agent control of TeleFlip itself -->
+            <Button
+                android:id="@+id/btn_mcp_control"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🕹 MCP Controls: Off"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_mcp_settings"
+                android:nextFocusDown="@id/btn_mcp_control"
+                android:layout_marginBottom="16dp" />
+        </LinearLayout>
 
     </LinearLayout>
 

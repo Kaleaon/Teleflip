@@ -299,6 +299,8 @@ class StarSubscriptionMenusTest {
         activity.dispatchKeyEvent(keyDown(KeyEvent.KEYCODE_0))
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0))
         assertEquals(Screen.SETTINGS, activity.currentScreen)
+        activity.dispatchKeyEvent(keyDown(KeyEvent.KEYCODE_1))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_1))
 
         val btnSubs = activity.findViewById<Button>(R.id.btn_star_subscriptions)
         assertNotNull(btnSubs)

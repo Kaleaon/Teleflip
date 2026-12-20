@@ -185,6 +185,38 @@
                 android:layout_marginTop="2dp" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/layout_profile_metadata_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_item_selector"
+            android:padding="10dp"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/layout_profile_bio_row"
+            android:nextFocusDown="@id/btn_profile_tg_call"
+            android:visibility="gone"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:id="@+id/tv_profile_metadata_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Chat Metadata"
+                android:textColor="?attr/tfAccent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_profile_metadata"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:layout_marginTop="4dp" />
+        </LinearLayout>
+
         <!-- Actions Divider -->
         <com.teleflip.app.ui.SectionHeaderView
             android:layout_width="wrap_content"

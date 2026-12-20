@@ -74,14 +74,13 @@ class ChatListAdapterMetaLayoutTest {
         assertEquals(TextUtils.TruncateAt.END, tvTime.ellipsize)
         assertTrue("tv_chat_time must stay single-line", tvTime.lineCount <= 1)
         assertTrue("tv_chat_time width (${tvTime.width}) must stay within 80dp ($maxTimePx)", tvTime.width <= maxTimePx)
-        assertEquals("12:34 · scam warning", tvTime.text.toString())
+        assertEquals("12:34 · Scam", tvTime.text.toString())
 
         val cd = tvTime.contentDescription?.toString().orEmpty()
+        assertTrue("contentDescription must keep timestamp: $cd", cd.contains("12:34"))
         assertTrue("contentDescription must keep scam warning: $cd", cd.contains("scam"))
-        assertTrue("contentDescription must keep paid messages: $cd", cd.contains("5 Telegram Stars"))
-        assertTrue("contentDescription must keep username: $cd", cd.contains("@alice_super_long_username_handle"))
-        assertTrue("contentDescription must keep active story: $cd", cd.contains("unread active story"))
-        assertTrue("contentDescription must keep mutual contact: $cd", cd.contains("mutual contact"))
+        assertFalse("contentDescription must not include secondary username noise: $cd", cd.contains("@alice_super_long_username_handle"))
+        assertFalse("contentDescription must not include secondary contact noise: $cd", cd.contains("mutual contact"))
     }
 
     @Test
@@ -115,14 +114,8 @@ class ChatListAdapterMetaLayoutTest {
         assertTrue("tv_chat_title must retain positive width for supergroup forum", tvTitle.width > 0)
         assertTrue("tv_chat_time must stay single-line", tvTime.lineCount <= 1)
         assertTrue("tv_chat_time width (${tvTime.width}) must stay within 80dp ($maxTimePx)", tvTime.width <= maxTimePx)
-        assertEquals("11:20 · 420 members", tvTime.text.toString())
-
-        val cd = tvTime.contentDescription?.toString().orEmpty()
-        assertTrue("contentDescription must keep member count: $cd", cd.contains("420 members"))
-        assertTrue("contentDescription must keep creation year: $cd", cd.contains("created in 2024"))
-        assertTrue("contentDescription must keep forum tabs: $cd", cd.contains("forum"))
-        assertTrue("contentDescription must keep slow mode: $cd", cd.contains("slow mode"))
-        assertTrue("contentDescription must keep read-only flag: $cd", cd.contains("read-only"))
+        assertEquals("11:20", tvTime.text.toString())
+        assertEquals("11:20", tvTime.contentDescription?.toString())
     }
 
     @Test
@@ -143,7 +136,7 @@ class ChatListAdapterMetaLayoutTest {
             )
         val paidHolder = bindAndMeasureAtWidthDp(paidVsActionable, widthDp = 240f)
         assertEquals(
-            "09:15 · 10 stars/message",
+            "09:15 · 10★/msg",
             paidHolder.itemView.findViewById<TextView>(R.id.tv_chat_time).text.toString(),
         )
 
@@ -164,7 +157,7 @@ class ChatListAdapterMetaLayoutTest {
             )
         val actionableHolder = bindAndMeasureAtWidthDp(actionableVsIdentity, widthDp = 240f)
         assertEquals(
-            "09:16 · live video chat",
+            "09:16",
             actionableHolder.itemView.findViewById<TextView>(R.id.tv_chat_time).text.toString(),
         )
     }
@@ -191,7 +184,7 @@ class ChatListAdapterMetaLayoutTest {
         val text = tvTime.text.toString()
 
         assertFalse("Blank time must not leave a leading dot: '$text'", text.startsWith("·") || text.startsWith(" ·"))
-        assertEquals("fake warning · 3 stars/message", text)
+        assertEquals("Fake", text)
 
         val emptyMetaChat =
             ChatModel(
