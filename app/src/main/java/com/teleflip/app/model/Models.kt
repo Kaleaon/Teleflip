@@ -760,6 +760,16 @@ data class ChatModel(
     // renders nothing. Positive-only.
     // Display only.
     val mentionAlertsOff: Boolean = false,
+    // Pinned-message notifications
+    // turned off for this chat, from
+    // TdApi.ChatNotificationSettings
+    // .disablePinnedMessageNotifications
+    // when not using the default
+    // (slice 403): false is unknown
+    // or pinned messages still alert
+    // and renders nothing.
+    // Positive-only. Display only.
+    val pinnedAlertsOff: Boolean = false,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),
