@@ -1222,6 +1222,9 @@ data class ChatModel(
     // Slice 433: botInfo.hasMediaPreviews;
     // positive-only, display only.
     val botHasMediaPreviews: Boolean = false,
+    // Slice 434: botInfo.canManageEmojiStatus;
+    // positive-only, display only.
+    val botCanManageEmojiStatus: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

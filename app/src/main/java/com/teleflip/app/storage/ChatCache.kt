@@ -660,6 +660,8 @@ data class CachedChat(
     val pendingRatingLevel: Int = 0,
     // Slice 433 bot media-previews marker, cold-start.
     val botHasMediaPreviews: Boolean = false,
+    // Slice 434 bot emoji-status marker, cold-start.
+    val botCanManageEmojiStatus: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -743,7 +745,7 @@ data class CachedChat(
             hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode,
             isSlowModeEnabled = isSlowModeEnabled,
             boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
-            memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews,
+            memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews, botCanManageEmojiStatus = botCanManageEmojiStatus,
             supergroupCreatedDate = supergroupCreatedDate,
             myRoleState = myRoleState,
             basicGroupState = basicGroupState,
@@ -846,7 +848,7 @@ data class CachedChat(
                 isSlowModeEnabled = model.isSlowModeEnabled, birthdateCode = model.birthdateCode,
                 boostLevel = model.boostLevel, botHasManager = model.botHasManager, ratingAtMaximumLevel = model.ratingAtMaximumLevel,
                 memberCount = model.memberCount, pendingRatingLevel = model.pendingRatingLevel, botHasMediaPreviews = model.botHasMediaPreviews,
-                supergroupCreatedDate = model.supergroupCreatedDate,
+                supergroupCreatedDate = model.supergroupCreatedDate, botCanManageEmojiStatus = model.botCanManageEmojiStatus,
                 myRoleState = model.myRoleState,
                 basicGroupState = model.basicGroupState,
                 publicUsername = model.publicUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl,
@@ -1585,6 +1587,7 @@ object ChatCacheCodec {
         w.nonEmptyStringField("botPrivacyPolicyUrl", chat.botPrivacyPolicyUrl.trim())
         w.trueBooleanField("botHasManager", chat.botHasManager)
         w.trueBooleanField("botHasMediaPreviews", chat.botHasMediaPreviews)
+        w.trueBooleanField("botCanManageEmojiStatus", chat.botCanManageEmojiStatus)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1762,7 +1765,7 @@ object ChatCacheCodec {
             isPinningOffGroup = fieldBoolean(fields, "isPinningOffGroup", false),
             isInvitesOffGroup = fieldBoolean(fields, "isInvitesOffGroup", false),
             isOtherMessagesOffGroup = fieldBoolean(fields, "isOtherMessagesOffGroup", false),
-            isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false),
+            isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false), botCanManageEmojiStatus = fieldBoolean(fields, "botCanManageEmojiStatus", false),
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false),
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false),
