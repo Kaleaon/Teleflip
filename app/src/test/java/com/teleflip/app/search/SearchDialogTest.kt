@@ -180,6 +180,7 @@ class SearchDialogTest {
     @Test
     fun testDpadLeftRightSwitchTabsWhenSearchInputHasFocus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -209,6 +210,7 @@ class SearchDialogTest {
     @Test
     fun testVendorSoftkeyKeycodes() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -239,6 +241,7 @@ class SearchDialogTest {
     @Test
     fun testSoftkeyManagerIntegrationAndLabels() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -264,6 +267,7 @@ class SearchDialogTest {
     @Test
     fun testDpadDownWhenEmptyFocusesActiveTabHeader() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         RecentSearchQueryStore(context).clear()
         val tm = createTelegramManager()
         tm.setChatsForTesting(emptyList())
@@ -286,6 +290,7 @@ class SearchDialogTest {
     @Test
     fun testDpadLeftRightSwitchTabsWhenSearchInputDoesNotHaveFocus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -316,6 +321,7 @@ class SearchDialogTest {
     @Test
     fun testDpadRightCommitsMultiTapWhenSearchInputHasFocus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -616,6 +622,7 @@ class SearchDialogTest {
     @Test
     fun testSearchInputModeBadgeVisibleAndUpdatesOnPound() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
         val tm = createTelegramManager()
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()

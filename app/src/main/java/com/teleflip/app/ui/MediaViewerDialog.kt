@@ -111,7 +111,7 @@ class MediaViewerDialog(
         currentDownloadState = state
         downloadViews?.renderDownloadState(context, state)
         val controlButtons =
-            listOfNotNull(btnZoomIn, btnZoomOut, btnReset, btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave) +
+            listOfNotNull(btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave) +
                 footerButtons
         setMediaButtonsEnabled(controlButtons, enabled = state.phase == ViewerDownloadPhase.IDLE)
         when {
