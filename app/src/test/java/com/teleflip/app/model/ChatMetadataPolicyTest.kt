@@ -1,0 +1,227 @@
+package com.teleflip.app.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChatMetadataPolicyTest {
+    private fun baseChat(time: String = "12:34"): ChatModel =
+        ChatModel(
+            id = 1L,
+            title = "Alice Lin",
+            lastMessage = "See you at 5!",
+            time = time,
+            unreadCount = 0,
+            chatType = ChatType.DIRECT,
+            avatarLetters = "AL",
+        )
+
+    private fun allSecondaryFlagsChat(): ChatModel =
+        baseChat().copy(
+            publicUsername = "alicelin",
+            userLanguageCode = "en",
+            activeStoryState = 1,
+            hasHiddenMembers = true,
+            hasAggressiveAntiSpamEnabled = true,
+            usesUnofficialApp = true,
+            groupInCommonCount = 4,
+            hasPinnedStories = true,
+            giftCount = 7,
+            myBoostCount = 2,
+            hasPostedToProfileStories = true,
+            unrestrictBoostCount = 3,
+            restrictedCount = 1,
+            bannedCount = 2,
+            administratorCount = 5,
+            canSendGift = true,
+            canHaveSponsoredMessages = true,
+            hasPaidMediaAllowed = true,
+            hasGuardBot = true,
+            isInCommunity = true,
+            wasUpgradedFromBasicGroup = true,
+            canHideMembers = true,
+            canSetLocation = true,
+            canSetStickerSet = true,
+            hasCustomEmojiStickerSet = true,
+            canToggleAggressiveAntiSpam = true,
+            canGetStatistics = true,
+            canGetRevenueStatistics = true,
+            canGetStarRevenueStatistics = true,
+            canEnablePaidReaction = true,
+            setChatBackground = true,
+            hasPersonalChat = true,
+            hasSharedTheme = true,
+            botVerified = true,
+            sponsoredMessagesEnabled = true,
+            voiceNotesRestricted = true,
+            privateForwards = true,
+            privateCalls = true,
+            phonePrivacyException = true,
+            cannotBeCalled = true,
+            hasProfileAudio = true,
+            hasTonWalletCard = true,
+            hasBusinessInfo = true,
+            hasPublicPhoto = true,
+            hasPersonalPhoto = true,
+            showsGiftButton = true,
+            userRatingLevel = 3,
+            memberListUnavailable = true,
+            cannotBeReported = true,
+            mainProfileTabState = 1,
+            isMutualContact = true,
+            isContact = true,
+            isVerified = true,
+            isBot = false,
+            memberCount = 120,
+            boostLevel = 4,
+            isSlowModeEnabled = true,
+            hasScheduledMessages = true,
+            hasProtectedContent = true,
+            viewAsTopics = true,
+            isTranslatable = true,
+            hasWelcomeMessages = true,
+            defaultDisableNotification = true,
+        )
+
+    @Test
+    fun secondaryFlagsAloneEmitNoCriticalWarningAndCleanTimeDescription() {
+        val chat = allSecondaryFlagsChat()
+
+        assertNull(ChatMetadataPolicy.criticalWarning(chat))
+        assertEquals("12:34", ChatMetadataPolicy.timeContentDescription(chat))
+    }
+
+    @Test
+    fun warningPriorityOrderPrefersScamOverAllLowerTiers() {
+        val chat =
+            allSecondaryFlagsChat().copy(
+                time = "10:15",
+                verificationWarningState = 1,
+                restrictionState = 2,
+                paidMessageStarCount = 5L,
+                isDeletedAccount = true,
+                isInaccessibleUser = true,
+                blockListState = BlockedChatLabel.MAIN,
+                unreadMentionCount = 3,
+            )
+
+        val warning = ChatMetadataPolicy.criticalWarning(chat)
+        assertEquals(" · Scam", warning?.suffix)
+        assertTrue(warning?.isAlert == true)
+        assertEquals(
+            "10:15, warning, Telegram marked this chat as a scam",
+            ChatMetadataPolicy.timeContentDescription(chat),
+        )
+    }
+
+    @Test
+    fun warningPriorityCascadesThroughEveryCriticalTier() {
+        val fake =
+            baseChat("10:15").copy(
+                verificationWarningState = 2,
+                restrictionState = 1,
+                paidMessageStarCount = 5L,
+            )
+        assertEquals(" · Fake", ChatMetadataPolicy.criticalWarning(fake)?.suffix)
+
+        val restricted =
+            baseChat("10:15").copy(
+                restrictionState = 1,
+                paidMessageStarCount = 5L,
+                isDeletedAccount = true,
+            )
+        assertEquals(" · Restricted", ChatMetadataPolicy.criticalWarning(restricted)?.suffix)
+
+        val sensitive =
+            baseChat("10:15").copy(
+                restrictionState = 2,
+                paidMessageStarCount = 5L,
+            )
+        assertEquals(" · Sensitive", ChatMetadataPolicy.criticalWarning(sensitive)?.suffix)
+
+        val paid =
+            baseChat("09:40").copy(
+                paidMessageStarCount = 5L,
+                isDeletedAccount = true,
+                blockListState = BlockedChatLabel.MAIN,
+            )
+        val paidWarning = ChatMetadataPolicy.criticalWarning(paid)
+        assertEquals(" · 5★/msg", paidWarning?.suffix)
+        assertFalse(paidWarning?.isAlert == true)
+        assertEquals(
+            "09:40, sending a message here costs 5 Telegram Stars",
+            ChatMetadataPolicy.timeContentDescription(paid),
+        )
+    }
+
+    @Test
+    fun lowerCriticalTiersCoverDeletedInaccessibleBlockedAndUnreadMentions() {
+        val deleted =
+            baseChat().copy(
+                isDeletedAccount = true,
+                isInaccessibleUser = true,
+                blockListState = BlockedChatLabel.MAIN,
+                unreadMentionCount = 2,
+            )
+        assertEquals(" · Deleted", ChatMetadataPolicy.criticalWarning(deleted)?.suffix)
+
+        val inaccessible =
+            baseChat().copy(
+                isInaccessibleUser = true,
+                blockListState = BlockedChatLabel.MAIN,
+                unreadMentionCount = 2,
+            )
+        assertEquals(" · No access", ChatMetadataPolicy.criticalWarning(inaccessible)?.suffix)
+
+        val blocked =
+            baseChat().copy(
+                blockListState = BlockedChatLabel.MAIN,
+                unreadMentionCount = 2,
+            )
+        assertEquals(" · Blocked", ChatMetadataPolicy.criticalWarning(blocked)?.suffix)
+        assertTrue(ChatMetadataPolicy.criticalWarning(blocked)?.isAlert == true)
+
+        val storiesBlocked =
+            baseChat().copy(
+                blockListState = BlockedChatLabel.STORIES,
+                unreadMentionCount = 2,
+            )
+        assertEquals(" · Stories blocked", ChatMetadataPolicy.criticalWarning(storiesBlocked)?.suffix)
+
+        val mentions = baseChat().copy(unreadMentionCount = 3)
+        assertEquals(" · @3", ChatMetadataPolicy.criticalWarning(mentions)?.suffix)
+        assertEquals("12:34, 3 unread mentions", ChatMetadataPolicy.timeContentDescription(mentions))
+    }
+
+    @Test
+    fun blankTimeOmitsLeadingCommaInContentDescription() {
+        val clean = baseChat(time = "")
+        assertNull(ChatMetadataPolicy.timeContentDescription(clean))
+
+        val flagged = baseChat(time = "").copy(verificationWarningState = 1)
+        assertEquals(
+            "warning, Telegram marked this chat as a scam",
+            ChatMetadataPolicy.timeContentDescription(flagged),
+        )
+    }
+
+    @Test
+    fun activeMetadataLabelsSurfacesAllSecondaryProfileAndSupergroupFlags() {
+        val labels = ChatMetadataPolicy.activeMetadataLabels(allSecondaryFlagsChat())
+
+        assertTrue("Expected many active secondary labels, got ${labels.size}", labels.size >= 40)
+        assertTrue(labels.any { it.contains("@alicelin") })
+        assertTrue(labels.any { it == "en" })
+        assertTrue(labels.any { it.contains("mutual contact") })
+        assertTrue(labels.any { it.contains("public photo") })
+        assertTrue(labels.any { it.contains("personal photo") })
+        assertTrue(labels.any { it.contains("verified") })
+        assertTrue(labels.any { it.contains("members") })
+        assertTrue(labels.any { it.contains("boost level") })
+        assertTrue(labels.any { it.contains("slow mode") })
+        assertTrue(labels.any { it.contains("custom emoji set") })
+        assertTrue(labels.none { it.startsWith(" · ") })
+    }
+}

@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.model.ChatMetadataPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
@@ -97,6 +98,8 @@ class ProfileScreenFlow(
         val rowBio = view.findViewById<View>(R.id.layout_profile_bio_row)
         val tvBio = view.findViewById<TextView>(R.id.tv_profile_bio)
         val tvBioLabel = view.findViewById<TextView>(R.id.tv_profile_bio_label)
+        val rowMetadata = view.findViewById<View>(R.id.layout_profile_metadata_row)
+        val tvMetadata = view.findViewById<TextView>(R.id.tv_profile_metadata)
 
         val btnTgCall = view.findViewById<Button>(R.id.btn_profile_tg_call)
         val btnCellCall = view.findViewById<Button>(R.id.btn_profile_cell_call)
@@ -172,12 +175,18 @@ class ProfileScreenFlow(
             }
         }
 
+        bindChatMetadataSection(chat, rowMetadata, tvMetadata)
+        rowMetadata?.setOnClickListener {
+            copyProfileText(activity, actions.notify, "Chat Metadata", tvMetadata?.text?.toString(), "Copied chat metadata to clipboard")
+        }
+
         val focusableControls =
             listOfNotNull(
                 layoutAvatarContainer,
                 rowPhone,
                 rowUsername,
                 rowBio,
+                rowMetadata,
                 btnTgCall,
                 btnCellCall,
                 btnSecretChat,
@@ -240,6 +249,20 @@ class ProfileScreenFlow(
                     R.id.btn_profile_cell_call -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(btnCellCall) })
                     R.id.layout_profile_username_row -> ProfileSoftkeyAction("Copy", "Copy", copyUsername)
                     R.id.layout_profile_bio_row -> ProfileSoftkeyAction("Copy", "Copy", copyBio)
+                    R.id.layout_profile_metadata_row ->
+                        ProfileSoftkeyAction(
+                            "Copy",
+                            "Copy",
+                            {
+                                copyProfileText(
+                                    activity,
+                                    actions.notify,
+                                    "Chat Metadata",
+                                    tvMetadata?.text?.toString(),
+                                    "Copied chat metadata to clipboard",
+                                )
+                            },
+                        )
                     R.id.btn_profile_tg_call -> {
                         val callAction: () -> Unit = {
                             val userId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
@@ -679,5 +702,37 @@ class ProfileScreenFlow(
                 actions.notify(err ?: "Unable to load encryption key", true)
             }
         }
+    }
+}
+
+private fun bindChatMetadataSection(
+    chat: ChatModel,
+    rowMetadata: View?,
+    tvMetadata: TextView?,
+) {
+    val labels = ChatMetadataPolicy.activeMetadataLabels(chat)
+    if (labels.isEmpty()) {
+        rowMetadata?.visibility = View.GONE
+        tvMetadata?.text = ""
+        rowMetadata?.contentDescription = null
+        return
+    }
+    rowMetadata?.visibility = View.VISIBLE
+    tvMetadata?.text = labels.joinToString(separator = "\n") { "• $it" }
+    rowMetadata?.contentDescription = "Chat Metadata: ${labels.joinToString(", ")}"
+}
+
+private fun copyProfileText(
+    activity: AppCompatActivity,
+    notify: (String, Boolean) -> Unit,
+    clipLabel: String,
+    rawText: String?,
+    toastMessage: String,
+) {
+    val text = rawText?.trim().orEmpty()
+    if (text.isNotEmpty()) {
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(clipLabel, text))
+        notify(toastMessage, false)
     }
 }

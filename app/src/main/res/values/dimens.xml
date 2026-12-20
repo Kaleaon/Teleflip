@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bounds tv_chat_time on 240dp-wide screens so tv_chat_title keeps >= 60% of the 136dp detail column. -->
+    <dimen name="chat_time_max_width">48dp</dimen>
+</resources>

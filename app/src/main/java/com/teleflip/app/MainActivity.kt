@@ -2527,6 +2527,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             override fun activeTabName(): String = chatListTabFilter.activeTabDisplayName()
                         },
                     showCalls = { onlyMissed -> showCallsScreen(onlyMissed) },
+                    showChatDetails = { chat -> showProfileScreen(chat) },
                 ),
         )
     }
