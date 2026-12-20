@@ -1154,6 +1154,14 @@ data class ChatModel(
     // queries, and renders nothing. Display
     // only; never marks anything read.
     val botSupportsGuestQueries: Boolean = false,
+    // True when this direct chat's bot can be
+    // added to the attachment menu (TdApi
+    // .UserTypeBot.canBeAddedToAttachmentMenu),
+    // kept live via UserCacheFlow (slice 422).
+    // Positive-only: false is unknown, not a
+    // bot, or cannot be added, and renders
+    // nothing. Display only; never marks read.
+    val botCanJoinAttachmentMenu: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

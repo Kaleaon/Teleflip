@@ -320,7 +320,7 @@ class ChatModelFlow(
                 // User-side flag (TdApi.User), not in
                 // TdApi.Chat: carry over like the
                 // supergroup fields above.
-                isCloseFriend = existingModel?.isCloseFriend ?: false,
+                isCloseFriend = existingModel?.isCloseFriend ?: false, botCanJoinAttachmentMenu = existingModel?.botCanJoinAttachmentMenu ?: false,
                 restrictsNewChats = existingModel?.restrictsNewChats ?: false,
                 isSupport = existingModel?.isSupport ?: false, botSupportsGuestQueries = existingModel?.botSupportsGuestQueries ?: false,
                 isMutualContact = existingModel?.isMutualContact ?: false,

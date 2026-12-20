@@ -618,6 +618,11 @@ data class CachedChat(
     // Default false keeps older lines decoding
     // as unknown or no guest queries.
     val botSupportsGuestQueries: Boolean = false,
+    // Slice 422 bot attachment-menu-capability
+    // marker, persisted for the same cold-start
+    // reason. Default false keeps older lines
+    // decoding as unknown or cannot be added.
+    val botCanJoinAttachmentMenu: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -709,7 +714,7 @@ data class CachedChat(
             userLanguageCode = userLanguageCode,
             isCloseFriend = isCloseFriend,
             restrictsNewChats = restrictsNewChats,
-            isSupport = isSupport,
+            isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
             isMutualContact = isMutualContact,
             isContact = isContact, botCanManageBots = botCanManageBots, botHasTopics = botHasTopics,
             isInaccessibleUser = isInaccessibleUser, botAllowsTopicCreation = botAllowsTopicCreation, botIsGuard = botIsGuard,
@@ -811,7 +816,7 @@ data class CachedChat(
                 userLanguageCode = model.userLanguageCode,
                 isCloseFriend = model.isCloseFriend,
                 restrictsNewChats = model.restrictsNewChats,
-                isSupport = model.isSupport,
+                isSupport = model.isSupport, botCanJoinAttachmentMenu = model.botCanJoinAttachmentMenu,
                 isMutualContact = model.isMutualContact,
                 isContact = model.isContact, botCanManageBots = model.botCanManageBots, botHasTopics = model.botHasTopics,
                 isInaccessibleUser = model.isInaccessibleUser, botAllowsTopicCreation = model.botAllowsTopicCreation, botIsGuard = model.botIsGuard,
@@ -1536,6 +1541,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botAllowsTopicCreation", chat.botAllowsTopicCreation)
         w.trueBooleanField("botIsGuard", chat.botIsGuard)
         w.trueBooleanField("botSupportsGuestQueries", chat.botSupportsGuestQueries)
+        w.trueBooleanField("botCanJoinAttachmentMenu", chat.botCanJoinAttachmentMenu)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
@@ -1676,7 +1682,7 @@ object ChatCacheCodec {
         val fields = JsonParser(line).parseObject() ?: return null
         return CachedChat(
             id = fieldLong(fields, "id", 0L),
-            title = fieldString(fields, "title", ""),
+            title = fieldString(fields, "title", ""), botCanJoinAttachmentMenu = fieldBoolean(fields, "botCanJoinAttachmentMenu", false),
             lastMessage = fieldString(fields, "lastMessage", ""),
             time = fieldString(fields, "time", ""),
             unreadCount = fieldInt(fields, "unreadCount", 0), botSupportsGuestQueries = fieldBoolean(fields, "botSupportsGuestQueries", false),

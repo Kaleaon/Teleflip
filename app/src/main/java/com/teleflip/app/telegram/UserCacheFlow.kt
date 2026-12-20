@@ -193,6 +193,7 @@ class UserCacheFlow(
                 botAllowsTopicCreation = botType?.allowsUsersToCreateTopics == true,
                 botIsGuard = botType?.isGuard == true,
                 botSupportsGuestQueries = botType?.supportsGuestQueries == true,
+                botCanJoinAttachmentMenu = botType?.canBeAddedToAttachmentMenu == true,
                 paidMessageStarCount = paidStars,
                 verificationWarningState = verificationWarningState,
                 restrictionState = restrictionState,
