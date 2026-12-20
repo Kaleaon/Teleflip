@@ -413,6 +413,7 @@ data class CachedChat(
     val hasCustomStorySound: Boolean = false,
     val hasCustomSound: Boolean = false,
     val muteUntilEpochSeconds: Long = 0L,
+    val birthdateCode: Int = 0,
     val mainProfileTabState: Int = 0,
     // Slice 309 scam/fake warning marker,
     // persisted so the warning shows on cold
@@ -648,7 +649,7 @@ data class CachedChat(
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup, previewHidden = previewHidden,
             signMessages = signMessages, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound, hasCustomSound = hasCustomSound,
             showMessageSender = showMessageSender, muteUntilEpochSeconds = muteUntilEpochSeconds,
-            hasForumSidebar = hasForumSidebar,
+            hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode,
             isSlowModeEnabled = isSlowModeEnabled,
             boostLevel = boostLevel,
             memberCount = memberCount,
@@ -751,7 +752,7 @@ data class CachedChat(
                 signMessages = model.signMessages, previewHidden = model.previewHidden, hasCustomSound = model.hasCustomSound,
                 showMessageSender = model.showMessageSender, storyPosterHidden = model.storyPosterHidden, hasCustomStorySound = model.hasCustomStorySound,
                 hasForumSidebar = model.hasForumSidebar, muteUntilEpochSeconds = model.muteUntilEpochSeconds,
-                isSlowModeEnabled = model.isSlowModeEnabled,
+                isSlowModeEnabled = model.isSlowModeEnabled, birthdateCode = model.birthdateCode,
                 boostLevel = model.boostLevel,
                 memberCount = model.memberCount,
                 supergroupCreatedDate = model.supergroupCreatedDate,
@@ -1487,6 +1488,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasCustomStorySound", chat.hasCustomStorySound)
         w.trueBooleanField("hasCustomSound", chat.hasCustomSound)
         w.nonZeroLongField("muteUntilEpochSeconds", chat.muteUntilEpochSeconds)
+        w.nonZeroIntField("birthdateCode", chat.birthdateCode)
         w.nonBlankStringField("avatarPath", chat.avatarPath)
         if (chat.folderPositions.isNotEmpty()) {
             w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
@@ -1681,7 +1683,7 @@ object ChatCacheCodec {
             signMessages = fieldBoolean(fields, "signMessages", false), hasCustomEmojiStickerSet = fieldBoolean(fields, "hasCustomEmojiStickerSet", false),
             showMessageSender = fieldBoolean(fields, "showMessageSender", false), hasCustomSound = fieldBoolean(fields, "hasCustomSound", false),
             hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false), muteUntilEpochSeconds = fieldLong(fields, "muteUntilEpochSeconds", 0L),
-            isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false),
+            isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false), birthdateCode = fieldInt(fields, "birthdateCode", 0),
             boostLevel = fieldInt(fields, "boostLevel", 0), wasUpgradedFromBasicGroup = fieldBoolean(fields, "wasUpgradedFromBasicGroup", false),
             memberCount = fieldInt(fields, "memberCount", 0), canHideMembers = fieldBoolean(fields, "canHideMembers", false),
             supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0), canSetLocation = fieldBoolean(fields, "canSetLocation", false),

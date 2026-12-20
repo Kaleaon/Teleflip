@@ -831,6 +831,16 @@ data class ChatModel(
     // not say for how long.
     // Positive-only. Display only.
     val muteUntilEpochSeconds: Long = 0L,
+    // Partner birthdate code
+    // (year * 10000 + month * 100
+    // + day, year 0 when hidden),
+    // from TdApi.UserFullInfo
+    // .birthdate via the FullInfo
+    // update (slice 411): 0 is
+    // unknown or not shared and
+    // renders nothing.
+    // Positive-only. Display only.
+    val birthdateCode: Int = 0,
     // Profile main tab code (0 unknown or
     // Posts, 1 gifts, 2 media, 3 files,
     // 4 links, 5 voice, 6 gifs, 7 music),

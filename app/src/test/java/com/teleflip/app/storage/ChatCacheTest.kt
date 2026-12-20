@@ -198,7 +198,7 @@ class ChatCacheTest {
         assertEquals(0, legacy?.verificationWarningState)
         assertTrue(legacy?.isVerified == false && legacy?.isBot == false && legacy?.privateForwards == false && legacy?.privateCalls == false)
         assertEquals(0, legacy?.restrictionState)
-        assertEquals(listOf(0L, 0L), listOf(legacy?.paidMessageStarCount, legacy?.muteUntilEpochSeconds))
+        assertEquals(listOf(0L, 0L, 0L), listOf(legacy?.paidMessageStarCount, legacy?.muteUntilEpochSeconds, legacy?.birthdateCode?.toLong()))
         assertEquals(false, legacy?.hasAutomaticTranslation)
         assertEquals(false, legacy?.hasLinkedChat)
         assertTrue(legacy?.joinByRequest == false && legacy?.joinToSendMessages == false && legacy?.cannotBeCalled == false)
@@ -338,7 +338,7 @@ class ChatCacheTest {
                 hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true,
                 previewHidden = true, storyPosterHidden = true, hasCustomStorySound = true, hasCustomSound = true, muteUntilEpochSeconds = 1800000000L,
                 usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true, mentionAlertsOff = true, pinnedAlertsOff = true,
-                giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
+                giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3, birthdateCode = 19920601,
                 restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
                 verificationWarningState = 1, restrictionState = 2, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
                 paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true,
@@ -669,7 +669,7 @@ class ChatCacheTest {
             "basicGroupState",
             "isTagEditableGroup",
             "secretChatState", "hasCustomEmojiStickerSet", "mentionAlertsOff", "pinnedAlertsOff", "storiesMuted", "previewHidden",
-            "storyPosterHidden", "hasCustomStorySound", "hasCustomSound", "muteUntilEpochSeconds",
+            "storyPosterHidden", "hasCustomStorySound", "hasCustomSound", "muteUntilEpochSeconds", "birthdateCode",
             "hasHiddenMembers", "canToggleAggressiveAntiSpam", "canGetStatistics", "canGetRevenueStatistics", "canGetStarRevenueStatistics",
             "hasAggressiveAntiSpamEnabled", "canEnablePaidReaction", "hasTonWalletCard", "hasBusinessInfo", "hasPublicPhoto", "hasPersonalPhoto",
             "usesUnofficialApp", "setChatBackground", "hasPersonalChat", "hasSharedTheme", "botVerified", "sponsoredMessagesEnabled",
@@ -766,7 +766,7 @@ private fun sampleChat(id: Long): CachedChat =
         previewHidden = true, storyPosterHidden = true, hasCustomStorySound = true, hasCustomSound = true, muteUntilEpochSeconds = 1800000000L,
         usesUnofficialApp = true, groupInCommonCount = 3, mentionAlertsOff = true, pinnedAlertsOff = true,
         hasPinnedStories = true, canSetStickerSet = true,
-        giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3,
+        giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3, birthdateCode = 19920601,
         restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
         verificationWarningState = 1, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
         restrictionState = 2, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true, canSetLocation = true,

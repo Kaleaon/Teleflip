@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.ActiveStoryLabel
+import com.teleflip.app.model.BirthdateLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
@@ -207,6 +208,7 @@ class UpdateDispatchFlow(
                             hasPersonalPhoto = fullInfo.personalPhoto != null,
                             showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,
                             userRatingLevel = fullInfo.rating?.level ?: 0,
+                            birthdateCode = BirthdateLabel.codeOf(fullInfo.birthdate),
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                         )
