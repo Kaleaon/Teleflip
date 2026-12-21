@@ -688,6 +688,8 @@ data class CachedChat(
     val botRevenueStatistics: Boolean = false,
     // Slice 447 bot web app colors, cold-start.
     val botHasWebAppColors: Boolean = false,
+    // Slice 448 animated chat photo, cold-start.
+    val hasAnimatedChatPhoto: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -741,7 +743,7 @@ data class CachedChat(
             isOtherMessagesOffGroup = isOtherMessagesOffGroup,
             isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
             isInfoLockedGroup = isInfoLockedGroup, botHasWebAppColors = botHasWebAppColors,
-            isTopicsLockedGroup = isTopicsLockedGroup,
+            isTopicsLockedGroup = isTopicsLockedGroup, hasAnimatedChatPhoto = hasAnimatedChatPhoto,
             isTagEditableGroup = isTagEditableGroup,
             secretChatState = secretChatState, secretChatOrigin = secretChatOrigin, secretChatLayer = secretChatLayer,
             hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers, canSetLocation = canSetLocation, canSetStickerSet = canSetStickerSet,
@@ -794,7 +796,7 @@ data class CachedChat(
             CachedChat(
                 id = model.id, botRevenueStatistics = model.botRevenueStatistics,
                 title = model.title, botHasWebAppColors = model.botHasWebAppColors,
-                lastMessage = model.lastMessage,
+                lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto,
                 time = model.time,
                 unreadCount = model.unreadCount,
                 chatType = model.chatType,
@@ -1627,6 +1629,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botHasDescriptionAnimation", chat.botHasDescriptionAnimation)
         w.trueBooleanField("botRevenueStatistics", chat.botRevenueStatistics)
         w.trueBooleanField("botHasWebAppColors", chat.botHasWebAppColors)
+        w.trueBooleanField("hasAnimatedChatPhoto", chat.hasAnimatedChatPhoto)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1793,7 +1796,7 @@ object ChatCacheCodec {
             hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false), botCanManageBots = fieldBoolean(fields, "botCanManageBots", false),
             hasGiftColors = fieldBoolean(fields, "hasGiftColors", false), hasProfileAccentColor = fieldBoolean(fields, "hasProfileAccentColor", false),
             hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false), botHasTopics = fieldBoolean(fields, "botHasTopics", false),
-            hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
+            hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false), hasAnimatedChatPhoto = fields["hasAnimatedChatPhoto"] == true,
             actionBarState = fieldInt(fields, "actionBarState", 0), storyPosterHidden = fieldBoolean(fields, "storyPosterHidden", false),
             hasTextComposition = fieldBoolean(fields, "hasTextComposition", false), hasCustomStorySound = fieldBoolean(fields, "hasCustomStorySound", false),
             hasMessageSenderChoice = fields["hasMessageSenderChoice"] == true, botHasDescriptionAnimation = fields["botHasDescriptionAnimation"] == true,

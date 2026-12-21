@@ -357,7 +357,7 @@ class ChatModelFlow(
                 videoChatState = videoChatStateOf(chat.videoChat), videoChatHasDefaultParticipant = videoChatHasDefaultParticipantOf(chat.videoChat),
                 pendingJoinRequestCount =
                     chat.pendingJoinRequests?.totalCount ?: 0,
-                hasEmojiStatus = chat.emojiStatus != null,
+                hasEmojiStatus = chat.emojiStatus != null, hasAnimatedChatPhoto = chat.photo?.hasAnimation == true,
                 hasReplyKeyboard =
                     chat.replyMarkupMessageId != 0L,
                 hasGiftColors = chat.upgradedGiftColors != null, hasProfileAccentColor = chat.profileAccentColorId != -1,
