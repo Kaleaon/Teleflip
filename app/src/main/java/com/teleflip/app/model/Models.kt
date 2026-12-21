@@ -867,17 +867,22 @@ data class ChatModel(
     // Positive-only; the page sticker
     // is never stored. Display only.
     val businessStartPageMessage: String = "",
-    // Direct-chat partner's business
-    // publishes opening hours, from
-    // TdApi.UserFullInfo.businessInfo
+    // Packed business opening-hours
+    // state (slice 501) in the
+    // slice-474 slot: 0 = unknown / no
+    // published hours, 1 = hours
+    // published with unknown interval
+    // count, n >= 2 = n - 1 weekly
+    // opening intervals (TdApi
+    // .UserFullInfo.businessInfo
     // .openingHours / .localOpeningHours
-    // (slice 474): false is unknown (no
-    // FullInfo yet), no business info,
-    // or no published hours and renders
-    // nothing. Positive-only; the
-    // intervals are never stored.
-    // Display only.
-    val hasBusinessOpeningHours: Boolean = false,
+    // interval count). Packed because
+    // ChatModel's synthetic constructor
+    // is at the JVM 255-slot limit
+    // (slice 497). Positive-only; the
+    // interval times and time zone are
+    // never stored. Display only.
+    val businessOpeningHoursState: Int = 0,
     // Packed business-location state
     // (slice 500) in the slice-475
     // slot: 0 = unknown / no published
@@ -1604,6 +1609,12 @@ data class ChatModel(
 
     /** Slice 500 detail code (0 unknown, 1 address, 2 pin, 3 both). */
     val businessLocationDetailCode: Int get() = BusinessLocationLabel.detailCodeOf(businessLocationState)
+
+    /** Slice 474 presence, derived from the packed [businessOpeningHoursState]. */
+    val hasBusinessOpeningHours: Boolean get() = businessOpeningHoursState != 0
+
+    /** Slice 501 weekly interval count, 0 when unknown/none. */
+    val businessOpeningHoursIntervalCount: Int get() = BusinessOpeningHoursLabel.intervalCountOf(businessOpeningHoursState)
 
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

@@ -13,6 +13,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessGreetingLabel
 import com.teleflip.app.model.BusinessLocationLabel
+import com.teleflip.app.model.BusinessOpeningHoursLabel
 import com.teleflip.app.model.BusinessStartPageLabel
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
@@ -268,8 +269,12 @@ class UpdateDispatchFlow(
                             hasBusinessInfo = fullInfo.businessInfo != null, hasBusinessStartPage = fullInfo.businessInfo?.startPage != null,
                             businessStartPageTitle = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.title),
                             businessStartPageMessage = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.message),
-                            hasBusinessOpeningHours =
-                                fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false,
+                            businessOpeningHoursState =
+                                BusinessOpeningHoursLabel.stateOf(
+                                    fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false,
+                                    fullInfo.businessInfo?.openingHours?.openingHours?.size
+                                        ?: fullInfo.businessInfo?.localOpeningHours?.openingHours?.size ?: 0,
+                                ),
                             botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,
                             hasPublicPhoto = fullInfo.publicPhoto != null, botHasWebAppColors = BotWebAppColorsLabel.hasCustomColors(fullInfo.botInfo),
                             hasPersonalPhoto = fullInfo.personalPhoto != null,

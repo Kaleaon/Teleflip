@@ -5,6 +5,7 @@ package com.teleflip.app.storage
 import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessGreetingLabel
 import com.teleflip.app.model.BusinessLocationLabel
+import com.teleflip.app.model.BusinessOpeningHoursLabel
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatFolderPolicy.decodeFolderPositions
 import com.teleflip.app.model.ChatFolderPosition
@@ -464,6 +465,8 @@ data class CachedChat(
     // Slice 496 business start-page message, cold-start.
     val businessStartPageMessage: String = "",
     val hasBusinessOpeningHours: Boolean = false,
+    // Slice 501 business opening-hours interval count, cold-start.
+    val businessOpeningHoursIntervalCount: Int = 0,
     val hasBusinessLocation: Boolean = false,
     // Slice 500 business location detail code, cold-start.
     val businessLocationDetailCode: Int = 0,
@@ -791,7 +794,7 @@ data class CachedChat(
         ChatModel(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
             lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage,
-            time = time, hasBusinessOpeningHours = hasBusinessOpeningHours,
+            time = time, businessOpeningHoursState = BusinessOpeningHoursLabel.stateOf(hasBusinessOpeningHours, businessOpeningHoursIntervalCount),
             businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation, businessLocationDetailCode),
             unreadCount = unreadCount, businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage, businessGreetingInactivityDays),
             chatType = chatType, ratingProgressPercent = ratingProgressPercent,
@@ -906,17 +909,16 @@ data class CachedChat(
                 isArchived = model.isArchived, acceptedGiftTypeMask = model.acceptedGiftTypeMask,
                 folderName = model.folderName, hasPrimaryInviteLink = model.hasPrimaryInviteLink, isHiddenInCommunity = model.isHiddenInCommunity,
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
-                lastMessageDate = model.lastMessageDate, hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
+                businessOpeningHoursIntervalCount = model.businessOpeningHoursIntervalCount, lastMessageDate = model.lastMessageDate,
+                hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
                 businessGreetingInactivityDays = model.businessGreetingInactivityDays, isMarkedUnread = model.isMarkedUnread,
                 communityAddChatRequestCount = model.communityAddChatRequestCount, businessLocationDetailCode = model.businessLocationDetailCode,
                 avatarPath = model.avatarPath, communityHistoryHidden = model.communityHistoryHidden,
                 folderPositions = model.folderPositions, revenueWithdrawalEnabled = model.revenueWithdrawalEnabled,
                 unreadMentionCount = model.unreadMentionCount, hasAvailableRevenue = model.hasAvailableRevenue,
-                unreadReactionCount = model.unreadReactionCount,
-                unreadPollVoteCount = model.unreadPollVoteCount,
-                hasScheduledMessages = model.hasScheduledMessages,
-                hasProtectedContent = model.hasProtectedContent,
+                unreadReactionCount = model.unreadReactionCount, unreadPollVoteCount = model.unreadPollVoteCount,
+                hasScheduledMessages = model.hasScheduledMessages, hasProtectedContent = model.hasProtectedContent,
                 viewAsTopics = model.viewAsTopics, botHasDescriptionPhoto = model.botHasDescriptionPhoto,
                 isTranslatable = model.isTranslatable, botHasDescriptionAnimation = model.botHasDescriptionAnimation,
                 hasWelcomeMessages = model.hasWelcomeMessages, welcomeMessageCount = model.welcomeMessageCount,
@@ -1921,6 +1923,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessAwayScheduleCode", chat.businessAwayScheduleCode.coerceIn(0, 3))
         // Slice 500: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessLocationDetailCode", chat.businessLocationDetailCode.coerceIn(0, 3))
+        // Slice 501: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessOpeningHoursIntervalCount", chat.businessOpeningHoursIntervalCount.coerceAtLeast(0))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2051,6 +2055,7 @@ object ChatCacheCodec {
             businessAwayScheduleCode = fieldInt(fields, "businessAwayScheduleCode", 0).coerceIn(0, 3),
             businessGreetingInactivityDays = fieldInt(fields, "businessGreetingInactivityDays", 0).coerceAtLeast(0),
             businessLocationDetailCode = fieldInt(fields, "businessLocationDetailCode", 0).coerceIn(0, 3),
+            businessOpeningHoursIntervalCount = fieldInt(fields, "businessOpeningHoursIntervalCount", 0).coerceAtLeast(0),
         )
 
     fun encodeMessage(message: CachedMessage): String {
