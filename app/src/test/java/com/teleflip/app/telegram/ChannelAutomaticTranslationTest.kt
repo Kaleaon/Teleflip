@@ -30,7 +30,7 @@ class ChannelAutomaticTranslationTest {
         val context = mock(Context::class.java)
         val prefs = mock(SharedPreferences::class.java)
         val editor = mock(SharedPreferences.Editor::class.java)
-        Mockito.`when`(context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)).thenReturn(prefs)
+        Mockito.`when`(context.getSharedPreferences(Mockito.anyString(), Mockito.anyInt())).thenReturn(prefs)
         Mockito.`when`(prefs.edit()).thenReturn(editor)
         Mockito.`when`(prefs.getString(Mockito.anyString(), Mockito.any())).thenAnswer { inv ->
             val key = inv.getArgument<String>(0)
