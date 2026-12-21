@@ -211,7 +211,7 @@ class UpdateDispatchFlow(
                             botDescription = BotDescriptionLabel.normalize(fullInfo.botInfo?.description),
                             phonePrivacyException = fullInfo.needPhoneNumberPrivacyException, botCommandCount = fullInfo.botInfo?.commands?.size ?: 0,
                             cannotBeCalled = !fullInfo.canBeCalled, botHasDescriptionPhoto = fullInfo.botInfo?.photo != null,
-                            noVideoCalls = !fullInfo.supportsVideoCalls,
+                            noVideoCalls = !fullInfo.supportsVideoCalls, botHasDescriptionAnimation = fullInfo.botInfo?.animation != null,
                             hasProfileAudio = fullInfo.firstProfileAudio != null,
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
                             hasBusinessInfo = fullInfo.businessInfo != null,

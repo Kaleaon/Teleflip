@@ -682,6 +682,8 @@ data class CachedChat(
     val botDescription: String = "",
     // Slice 444 bot description-photo, cold-start.
     val botHasDescriptionPhoto: Boolean = false,
+    // Slice 445 bot description-animation, cold-start.
+    val botHasDescriptionAnimation: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -763,7 +765,7 @@ data class CachedChat(
             signMessages = signMessages, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound, hasCustomSound = hasCustomSound,
             showMessageSender = showMessageSender, muteUntilEpochSeconds = muteUntilEpochSeconds,
             hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode,
-            isSlowModeEnabled = isSlowModeEnabled, botHasDescriptionPhoto = botHasDescriptionPhoto,
+            isSlowModeEnabled = isSlowModeEnabled, botHasDescriptionPhoto = botHasDescriptionPhoto, botHasDescriptionAnimation = botHasDescriptionAnimation,
             boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
             memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews, botCanManageEmojiStatus = botCanManageEmojiStatus,
             supergroupCreatedDate = supergroupCreatedDate, botHasMenuButton = botHasMenuButton,
@@ -812,7 +814,7 @@ data class CachedChat(
                 hasScheduledMessages = model.hasScheduledMessages,
                 hasProtectedContent = model.hasProtectedContent,
                 viewAsTopics = model.viewAsTopics, botHasDescriptionPhoto = model.botHasDescriptionPhoto,
-                isTranslatable = model.isTranslatable,
+                isTranslatable = model.isTranslatable, botHasDescriptionAnimation = model.botHasDescriptionAnimation,
                 hasWelcomeMessages = model.hasWelcomeMessages,
                 defaultDisableNotification = model.defaultDisableNotification,
                 blockListState = model.blockListState,
@@ -1618,6 +1620,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("botCommandCount", chat.botCommandCount.coerceAtLeast(0))
         w.nonEmptyStringField("botDescription", chat.botDescription.trim())
         w.trueBooleanField("botHasDescriptionPhoto", chat.botHasDescriptionPhoto)
+        w.trueBooleanField("botHasDescriptionAnimation", chat.botHasDescriptionAnimation)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1787,7 +1790,7 @@ object ChatCacheCodec {
             hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false),
             actionBarState = fieldInt(fields, "actionBarState", 0), storyPosterHidden = fieldBoolean(fields, "storyPosterHidden", false),
             hasTextComposition = fieldBoolean(fields, "hasTextComposition", false), hasCustomStorySound = fieldBoolean(fields, "hasCustomStorySound", false),
-            hasMessageSenderChoice = fieldBoolean(fields, "hasMessageSenderChoice", false),
+            hasMessageSenderChoice = fields["hasMessageSenderChoice"] == true, botHasDescriptionAnimation = fields["botHasDescriptionAnimation"] == true,
             isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false), isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
             isReactionsOffGroup = fieldBoolean(fields, "isReactionsOffGroup", false), botHasDescriptionPhoto = fields["botHasDescriptionPhoto"] == true,
             isLinkPreviewsOffGroup = fieldBoolean(fields, "isLinkPreviewsOffGroup", false),

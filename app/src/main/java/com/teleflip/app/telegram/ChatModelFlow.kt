@@ -348,7 +348,7 @@ class ChatModelFlow(
                 unreadPollVoteCount = chat.unreadPollVoteCount,
                 hasScheduledMessages = chat.hasScheduledMessages,
                 hasProtectedContent = chat.hasProtectedContent,
-                viewAsTopics = chat.viewAsTopics,
+                viewAsTopics = chat.viewAsTopics, botHasDescriptionAnimation = existingModel?.botHasDescriptionAnimation ?: false,
                 isTranslatable = chat.isTranslatable,
                 hasWelcomeMessages = chat.hasWelcomeMessages, cannotBeReported = !chat.canBeReported,
                 defaultDisableNotification = chat.defaultDisableNotification,
