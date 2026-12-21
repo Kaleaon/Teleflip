@@ -247,6 +247,7 @@ private fun groupCapabilityLabels(chat: ChatModel): List<String> =
         PaidReactionEnableLabel.metaSuffix(chat.canEnablePaidReaction),
         PaidMessageEnableLabel.metaSuffix(chat.canEnablePaidMessages),
         HistoryVisibilityLabel.metaSuffix(chat.historyVisibleToNewMembers),
+        GroupStickerSetLabel.metaSuffix(chat.hasGroupStickerSet),
         MemberListUnavailableLabel.metaSuffix(chat.memberListUnavailable),
     )
 

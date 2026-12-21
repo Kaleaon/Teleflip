@@ -599,6 +599,10 @@ data class ChatModel(
     // .isAllHistoryAvailable;
     // positive-only, display only.
     val historyVisibleToNewMembers: Boolean = false,
+    // Slice 470: SupergroupFullInfo
+    // .stickerSetId != 0; positive-only,
+    // raw id never stored, display only.
+    val hasGroupStickerSet: Boolean = false,
     // Direct-chat partner set a custom chat
     // background for both sides, from TdApi
     // .UserFullInfo.setChatBackground via

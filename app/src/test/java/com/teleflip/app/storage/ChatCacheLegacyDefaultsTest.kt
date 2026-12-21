@@ -107,6 +107,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.canEnablePaidReaction)
         assertEquals(false, legacy?.canEnablePaidMessages)
         assertEquals(false, legacy?.historyVisibleToNewMembers)
+        assertEquals(false, legacy?.hasGroupStickerSet)
         assertTrue(legacy?.setChatBackground == false && legacy?.hasPersonalChat == false && legacy?.hasSharedTheme == false && legacy?.botVerified == false)
         assertTrue(legacy?.sponsoredMessagesEnabled == false && legacy?.mainProfileTabState == 0 && legacy?.voiceNotesRestricted == false)
         assertEquals(0, legacy?.verificationWarningState)

@@ -171,6 +171,7 @@ class UpdateDispatchFlow(
                                 botVerified = fullInfo.botVerification != null, hasCustomEmojiStickerSet = fullInfo.customEmojiStickerSetId != 0L,
                                 canEnablePaidReaction = fullInfo.canEnablePaidReaction, canEnablePaidMessages = fullInfo.canEnablePaidMessages,
                                 hasSharedTheme = fullInfo.shareTheme != null, historyVisibleToNewMembers = fullInfo.isAllHistoryAvailable,
+                                hasGroupStickerSet = fullInfo.stickerSetId != 0L,
                                 hasPinnedStories = fullInfo.hasPinnedStories, canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam,
                                 canGetStatistics = fullInfo.canGetStatistics, canGetRevenueStatistics = fullInfo.canGetRevenueStatistics,
                                 giftCount = fullInfo.giftCount, myBoostCount = fullInfo.myBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,
