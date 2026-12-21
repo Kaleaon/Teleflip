@@ -851,6 +851,15 @@ data class ChatModel(
     // only; the page itself is never
     // stored or opened. Display only.
     val hasBusinessStartPage: Boolean = false,
+    // Title of that start page, from
+    // TdApi.UserFullInfo.businessInfo
+    // .startPage.title (slice 495):
+    // empty is unknown, no start page,
+    // or blank and renders nothing.
+    // Positive-only; the page message
+    // and sticker are never stored.
+    // Display only.
+    val businessStartPageTitle: String = "",
     // Direct-chat partner's business
     // publishes opening hours, from
     // TdApi.UserFullInfo.businessInfo

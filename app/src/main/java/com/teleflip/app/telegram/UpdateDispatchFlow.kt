@@ -10,6 +10,7 @@ import com.teleflip.app.model.BotShortDescriptionLabel
 import com.teleflip.app.model.BotVerificationDescriptionLabel
 import com.teleflip.app.model.BotWebAppColorsLabel
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.BusinessStartPageLabel
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatThemeOption
@@ -256,6 +257,7 @@ class UpdateDispatchFlow(
                             hasProfileAudio = fullInfo.firstProfileAudio != null, hasBusinessLocation = fullInfo.businessInfo?.location != null,
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
                             hasBusinessInfo = fullInfo.businessInfo != null, hasBusinessStartPage = fullInfo.businessInfo?.startPage != null,
+                            businessStartPageTitle = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.title),
                             hasBusinessOpeningHours =
                                 fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false,
                             botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,

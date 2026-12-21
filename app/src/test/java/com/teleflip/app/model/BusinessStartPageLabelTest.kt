@@ -22,4 +22,24 @@ class BusinessStartPageLabelTest {
             BusinessStartPageLabel.contentDescription(true),
         )
     }
+
+    @Test
+    fun titleShowsSuffixAndSpokenHint() {
+        assertEquals(
+            " \u00b7 start page title: Welcome to the bakery",
+            BusinessStartPageLabel.titleMetaSuffix("Welcome to the bakery"),
+        )
+        assertEquals(
+            "start page title: Welcome to the bakery",
+            BusinessStartPageLabel.titleContentDescription("  Welcome to the bakery  "),
+        )
+    }
+
+    @Test
+    fun blankTitleRendersNothing() {
+        assertEquals("", BusinessStartPageLabel.normalize(null))
+        assertEquals("Welcome home", BusinessStartPageLabel.normalize(" Welcome\n  home "))
+        assertNull(BusinessStartPageLabel.titleMetaSuffix(""))
+        assertNull(BusinessStartPageLabel.titleContentDescription("   "))
+    }
 }

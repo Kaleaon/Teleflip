@@ -348,6 +348,7 @@ private fun privacyAndPhotoLabels(chat: ChatModel): List<String> =
         TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard),
         BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo),
         BusinessStartPageLabel.metaSuffix(chat.hasBusinessStartPage),
+        BusinessStartPageLabel.titleMetaSuffix(chat.businessStartPageTitle),
         BusinessOpeningHoursLabel.metaSuffix(chat.hasBusinessOpeningHours),
         BusinessLocationLabel.metaSuffix(chat.hasBusinessLocation),
         BusinessGreetingLabel.metaSuffix(chat.hasBusinessGreetingMessage),

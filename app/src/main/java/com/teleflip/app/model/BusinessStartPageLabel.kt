@@ -13,9 +13,15 @@ package com.teleflip.app.model
  * page exists before opening the
  * chat. The model stores only whether
  * one is set, so other chats stay
- * unmarked. Display only; rendering
- * it never marks anything read or
- * opens the page.
+ * unmarked. Slice 495 also folds the
+ * page title (`startPage.title`),
+ * dropped until now: presence said a
+ * page exists, never what it greets
+ * with. Positive-only -- unknown, no
+ * start page, or a blank title
+ * renders nothing. Display only;
+ * rendering it never marks anything
+ * read or opens the page.
  */
 object BusinessStartPageLabel {
     /** Meta-line suffix after the chat-list time, or null. */
@@ -23,4 +29,16 @@ object BusinessStartPageLabel {
 
     /** Spoken form for accessibility, or null when none. */
     fun contentDescription(hasBusinessStartPage: Boolean): String? = if (hasBusinessStartPage) "business start page" else null
+
+    /** Stored title: trimmed, one line. */
+    fun normalize(title: String?): String = title?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
+
+    /** Meta-line suffix for the page title, or null. */
+    fun titleMetaSuffix(businessStartPageTitle: String): String? = titleContentDescription(businessStartPageTitle)?.let { " \u00b7 $it" }
+
+    /** Spoken form for the page title, or null when silent. */
+    fun titleContentDescription(businessStartPageTitle: String): String? =
+        normalize(businessStartPageTitle)
+            .takeIf { it.isNotEmpty() }
+            ?.let { "start page title: $it" }
 }

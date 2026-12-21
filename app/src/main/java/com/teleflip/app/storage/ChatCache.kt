@@ -456,6 +456,8 @@ data class CachedChat(
     val hasTonWalletCard: Boolean = false,
     val hasBusinessInfo: Boolean = false,
     val hasBusinessStartPage: Boolean = false,
+    // Slice 495 business start-page title, cold-start.
+    val businessStartPageTitle: String = "",
     val hasBusinessOpeningHours: Boolean = false,
     val hasBusinessLocation: Boolean = false,
     val hasBusinessGreetingMessage: Boolean = false,
@@ -774,7 +776,7 @@ data class CachedChat(
 ) {
     fun toModel(): ChatModel =
         ChatModel(
-            id = id, title = title, botVerificationDescription = botVerificationDescription,
+            id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
             lastMessage = lastMessage,
             time = time, hasBusinessOpeningHours = hasBusinessOpeningHours, hasBusinessLocation = hasBusinessLocation,
             unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage, hasBusinessAwayMessage = hasBusinessAwayMessage,
@@ -909,7 +911,7 @@ data class CachedChat(
                 videoChatState = model.videoChatState, videoChatHasDefaultParticipant = model.videoChatHasDefaultParticipant,
                 pendingJoinRequestCount = model.pendingJoinRequestCount,
                 hasEmojiStatus = model.hasEmojiStatus, emojiStatusExpirationDate = model.emojiStatusExpirationDate,
-                hasReplyKeyboard = model.hasReplyKeyboard,
+                hasReplyKeyboard = model.hasReplyKeyboard, businessStartPageTitle = model.businessStartPageTitle,
                 hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
                 hasEmojiBackground = model.hasEmojiBackground,
                 hasBusinessBotManageBar = model.hasBusinessBotManageBar,
@@ -1895,6 +1897,8 @@ object ChatCacheCodec {
         w.trueBooleanField("basicGroupCreatedByYou", chat.basicGroupCreatedByYou)
         // Slice 494: here for the same ceiling; empty omitted.
         w.nonEmptyStringField("botVerificationDescription", chat.botVerificationDescription.trim())
+        // Slice 495: here for the same ceiling; empty omitted.
+        w.nonEmptyStringField("businessStartPageTitle", chat.businessStartPageTitle.trim())
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2019,6 +2023,7 @@ object ChatCacheCodec {
             welcomeMessageCount = fieldInt(fields, "welcomeMessageCount", 0), basicGroupCreatedByYou = fields["basicGroupCreatedByYou"] == true,
             ratingProgressPercent = fieldInt(fields, "ratingProgressPercent", 0),
             botVerificationDescription = fieldString(fields, "botVerificationDescription", ""),
+            businessStartPageTitle = fieldString(fields, "businessStartPageTitle", ""),
         )
 
     fun encodeMessage(message: CachedMessage): String {
