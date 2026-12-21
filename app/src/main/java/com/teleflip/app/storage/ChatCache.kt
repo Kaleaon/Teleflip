@@ -704,6 +704,8 @@ data class CachedChat(
     val botHasWebAppColors: Boolean = false,
     // Slice 448 animated chat photo, cold-start.
     val hasAnimatedChatPhoto: Boolean = false,
+    // Slice 465 photo set by you, cold-start.
+    val photoByYou: Boolean = false,
     // Slice 449 business bot paused, cold-start.
     val businessBotPaused: Boolean = false,
     // Slice 459 business bot can't reply, cold-start.
@@ -760,7 +762,7 @@ data class CachedChat(
             availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis,
             aiTranslateLanguage = aiTranslateLanguage, aiStyleName = aiStyleName,
             hasMessageSenderChoice = hasMessageSenderChoice,
-            isReadOnlyGroup = isReadOnlyGroup,
+            isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
             isTextOnlyGroup = isTextOnlyGroup,
             isReactionsOffGroup = isReactionsOffGroup,
             isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
@@ -828,7 +830,7 @@ data class CachedChat(
                 unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername, hasSecondaryUsername = model.hasSecondaryUsername,
                 hasBotVerificationIcon = model.hasBotVerificationIcon, incomingPaidMessageStarCount = model.incomingPaidMessageStarCount,
                 chatType = model.chatType, avatarLetters = model.avatarLetters,
-                isPinned = model.isPinned,
+                isPinned = model.isPinned, photoByYou = model.photoByYou,
                 avatarFileId = model.avatarFileId,
                 isMuted = model.isMuted,
                 draftText = model.draftText,
@@ -1662,6 +1664,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botRevenueStatistics", chat.botRevenueStatistics)
         w.trueBooleanField("botHasWebAppColors", chat.botHasWebAppColors)
         w.trueBooleanField("hasAnimatedChatPhoto", chat.hasAnimatedChatPhoto)
+        w.trueBooleanField("photoByYou", chat.photoByYou)
         w.trueBooleanField("businessBotPaused", chat.businessBotPaused)
         w.trueBooleanField("businessBotCannotReply", chat.businessBotCannotReply)
         w.trueBooleanField("textCompositionFixText", chat.textCompositionFixText)
@@ -1814,7 +1817,7 @@ object ChatCacheCodec {
             id = fieldLong(fields, "id", 0L), secretChatLayer = fieldInt(fields, "secretChatLayer", 0), aiStyleName = fields["aiStyleName"] as? String ?: "",
             title = fieldString(fields, "title", ""), botCanJoinAttachmentMenu = fieldBoolean(fields, "botCanJoinAttachmentMenu", false),
             lastMessage = fieldString(fields, "lastMessage", ""), botHasTopicSidebar = fieldBoolean(fields, "botHasTopicSidebar", false),
-            time = fieldString(fields, "time", ""), botActiveUserCount = fieldInt(fields, "botActiveUserCount", 0),
+            time = fieldString(fields, "time", ""), photoByYou = fields["photoByYou"] == true, botActiveUserCount = fieldInt(fields, "botActiveUserCount", 0),
             unreadCount = fieldInt(fields, "unreadCount", 0), botSupportsGuestQueries = fieldBoolean(fields, "botSupportsGuestQueries", false),
             unreadMentionCount = fieldInt(fields, "unreadMentionCount", 0), botInlinePlaceholder = fieldString(fields, "botInlinePlaceholder", ""),
             unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0), botPrivacyPolicyUrl = fieldString(fields, "botPrivacyPolicyUrl", ""),

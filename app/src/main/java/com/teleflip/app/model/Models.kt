@@ -1311,6 +1311,10 @@ data class ChatModel(
     // Slice 448: Chat.photo.hasAnimation;
     // positive-only, display only.
     val hasAnimatedChatPhoto: Boolean = false,
+    // Slice 465: Chat.photo.isPersonal (photo
+    // the current user set for the contact);
+    // positive-only, display only.
+    val photoByYou: Boolean = false,
     // Slice 449: businessBotManageBar
     // .isBotPaused; positive-only, display.
     val businessBotPaused: Boolean = false,

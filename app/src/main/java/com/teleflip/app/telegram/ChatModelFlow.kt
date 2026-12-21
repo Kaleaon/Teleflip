@@ -363,7 +363,7 @@ class ChatModelFlow(
                 pendingJoinRequestCount =
                     chat.pendingJoinRequests?.totalCount ?: 0,
                 hasEmojiStatus = chat.emojiStatus != null, hasAnimatedChatPhoto = chat.photo?.hasAnimation == true,
-                businessBotPaused = chat.businessBotManageBar?.isBotPaused == true,
+                businessBotPaused = chat.businessBotManageBar?.isBotPaused == true, photoByYou = chat.photo?.isPersonal == true,
                 businessBotCannotReply =
                     chat.businessBotManageBar?.let { !it.isBotPaused && !it.canBotReply } == true,
                 hasReplyKeyboard =
