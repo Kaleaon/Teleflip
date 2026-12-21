@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.util.Log
 import com.teleflip.app.model.ActiveStoryLabel
+import com.teleflip.app.model.BasicGroupCreatorLabel
 import com.teleflip.app.model.BasicGroupStateLabel
 import com.teleflip.app.model.BotCommandCountLabel
 import com.teleflip.app.model.BotVerificationIconLabel
@@ -63,6 +64,7 @@ class PresenceFlow(
     private val basicGroupToChatIdMap: BoundedCache<Long, Long> =
         BoundedCache(2048),
     private val openChatId: () -> Long = { 0L },
+    private val currentUserId: () -> Long? = { null },
     private val maxSlowModeEntries: Int = TelegramManager.SLOW_MODE_STATE_CACHE_LIMIT,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
@@ -337,6 +339,7 @@ class PresenceFlow(
     ) {
         val chatId = basicGroupToChatIdMap[basicGroupId] ?: return
         val botCommandCount = BotCommandCountLabel.groupCount(info.botCommands)
+        val createdByYou = BasicGroupCreatorLabel.isCreator(info.creatorUserId, currentUserId())
         val hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(info.inviteLink)
         val changedPending =
             applyBasicGroupFullInfoTo(
@@ -346,6 +349,7 @@ class PresenceFlow(
                 info.canToggleAggressiveAntiSpam,
                 botCommandCount,
                 hasPrimaryInviteLink,
+                createdByYou,
             )
         val changedLive =
             applyBasicGroupFullInfoTo(
@@ -355,6 +359,7 @@ class PresenceFlow(
                 info.canToggleAggressiveAntiSpam,
                 botCommandCount,
                 hasPrimaryInviteLink,
+                createdByYou,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -368,6 +373,7 @@ class PresenceFlow(
         canToggleAggressiveAntiSpam: Boolean,
         botCommandCount: Int,
         hasPrimaryInviteLink: Boolean,
+        createdByYou: Boolean,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -378,6 +384,7 @@ class PresenceFlow(
                         canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
                         botCommandCount = botCommandCount,
                         hasPrimaryInviteLink = hasPrimaryInviteLink,
+                        basicGroupCreatedByYou = createdByYou,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

@@ -613,6 +613,15 @@ data class ChatModel(
     // cannot hide and renders nothing.
     // Groups only. Display only.
     val canHideMembers: Boolean = false,
+    // Whether the user created this basic
+    // group, from TdApi.BasicGroupFullInfo
+    // .creatorUserId matched against the
+    // user's own id at fold time (slice 493);
+    // the raw creator id is never stored.
+    // Positive-only: false is unknown, not a
+    // basic group, or created by someone else
+    // and renders nothing. Display only.
+    val basicGroupCreatedByYou: Boolean = false,
     // Whether this supergroup's location
     // can be set by the user, from TdApi
     // .SupergroupFullInfo.canSetLocation via

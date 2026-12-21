@@ -4033,6 +4033,7 @@ class TelegramManager(
                     requestFileDownload(fileId, priority, recordPending)
                 },
                 openChatId = { openChatId },
+                currentUserId = { _currentUser.value?.userId },
             )
         }
 

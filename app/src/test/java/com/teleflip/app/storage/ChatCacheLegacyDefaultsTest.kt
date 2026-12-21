@@ -110,6 +110,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.hasRevenueTotal)
         assertEquals(false, legacy?.wasUpgradedFromBasicGroup)
         assertEquals(false, legacy?.canHideMembers)
+        assertEquals(false, legacy?.basicGroupCreatedByYou)
         assertEquals(false, legacy?.canSetLocation)
         assertEquals(false, legacy?.canSetStickerSet)
         assertEquals(false, legacy?.canToggleAggressiveAntiSpam)

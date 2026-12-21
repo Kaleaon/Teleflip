@@ -404,6 +404,7 @@ data class CachedChat(
     // answers. Default false keeps older
     // lines decoding as not known.
     val canHideMembers: Boolean = false,
+    val basicGroupCreatedByYou: Boolean = false,
     // Slice 372 can-set-location marker,
     // persisted so it shows on cold start
     // before UpdateSupergroupFullInfo
@@ -781,7 +782,7 @@ data class CachedChat(
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
             isMuted = isMuted, revenueWithdrawalEnabled = revenueWithdrawalEnabled, hasAvailableRevenue = hasAvailableRevenue,
             draftText = draftText, hasRevenueBalance = hasRevenueBalance, hasRevenueTotal = hasRevenueTotal,
-            pinnedMessageIds = pinnedMessageIds,
+            pinnedMessageIds = pinnedMessageIds, basicGroupCreatedByYou = basicGroupCreatedByYou,
             isArchived = isArchived,
             folderName = folderName,
             folderPositions = folderPositions,
@@ -924,7 +925,7 @@ data class CachedChat(
                 isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
                 isInfoLockedGroup = model.isInfoLockedGroup,
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
-                isTagEditableGroup = model.isTagEditableGroup,
+                isTagEditableGroup = model.isTagEditableGroup, basicGroupCreatedByYou = model.basicGroupCreatedByYou,
                 secretChatState = model.secretChatState, secretChatOrigin = model.secretChatOrigin, secretChatLayer = model.secretChatLayer,
                 hasHiddenMembers = model.hasHiddenMembers, canHideMembers = model.canHideMembers, canSetLocation = model.canSetLocation,
                 hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled, canGetRevenueStatistics = model.canGetRevenueStatistics,
@@ -1888,6 +1889,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("welcomeMessageCount", chat.welcomeMessageCount.coerceAtLeast(0))
         // Slice 492: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("ratingProgressPercent", chat.ratingProgressPercent.coerceIn(0, 99))
+        // Slice 493: here for the same ceiling; false omitted.
+        w.trueBooleanField("basicGroupCreatedByYou", chat.basicGroupCreatedByYou)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2009,7 +2012,7 @@ object ChatCacheCodec {
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,
             hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
             acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0), emojiStatusExpirationDate = fieldInt(fields, "emojiStatusExpirationDate", 0),
-            welcomeMessageCount = fieldInt(fields, "welcomeMessageCount", 0),
+            welcomeMessageCount = fieldInt(fields, "welcomeMessageCount", 0), basicGroupCreatedByYou = fields["basicGroupCreatedByYou"] == true,
             ratingProgressPercent = fieldInt(fields, "ratingProgressPercent", 0),
         )
 
