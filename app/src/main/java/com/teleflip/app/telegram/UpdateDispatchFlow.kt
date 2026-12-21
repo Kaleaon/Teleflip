@@ -170,7 +170,7 @@ class UpdateDispatchFlow(
                 update.communityFullInfo?.chats?.forEach { communityChat ->
                     if (communityChat.chatId != 0L) {
                         mutateChat(communityChat.chatId) {
-                            it.copy(isInCommunity = true, isHiddenInCommunity = communityChat.isHidden)
+                            it.copy(isInCommunity = true, isHiddenInCommunity = communityChat.isHidden, communityHistoryHidden = !communityChat.canViewHistory)
                         }
                     }
                 }

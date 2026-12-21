@@ -544,6 +544,10 @@ data class ChatModel(
     // listed and renders nothing.
     // Display only.
     val isHiddenInCommunity: Boolean = false,
+    // Slice 485: community chat history cannot be viewed
+    // (CommunityChat.canViewHistory false at fold); false
+    // is viewable or unknown and renders nothing.
+    val communityHistoryHidden: Boolean = false,
     // Whether this supergroup was upgraded
     // from a basic group, from TdApi
     // .SupergroupFullInfo

@@ -237,6 +237,7 @@ private fun groupCapabilityLabels(chat: ChatModel): List<String> =
         PrimaryInviteLinkLabel.metaSuffix(chat.hasPrimaryInviteLink),
         CommunityLabel.metaSuffix(chat.isInCommunity),
         HiddenInCommunityLabel.metaSuffix(chat.isHiddenInCommunity),
+        CommunityHistoryLabel.metaSuffix(chat.communityHistoryHidden),
         UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup),
         HideMembersLabel.metaSuffix(chat.canHideMembers),
         SetLocationLabel.metaSuffix(chat.canSetLocation),

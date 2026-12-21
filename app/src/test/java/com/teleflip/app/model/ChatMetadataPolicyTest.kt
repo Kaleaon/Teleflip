@@ -42,6 +42,7 @@ class ChatMetadataPolicyTest {
             hasPrimaryInviteLink = true,
             isInCommunity = true,
             isHiddenInCommunity = true,
+            communityHistoryHidden = true,
             wasUpgradedFromBasicGroup = true,
             canHideMembers = true,
             canSetLocation = true,
@@ -231,7 +232,7 @@ class ChatMetadataPolicyTest {
         assertTrue(labels.any { it.contains("slow mode") })
         assertTrue(labels.any { it.contains("custom emoji set") })
         assertTrue(labels.any { it == "invite link" })
-        assertTrue(labels.any { it == "hidden in community" })
+        assertTrue(labels.any { it == "hidden in community" } && labels.any { it == "community history hidden" })
         assertTrue(labels.any { it.contains("emoji status ends") })
         assertTrue(labels.none { it.startsWith(" · ") })
     }

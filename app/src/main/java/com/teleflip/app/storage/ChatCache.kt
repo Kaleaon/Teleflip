@@ -381,6 +381,7 @@ data class CachedChat(
     // answers. Default false keeps older
     // lines decoding as not known.
     val isHiddenInCommunity: Boolean = false,
+    val communityHistoryHidden: Boolean = false,
     // Slice 370 upgraded-group marker,
     // persisted so it shows on cold start
     // before UpdateSupergroupFullInfo
@@ -765,7 +766,7 @@ data class CachedChat(
             chatType = chatType,
             avatarLetters = avatarLetters,
             isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
-            avatarFileId = avatarFileId,
+            avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden,
             isMuted = isMuted,
             draftText = draftText,
             pinnedMessageIds = pinnedMessageIds,
@@ -878,7 +879,7 @@ data class CachedChat(
                 lastMessageDate = model.lastMessageDate, hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
                 isMarkedUnread = model.isMarkedUnread,
-                avatarPath = model.avatarPath,
+                avatarPath = model.avatarPath, communityHistoryHidden = model.communityHistoryHidden,
                 folderPositions = model.folderPositions,
                 unreadMentionCount = model.unreadMentionCount,
                 unreadReactionCount = model.unreadReactionCount,
@@ -1861,10 +1862,10 @@ object ChatCacheCodec {
         w.nonZeroIntField("acceptedGiftTypeMask", chat.acceptedGiftTypeMask)
         // Slice 479: here for the same LongMethod ceiling; 0 omitted.
         w.nonZeroIntField("emojiStatusExpirationDate", chat.emojiStatusExpirationDate)
-        // Slice 483: here for the same LongMethod ceiling; false omitted.
         w.trueBooleanField("hasPrimaryInviteLink", chat.hasPrimaryInviteLink)
-        // Slice 484: here for the same LongMethod ceiling; false omitted.
+        // Slices 484-485: here for the same ceiling; false omitted.
         w.trueBooleanField("isHiddenInCommunity", chat.isHiddenInCommunity)
+        w.trueBooleanField("communityHistoryHidden", chat.communityHistoryHidden)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1980,7 +1981,7 @@ object ChatCacheCodec {
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
             hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true,
-            isHiddenInCommunity = fields["isHiddenInCommunity"] == true,
+            isHiddenInCommunity = fields["isHiddenInCommunity"] == true, communityHistoryHidden = fields["communityHistoryHidden"] == true,
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,
             hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
             acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0), emojiStatusExpirationDate = fieldInt(fields, "emojiStatusExpirationDate", 0),

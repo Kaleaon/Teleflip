@@ -240,7 +240,7 @@ class ChatCacheTest {
                 verificationWarningState = 1, restrictionState = 2, botNeedsLocation = true, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
                 paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true,
                 hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true, memberListUnavailable = true, cannotBeReported = true,
-                hasPrimaryInviteLink = true, isHiddenInCommunity = true,
+                hasPrimaryInviteLink = true, isHiddenInCommunity = true, communityHistoryHidden = true,
                 joinByRequest = true, joinToSendMessages = true, hasLocation = true, canSetStickerSet = true, hasProfileAudio = true, hasTonWalletCard = true,
                 isDirectMessagesGroup = true, isBroadcastGroup = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true, botActiveUserCount = 1234,
                 hasDirectMessagesGroup = true, hasForumTabs = true, isAdministeredDirectMessagesGroup = true, cannotBeCalled = true, noVideoCalls = true,
@@ -583,7 +583,7 @@ class ChatCacheTest {
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
             "publicUsername", "hasCollectibleUsername", "hasDisabledUsername", "hasSecondaryUsername", "hasBotVerificationIcon", "userLanguageCode",
             "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity", "hasBusinessGreetingMessage", "hasBusinessAwayMessage", "acceptedGiftTypeMask",
-            "emojiStatusExpirationDate", "hasPrimaryInviteLink", "isHiddenInCommunity",
+            "emojiStatusExpirationDate", "hasPrimaryInviteLink", "isHiddenInCommunity", "communityHistoryHidden",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -680,7 +680,7 @@ private fun sampleChat(id: Long): CachedChat =
         hasAutomaticTranslation = true, hasLinkedChat = true, joinByRequest = true, joinToSendMessages = true, hasProfileAudio = true, hasTonWalletCard = true,
         hasLocation = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true, canGetRevenueStatistics = true,
         canGetStarRevenueStatistics = true, canEnablePaidReaction = true, canEnablePaidMessages = true, historyVisibleToNewMembers = true,
-        hasGroupStickerSet = true, hasPrimaryInviteLink = true, isHiddenInCommunity = true,
+        hasGroupStickerSet = true, hasPrimaryInviteLink = true, isHiddenInCommunity = true, communityHistoryHidden = true,
         setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true,
         isDirectMessagesGroup = true, isBroadcastGroup = true, botVerified = true, voiceNotesRestricted = true, privateForwards = true, privateCalls = true,
         hasDirectMessagesGroup = true, hasForumTabs = true, sponsoredMessagesEnabled = true, mainProfileTabState = 1,
