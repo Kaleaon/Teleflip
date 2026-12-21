@@ -54,15 +54,25 @@ package com.teleflip.app.model
  * name (the selected plus excluded
  * chat lists): the kind alone never
  * said whether any individual chat
- * was named at all. Display only;
+ * was named at all. Slice 507 folds
+ * the custom schedule's window length
+ * in days (end minus start): the
+ * schedule kind alone never said
+ * whether the custom window runs a
+ * weekend or a season. The start and
+ * end dates themselves are never
+ * stored. Display only;
  * rendering
  * it never marks anything read.
  */
 object BusinessAwayMessageLabel {
     /**
      * Packed state for ChatModel.businessAwayState:
-     * 0 none, else 1 + ((base - 1) + 8 * recipientsCode)
-     * * 1001 + namedChats (slice 506). Base: 1 set
+     * 0 none, else 1 + namedChats + 1001 * (core +
+     * 264 * customWindowDays), where core is
+     * (base - 1) + 8 * recipientsCode (at most 263, so
+     * the window packs above it and a zero window keeps
+     * the slice-506 encoding). Base: 1 set
      * (schedule unknown), 2 offline-only (schedule
      * unknown), 3-5 schedule known (always / outside
      * opening hours / custom), 6-8 the same schedules
@@ -70,10 +80,12 @@ object BusinessAwayMessageLabel {
      * 1 always, 2 outside hours, 3 custom. Recipients
      * code 0 unknown, else 1..32 as in [recipientsCodeOf];
      * namedChats 0 unknown/none named, else 1..1000 with
-     * 1000 meaning 1000 or more. The cache stores presence,
-     * offline-only, schedule, code, and count as separate
-     * fields, so re-encoding the in-memory state loses
-     * nothing persisted.
+     * 1000 meaning 1000 or more; customWindowDays 0
+     * unknown/not custom, else 1..1000 with 1000 meaning
+     * 1000 or more. The cache stores presence,
+     * offline-only, schedule, code, count, and window as
+     * separate fields, so re-encoding the in-memory state
+     * loses nothing persisted.
      */
     fun stateOf(
         hasAwayMessage: Boolean,
@@ -81,6 +93,7 @@ object BusinessAwayMessageLabel {
         scheduleCode: Int = 0,
         recipientsCode: Int = 0,
         namedChats: Int = 0,
+        customWindowDays: Int = 0,
     ): Int {
         if (!hasAwayMessage) return 0
         val base =
@@ -88,7 +101,9 @@ object BusinessAwayMessageLabel {
                 scheduleCode !in 1..3 -> if (offlineOnly) 2 else 1
                 else -> scheduleCode + 2 + if (offlineOnly) 3 else 0
             }
-        return 1 + ((base - 1) + 8 * recipientsCode.coerceIn(0, 32)) * 1001 + namedChats.coerceIn(0, 1000)
+        val window = if (scheduleCode == 3) customWindowDays.coerceIn(0, 1000) else 0
+        val core = (base - 1) + 8 * recipientsCode.coerceIn(0, 32) + 264 * window
+        return 1 + namedChats.coerceIn(0, 1000) + 1001 * core
     }
 
     /** Schedule code (0 unknown, 1 always, 2 outside hours, 3 custom) from a packed state. */
@@ -116,7 +131,14 @@ object BusinessAwayMessageLabel {
             (if (excludeSelected) 16 else 0)
 
     /** Recipients code from a packed state, 0 when unknown. */
-    fun recipientsCodeOfState(businessAwayState: Int): Int = if (businessAwayState <= 0) 0 else ((businessAwayState - 1) / 1001 / 8).coerceIn(0, 32)
+    fun recipientsCodeOfState(businessAwayState: Int): Int = if (businessAwayState <= 0) 0 else (((businessAwayState - 1) / 1001) % 264 / 8).coerceIn(0, 32)
+
+    /** Spoken custom-window form, or null when unknown/not custom. */
+    fun customWindowContentDescription(customWindowDays: Int): String? {
+        if (customWindowDays <= 0) return null
+        val count = if (customWindowDays >= 1000) "1000+" else customWindowDays.toString()
+        return if (customWindowDays == 1) "away message custom window $count day" else "away message custom window $count days"
+    }
 
     /** Spoken named-chat form, or null when none named/unknown. */
     fun namedChatsContentDescription(namedChats: Int): String? {
@@ -140,10 +162,7 @@ object BusinessAwayMessageLabel {
         return if (mask and 16 != 0) "away message except $who" else "away message for $who"
     }
 
-    /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasBusinessAwayMessage: Boolean): String? = if (hasBusinessAwayMessage) " · business away message" else null
-
-    /** Spoken form for accessibility, or null when none. */
+    /** Spoken form for accessibility, or null when none; the meta suffix derives from it. */
     fun contentDescription(hasBusinessAwayMessage: Boolean): String? = if (hasBusinessAwayMessage) "business away message" else null
 
     /** Meta-line suffix when the away message is offline-only (slice 497), or null. */

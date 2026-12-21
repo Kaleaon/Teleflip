@@ -1619,6 +1619,10 @@ data class ChatModel(
     /** Slice 506 specific chats named, 0 when unknown/none. */
     val businessAwayNamedChats: Int get() = if (businessAwayState <= 0) 0 else (businessAwayState - 1) % 1001
 
+    /** Slice 507 custom-schedule window days, 0 when unknown/not custom. */
+    val businessAwayCustomWindowDays: Int
+        get() = if (businessAwayState <= 0) 0 else ((businessAwayState - 1) / 1001 / 264).coerceAtMost(1000)
+
     /** Slice 475 presence, derived from the packed [businessLocationState]. */
     val hasBusinessLocation: Boolean get() = businessLocationState != 0
 

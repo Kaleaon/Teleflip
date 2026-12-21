@@ -488,6 +488,8 @@ data class CachedChat(
     val businessAwayRecipientsCode: Int = 0,
     // Slice 506 business away named-chat count, cold-start.
     val businessAwayNamedChats: Int = 0,
+    // Slice 507 business away custom-window days, cold-start.
+    val businessAwayCustomWindowDays: Int = 0,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
@@ -822,6 +824,7 @@ data class CachedChat(
                     businessAwayScheduleCode,
                     businessAwayRecipientsCode,
                     businessAwayNamedChats,
+                    businessAwayCustomWindowDays,
                 ),
             isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
@@ -949,8 +952,8 @@ data class CachedChat(
                 isReactionsOffGroup = model.isReactionsOffGroup, isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
                 isPinningOffGroup = model.isPinningOffGroup, businessAwayOfflineOnly = model.businessAwayOfflineOnly,
                 businessAwayScheduleCode = model.businessAwayScheduleCode, businessAwayRecipientsCode = model.businessAwayRecipientsCode,
-                businessAwayNamedChats = model.businessAwayNamedChats, isInvitesOffGroup = model.isInvitesOffGroup,
-                isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
+                businessAwayNamedChats = model.businessAwayNamedChats, businessAwayCustomWindowDays = model.businessAwayCustomWindowDays,
+                isInvitesOffGroup = model.isInvitesOffGroup, isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
                 isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
                 isInfoLockedGroup = model.isInfoLockedGroup, isTopicsLockedGroup = model.isTopicsLockedGroup,
                 isTagEditableGroup = model.isTagEditableGroup, basicGroupCreatedByYou = model.basicGroupCreatedByYou,
@@ -1944,6 +1947,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessGreetingNamedChats", chat.businessGreetingNamedChats.coerceIn(0, 1000))
         // Slice 506: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessAwayNamedChats", chat.businessAwayNamedChats.coerceIn(0, 1000))
+        // Slice 507: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessAwayCustomWindowDays", chat.businessAwayCustomWindowDays.coerceIn(0, 1000))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2079,6 +2084,7 @@ object ChatCacheCodec {
             businessOpeningHoursDaysCovered = fieldInt(fields, "businessOpeningHoursDaysCovered", 0).coerceIn(0, 7),
             businessAwayRecipientsCode = fieldInt(fields, "businessAwayRecipientsCode", 0).coerceIn(0, 32),
             businessAwayNamedChats = fieldInt(fields, "businessAwayNamedChats", 0).coerceIn(0, 1000),
+            businessAwayCustomWindowDays = fieldInt(fields, "businessAwayCustomWindowDays", 0).coerceIn(0, 1000),
         )
 
     fun encodeMessage(message: CachedMessage): String {

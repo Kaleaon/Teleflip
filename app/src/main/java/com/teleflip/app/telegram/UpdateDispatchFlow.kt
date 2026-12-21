@@ -299,6 +299,10 @@ class UpdateDispatchFlow(
                                     fullInfo.businessInfo?.awayMessageSettings?.recipients?.let {
                                         ((it.chatIds?.size ?: 0) + (it.excludedChatIds?.size ?: 0)).coerceAtMost(1000)
                                     } ?: 0,
+                                    (fullInfo.businessInfo?.awayMessageSettings?.schedule as? TdApi.BusinessAwayMessageScheduleCustom)?.let {
+                                        val span = it.endDate.toLong() - it.startDate
+                                        if (span <= 0) 0 else ((span + 86399) / 86400).coerceAtMost(1000).toInt()
+                                    } ?: 0,
                                 ),
                             acceptedGiftTypeMask =
                                 fullInfo.giftSettings?.acceptedGiftTypes?.let {
