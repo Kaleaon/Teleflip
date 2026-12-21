@@ -560,6 +560,13 @@ data class ChatModel(
     // false is disabled or unknown and renders
     // nothing. Display only.
     val revenueWithdrawalEnabled: Boolean = false,
+    // Slice 488: revenue available to withdraw
+    // (ChatRevenueAmount.availableAmount > 0
+    // via UpdateChatRevenueAmount); raw amount
+    // and currency never stored or shown.
+    // False is none or unknown and renders
+    // nothing. Display only.
+    val hasAvailableRevenue: Boolean = false,
     // Whether this supergroup was upgraded
     // from a basic group, from TdApi
     // .SupergroupFullInfo

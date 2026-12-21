@@ -102,7 +102,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.isInCommunity)
         assertTrue(legacy?.isHiddenInCommunity == false && legacy?.communityHistoryHidden == false)
         assertTrue(legacy?.communityAddChatRequestCount == 0)
-        assertEquals(false, legacy?.revenueWithdrawalEnabled)
+        assertEquals(Pair(false, false), Pair(legacy?.revenueWithdrawalEnabled, legacy?.hasAvailableRevenue))
         assertEquals(false, legacy?.wasUpgradedFromBasicGroup)
         assertEquals(false, legacy?.canHideMembers)
         assertEquals(false, legacy?.canSetLocation)

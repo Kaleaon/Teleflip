@@ -45,6 +45,7 @@ class ChatMetadataPolicyTest {
             communityHistoryHidden = true,
             communityAddChatRequestCount = 2,
             revenueWithdrawalEnabled = true,
+            hasAvailableRevenue = true,
             wasUpgradedFromBasicGroup = true,
             canHideMembers = true,
             canSetLocation = true,

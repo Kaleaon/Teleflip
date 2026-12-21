@@ -929,9 +929,16 @@ private fun applyChatRevenueAmount(
 ) {
     val revenueWithdrawalEnabled =
         update.revenueAmount?.withdrawalEnabled == true
+    val hasAvailableRevenue =
+        (update.revenueAmount?.availableAmount ?: 0L) > 0L
     mutateChat(update.chatId) {
-        if (it.revenueWithdrawalEnabled != revenueWithdrawalEnabled) {
-            it.copy(revenueWithdrawalEnabled = revenueWithdrawalEnabled)
+        if (it.revenueWithdrawalEnabled != revenueWithdrawalEnabled ||
+            it.hasAvailableRevenue != hasAvailableRevenue
+        ) {
+            it.copy(
+                revenueWithdrawalEnabled = revenueWithdrawalEnabled,
+                hasAvailableRevenue = hasAvailableRevenue,
+            )
         } else {
             it
         }
