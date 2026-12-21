@@ -899,22 +899,21 @@ data class ChatModel(
     // address text and coordinates are
     // never stored. Display only.
     val businessLocationState: Int = 0,
-    // Packed greeting state (slice
-    // 498) in the slice-476 slot:
+    // Packed greeting state (slices
+    // 498/503) in the slice-476 slot:
     // 0 = unknown / no greeting
-    // message, 1 = greeting set with
-    // unknown inactivity window,
-    // n >= 2 = greeting fires after
-    // n - 1 days of inactivity
+    // message, else 1 + inactivity
+    // days * 33 + recipients code
     // (TdApi.UserFullInfo.businessInfo
     // .greetingMessageSettings
-    // .inactivityDays). Packed
-    // because ChatModel's synthetic
+    // .inactivityDays and .recipients
+    // kind). Packed because
+    // ChatModel's synthetic
     // constructor is at the JVM
     // 255-slot limit (slice 497).
     // Positive-only; the message and
-    // recipients are never stored.
-    // Display only.
+    // recipient chat ids are never
+    // stored. Display only.
     val businessGreetingState: Int = 0,
     // Direct-chat partner's business
     // sends an away message, from
@@ -1597,7 +1596,10 @@ data class ChatModel(
     val hasBusinessGreetingMessage: Boolean get() = businessGreetingState != 0
 
     /** Slice 498 inactivity window in days, 0 when unknown/none. */
-    val businessGreetingInactivityDays: Int get() = if (businessGreetingState >= 2) businessGreetingState - 1 else 0
+    val businessGreetingInactivityDays: Int get() = BusinessGreetingLabel.inactivityDaysOf(businessGreetingState)
+
+    /** Slice 503 recipients code, 0 when unknown/none. */
+    val businessGreetingRecipientsCode: Int get() = BusinessGreetingLabel.recipientsCodeOfState(businessGreetingState)
 
     /** Slice 477 presence, derived from the packed [businessAwayState]. */
     val hasBusinessAwayMessage: Boolean get() = businessAwayState != 0

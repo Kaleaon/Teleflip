@@ -473,6 +473,8 @@ data class CachedChat(
     val hasBusinessGreetingMessage: Boolean = false,
     // Slice 498 greeting inactivity days, cold-start.
     val businessGreetingInactivityDays: Int = 0,
+    // Slice 503 business greeting recipients code, cold-start.
+    val businessGreetingRecipientsCode: Int = 0,
     val hasBusinessAwayMessage: Boolean = false,
     // Slice 497 business away offline-only, cold-start.
     val businessAwayOfflineOnly: Boolean = false,
@@ -797,8 +799,8 @@ data class CachedChat(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
             lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage,
             time = time, businessOpeningHoursState = BusinessOpeningHoursLabel.stateOf(hasBusinessOpeningHours, businessOpeningHoursIntervalCount),
-            businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation, businessLocationDetailCode),
-            unreadCount = unreadCount, businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage, businessGreetingInactivityDays),
+            businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation, businessLocationDetailCode), unreadCount = unreadCount,
+            businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage, businessGreetingInactivityDays, businessGreetingRecipientsCode),
             chatType = chatType, ratingProgressPercent = ratingProgressPercent, avatarLetters = avatarLetters,
             businessAwayState =
                 BusinessAwayMessageLabel.stateOf(hasBusinessAwayMessage, businessAwayOfflineOnly, businessAwayScheduleCode, businessAwayRecipientsCode),
@@ -912,7 +914,7 @@ data class CachedChat(
                 folderName = model.folderName, hasPrimaryInviteLink = model.hasPrimaryInviteLink, isHiddenInCommunity = model.isHiddenInCommunity,
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
                 businessOpeningHoursIntervalCount = model.businessOpeningHoursIntervalCount, lastMessageDate = model.lastMessageDate,
-                hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
+                hasBusinessGreetingMessage = model.hasBusinessGreetingMessage, businessGreetingRecipientsCode = model.businessGreetingRecipientsCode,
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
                 businessGreetingInactivityDays = model.businessGreetingInactivityDays, isMarkedUnread = model.isMarkedUnread,
                 communityAddChatRequestCount = model.communityAddChatRequestCount, businessLocationDetailCode = model.businessLocationDetailCode,
@@ -1929,6 +1931,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessOpeningHoursIntervalCount", chat.businessOpeningHoursIntervalCount.coerceAtLeast(0))
         // Slice 502: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessAwayRecipientsCode", chat.businessAwayRecipientsCode.coerceIn(0, 32))
+        // Slice 503: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessGreetingRecipientsCode", chat.businessGreetingRecipientsCode.coerceIn(0, 32))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2051,11 +2055,11 @@ object ChatCacheCodec {
             hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
             acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0), emojiStatusExpirationDate = fieldInt(fields, "emojiStatusExpirationDate", 0),
             welcomeMessageCount = fieldInt(fields, "welcomeMessageCount", 0), basicGroupCreatedByYou = fields["basicGroupCreatedByYou"] == true,
-            ratingProgressPercent = fieldInt(fields, "ratingProgressPercent", 0),
+            ratingProgressPercent = fieldInt(fields, "ratingProgressPercent", 0), businessAwayOfflineOnly = fields["businessAwayOfflineOnly"] == true,
             botVerificationDescription = fieldString(fields, "botVerificationDescription", ""),
             businessStartPageTitle = fieldString(fields, "businessStartPageTitle", ""),
             businessStartPageMessage = fieldString(fields, "businessStartPageMessage", ""),
-            businessAwayOfflineOnly = fields["businessAwayOfflineOnly"] == true,
+            businessGreetingRecipientsCode = fieldInt(fields, "businessGreetingRecipientsCode", 0).coerceIn(0, 32),
             businessAwayScheduleCode = fieldInt(fields, "businessAwayScheduleCode", 0).coerceIn(0, 3),
             businessGreetingInactivityDays = fieldInt(fields, "businessGreetingInactivityDays", 0).coerceAtLeast(0),
             businessLocationDetailCode = fieldInt(fields, "businessLocationDetailCode", 0).coerceIn(0, 3),

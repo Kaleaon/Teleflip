@@ -316,6 +316,11 @@ class UpdateDispatchFlow(
                                 BusinessGreetingLabel.stateOf(
                                     fullInfo.businessInfo?.greetingMessageSettings != null,
                                     fullInfo.businessInfo?.greetingMessageSettings?.inactivityDays ?: 0,
+                                    fullInfo.businessInfo?.greetingMessageSettings?.recipients?.let {
+                                        BusinessGreetingLabel.recipientsCodeOf(
+                                            it.selectExistingChats, it.selectNewChats, it.selectContacts, it.selectNonContacts, it.excludeSelected,
+                                        )
+                                    } ?: 0,
                                 ),
                         )
                     }
