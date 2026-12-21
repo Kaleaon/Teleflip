@@ -534,6 +534,8 @@ data class CachedChat(
     val publicUsername: String = "",
     // Slice 460 collectible-username flag, cold-start.
     val hasCollectibleUsername: Boolean = false,
+    // Slice 461 disabled-username flag, cold-start.
+    val hasDisabledUsername: Boolean = false,
     // Slice 348 user language tag, persisted
     // for the same cold-start reason. Default
     // "" keeps older lines decoding as unknown.
@@ -792,8 +794,8 @@ data class CachedChat(
             supergroupCreatedDate = supergroupCreatedDate, botHasMenuButton = botHasMenuButton,
             myRoleState = myRoleState, botHasAffiliateProgram = botHasAffiliateProgram,
             basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts, botGroupAdminRights = botGroupAdminRights,
-            publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl,
-            userLanguageCode = userLanguageCode, botInlinePlaceholder = botInlinePlaceholder,
+            publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
+            hasDisabledUsername = hasDisabledUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl, userLanguageCode = userLanguageCode,
             isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit, botShortDescription = botShortDescription,
             restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount, botDescription = botDescription,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
@@ -813,7 +815,7 @@ data class CachedChat(
                 title = model.title, botHasWebAppColors = model.botHasWebAppColors,
                 lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto, businessBotPaused = model.businessBotPaused,
                 time = model.time, businessBotCannotReply = model.businessBotCannotReply,
-                unreadCount = model.unreadCount,
+                unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername,
                 chatType = model.chatType,
                 avatarLetters = model.avatarLetters,
                 isPinned = model.isPinned,
@@ -1592,6 +1594,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("unreadCount", chat.unreadCount)
         writeOptionalChatMetadata(w, chat)
         w.trueBooleanField("hasCollectibleUsername", chat.hasCollectibleUsername)
+        w.trueBooleanField("hasDisabledUsername", chat.hasDisabledUsername)
         writePermissionFlags(w, chat)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
@@ -1839,7 +1842,7 @@ object ChatCacheCodec {
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false), botGroupAdminRights = fieldBoolean(fields, "botGroupAdminRights", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0), ratingAtMaximumLevel = fieldBoolean(fields, "ratingAtMaximumLevel", false),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false), storiesMuted = fieldBoolean(fields, "storiesMuted", false),
-            giftCount = fieldInt(fields, "giftCount", 0), myBoostCount = fieldInt(fields, "myBoostCount", 0),
+            giftCount = fieldInt(fields, "giftCount", 0), hasDisabledUsername = fields["hasDisabledUsername"] == true,
             hasPostedToProfileStories = fields["hasPostedToProfileStories"] == true, textCompositionFixText = fields["textCompositionFixText"] == true,
             unrestrictBoostCount = fieldInt(fields, "unrestrictBoostCount", 0), restrictedCount = fieldInt(fields, "restrictedCount", 0),
             bannedCount = fieldInt(fields, "bannedCount", 0), administratorCount = fieldInt(fields, "administratorCount", 0),
@@ -1854,7 +1857,7 @@ object ChatCacheCodec {
             isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false), userRatingLevel = fieldInt(fields, "userRatingLevel", 0),
             hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false), botCommandCount = fieldInt(fields, "botCommandCount", 0),
             hasForumTabs = fieldBoolean(fields, "hasForumTabs", false), showsGiftButton = fieldBoolean(fields, "showsGiftButton", false),
-            isAdministeredDirectMessagesGroup = fieldBoolean(fields, "isAdministeredDirectMessagesGroup", false),
+            isAdministeredDirectMessagesGroup = fields["isAdministeredDirectMessagesGroup"] == true, myBoostCount = fieldInt(fields, "myBoostCount", 0),
             signMessages = fieldBoolean(fields, "signMessages", false), hasCustomEmojiStickerSet = fieldBoolean(fields, "hasCustomEmojiStickerSet", false),
             showMessageSender = fieldBoolean(fields, "showMessageSender", false), hasCustomSound = fieldBoolean(fields, "hasCustomSound", false),
             hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false), muteUntilEpochSeconds = fieldLong(fields, "muteUntilEpochSeconds", 0L),

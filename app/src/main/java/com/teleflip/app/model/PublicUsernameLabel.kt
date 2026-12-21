@@ -11,6 +11,8 @@ package com.teleflip.app.model
  * stay silent. Slice 460 also flags a collectible
  * (Fragment) username from the same object:
  * only its presence renders, never the names.
+ * Slice 461 likewise flags a disabled username
+ * from the same object, presence only.
  * Display only; rendering it never marks read.
  */
 object PublicUsernameLabel {
@@ -42,4 +44,13 @@ object PublicUsernameLabel {
 
     /** Spoken form for a collectible username, or null. */
     fun collectibleContentDescription(hasCollectibleUsername: Boolean): String? = if (hasCollectibleUsername) "has a collectible username" else null
+
+    /** True when a usable disabled username exists. */
+    fun hasDisabled(disabledUsernames: Array<String>?): Boolean = normalize(disabledUsernames).isNotEmpty()
+
+    /** Meta-line suffix for a disabled username, or null. */
+    fun disabledMetaSuffix(hasDisabledUsername: Boolean): String? = if (hasDisabledUsername) " \u00b7 disabled username" else null
+
+    /** Spoken form for a disabled username, or null. */
+    fun disabledContentDescription(hasDisabledUsername: Boolean): String? = if (hasDisabledUsername) "has a disabled username" else null
 }

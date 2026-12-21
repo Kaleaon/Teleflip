@@ -34,6 +34,17 @@ class PublicUsernameLabelTest {
     }
 
     @Test
+    fun disabledUsernameRendersSuffixAndSpokenHint() {
+        assertEquals(true, PublicUsernameLabel.hasDisabled(arrayOf("old_name")))
+        assertEquals(false, PublicUsernameLabel.hasDisabled(null))
+        assertEquals(false, PublicUsernameLabel.hasDisabled(arrayOf("", "bad name")))
+        assertEquals(" \u00b7 disabled username", PublicUsernameLabel.disabledMetaSuffix(true))
+        assertEquals("has a disabled username", PublicUsernameLabel.disabledContentDescription(true))
+        assertNull(PublicUsernameLabel.disabledMetaSuffix(false))
+        assertNull(PublicUsernameLabel.disabledContentDescription(false))
+    }
+
+    @Test
     fun privateChatRendersNothing() {
         assertEquals("", PublicUsernameLabel.normalize(null))
         assertEquals("", PublicUsernameLabel.normalize(emptyArray()))

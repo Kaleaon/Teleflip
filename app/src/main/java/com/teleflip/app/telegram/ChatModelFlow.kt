@@ -314,7 +314,8 @@ class ChatModelFlow(
                 basicGroupState = existingModel?.basicGroupState ?: 0, botHasMediaPreviews = existingModel?.botHasMediaPreviews ?: false,
                 botCanManageEmojiStatus = existingModel?.botCanManageEmojiStatus ?: false, botHasMenuButton = existingModel?.botHasMenuButton ?: false,
                 publicUsername = existingModel?.publicUsername ?: "", hasCollectibleUsername = existingModel?.hasCollectibleUsername ?: false,
-                userLanguageCode = existingModel?.userLanguageCode ?: "", botHasAffiliateProgram = existingModel?.botHasAffiliateProgram ?: false,
+                hasDisabledUsername = existingModel?.hasDisabledUsername ?: false, userLanguageCode = existingModel?.userLanguageCode ?: "",
+                botHasAffiliateProgram = existingModel?.botHasAffiliateProgram ?: false,
                 // Live-only (UpdateChatActiveStories);
                 // carry over so a refresh does not wipe
                 // the last reported story state.

@@ -85,8 +85,7 @@ class PresenceFlow(
                 isScam = supergroup.verificationStatus?.isScam ?: false,
                 isFake = supergroup.verificationStatus?.isFake ?: false,
             )
-        val isVerified =
-            supergroup.verificationStatus?.isVerified ?: false
+        val isVerified = supergroup.verificationStatus?.isVerified ?: false
         val restrictionState =
             RestrictedChatLabel.stateOf(
                 hasRestriction = supergroup.restrictionInfo != null,
@@ -94,8 +93,7 @@ class PresenceFlow(
                     supergroup.restrictionInfo?.hasSensitiveContent
                         ?: false,
             )
-        val paidMessageStarCount =
-            supergroup.paidMessageStarCount.coerceAtLeast(0L)
+        val paidMessageStarCount = supergroup.paidMessageStarCount.coerceAtLeast(0L)
         val myRoleState =
             MyRoleLabel.stateOf(
                 isCreator = supergroup.status is TdApi.ChatMemberStatusCreator,
@@ -103,6 +101,7 @@ class PresenceFlow(
             )
         val publicUsername = PublicUsernameLabel.normalize(supergroup.usernames?.activeUsernames)
         val hasCollectibleUsername = PublicUsernameLabel.hasCollectible(supergroup.usernames?.collectibleUsernames)
+        val hasDisabledUsername = PublicUsernameLabel.hasDisabled(supergroup.usernames?.disabledUsernames)
         val activeStoryState =
             ActiveStoryLabel.stateOf(
                 isUnread = supergroup.activeStoryState is TdApi.ActiveStoryStateUnread,
@@ -138,6 +137,7 @@ class PresenceFlow(
                 myRoleState,
                 publicUsername,
                 hasCollectibleUsername,
+                hasDisabledUsername,
                 activeStoryState,
             )
         val changedLive =
@@ -169,6 +169,7 @@ class PresenceFlow(
                 myRoleState,
                 publicUsername,
                 hasCollectibleUsername,
+                hasDisabledUsername,
                 activeStoryState,
             )
         if (changedPending || changedLive) {
@@ -204,6 +205,7 @@ class PresenceFlow(
         myRoleState: Int,
         publicUsername: String,
         hasCollectibleUsername: Boolean,
+        hasDisabledUsername: Boolean,
         activeStoryState: Int,
     ): Boolean {
         var changed = false
@@ -234,7 +236,7 @@ class PresenceFlow(
                         memberCount = memberCount,
                         supergroupCreatedDate = supergroupCreatedDate,
                         myRoleState = myRoleState,
-                        publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername,
+                        publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, hasDisabledUsername = hasDisabledUsername,
                         activeStoryState = activeStoryState,
                     )
                 if (updated != it) {

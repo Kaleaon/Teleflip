@@ -1017,6 +1017,14 @@ data class ChatModel(
     // silent; the collectible names themselves
     // are never stored or shown. Display only.
     val hasCollectibleUsername: Boolean = false,
+    // True when this chat/user holds a disabled
+    // username, from TdApi.Usernames
+    // .disabledUsernames (slice 461), folded
+    // by PresenceFlow / UserCacheFlow beside
+    // publicUsername. False = unknown or none,
+    // silent; the disabled names themselves
+    // are never stored or shown. Display only.
+    val hasDisabledUsername: Boolean = false,
     // IETF language tag of this direct chat's
     // user, from TdApi.User.languageCode
     // (UserCacheFlow, slice 348); in practice
