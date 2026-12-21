@@ -1393,7 +1393,9 @@ data class ChatModel(
     // positive-only, display only.
     val botShortDescription: String = "",
     // Slice 442: botInfo.commands size;
-    // positive-only, display only.
+    // slice 482: a group's botCommands
+    // total (basic/supergroup FullInfo).
+    // Positive-only, display only.
     val botCommandCount: Int = 0,
     // Slice 443: botInfo.description;
     // positive-only, display only.

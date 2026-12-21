@@ -3,6 +3,7 @@ package com.teleflip.app.telegram
 import android.util.Log
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BasicGroupStateLabel
+import com.teleflip.app.model.BotCommandCountLabel
 import com.teleflip.app.model.BotVerificationIconLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
@@ -334,10 +335,23 @@ class PresenceFlow(
         info: TdApi.BasicGroupFullInfo,
     ) {
         val chatId = basicGroupToChatIdMap[basicGroupId] ?: return
+        val botCommandCount = BotCommandCountLabel.groupCount(info.botCommands)
         val changedPending =
-            applyBasicGroupFullInfoTo(pendingChats, chatId, info.canHideMembers, info.canToggleAggressiveAntiSpam)
+            applyBasicGroupFullInfoTo(
+                pendingChats,
+                chatId,
+                info.canHideMembers,
+                info.canToggleAggressiveAntiSpam,
+                botCommandCount,
+            )
         val changedLive =
-            applyBasicGroupFullInfoTo(chatMap, chatId, info.canHideMembers, info.canToggleAggressiveAntiSpam)
+            applyBasicGroupFullInfoTo(
+                chatMap,
+                chatId,
+                info.canHideMembers,
+                info.canToggleAggressiveAntiSpam,
+                botCommandCount,
+            )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
         }
@@ -348,6 +362,7 @@ class PresenceFlow(
         chatId: Long,
         canHideMembers: Boolean,
         canToggleAggressiveAntiSpam: Boolean,
+        botCommandCount: Int,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -356,6 +371,7 @@ class PresenceFlow(
                     it.copy(
                         canHideMembers = canHideMembers,
                         canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
+                        botCommandCount = botCommandCount,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

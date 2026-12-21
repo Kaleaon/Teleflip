@@ -3,6 +3,7 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.AcceptedGiftTypesLabel
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BirthdateLabel
+import com.teleflip.app.model.BotCommandCountLabel
 import com.teleflip.app.model.BotDescriptionLabel
 import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.BotShortDescriptionLabel
@@ -186,6 +187,7 @@ class UpdateDispatchFlow(
                                 bannedCount = fullInfo.bannedCount, wasUpgradedFromBasicGroup = fullInfo.upgradedFromBasicGroupId != 0L,
                                 administratorCount = fullInfo.administratorCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
                                 mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab), memberListUnavailable = !fullInfo.canGetMembers,
+                                botCommandCount = BotCommandCountLabel.groupCount(fullInfo.botCommands),
                             )
                         }
                     }
