@@ -222,7 +222,7 @@ class UpdateDispatchFlow(
                             phonePrivacyException = fullInfo.needPhoneNumberPrivacyException, botCommandCount = fullInfo.botInfo?.commands?.size ?: 0,
                             cannotBeCalled = !fullInfo.canBeCalled, botHasDescriptionPhoto = fullInfo.botInfo?.photo != null,
                             noVideoCalls = !fullInfo.supportsVideoCalls, botHasDescriptionAnimation = fullInfo.botInfo?.animation != null,
-                            hasProfileAudio = fullInfo.firstProfileAudio != null,
+                            hasProfileAudio = fullInfo.firstProfileAudio != null, hasBusinessLocation = fullInfo.businessInfo?.location != null,
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
                             hasBusinessInfo = fullInfo.businessInfo != null, hasBusinessStartPage = fullInfo.businessInfo?.startPage != null,
                             hasBusinessOpeningHours =

@@ -768,6 +768,17 @@ data class ChatModel(
     // intervals are never stored.
     // Display only.
     val hasBusinessOpeningHours: Boolean = false,
+    // Direct-chat partner's business
+    // publishes a location, from TdApi
+    // .UserFullInfo.businessInfo
+    // .location (slice 475): false is
+    // unknown (no FullInfo yet), no
+    // business info, or no published
+    // location and renders nothing.
+    // Positive-only; the address and
+    // coordinates are never stored.
+    // Display only.
+    val hasBusinessLocation: Boolean = false,
     // Direct-chat partner has a public
     // photo, from TdApi.UserFullInfo
     // .publicPhoto (slice 397): false
