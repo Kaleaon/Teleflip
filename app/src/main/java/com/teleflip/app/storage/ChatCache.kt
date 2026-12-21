@@ -698,6 +698,8 @@ data class CachedChat(
     val textCompositionAddEmojis: Boolean = false,
     // Slice 452 AI compose translate-to, cold-start.
     val aiTranslateLanguage: String = "",
+    // Slice 458 AI compose style, cold-start.
+    val aiStyleName: String = "",
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -741,7 +743,7 @@ data class CachedChat(
             actionBarState = actionBarState,
             hasTextComposition = hasTextComposition, textCompositionFixText = textCompositionFixText,
             availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis,
-            aiTranslateLanguage = aiTranslateLanguage,
+            aiTranslateLanguage = aiTranslateLanguage, aiStyleName = aiStyleName,
             hasMessageSenderChoice = hasMessageSenderChoice,
             isReadOnlyGroup = isReadOnlyGroup,
             isTextOnlyGroup = isTextOnlyGroup,
@@ -844,7 +846,7 @@ data class CachedChat(
                 hasTextComposition = model.hasTextComposition, textCompositionFixText = model.textCompositionFixText,
                 availableReactionsState = model.availableReactionsState, textCompositionAddEmojis = model.textCompositionAddEmojis,
                 hasMessageSenderChoice = model.hasMessageSenderChoice, aiTranslateLanguage = model.aiTranslateLanguage,
-                isReadOnlyGroup = model.isReadOnlyGroup,
+                aiStyleName = model.aiStyleName, isReadOnlyGroup = model.isReadOnlyGroup,
                 isTextOnlyGroup = model.isTextOnlyGroup,
                 isReactionsOffGroup = model.isReactionsOffGroup,
                 isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
@@ -1643,6 +1645,7 @@ object ChatCacheCodec {
         w.trueBooleanField("textCompositionFixText", chat.textCompositionFixText)
         w.trueBooleanField("textCompositionAddEmojis", chat.textCompositionAddEmojis)
         w.nonEmptyStringField("aiTranslateLanguage", chat.aiTranslateLanguage.trim())
+        w.nonEmptyStringField("aiStyleName", chat.aiStyleName.trim())
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1786,7 +1789,7 @@ object ChatCacheCodec {
     fun decodeChat(line: String): CachedChat? {
         val fields = JsonParser(line).parseObject() ?: return null
         return CachedChat(
-            id = fieldLong(fields, "id", 0L), secretChatLayer = fieldInt(fields, "secretChatLayer", 0),
+            id = fieldLong(fields, "id", 0L), secretChatLayer = fieldInt(fields, "secretChatLayer", 0), aiStyleName = fields["aiStyleName"] as? String ?: "",
             title = fieldString(fields, "title", ""), botCanJoinAttachmentMenu = fieldBoolean(fields, "botCanJoinAttachmentMenu", false),
             lastMessage = fieldString(fields, "lastMessage", ""), botHasTopicSidebar = fieldBoolean(fields, "botHasTopicSidebar", false),
             time = fieldString(fields, "time", ""), botActiveUserCount = fieldInt(fields, "botActiveUserCount", 0),

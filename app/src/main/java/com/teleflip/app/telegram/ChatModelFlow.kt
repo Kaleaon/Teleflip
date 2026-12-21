@@ -18,6 +18,7 @@ import com.teleflip.app.model.PreviewHiddenLabel
 import com.teleflip.app.model.StoryPosterHiddenLabel
 import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.VideoChatLabel
+import com.teleflip.app.model.normalizeAiStyleName
 import kotlinx.coroutines.flow.StateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -379,6 +380,10 @@ class ChatModelFlow(
                 aiTranslateLanguage =
                     TextCompositionLabel.normalizeLanguage(
                         chat.textCompositionParameters?.translateToLanguageCode,
+                    ),
+                aiStyleName =
+                    normalizeAiStyleName(
+                        chat.textCompositionParameters?.styleName,
                     ),
                 availableReactionsState =
                     availableReactionsStateOf(

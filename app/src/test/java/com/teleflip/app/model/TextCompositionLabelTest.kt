@@ -45,6 +45,15 @@ class TextCompositionLabelTest {
     }
 
     @Test
+    fun styleMarksAiStyleName() {
+        assertEquals(" · AI style: formal", TextCompositionLabel.styleMetaSuffix("formal"))
+        assertEquals(" · AI style: short", TextCompositionLabel.styleMetaSuffix(" short "))
+        assertNull(TextCompositionLabel.styleMetaSuffix(""))
+        assertNull(TextCompositionLabel.styleMetaSuffix("bad\nname!"))
+        assertEquals("", normalizeAiStyleName(null))
+    }
+
+    @Test
     fun contentDescriptionSpeaksAiCompose() {
         assertEquals(
             "AI text composition on",

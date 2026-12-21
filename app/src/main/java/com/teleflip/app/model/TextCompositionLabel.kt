@@ -20,6 +20,9 @@ package com.teleflip.app.model
  * also stores translateToLanguageCode: AI
  * compose being on did not say outgoing text
  * is set to be translated, or to what.
+ * Slice 458 also stores styleName: AI compose
+ * being on did not say outgoing text is set
+ * to be restyled, or in what style.
  * Display only; the parameters
  * themselves are not edited here, and rendering
  * never marks read or sends anything.
@@ -58,4 +61,15 @@ object TextCompositionLabel {
     fun translateContentDescription(language: String): String? {
         return normalizeLanguage(language).takeIf { it.isNotEmpty() }?.let { "AI composition translates to $it" }
     }
+
+    /** Chat-list meta suffix for style, or null. */
+    fun styleMetaSuffix(styleName: String): String? {
+        return normalizeAiStyleName(styleName).takeIf { it.isNotEmpty() }?.let { " · AI style: $it" }
+    }
+}
+
+/** Safe AI style name, or empty when unusable. */
+fun normalizeAiStyleName(name: String?): String {
+    val clean = name.orEmpty().replace(Regex("\\s+"), " ").trim()
+    return if (clean.length in 1..32 && clean.matches(Regex("[A-Za-z0-9][A-Za-z0-9 '_-]*"))) clean else ""
 }

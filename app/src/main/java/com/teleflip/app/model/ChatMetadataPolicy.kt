@@ -184,6 +184,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> =
         TextCompositionLabel.fixTextMetaSuffix(chat.textCompositionFixText),
         TextCompositionLabel.addEmojisMetaSuffix(chat.textCompositionAddEmojis),
         TextCompositionLabel.translateMetaSuffix(chat.aiTranslateLanguage),
+        TextCompositionLabel.styleMetaSuffix(chat.aiStyleName),
         AvailableReactionsLabel.metaSuffix(chat.availableReactionsState),
         MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice),
         BusinessBotLabel.metaSuffix(chat.hasBusinessBotManageBar),

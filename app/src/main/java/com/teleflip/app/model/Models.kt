@@ -1284,6 +1284,9 @@ data class ChatModel(
     // .translateToLanguageCode, normalized;
     // empty = unknown / no translation.
     val aiTranslateLanguage: String = "",
+    // Slice 458: textCompositionParameters
+    // .styleName, normalized; empty = no style.
+    val aiStyleName: String = "",
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
