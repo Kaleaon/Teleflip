@@ -478,6 +478,8 @@ data class CachedChat(
     val businessAwayOfflineOnly: Boolean = false,
     // Slice 499 business away schedule code, cold-start.
     val businessAwayScheduleCode: Int = 0,
+    // Slice 502 business away recipients code, cold-start.
+    val businessAwayRecipientsCode: Int = 0,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
@@ -797,9 +799,9 @@ data class CachedChat(
             time = time, businessOpeningHoursState = BusinessOpeningHoursLabel.stateOf(hasBusinessOpeningHours, businessOpeningHoursIntervalCount),
             businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation, businessLocationDetailCode),
             unreadCount = unreadCount, businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage, businessGreetingInactivityDays),
-            chatType = chatType, ratingProgressPercent = ratingProgressPercent,
-            avatarLetters = avatarLetters,
-            businessAwayState = BusinessAwayMessageLabel.stateOf(hasBusinessAwayMessage, businessAwayOfflineOnly, businessAwayScheduleCode),
+            chatType = chatType, ratingProgressPercent = ratingProgressPercent, avatarLetters = avatarLetters,
+            businessAwayState =
+                BusinessAwayMessageLabel.stateOf(hasBusinessAwayMessage, businessAwayOfflineOnly, businessAwayScheduleCode, businessAwayRecipientsCode),
             isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
             isMuted = isMuted, revenueWithdrawalEnabled = revenueWithdrawalEnabled, hasAvailableRevenue = hasAvailableRevenue,
@@ -939,7 +941,7 @@ data class CachedChat(
                 isTextOnlyGroup = model.isTextOnlyGroup, hasBusinessStartPage = model.hasBusinessStartPage,
                 isReactionsOffGroup = model.isReactionsOffGroup, isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
                 isPinningOffGroup = model.isPinningOffGroup, businessAwayOfflineOnly = model.businessAwayOfflineOnly,
-                businessAwayScheduleCode = model.businessAwayScheduleCode,
+                businessAwayScheduleCode = model.businessAwayScheduleCode, businessAwayRecipientsCode = model.businessAwayRecipientsCode,
                 isInvitesOffGroup = model.isInvitesOffGroup, isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
                 isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
                 isInfoLockedGroup = model.isInfoLockedGroup,
@@ -1925,6 +1927,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessLocationDetailCode", chat.businessLocationDetailCode.coerceIn(0, 3))
         // Slice 501: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessOpeningHoursIntervalCount", chat.businessOpeningHoursIntervalCount.coerceAtLeast(0))
+        // Slice 502: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessAwayRecipientsCode", chat.businessAwayRecipientsCode.coerceIn(0, 32))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2056,6 +2060,7 @@ object ChatCacheCodec {
             businessGreetingInactivityDays = fieldInt(fields, "businessGreetingInactivityDays", 0).coerceAtLeast(0),
             businessLocationDetailCode = fieldInt(fields, "businessLocationDetailCode", 0).coerceIn(0, 3),
             businessOpeningHoursIntervalCount = fieldInt(fields, "businessOpeningHoursIntervalCount", 0).coerceAtLeast(0),
+            businessAwayRecipientsCode = fieldInt(fields, "businessAwayRecipientsCode", 0).coerceIn(0, 32),
         )
 
     fun encodeMessage(message: CachedMessage): String {

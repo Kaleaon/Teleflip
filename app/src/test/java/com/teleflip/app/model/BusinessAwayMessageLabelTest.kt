@@ -23,7 +23,9 @@ class BusinessAwayMessageLabelTest {
         assertEquals(8, BusinessAwayMessageLabel.stateOf(true, true, 3))
         assertEquals(listOf(0, 0, 0, 1, 2, 3, 1, 2, 3, 0), (0..9).map { BusinessAwayMessageLabel.scheduleCodeOf(it) })
         assertNull(BusinessAwayMessageLabel.offlineOnlyMetaSuffix(false))
-        assertNull(BusinessAwayMessageLabel.offlineOnlyContentDescription(false))
+        assertNull(BusinessAwayMessageLabel.recipientsContentDescription(33))
+        assertEquals(0, BusinessAwayMessageLabel.stateOf(false, true, 2, 3))
+        assertEquals(0, BusinessAwayMessageLabel.recipientsCodeOfState(7))
         assertNull(BusinessAwayMessageLabel.scheduleMetaSuffix(0))
         assertNull(BusinessAwayMessageLabel.scheduleContentDescription(9))
     }
@@ -42,15 +44,21 @@ class BusinessAwayMessageLabelTest {
             " \u00b7 away message offline only",
             BusinessAwayMessageLabel.offlineOnlyMetaSuffix(true),
         )
-        assertEquals(
-            "away message offline only",
-            BusinessAwayMessageLabel.offlineOnlyContentDescription(true),
-        )
         assertEquals(" · away message always on", BusinessAwayMessageLabel.scheduleMetaSuffix(1))
         assertEquals(" · away message outside business hours", BusinessAwayMessageLabel.scheduleMetaSuffix(2))
         assertEquals(" · away message on custom schedule", BusinessAwayMessageLabel.scheduleMetaSuffix(3))
         assertEquals("away message always on", BusinessAwayMessageLabel.scheduleContentDescription(1))
         assertEquals("away message outside business hours", BusinessAwayMessageLabel.scheduleContentDescription(2))
         assertEquals("away message on custom schedule", BusinessAwayMessageLabel.scheduleContentDescription(3))
+        // Slice 502: new-chats recipients pack above the base.
+        val newChats = BusinessAwayMessageLabel.recipientsCodeOf(false, true, false, false, false)
+        assertEquals(3, newChats)
+        assertEquals(34, BusinessAwayMessageLabel.stateOf(true, true, 2, newChats))
+        assertEquals(2, BusinessAwayMessageLabel.scheduleCodeOf(34))
+        assertEquals(3, BusinessAwayMessageLabel.recipientsCodeOfState(34))
+        assertEquals("away message for new chats", BusinessAwayMessageLabel.recipientsContentDescription(newChats))
+        val excluded = BusinessAwayMessageLabel.recipientsCodeOf(false, false, true, false, true)
+        assertEquals("away message except contacts", BusinessAwayMessageLabel.recipientsContentDescription(excluded))
+        assertEquals("away message for selected chats", BusinessAwayMessageLabel.recipientsContentDescription(1))
     }
 }

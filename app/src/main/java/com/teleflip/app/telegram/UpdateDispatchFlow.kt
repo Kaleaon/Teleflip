@@ -289,6 +289,11 @@ class UpdateDispatchFlow(
                                         is TdApi.BusinessAwayMessageScheduleCustom -> 3
                                         else -> 0
                                     },
+                                    fullInfo.businessInfo?.awayMessageSettings?.recipients?.let {
+                                        BusinessAwayMessageLabel.recipientsCodeOf(
+                                            it.selectExistingChats, it.selectNewChats, it.selectContacts, it.selectNonContacts, it.excludeSelected,
+                                        )
+                                    } ?: 0,
                                 ),
                             acceptedGiftTypeMask =
                                 fullInfo.giftSettings?.acceptedGiftTypes?.let {

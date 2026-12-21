@@ -945,7 +945,11 @@ data class ChatModel(
     // (ClassFormatError, verified
     // locally). Positive-only; the
     // message and custom dates are
-    // never stored. Display only.
+    // never stored. Slice 502 packs
+    // the recipients kind above the
+    // base (state = base + 9 * code);
+    // recipient ids are never stored.
+    // Display only.
     val businessAwayState: Int = 0,
     // Direct-chat partner has a public
     // photo, from TdApi.UserFullInfo
@@ -1599,10 +1603,14 @@ data class ChatModel(
     val hasBusinessAwayMessage: Boolean get() = businessAwayState != 0
 
     /** Slice 497 offline-only flag, derived from the packed [businessAwayState]. */
-    val businessAwayOfflineOnly: Boolean get() = businessAwayState == 2 || businessAwayState in 6..8
+    val businessAwayOfflineOnly: Boolean
+        get() = (if (businessAwayState <= 0) 0 else businessAwayState % 9).let { it == 2 || it in 6..8 }
 
     /** Slice 499 schedule code (0 unknown, 1 always, 2 outside hours, 3 custom). */
     val businessAwayScheduleCode: Int get() = BusinessAwayMessageLabel.scheduleCodeOf(businessAwayState)
+
+    /** Slice 502 recipients code, 0 when unknown/none. */
+    val businessAwayRecipientsCode: Int get() = BusinessAwayMessageLabel.recipientsCodeOfState(businessAwayState)
 
     /** Slice 475 presence, derived from the packed [businessLocationState]. */
     val hasBusinessLocation: Boolean get() = businessLocationState != 0
