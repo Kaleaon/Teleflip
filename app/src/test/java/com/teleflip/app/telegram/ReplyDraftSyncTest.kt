@@ -108,7 +108,7 @@ class ReplyDraftSyncTest {
                 ),
                 123456,
                 TdApi.DraftMessageContentText(TdApi.FormattedText("  reply body  ", emptyArray()), null),
-                0L,
+                987654L,
                 null,
             )
 
@@ -117,8 +117,35 @@ class ReplyDraftSyncTest {
         assertEquals(4242L, parsed.replyToMessageId)
         assertEquals("quoted text", parsed.quoteText)
         assertEquals(12, parsed.quotePosition)
+        assertEquals(987654L, parsed.effectId)
 
         val empty = DraftFlow.fromTdDraft(null)
         assertTrue(empty.isEmpty)
+    }
+
+    @Test
+    fun testLocalResavePreservesSyncedDraftEffect() {
+        val drafts = ConcurrentHashMap<Long, ChatDraft>()
+        val chats = ConcurrentHashMap<Long, ChatModel>()
+        chats[5L] = ChatModel(5L, "Design Team", "Hi", "10:00", 0, ChatType.GROUP, "DT")
+        val mockClient = mock(Client::class.java)
+        val flow =
+            DraftFlow(
+                chatDrafts = drafts,
+                mutateChat = { id, transform ->
+                    val cur = chats[id] ?: return@DraftFlow false
+                    chats[id] = transform(cur)
+                    true
+                },
+                parseFormattedText = { text -> TdApi.FormattedText(text, emptyArray()) },
+                tdClient = { mockClient },
+                resultHandler = Client.ResultHandler {},
+            )
+        flow.handleChatDraftUpdated(5L, ChatDraft(text = "from desktop", effectId = 987654L))
+        flow.saveChatDraft(chatId = 5L, draftText = "edited on flip")
+        assertEquals(987654L, flow.getChatDraftState(5L)?.effectId)
+        val captor = ArgumentCaptor.forClass(TdApi.SetChatDraftMessage::class.java)
+        verify(mockClient).send(captor.capture(), org.mockito.Mockito.any())
+        assertEquals(987654L, captor.value.draftMessage.effectId)
     }
 }

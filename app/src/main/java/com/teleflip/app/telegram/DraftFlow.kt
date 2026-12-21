@@ -27,7 +27,17 @@ class DraftFlow(
         quoteText: String? = null,
         quotePosition: Int = 0,
     ) {
-        val draft = normalizeDraft(draftText, replyToMessageId, quoteText, quotePosition)
+        // Keep any effect synced from another
+        // client; local edits carry no effect
+        // choice of their own.
+        val draft =
+            normalizeDraft(
+                draftText,
+                replyToMessageId,
+                quoteText,
+                quotePosition,
+                chatDrafts[chatId]?.effectId ?: 0L,
+            )
         if (draft.isEmpty) {
             chatDrafts.remove(chatId)
         } else {
@@ -45,7 +55,7 @@ class DraftFlow(
                         parseFormattedText(draft.text),
                         null,
                     ),
-                    0L,
+                    draft.effectId,
                     null,
                 )
             } else {
@@ -59,7 +69,8 @@ class DraftFlow(
         chatId: Long,
         draft: ChatDraft,
     ) {
-        val normalized = normalizeDraft(draft.text, draft.replyToMessageId, draft.quoteText, draft.quotePosition)
+        val normalized =
+            normalizeDraft(draft.text, draft.replyToMessageId, draft.quoteText, draft.quotePosition, draft.effectId)
         if (normalized.isEmpty) {
             chatDrafts.remove(chatId)
         } else {
@@ -82,6 +93,7 @@ class DraftFlow(
         replyToMessageId: Long,
         quoteText: String?,
         quotePosition: Int,
+        effectId: Long = 0L,
     ): ChatDraft {
         val trimmed = draftText.trim()
         val normalizedReplyId = if (replyToMessageId > 0L) replyToMessageId else 0L
@@ -95,6 +107,7 @@ class DraftFlow(
             replyToMessageId = normalizedReplyId,
             quoteText = normalizedQuote,
             quotePosition = normalizedQuotePos,
+            effectId = effectId.coerceAtLeast(0L),
         )
     }
 
@@ -127,6 +140,7 @@ class DraftFlow(
                 replyToMessageId = replyToMessageId,
                 quoteText = quoteText,
                 quotePosition = quotePosition,
+                effectId = draftMessage.effectId.coerceAtLeast(0L),
             )
         }
     }

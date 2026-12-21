@@ -1497,6 +1497,11 @@ data class ChatDraft(
     val replyToMessageId: Long = 0L,
     val quoteText: String? = null,
     val quotePosition: Int = 0,
+    // TdApi.DraftMessage.effectId synced from
+    // another client; preserved on local re-save
+    // so editing the draft text does not wipe
+    // its message effect. 0 = no effect.
+    val effectId: Long = 0L,
 ) {
     val isEmpty: Boolean
         get() = text.isEmpty() && replyToMessageId == 0L
