@@ -40,10 +40,11 @@ class TelegramManagerRegistrationTest {
     }
 
     private fun attachMockClient(): Client {
+        // tdClient is a custom accessor over activeTdClient (no
+        // backing field), so reflection cannot set it; use the
+        // VisibleForTesting seam other suites use.
         val mockClient = mock(Client::class.java)
-        val field = TelegramManager::class.java.getDeclaredField("tdClient")
-        field.isAccessible = true
-        field.set(telegramManager, mockClient)
+        telegramManager.setTdClientForTesting(mockClient)
         return mockClient
     }
 
@@ -124,7 +125,7 @@ class TelegramManagerRegistrationTest {
         val state = telegramManager.authState.value
         assertTrue("Should remain in WaitRegistration on TDLib error", state is AuthState.WaitRegistration)
         val reg = state as AuthState.WaitRegistration
-        assertEquals("FIRSTNAME_INVALID", reg.errorMessage)
+        assertEquals("First name is not valid. Enter a valid name and try again.", reg.errorMessage)
         assertEquals("Telegram Terms", reg.termsOfServiceText)
         assertEquals(13, reg.minUserAge)
     }

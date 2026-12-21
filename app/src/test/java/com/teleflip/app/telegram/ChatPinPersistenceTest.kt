@@ -12,6 +12,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.TdlibErrorPolicy
 import com.teleflip.app.ui.PinnedChatsReorderPolicy
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -389,7 +390,7 @@ class ChatPinPersistenceTest {
 
         assertEquals(false, failOk)
         assertEquals("PIN_REORDER_FAILED", failErr)
-        assertEquals("PIN_REORDER_FAILED", manager.operationError.value)
+        assertEquals(TdlibErrorPolicy.DEFAULT_USER_ERROR, manager.operationError.value)
         assertEquals(listOf(602L, 601L, 603L), manager.chats.value.map { it.id })
     }
 
@@ -427,7 +428,7 @@ class ChatPinPersistenceTest {
         manager.setPinnedChats(ChatListTarget.Archive, listOf(701L, 702L))
         manager.flushChatListNowForTesting()
 
-        assertEquals("ARCHIVE_PIN_ERROR", manager.operationError.value)
+        assertEquals(TdlibErrorPolicy.DEFAULT_USER_ERROR, manager.operationError.value)
         assertEquals(listOf(702L, 701L), manager.chats.value.filter { it.isArchived }.map { it.id })
     }
 
@@ -494,7 +495,7 @@ class ChatPinPersistenceTest {
         manager.setPinnedChats(ChatListTarget.Folder(folderId), listOf(801L, 802L))
         manager.flushChatListNowForTesting()
 
-        assertEquals("FOLDER_PIN_ERROR", manager.operationError.value)
+        assertEquals(TdlibErrorPolicy.DEFAULT_USER_ERROR, manager.operationError.value)
         val rolledBackFolder = manager.chatFolders.value.first { it.id == folderId }
         assertEquals(listOf(802L, 801L), rolledBackFolder.pinnedChatIds)
         val sortedAfterRollback = ChatFolderPolicy.filterAndSortForFolder(manager.chats.value, rolledBackFolder)
