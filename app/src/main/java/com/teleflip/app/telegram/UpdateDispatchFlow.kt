@@ -5,6 +5,7 @@ import com.teleflip.app.model.BirthdateLabel
 import com.teleflip.app.model.BotDescriptionLabel
 import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.BotShortDescriptionLabel
+import com.teleflip.app.model.BotWebAppColorsLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
@@ -215,7 +216,7 @@ class UpdateDispatchFlow(
                             hasProfileAudio = fullInfo.firstProfileAudio != null,
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
                             hasBusinessInfo = fullInfo.businessInfo != null, botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,
-                            hasPublicPhoto = fullInfo.publicPhoto != null,
+                            hasPublicPhoto = fullInfo.publicPhoto != null, botHasWebAppColors = BotWebAppColorsLabel.hasCustomColors(fullInfo.botInfo),
                             hasPersonalPhoto = fullInfo.personalPhoto != null,
                             showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,
                             userRatingLevel = fullInfo.rating?.level ?: 0, ratingAtMaximumLevel = fullInfo.rating?.isMaximumLevelReached ?: false,

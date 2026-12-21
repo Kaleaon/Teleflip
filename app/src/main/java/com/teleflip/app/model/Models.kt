@@ -1265,6 +1265,9 @@ data class ChatModel(
     // Slice 446: botInfo.canGetRevenue-
     // Statistics; positive-only, display.
     val botRevenueStatistics: Boolean = false,
+    // Slice 447: botInfo webApp*Color x4
+    // presence; positive-only, display.
+    val botHasWebAppColors: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
