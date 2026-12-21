@@ -72,7 +72,9 @@ class TelegramMessageLifecycleTest {
         manager.onResult(TdApi.UpdateMessageSendFailed(failed, 101L, error))
         assertEquals(102L, manager.messages.value[10L]?.single()?.id)
         assertEquals(MessageStatus.FAILED, manager.messages.value[10L]?.single()?.status)
-        assertTrue(manager.operationError.value!!.contains(error.message))
+        // operationError is user-facing: TdlibErrorPolicy formats the raw
+        // CHAT_WRITE_FORBIDDEN code instead of surfacing it verbatim.
+        assertEquals("You do not have permission to post in this chat.", manager.operationError.value)
     }
 
     @Test

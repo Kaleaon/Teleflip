@@ -258,11 +258,11 @@ class ActiveCallOverlayTest {
         invokeNoArg(activity, "renderSettingsScreen")
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertOverlayVisibleAndUnfocused(activity)
-        assertSoftkeys(activity, "Save", "Save", "Back")
+        assertSoftkeys(activity, "Help", "Open", "Back")
 
         emitActiveCall(activity, call.copy(durationSec = 13))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        assertSoftkeys(activity, "Save", "Save", "Back")
+        assertSoftkeys(activity, "Help", "Open", "Back")
 
         // 4. PROFILE
         invokeWithChat(activity, "renderProfileScreen", chat)

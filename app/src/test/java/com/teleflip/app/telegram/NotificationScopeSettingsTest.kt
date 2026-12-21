@@ -167,6 +167,11 @@ class NotificationScopeSettingsTest {
             },
         )
 
+        // Scope flags persist via the 300 ms debounced flush; a restart
+        // reads disk, so complete the pending write first (same seam
+        // NotificationMuteStoreTest uses).
+        firstManager.flushNotificationMuteWritesForTesting()
+
         val restartedManager = TelegramManager(mockContext)
         assertTrue(restartedManager.scopeGroupChatsMuted)
         assertFalse(restartedManager.scopeGroupChatsShowPreview)

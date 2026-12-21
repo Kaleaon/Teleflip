@@ -183,7 +183,14 @@ class TelegramMediaDownloadTest {
             }.`when`(client).send(any<TdApi.Function<*>>(), any<Client.ResultHandler>())
             assertNull(manager.downloadFileSuspending(7))
             assertTrue(manager.fileDownloadWaiters.isEmpty())
-            assertTrue(manager.operationError.value!!.contains("FILE_REFERENCE_EXPIRED"))
+            // operationError is user-facing: TdlibErrorPolicy maps the raw
+            // code to plain language (the raw code stays in the failed-
+            // download record, asserted in downloadErrorClearsPendingId's
+            // sibling test).
+            assertEquals(
+                "This media is no longer available. Reopen the chat and try again.",
+                manager.operationError.value,
+            )
         }
 
     @Test

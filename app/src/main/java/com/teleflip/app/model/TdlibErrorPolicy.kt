@@ -163,6 +163,8 @@ object TdlibErrorPolicy {
                 "User not found.",
             listOf("USERNAME_INVALID") to
                 "Username is not valid.",
+            listOf("FILE_REFERENCE_EXPIRED") to
+                "This media is no longer available. Reopen the chat and try again.",
             listOf("MESSAGE_TOO_LONG") to
                 "Message is too long. Shorten it and try again.",
             listOf("MESSAGE_NOT_MODIFIED") to
