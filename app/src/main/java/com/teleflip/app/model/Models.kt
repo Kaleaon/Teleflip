@@ -511,6 +511,17 @@ data class ChatModel(
     // unguarded and renders nothing.
     // Groups/channels only. Display only.
     val hasGuardBot: Boolean = false,
+    // Whether this group/channel has a
+    // primary invite link, from TdApi
+    // .BasicGroupFullInfo.inviteLink via
+    // UpdateBasicGroupFullInfo or TdApi
+    // .SupergroupFullInfo.inviteLink via
+    // UpdateSupergroupFullInfo (slice 483).
+    // Only presence is kept, never the
+    // link text. Positive-only: false is
+    // unknown or no link and renders
+    // nothing. Groups only. Display only.
+    val hasPrimaryInviteLink: Boolean = false,
     // Whether this chat belongs to a
     // community, from TdApi
     // .SupergroupFullInfo.communityId

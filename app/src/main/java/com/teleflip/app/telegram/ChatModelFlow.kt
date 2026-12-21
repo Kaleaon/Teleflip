@@ -464,6 +464,7 @@ class ChatModelFlow(
                 previewHidden = previewHidden, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound,
                 muteUntilEpochSeconds = muteUntilEpochSeconds, historyVisibleToNewMembers = existingModel?.historyVisibleToNewMembers ?: false,
                 hasGroupStickerSet = existingModel?.hasGroupStickerSet ?: false,
+                hasPrimaryInviteLink = existingModel?.hasPrimaryInviteLink ?: false,
             )
 
         synchronized(pendingChats) {

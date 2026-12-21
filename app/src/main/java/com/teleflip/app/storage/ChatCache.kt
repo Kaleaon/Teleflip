@@ -362,6 +362,13 @@ data class CachedChat(
     // Default false keeps older lines
     // decoding as not known.
     val hasGuardBot: Boolean = false,
+    // Slice 483 primary-invite-link marker,
+    // persisted so it shows on cold start
+    // before the full-info update answers.
+    // Presence only, never the link text.
+    // Default false keeps older lines
+    // decoding as not known.
+    val hasPrimaryInviteLink: Boolean = false,
     // Slice 369 in-community marker,
     // persisted so it shows on cold start
     // before UpdateSupergroupFullInfo
@@ -751,7 +758,7 @@ data class CachedChat(
             unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage, hasBusinessAwayMessage = hasBusinessAwayMessage,
             chatType = chatType,
             avatarLetters = avatarLetters,
-            isPinned = isPinned,
+            isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink,
             avatarFileId = avatarFileId,
             isMuted = isMuted,
             draftText = draftText,
@@ -860,7 +867,7 @@ data class CachedChat(
                 draftText = model.draftText, hasGroupStickerSet = model.hasGroupStickerSet,
                 pinnedMessageIds = model.pinnedMessageIds,
                 isArchived = model.isArchived, acceptedGiftTypeMask = model.acceptedGiftTypeMask,
-                folderName = model.folderName,
+                folderName = model.folderName, hasPrimaryInviteLink = model.hasPrimaryInviteLink,
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
                 lastMessageDate = model.lastMessageDate, hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
@@ -1848,6 +1855,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("acceptedGiftTypeMask", chat.acceptedGiftTypeMask)
         // Slice 479: here for the same LongMethod ceiling; 0 omitted.
         w.nonZeroIntField("emojiStatusExpirationDate", chat.emojiStatusExpirationDate)
+        // Slice 483: here for the same LongMethod ceiling; false omitted.
+        w.trueBooleanField("hasPrimaryInviteLink", chat.hasPrimaryInviteLink)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1962,6 +1971,7 @@ object ChatCacheCodec {
             canEnablePaidMessages = fields["canEnablePaidMessages"] == true,
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
+            hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true,
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,
             hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
             acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0), emojiStatusExpirationDate = fieldInt(fields, "emojiStatusExpirationDate", 0),

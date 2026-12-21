@@ -98,6 +98,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.canHaveSponsoredMessages)
         assertEquals(false, legacy?.hasPaidMediaAllowed)
         assertEquals(false, legacy?.hasGuardBot)
+        assertEquals(false, legacy?.hasPrimaryInviteLink)
         assertEquals(false, legacy?.isInCommunity)
         assertEquals(false, legacy?.wasUpgradedFromBasicGroup)
         assertEquals(false, legacy?.canHideMembers)

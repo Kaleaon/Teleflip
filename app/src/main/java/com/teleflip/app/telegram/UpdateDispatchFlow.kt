@@ -18,6 +18,7 @@ import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.PrimaryInviteLinkLabel
 import com.teleflip.app.model.TdlibErrorPolicy
 import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.normalizeAiStyleName
@@ -188,6 +189,7 @@ class UpdateDispatchFlow(
                                 administratorCount = fullInfo.administratorCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
                                 mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab), memberListUnavailable = !fullInfo.canGetMembers,
                                 botCommandCount = BotCommandCountLabel.groupCount(fullInfo.botCommands),
+                                hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(fullInfo.inviteLink),
                             )
                         }
                     }

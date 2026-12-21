@@ -234,6 +234,7 @@ private fun groupCapabilityLabels(chat: ChatModel): List<String> =
         AggressiveAntiSpamLabel.metaSuffix(chat.hasAggressiveAntiSpamEnabled),
         PaidMediaAllowedLabel.metaSuffix(chat.hasPaidMediaAllowed),
         GuardBotLabel.metaSuffix(chat.hasGuardBot),
+        PrimaryInviteLinkLabel.metaSuffix(chat.hasPrimaryInviteLink),
         CommunityLabel.metaSuffix(chat.isInCommunity),
         UpgradedGroupLabel.metaSuffix(chat.wasUpgradedFromBasicGroup),
         HideMembersLabel.metaSuffix(chat.canHideMembers),

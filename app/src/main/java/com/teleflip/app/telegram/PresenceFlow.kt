@@ -11,6 +11,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MyRoleLabel
+import com.teleflip.app.model.PrimaryInviteLinkLabel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
 import com.teleflip.app.model.SecondaryUsernameLabel
@@ -336,6 +337,7 @@ class PresenceFlow(
     ) {
         val chatId = basicGroupToChatIdMap[basicGroupId] ?: return
         val botCommandCount = BotCommandCountLabel.groupCount(info.botCommands)
+        val hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(info.inviteLink)
         val changedPending =
             applyBasicGroupFullInfoTo(
                 pendingChats,
@@ -343,6 +345,7 @@ class PresenceFlow(
                 info.canHideMembers,
                 info.canToggleAggressiveAntiSpam,
                 botCommandCount,
+                hasPrimaryInviteLink,
             )
         val changedLive =
             applyBasicGroupFullInfoTo(
@@ -351,6 +354,7 @@ class PresenceFlow(
                 info.canHideMembers,
                 info.canToggleAggressiveAntiSpam,
                 botCommandCount,
+                hasPrimaryInviteLink,
             )
         if (changedPending || changedLive) {
             scheduleChatListFlush()
@@ -363,6 +367,7 @@ class PresenceFlow(
         canHideMembers: Boolean,
         canToggleAggressiveAntiSpam: Boolean,
         botCommandCount: Int,
+        hasPrimaryInviteLink: Boolean,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -372,6 +377,7 @@ class PresenceFlow(
                         canHideMembers = canHideMembers,
                         canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
                         botCommandCount = botCommandCount,
+                        hasPrimaryInviteLink = hasPrimaryInviteLink,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated
