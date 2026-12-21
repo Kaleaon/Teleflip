@@ -180,8 +180,7 @@ class ReplyDraftSyncTest {
         assertEquals(1893456000, flow.getChatDraftState(5L)?.suggestedPostSendDate)
         val captor = ArgumentCaptor.forClass(TdApi.SetChatDraftMessage::class.java)
         verify(mockClient).send(captor.capture(), org.mockito.Mockito.any())
-        val sentInfo = captor.value.draftMessage.suggestedPostInfo
-        assertNotNull(sentInfo)
+        val sentInfo = requireNotNull(captor.value.draftMessage.suggestedPostInfo)
         assertEquals(250L, (sentInfo.price as TdApi.SuggestedPostPriceStar).starCount)
         assertEquals(1893456000, sentInfo.sendDate)
     }
