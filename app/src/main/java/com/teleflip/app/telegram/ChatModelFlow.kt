@@ -311,7 +311,7 @@ class ChatModelFlow(
                 boostLevel = existingModel?.boostLevel ?: 0, botPrivacyPolicyUrl = existingModel?.botPrivacyPolicyUrl ?: "",
                 memberCount = existingModel?.memberCount ?: 0, botHasManager = existingModel?.botHasManager ?: false,
                 supergroupCreatedDate = existingModel?.supergroupCreatedDate ?: 0, pendingRatingLevel = existingModel?.pendingRatingLevel ?: 0,
-                pendingRatingDate = existingModel?.pendingRatingDate ?: 0,
+                pendingRatingDate = existingModel?.pendingRatingDate ?: 0, hasUserNote = existingModel?.hasUserNote ?: false,
                 myRoleState = existingModel?.myRoleState ?: 0, ratingAtMaximumLevel = existingModel?.ratingAtMaximumLevel ?: false,
                 basicGroupState = existingModel?.basicGroupState ?: 0, botHasMediaPreviews = existingModel?.botHasMediaPreviews ?: false,
                 botCanManageEmojiStatus = existingModel?.botCanManageEmojiStatus ?: false, botHasMenuButton = existingModel?.botHasMenuButton ?: false,

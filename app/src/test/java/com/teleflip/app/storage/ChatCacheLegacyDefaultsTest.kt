@@ -71,7 +71,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(listOf(0, false, 0, 0), listOf(legacy?.giftCount, legacy?.ratingAtMaximumLevel, legacy?.pendingRatingLevel, legacy?.pendingRatingDate))
         assertTrue(legacy?.botInlinePlaceholder == "" && legacy?.myBoostCount == 0 && legacy?.botPrivacyPolicyUrl == "")
         assertEquals(listOf("", 0, ""), listOf(legacy?.botShortDescription, legacy?.botCommandCount, legacy?.botDescription))
-        assertEquals(false, legacy?.botHasDescriptionPhoto)
+        assertEquals(listOf(false, false), listOf(legacy?.botHasDescriptionPhoto, legacy?.hasUserNote))
         assertEquals(false, legacy?.botHasDescriptionAnimation)
         assertEquals(false, legacy?.botRevenueStatistics)
         assertEquals(false, legacy?.botHasWebAppColors)

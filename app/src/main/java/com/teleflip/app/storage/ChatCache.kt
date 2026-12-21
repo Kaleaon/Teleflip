@@ -674,6 +674,8 @@ data class CachedChat(
     val pendingRatingLevel: Int = 0,
     // Slice 466 pending-rating date, cold-start.
     val pendingRatingDate: Int = 0,
+    // Slice 467 your-note marker, cold-start.
+    val hasUserNote: Boolean = false,
     // Slice 433 bot media-previews marker, cold-start.
     val botHasMediaPreviews: Boolean = false,
     // Slice 434 bot emoji-status marker, cold-start.
@@ -800,7 +802,7 @@ data class CachedChat(
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup, previewHidden = previewHidden,
             signMessages = signMessages, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound, hasCustomSound = hasCustomSound,
             showMessageSender = showMessageSender, muteUntilEpochSeconds = muteUntilEpochSeconds,
-            hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode, pendingRatingDate = pendingRatingDate,
+            hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode, pendingRatingDate = pendingRatingDate, hasUserNote = hasUserNote,
             isSlowModeEnabled = isSlowModeEnabled, botHasDescriptionPhoto = botHasDescriptionPhoto, botHasDescriptionAnimation = botHasDescriptionAnimation,
             boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
             memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews, botCanManageEmojiStatus = botCanManageEmojiStatus,
@@ -833,7 +835,7 @@ data class CachedChat(
                 hasBotVerificationIcon = model.hasBotVerificationIcon, incomingPaidMessageStarCount = model.incomingPaidMessageStarCount,
                 chatType = model.chatType, avatarLetters = model.avatarLetters,
                 isPinned = model.isPinned, photoByYou = model.photoByYou,
-                avatarFileId = model.avatarFileId,
+                avatarFileId = model.avatarFileId, hasUserNote = model.hasUserNote,
                 isMuted = model.isMuted,
                 draftText = model.draftText,
                 pinnedMessageIds = model.pinnedMessageIds,
@@ -1677,6 +1679,7 @@ object ChatCacheCodec {
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
         w.nonZeroIntField("pendingRatingDate", chat.pendingRatingDate.coerceAtLeast(0))
+        w.trueBooleanField("hasUserNote", chat.hasUserNote)
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
         w.trueBooleanField("pinnedAlertsOff", chat.pinnedAlertsOff)
@@ -1921,6 +1924,7 @@ object ChatCacheCodec {
             hasSecondaryUsername = fields["hasSecondaryUsername"] == true,
             hasBotVerificationIcon = fields["hasBotVerificationIcon"] == true,
             pendingRatingDate = fieldInt(fields, "pendingRatingDate", 0),
+            hasUserNote = fields["hasUserNote"] == true,
         )
 
     fun encodeMessage(message: CachedMessage): String {

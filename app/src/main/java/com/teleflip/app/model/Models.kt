@@ -1263,6 +1263,10 @@ data class ChatModel(
     // positive-only (0 = none/unknown), shown
     // only beside a pending level. Display only.
     val pendingRatingDate: Int = 0,
+    // Slice 467: UserFullInfo.note presence
+    // (your private note on this user);
+    // positive-only, note text never stored.
+    val hasUserNote: Boolean = false,
     // Slice 433: botInfo.hasMediaPreviews;
     // positive-only, display only.
     val botHasMediaPreviews: Boolean = false,
