@@ -225,6 +225,8 @@ class UpdateDispatchFlow(
                             hasProfileAudio = fullInfo.firstProfileAudio != null,
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
                             hasBusinessInfo = fullInfo.businessInfo != null, hasBusinessStartPage = fullInfo.businessInfo?.startPage != null,
+                            hasBusinessOpeningHours =
+                                fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false,
                             botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,
                             hasPublicPhoto = fullInfo.publicPhoto != null, botHasWebAppColors = BotWebAppColorsLabel.hasCustomColors(fullInfo.botInfo),
                             hasPersonalPhoto = fullInfo.personalPhoto != null,

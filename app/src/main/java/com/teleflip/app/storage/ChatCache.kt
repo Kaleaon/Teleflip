@@ -424,6 +424,7 @@ data class CachedChat(
     val hasTonWalletCard: Boolean = false,
     val hasBusinessInfo: Boolean = false,
     val hasBusinessStartPage: Boolean = false,
+    val hasBusinessOpeningHours: Boolean = false,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
@@ -737,7 +738,7 @@ data class CachedChat(
         ChatModel(
             id = id, title = title,
             lastMessage = lastMessage,
-            time = time,
+            time = time, hasBusinessOpeningHours = hasBusinessOpeningHours,
             unreadCount = unreadCount,
             chatType = chatType,
             avatarLetters = avatarLetters,
@@ -851,7 +852,7 @@ data class CachedChat(
                 pinnedMessageIds = model.pinnedMessageIds,
                 isArchived = model.isArchived,
                 folderName = model.folderName,
-                order = model.order,
+                order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours,
                 lastMessageDate = model.lastMessageDate,
                 lastMessageId = model.lastMessageId,
                 isMarkedUnread = model.isMarkedUnread,
@@ -1645,6 +1646,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasTonWalletCard", chat.hasTonWalletCard)
         w.trueBooleanField("hasBusinessInfo", chat.hasBusinessInfo)
         w.trueBooleanField("hasBusinessStartPage", chat.hasBusinessStartPage)
+        w.trueBooleanField("hasBusinessOpeningHours", chat.hasBusinessOpeningHours)
         w.trueBooleanField("hasPublicPhoto", chat.hasPublicPhoto)
         w.trueBooleanField("hasPersonalPhoto", chat.hasPersonalPhoto)
         w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
@@ -1943,6 +1945,7 @@ object ChatCacheCodec {
             canEnablePaidMessages = fields["canEnablePaidMessages"] == true,
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
+            hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true,
         )
 
     fun encodeMessage(message: CachedMessage): String {
