@@ -522,10 +522,12 @@ data class ChatModel(
     // unknown or never upgraded and renders
     // nothing. Groups only. Display only.
     val wasUpgradedFromBasicGroup: Boolean = false,
-    // Whether the member list of this
-    // supergroup can be hidden, from TdApi
+    // Whether the member list of this group
+    // can be hidden, from TdApi
     // .SupergroupFullInfo.canHideMembers via
-    // UpdateSupergroupFullInfo (slice 371).
+    // UpdateSupergroupFullInfo (slice 371) or
+    // .BasicGroupFullInfo.canHideMembers via
+    // UpdateBasicGroupFullInfo (slice 471).
     // Positive-only: false is unknown or
     // cannot hide and renders nothing.
     // Groups only. Display only.
@@ -550,7 +552,10 @@ data class ChatModel(
     // toggled by the user, from TdApi
     // .SupergroupFullInfo
     // .canToggleAggressiveAntiSpam via
-    // UpdateSupergroupFullInfo (374).
+    // UpdateSupergroupFullInfo (374) or
+    // .BasicGroupFullInfo
+    // .canToggleAggressiveAntiSpam via
+    // UpdateBasicGroupFullInfo (471).
     // Positive-only: false is unknown or
     // cannot toggle and renders nothing.
     // Groups only. Display only.

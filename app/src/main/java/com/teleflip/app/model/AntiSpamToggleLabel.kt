@@ -1,12 +1,13 @@
 package com.teleflip.app.model
 
 /**
- * Display label for a supergroup whose
+ * Display label for a group whose
  * aggressive anti-spam the user can
  * toggle (374).
  * TdApi.SupergroupFullInfo
  * .canToggleAggressiveAntiSpam was
- * dropped everywhere: the FullInfo
+ * dropped everywhere (and the basic-
+ * group twin until slice 471): the FullInfo
  * update only extracted counts and a few
  * flags, so a group where the user can
  * switch aggressive anti-spam on or off

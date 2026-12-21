@@ -115,6 +115,7 @@ class UpdateDispatchFlow(
     private val syncSavedMessageReactions: (Long, List<com.teleflip.app.model.MessageReactionSummary>, Boolean) -> Unit = { _, _, _ -> },
     private val removeSavedMessagesDeleted: (Set<Long>) -> Unit = {},
     private val applyBasicGroupState: (TdApi.BasicGroup) -> Unit = {},
+    private val applyBasicGroupFullInfo: (Long, TdApi.BasicGroupFullInfo) -> Unit = { _, _ -> },
     private val applySecretChatState: (TdApi.SecretChat) -> Unit = {},
 ) {
     fun onResult(obj: TdApi.Object?) {
@@ -148,6 +149,10 @@ class UpdateDispatchFlow(
             }
             TdApi.BasicGroup.CONSTRUCTOR -> {
                 applyBasicGroupState(obj as TdApi.BasicGroup)
+            }
+            TdApi.UpdateBasicGroupFullInfo.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateBasicGroupFullInfo
+                update.basicGroupFullInfo?.let { applyBasicGroupFullInfo(update.basicGroupId, it) }
             }
             TdApi.UpdateSecretChat.CONSTRUCTOR -> {
                 (obj as TdApi.UpdateSecretChat).secretChat?.let { applySecretChatState(it) }

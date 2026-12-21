@@ -1,10 +1,11 @@
 package com.teleflip.app.model
 
 /**
- * Display label for a supergroup whose
+ * Display label for a group whose
  * member list can be hidden (slice 371).
  * TdApi.SupergroupFullInfo.canHideMembers
- * was dropped everywhere: the FullInfo
+ * was dropped everywhere (and the basic-
+ * group twin until slice 471): the FullInfo
  * update only extracted counts and a few
  * flags, so a group where the user holds
  * the right to hide its member list looked

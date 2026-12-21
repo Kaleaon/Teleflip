@@ -313,6 +313,60 @@ class PresenceFlow(
     }
 
     /**
+     * Record a basic group's hide-members and
+     * anti-spam-toggle rights (slice 471) on its
+     * chat model. Both live on
+     * TdApi.BasicGroupFullInfo, and
+     * UpdateBasicGroupFullInfo was never
+     * dispatched, so a basic group where the user
+     * holds those rights looked exactly like one
+     * where they do not; only the supergroup
+     * fold (slices 371/374) ever set the shared
+     * fields. They reuse the same ChatModel
+     * fields, so populate carry-over, ChatCache
+     * persistence and the metadata labels cover
+     * basic groups unchanged. Display only;
+     * never marks anything read and never
+     * changes either setting.
+     */
+    fun applyBasicGroupFullInfo(
+        basicGroupId: Long,
+        info: TdApi.BasicGroupFullInfo,
+    ) {
+        val chatId = basicGroupToChatIdMap[basicGroupId] ?: return
+        val changedPending =
+            applyBasicGroupFullInfoTo(pendingChats, chatId, info.canHideMembers, info.canToggleAggressiveAntiSpam)
+        val changedLive =
+            applyBasicGroupFullInfoTo(chatMap, chatId, info.canHideMembers, info.canToggleAggressiveAntiSpam)
+        if (changedPending || changedLive) {
+            scheduleChatListFlush()
+        }
+    }
+
+    private fun applyBasicGroupFullInfoTo(
+        chatsById: MutableMap<Long, ChatModel>,
+        chatId: Long,
+        canHideMembers: Boolean,
+        canToggleAggressiveAntiSpam: Boolean,
+    ): Boolean {
+        var changed = false
+        synchronized(chatsById) {
+            chatsById[chatId]?.let {
+                val updated =
+                    it.copy(
+                        canHideMembers = canHideMembers,
+                        canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
+                    )
+                if (updated != it) {
+                    chatsById[chatId] = updated
+                    changed = true
+                }
+            }
+        }
+        return changed
+    }
+
+    /**
      * Record a secret chat's pending/closed state
      * (slice 352) on its chat model. The state
      * lives on TdApi.SecretChat, not TdApi.Chat,
