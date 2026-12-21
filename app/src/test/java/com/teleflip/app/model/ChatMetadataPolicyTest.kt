@@ -71,6 +71,7 @@ class ChatMetadataPolicyTest {
             hasPublicPhoto = true,
             hasPersonalPhoto = true,
             showsGiftButton = true,
+            acceptedGiftTypeMask = 21,
             userRatingLevel = 3,
             memberListUnavailable = true,
             cannotBeReported = true,

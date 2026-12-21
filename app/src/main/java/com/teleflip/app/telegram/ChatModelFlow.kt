@@ -454,6 +454,7 @@ class ChatModelFlow(
                 myBoostCount = existingModel?.myBoostCount ?: 0, bannedCount = existingModel?.bannedCount ?: 0, pinnedAlertsOff = pinnedAlertsOff,
                 hasCustomEmojiStickerSet = existingModel?.hasCustomEmojiStickerSet ?: false, mentionAlertsOff = mentionAlertsOff, storiesMuted = storiesMuted,
                 hasPersonalPhoto = existingModel?.hasPersonalPhoto ?: false, showsGiftButton = existingModel?.showsGiftButton ?: false,
+                acceptedGiftTypeMask = existingModel?.acceptedGiftTypeMask ?: 0,
                 sponsoredMessagesEnabled = existingModel?.sponsoredMessagesEnabled ?: false, mainProfileTabState = existingModel?.mainProfileTabState ?: 0,
                 voiceNotesRestricted = existingModel?.voiceNotesRestricted ?: false, privateForwards = existingModel?.privateForwards ?: false,
                 privateCalls = existingModel?.privateCalls ?: false, phonePrivacyException = existingModel?.phonePrivacyException ?: false,

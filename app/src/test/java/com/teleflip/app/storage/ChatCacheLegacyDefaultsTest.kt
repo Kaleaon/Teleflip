@@ -61,6 +61,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.isTopicsLockedGroup)
         assertEquals(listOf(false, false, false), listOf(legacy?.isTagEditableGroup, legacy?.botHasTopicSidebar, legacy?.hasBusinessGreetingMessage))
         assertEquals(false, legacy?.hasBusinessAwayMessage)
+        assertEquals(0, legacy?.acceptedGiftTypeMask)
         assertEquals(
             listOf(0, 0, 0, false, false),
             listOf(legacy?.secretChatState, legacy?.secretChatOrigin, legacy?.secretChatLayer, legacy?.botAllowsTopicCreation, legacy?.botIsGuard),

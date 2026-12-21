@@ -303,7 +303,7 @@ private fun profileAttributeLabels(chat: ChatModel): List<String> =
         GroupsInCommonLabel.metaSuffix(chat.groupInCommonCount),
         GiftCountLabel.metaSuffix(chat.giftCount),
         GiftAcceptedLabel.metaSuffix(chat.canSendGift),
-        GiftButtonLabel.metaSuffix(chat.showsGiftButton),
+        GiftButtonLabel.metaSuffix(chat.showsGiftButton), AcceptedGiftTypesLabel.metaSuffix(chat.acceptedGiftTypeMask),
         GiftColorsLabel.metaSuffix(chat.hasGiftColors),
         EmojiStatusLabel.metaSuffix(chat.hasEmojiStatus),
         EmojiBackgroundLabel.metaSuffix(chat.hasEmojiBackground),

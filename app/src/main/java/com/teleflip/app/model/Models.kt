@@ -829,6 +829,16 @@ data class ChatModel(
     // button and renders nothing.
     // Positive-only. Display only.
     val showsGiftButton: Boolean = false,
+    // Gift types the partner accepts,
+    // from TdApi.UserFullInfo
+    // .giftSettings.acceptedGiftTypes
+    // (slice 478): bitmask 1/2/4/8/16
+    // for unlimited/limited/upgraded/
+    // channel/premium-subscription;
+    // 0 is unknown or none accepted
+    // and renders nothing.
+    // Positive-only. Display only.
+    val acceptedGiftTypeMask: Int = 0,
     // Direct-chat partner's Telegram
     // rating level, from TdApi
     // .UserFullInfo.rating.level

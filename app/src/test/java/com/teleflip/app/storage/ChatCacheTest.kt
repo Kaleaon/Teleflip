@@ -211,7 +211,7 @@ class ChatCacheTest {
                 pendingJoinRequestCount = 1,
                 hasEmojiStatus = true, botInlinePlaceholder = "Search GIFs", botPrivacyPolicyUrl = "https://example.com/privacy", botHasManager = true,
                 hasReplyKeyboard = true, ratingAtMaximumLevel = true, pendingRatingLevel = 4, pendingRatingDate = 1799107200, hasUserNote = true,
-                botHasMediaPreviews = true, botCanManageEmojiStatus = true,
+                botHasMediaPreviews = true, botCanManageEmojiStatus = true, acceptedGiftTypeMask = 21,
                 hasGiftColors = true, hasProfileAccentColor = true, botHasMenuButton = true,
                 hasEmojiBackground = true, botHasAffiliateProgram = true, botCanVerifyAccounts = true, botGroupAdminRights = true, botChannelAdminRights = true,
                 hasBusinessBotManageBar = true, botCanEdit = true, botShortDescription = "Search GIFs inline", botCommandCount = 12,
@@ -581,7 +581,7 @@ class ChatCacheTest {
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet", "hasProfileAudio",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
             "publicUsername", "hasCollectibleUsername", "hasDisabledUsername", "hasSecondaryUsername", "hasBotVerificationIcon", "userLanguageCode",
-            "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity", "hasBusinessGreetingMessage", "hasBusinessAwayMessage",
+            "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity", "hasBusinessGreetingMessage", "hasBusinessAwayMessage", "acceptedGiftTypeMask",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -670,7 +670,7 @@ private fun sampleChat(id: Long): CachedChat =
         previewHidden = true, storyPosterHidden = true, hasCustomStorySound = true, hasCustomSound = true, muteUntilEpochSeconds = 1800000000L,
         usesUnofficialApp = true, groupInCommonCount = 3, mentionAlertsOff = true, pinnedAlertsOff = true,
         hasPinnedStories = true, canSetStickerSet = true,
-        giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3, birthdateCode = 19920601,
+        giftCount = 4, acceptedGiftTypeMask = 21, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3, birthdateCode = 19920601,
         restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true,
         verificationWarningState = 1, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
         restrictionState = 2, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true, canSetLocation = true,

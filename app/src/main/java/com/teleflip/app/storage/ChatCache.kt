@@ -431,6 +431,7 @@ data class CachedChat(
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
+    val acceptedGiftTypeMask: Int = 0,
     val userRatingLevel: Int = 0,
     val hasCustomEmojiStickerSet: Boolean = false,
     val mentionAlertsOff: Boolean = false,
@@ -799,7 +800,7 @@ data class CachedChat(
             hasPinnedStories = hasPinnedStories, canGetStarRevenueStatistics = canGetStarRevenueStatistics, canEnablePaidReaction = canEnablePaidReaction,
             giftCount = giftCount, myBoostCount = myBoostCount, setChatBackground = setChatBackground, hasPersonalChat = hasPersonalChat,
             hasPostedToProfileStories = hasPostedToProfileStories, hasSharedTheme = hasSharedTheme, sponsoredMessagesEnabled = sponsoredMessagesEnabled,
-            unrestrictBoostCount = unrestrictBoostCount, canSendGift = canSendGift, botVerified = botVerified,
+            unrestrictBoostCount = unrestrictBoostCount, canSendGift = canSendGift, botVerified = botVerified, acceptedGiftTypeMask = acceptedGiftTypeMask,
             restrictedCount = restrictedCount, bannedCount = bannedCount, administratorCount = administratorCount,
             verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
             restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed, showsGiftButton = showsGiftButton,
@@ -853,7 +854,7 @@ data class CachedChat(
                 isMuted = model.isMuted, historyVisibleToNewMembers = model.historyVisibleToNewMembers,
                 draftText = model.draftText, hasGroupStickerSet = model.hasGroupStickerSet,
                 pinnedMessageIds = model.pinnedMessageIds,
-                isArchived = model.isArchived,
+                isArchived = model.isArchived, acceptedGiftTypeMask = model.acceptedGiftTypeMask,
                 folderName = model.folderName,
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
                 lastMessageDate = model.lastMessageDate, hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
@@ -1838,6 +1839,8 @@ object ChatCacheCodec {
         w.trueBooleanField("hasGroupStickerSet", chat.hasGroupStickerSet)
         // Slice 477: here because encodeChatTo is at the detekt LongMethod ceiling.
         w.trueBooleanField("hasBusinessAwayMessage", chat.hasBusinessAwayMessage)
+        // Slice 478: here for the same LongMethod ceiling; 0 omitted.
+        w.nonZeroIntField("acceptedGiftTypeMask", chat.acceptedGiftTypeMask)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1954,6 +1957,7 @@ object ChatCacheCodec {
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,
             hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
+            acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0),
         )
 
     fun encodeMessage(message: CachedMessage): String {

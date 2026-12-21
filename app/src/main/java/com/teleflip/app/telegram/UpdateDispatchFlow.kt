@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.AcceptedGiftTypesLabel
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BirthdateLabel
 import com.teleflip.app.model.BotDescriptionLabel
@@ -231,6 +232,12 @@ class UpdateDispatchFlow(
                             hasPublicPhoto = fullInfo.publicPhoto != null, botHasWebAppColors = BotWebAppColorsLabel.hasCustomColors(fullInfo.botInfo),
                             hasPersonalPhoto = fullInfo.personalPhoto != null, hasBusinessAwayMessage = fullInfo.businessInfo?.awayMessageSettings != null,
                             showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,
+                            acceptedGiftTypeMask =
+                                fullInfo.giftSettings?.acceptedGiftTypes?.let {
+                                    AcceptedGiftTypesLabel.maskOf(
+                                        it.unlimitedGifts, it.limitedGifts, it.upgradedGifts, it.giftsFromChannels, it.premiumSubscription,
+                                    )
+                                } ?: 0,
                             userRatingLevel = fullInfo.rating?.level ?: 0, ratingAtMaximumLevel = fullInfo.rating?.isMaximumLevelReached ?: false,
                             birthdateCode = BirthdateLabel.codeOf(fullInfo.birthdate), pendingRatingLevel = fullInfo.pendingRating?.level ?: 0,
                             pendingRatingDate = fullInfo.pendingRatingDate.coerceAtLeast(0), hasUserNote = !fullInfo.note?.text.isNullOrBlank(),
