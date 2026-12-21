@@ -4033,7 +4033,6 @@ class TelegramManager(
                     requestFileDownload(fileId, priority, recordPending)
                 },
                 openChatId = { openChatId },
-                currentUserId = { _currentUser.value?.userId },
             )
         }
 
@@ -4493,6 +4492,7 @@ class TelegramManager(
                 scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
                 tag = tag,
                 openChatId = { openChatId },
+                currentUserId = { _currentUser.value?.userId },
             )
         }
 
