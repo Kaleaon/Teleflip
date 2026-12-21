@@ -467,6 +467,8 @@ data class CachedChat(
     val hasBusinessOpeningHours: Boolean = false,
     // Slice 501 business opening-hours interval count, cold-start.
     val businessOpeningHoursIntervalCount: Int = 0,
+    // Slice 504 business opening-hours days covered, cold-start.
+    val businessOpeningHoursDaysCovered: Int = 0,
     val hasBusinessLocation: Boolean = false,
     // Slice 500 business location detail code, cold-start.
     val businessLocationDetailCode: Int = 0,
@@ -798,7 +800,9 @@ data class CachedChat(
         ChatModel(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
             lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage,
-            time = time, businessOpeningHoursState = BusinessOpeningHoursLabel.stateOf(hasBusinessOpeningHours, businessOpeningHoursIntervalCount),
+            time = time,
+            businessOpeningHoursState =
+                BusinessOpeningHoursLabel.stateOf(hasBusinessOpeningHours, businessOpeningHoursIntervalCount, businessOpeningHoursDaysCovered),
             businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation, businessLocationDetailCode), unreadCount = unreadCount,
             businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage, businessGreetingInactivityDays, businessGreetingRecipientsCode),
             chatType = chatType, ratingProgressPercent = ratingProgressPercent, avatarLetters = avatarLetters,
@@ -811,10 +815,8 @@ data class CachedChat(
             pinnedMessageIds = pinnedMessageIds, basicGroupCreatedByYou = basicGroupCreatedByYou,
             isArchived = isArchived, folderName = folderName, folderPositions = folderPositions,
             order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount,
-            lastMessageDate = lastMessageDate,
-            lastMessageId = lastMessageId,
-            isMarkedUnread = isMarkedUnread,
-            avatarPath = avatarPath,
+            lastMessageDate = lastMessageDate, lastMessageId = lastMessageId,
+            isMarkedUnread = isMarkedUnread, avatarPath = avatarPath,
             unreadMentionCount = unreadMentionCount,
             unreadReactionCount = unreadReactionCount,
             unreadPollVoteCount = unreadPollVoteCount,
@@ -913,7 +915,9 @@ data class CachedChat(
                 isArchived = model.isArchived, acceptedGiftTypeMask = model.acceptedGiftTypeMask,
                 folderName = model.folderName, hasPrimaryInviteLink = model.hasPrimaryInviteLink, isHiddenInCommunity = model.isHiddenInCommunity,
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
-                businessOpeningHoursIntervalCount = model.businessOpeningHoursIntervalCount, lastMessageDate = model.lastMessageDate,
+                businessOpeningHoursIntervalCount = model.businessOpeningHoursIntervalCount,
+                businessOpeningHoursDaysCovered = model.businessOpeningHoursDaysCovered,
+                lastMessageDate = model.lastMessageDate,
                 hasBusinessGreetingMessage = model.hasBusinessGreetingMessage, businessGreetingRecipientsCode = model.businessGreetingRecipientsCode,
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
                 businessGreetingInactivityDays = model.businessGreetingInactivityDays, isMarkedUnread = model.isMarkedUnread,
@@ -946,8 +950,7 @@ data class CachedChat(
                 businessAwayScheduleCode = model.businessAwayScheduleCode, businessAwayRecipientsCode = model.businessAwayRecipientsCode,
                 isInvitesOffGroup = model.isInvitesOffGroup, isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
                 isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
-                isInfoLockedGroup = model.isInfoLockedGroup,
-                isTopicsLockedGroup = model.isTopicsLockedGroup,
+                isInfoLockedGroup = model.isInfoLockedGroup, isTopicsLockedGroup = model.isTopicsLockedGroup,
                 isTagEditableGroup = model.isTagEditableGroup, basicGroupCreatedByYou = model.basicGroupCreatedByYou,
                 secretChatState = model.secretChatState, secretChatOrigin = model.secretChatOrigin, secretChatLayer = model.secretChatLayer,
                 hasHiddenMembers = model.hasHiddenMembers, canHideMembers = model.canHideMembers, canSetLocation = model.canSetLocation,
@@ -1933,6 +1936,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessAwayRecipientsCode", chat.businessAwayRecipientsCode.coerceIn(0, 32))
         // Slice 503: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessGreetingRecipientsCode", chat.businessGreetingRecipientsCode.coerceIn(0, 32))
+        // Slice 504: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessOpeningHoursDaysCovered", chat.businessOpeningHoursDaysCovered.coerceIn(0, 7))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2064,6 +2069,7 @@ object ChatCacheCodec {
             businessGreetingInactivityDays = fieldInt(fields, "businessGreetingInactivityDays", 0).coerceAtLeast(0),
             businessLocationDetailCode = fieldInt(fields, "businessLocationDetailCode", 0).coerceIn(0, 3),
             businessOpeningHoursIntervalCount = fieldInt(fields, "businessOpeningHoursIntervalCount", 0).coerceAtLeast(0),
+            businessOpeningHoursDaysCovered = fieldInt(fields, "businessOpeningHoursDaysCovered", 0).coerceIn(0, 7),
             businessAwayRecipientsCode = fieldInt(fields, "businessAwayRecipientsCode", 0).coerceIn(0, 32),
         )
 

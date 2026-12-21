@@ -270,10 +270,12 @@ class UpdateDispatchFlow(
                             businessStartPageTitle = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.title),
                             businessStartPageMessage = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.message),
                             businessOpeningHoursState =
-                                BusinessOpeningHoursLabel.stateOf(
-                                    fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false,
-                                    fullInfo.businessInfo?.openingHours?.openingHours?.size
-                                        ?: fullInfo.businessInfo?.localOpeningHours?.openingHours?.size ?: 0,
+                                fullInfo.businessInfo?.let { it.openingHours?.openingHours ?: it.localOpeningHours?.openingHours }?.let { intervals ->
+                                    BusinessOpeningHoursLabel.stateOf(
+                                        true, intervals.size, BusinessOpeningHoursLabel.daysCoveredOf(intervals.map { it.startMinute to it.endMinute }),
+                                    )
+                                } ?: BusinessOpeningHoursLabel.stateOf(
+                                    fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false, 0,
                                 ),
                             botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,
                             hasPublicPhoto = fullInfo.publicPhoto != null, botHasWebAppColors = BotWebAppColorsLabel.hasCustomColors(fullInfo.botInfo),

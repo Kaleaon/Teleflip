@@ -868,15 +868,14 @@ data class ChatModel(
     // is never stored. Display only.
     val businessStartPageMessage: String = "",
     // Packed business opening-hours
-    // state (slice 501) in the
+    // state (slices 501/504) in the
     // slice-474 slot: 0 = unknown / no
-    // published hours, 1 = hours
-    // published with unknown interval
-    // count, n >= 2 = n - 1 weekly
-    // opening intervals (TdApi
+    // published hours, else 1 +
+    // weekly interval count * 8 + days
+    // of the week covered (TdApi
     // .UserFullInfo.businessInfo
     // .openingHours / .localOpeningHours
-    // interval count). Packed because
+    // intervals). Packed because
     // ChatModel's synthetic constructor
     // is at the JVM 255-slot limit
     // (slice 497). Positive-only; the
@@ -1625,6 +1624,9 @@ data class ChatModel(
 
     /** Slice 501 weekly interval count, 0 when unknown/none. */
     val businessOpeningHoursIntervalCount: Int get() = BusinessOpeningHoursLabel.intervalCountOf(businessOpeningHoursState)
+
+    /** Slice 504 days of the week covered, 0 when unknown/none. */
+    val businessOpeningHoursDaysCovered: Int get() = BusinessOpeningHoursLabel.daysCoveredOf(businessOpeningHoursState)
 
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

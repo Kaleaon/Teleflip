@@ -72,7 +72,7 @@ class ChatMetadataPolicyTest {
             hasTonWalletCard = true,
             hasBusinessInfo = true,
             hasBusinessStartPage = true,
-            businessOpeningHoursState = 8,
+            businessOpeningHoursState = 62,
             businessLocationState = 4,
             businessGreetingState = 235,
             businessAwayState = 2,
