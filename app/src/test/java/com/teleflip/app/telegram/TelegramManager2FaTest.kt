@@ -110,7 +110,7 @@ class TelegramManager2FaTest {
         val state = telegramManager.authState.value
         assertTrue(state is AuthState.WaitPasswordRecoveryCode)
         val recoveryState = state as AuthState.WaitPasswordRecoveryCode
-        assertEquals("PASSWORD_RECOVERY_EXPIRED", recoveryState.errorMessage)
+        assertEquals("Recovery code has expired. Request a new code.", recoveryState.errorMessage)
     }
 
     @Test

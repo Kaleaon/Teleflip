@@ -431,7 +431,10 @@ class TelegramManagerTest {
         manager.onResult(TdApi.Error(400, "EMAIL_NOT_ALLOWED"))
         val emailAddrState = manager.authState.value
         assertTrue("WaitEmailAddress should be preserved on TDLib error", emailAddrState is AuthState.WaitEmailAddress)
-        assertEquals("EMAIL_NOT_ALLOWED", (emailAddrState as AuthState.WaitEmailAddress).errorMessage)
+        assertEquals(
+            "Email address is not valid. Check it and try again.",
+            (emailAddrState as AuthState.WaitEmailAddress).errorMessage,
+        )
 
         manager.setAuthStateForTesting(AuthState.WaitEmailCode(emailAddressPattern = "u***@example.com", codeLength = 6))
         manager.onResult(TdApi.Error(400, "CODE_INVALID"))
@@ -440,7 +443,10 @@ class TelegramManagerTest {
         val typedCodeState = emailCodeState as AuthState.WaitEmailCode
         assertEquals("u***@example.com", typedCodeState.emailAddressPattern)
         assertEquals(6, typedCodeState.codeLength)
-        assertEquals("CODE_INVALID", typedCodeState.errorMessage)
+        assertEquals(
+            "Verification code is not valid. Check the code and try again.",
+            typedCodeState.errorMessage,
+        )
     }
 
     @Test
