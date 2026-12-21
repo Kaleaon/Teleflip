@@ -51,8 +51,17 @@ jobs:
             exit 1
           fi
 
-      - name: Run Detekt static analysis
-        run: ./gradlew detekt
+      - name: Raise Gradle heap for CI
+        run: echo "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8" >> gradle.properties
 
-      - name: Build, Lint and Test
-        run: ./gradlew ktlintCheck detekt lintDebug testDebugUnitTest assembleDebug
+      - name: Static analysis (ktlint + detekt)
+        run: ./gradlew ktlintCheck detekt
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Lint
+        run: ./gradlew lintDebug
+
+      - name: Assemble debug APK
+        run: ./gradlew assembleDebug
