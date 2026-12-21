@@ -246,7 +246,7 @@ class ChatCacheTest {
                 canGetStarRevenueStatistics = true, boostLevel = 3, memberCount = 42, supergroupCreatedDate = 1577836800, canEnablePaidReaction = true,
                 myRoleState = 2, basicGroupState = 2, setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true, botVerified = true,
                 publicUsername = "linkpoint_flip", hasCollectibleUsername = true, hasDisabledUsername = true,
-                hasSecondaryUsername = true, userLanguageCode = "en",
+                hasSecondaryUsername = true, hasBotVerificationIcon = true, userLanguageCode = "en",
                 sponsoredMessagesEnabled = true, isVerified = true, isBot = true, voiceNotesRestricted = true, privateForwards = true,
                 privateCalls = true, phonePrivacyException = true,
             )
@@ -577,7 +577,7 @@ class ChatCacheTest {
             "hasPinnedStories", "phonePrivacyException", "cannotBeCalled", "memberListUnavailable", "cannotBeReported", "noVideoCalls",
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet", "hasProfileAudio",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
-            "publicUsername", "hasCollectibleUsername", "hasDisabledUsername", "hasSecondaryUsername", "userLanguageCode",
+            "publicUsername", "hasCollectibleUsername", "hasDisabledUsername", "hasSecondaryUsername", "hasBotVerificationIcon", "userLanguageCode",
             "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
@@ -689,7 +689,7 @@ private fun sampleChat(id: Long): CachedChat =
         myRoleState = 2,
         basicGroupState = 2, botHasManager = true, botInlinePlaceholder = "Search GIFs",
         publicUsername = "linkpoint_flip", hasCollectibleUsername = true, hasDisabledUsername = true,
-        hasSecondaryUsername = true, botPrivacyPolicyUrl = "https://example.com/privacy",
+        hasSecondaryUsername = true, hasBotVerificationIcon = true, botPrivacyPolicyUrl = "https://example.com/privacy",
         userLanguageCode = "en", botCanJoinAttachmentMenu = true, botHasTopicSidebar = true, botActiveUserCount = 1234,
         isVerified = true, botHasTopics = true, botAllowsTopicCreation = true, botIsGuard = true, botSupportsGuestQueries = true,
         isBot = true, botReadsAllGroupMessages = true, botCanJoinGroups = true, botNeedsLocation = true, botConnectsToBusiness = true, botCanManageBots = true,

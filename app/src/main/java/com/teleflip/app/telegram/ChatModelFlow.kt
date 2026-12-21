@@ -315,6 +315,7 @@ class ChatModelFlow(
                 botCanManageEmojiStatus = existingModel?.botCanManageEmojiStatus ?: false, botHasMenuButton = existingModel?.botHasMenuButton ?: false,
                 publicUsername = existingModel?.publicUsername ?: "", hasCollectibleUsername = existingModel?.hasCollectibleUsername ?: false,
                 hasDisabledUsername = existingModel?.hasDisabledUsername ?: false, hasSecondaryUsername = existingModel?.hasSecondaryUsername ?: false,
+                hasBotVerificationIcon = existingModel?.hasBotVerificationIcon ?: false,
                 userLanguageCode = existingModel?.userLanguageCode ?: "", botHasAffiliateProgram = existingModel?.botHasAffiliateProgram ?: false,
                 // Live-only (UpdateChatActiveStories);
                 // carry over so a refresh does not wipe

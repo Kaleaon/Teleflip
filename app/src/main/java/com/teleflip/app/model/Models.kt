@@ -1033,6 +1033,15 @@ data class ChatModel(
     // silent; the secondary name itself is
     // never stored or shown. Display only.
     val hasSecondaryUsername: Boolean = false,
+    // True when this chat/user carries a custom
+    // bot-verification icon, from TdApi
+    // .VerificationStatus
+    // .botVerificationIconCustomEmojiId
+    // (slice 463), folded by PresenceFlow /
+    // UserCacheFlow. False = unknown or none,
+    // silent; the emoji id itself is never
+    // stored or shown. Display only.
+    val hasBotVerificationIcon: Boolean = false,
     // IETF language tag of this direct chat's
     // user, from TdApi.User.languageCode
     // (UserCacheFlow, slice 348); in practice

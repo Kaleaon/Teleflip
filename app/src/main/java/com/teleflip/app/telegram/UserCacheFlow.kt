@@ -3,6 +3,7 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BotActiveUsersLabel
 import com.teleflip.app.model.BotInlinePlaceholderLabel
+import com.teleflip.app.model.BotVerificationIconLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -208,6 +209,7 @@ class UserCacheFlow(
                 hasCollectibleUsername = PublicUsernameLabel.hasCollectible(user.usernames?.collectibleUsernames),
                 hasDisabledUsername = PublicUsernameLabel.hasDisabled(user.usernames?.disabledUsernames),
                 hasSecondaryUsername = SecondaryUsernameLabel.hasSecondary(user.usernames?.secondaryUsername),
+                hasBotVerificationIcon = BotVerificationIconLabel.hasIcon(user.verificationStatus?.botVerificationIconCustomEmojiId),
                 userLanguageCode = userLanguageCode,
             )
         return if (folded != chat) folded else null

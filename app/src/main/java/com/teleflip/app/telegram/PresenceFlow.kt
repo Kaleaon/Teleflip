@@ -3,6 +3,7 @@ package com.teleflip.app.telegram
 import android.util.Log
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BasicGroupStateLabel
+import com.teleflip.app.model.BotVerificationIconLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -101,6 +102,7 @@ class PresenceFlow(
         val hasCollectibleUsername = PublicUsernameLabel.hasCollectible(supergroup.usernames?.collectibleUsernames)
         val hasDisabledUsername = PublicUsernameLabel.hasDisabled(supergroup.usernames?.disabledUsernames)
         val hasSecondaryUsername = SecondaryUsernameLabel.hasSecondary(supergroup.usernames?.secondaryUsername)
+        val hasBotVerificationIcon = BotVerificationIconLabel.hasIcon(supergroup.verificationStatus?.botVerificationIconCustomEmojiId)
         val activeStoryState =
             ActiveStoryLabel.stateOf(
                 isUnread = supergroup.activeStoryState is TdApi.ActiveStoryStateUnread,
@@ -136,7 +138,7 @@ class PresenceFlow(
                 myRoleState,
                 publicUsername,
                 hasCollectibleUsername,
-                hasDisabledUsername, hasSecondaryUsername,
+                hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
                 activeStoryState,
             )
         val changedLive =
@@ -168,7 +170,7 @@ class PresenceFlow(
                 myRoleState,
                 publicUsername,
                 hasCollectibleUsername,
-                hasDisabledUsername, hasSecondaryUsername,
+                hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
                 activeStoryState,
             )
         if (changedPending || changedLive) {
@@ -206,6 +208,7 @@ class PresenceFlow(
         hasCollectibleUsername: Boolean,
         hasDisabledUsername: Boolean,
         hasSecondaryUsername: Boolean,
+        hasBotVerificationIcon: Boolean,
         activeStoryState: Int,
     ): Boolean {
         var changed = false
@@ -237,7 +240,8 @@ class PresenceFlow(
                         supergroupCreatedDate = supergroupCreatedDate,
                         myRoleState = myRoleState,
                         publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername,
-                        hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, activeStoryState = activeStoryState,
+                        hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername,
+                        hasBotVerificationIcon = hasBotVerificationIcon, activeStoryState = activeStoryState,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

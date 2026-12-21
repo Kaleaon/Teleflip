@@ -133,6 +133,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.hasCollectibleUsername)
         assertEquals(false, legacy?.hasDisabledUsername)
         assertEquals(false, legacy?.hasSecondaryUsername)
+        assertEquals(false, legacy?.hasBotVerificationIcon)
         assertEquals("", legacy?.userLanguageCode)
         assertEquals(0, legacy?.toModel()?.unreadMentionCount)
         val explicitNulls =

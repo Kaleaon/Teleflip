@@ -539,6 +539,8 @@ data class CachedChat(
     val hasDisabledUsername: Boolean = false,
     // Slice 462 secondary-username flag, cold-start.
     val hasSecondaryUsername: Boolean = false,
+    // Slice 463 bot-verification-icon flag, cold-start.
+    val hasBotVerificationIcon: Boolean = false,
     // Slice 348 user language tag, persisted
     // for the same cold-start reason. Default
     // "" keeps older lines decoding as unknown.
@@ -712,8 +714,7 @@ data class CachedChat(
 ) {
     fun toModel(): ChatModel =
         ChatModel(
-            id = id,
-            title = title,
+            id = id, title = title,
             lastMessage = lastMessage,
             time = time,
             unreadCount = unreadCount,
@@ -798,7 +799,8 @@ data class CachedChat(
             myRoleState = myRoleState, botHasAffiliateProgram = botHasAffiliateProgram,
             basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts, botGroupAdminRights = botGroupAdminRights,
             publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
-            hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, userLanguageCode = userLanguageCode,
+            hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, hasBotVerificationIcon = hasBotVerificationIcon,
+            userLanguageCode = userLanguageCode,
             isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit, botShortDescription = botShortDescription,
             restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount, botDescription = botDescription,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
@@ -819,8 +821,8 @@ data class CachedChat(
                 lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto, businessBotPaused = model.businessBotPaused,
                 time = model.time, businessBotCannotReply = model.businessBotCannotReply,
                 unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername, hasSecondaryUsername = model.hasSecondaryUsername,
-                chatType = model.chatType,
-                avatarLetters = model.avatarLetters,
+                hasBotVerificationIcon = model.hasBotVerificationIcon,
+                chatType = model.chatType, avatarLetters = model.avatarLetters,
                 isPinned = model.isPinned,
                 avatarFileId = model.avatarFileId,
                 isMuted = model.isMuted,
@@ -1599,6 +1601,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasCollectibleUsername", chat.hasCollectibleUsername)
         w.trueBooleanField("hasDisabledUsername", chat.hasDisabledUsername)
         w.trueBooleanField("hasSecondaryUsername", chat.hasSecondaryUsername)
+        w.trueBooleanField("hasBotVerificationIcon", chat.hasBotVerificationIcon)
         writePermissionFlags(w, chat)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
@@ -1896,7 +1899,7 @@ object ChatCacheCodec {
             hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false), hasTonWalletCard = fieldBoolean(fields, "hasTonWalletCard", false),
             avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null }, mentionAlertsOff = fieldBoolean(fields, "mentionAlertsOff", false),
             folderPositions = decodeFolderPositions(fieldStringList(fields, "folderPositions")),
-        ).copy(hasSecondaryUsername = fields["hasSecondaryUsername"] == true)
+        ).copy(hasSecondaryUsername = fields["hasSecondaryUsername"] == true, hasBotVerificationIcon = fields["hasBotVerificationIcon"] == true)
     }
 
     fun encodeMessage(message: CachedMessage): String {
