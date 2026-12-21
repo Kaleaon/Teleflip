@@ -87,4 +87,33 @@ class UserRatingLabelTest {
             UserRatingLabel.metaSuffix(3, false, 4, -1),
         )
     }
+
+    @Test
+    fun progressPercentDerivesAndRendersPositiveOnly() {
+        assertEquals(42, UserRatingLabel.progressPercentOf(142L, 100L, 200L, false))
+        assertEquals(0, UserRatingLabel.progressPercentOf(100L, 100L, 200L, false))
+        assertEquals(0, UserRatingLabel.progressPercentOf(90L, 100L, 200L, false))
+        assertEquals(0, UserRatingLabel.progressPercentOf(200L, 100L, 200L, true))
+        assertEquals(0, UserRatingLabel.progressPercentOf(150L, 200L, 200L, false))
+        assertEquals(99, UserRatingLabel.progressPercentOf(500L, 100L, 200L, false))
+        assertEquals(
+            " · rating level 3, 42% to next level",
+            UserRatingLabel.metaSuffix(3, false, 0, 0, 42),
+        )
+        assertEquals(
+            "Telegram rating level 3, 42% to next level, level 4 pending",
+            UserRatingLabel.contentDescription(3, false, 4, 0, 42),
+        )
+        // Maximum, unrated, or out-of-range progress stays silent.
+        assertEquals(
+            " · rating level 3 (maximum)",
+            UserRatingLabel.metaSuffix(3, true, 0, 0, 42),
+        )
+        assertEquals(
+            " · rating level 4 pending",
+            UserRatingLabel.metaSuffix(0, false, 4, 0, 42),
+        )
+        assertEquals(" · rating level 3", UserRatingLabel.metaSuffix(3, false, 0, 0, 100))
+        assertEquals(" · rating level 3", UserRatingLabel.metaSuffix(3, false, 0, 0, -1))
+    }
 }

@@ -1427,6 +1427,16 @@ data class ChatModel(
     // positive-only (0 = none/unknown), shown
     // only beside a pending level. Display only.
     val pendingRatingDate: Int = 0,
+    // Slice 492: progress toward the next
+    // rating level as a percent (1..99),
+    // derived at fold time from TdApi
+    // .UserRating rating / currentLevelRating
+    // / nextLevelRating; the scores
+    // themselves are never stored.
+    // Positive-only: 0 is unknown, unrated,
+    // at the maximum, or no progress yet
+    // and renders nothing. Display only.
+    val ratingProgressPercent: Int = 0,
     // Slice 467: UserFullInfo.note presence
     // (your private note on this user);
     // positive-only, note text never stored.

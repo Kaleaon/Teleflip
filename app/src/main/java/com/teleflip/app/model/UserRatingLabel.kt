@@ -33,6 +33,12 @@ import java.util.TimeZone
  * (pendingRatingDate, epoch
  * seconds, 0 = unknown) shows
  * only beside a pending level.
+ * Slice 492 adds progress toward
+ * the next level: only the derived
+ * percent (1..99) is stored, never
+ * the rating scores themselves, and
+ * it shows only beside a current,
+ * non-maximum level.
  * The rating scores are never
  * stored.
  * Display only; rendering it
@@ -45,13 +51,15 @@ object UserRatingLabel {
         ratingAtMaximumLevel: Boolean,
         pendingRatingLevel: Int,
         pendingRatingDate: Int = 0,
+        ratingProgressPercent: Int = 0,
     ): String? {
         val pending = pendingLevel(userRatingLevel, pendingRatingLevel)
         val date = pending?.let { dateText(pendingRatingDate, short = true) } ?: ""
+        val progress = progressText(userRatingLevel, ratingAtMaximumLevel, ratingProgressPercent)
         return when {
             userRatingLevel <= 0 -> pending?.let { " · rating level $it pending$date" }
             ratingAtMaximumLevel -> " · rating level $userRatingLevel (maximum)" + pendingText(pending, date)
-            else -> " · rating level $userRatingLevel" + pendingText(pending, date)
+            else -> " · rating level $userRatingLevel$progress" + pendingText(pending, date)
         }
     }
 
@@ -61,15 +69,50 @@ object UserRatingLabel {
         ratingAtMaximumLevel: Boolean,
         pendingRatingLevel: Int,
         pendingRatingDate: Int = 0,
+        ratingProgressPercent: Int = 0,
     ): String? {
         val pending = pendingLevel(userRatingLevel, pendingRatingLevel)
         val date = pending?.let { dateText(pendingRatingDate, short = false) } ?: ""
+        val progress = progressText(userRatingLevel, ratingAtMaximumLevel, ratingProgressPercent)
         return when {
             userRatingLevel <= 0 -> pending?.let { "Telegram rating level $it pending$date" }
             ratingAtMaximumLevel -> "Telegram rating level $userRatingLevel, maximum level reached" + pendingText(pending, date)
-            else -> "Telegram rating level $userRatingLevel" + pendingText(pending, date)
+            else -> "Telegram rating level $userRatingLevel$progress" + pendingText(pending, date)
         }
     }
+
+    /**
+     * Percent of the way from the current
+     * level's rating floor to the next
+     * level's, or 0 when unknown, at the
+     * maximum, or no progress yet. The
+     * scores are inputs only; callers
+     * store just this percent.
+     */
+    fun progressPercentOf(
+        rating: Long,
+        currentLevelRating: Long,
+        nextLevelRating: Long,
+        isMaximumLevelReached: Boolean,
+    ): Int {
+        if (isMaximumLevelReached) return 0
+        val span = nextLevelRating - currentLevelRating
+        if (span <= 0L) return 0
+        val done = rating - currentLevelRating
+        if (done <= 0L) return 0
+        return (done * 100L / span).toInt().coerceIn(0, 99)
+    }
+
+    private fun progressText(
+        userRatingLevel: Int,
+        ratingAtMaximumLevel: Boolean,
+        ratingProgressPercent: Int,
+    ): String =
+        if (userRatingLevel > 0 && !ratingAtMaximumLevel && ratingProgressPercent in 1..99) {
+            ", $ratingProgressPercent% to next level"
+        } else {
+            ""
+        }
 
     private fun pendingLevel(
         userRatingLevel: Int,

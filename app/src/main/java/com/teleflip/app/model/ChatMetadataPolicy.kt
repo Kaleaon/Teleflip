@@ -323,7 +323,13 @@ private fun profileAttributeLabels(chat: ChatModel): List<String> =
         UnofficialAppLabel.metaSuffix(chat.usesUnofficialApp),
         SponsoredMessagesLabel.metaSuffix(chat.canHaveSponsoredMessages),
         SponsoredMessagesEnabledLabel.metaSuffix(chat.sponsoredMessagesEnabled),
-        UserRatingLabel.metaSuffix(chat.userRatingLevel, chat.ratingAtMaximumLevel, chat.pendingRatingLevel, chat.pendingRatingDate),
+        UserRatingLabel.metaSuffix(
+            chat.userRatingLevel,
+            chat.ratingAtMaximumLevel,
+            chat.pendingRatingLevel,
+            chat.pendingRatingDate,
+            chat.ratingProgressPercent,
+        ),
         BirthdateLabel.metaSuffix(chat.birthdateCode), UserNoteLabel.metaSuffix(chat.hasUserNote),
         MainProfileTabLabel.metaSuffix(chat.mainProfileTabState),
     )

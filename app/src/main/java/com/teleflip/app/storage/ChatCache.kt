@@ -718,6 +718,8 @@ data class CachedChat(
     val pendingRatingLevel: Int = 0,
     // Slice 466 pending-rating date, cold-start.
     val pendingRatingDate: Int = 0,
+    // Slice 492 rating progress percent, cold-start.
+    val ratingProgressPercent: Int = 0,
     // Slice 467 your-note marker, cold-start.
     val hasUserNote: Boolean = false,
     // Slice 433 bot media-previews marker, cold-start.
@@ -773,7 +775,7 @@ data class CachedChat(
             lastMessage = lastMessage,
             time = time, hasBusinessOpeningHours = hasBusinessOpeningHours, hasBusinessLocation = hasBusinessLocation,
             unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage, hasBusinessAwayMessage = hasBusinessAwayMessage,
-            chatType = chatType,
+            chatType = chatType, ratingProgressPercent = ratingProgressPercent,
             avatarLetters = avatarLetters,
             isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
@@ -908,7 +910,7 @@ data class CachedChat(
                 hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
                 hasEmojiBackground = model.hasEmojiBackground,
                 hasBusinessBotManageBar = model.hasBusinessBotManageBar,
-                actionBarState = model.actionBarState,
+                actionBarState = model.actionBarState, ratingProgressPercent = model.ratingProgressPercent,
                 hasTextComposition = model.hasTextComposition, textCompositionFixText = model.textCompositionFixText,
                 availableReactionsState = model.availableReactionsState, textCompositionAddEmojis = model.textCompositionAddEmojis,
                 hasMessageSenderChoice = model.hasMessageSenderChoice, aiTranslateLanguage = model.aiTranslateLanguage,
@@ -1884,6 +1886,8 @@ object ChatCacheCodec {
         w.trueBooleanField("hasRevenueTotal", chat.hasRevenueTotal)
         // Slice 491: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("welcomeMessageCount", chat.welcomeMessageCount.coerceAtLeast(0))
+        // Slice 492: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("ratingProgressPercent", chat.ratingProgressPercent.coerceIn(0, 99))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2006,6 +2010,7 @@ object ChatCacheCodec {
             hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
             acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0), emojiStatusExpirationDate = fieldInt(fields, "emojiStatusExpirationDate", 0),
             welcomeMessageCount = fieldInt(fields, "welcomeMessageCount", 0),
+            ratingProgressPercent = fieldInt(fields, "ratingProgressPercent", 0),
         )
 
     fun encodeMessage(message: CachedMessage): String {

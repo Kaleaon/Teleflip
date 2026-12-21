@@ -21,6 +21,7 @@ import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PrimaryInviteLinkLabel
 import com.teleflip.app.model.TdlibErrorPolicy
 import com.teleflip.app.model.TextCompositionLabel
+import com.teleflip.app.model.UserRatingLabel
 import com.teleflip.app.model.normalizeAiStyleName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -263,6 +264,10 @@ class UpdateDispatchFlow(
                             userRatingLevel = fullInfo.rating?.level ?: 0, ratingAtMaximumLevel = fullInfo.rating?.isMaximumLevelReached ?: false,
                             birthdateCode = BirthdateLabel.codeOf(fullInfo.birthdate), pendingRatingLevel = fullInfo.pendingRating?.level ?: 0,
                             pendingRatingDate = fullInfo.pendingRatingDate.coerceAtLeast(0), hasUserNote = !fullInfo.note?.text.isNullOrBlank(),
+                            ratingProgressPercent =
+                                fullInfo.rating?.let {
+                                    UserRatingLabel.progressPercentOf(it.rating, it.currentLevelRating, it.nextLevelRating, it.isMaximumLevelReached)
+                                } ?: 0,
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                             incomingPaidMessageStarCount = fullInfo.incomingPaidMessageStarCount.coerceAtLeast(0L),
