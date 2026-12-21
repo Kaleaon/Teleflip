@@ -245,7 +245,7 @@ class ChatCacheTest {
                 isDirectMessagesGroup = true, isBroadcastGroup = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true, botActiveUserCount = 1234,
                 hasDirectMessagesGroup = true, hasForumTabs = true, isAdministeredDirectMessagesGroup = true, cannotBeCalled = true, noVideoCalls = true,
                 signMessages = true, showMessageSender = true, hasForumSidebar = true, isSlowModeEnabled = true, canGetRevenueStatistics = true,
-                canGetStarRevenueStatistics = true, boostLevel = 3, memberCount = 42, supergroupCreatedDate = 1577836800,
+                canGetStarRevenueStatistics = true, boostLevel = 3, memberCount = 42, supergroupCreatedDate = 1577836800, revenueWithdrawalEnabled = true,
                 canEnablePaidReaction = true, canEnablePaidMessages = true, historyVisibleToNewMembers = true, hasGroupStickerSet = true,
                 myRoleState = 2, basicGroupState = 2, setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true, botVerified = true,
                 publicUsername = "linkpoint_flip", hasCollectibleUsername = true, hasDisabledUsername = true,
@@ -578,12 +578,12 @@ class ChatCacheTest {
             "hasTonWalletCard", "hasBusinessInfo", "hasBusinessStartPage", "hasBusinessOpeningHours", "hasPublicPhoto", "hasPersonalPhoto",
             "usesUnofficialApp", "setChatBackground", "hasPersonalChat", "hasSharedTheme", "botVerified", "sponsoredMessagesEnabled", "hasBusinessLocation",
             "groupInCommonCount", "mainProfileTabState", "hasProfileAccentColor", "voiceNotesRestricted", "privateForwards", "privateCalls",
-            "hasPinnedStories", "phonePrivacyException", "cannotBeCalled", "memberListUnavailable", "cannotBeReported", "noVideoCalls",
+            "hasPinnedStories", "phonePrivacyException", "cannotBeCalled", "memberListUnavailable", "cannotBeReported", "hasPrimaryInviteLink", "noVideoCalls",
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet", "hasProfileAudio",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
             "publicUsername", "hasCollectibleUsername", "hasDisabledUsername", "hasSecondaryUsername", "hasBotVerificationIcon", "userLanguageCode",
             "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity", "hasBusinessGreetingMessage", "hasBusinessAwayMessage", "acceptedGiftTypeMask",
-            "emojiStatusExpirationDate", "hasPrimaryInviteLink", "isHiddenInCommunity", "communityHistoryHidden", "communityAddChatRequestCount",
+            "emojiStatusExpirationDate", "isHiddenInCommunity", "communityHistoryHidden", "communityAddChatRequestCount", "revenueWithdrawalEnabled",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -681,7 +681,7 @@ private fun sampleChat(id: Long): CachedChat =
         hasLocation = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true, canGetRevenueStatistics = true,
         canGetStarRevenueStatistics = true, canEnablePaidReaction = true, canEnablePaidMessages = true, historyVisibleToNewMembers = true,
         hasGroupStickerSet = true, hasPrimaryInviteLink = true, isHiddenInCommunity = true, communityHistoryHidden = true, communityAddChatRequestCount = 3,
-        setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true,
+        setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true, revenueWithdrawalEnabled = true,
         isDirectMessagesGroup = true, isBroadcastGroup = true, botVerified = true, voiceNotesRestricted = true, privateForwards = true, privateCalls = true,
         hasDirectMessagesGroup = true, hasForumTabs = true, sponsoredMessagesEnabled = true, mainProfileTabState = 1,
         isAdministeredDirectMessagesGroup = true, incomingPaidMessageStarCount = 7L,

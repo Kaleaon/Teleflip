@@ -383,6 +383,7 @@ data class CachedChat(
     val isHiddenInCommunity: Boolean = false,
     val communityHistoryHidden: Boolean = false,
     val communityAddChatRequestCount: Int = 0,
+    val revenueWithdrawalEnabled: Boolean = false,
     // Slice 370 upgraded-group marker,
     // persisted so it shows on cold start
     // before UpdateSupergroupFullInfo
@@ -768,7 +769,7 @@ data class CachedChat(
             avatarLetters = avatarLetters,
             isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
-            isMuted = isMuted,
+            isMuted = isMuted, revenueWithdrawalEnabled = revenueWithdrawalEnabled,
             draftText = draftText,
             pinnedMessageIds = pinnedMessageIds,
             isArchived = isArchived,
@@ -881,7 +882,7 @@ data class CachedChat(
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
                 isMarkedUnread = model.isMarkedUnread, communityAddChatRequestCount = model.communityAddChatRequestCount,
                 avatarPath = model.avatarPath, communityHistoryHidden = model.communityHistoryHidden,
-                folderPositions = model.folderPositions,
+                folderPositions = model.folderPositions, revenueWithdrawalEnabled = model.revenueWithdrawalEnabled,
                 unreadMentionCount = model.unreadMentionCount,
                 unreadReactionCount = model.unreadReactionCount,
                 unreadPollVoteCount = model.unreadPollVoteCount,
@@ -1868,6 +1869,8 @@ object ChatCacheCodec {
         w.trueBooleanField("isHiddenInCommunity", chat.isHiddenInCommunity)
         w.trueBooleanField("communityHistoryHidden", chat.communityHistoryHidden)
         w.nonZeroIntField("communityAddChatRequestCount", chat.communityAddChatRequestCount)
+        // Slice 487: here for the same ceiling; false omitted.
+        w.trueBooleanField("revenueWithdrawalEnabled", chat.revenueWithdrawalEnabled)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1982,7 +1985,7 @@ object ChatCacheCodec {
             canEnablePaidMessages = fields["canEnablePaidMessages"] == true,
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
-            hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true,
+            hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true, revenueWithdrawalEnabled = fields["revenueWithdrawalEnabled"] == true,
             isHiddenInCommunity = fields["isHiddenInCommunity"] == true, communityHistoryHidden = fields["communityHistoryHidden"] == true,
             communityAddChatRequestCount = fieldInt(fields, "communityAddChatRequestCount", 0),
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,

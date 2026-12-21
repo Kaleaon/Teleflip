@@ -910,9 +910,32 @@ private fun applyChatFlagUpdateMore(
                 mutateChat,
                 obj as TdApi.UpdateChatActiveStories,
             )
+        TdApi.UpdateChatRevenueAmount.CONSTRUCTOR ->
+            applyChatRevenueAmount(
+                mutateChat,
+                obj as TdApi.UpdateChatRevenueAmount,
+            )
         else -> return false
     }
     return true
+}
+
+// Slice 487: revenue withdrawal state for
+// the chat; display only, never withdraws
+// anything or marks anything read.
+private fun applyChatRevenueAmount(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatRevenueAmount,
+) {
+    val revenueWithdrawalEnabled =
+        update.revenueAmount?.withdrawalEnabled == true
+    mutateChat(update.chatId) {
+        if (it.revenueWithdrawalEnabled != revenueWithdrawalEnabled) {
+            it.copy(revenueWithdrawalEnabled = revenueWithdrawalEnabled)
+        } else {
+            it
+        }
+    }
 }
 
 private fun applyChatReadInbox(

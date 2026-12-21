@@ -463,7 +463,7 @@ class ChatModelFlow(
                 noVideoCalls = existingModel?.noVideoCalls ?: false, hasProfileAudio = existingModel?.hasProfileAudio ?: false, hasCustomSound = hasCustomSound,
                 previewHidden = previewHidden, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound,
                 muteUntilEpochSeconds = muteUntilEpochSeconds, historyVisibleToNewMembers = existingModel?.historyVisibleToNewMembers ?: false,
-                hasGroupStickerSet = existingModel?.hasGroupStickerSet ?: false,
+                hasGroupStickerSet = existingModel?.hasGroupStickerSet ?: false, revenueWithdrawalEnabled = existingModel?.revenueWithdrawalEnabled ?: false,
                 hasPrimaryInviteLink = existingModel?.hasPrimaryInviteLink ?: false,
                 isHiddenInCommunity = existingModel?.isHiddenInCommunity ?: false,
                 communityHistoryHidden = existingModel?.communityHistoryHidden ?: false,

@@ -553,6 +553,13 @@ data class ChatModel(
     // .addChatRequestCount); 0 is none or unknown and
     // renders nothing. Display only.
     val communityAddChatRequestCount: Int = 0,
+    // Slice 487: revenue withdrawal enabled for
+    // this chat (ChatRevenueAmount
+    // .withdrawalEnabled via the previously
+    // undispatched UpdateChatRevenueAmount);
+    // false is disabled or unknown and renders
+    // nothing. Display only.
+    val revenueWithdrawalEnabled: Boolean = false,
     // Whether this supergroup was upgraded
     // from a basic group, from TdApi
     // .SupergroupFullInfo

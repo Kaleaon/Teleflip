@@ -248,6 +248,7 @@ private fun groupCapabilityLabels(chat: ChatModel): List<String> =
         StatisticsAccessLabel.metaSuffix(chat.canGetStatistics),
         RevenueStatisticsLabel.metaSuffix(chat.canGetRevenueStatistics),
         StarRevenueStatisticsLabel.metaSuffix(chat.canGetStarRevenueStatistics),
+        RevenueWithdrawalLabel.metaSuffix(chat.revenueWithdrawalEnabled),
         PaidReactionEnableLabel.metaSuffix(chat.canEnablePaidReaction),
         PaidMessageEnableLabel.metaSuffix(chat.canEnablePaidMessages),
         HistoryVisibilityLabel.metaSuffix(chat.historyVisibleToNewMembers),
