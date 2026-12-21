@@ -349,7 +349,7 @@ class ChatModelFlow(
                 hasScheduledMessages = chat.hasScheduledMessages,
                 hasProtectedContent = chat.hasProtectedContent,
                 viewAsTopics = chat.viewAsTopics, botHasDescriptionAnimation = existingModel?.botHasDescriptionAnimation ?: false,
-                isTranslatable = chat.isTranslatable,
+                isTranslatable = chat.isTranslatable, botRevenueStatistics = existingModel?.botRevenueStatistics ?: false,
                 hasWelcomeMessages = chat.hasWelcomeMessages, cannotBeReported = !chat.canBeReported,
                 defaultDisableNotification = chat.defaultDisableNotification,
                 blockListState = blockListStateOf(chat.blockList),

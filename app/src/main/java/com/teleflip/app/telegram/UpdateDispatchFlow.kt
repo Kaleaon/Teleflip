@@ -214,7 +214,7 @@ class UpdateDispatchFlow(
                             noVideoCalls = !fullInfo.supportsVideoCalls, botHasDescriptionAnimation = fullInfo.botInfo?.animation != null,
                             hasProfileAudio = fullInfo.firstProfileAudio != null,
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
-                            hasBusinessInfo = fullInfo.businessInfo != null,
+                            hasBusinessInfo = fullInfo.businessInfo != null, botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,
                             hasPublicPhoto = fullInfo.publicPhoto != null,
                             hasPersonalPhoto = fullInfo.personalPhoto != null,
                             showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,

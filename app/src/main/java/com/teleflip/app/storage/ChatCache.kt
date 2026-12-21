@@ -684,6 +684,8 @@ data class CachedChat(
     val botHasDescriptionPhoto: Boolean = false,
     // Slice 445 bot description-animation, cold-start.
     val botHasDescriptionAnimation: Boolean = false,
+    // Slice 446 bot revenue statistics, cold-start.
+    val botRevenueStatistics: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -735,7 +737,7 @@ data class CachedChat(
             isPinningOffGroup = isPinningOffGroup,
             isInvitesOffGroup = isInvitesOffGroup,
             isOtherMessagesOffGroup = isOtherMessagesOffGroup,
-            isPollsOffGroup = isPollsOffGroup,
+            isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
             isInfoLockedGroup = isInfoLockedGroup,
             isTopicsLockedGroup = isTopicsLockedGroup,
             isTagEditableGroup = isTagEditableGroup,
@@ -788,7 +790,7 @@ data class CachedChat(
     companion object {
         fun fromModel(model: ChatModel): CachedChat =
             CachedChat(
-                id = model.id,
+                id = model.id, botRevenueStatistics = model.botRevenueStatistics,
                 title = model.title,
                 lastMessage = model.lastMessage,
                 time = model.time,
@@ -1621,6 +1623,7 @@ object ChatCacheCodec {
         w.nonEmptyStringField("botDescription", chat.botDescription.trim())
         w.trueBooleanField("botHasDescriptionPhoto", chat.botHasDescriptionPhoto)
         w.trueBooleanField("botHasDescriptionAnimation", chat.botHasDescriptionAnimation)
+        w.trueBooleanField("botRevenueStatistics", chat.botRevenueStatistics)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1793,7 +1796,7 @@ object ChatCacheCodec {
             hasMessageSenderChoice = fields["hasMessageSenderChoice"] == true, botHasDescriptionAnimation = fields["botHasDescriptionAnimation"] == true,
             isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false), isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
             isReactionsOffGroup = fieldBoolean(fields, "isReactionsOffGroup", false), botHasDescriptionPhoto = fields["botHasDescriptionPhoto"] == true,
-            isLinkPreviewsOffGroup = fieldBoolean(fields, "isLinkPreviewsOffGroup", false),
+            isLinkPreviewsOffGroup = fieldBoolean(fields, "isLinkPreviewsOffGroup", false), botRevenueStatistics = fields["botRevenueStatistics"] == true,
             isPinningOffGroup = fieldBoolean(fields, "isPinningOffGroup", false), isInvitesOffGroup = fieldBoolean(fields, "isInvitesOffGroup", false),
             isOtherMessagesOffGroup = fieldBoolean(fields, "isOtherMessagesOffGroup", false),
             isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false), botCanManageEmojiStatus = fieldBoolean(fields, "botCanManageEmojiStatus", false),

@@ -1262,6 +1262,9 @@ data class ChatModel(
     // Slice 445: botInfo.animation presence;
     // positive-only, animation never stored.
     val botHasDescriptionAnimation: Boolean = false,
+    // Slice 446: botInfo.canGetRevenue-
+    // Statistics; positive-only, display.
+    val botRevenueStatistics: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
