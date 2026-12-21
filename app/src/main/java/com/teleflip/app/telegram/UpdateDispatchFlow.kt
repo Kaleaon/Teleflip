@@ -167,10 +167,16 @@ class UpdateDispatchFlow(
                 // Slice 484: per-chat community listing;
                 // display only, never marks read.
                 val update = obj as TdApi.UpdateCommunityFullInfo
+                val addChatRequestCount = (update.communityFullInfo?.addChatRequestCount ?: 0).coerceAtLeast(0)
                 update.communityFullInfo?.chats?.forEach { communityChat ->
                     if (communityChat.chatId != 0L) {
                         mutateChat(communityChat.chatId) {
-                            it.copy(isInCommunity = true, isHiddenInCommunity = communityChat.isHidden, communityHistoryHidden = !communityChat.canViewHistory)
+                            it.copy(
+                                isInCommunity = true,
+                                isHiddenInCommunity = communityChat.isHidden,
+                                communityHistoryHidden = !communityChat.canViewHistory,
+                                communityAddChatRequestCount = addChatRequestCount,
+                            )
                         }
                     }
                 }

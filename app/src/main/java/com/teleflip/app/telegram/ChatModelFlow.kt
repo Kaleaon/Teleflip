@@ -467,6 +467,7 @@ class ChatModelFlow(
                 hasPrimaryInviteLink = existingModel?.hasPrimaryInviteLink ?: false,
                 isHiddenInCommunity = existingModel?.isHiddenInCommunity ?: false,
                 communityHistoryHidden = existingModel?.communityHistoryHidden ?: false,
+                communityAddChatRequestCount = existingModel?.communityAddChatRequestCount ?: 0,
             )
 
         synchronized(pendingChats) {

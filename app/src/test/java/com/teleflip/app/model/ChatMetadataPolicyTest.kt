@@ -43,6 +43,7 @@ class ChatMetadataPolicyTest {
             isInCommunity = true,
             isHiddenInCommunity = true,
             communityHistoryHidden = true,
+            communityAddChatRequestCount = 2,
             wasUpgradedFromBasicGroup = true,
             canHideMembers = true,
             canSetLocation = true,
@@ -233,6 +234,7 @@ class ChatMetadataPolicyTest {
         assertTrue(labels.any { it.contains("custom emoji set") })
         assertTrue(labels.any { it == "invite link" })
         assertTrue(labels.any { it == "hidden in community" } && labels.any { it == "community history hidden" })
+        assertTrue(labels.any { it == "2 community add-chat requests" })
         assertTrue(labels.any { it.contains("emoji status ends") })
         assertTrue(labels.none { it.startsWith(" · ") })
     }

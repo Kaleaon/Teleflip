@@ -548,6 +548,11 @@ data class ChatModel(
     // (CommunityChat.canViewHistory false at fold); false
     // is viewable or unknown and renders nothing.
     val communityHistoryHidden: Boolean = false,
+    // Slice 486: pending requests to add a chat to this
+    // chat's community (CommunityFullInfo
+    // .addChatRequestCount); 0 is none or unknown and
+    // renders nothing. Display only.
+    val communityAddChatRequestCount: Int = 0,
     // Whether this supergroup was upgraded
     // from a basic group, from TdApi
     // .SupergroupFullInfo
