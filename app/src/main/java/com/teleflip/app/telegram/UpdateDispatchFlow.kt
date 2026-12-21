@@ -11,6 +11,7 @@ import com.teleflip.app.model.BotVerificationDescriptionLabel
 import com.teleflip.app.model.BotWebAppColorsLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BusinessAwayMessageLabel
+import com.teleflip.app.model.BusinessGreetingLabel
 import com.teleflip.app.model.BusinessStartPageLabel
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
@@ -287,7 +288,12 @@ class UpdateDispatchFlow(
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                             incomingPaidMessageStarCount = fullInfo.incomingPaidMessageStarCount.coerceAtLeast(0L),
-                            isInCommunity = fullInfo.communityId != 0L, hasBusinessGreetingMessage = fullInfo.businessInfo?.greetingMessageSettings != null,
+                            isInCommunity = fullInfo.communityId != 0L,
+                            businessGreetingState =
+                                BusinessGreetingLabel.stateOf(
+                                    fullInfo.businessInfo?.greetingMessageSettings != null,
+                                    fullInfo.businessInfo?.greetingMessageSettings?.inactivityDays ?: 0,
+                                ),
                         )
                     }
                 }

@@ -889,18 +889,23 @@ data class ChatModel(
     // coordinates are never stored.
     // Display only.
     val hasBusinessLocation: Boolean = false,
-    // Direct-chat partner's business
-    // sends a greeting message, from
-    // TdApi.UserFullInfo.businessInfo
-    // .greetingMessageSettings (slice
-    // 476): false is unknown (no
-    // FullInfo yet), no business info,
-    // or no greeting message and
-    // renders nothing. Positive-only;
-    // the message, recipients, and
-    // inactivity window are never
-    // stored. Display only.
-    val hasBusinessGreetingMessage: Boolean = false,
+    // Packed greeting state (slice
+    // 498) in the slice-476 slot:
+    // 0 = unknown / no greeting
+    // message, 1 = greeting set with
+    // unknown inactivity window,
+    // n >= 2 = greeting fires after
+    // n - 1 days of inactivity
+    // (TdApi.UserFullInfo.businessInfo
+    // .greetingMessageSettings
+    // .inactivityDays). Packed
+    // because ChatModel's synthetic
+    // constructor is at the JVM
+    // 255-slot limit (slice 497).
+    // Positive-only; the message and
+    // recipients are never stored.
+    // Display only.
+    val businessGreetingState: Int = 0,
     // Direct-chat partner's business
     // sends an away message, from
     // TdApi.UserFullInfo.businessInfo
@@ -1571,6 +1576,12 @@ data class ChatModel(
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
+    /** Slice 476 presence, derived from the packed [businessGreetingState]. */
+    val hasBusinessGreetingMessage: Boolean get() = businessGreetingState != 0
+
+    /** Slice 498 inactivity window in days, 0 when unknown/none. */
+    val businessGreetingInactivityDays: Int get() = if (businessGreetingState >= 2) businessGreetingState - 1 else 0
+
     /** Slice 477 presence, derived from the packed [businessAwayState]. */
     val hasBusinessAwayMessage: Boolean get() = businessAwayState != 0
 

@@ -3,6 +3,7 @@
 package com.teleflip.app.storage
 
 import com.teleflip.app.model.BusinessAwayMessageLabel
+import com.teleflip.app.model.BusinessGreetingLabel
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatFolderPolicy.decodeFolderPositions
 import com.teleflip.app.model.ChatFolderPosition
@@ -464,6 +465,8 @@ data class CachedChat(
     val hasBusinessOpeningHours: Boolean = false,
     val hasBusinessLocation: Boolean = false,
     val hasBusinessGreetingMessage: Boolean = false,
+    // Slice 498 greeting inactivity days, cold-start.
+    val businessGreetingInactivityDays: Int = 0,
     val hasBusinessAwayMessage: Boolean = false,
     // Slice 497 business away offline-only, cold-start.
     val businessAwayOfflineOnly: Boolean = false,
@@ -784,7 +787,7 @@ data class CachedChat(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
             lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage,
             time = time, hasBusinessOpeningHours = hasBusinessOpeningHours, hasBusinessLocation = hasBusinessLocation,
-            unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage,
+            unreadCount = unreadCount, businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage, businessGreetingInactivityDays),
             chatType = chatType, ratingProgressPercent = ratingProgressPercent,
             avatarLetters = avatarLetters, businessAwayState = BusinessAwayMessageLabel.stateOf(hasBusinessAwayMessage, businessAwayOfflineOnly),
             isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
@@ -900,7 +903,8 @@ data class CachedChat(
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
                 lastMessageDate = model.lastMessageDate, hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
-                isMarkedUnread = model.isMarkedUnread, communityAddChatRequestCount = model.communityAddChatRequestCount,
+                businessGreetingInactivityDays = model.businessGreetingInactivityDays, isMarkedUnread = model.isMarkedUnread,
+                communityAddChatRequestCount = model.communityAddChatRequestCount,
                 avatarPath = model.avatarPath, communityHistoryHidden = model.communityHistoryHidden,
                 folderPositions = model.folderPositions, revenueWithdrawalEnabled = model.revenueWithdrawalEnabled,
                 unreadMentionCount = model.unreadMentionCount, hasAvailableRevenue = model.hasAvailableRevenue,
@@ -929,8 +933,7 @@ data class CachedChat(
                 isReactionsOffGroup = model.isReactionsOffGroup,
                 isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
                 isPinningOffGroup = model.isPinningOffGroup, businessAwayOfflineOnly = model.businessAwayOfflineOnly,
-                isInvitesOffGroup = model.isInvitesOffGroup,
-                isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
+                isInvitesOffGroup = model.isInvitesOffGroup, isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
                 isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
                 isInfoLockedGroup = model.isInfoLockedGroup,
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
@@ -1864,6 +1867,7 @@ object ChatCacheCodec {
         w: JsonObjectWriter,
         chat: CachedChat,
     ) {
+        w.nonZeroIntField("businessGreetingInactivityDays", chat.businessGreetingInactivityDays.coerceAtLeast(0))
         w.trueBooleanField("isReadOnlyGroup", chat.isReadOnlyGroup)
         w.trueBooleanField("isTextOnlyGroup", chat.isTextOnlyGroup)
         w.trueBooleanField("isReactionsOffGroup", chat.isReactionsOffGroup)
@@ -2035,6 +2039,7 @@ object ChatCacheCodec {
             businessStartPageTitle = fieldString(fields, "businessStartPageTitle", ""),
             businessStartPageMessage = fieldString(fields, "businessStartPageMessage", ""),
             businessAwayOfflineOnly = fields["businessAwayOfflineOnly"] == true,
+            businessGreetingInactivityDays = fieldInt(fields, "businessGreetingInactivityDays", 0).coerceAtLeast(0),
         )
 
     fun encodeMessage(message: CachedMessage): String {
