@@ -398,6 +398,9 @@ data class CachedChat(
     val canGetRevenueStatistics: Boolean = false,
     val canGetStarRevenueStatistics: Boolean = false,
     val canEnablePaidReaction: Boolean = false,
+    // Slice 468 can-enable-paid-messages
+    // marker, cold-start.
+    val canEnablePaidMessages: Boolean = false,
     val setChatBackground: Boolean = false,
     val hasPersonalChat: Boolean = false,
     val hasSharedTheme: Boolean = false,
@@ -811,7 +814,7 @@ data class CachedChat(
             basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts, botGroupAdminRights = botGroupAdminRights,
             publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
             hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, hasBotVerificationIcon = hasBotVerificationIcon,
-            userLanguageCode = userLanguageCode,
+            userLanguageCode = userLanguageCode, canEnablePaidMessages = canEnablePaidMessages,
             isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit, botShortDescription = botShortDescription,
             restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount, botDescription = botDescription,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
@@ -875,7 +878,7 @@ data class CachedChat(
                 isPinningOffGroup = model.isPinningOffGroup,
                 isInvitesOffGroup = model.isInvitesOffGroup,
                 isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
-                isPollsOffGroup = model.isPollsOffGroup,
+                isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
                 isInfoLockedGroup = model.isInfoLockedGroup,
                 isTopicsLockedGroup = model.isTopicsLockedGroup,
                 isTagEditableGroup = model.isTagEditableGroup,
@@ -1815,6 +1818,7 @@ object ChatCacheCodec {
         w.trueBooleanField("isInfoLockedGroup", chat.isInfoLockedGroup)
         w.trueBooleanField("isTopicsLockedGroup", chat.isTopicsLockedGroup)
         w.trueBooleanField("isTagEditableGroup", chat.isTagEditableGroup)
+        w.trueBooleanField("canEnablePaidMessages", chat.canEnablePaidMessages)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1925,6 +1929,7 @@ object ChatCacheCodec {
             hasBotVerificationIcon = fields["hasBotVerificationIcon"] == true,
             pendingRatingDate = fieldInt(fields, "pendingRatingDate", 0),
             hasUserNote = fields["hasUserNote"] == true,
+            canEnablePaidMessages = fields["canEnablePaidMessages"] == true,
         )
 
     fun encodeMessage(message: CachedMessage): String {

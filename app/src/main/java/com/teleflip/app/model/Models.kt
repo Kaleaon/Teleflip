@@ -591,6 +591,10 @@ data class ChatModel(
     // cannot enable and renders nothing.
     // Groups only. Display only.
     val canEnablePaidReaction: Boolean = false,
+    // Slice 468: SupergroupFullInfo
+    // .canEnablePaidMessages;
+    // positive-only, display only.
+    val canEnablePaidMessages: Boolean = false,
     // Direct-chat partner set a custom chat
     // background for both sides, from TdApi
     // .UserFullInfo.setChatBackground via
