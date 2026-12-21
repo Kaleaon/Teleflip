@@ -305,7 +305,7 @@ private fun profileAttributeLabels(chat: ChatModel): List<String> =
         GiftAcceptedLabel.metaSuffix(chat.canSendGift),
         GiftButtonLabel.metaSuffix(chat.showsGiftButton), AcceptedGiftTypesLabel.metaSuffix(chat.acceptedGiftTypeMask),
         GiftColorsLabel.metaSuffix(chat.hasGiftColors),
-        EmojiStatusLabel.metaSuffix(chat.hasEmojiStatus),
+        EmojiStatusLabel.metaSuffix(chat.hasEmojiStatus), EmojiStatusExpiryLabel.metaSuffix(chat.emojiStatusExpirationDate),
         EmojiBackgroundLabel.metaSuffix(chat.hasEmojiBackground),
         ProfileAccentColorLabel.metaSuffix(chat.hasProfileAccentColor),
         PartnerSetBackgroundLabel.metaSuffix(chat.setChatBackground),

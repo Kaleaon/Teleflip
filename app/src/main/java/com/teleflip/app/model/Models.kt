@@ -204,6 +204,13 @@ data class ChatModel(
     // TdApi.Chat.emojiStatus != null, kept live
     // by UpdateChatEmojiStatus. Display only.
     val hasEmojiStatus: Boolean = false,
+    // TdApi.EmojiStatus.expirationDate (epoch
+    // seconds) via Chat.emojiStatus and
+    // UpdateChatEmojiStatus (slice 479).
+    // Positive-only: 0 is unknown, no status,
+    // or no expiry and renders nothing.
+    // Display only.
+    val emojiStatusExpirationDate: Int = 0,
     // TdApi.Chat.replyMarkupMessageId != 0, kept
     // live by UpdateChatReplyMarkup. Display only.
     val hasReplyKeyboard: Boolean = false,

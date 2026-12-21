@@ -41,6 +41,7 @@ class ChatCacheLegacyDefaultsTest {
         assertTrue(legacy?.botChannelAdminRights == false && legacy?.botCanEdit == false)
         assertEquals(0, legacy?.pendingJoinRequestCount)
         assertEquals(false, legacy?.hasEmojiStatus)
+        assertEquals(0, legacy?.emojiStatusExpirationDate)
         assertEquals(false, legacy?.hasReplyKeyboard)
         assertEquals(false, legacy?.hasGiftColors)
         assertTrue(legacy?.hasEmojiBackground == false && legacy?.hasProfileAccentColor == false)

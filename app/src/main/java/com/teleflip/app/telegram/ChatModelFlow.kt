@@ -363,7 +363,8 @@ class ChatModelFlow(
                 videoChatState = videoChatStateOf(chat.videoChat), videoChatHasDefaultParticipant = videoChatHasDefaultParticipantOf(chat.videoChat),
                 pendingJoinRequestCount =
                     chat.pendingJoinRequests?.totalCount ?: 0,
-                hasEmojiStatus = chat.emojiStatus != null, hasAnimatedChatPhoto = chat.photo?.hasAnimation == true,
+                hasEmojiStatus = chat.emojiStatus != null, emojiStatusExpirationDate = chat.emojiStatus?.expirationDate ?: 0,
+                hasAnimatedChatPhoto = chat.photo?.hasAnimation == true,
                 businessBotPaused = chat.businessBotManageBar?.isBotPaused == true, photoByYou = chat.photo?.isPersonal == true,
                 businessBotCannotReply =
                     chat.businessBotManageBar?.let { !it.isBotPaused && !it.canBotReply } == true,

@@ -1081,9 +1081,10 @@ private fun applyEmojiStatus(
     update: TdApi.UpdateChatEmojiStatus,
 ) {
     val hasEmojiStatus = update.emojiStatus != null
+    val expirationDate = update.emojiStatus?.expirationDate ?: 0
     mutateChat(update.chatId) {
-        if (it.hasEmojiStatus != hasEmojiStatus) {
-            it.copy(hasEmojiStatus = hasEmojiStatus)
+        if (it.hasEmojiStatus != hasEmojiStatus || it.emojiStatusExpirationDate != expirationDate) {
+            it.copy(hasEmojiStatus = hasEmojiStatus, emojiStatusExpirationDate = expirationDate)
         } else {
             it
         }

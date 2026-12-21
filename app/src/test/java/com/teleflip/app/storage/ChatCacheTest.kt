@@ -208,7 +208,7 @@ class ChatCacheTest {
                 defaultDisableNotification = true,
                 blockListState = 2,
                 videoChatState = 1, videoChatHasDefaultParticipant = true,
-                pendingJoinRequestCount = 1,
+                pendingJoinRequestCount = 1, emojiStatusExpirationDate = 2000000000,
                 hasEmojiStatus = true, botInlinePlaceholder = "Search GIFs", botPrivacyPolicyUrl = "https://example.com/privacy", botHasManager = true,
                 hasReplyKeyboard = true, ratingAtMaximumLevel = true, pendingRatingLevel = 4, pendingRatingDate = 1799107200, hasUserNote = true,
                 botHasMediaPreviews = true, botCanManageEmojiStatus = true, acceptedGiftTypeMask = 21,
@@ -582,6 +582,7 @@ class ChatCacheTest {
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
             "publicUsername", "hasCollectibleUsername", "hasDisabledUsername", "hasSecondaryUsername", "hasBotVerificationIcon", "userLanguageCode",
             "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity", "hasBusinessGreetingMessage", "hasBusinessAwayMessage", "acceptedGiftTypeMask",
+            "emojiStatusExpirationDate",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -645,7 +646,7 @@ private fun sampleChat(id: Long): CachedChat =
         blockListState = 1,
         videoChatState = 2, videoChatHasDefaultParticipant = true,
         pendingJoinRequestCount = 3,
-        hasEmojiStatus = true,
+        hasEmojiStatus = true, emojiStatusExpirationDate = 2000000000,
         hasReplyKeyboard = true,
         hasGiftColors = true, hasProfileAccentColor = true,
         hasEmojiBackground = true,

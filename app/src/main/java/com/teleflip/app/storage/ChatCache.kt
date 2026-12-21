@@ -154,6 +154,11 @@ data class CachedChat(
     // false keeps older lines decoding as no
     // emoji status.
     val hasEmojiStatus: Boolean = false,
+    // Slice 479 emoji-status expiry, persisted
+    // for the same cold-start reason. Default
+    // 0 keeps older lines decoding as no
+    // expiry known.
+    val emojiStatusExpirationDate: Int = 0,
     // Slice 286 reply-keyboard marker, persisted
     // for the same cold-start reason. Default
     // false keeps older lines decoding as no
@@ -771,7 +776,7 @@ data class CachedChat(
             blockListState = blockListState,
             videoChatState = videoChatState, videoChatHasDefaultParticipant = videoChatHasDefaultParticipant,
             pendingJoinRequestCount = pendingJoinRequestCount,
-            hasEmojiStatus = hasEmojiStatus,
+            hasEmojiStatus = hasEmojiStatus, emojiStatusExpirationDate = emojiStatusExpirationDate,
             hasReplyKeyboard = hasReplyKeyboard,
             hasGiftColors = hasGiftColors, hasProfileAccentColor = hasProfileAccentColor,
             hasEmojiBackground = hasEmojiBackground,
@@ -874,7 +879,7 @@ data class CachedChat(
                 blockListState = model.blockListState,
                 videoChatState = model.videoChatState, videoChatHasDefaultParticipant = model.videoChatHasDefaultParticipant,
                 pendingJoinRequestCount = model.pendingJoinRequestCount,
-                hasEmojiStatus = model.hasEmojiStatus,
+                hasEmojiStatus = model.hasEmojiStatus, emojiStatusExpirationDate = model.emojiStatusExpirationDate,
                 hasReplyKeyboard = model.hasReplyKeyboard,
                 hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
                 hasEmojiBackground = model.hasEmojiBackground,
@@ -1841,6 +1846,8 @@ object ChatCacheCodec {
         w.trueBooleanField("hasBusinessAwayMessage", chat.hasBusinessAwayMessage)
         // Slice 478: here for the same LongMethod ceiling; 0 omitted.
         w.nonZeroIntField("acceptedGiftTypeMask", chat.acceptedGiftTypeMask)
+        // Slice 479: here for the same LongMethod ceiling; 0 omitted.
+        w.nonZeroIntField("emojiStatusExpirationDate", chat.emojiStatusExpirationDate)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1957,7 +1964,7 @@ object ChatCacheCodec {
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,
             hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
-            acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0),
+            acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0), emojiStatusExpirationDate = fieldInt(fields, "emojiStatusExpirationDate", 0),
         )
 
     fun encodeMessage(message: CachedMessage): String {

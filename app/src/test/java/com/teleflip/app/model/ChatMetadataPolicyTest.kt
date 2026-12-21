@@ -71,7 +71,7 @@ class ChatMetadataPolicyTest {
             hasPublicPhoto = true,
             hasPersonalPhoto = true,
             showsGiftButton = true,
-            acceptedGiftTypeMask = 21,
+            acceptedGiftTypeMask = 21, emojiStatusExpirationDate = 2000000000,
             userRatingLevel = 3,
             memberListUnavailable = true,
             cannotBeReported = true,
@@ -228,6 +228,7 @@ class ChatMetadataPolicyTest {
         assertTrue(labels.any { it.contains("boost level") })
         assertTrue(labels.any { it.contains("slow mode") })
         assertTrue(labels.any { it.contains("custom emoji set") })
+        assertTrue(labels.any { it.contains("emoji status ends") })
         assertTrue(labels.none { it.startsWith(" · ") })
     }
 }
