@@ -504,14 +504,18 @@ data class ChatModel(
     // unguarded and renders nothing.
     // Groups/channels only. Display only.
     val hasGuardBot: Boolean = false,
-    // Whether this supergroup/channel
-    // belongs to a community, from
-    // TdApi.SupergroupFullInfo
-    // .communityId (nonzero) via
-    // UpdateSupergroupFullInfo (slice 369).
+    // Whether this chat belongs to a
+    // community, from TdApi
+    // .SupergroupFullInfo.communityId
+    // (nonzero) via UpdateSupergroupFullInfo
+    // (slice 369), or TdApi.UserFullInfo
+    // .communityId via UpdateUserFullInfo
+    // for a private chat (slice 472; that
+    // fold never set it, so a person in a
+    // community looked standalone).
     // Positive-only: false is unknown or
     // standalone and renders nothing.
-    // Groups/channels only. Display only.
+    // Display only.
     val isInCommunity: Boolean = false,
     // Whether this supergroup was upgraded
     // from a basic group, from TdApi

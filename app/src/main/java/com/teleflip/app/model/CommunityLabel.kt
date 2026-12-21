@@ -1,8 +1,8 @@
 package com.teleflip.app.model
 
 /**
- * Display label for a supergroup/channel
- * that belongs to a community (slice 369).
+ * Display label for a chat that belongs
+ * to a community (slice 369).
  * TdApi.SupergroupFullInfo.communityId
  * was dropped everywhere: the FullInfo
  * update only extracted counts and a few
@@ -10,7 +10,11 @@ package com.teleflip.app.model
  * larger community looked exactly like a
  * standalone one, and a flip-phone user
  * had no cue related chats exist under
- * the same community. Positive-only --
+ * the same community. Slice 472 folds
+ * TdApi.UserFullInfo.communityId too, so
+ * a private chat with a person in a
+ * community shows the same cue instead
+ * of looking standalone. Positive-only --
  * no community known renders nothing, so
  * no chat is falsely marked grouped.
  * Display only; rendering it never marks
