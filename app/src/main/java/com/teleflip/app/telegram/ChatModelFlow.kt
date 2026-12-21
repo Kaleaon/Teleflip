@@ -358,6 +358,7 @@ class ChatModelFlow(
                 pendingJoinRequestCount =
                     chat.pendingJoinRequests?.totalCount ?: 0,
                 hasEmojiStatus = chat.emojiStatus != null, hasAnimatedChatPhoto = chat.photo?.hasAnimation == true,
+                businessBotPaused = chat.businessBotManageBar?.isBotPaused == true,
                 hasReplyKeyboard =
                     chat.replyMarkupMessageId != 0L,
                 hasGiftColors = chat.upgradedGiftColors != null, hasProfileAccentColor = chat.profileAccentColorId != -1,

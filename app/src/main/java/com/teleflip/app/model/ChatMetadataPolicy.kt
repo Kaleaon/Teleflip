@@ -184,6 +184,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> =
         AvailableReactionsLabel.metaSuffix(chat.availableReactionsState),
         MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice),
         BusinessBotLabel.metaSuffix(chat.hasBusinessBotManageBar),
+        BusinessBotLabel.pausedMetaSuffix(chat.businessBotPaused),
         ReplyKeyboardLabel.metaSuffix(chat.hasReplyKeyboard),
     )
 

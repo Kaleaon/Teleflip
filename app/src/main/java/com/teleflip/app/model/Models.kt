@@ -1271,6 +1271,9 @@ data class ChatModel(
     // Slice 448: Chat.photo.hasAnimation;
     // positive-only, display only.
     val hasAnimatedChatPhoto: Boolean = false,
+    // Slice 449: businessBotManageBar
+    // .isBotPaused; positive-only, display.
+    val businessBotPaused: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

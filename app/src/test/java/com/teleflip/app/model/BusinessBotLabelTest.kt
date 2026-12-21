@@ -31,6 +31,14 @@ class BusinessBotLabelTest {
     }
 
     @Test
+    fun pausedBotRendersSuffixAndSpokenForm() {
+        assertEquals(" · business bot paused", BusinessBotLabel.pausedMetaSuffix(true))
+        assertEquals("business bot paused", BusinessBotLabel.pausedContentDescription(true))
+        assertNull(BusinessBotLabel.pausedMetaSuffix(false))
+        assertNull(BusinessBotLabel.pausedContentDescription(false))
+    }
+
+    @Test
     fun manageBarRendersSuffixAndSpokenForm() {
         assertEquals(
             " · business bot",

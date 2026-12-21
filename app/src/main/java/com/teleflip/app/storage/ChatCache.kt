@@ -690,6 +690,8 @@ data class CachedChat(
     val botHasWebAppColors: Boolean = false,
     // Slice 448 animated chat photo, cold-start.
     val hasAnimatedChatPhoto: Boolean = false,
+    // Slice 449 business bot paused, cold-start.
+    val businessBotPaused: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -743,7 +745,7 @@ data class CachedChat(
             isOtherMessagesOffGroup = isOtherMessagesOffGroup,
             isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
             isInfoLockedGroup = isInfoLockedGroup, botHasWebAppColors = botHasWebAppColors,
-            isTopicsLockedGroup = isTopicsLockedGroup, hasAnimatedChatPhoto = hasAnimatedChatPhoto,
+            isTopicsLockedGroup = isTopicsLockedGroup, hasAnimatedChatPhoto = hasAnimatedChatPhoto, businessBotPaused = businessBotPaused,
             isTagEditableGroup = isTagEditableGroup,
             secretChatState = secretChatState, secretChatOrigin = secretChatOrigin, secretChatLayer = secretChatLayer,
             hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers, canSetLocation = canSetLocation, canSetStickerSet = canSetStickerSet,
@@ -796,7 +798,7 @@ data class CachedChat(
             CachedChat(
                 id = model.id, botRevenueStatistics = model.botRevenueStatistics,
                 title = model.title, botHasWebAppColors = model.botHasWebAppColors,
-                lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto,
+                lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto, businessBotPaused = model.businessBotPaused,
                 time = model.time,
                 unreadCount = model.unreadCount,
                 chatType = model.chatType,
@@ -1630,6 +1632,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botRevenueStatistics", chat.botRevenueStatistics)
         w.trueBooleanField("botHasWebAppColors", chat.botHasWebAppColors)
         w.trueBooleanField("hasAnimatedChatPhoto", chat.hasAnimatedChatPhoto)
+        w.trueBooleanField("businessBotPaused", chat.businessBotPaused)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1823,7 +1826,7 @@ object ChatCacheCodec {
             bannedCount = fieldInt(fields, "bannedCount", 0), administratorCount = fieldInt(fields, "administratorCount", 0),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0), restrictionState = fieldInt(fields, "restrictionState", 0),
             paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L), canSendGift = fieldBoolean(fields, "canSendGift", false),
-            hasAutomaticTranslation = fieldBoolean(fields, "hasAutomaticTranslation", false),
+            hasAutomaticTranslation = fieldBoolean(fields, "hasAutomaticTranslation", false), businessBotPaused = fields["businessBotPaused"] == true,
             hasLinkedChat = fieldBoolean(fields, "hasLinkedChat", false), canHaveSponsoredMessages = fieldBoolean(fields, "canHaveSponsoredMessages", false),
             joinByRequest = fieldBoolean(fields, "joinByRequest", false), hasPaidMediaAllowed = fieldBoolean(fields, "hasPaidMediaAllowed", false),
             joinToSendMessages = fieldBoolean(fields, "joinToSendMessages", false), hasGuardBot = fieldBoolean(fields, "hasGuardBot", false),
