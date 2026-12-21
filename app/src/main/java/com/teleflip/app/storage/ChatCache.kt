@@ -470,6 +470,8 @@ data class CachedChat(
     val hasBusinessAwayMessage: Boolean = false,
     // Slice 497 business away offline-only, cold-start.
     val businessAwayOfflineOnly: Boolean = false,
+    // Slice 499 business away schedule code, cold-start.
+    val businessAwayScheduleCode: Int = 0,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
@@ -789,15 +791,14 @@ data class CachedChat(
             time = time, hasBusinessOpeningHours = hasBusinessOpeningHours, hasBusinessLocation = hasBusinessLocation,
             unreadCount = unreadCount, businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage, businessGreetingInactivityDays),
             chatType = chatType, ratingProgressPercent = ratingProgressPercent,
-            avatarLetters = avatarLetters, businessAwayState = BusinessAwayMessageLabel.stateOf(hasBusinessAwayMessage, businessAwayOfflineOnly),
+            avatarLetters = avatarLetters,
+            businessAwayState = BusinessAwayMessageLabel.stateOf(hasBusinessAwayMessage, businessAwayOfflineOnly, businessAwayScheduleCode),
             isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
             isMuted = isMuted, revenueWithdrawalEnabled = revenueWithdrawalEnabled, hasAvailableRevenue = hasAvailableRevenue,
             draftText = draftText, hasRevenueBalance = hasRevenueBalance, hasRevenueTotal = hasRevenueTotal,
             pinnedMessageIds = pinnedMessageIds, basicGroupCreatedByYou = basicGroupCreatedByYou,
-            isArchived = isArchived,
-            folderName = folderName,
-            folderPositions = folderPositions,
+            isArchived = isArchived, folderName = folderName, folderPositions = folderPositions,
             order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount,
             lastMessageDate = lastMessageDate,
             lastMessageId = lastMessageId,
@@ -930,9 +931,9 @@ data class CachedChat(
                 hasMessageSenderChoice = model.hasMessageSenderChoice, aiTranslateLanguage = model.aiTranslateLanguage,
                 aiStyleName = model.aiStyleName, isReadOnlyGroup = model.isReadOnlyGroup,
                 isTextOnlyGroup = model.isTextOnlyGroup, hasBusinessStartPage = model.hasBusinessStartPage,
-                isReactionsOffGroup = model.isReactionsOffGroup,
-                isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
+                isReactionsOffGroup = model.isReactionsOffGroup, isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
                 isPinningOffGroup = model.isPinningOffGroup, businessAwayOfflineOnly = model.businessAwayOfflineOnly,
+                businessAwayScheduleCode = model.businessAwayScheduleCode,
                 isInvitesOffGroup = model.isInvitesOffGroup, isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
                 isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
                 isInfoLockedGroup = model.isInfoLockedGroup,
@@ -1912,6 +1913,8 @@ object ChatCacheCodec {
         w.nonEmptyStringField("businessStartPageMessage", chat.businessStartPageMessage.trim())
         // Slice 497: here for the same ceiling; false omitted.
         w.trueBooleanField("businessAwayOfflineOnly", chat.businessAwayOfflineOnly)
+        // Slice 499: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessAwayScheduleCode", chat.businessAwayScheduleCode.coerceIn(0, 3))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2039,6 +2042,7 @@ object ChatCacheCodec {
             businessStartPageTitle = fieldString(fields, "businessStartPageTitle", ""),
             businessStartPageMessage = fieldString(fields, "businessStartPageMessage", ""),
             businessAwayOfflineOnly = fields["businessAwayOfflineOnly"] == true,
+            businessAwayScheduleCode = fieldInt(fields, "businessAwayScheduleCode", 0).coerceIn(0, 3),
             businessGreetingInactivityDays = fieldInt(fields, "businessGreetingInactivityDays", 0).coerceAtLeast(0),
         )
 

@@ -271,6 +271,12 @@ class UpdateDispatchFlow(
                                 BusinessAwayMessageLabel.stateOf(
                                     fullInfo.businessInfo?.awayMessageSettings != null,
                                     fullInfo.businessInfo?.awayMessageSettings?.offlineOnly == true,
+                                    when (fullInfo.businessInfo?.awayMessageSettings?.schedule) {
+                                        is TdApi.BusinessAwayMessageScheduleAlways -> 1
+                                        is TdApi.BusinessAwayMessageScheduleOutsideOfOpeningHours -> 2
+                                        is TdApi.BusinessAwayMessageScheduleCustom -> 3
+                                        else -> 0
+                                    },
                                 ),
                             acceptedGiftTypeMask =
                                 fullInfo.giftSettings?.acceptedGiftTypes?.let {

@@ -13,8 +13,19 @@ class BusinessAwayMessageLabelTest {
         assertEquals(0, BusinessAwayMessageLabel.stateOf(false, true))
         assertEquals(1, BusinessAwayMessageLabel.stateOf(true, false))
         assertEquals(2, BusinessAwayMessageLabel.stateOf(true, true))
+        assertEquals(0, BusinessAwayMessageLabel.stateOf(false, true, 2))
+        assertEquals(1, BusinessAwayMessageLabel.stateOf(true, false, 9))
+        assertEquals(3, BusinessAwayMessageLabel.stateOf(true, false, 1))
+        assertEquals(4, BusinessAwayMessageLabel.stateOf(true, false, 2))
+        assertEquals(5, BusinessAwayMessageLabel.stateOf(true, false, 3))
+        assertEquals(6, BusinessAwayMessageLabel.stateOf(true, true, 1))
+        assertEquals(7, BusinessAwayMessageLabel.stateOf(true, true, 2))
+        assertEquals(8, BusinessAwayMessageLabel.stateOf(true, true, 3))
+        assertEquals(listOf(0, 0, 0, 1, 2, 3, 1, 2, 3, 0), (0..9).map { BusinessAwayMessageLabel.scheduleCodeOf(it) })
         assertNull(BusinessAwayMessageLabel.offlineOnlyMetaSuffix(false))
         assertNull(BusinessAwayMessageLabel.offlineOnlyContentDescription(false))
+        assertNull(BusinessAwayMessageLabel.scheduleMetaSuffix(0))
+        assertNull(BusinessAwayMessageLabel.scheduleContentDescription(9))
     }
 
     @Test
@@ -35,5 +46,11 @@ class BusinessAwayMessageLabelTest {
             "away message offline only",
             BusinessAwayMessageLabel.offlineOnlyContentDescription(true),
         )
+        assertEquals(" · away message always on", BusinessAwayMessageLabel.scheduleMetaSuffix(1))
+        assertEquals(" · away message outside business hours", BusinessAwayMessageLabel.scheduleMetaSuffix(2))
+        assertEquals(" · away message on custom schedule", BusinessAwayMessageLabel.scheduleMetaSuffix(3))
+        assertEquals("away message always on", BusinessAwayMessageLabel.scheduleContentDescription(1))
+        assertEquals("away message outside business hours", BusinessAwayMessageLabel.scheduleContentDescription(2))
+        assertEquals("away message on custom schedule", BusinessAwayMessageLabel.scheduleContentDescription(3))
     }
 }

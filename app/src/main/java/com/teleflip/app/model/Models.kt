@@ -917,22 +917,25 @@ data class ChatModel(
     // message, recipients, and
     // schedule are never stored.
     // Display only.
-    // Packed away state (slice 497):
-    // 0 = unknown / no away message,
-    // 1 = away message set, 2 = away
-    // message only fires while the
-    // owner is offline (TdApi
+    // Packed away state (slices
+    // 497/499): 0 = unknown / no away
+    // message, 1 = away message set,
+    // 2 = offline-only, 3-5 = schedule
+    // always / outside opening hours /
+    // custom, 6-8 = those schedules
+    // while offline-only (TdApi
     // .UserFullInfo.businessInfo
-    // .awayMessageSettings.offlineOnly).
-    // Packed into the slice-477 slot
-    // because ChatModel's synthetic
+    // .awayMessageSettings.offlineOnly
+    // and .schedule kind). Packed into
+    // the slice-477 slot because
+    // ChatModel's synthetic
     // constructor is at the JVM
     // 255-slot limit: one more field
     // makes the class unloadable
     // (ClassFormatError, verified
     // locally). Positive-only; the
-    // message/schedule are never
-    // stored. Display only.
+    // message and custom dates are
+    // never stored. Display only.
     val businessAwayState: Int = 0,
     // Direct-chat partner has a public
     // photo, from TdApi.UserFullInfo
@@ -1586,7 +1589,10 @@ data class ChatModel(
     val hasBusinessAwayMessage: Boolean get() = businessAwayState != 0
 
     /** Slice 497 offline-only flag, derived from the packed [businessAwayState]. */
-    val businessAwayOfflineOnly: Boolean get() = businessAwayState == 2
+    val businessAwayOfflineOnly: Boolean get() = businessAwayState == 2 || businessAwayState in 6..8
+
+    /** Slice 499 schedule code (0 unknown, 1 always, 2 outside hours, 3 custom). */
+    val businessAwayScheduleCode: Int get() = BusinessAwayMessageLabel.scheduleCodeOf(businessAwayState)
 
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

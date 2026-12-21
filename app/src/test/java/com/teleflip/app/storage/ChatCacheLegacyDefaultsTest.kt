@@ -114,7 +114,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals("", legacy?.botVerificationDescription)
         assertEquals("", legacy?.businessStartPageTitle)
         assertEquals("", legacy?.businessStartPageMessage)
-        assertEquals(false, legacy?.businessAwayOfflineOnly)
+        assertEquals(listOf(false, 0), listOf(legacy?.businessAwayOfflineOnly, legacy?.businessAwayScheduleCode))
         assertEquals(false, legacy?.canSetLocation)
         assertEquals(false, legacy?.canSetStickerSet)
         assertEquals(false, legacy?.canToggleAggressiveAntiSpam)
