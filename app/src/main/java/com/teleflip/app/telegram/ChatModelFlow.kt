@@ -373,6 +373,8 @@ class ChatModelFlow(
                     chat.textCompositionParameters != null,
                 textCompositionFixText =
                     chat.textCompositionParameters?.fixText == true,
+                textCompositionAddEmojis =
+                    chat.textCompositionParameters?.addEmojis == true,
                 availableReactionsState =
                     availableReactionsStateOf(
                         chat.availableReactions,

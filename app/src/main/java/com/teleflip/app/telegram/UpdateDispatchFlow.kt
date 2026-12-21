@@ -1173,11 +1173,18 @@ private fun applyTextCompositionParameters(
         update.textCompositionParameters != null
     val textCompositionFixText =
         update.textCompositionParameters?.fixText == true
+    val textCompositionAddEmojis =
+        update.textCompositionParameters?.addEmojis == true
     mutateChat(update.chatId) {
-        if (it.hasTextComposition != hasTextComposition || it.textCompositionFixText != textCompositionFixText) {
+        if (
+            it.hasTextComposition != hasTextComposition ||
+            it.textCompositionFixText != textCompositionFixText ||
+            it.textCompositionAddEmojis != textCompositionAddEmojis
+        ) {
             it.copy(
                 hasTextComposition = hasTextComposition,
                 textCompositionFixText = textCompositionFixText,
+                textCompositionAddEmojis = textCompositionAddEmojis,
             )
         } else {
             it

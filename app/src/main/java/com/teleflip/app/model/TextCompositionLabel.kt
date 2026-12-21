@@ -13,7 +13,11 @@ package com.teleflip.app.model
  * before sending. Slice 450 also stores the
  * parameters' fixText flag: AI compose being on
  * did not say whether outgoing text is set to
- * be corrected. Display only; the parameters
+ * be corrected. Slice 451 also stores the
+ * parameters' addEmojis flag: AI compose
+ * being on did not say whether outgoing
+ * text is set to have emojis added.
+ * Display only; the parameters
  * themselves are not edited here, and rendering
  * never marks read or sends anything.
  */
@@ -29,4 +33,10 @@ object TextCompositionLabel {
 
     /** Spoken form for fix-text, or null when none. */
     fun fixTextContentDescription(textCompositionFixText: Boolean): String? = if (textCompositionFixText) "AI composition fixes text" else null
+
+    /** Chat-list meta suffix for add-emojis, or null. */
+    fun addEmojisMetaSuffix(textCompositionAddEmojis: Boolean): String? = if (textCompositionAddEmojis) " · AI adds emojis" else null
+
+    /** Spoken form for add-emojis, or null when none. */
+    fun addEmojisContentDescription(textCompositionAddEmojis: Boolean): String? = if (textCompositionAddEmojis) "AI composition adds emojis" else null
 }

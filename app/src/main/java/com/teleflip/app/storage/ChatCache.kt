@@ -694,6 +694,8 @@ data class CachedChat(
     val businessBotPaused: Boolean = false,
     // Slice 450 AI compose fix-text, cold-start.
     val textCompositionFixText: Boolean = false,
+    // Slice 451 AI compose add-emojis, cold-start.
+    val textCompositionAddEmojis: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -736,7 +738,7 @@ data class CachedChat(
             hasBusinessBotManageBar = hasBusinessBotManageBar,
             actionBarState = actionBarState,
             hasTextComposition = hasTextComposition, textCompositionFixText = textCompositionFixText,
-            availableReactionsState = availableReactionsState,
+            availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis,
             hasMessageSenderChoice = hasMessageSenderChoice,
             isReadOnlyGroup = isReadOnlyGroup,
             isTextOnlyGroup = isTextOnlyGroup,
@@ -837,7 +839,7 @@ data class CachedChat(
                 hasBusinessBotManageBar = model.hasBusinessBotManageBar,
                 actionBarState = model.actionBarState,
                 hasTextComposition = model.hasTextComposition, textCompositionFixText = model.textCompositionFixText,
-                availableReactionsState = model.availableReactionsState,
+                availableReactionsState = model.availableReactionsState, textCompositionAddEmojis = model.textCompositionAddEmojis,
                 hasMessageSenderChoice = model.hasMessageSenderChoice,
                 isReadOnlyGroup = model.isReadOnlyGroup,
                 isTextOnlyGroup = model.isTextOnlyGroup,
@@ -1636,6 +1638,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasAnimatedChatPhoto", chat.hasAnimatedChatPhoto)
         w.trueBooleanField("businessBotPaused", chat.businessBotPaused)
         w.trueBooleanField("textCompositionFixText", chat.textCompositionFixText)
+        w.trueBooleanField("textCompositionAddEmojis", chat.textCompositionAddEmojis)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1794,7 +1797,7 @@ object ChatCacheCodec {
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false), botConnectsToBusiness = fieldBoolean(fields, "botConnectsToBusiness", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false), botAllowsTopicCreation = fieldBoolean(fields, "botAllowsTopicCreation", false),
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false), botIsGuard = fieldBoolean(fields, "botIsGuard", false),
-            defaultDisableNotification = fieldBoolean(fields, "defaultDisableNotification", false),
+            defaultDisableNotification = fields["defaultDisableNotification"] == true, textCompositionAddEmojis = fields["textCompositionAddEmojis"] == true,
             blockListState = fieldInt(fields, "blockListState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),
             videoChatState = fieldInt(fields, "videoChatState", 0), botReadsAllGroupMessages = fieldBoolean(fields, "botReadsAllGroupMessages", false),
             pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0), botCanJoinGroups = fieldBoolean(fields, "botCanJoinGroups", false),

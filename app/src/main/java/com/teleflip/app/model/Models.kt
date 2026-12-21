@@ -1277,6 +1277,9 @@ data class ChatModel(
     // Slice 450: textCompositionParameters
     // .fixText; positive-only, display.
     val textCompositionFixText: Boolean = false,
+    // Slice 451: textCompositionParameters
+    // .addEmojis; positive-only, display.
+    val textCompositionAddEmojis: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

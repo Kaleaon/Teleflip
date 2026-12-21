@@ -28,6 +28,14 @@ class TextCompositionLabelTest {
     }
 
     @Test
+    fun addEmojisMarksAiAddsEmojis() {
+        assertEquals(" · AI adds emojis", TextCompositionLabel.addEmojisMetaSuffix(true))
+        assertEquals("AI composition adds emojis", TextCompositionLabel.addEmojisContentDescription(true))
+        assertNull(TextCompositionLabel.addEmojisMetaSuffix(false))
+        assertNull(TextCompositionLabel.addEmojisContentDescription(false))
+    }
+
+    @Test
     fun contentDescriptionSpeaksAiCompose() {
         assertEquals(
             "AI text composition on",
