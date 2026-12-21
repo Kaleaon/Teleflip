@@ -160,6 +160,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> =
         VerificationWarningLabel.metaSuffix(chat.verificationWarningState),
         RestrictedChatLabel.metaSuffix(chat.restrictionState),
         PaidMessagesLabel.metaSuffix(chat.paidMessageStarCount),
+        PaidMessagesLabel.incomingMetaSuffix(chat.incomingPaidMessageStarCount),
         RestrictsNewChatsLabel.metaSuffix(chat.restrictsNewChats),
         UserAccessLabel.metaSuffix(chat.isInaccessibleUser),
         DeletedAccountLabel.metaSuffix(chat.isDeletedAccount),

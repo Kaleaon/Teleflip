@@ -26,6 +26,30 @@ class PaidMessagesLabelTest {
     }
 
     @Test
+    fun partnerPayingToReachUsShowsIncomingPrice() {
+        assertEquals(
+            " · pays 1 star/message to reach you",
+            PaidMessagesLabel.incomingMetaSuffix(1L),
+        )
+        assertEquals(
+            "this person pays 1 Telegram Star per message sent to you",
+            PaidMessagesLabel.incomingContentDescription(1L),
+        )
+        assertEquals(
+            " · pays 7 stars/message to reach you",
+            PaidMessagesLabel.incomingMetaSuffix(7L),
+        )
+        assertEquals(
+            "this person pays 7 Telegram Stars per message sent to you",
+            PaidMessagesLabel.incomingContentDescription(7L),
+        )
+        assertNull(PaidMessagesLabel.incomingMetaSuffix(0L))
+        assertNull(PaidMessagesLabel.incomingContentDescription(0L))
+        assertNull(PaidMessagesLabel.incomingMetaSuffix(-1L))
+        assertNull(PaidMessagesLabel.incomingContentDescription(-1L))
+    }
+
+    @Test
     fun freeGroupRendersNothing() {
         assertNull(PaidMessagesLabel.metaSuffix(0L))
         assertNull(PaidMessagesLabel.contentDescription(0L))

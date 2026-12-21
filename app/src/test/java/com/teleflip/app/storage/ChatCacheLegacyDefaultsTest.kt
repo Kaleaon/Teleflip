@@ -110,7 +110,10 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(0, legacy?.verificationWarningState)
         assertTrue(legacy?.isVerified == false && legacy?.isBot == false && legacy?.privateForwards == false && legacy?.privateCalls == false)
         assertEquals(0, legacy?.restrictionState)
-        assertEquals(listOf(0L, 0L, 0L), listOf(legacy?.paidMessageStarCount, legacy?.muteUntilEpochSeconds, legacy?.birthdateCode?.toLong()))
+        assertEquals(
+            listOf(0L, 0L, 0L, 0L),
+            listOf(legacy?.paidMessageStarCount, legacy?.incomingPaidMessageStarCount, legacy?.muteUntilEpochSeconds, legacy?.birthdateCode?.toLong()),
+        )
         assertEquals(listOf(false, false, false), listOf(legacy?.hasAutomaticTranslation, legacy?.hasLinkedChat, legacy?.botNeedsLocation))
         assertTrue(legacy?.joinByRequest == false && legacy?.joinToSendMessages == false && legacy?.cannotBeCalled == false)
         assertTrue(legacy?.phonePrivacyException == false && legacy?.memberListUnavailable == false && legacy?.cannotBeReported == false)

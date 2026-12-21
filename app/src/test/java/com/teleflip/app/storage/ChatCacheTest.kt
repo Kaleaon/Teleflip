@@ -248,7 +248,7 @@ class ChatCacheTest {
                 publicUsername = "linkpoint_flip", hasCollectibleUsername = true, hasDisabledUsername = true,
                 hasSecondaryUsername = true, hasBotVerificationIcon = true, userLanguageCode = "en",
                 sponsoredMessagesEnabled = true, isVerified = true, isBot = true, voiceNotesRestricted = true, privateForwards = true,
-                privateCalls = true, phonePrivacyException = true,
+                privateCalls = true, phonePrivacyException = true, incomingPaidMessageStarCount = 7L,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
     }
@@ -550,7 +550,7 @@ class ChatCacheTest {
             "blockListState",
             "videoChatState", "videoChatHasDefaultParticipant",
             "isReadOnlyGroup",
-            "paidMessageStarCount",
+            "paidMessageStarCount", "incomingPaidMessageStarCount",
             "joinByRequest",
             "joinToSendMessages",
             "hasLocation", "showsGiftButton",
@@ -677,7 +677,7 @@ private fun sampleChat(id: Long): CachedChat =
         canGetStarRevenueStatistics = true, canEnablePaidReaction = true, setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true,
         isDirectMessagesGroup = true, isBroadcastGroup = true, botVerified = true, voiceNotesRestricted = true, privateForwards = true, privateCalls = true,
         hasDirectMessagesGroup = true, hasForumTabs = true, sponsoredMessagesEnabled = true, mainProfileTabState = 1,
-        isAdministeredDirectMessagesGroup = true,
+        isAdministeredDirectMessagesGroup = true, incomingPaidMessageStarCount = 7L,
         signMessages = true, ratingAtMaximumLevel = true, pendingRatingLevel = 4, botHasMediaPreviews = true, botCanManageEmojiStatus = true,
         showMessageSender = true, botHasMenuButton = true,
         hasForumSidebar = true, botHasAffiliateProgram = true, botCanVerifyAccounts = true, botGroupAdminRights = true, botChannelAdminRights = true,

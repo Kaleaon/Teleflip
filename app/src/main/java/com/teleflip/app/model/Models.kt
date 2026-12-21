@@ -896,6 +896,13 @@ data class ChatModel(
     // UserCacheFlow, slice 337). 0 means
     // sending is free. Display only.
     val paidMessageStarCount: Long = 0L,
+    // Telegram Stars this direct-chat partner
+    // must pay per message sent to the current
+    // user, from TdApi.UserFullInfo
+    // .incomingPaidMessageStarCount via
+    // UpdateDispatchFlow (slice 464). 0 means
+    // unknown or free. Display only.
+    val incomingPaidMessageStarCount: Long = 0L,
     // True when this supergroup/channel auto-
     // translates its messages, from
     // TdApi.Supergroup.hasAutomaticTranslation,

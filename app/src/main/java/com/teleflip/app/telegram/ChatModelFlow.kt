@@ -281,6 +281,7 @@ class ChatModelFlow(
                     existingModel?.restrictionState ?: 0,
                 paidMessageStarCount =
                     existingModel?.paidMessageStarCount ?: 0L,
+                incomingPaidMessageStarCount = existingModel?.incomingPaidMessageStarCount ?: 0L,
                 hasAutomaticTranslation =
                     existingModel?.hasAutomaticTranslation ?: false,
                 hasLinkedChat =

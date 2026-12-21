@@ -444,6 +444,11 @@ data class CachedChat(
     // for the same cold-start reason. Default
     // 0 keeps older lines decoding as free.
     val paidMessageStarCount: Long = 0L,
+    // Slice 464 incoming paid-message price,
+    // persisted for the same cold-start
+    // reason. Default 0 keeps older lines
+    // decoding as unknown/free.
+    val incomingPaidMessageStarCount: Long = 0L,
     // Slice 312 automatic-translation flag,
     // persisted for the same cold-start
     // reason. Default false keeps older lines
@@ -728,7 +733,7 @@ data class CachedChat(
             isArchived = isArchived,
             folderName = folderName,
             folderPositions = folderPositions,
-            order = order,
+            order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount,
             lastMessageDate = lastMessageDate,
             lastMessageId = lastMessageId,
             isMarkedUnread = isMarkedUnread,
@@ -821,7 +826,7 @@ data class CachedChat(
                 lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto, businessBotPaused = model.businessBotPaused,
                 time = model.time, businessBotCannotReply = model.businessBotCannotReply,
                 unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername, hasSecondaryUsername = model.hasSecondaryUsername,
-                hasBotVerificationIcon = model.hasBotVerificationIcon,
+                hasBotVerificationIcon = model.hasBotVerificationIcon, incomingPaidMessageStarCount = model.incomingPaidMessageStarCount,
                 chatType = model.chatType, avatarLetters = model.avatarLetters,
                 isPinned = model.isPinned,
                 avatarFileId = model.avatarFileId,
@@ -1602,6 +1607,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasDisabledUsername", chat.hasDisabledUsername)
         w.trueBooleanField("hasSecondaryUsername", chat.hasSecondaryUsername)
         w.trueBooleanField("hasBotVerificationIcon", chat.hasBotVerificationIcon)
+        w.nonZeroLongField("incomingPaidMessageStarCount", chat.incomingPaidMessageStarCount)
         writePermissionFlags(w, chat)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
@@ -1848,7 +1854,7 @@ object ChatCacheCodec {
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false), botGroupAdminRights = fieldBoolean(fields, "botGroupAdminRights", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0), ratingAtMaximumLevel = fieldBoolean(fields, "ratingAtMaximumLevel", false),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false), storiesMuted = fieldBoolean(fields, "storiesMuted", false),
-            giftCount = fieldInt(fields, "giftCount", 0), hasDisabledUsername = fields["hasDisabledUsername"] == true,
+            hasDisabledUsername = fields["hasDisabledUsername"] == true, incomingPaidMessageStarCount = fieldLong(fields, "incomingPaidMessageStarCount", 0L),
             hasPostedToProfileStories = fields["hasPostedToProfileStories"] == true, textCompositionFixText = fields["textCompositionFixText"] == true,
             unrestrictBoostCount = fieldInt(fields, "unrestrictBoostCount", 0), restrictedCount = fieldInt(fields, "restrictedCount", 0),
             bannedCount = fieldInt(fields, "bannedCount", 0), administratorCount = fieldInt(fields, "administratorCount", 0),
@@ -1898,7 +1904,7 @@ object ChatCacheCodec {
             noVideoCalls = fieldBoolean(fields, "noVideoCalls", false), isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
             hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false), hasTonWalletCard = fieldBoolean(fields, "hasTonWalletCard", false),
             avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null }, mentionAlertsOff = fieldBoolean(fields, "mentionAlertsOff", false),
-            folderPositions = decodeFolderPositions(fieldStringList(fields, "folderPositions")),
+            folderPositions = decodeFolderPositions(fieldStringList(fields, "folderPositions")), giftCount = fieldInt(fields, "giftCount", 0),
         ).copy(hasSecondaryUsername = fields["hasSecondaryUsername"] == true, hasBotVerificationIcon = fields["hasBotVerificationIcon"] == true)
     }
 
