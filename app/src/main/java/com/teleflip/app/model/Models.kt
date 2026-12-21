@@ -567,6 +567,15 @@ data class ChatModel(
     // False is none or unknown and renders
     // nothing. Display only.
     val hasAvailableRevenue: Boolean = false,
+    // Slice 489: revenue balance held for
+    // this chat (ChatRevenueAmount
+    // .balanceAmount > 0 via
+    // UpdateChatRevenueAmount), distinct
+    // from the available-to-withdraw part;
+    // raw amount and currency never stored
+    // or shown. False is none or unknown
+    // and renders nothing. Display only.
+    val hasRevenueBalance: Boolean = false,
     // Whether this supergroup was upgraded
     // from a basic group, from TdApi
     // .SupergroupFullInfo
