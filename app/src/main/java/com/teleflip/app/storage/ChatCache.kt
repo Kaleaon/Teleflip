@@ -401,6 +401,9 @@ data class CachedChat(
     // Slice 468 can-enable-paid-messages
     // marker, cold-start.
     val canEnablePaidMessages: Boolean = false,
+    // Slice 469 history-visible marker,
+    // cold-start.
+    val historyVisibleToNewMembers: Boolean = false,
     val setChatBackground: Boolean = false,
     val hasPersonalChat: Boolean = false,
     val hasSharedTheme: Boolean = false,
@@ -814,7 +817,7 @@ data class CachedChat(
             basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts, botGroupAdminRights = botGroupAdminRights,
             publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
             hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, hasBotVerificationIcon = hasBotVerificationIcon,
-            userLanguageCode = userLanguageCode, canEnablePaidMessages = canEnablePaidMessages,
+            userLanguageCode = userLanguageCode, canEnablePaidMessages = canEnablePaidMessages, historyVisibleToNewMembers = historyVisibleToNewMembers,
             isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit, botShortDescription = botShortDescription,
             restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount, botDescription = botDescription,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
@@ -839,7 +842,7 @@ data class CachedChat(
                 chatType = model.chatType, avatarLetters = model.avatarLetters,
                 isPinned = model.isPinned, photoByYou = model.photoByYou,
                 avatarFileId = model.avatarFileId, hasUserNote = model.hasUserNote,
-                isMuted = model.isMuted,
+                isMuted = model.isMuted, historyVisibleToNewMembers = model.historyVisibleToNewMembers,
                 draftText = model.draftText,
                 pinnedMessageIds = model.pinnedMessageIds,
                 isArchived = model.isArchived,
@@ -1819,6 +1822,7 @@ object ChatCacheCodec {
         w.trueBooleanField("isTopicsLockedGroup", chat.isTopicsLockedGroup)
         w.trueBooleanField("isTagEditableGroup", chat.isTagEditableGroup)
         w.trueBooleanField("canEnablePaidMessages", chat.canEnablePaidMessages)
+        w.trueBooleanField("historyVisibleToNewMembers", chat.historyVisibleToNewMembers)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1930,6 +1934,7 @@ object ChatCacheCodec {
             pendingRatingDate = fieldInt(fields, "pendingRatingDate", 0),
             hasUserNote = fields["hasUserNote"] == true,
             canEnablePaidMessages = fields["canEnablePaidMessages"] == true,
+            historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
         )
 
     fun encodeMessage(message: CachedMessage): String {

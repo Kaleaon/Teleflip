@@ -458,7 +458,7 @@ class ChatModelFlow(
                 cannotBeCalled = existingModel?.cannotBeCalled ?: false, memberListUnavailable = existingModel?.memberListUnavailable ?: false,
                 noVideoCalls = existingModel?.noVideoCalls ?: false, hasProfileAudio = existingModel?.hasProfileAudio ?: false, hasCustomSound = hasCustomSound,
                 previewHidden = previewHidden, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound,
-                muteUntilEpochSeconds = muteUntilEpochSeconds,
+                muteUntilEpochSeconds = muteUntilEpochSeconds, historyVisibleToNewMembers = existingModel?.historyVisibleToNewMembers ?: false,
             )
 
         synchronized(pendingChats) {

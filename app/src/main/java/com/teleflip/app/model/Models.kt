@@ -595,6 +595,10 @@ data class ChatModel(
     // .canEnablePaidMessages;
     // positive-only, display only.
     val canEnablePaidMessages: Boolean = false,
+    // Slice 469: SupergroupFullInfo
+    // .isAllHistoryAvailable;
+    // positive-only, display only.
+    val historyVisibleToNewMembers: Boolean = false,
     // Direct-chat partner set a custom chat
     // background for both sides, from TdApi
     // .UserFullInfo.setChatBackground via
