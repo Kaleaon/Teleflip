@@ -20,13 +20,72 @@ package com.teleflip.app.model
  * location is published, so other
  * chats stay unmarked; the address
  * and coordinates are never stored.
- * Display only; rendering it never
- * marks anything read.
+ * Slice 500 folds which detail is
+ * published (address, map pin, or
+ * both): presence alone never said
+ * whether the business gave a
+ * readable address, a pin to open,
+ * or both. The address text and
+ * coordinates themselves are still
+ * never stored. Display only;
+ * rendering it never marks
+ * anything read.
  */
 object BusinessLocationLabel {
+    /**
+     * Packed state for ChatModel.businessLocationState:
+     * 0 none, 1 published (detail unknown, e.g. a legacy
+     * cache), 2 address only, 3 map pin only, 4 both.
+     * Detail codes: 0 unknown, 1 address, 2 pin, 3 both.
+     */
+    fun stateOf(
+        hasBusinessLocation: Boolean,
+        hasAddress: Boolean,
+        hasCoordinates: Boolean,
+    ): Int =
+        when {
+            !hasBusinessLocation -> 0
+            hasAddress && hasCoordinates -> 4
+            hasAddress -> 2
+            hasCoordinates -> 3
+            else -> 1
+        }
+
+    /** Packed state from a cached detail code (0 unknown, 1 address, 2 pin, 3 both). */
+    fun stateOfDetail(
+        hasBusinessLocation: Boolean,
+        detailCode: Int,
+    ): Int =
+        when {
+            !hasBusinessLocation -> 0
+            detailCode in 1..3 -> detailCode + 1
+            else -> 1
+        }
+
+    /** Detail code (0 unknown, 1 address, 2 pin, 3 both) from a packed state. */
+    fun detailCodeOf(businessLocationState: Int): Int = if (businessLocationState in 2..4) businessLocationState - 1 else 0
+
     /** Meta-line suffix after the chat-list time, or null. */
     fun metaSuffix(hasBusinessLocation: Boolean): String? = if (hasBusinessLocation) " · business location" else null
 
     /** Spoken form for accessibility, or null when none. */
     fun contentDescription(hasBusinessLocation: Boolean): String? = if (hasBusinessLocation) "business location" else null
+
+    /** Meta-line suffix for the published detail kind (slice 500), or null when unknown. */
+    fun detailMetaSuffix(detailCode: Int): String? =
+        when (detailCode) {
+            1 -> " \u00b7 business address published"
+            2 -> " \u00b7 business map pin published"
+            3 -> " \u00b7 business address and map pin published"
+            else -> null
+        }
+
+    /** Spoken detail form for accessibility, or null when unknown. */
+    fun detailContentDescription(detailCode: Int): String? =
+        when (detailCode) {
+            1 -> "business address published"
+            2 -> "business map pin published"
+            3 -> "business address and map pin published"
+            else -> null
+        }
 }

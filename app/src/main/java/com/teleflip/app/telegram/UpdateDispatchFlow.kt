@@ -12,6 +12,7 @@ import com.teleflip.app.model.BotWebAppColorsLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessGreetingLabel
+import com.teleflip.app.model.BusinessLocationLabel
 import com.teleflip.app.model.BusinessStartPageLabel
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
@@ -256,7 +257,13 @@ class UpdateDispatchFlow(
                             phonePrivacyException = fullInfo.needPhoneNumberPrivacyException, botCommandCount = fullInfo.botInfo?.commands?.size ?: 0,
                             cannotBeCalled = !fullInfo.canBeCalled, botHasDescriptionPhoto = fullInfo.botInfo?.photo != null,
                             noVideoCalls = !fullInfo.supportsVideoCalls, botHasDescriptionAnimation = fullInfo.botInfo?.animation != null,
-                            hasProfileAudio = fullInfo.firstProfileAudio != null, hasBusinessLocation = fullInfo.businessInfo?.location != null,
+                            hasProfileAudio = fullInfo.firstProfileAudio != null,
+                            businessLocationState =
+                                BusinessLocationLabel.stateOf(
+                                    fullInfo.businessInfo?.location != null,
+                                    !fullInfo.businessInfo?.location?.address.isNullOrBlank(),
+                                    fullInfo.businessInfo?.location?.location != null,
+                                ),
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
                             hasBusinessInfo = fullInfo.businessInfo != null, hasBusinessStartPage = fullInfo.businessInfo?.startPage != null,
                             businessStartPageTitle = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.title),

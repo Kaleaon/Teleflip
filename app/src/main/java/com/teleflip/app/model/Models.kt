@@ -878,17 +878,22 @@ data class ChatModel(
     // intervals are never stored.
     // Display only.
     val hasBusinessOpeningHours: Boolean = false,
-    // Direct-chat partner's business
-    // publishes a location, from TdApi
+    // Packed business-location state
+    // (slice 500) in the slice-475
+    // slot: 0 = unknown / no published
+    // location, 1 = location published
+    // with unknown detail, 2 = address
+    // only, 3 = map pin only, 4 =
+    // address and pin (TdApi
     // .UserFullInfo.businessInfo
-    // .location (slice 475): false is
-    // unknown (no FullInfo yet), no
-    // business info, or no published
-    // location and renders nothing.
-    // Positive-only; the address and
-    // coordinates are never stored.
-    // Display only.
-    val hasBusinessLocation: Boolean = false,
+    // .location address / coordinates
+    // presence). Packed because
+    // ChatModel's synthetic constructor
+    // is at the JVM 255-slot limit
+    // (slice 497). Positive-only; the
+    // address text and coordinates are
+    // never stored. Display only.
+    val businessLocationState: Int = 0,
     // Packed greeting state (slice
     // 498) in the slice-476 slot:
     // 0 = unknown / no greeting
@@ -1593,6 +1598,12 @@ data class ChatModel(
 
     /** Slice 499 schedule code (0 unknown, 1 always, 2 outside hours, 3 custom). */
     val businessAwayScheduleCode: Int get() = BusinessAwayMessageLabel.scheduleCodeOf(businessAwayState)
+
+    /** Slice 475 presence, derived from the packed [businessLocationState]. */
+    val hasBusinessLocation: Boolean get() = businessLocationState != 0
+
+    /** Slice 500 detail code (0 unknown, 1 address, 2 pin, 3 both). */
+    val businessLocationDetailCode: Int get() = BusinessLocationLabel.detailCodeOf(businessLocationState)
 
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

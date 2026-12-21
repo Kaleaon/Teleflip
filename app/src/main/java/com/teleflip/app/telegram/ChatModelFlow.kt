@@ -453,7 +453,7 @@ class ChatModelFlow(
                 hasBusinessInfo = existingModel?.hasBusinessInfo ?: false, hasBusinessStartPage = existingModel?.hasBusinessStartPage ?: false,
                 businessStartPageTitle = existingModel?.businessStartPageTitle ?: "",
                 businessStartPageMessage = existingModel?.businessStartPageMessage ?: "",
-                hasBusinessOpeningHours = existingModel?.hasBusinessOpeningHours ?: false, hasBusinessLocation = existingModel?.hasBusinessLocation ?: false,
+                hasBusinessOpeningHours = existingModel?.hasBusinessOpeningHours ?: false, businessLocationState = existingModel?.businessLocationState ?: 0,
                 hasPublicPhoto = existingModel?.hasPublicPhoto ?: false, businessGreetingState = existingModel?.businessGreetingState ?: 0,
                 isInCommunity = existingModel?.isInCommunity ?: false, restrictedCount = existingModel?.restrictedCount ?: 0,
                 giftCount = existingModel?.giftCount ?: 0, hasGuardBot = existingModel?.hasGuardBot ?: false, canSendGift = existingModel?.canSendGift ?: false,

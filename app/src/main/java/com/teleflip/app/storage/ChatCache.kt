@@ -4,6 +4,7 @@ package com.teleflip.app.storage
 
 import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessGreetingLabel
+import com.teleflip.app.model.BusinessLocationLabel
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatFolderPolicy.decodeFolderPositions
 import com.teleflip.app.model.ChatFolderPosition
@@ -464,6 +465,8 @@ data class CachedChat(
     val businessStartPageMessage: String = "",
     val hasBusinessOpeningHours: Boolean = false,
     val hasBusinessLocation: Boolean = false,
+    // Slice 500 business location detail code, cold-start.
+    val businessLocationDetailCode: Int = 0,
     val hasBusinessGreetingMessage: Boolean = false,
     // Slice 498 greeting inactivity days, cold-start.
     val businessGreetingInactivityDays: Int = 0,
@@ -788,7 +791,8 @@ data class CachedChat(
         ChatModel(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
             lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage,
-            time = time, hasBusinessOpeningHours = hasBusinessOpeningHours, hasBusinessLocation = hasBusinessLocation,
+            time = time, hasBusinessOpeningHours = hasBusinessOpeningHours,
+            businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation, businessLocationDetailCode),
             unreadCount = unreadCount, businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage, businessGreetingInactivityDays),
             chatType = chatType, ratingProgressPercent = ratingProgressPercent,
             avatarLetters = avatarLetters,
@@ -905,7 +909,7 @@ data class CachedChat(
                 lastMessageDate = model.lastMessageDate, hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
                 businessGreetingInactivityDays = model.businessGreetingInactivityDays, isMarkedUnread = model.isMarkedUnread,
-                communityAddChatRequestCount = model.communityAddChatRequestCount,
+                communityAddChatRequestCount = model.communityAddChatRequestCount, businessLocationDetailCode = model.businessLocationDetailCode,
                 avatarPath = model.avatarPath, communityHistoryHidden = model.communityHistoryHidden,
                 folderPositions = model.folderPositions, revenueWithdrawalEnabled = model.revenueWithdrawalEnabled,
                 unreadMentionCount = model.unreadMentionCount, hasAvailableRevenue = model.hasAvailableRevenue,
@@ -1915,6 +1919,8 @@ object ChatCacheCodec {
         w.trueBooleanField("businessAwayOfflineOnly", chat.businessAwayOfflineOnly)
         // Slice 499: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessAwayScheduleCode", chat.businessAwayScheduleCode.coerceIn(0, 3))
+        // Slice 500: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessLocationDetailCode", chat.businessLocationDetailCode.coerceIn(0, 3))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2044,6 +2050,7 @@ object ChatCacheCodec {
             businessAwayOfflineOnly = fields["businessAwayOfflineOnly"] == true,
             businessAwayScheduleCode = fieldInt(fields, "businessAwayScheduleCode", 0).coerceIn(0, 3),
             businessGreetingInactivityDays = fieldInt(fields, "businessGreetingInactivityDays", 0).coerceAtLeast(0),
+            businessLocationDetailCode = fieldInt(fields, "businessLocationDetailCode", 0).coerceIn(0, 3),
         )
 
     fun encodeMessage(message: CachedMessage): String {
