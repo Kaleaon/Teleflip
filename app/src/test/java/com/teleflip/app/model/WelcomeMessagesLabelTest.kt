@@ -12,6 +12,16 @@ class WelcomeMessagesLabelTest {
     }
 
     @Test
+    fun countRendersOnlyWhenKnown() {
+        assertNull(WelcomeMessagesLabel.countMetaSuffix(0))
+        assertNull(WelcomeMessagesLabel.countContentDescription(0))
+        assertEquals(" \u00b7 1 welcome message", WelcomeMessagesLabel.countMetaSuffix(1))
+        assertEquals("has 1 welcome message", WelcomeMessagesLabel.countContentDescription(1))
+        assertEquals(" \u00b7 3 welcome messages", WelcomeMessagesLabel.countMetaSuffix(3))
+        assertEquals("has 3 welcome messages", WelcomeMessagesLabel.countContentDescription(3))
+    }
+
+    @Test
     fun welcomeChatRendersSuffixAndSpokenForm() {
         assertEquals(
             " · welcome messages",

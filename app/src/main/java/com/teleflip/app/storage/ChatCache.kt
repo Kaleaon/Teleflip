@@ -127,6 +127,11 @@ data class CachedChat(
     // the same cold-start reason. Default false keeps
     // older cache lines decoding as no welcome messages.
     val hasWelcomeMessages: Boolean = false,
+    // Slice 491 welcome-message count,
+    // persisted for the same cold-start
+    // reason. Default 0 keeps older lines
+    // decoding as count unknown.
+    val welcomeMessageCount: Int = 0,
     // Slice 281 silent-by-default marker, persisted
     // for the same cold-start reason. Default false
     // keeps older lines decoding as not silent.
@@ -790,7 +795,7 @@ data class CachedChat(
             hasProtectedContent = hasProtectedContent,
             viewAsTopics = viewAsTopics,
             isTranslatable = isTranslatable,
-            hasWelcomeMessages = hasWelcomeMessages,
+            hasWelcomeMessages = hasWelcomeMessages, welcomeMessageCount = welcomeMessageCount,
             defaultDisableNotification = defaultDisableNotification,
             blockListState = blockListState,
             videoChatState = videoChatState, videoChatHasDefaultParticipant = videoChatHasDefaultParticipant,
@@ -893,7 +898,7 @@ data class CachedChat(
                 hasProtectedContent = model.hasProtectedContent,
                 viewAsTopics = model.viewAsTopics, botHasDescriptionPhoto = model.botHasDescriptionPhoto,
                 isTranslatable = model.isTranslatable, botHasDescriptionAnimation = model.botHasDescriptionAnimation,
-                hasWelcomeMessages = model.hasWelcomeMessages,
+                hasWelcomeMessages = model.hasWelcomeMessages, welcomeMessageCount = model.welcomeMessageCount,
                 defaultDisableNotification = model.defaultDisableNotification,
                 blockListState = model.blockListState, hasRevenueBalance = model.hasRevenueBalance, hasRevenueTotal = model.hasRevenueTotal,
                 videoChatState = model.videoChatState, videoChatHasDefaultParticipant = model.videoChatHasDefaultParticipant,
@@ -1877,6 +1882,8 @@ object ChatCacheCodec {
         w.trueBooleanField("hasAvailableRevenue", chat.hasAvailableRevenue)
         w.trueBooleanField("hasRevenueBalance", chat.hasRevenueBalance)
         w.trueBooleanField("hasRevenueTotal", chat.hasRevenueTotal)
+        // Slice 491: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("welcomeMessageCount", chat.welcomeMessageCount.coerceAtLeast(0))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1998,6 +2005,7 @@ object ChatCacheCodec {
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,
             hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
             acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0), emojiStatusExpirationDate = fieldInt(fields, "emojiStatusExpirationDate", 0),
+            welcomeMessageCount = fieldInt(fields, "welcomeMessageCount", 0),
         )
 
     fun encodeMessage(message: CachedMessage): String {

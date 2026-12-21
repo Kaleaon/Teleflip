@@ -176,6 +176,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> =
         TranslatableChatLabel.metaSuffix(chat.isTranslatable),
         AutomaticTranslationLabel.metaSuffix(chat.hasAutomaticTranslation),
         WelcomeMessagesLabel.metaSuffix(chat.hasWelcomeMessages),
+        WelcomeMessagesLabel.countMetaSuffix(chat.welcomeMessageCount),
         DefaultSilentLabel.metaSuffix(chat.defaultDisableNotification),
         VideoChatLabel.metaSuffix(chat.videoChatState),
         VideoChatLabel.defaultParticipantMetaSuffix(chat.videoChatHasDefaultParticipant),

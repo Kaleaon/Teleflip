@@ -32,6 +32,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.viewAsTopics)
         assertEquals(false, legacy?.isTranslatable)
         assertEquals(false, legacy?.hasWelcomeMessages)
+        assertEquals(0, legacy?.welcomeMessageCount)
         assertEquals(false, legacy?.defaultDisableNotification)
         assertEquals(0, legacy?.blockListState)
         assertEquals(0, legacy?.videoChatState)

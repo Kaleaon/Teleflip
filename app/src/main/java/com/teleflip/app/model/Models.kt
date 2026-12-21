@@ -175,6 +175,15 @@ data class ChatModel(
     // UpdateChatHasWelcomeMessages. Display only: this
     // chat carries welcome messages for new members.
     val hasWelcomeMessages: Boolean = false,
+    // Slice 491: number of welcome messages
+    // (UpdateChatWelcomeMessages.messages
+    // size; that update was never
+    // dispatched, so only the presence
+    // flag above was known). Positive-only:
+    // 0 is none or unknown and renders
+    // nothing. Display only; the message
+    // contents are never stored or shown.
+    val welcomeMessageCount: Int = 0,
     // TdApi.Chat.defaultDisableNotification, kept live
     // by UpdateChatDefaultDisableNotification. Display
     // only: notifications are off by default here.

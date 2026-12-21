@@ -839,6 +839,8 @@ private fun applyChatFlagUpdate(
     when (obj.constructor) {
         TdApi.UpdateChatHasWelcomeMessages.CONSTRUCTOR ->
             applyHasWelcomeMessages(mutateChat, obj as TdApi.UpdateChatHasWelcomeMessages)
+        TdApi.UpdateChatWelcomeMessages.CONSTRUCTOR ->
+            applyWelcomeMessages(mutateChat, obj as TdApi.UpdateChatWelcomeMessages)
         TdApi.UpdateChatDefaultDisableNotification.CONSTRUCTOR ->
             applyDefaultDisableNotification(
                 mutateChat,
@@ -1073,8 +1075,23 @@ private fun applyHasWelcomeMessages(
     update: TdApi.UpdateChatHasWelcomeMessages,
 ) {
     mutateChat(update.chatId) {
-        if (it.hasWelcomeMessages != update.hasWelcomeMessages) {
-            it.copy(hasWelcomeMessages = update.hasWelcomeMessages)
+        val count = if (update.hasWelcomeMessages) it.welcomeMessageCount else 0
+        if (it.hasWelcomeMessages != update.hasWelcomeMessages || it.welcomeMessageCount != count) {
+            it.copy(hasWelcomeMessages = update.hasWelcomeMessages, welcomeMessageCount = count)
+        } else {
+            it
+        }
+    }
+}
+
+private fun applyWelcomeMessages(
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    update: TdApi.UpdateChatWelcomeMessages,
+) {
+    val count = (update.messages?.size ?: 0).coerceAtLeast(0)
+    mutateChat(update.chatId) {
+        if (it.welcomeMessageCount != count || it.hasWelcomeMessages != (count > 0)) {
+            it.copy(hasWelcomeMessages = count > 0, welcomeMessageCount = count)
         } else {
             it
         }
