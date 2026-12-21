@@ -148,4 +148,41 @@ class ReplyDraftSyncTest {
         verify(mockClient).send(captor.capture(), org.mockito.Mockito.any())
         assertEquals(987654L, captor.value.draftMessage.effectId)
     }
+
+    @Test
+    fun testLocalResavePreservesSyncedSuggestedPost() {
+        val tdDraft =
+            TdApi.DraftMessage(
+                null,
+                123456,
+                TdApi.DraftMessageContentText(TdApi.FormattedText("paid post", emptyArray()), null),
+                0L,
+                TdApi.InputSuggestedPostInfo(TdApi.SuggestedPostPriceStar(250L), 1893456000),
+            )
+        val parsed = DraftFlow.fromTdDraft(tdDraft)
+        assertEquals(250L, parsed.suggestedPostStarCount)
+        assertEquals(0L, parsed.suggestedPostGramCentCount)
+        assertEquals(1893456000, parsed.suggestedPostSendDate)
+
+        val drafts = ConcurrentHashMap<Long, ChatDraft>()
+        val mockClient = mock(Client::class.java)
+        val flow =
+            DraftFlow(
+                chatDrafts = drafts,
+                mutateChat = { _, _ -> true },
+                parseFormattedText = { text -> TdApi.FormattedText(text, emptyArray()) },
+                tdClient = { mockClient },
+                resultHandler = Client.ResultHandler {},
+            )
+        flow.handleChatDraftUpdated(5L, parsed)
+        flow.saveChatDraft(chatId = 5L, draftText = "paid post edited")
+        assertEquals(250L, flow.getChatDraftState(5L)?.suggestedPostStarCount)
+        assertEquals(1893456000, flow.getChatDraftState(5L)?.suggestedPostSendDate)
+        val captor = ArgumentCaptor.forClass(TdApi.SetChatDraftMessage::class.java)
+        verify(mockClient).send(captor.capture(), org.mockito.Mockito.any())
+        val sentInfo = captor.value.draftMessage.suggestedPostInfo
+        assertNotNull(sentInfo)
+        assertEquals(250L, (sentInfo.price as TdApi.SuggestedPostPriceStar).starCount)
+        assertEquals(1893456000, sentInfo.sendDate)
+    }
 }

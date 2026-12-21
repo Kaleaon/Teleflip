@@ -27,16 +27,16 @@ class DraftFlow(
         quoteText: String? = null,
         quotePosition: Int = 0,
     ) {
-        // Keep any effect synced from another
-        // client; local edits carry no effect
-        // choice of their own.
+        // Keep any effect / suggested-post info
+        // synced from another client; local edits
+        // carry no such choice of their own.
         val draft =
             normalizeDraft(
                 draftText,
                 replyToMessageId,
                 quoteText,
                 quotePosition,
-                chatDrafts[chatId]?.effectId ?: 0L,
+                chatDrafts[chatId],
             )
         if (draft.isEmpty) {
             chatDrafts.remove(chatId)
@@ -56,7 +56,7 @@ class DraftFlow(
                         null,
                     ),
                     draft.effectId,
-                    null,
+                    buildSuggestedPostInfo(draft),
                 )
             } else {
                 null
@@ -70,7 +70,7 @@ class DraftFlow(
         draft: ChatDraft,
     ) {
         val normalized =
-            normalizeDraft(draft.text, draft.replyToMessageId, draft.quoteText, draft.quotePosition, draft.effectId)
+            normalizeDraft(draft.text, draft.replyToMessageId, draft.quoteText, draft.quotePosition, draft)
         if (normalized.isEmpty) {
             chatDrafts.remove(chatId)
         } else {
@@ -93,7 +93,7 @@ class DraftFlow(
         replyToMessageId: Long,
         quoteText: String?,
         quotePosition: Int,
-        effectId: Long = 0L,
+        synced: ChatDraft? = null,
     ): ChatDraft {
         val trimmed = draftText.trim()
         val normalizedReplyId = if (replyToMessageId > 0L) replyToMessageId else 0L
@@ -107,8 +107,24 @@ class DraftFlow(
             replyToMessageId = normalizedReplyId,
             quoteText = normalizedQuote,
             quotePosition = normalizedQuotePos,
-            effectId = effectId.coerceAtLeast(0L),
+            effectId = (synced?.effectId ?: 0L).coerceAtLeast(0L),
+            suggestedPostStarCount = (synced?.suggestedPostStarCount ?: 0L).coerceAtLeast(0L),
+            suggestedPostGramCentCount = (synced?.suggestedPostGramCentCount ?: 0L).coerceAtLeast(0L),
+            suggestedPostSendDate = (synced?.suggestedPostSendDate ?: 0).coerceAtLeast(0),
         )
+    }
+
+    private fun buildSuggestedPostInfo(draft: ChatDraft): TdApi.InputSuggestedPostInfo? {
+        val price =
+            when {
+                draft.suggestedPostStarCount > 0L ->
+                    TdApi.SuggestedPostPriceStar(draft.suggestedPostStarCount)
+                draft.suggestedPostGramCentCount > 0L ->
+                    TdApi.SuggestedPostPriceGram(draft.suggestedPostGramCentCount)
+                else -> null
+            }
+        if (price == null && draft.suggestedPostSendDate == 0) return null
+        return TdApi.InputSuggestedPostInfo(price, draft.suggestedPostSendDate)
     }
 
     private fun buildReplyTo(draft: ChatDraft): TdApi.InputMessageReplyTo? {
@@ -141,6 +157,14 @@ class DraftFlow(
                 quoteText = quoteText,
                 quotePosition = quotePosition,
                 effectId = draftMessage.effectId.coerceAtLeast(0L),
+                suggestedPostStarCount =
+                    (draftMessage.suggestedPostInfo?.price as? TdApi.SuggestedPostPriceStar)
+                        ?.starCount?.coerceAtLeast(0L) ?: 0L,
+                suggestedPostGramCentCount =
+                    (draftMessage.suggestedPostInfo?.price as? TdApi.SuggestedPostPriceGram)
+                        ?.gramCentCount?.coerceAtLeast(0L) ?: 0L,
+                suggestedPostSendDate =
+                    (draftMessage.suggestedPostInfo?.sendDate ?: 0).coerceAtLeast(0),
             )
         }
     }

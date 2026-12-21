@@ -1502,6 +1502,14 @@ data class ChatDraft(
     // so editing the draft text does not wipe
     // its message effect. 0 = no effect.
     val effectId: Long = 0L,
+    // TdApi.DraftMessage.suggestedPostInfo synced
+    // from another client; preserved on local
+    // re-save so editing the draft text does not
+    // wipe its suggested-post price / send date.
+    // All zero = no suggested post.
+    val suggestedPostStarCount: Long = 0L,
+    val suggestedPostGramCentCount: Long = 0L,
+    val suggestedPostSendDate: Int = 0,
 ) {
     val isEmpty: Boolean
         get() = text.isEmpty() && replyToMessageId == 0L
