@@ -465,6 +465,7 @@ class ChatModelFlow(
                 muteUntilEpochSeconds = muteUntilEpochSeconds, historyVisibleToNewMembers = existingModel?.historyVisibleToNewMembers ?: false,
                 hasGroupStickerSet = existingModel?.hasGroupStickerSet ?: false,
                 hasPrimaryInviteLink = existingModel?.hasPrimaryInviteLink ?: false,
+                isHiddenInCommunity = existingModel?.isHiddenInCommunity ?: false,
             )
 
         synchronized(pendingChats) {

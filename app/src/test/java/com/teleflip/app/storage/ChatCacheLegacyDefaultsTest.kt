@@ -100,6 +100,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.hasGuardBot)
         assertEquals(false, legacy?.hasPrimaryInviteLink)
         assertEquals(false, legacy?.isInCommunity)
+        assertEquals(false, legacy?.isHiddenInCommunity)
         assertEquals(false, legacy?.wasUpgradedFromBasicGroup)
         assertEquals(false, legacy?.canHideMembers)
         assertEquals(false, legacy?.canSetLocation)

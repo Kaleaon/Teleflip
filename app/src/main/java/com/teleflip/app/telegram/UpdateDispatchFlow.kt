@@ -163,6 +163,18 @@ class UpdateDispatchFlow(
             TdApi.SecretChat.CONSTRUCTOR -> {
                 applySecretChatState(obj as TdApi.SecretChat)
             }
+            TdApi.UpdateCommunityFullInfo.CONSTRUCTOR -> {
+                // Slice 484: per-chat community listing;
+                // display only, never marks read.
+                val update = obj as TdApi.UpdateCommunityFullInfo
+                update.communityFullInfo?.chats?.forEach { communityChat ->
+                    if (communityChat.chatId != 0L) {
+                        mutateChat(communityChat.chatId) {
+                            it.copy(isInCommunity = true, isHiddenInCommunity = communityChat.isHidden)
+                        }
+                    }
+                }
+            }
             TdApi.UpdateSupergroupFullInfo.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateSupergroupFullInfo
                 val fullInfo = update.supergroupFullInfo

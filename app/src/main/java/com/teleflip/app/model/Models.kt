@@ -535,6 +535,15 @@ data class ChatModel(
     // standalone and renders nothing.
     // Display only.
     val isInCommunity: Boolean = false,
+    // Whether this chat is hidden inside
+    // its community, from TdApi
+    // .CommunityChat.isHidden via
+    // UpdateCommunityFullInfo (slice 484;
+    // that update was never dispatched).
+    // Positive-only: false is unknown or
+    // listed and renders nothing.
+    // Display only.
+    val isHiddenInCommunity: Boolean = false,
     // Whether this supergroup was upgraded
     // from a basic group, from TdApi
     // .SupergroupFullInfo
