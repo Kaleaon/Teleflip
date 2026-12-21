@@ -27,6 +27,7 @@ import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.Shadows.shadowOf
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -227,7 +228,8 @@ class QrCodeScannerTest {
     fun previewBuffersArePreallocatedReusedWithoutCopyingAndNotReturnedAfterStop() {
         val mockCamera = mockCameraWithPreviewSize(640, 480)
         val callbackCaptor = ArgumentCaptor.forClass(Camera.PreviewCallback::class.java)
-        val addedBuffers = mutableListOf<ByteArray>()
+        // Returned from both this thread (throttled) and the decode worker.
+        val addedBuffers = Collections.synchronizedList(mutableListOf<ByteArray>())
         val bufferReturnedLatch = CountDownLatch(1)
         val decodeCount = AtomicInteger(0)
         val decodedBufferRef = AtomicReference<ByteArray?>()
@@ -273,8 +275,12 @@ class QrCodeScannerTest {
 
         assertEquals(1, decodeCount.get())
         assertSame("Decoded frame must reuse callback buffer without copyOf()", firstBuffer, decodedBufferRef.get())
-        assertSame(secondBuffer, addedBuffers[2])
-        assertSame(firstBuffer, addedBuffers[3])
+        // Return order races: the throttled frame returns synchronously on
+        // this thread, the decoded frame from the decode worker, so either
+        // buffer may land at index 2. Assert the returned pair as a set.
+        val returnedBuffers = listOf(addedBuffers[2], addedBuffers[3])
+        assertTrue("First buffer must be returned", returnedBuffers.any { it === firstBuffer })
+        assertTrue("Second buffer must be returned", returnedBuffers.any { it === secondBuffer })
 
         stopAndAwait(scanner)
         val countBeforePostStopFrame = addedBuffers.size
