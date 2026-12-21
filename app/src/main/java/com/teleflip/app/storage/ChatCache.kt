@@ -477,6 +477,8 @@ data class CachedChat(
     val businessGreetingInactivityDays: Int = 0,
     // Slice 503 business greeting recipients code, cold-start.
     val businessGreetingRecipientsCode: Int = 0,
+    // Slice 505 business greeting named-chat count, cold-start.
+    val businessGreetingNamedChats: Int = 0,
     val hasBusinessAwayMessage: Boolean = false,
     // Slice 497 business away offline-only, cold-start.
     val businessAwayOfflineOnly: Boolean = false,
@@ -799,12 +801,17 @@ data class CachedChat(
     fun toModel(): ChatModel =
         ChatModel(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
-            lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage,
-            time = time,
+            lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage, time = time,
             businessOpeningHoursState =
                 BusinessOpeningHoursLabel.stateOf(hasBusinessOpeningHours, businessOpeningHoursIntervalCount, businessOpeningHoursDaysCovered),
             businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation, businessLocationDetailCode), unreadCount = unreadCount,
-            businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage, businessGreetingInactivityDays, businessGreetingRecipientsCode),
+            businessGreetingState =
+                BusinessGreetingLabel.stateOf(
+                    hasBusinessGreetingMessage,
+                    businessGreetingInactivityDays,
+                    businessGreetingRecipientsCode,
+                    businessGreetingNamedChats,
+                ),
             chatType = chatType, ratingProgressPercent = ratingProgressPercent, avatarLetters = avatarLetters,
             businessAwayState =
                 BusinessAwayMessageLabel.stateOf(hasBusinessAwayMessage, businessAwayOfflineOnly, businessAwayScheduleCode, businessAwayRecipientsCode),
@@ -817,12 +824,8 @@ data class CachedChat(
             order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount,
             lastMessageDate = lastMessageDate, lastMessageId = lastMessageId,
             isMarkedUnread = isMarkedUnread, avatarPath = avatarPath,
-            unreadMentionCount = unreadMentionCount,
-            unreadReactionCount = unreadReactionCount,
-            unreadPollVoteCount = unreadPollVoteCount,
-            hasScheduledMessages = hasScheduledMessages,
-            hasProtectedContent = hasProtectedContent,
-            viewAsTopics = viewAsTopics,
+            unreadMentionCount = unreadMentionCount, unreadReactionCount = unreadReactionCount, unreadPollVoteCount = unreadPollVoteCount,
+            hasScheduledMessages = hasScheduledMessages, hasProtectedContent = hasProtectedContent, viewAsTopics = viewAsTopics,
             isTranslatable = isTranslatable,
             hasWelcomeMessages = hasWelcomeMessages, welcomeMessageCount = welcomeMessageCount,
             defaultDisableNotification = defaultDisableNotification,
@@ -840,9 +843,7 @@ data class CachedChat(
             aiTranslateLanguage = aiTranslateLanguage, aiStyleName = aiStyleName,
             hasMessageSenderChoice = hasMessageSenderChoice,
             isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
-            isTextOnlyGroup = isTextOnlyGroup,
-            isReactionsOffGroup = isReactionsOffGroup,
-            isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
+            isTextOnlyGroup = isTextOnlyGroup, isReactionsOffGroup = isReactionsOffGroup, isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
             isPinningOffGroup = isPinningOffGroup,
             isInvitesOffGroup = isInvitesOffGroup,
             isOtherMessagesOffGroup = isOtherMessagesOffGroup,
@@ -917,7 +918,7 @@ data class CachedChat(
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
                 businessOpeningHoursIntervalCount = model.businessOpeningHoursIntervalCount,
                 businessOpeningHoursDaysCovered = model.businessOpeningHoursDaysCovered,
-                lastMessageDate = model.lastMessageDate,
+                lastMessageDate = model.lastMessageDate, businessGreetingNamedChats = model.businessGreetingNamedChats,
                 hasBusinessGreetingMessage = model.hasBusinessGreetingMessage, businessGreetingRecipientsCode = model.businessGreetingRecipientsCode,
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
                 businessGreetingInactivityDays = model.businessGreetingInactivityDays, isMarkedUnread = model.isMarkedUnread,
@@ -1938,6 +1939,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessGreetingRecipientsCode", chat.businessGreetingRecipientsCode.coerceIn(0, 32))
         // Slice 504: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessOpeningHoursDaysCovered", chat.businessOpeningHoursDaysCovered.coerceIn(0, 7))
+        // Slice 505: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessGreetingNamedChats", chat.businessGreetingNamedChats.coerceIn(0, 1000))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2065,6 +2068,7 @@ object ChatCacheCodec {
             businessStartPageTitle = fieldString(fields, "businessStartPageTitle", ""),
             businessStartPageMessage = fieldString(fields, "businessStartPageMessage", ""),
             businessGreetingRecipientsCode = fieldInt(fields, "businessGreetingRecipientsCode", 0).coerceIn(0, 32),
+            businessGreetingNamedChats = fieldInt(fields, "businessGreetingNamedChats", 0).coerceIn(0, 1000),
             businessAwayScheduleCode = fieldInt(fields, "businessAwayScheduleCode", 0).coerceIn(0, 3),
             businessGreetingInactivityDays = fieldInt(fields, "businessGreetingInactivityDays", 0).coerceAtLeast(0),
             businessLocationDetailCode = fieldInt(fields, "businessLocationDetailCode", 0).coerceIn(0, 3),

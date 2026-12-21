@@ -1600,6 +1600,9 @@ data class ChatModel(
     /** Slice 503 recipients code, 0 when unknown/none. */
     val businessGreetingRecipientsCode: Int get() = BusinessGreetingLabel.recipientsCodeOfState(businessGreetingState)
 
+    /** Slice 505 specific chats named, 0 when unknown/none. */
+    val businessGreetingNamedChats: Int get() = if (businessGreetingState <= 0) 0 else (businessGreetingState - 1) % 1001
+
     /** Slice 477 presence, derived from the packed [businessAwayState]. */
     val hasBusinessAwayMessage: Boolean get() = businessAwayState != 0
 

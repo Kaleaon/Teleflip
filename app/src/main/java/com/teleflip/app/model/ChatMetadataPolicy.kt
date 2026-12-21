@@ -358,6 +358,7 @@ private fun privacyAndPhotoLabels(chat: ChatModel): List<String> =
         BusinessGreetingLabel.metaSuffix(chat.hasBusinessGreetingMessage),
         BusinessGreetingLabel.inactivityMetaSuffix(chat.businessGreetingInactivityDays),
         BusinessGreetingLabel.recipientsContentDescription(chat.businessGreetingRecipientsCode)?.let { " \u00b7 $it" },
+        BusinessGreetingLabel.namedChatsContentDescription(chat.businessGreetingNamedChats)?.let { " \u00b7 $it" },
         BusinessAwayMessageLabel.metaSuffix(chat.hasBusinessAwayMessage),
         BusinessAwayMessageLabel.offlineOnlyMetaSuffix(chat.businessAwayOfflineOnly),
         BusinessAwayMessageLabel.scheduleMetaSuffix(chat.businessAwayScheduleCode),

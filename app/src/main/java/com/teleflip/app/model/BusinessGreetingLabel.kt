@@ -30,34 +30,43 @@ package com.teleflip.app.model
  * inactivity never said who the
  * greeting actually goes to, so one
  * aimed only at new chats looked
- * like one sent to everyone. The
- * message and the recipient chat
- * ids are never stored. Display
+ * like one sent to everyone. Slice
+ * 505 also folds how many specific
+ * chats the recipients name (the
+ * selected plus excluded chat lists):
+ * the kind alone never said whether
+ * any individual chat was named at
+ * all. The message and the recipient
+ * chat ids are never stored. Display
  * only; rendering it never marks
  * anything read.
  */
 object BusinessGreetingLabel {
     /**
      * Packed state for ChatModel.businessGreetingState:
-     * 0 none, else 1 + inactivityDays * 33 + recipientsCode
-     * (slice 503; recipients code 0 unknown, else 1..32 as
-     * in [recipientsCodeOf]). The cache stores presence,
-     * days, and code as separate fields, so re-encoding
-     * the in-memory state loses nothing persisted.
+     * 0 none, else 1 + (inactivityDays * 33 + recipientsCode)
+     * * 1001 + namedChats (slice 505; recipients code 0
+     * unknown, else 1..32 as in [recipientsCodeOf];
+     * namedChats 0 unknown/none named, else 1..1000 with
+     * 1000 meaning 1000 or more). The cache stores presence,
+     * days, code, and count as separate fields, so
+     * re-encoding the in-memory state loses nothing
+     * persisted.
      */
     fun stateOf(
         hasBusinessGreetingMessage: Boolean,
         inactivityDays: Int,
         recipientsCode: Int = 0,
+        namedChats: Int = 0,
     ): Int =
         if (!hasBusinessGreetingMessage) {
             0
         } else {
-            1 + inactivityDays.coerceIn(0, 1_000_000) * 33 + recipientsCode.coerceIn(0, 32)
+            1 + (inactivityDays.coerceIn(0, 36_500) * 33 + recipientsCode.coerceIn(0, 32)) * 1001 + namedChats.coerceIn(0, 1000)
         }
 
     /** Inactivity window in days from a packed state, 0 when unknown/none. */
-    fun inactivityDaysOf(businessGreetingState: Int): Int = if (businessGreetingState <= 0) 0 else (businessGreetingState - 1) / 33
+    fun inactivityDaysOf(businessGreetingState: Int): Int = if (businessGreetingState <= 0) 0 else (businessGreetingState - 1) / 1001 / 33
 
     /**
      * Recipients code (slice 503): 0 unknown, else mask + 1
@@ -77,7 +86,14 @@ object BusinessGreetingLabel {
             (if (excludeSelected) 16 else 0)
 
     /** Recipients code from a packed state, 0 when unknown/none. */
-    fun recipientsCodeOfState(businessGreetingState: Int): Int = if (businessGreetingState <= 0) 0 else (businessGreetingState - 1) % 33
+    fun recipientsCodeOfState(businessGreetingState: Int): Int = if (businessGreetingState <= 0) 0 else (businessGreetingState - 1) / 1001 % 33
+
+    /** Spoken named-chat form, or null when none named/unknown. */
+    fun namedChatsContentDescription(namedChats: Int): String? {
+        if (namedChats <= 0) return null
+        val count = if (namedChats >= 1000) "1000+" else namedChats.toString()
+        return if (namedChats == 1) "business greeting names $count specific chat" else "business greeting names $count specific chats"
+    }
 
     /** Spoken recipients form for accessibility, or null when unknown. */
     fun recipientsContentDescription(recipientsCode: Int): String? {
