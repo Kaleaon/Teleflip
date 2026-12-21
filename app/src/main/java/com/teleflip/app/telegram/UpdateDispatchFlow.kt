@@ -10,6 +10,7 @@ import com.teleflip.app.model.BotShortDescriptionLabel
 import com.teleflip.app.model.BotVerificationDescriptionLabel
 import com.teleflip.app.model.BotWebAppColorsLabel
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessStartPageLabel
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
@@ -263,8 +264,13 @@ class UpdateDispatchFlow(
                                 fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false,
                             botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,
                             hasPublicPhoto = fullInfo.publicPhoto != null, botHasWebAppColors = BotWebAppColorsLabel.hasCustomColors(fullInfo.botInfo),
-                            hasPersonalPhoto = fullInfo.personalPhoto != null, hasBusinessAwayMessage = fullInfo.businessInfo?.awayMessageSettings != null,
+                            hasPersonalPhoto = fullInfo.personalPhoto != null,
                             showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,
+                            businessAwayState =
+                                BusinessAwayMessageLabel.stateOf(
+                                    fullInfo.businessInfo?.awayMessageSettings != null,
+                                    fullInfo.businessInfo?.awayMessageSettings?.offlineOnly == true,
+                                ),
                             acceptedGiftTypeMask =
                                 fullInfo.giftSettings?.acceptedGiftTypes?.let {
                                     AcceptedGiftTypesLabel.maskOf(

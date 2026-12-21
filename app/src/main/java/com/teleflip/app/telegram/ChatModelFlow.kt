@@ -413,7 +413,7 @@ class ChatModelFlow(
                     reactionsOffGroupOf(type, chat.permissions),
                 isLinkPreviewsOffGroup =
                     linkPreviewsOffGroupOf(type, chat.permissions),
-                isPinningOffGroup = pinningOffGroupOf(type, chat.permissions), hasBusinessAwayMessage = existingModel?.hasBusinessAwayMessage ?: false,
+                isPinningOffGroup = pinningOffGroupOf(type, chat.permissions), businessAwayState = existingModel?.businessAwayState ?: 0,
                 isInvitesOffGroup =
                     invitesOffGroupOf(type, chat.permissions),
                 isOtherMessagesOffGroup =

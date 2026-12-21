@@ -75,7 +75,7 @@ class ChatMetadataPolicyTest {
             hasBusinessOpeningHours = true,
             hasBusinessLocation = true,
             hasBusinessGreetingMessage = true,
-            hasBusinessAwayMessage = true,
+            businessAwayState = 2,
             hasPublicPhoto = true,
             hasPersonalPhoto = true,
             showsGiftButton = true,

@@ -909,10 +909,26 @@ data class ChatModel(
     // FullInfo yet), no business info,
     // or no away message and renders
     // nothing. Positive-only; the
-    // message, recipients, schedule,
-    // and offline-only flag are never
+    // message, recipients, and
+    // schedule are never stored.
+    // Display only.
+    // Packed away state (slice 497):
+    // 0 = unknown / no away message,
+    // 1 = away message set, 2 = away
+    // message only fires while the
+    // owner is offline (TdApi
+    // .UserFullInfo.businessInfo
+    // .awayMessageSettings.offlineOnly).
+    // Packed into the slice-477 slot
+    // because ChatModel's synthetic
+    // constructor is at the JVM
+    // 255-slot limit: one more field
+    // makes the class unloadable
+    // (ClassFormatError, verified
+    // locally). Positive-only; the
+    // message/schedule are never
     // stored. Display only.
-    val hasBusinessAwayMessage: Boolean = false,
+    val businessAwayState: Int = 0,
     // Direct-chat partner has a public
     // photo, from TdApi.UserFullInfo
     // .publicPhoto (slice 397): false
@@ -1555,6 +1571,12 @@ data class ChatModel(
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
+    /** Slice 477 presence, derived from the packed [businessAwayState]. */
+    val hasBusinessAwayMessage: Boolean get() = businessAwayState != 0
+
+    /** Slice 497 offline-only flag, derived from the packed [businessAwayState]. */
+    val businessAwayOfflineOnly: Boolean get() = businessAwayState == 2
+
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
             pinnedMessageIds

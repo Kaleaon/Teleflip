@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.storage
 
+import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatFolderPolicy.decodeFolderPositions
 import com.teleflip.app.model.ChatFolderPosition
@@ -464,6 +465,8 @@ data class CachedChat(
     val hasBusinessLocation: Boolean = false,
     val hasBusinessGreetingMessage: Boolean = false,
     val hasBusinessAwayMessage: Boolean = false,
+    // Slice 497 business away offline-only, cold-start.
+    val businessAwayOfflineOnly: Boolean = false,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
@@ -781,9 +784,9 @@ data class CachedChat(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
             lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage,
             time = time, hasBusinessOpeningHours = hasBusinessOpeningHours, hasBusinessLocation = hasBusinessLocation,
-            unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage, hasBusinessAwayMessage = hasBusinessAwayMessage,
+            unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage,
             chatType = chatType, ratingProgressPercent = ratingProgressPercent,
-            avatarLetters = avatarLetters,
+            avatarLetters = avatarLetters, businessAwayState = BusinessAwayMessageLabel.stateOf(hasBusinessAwayMessage, businessAwayOfflineOnly),
             isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
             isMuted = isMuted, revenueWithdrawalEnabled = revenueWithdrawalEnabled, hasAvailableRevenue = hasAvailableRevenue,
@@ -925,7 +928,7 @@ data class CachedChat(
                 isTextOnlyGroup = model.isTextOnlyGroup, hasBusinessStartPage = model.hasBusinessStartPage,
                 isReactionsOffGroup = model.isReactionsOffGroup,
                 isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
-                isPinningOffGroup = model.isPinningOffGroup,
+                isPinningOffGroup = model.isPinningOffGroup, businessAwayOfflineOnly = model.businessAwayOfflineOnly,
                 isInvitesOffGroup = model.isInvitesOffGroup,
                 isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
                 isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
@@ -1903,6 +1906,8 @@ object ChatCacheCodec {
         w.nonEmptyStringField("businessStartPageTitle", chat.businessStartPageTitle.trim())
         // Slice 496: here for the same ceiling; empty omitted.
         w.nonEmptyStringField("businessStartPageMessage", chat.businessStartPageMessage.trim())
+        // Slice 497: here for the same ceiling; false omitted.
+        w.trueBooleanField("businessAwayOfflineOnly", chat.businessAwayOfflineOnly)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2029,6 +2034,7 @@ object ChatCacheCodec {
             botVerificationDescription = fieldString(fields, "botVerificationDescription", ""),
             businessStartPageTitle = fieldString(fields, "businessStartPageTitle", ""),
             businessStartPageMessage = fieldString(fields, "businessStartPageMessage", ""),
+            businessAwayOfflineOnly = fields["businessAwayOfflineOnly"] == true,
         )
 
     fun encodeMessage(message: CachedMessage): String {
