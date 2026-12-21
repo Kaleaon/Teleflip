@@ -11,7 +11,10 @@ package com.teleflip.app.model
  * model stores only whether the bar is present.
  * Slice 449 also stores the bar's isBotPaused:
  * a paused business bot will not reply, but
- * looked exactly like an active one. The bot
+ * looked exactly like an active one. Slice 459
+ * also stores canBotReply == false while not
+ * paused: an apparently active bot that still
+ * cannot reply. The bot
  * id and manage URL are never stored or shown.
  * Display only; rendering never marks read,
  * opens the manage URL, or unpauses anything.
@@ -43,4 +46,10 @@ object BusinessBotLabel {
 
     /** Spoken form for a paused bot, or null when none. */
     fun pausedContentDescription(businessBotPaused: Boolean): String? = if (businessBotPaused) "business bot paused" else null
+
+    /** Chat-list meta suffix for a bot that can't reply, or null. */
+    fun cannotReplyMetaSuffix(businessBotCannotReply: Boolean): String? = if (businessBotCannotReply) " · business bot can't reply" else null
+
+    /** Spoken form for a bot that can't reply, or null when none. */
+    fun cannotReplyContentDescription(businessBotCannotReply: Boolean): String? = if (businessBotCannotReply) "business bot can't reply" else null
 }

@@ -77,6 +77,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.botHasWebAppColors)
         assertEquals(false, legacy?.hasAnimatedChatPhoto)
         assertEquals(false, legacy?.businessBotPaused)
+        assertEquals(false, legacy?.businessBotCannotReply)
         assertTrue(legacy?.textCompositionFixText == false && legacy?.textCompositionAddEmojis == false)
         assertEquals("", legacy?.aiTranslateLanguage)
         assertEquals("", legacy?.aiStyleName)

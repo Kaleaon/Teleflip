@@ -1287,6 +1287,10 @@ data class ChatModel(
     // Slice 458: textCompositionParameters
     // .styleName, normalized; empty = no style.
     val aiStyleName: String = "",
+    // Slice 459: businessBotManageBar
+    // .canBotReply == false while not
+    // paused; positive-only, display.
+    val businessBotCannotReply: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

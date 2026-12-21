@@ -1120,11 +1120,16 @@ private fun applyBusinessBotManageBar(
         update.businessBotManageBar != null
     val businessBotPaused =
         update.businessBotManageBar?.isBotPaused == true
+    val businessBotCannotReply =
+        update.businessBotManageBar?.let { !it.isBotPaused && !it.canBotReply } == true
     mutateChat(update.chatId) {
-        if (it.hasBusinessBotManageBar != hasBusinessBotManageBar || it.businessBotPaused != businessBotPaused) {
+        if (it.hasBusinessBotManageBar != hasBusinessBotManageBar || it.businessBotPaused != businessBotPaused ||
+            it.businessBotCannotReply != businessBotCannotReply
+        ) {
             it.copy(
                 hasBusinessBotManageBar = hasBusinessBotManageBar,
                 businessBotPaused = businessBotPaused,
+                businessBotCannotReply = businessBotCannotReply,
             )
         } else {
             it

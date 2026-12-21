@@ -692,6 +692,8 @@ data class CachedChat(
     val hasAnimatedChatPhoto: Boolean = false,
     // Slice 449 business bot paused, cold-start.
     val businessBotPaused: Boolean = false,
+    // Slice 459 business bot can't reply, cold-start.
+    val businessBotCannotReply: Boolean = false,
     // Slice 450 AI compose fix-text, cold-start.
     val textCompositionFixText: Boolean = false,
     // Slice 451 AI compose add-emojis, cold-start.
@@ -755,7 +757,7 @@ data class CachedChat(
             isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
             isInfoLockedGroup = isInfoLockedGroup, botHasWebAppColors = botHasWebAppColors,
             isTopicsLockedGroup = isTopicsLockedGroup, hasAnimatedChatPhoto = hasAnimatedChatPhoto, businessBotPaused = businessBotPaused,
-            isTagEditableGroup = isTagEditableGroup,
+            isTagEditableGroup = isTagEditableGroup, businessBotCannotReply = businessBotCannotReply,
             secretChatState = secretChatState, secretChatOrigin = secretChatOrigin, secretChatLayer = secretChatLayer,
             hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers, canSetLocation = canSetLocation, canSetStickerSet = canSetStickerSet,
             hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
@@ -808,7 +810,7 @@ data class CachedChat(
                 id = model.id, botRevenueStatistics = model.botRevenueStatistics,
                 title = model.title, botHasWebAppColors = model.botHasWebAppColors,
                 lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto, businessBotPaused = model.businessBotPaused,
-                time = model.time,
+                time = model.time, businessBotCannotReply = model.businessBotCannotReply,
                 unreadCount = model.unreadCount,
                 chatType = model.chatType,
                 avatarLetters = model.avatarLetters,
@@ -1642,6 +1644,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botHasWebAppColors", chat.botHasWebAppColors)
         w.trueBooleanField("hasAnimatedChatPhoto", chat.hasAnimatedChatPhoto)
         w.trueBooleanField("businessBotPaused", chat.businessBotPaused)
+        w.trueBooleanField("businessBotCannotReply", chat.businessBotCannotReply)
         w.trueBooleanField("textCompositionFixText", chat.textCompositionFixText)
         w.trueBooleanField("textCompositionAddEmojis", chat.textCompositionAddEmojis)
         w.nonEmptyStringField("aiTranslateLanguage", chat.aiTranslateLanguage.trim())
@@ -1868,7 +1871,7 @@ object ChatCacheCodec {
             isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false), hasSharedTheme = fieldBoolean(fields, "hasSharedTheme", false),
             addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false), hasPersonalPhoto = fieldBoolean(fields, "hasPersonalPhoto", false),
             isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false), botVerified = fieldBoolean(fields, "botVerified", false),
-            isVerified = fieldBoolean(fields, "isVerified", false), isBot = fieldBoolean(fields, "isBot", false),
+            isVerified = fields["isVerified"] == true, isBot = fields["isBot"] == true, businessBotCannotReply = fields["businessBotCannotReply"] == true,
             chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null,
             avatarLetters = fieldString(fields, "avatarLetters", ""), sponsoredMessagesEnabled = fieldBoolean(fields, "sponsoredMessagesEnabled", false),
             isPinned = fieldBoolean(fields, "isPinned", false), mainProfileTabState = fieldInt(fields, "mainProfileTabState", 0),

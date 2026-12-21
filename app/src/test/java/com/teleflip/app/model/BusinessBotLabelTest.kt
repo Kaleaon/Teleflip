@@ -39,6 +39,14 @@ class BusinessBotLabelTest {
     }
 
     @Test
+    fun cannotReplyBotRendersSuffixAndSpokenForm() {
+        assertEquals(" · business bot can't reply", BusinessBotLabel.cannotReplyMetaSuffix(true))
+        assertEquals("business bot can't reply", BusinessBotLabel.cannotReplyContentDescription(true))
+        assertNull(BusinessBotLabel.cannotReplyMetaSuffix(false))
+        assertNull(BusinessBotLabel.cannotReplyContentDescription(false))
+    }
+
+    @Test
     fun manageBarRendersSuffixAndSpokenForm() {
         assertEquals(
             " · business bot",
