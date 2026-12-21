@@ -452,6 +452,7 @@ class ChatModelFlow(
                 canHideMembers = existingModel?.canHideMembers ?: false, hasTonWalletCard = existingModel?.hasTonWalletCard ?: false,
                 hasBusinessInfo = existingModel?.hasBusinessInfo ?: false, hasBusinessStartPage = existingModel?.hasBusinessStartPage ?: false,
                 businessStartPageTitle = existingModel?.businessStartPageTitle ?: "",
+                businessStartPageMessage = existingModel?.businessStartPageMessage ?: "",
                 hasBusinessOpeningHours = existingModel?.hasBusinessOpeningHours ?: false, hasBusinessLocation = existingModel?.hasBusinessLocation ?: false,
                 hasPublicPhoto = existingModel?.hasPublicPhoto ?: false, hasBusinessGreetingMessage = existingModel?.hasBusinessGreetingMessage ?: false,
                 isInCommunity = existingModel?.isInCommunity ?: false, restrictedCount = existingModel?.restrictedCount ?: 0,

@@ -258,6 +258,7 @@ class UpdateDispatchFlow(
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
                             hasBusinessInfo = fullInfo.businessInfo != null, hasBusinessStartPage = fullInfo.businessInfo?.startPage != null,
                             businessStartPageTitle = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.title),
+                            businessStartPageMessage = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.message),
                             hasBusinessOpeningHours =
                                 fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false,
                             botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,

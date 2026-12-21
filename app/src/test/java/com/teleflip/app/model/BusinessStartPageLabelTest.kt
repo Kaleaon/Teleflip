@@ -33,6 +33,14 @@ class BusinessStartPageLabelTest {
             "start page title: Welcome to the bakery",
             BusinessStartPageLabel.titleContentDescription("  Welcome to the bakery  "),
         )
+        assertEquals(
+            " \u00b7 start page message: Fresh bread daily",
+            BusinessStartPageLabel.messageMetaSuffix("Fresh bread daily"),
+        )
+        assertEquals(
+            "start page message: Fresh bread daily",
+            BusinessStartPageLabel.messageContentDescription("  Fresh bread daily  "),
+        )
     }
 
     @Test
@@ -41,5 +49,7 @@ class BusinessStartPageLabelTest {
         assertEquals("Welcome home", BusinessStartPageLabel.normalize(" Welcome\n  home "))
         assertNull(BusinessStartPageLabel.titleMetaSuffix(""))
         assertNull(BusinessStartPageLabel.titleContentDescription("   "))
+        assertNull(BusinessStartPageLabel.messageMetaSuffix(""))
+        assertNull(BusinessStartPageLabel.messageContentDescription("   "))
     }
 }

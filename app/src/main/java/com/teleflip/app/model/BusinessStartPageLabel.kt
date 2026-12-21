@@ -17,9 +17,14 @@ package com.teleflip.app.model
  * page title (`startPage.title`),
  * dropped until now: presence said a
  * page exists, never what it greets
- * with. Positive-only -- unknown, no
- * start page, or a blank title
- * renders nothing. Display only;
+ * with. Slice 496 also folds the
+ * page message (`startPage.message`),
+ * dropped until now: the title said
+ * what it greets with, never the
+ * message under it. Positive-only --
+ * unknown, no start page, or a blank
+ * title/message renders nothing.
+ * Display only;
  * rendering it never marks anything
  * read or opens the page.
  */
@@ -41,4 +46,13 @@ object BusinessStartPageLabel {
         normalize(businessStartPageTitle)
             .takeIf { it.isNotEmpty() }
             ?.let { "start page title: $it" }
+
+    /** Meta-line suffix for the page message, or null. */
+    fun messageMetaSuffix(businessStartPageMessage: String): String? = messageContentDescription(businessStartPageMessage)?.let { " \u00b7 $it" }
+
+    /** Spoken form for the page message, or null when silent. */
+    fun messageContentDescription(businessStartPageMessage: String): String? =
+        normalize(businessStartPageMessage)
+            .takeIf { it.isNotEmpty() }
+            ?.let { "start page message: $it" }
 }

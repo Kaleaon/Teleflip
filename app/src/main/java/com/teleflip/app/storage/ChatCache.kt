@@ -458,6 +458,8 @@ data class CachedChat(
     val hasBusinessStartPage: Boolean = false,
     // Slice 495 business start-page title, cold-start.
     val businessStartPageTitle: String = "",
+    // Slice 496 business start-page message, cold-start.
+    val businessStartPageMessage: String = "",
     val hasBusinessOpeningHours: Boolean = false,
     val hasBusinessLocation: Boolean = false,
     val hasBusinessGreetingMessage: Boolean = false,
@@ -777,7 +779,7 @@ data class CachedChat(
     fun toModel(): ChatModel =
         ChatModel(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
-            lastMessage = lastMessage,
+            lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage,
             time = time, hasBusinessOpeningHours = hasBusinessOpeningHours, hasBusinessLocation = hasBusinessLocation,
             unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage, hasBusinessAwayMessage = hasBusinessAwayMessage,
             chatType = chatType, ratingProgressPercent = ratingProgressPercent,
@@ -913,7 +915,7 @@ data class CachedChat(
                 hasEmojiStatus = model.hasEmojiStatus, emojiStatusExpirationDate = model.emojiStatusExpirationDate,
                 hasReplyKeyboard = model.hasReplyKeyboard, businessStartPageTitle = model.businessStartPageTitle,
                 hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
-                hasEmojiBackground = model.hasEmojiBackground,
+                hasEmojiBackground = model.hasEmojiBackground, businessStartPageMessage = model.businessStartPageMessage,
                 hasBusinessBotManageBar = model.hasBusinessBotManageBar,
                 actionBarState = model.actionBarState, ratingProgressPercent = model.ratingProgressPercent,
                 hasTextComposition = model.hasTextComposition, textCompositionFixText = model.textCompositionFixText,
@@ -1899,6 +1901,8 @@ object ChatCacheCodec {
         w.nonEmptyStringField("botVerificationDescription", chat.botVerificationDescription.trim())
         // Slice 495: here for the same ceiling; empty omitted.
         w.nonEmptyStringField("businessStartPageTitle", chat.businessStartPageTitle.trim())
+        // Slice 496: here for the same ceiling; empty omitted.
+        w.nonEmptyStringField("businessStartPageMessage", chat.businessStartPageMessage.trim())
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2024,6 +2028,7 @@ object ChatCacheCodec {
             ratingProgressPercent = fieldInt(fields, "ratingProgressPercent", 0),
             botVerificationDescription = fieldString(fields, "botVerificationDescription", ""),
             businessStartPageTitle = fieldString(fields, "businessStartPageTitle", ""),
+            businessStartPageMessage = fieldString(fields, "businessStartPageMessage", ""),
         )
 
     fun encodeMessage(message: CachedMessage): String {
