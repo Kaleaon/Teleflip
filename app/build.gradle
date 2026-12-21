@@ -84,6 +84,14 @@ android {
                 forkEvery = 100
                 systemProperty 'robolectric.dependency.repo.id', 'google-maven'
                 systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2/'
+                // Full stacks in CI logs: the default format prints only
+                // the exception type + test line, which hid the root
+                // cause of the 46 failures in CI #2099.
+                testLogging {
+                    exceptionFormat = 'full'
+                    showCauses = true
+                    showStackTraces = true
+                }
             }
         }
     }

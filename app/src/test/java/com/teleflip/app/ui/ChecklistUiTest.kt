@@ -48,6 +48,11 @@ class ChecklistUiTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        // Robolectric's application context does not carry the manifest
+        // theme; without it dialog inflation throws
+        // UnsupportedOperationException at show() (CI #2099: the 3 direct-dialog
+        // tests). Same setTheme every other dialog test does.
+        context.setTheme(R.style.Theme_TeleFlip)
     }
 
     @Test
