@@ -16,7 +16,10 @@ package com.teleflip.app.model
  * be corrected. Slice 451 also stores the
  * parameters' addEmojis flag: AI compose
  * being on did not say whether outgoing
- * text is set to have emojis added.
+ * text is set to have emojis added. Slice 452
+ * also stores translateToLanguageCode: AI
+ * compose being on did not say outgoing text
+ * is set to be translated, or to what.
  * Display only; the parameters
  * themselves are not edited here, and rendering
  * never marks read or sends anything.
@@ -39,4 +42,20 @@ object TextCompositionLabel {
 
     /** Spoken form for add-emojis, or null when none. */
     fun addEmojisContentDescription(textCompositionAddEmojis: Boolean): String? = if (textCompositionAddEmojis) "AI composition adds emojis" else null
+
+    /** Safe language code, or empty when unusable. */
+    fun normalizeLanguage(code: String?): String {
+        val clean = code?.trim()?.lowercase().orEmpty()
+        return if (clean.matches(Regex("[a-z]{2,3}(-[a-z0-9]{2,8})?"))) clean else ""
+    }
+
+    /** Chat-list meta suffix for translate-to, or null. */
+    fun translateMetaSuffix(language: String): String? {
+        return normalizeLanguage(language).takeIf { it.isNotEmpty() }?.let { " \u00b7 AI translates to $it" }
+    }
+
+    /** Spoken form for translate-to, or null when none. */
+    fun translateContentDescription(language: String): String? {
+        return normalizeLanguage(language).takeIf { it.isNotEmpty() }?.let { "AI composition translates to $it" }
+    }
 }

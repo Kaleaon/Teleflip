@@ -78,6 +78,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.hasAnimatedChatPhoto)
         assertEquals(false, legacy?.businessBotPaused)
         assertTrue(legacy?.textCompositionFixText == false && legacy?.textCompositionAddEmojis == false)
+        assertEquals("", legacy?.aiTranslateLanguage)
         assertEquals(false, legacy?.hasPostedToProfileStories)
         assertEquals(0, legacy?.unrestrictBoostCount)
         assertEquals(0, legacy?.restrictedCount)

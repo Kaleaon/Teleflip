@@ -1280,6 +1280,10 @@ data class ChatModel(
     // Slice 451: textCompositionParameters
     // .addEmojis; positive-only, display.
     val textCompositionAddEmojis: Boolean = false,
+    // Slice 452: textCompositionParameters
+    // .translateToLanguageCode, normalized;
+    // empty = unknown / no translation.
+    val aiTranslateLanguage: String = "",
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

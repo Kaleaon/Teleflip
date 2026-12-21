@@ -17,6 +17,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.TdlibErrorPolicy
+import com.teleflip.app.model.TextCompositionLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1175,20 +1176,17 @@ private fun applyTextCompositionParameters(
         update.textCompositionParameters?.fixText == true
     val textCompositionAddEmojis =
         update.textCompositionParameters?.addEmojis == true
+    val aiTranslateLanguage =
+        TextCompositionLabel.normalizeLanguage(
+            update.textCompositionParameters?.translateToLanguageCode,
+        )
     mutateChat(update.chatId) {
-        if (
-            it.hasTextComposition != hasTextComposition ||
-            it.textCompositionFixText != textCompositionFixText ||
-            it.textCompositionAddEmojis != textCompositionAddEmojis
-        ) {
-            it.copy(
-                hasTextComposition = hasTextComposition,
-                textCompositionFixText = textCompositionFixText,
-                textCompositionAddEmojis = textCompositionAddEmojis,
-            )
-        } else {
-            it
-        }
+        it.copy(
+            hasTextComposition = hasTextComposition,
+            textCompositionFixText = textCompositionFixText,
+            textCompositionAddEmojis = textCompositionAddEmojis,
+            aiTranslateLanguage = aiTranslateLanguage,
+        )
     }
 }
 

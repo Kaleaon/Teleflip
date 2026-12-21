@@ -16,6 +16,7 @@ import com.teleflip.app.model.MutedStoriesLabel
 import com.teleflip.app.model.PinnedNotificationsLabel
 import com.teleflip.app.model.PreviewHiddenLabel
 import com.teleflip.app.model.StoryPosterHiddenLabel
+import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.VideoChatLabel
 import kotlinx.coroutines.flow.StateFlow
 import org.drinkless.tdlib.Client
@@ -375,6 +376,10 @@ class ChatModelFlow(
                     chat.textCompositionParameters?.fixText == true,
                 textCompositionAddEmojis =
                     chat.textCompositionParameters?.addEmojis == true,
+                aiTranslateLanguage =
+                    TextCompositionLabel.normalizeLanguage(
+                        chat.textCompositionParameters?.translateToLanguageCode,
+                    ),
                 availableReactionsState =
                     availableReactionsStateOf(
                         chat.availableReactions,

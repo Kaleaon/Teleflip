@@ -36,6 +36,15 @@ class TextCompositionLabelTest {
     }
 
     @Test
+    fun translateMarksAiTranslatesToLanguage() {
+        assertEquals(" \u00b7 AI translates to es", TextCompositionLabel.translateMetaSuffix("es"))
+        assertEquals("AI composition translates to pt-br", TextCompositionLabel.translateContentDescription("PT-BR"))
+        assertNull(TextCompositionLabel.translateMetaSuffix(""))
+        assertNull(TextCompositionLabel.translateContentDescription("not a code!"))
+        assertEquals("", TextCompositionLabel.normalizeLanguage(null))
+    }
+
+    @Test
     fun contentDescriptionSpeaksAiCompose() {
         assertEquals(
             "AI text composition on",

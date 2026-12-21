@@ -696,6 +696,8 @@ data class CachedChat(
     val textCompositionFixText: Boolean = false,
     // Slice 451 AI compose add-emojis, cold-start.
     val textCompositionAddEmojis: Boolean = false,
+    // Slice 452 AI compose translate-to, cold-start.
+    val aiTranslateLanguage: String = "",
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -739,6 +741,7 @@ data class CachedChat(
             actionBarState = actionBarState,
             hasTextComposition = hasTextComposition, textCompositionFixText = textCompositionFixText,
             availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis,
+            aiTranslateLanguage = aiTranslateLanguage,
             hasMessageSenderChoice = hasMessageSenderChoice,
             isReadOnlyGroup = isReadOnlyGroup,
             isTextOnlyGroup = isTextOnlyGroup,
@@ -840,7 +843,7 @@ data class CachedChat(
                 actionBarState = model.actionBarState,
                 hasTextComposition = model.hasTextComposition, textCompositionFixText = model.textCompositionFixText,
                 availableReactionsState = model.availableReactionsState, textCompositionAddEmojis = model.textCompositionAddEmojis,
-                hasMessageSenderChoice = model.hasMessageSenderChoice,
+                hasMessageSenderChoice = model.hasMessageSenderChoice, aiTranslateLanguage = model.aiTranslateLanguage,
                 isReadOnlyGroup = model.isReadOnlyGroup,
                 isTextOnlyGroup = model.isTextOnlyGroup,
                 isReactionsOffGroup = model.isReactionsOffGroup,
@@ -1639,6 +1642,7 @@ object ChatCacheCodec {
         w.trueBooleanField("businessBotPaused", chat.businessBotPaused)
         w.trueBooleanField("textCompositionFixText", chat.textCompositionFixText)
         w.trueBooleanField("textCompositionAddEmojis", chat.textCompositionAddEmojis)
+        w.nonEmptyStringField("aiTranslateLanguage", chat.aiTranslateLanguage.trim())
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1821,8 +1825,8 @@ object ChatCacheCodec {
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false), botCanVerifyAccounts = fieldBoolean(fields, "botCanVerifyAccounts", false),
             secretChatState = fieldInt(fields, "secretChatState", 0), secretChatOrigin = fieldInt(fields, "secretChatOrigin", 0),
             hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false), previewHidden = fieldBoolean(fields, "previewHidden", false),
-            hasAggressiveAntiSpamEnabled = fieldBoolean(fields, "hasAggressiveAntiSpamEnabled", false),
-            botChannelAdminRights = fieldBoolean(fields, "botChannelAdminRights", false), botCanEdit = fieldBoolean(fields, "botCanEdit", false),
+            hasAggressiveAntiSpamEnabled = fields["hasAggressiveAntiSpamEnabled"] == true, botCanEdit = fields["botCanEdit"] == true,
+            botChannelAdminRights = fields["botChannelAdminRights"] == true, aiTranslateLanguage = fields["aiTranslateLanguage"] as? String ?: "",
             usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false), botGroupAdminRights = fieldBoolean(fields, "botGroupAdminRights", false),
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0), ratingAtMaximumLevel = fieldBoolean(fields, "ratingAtMaximumLevel", false),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false), storiesMuted = fieldBoolean(fields, "storiesMuted", false),
