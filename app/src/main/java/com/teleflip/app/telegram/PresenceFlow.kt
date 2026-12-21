@@ -101,8 +101,8 @@ class PresenceFlow(
                 isCreator = supergroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = supergroup.status is TdApi.ChatMemberStatusAdministrator,
             )
-        val publicUsername =
-            PublicUsernameLabel.normalize(supergroup.usernames?.activeUsernames)
+        val publicUsername = PublicUsernameLabel.normalize(supergroup.usernames?.activeUsernames)
+        val hasCollectibleUsername = PublicUsernameLabel.hasCollectible(supergroup.usernames?.collectibleUsernames)
         val activeStoryState =
             ActiveStoryLabel.stateOf(
                 isUnread = supergroup.activeStoryState is TdApi.ActiveStoryStateUnread,
@@ -137,6 +137,7 @@ class PresenceFlow(
                 supergroup.date.coerceAtLeast(0),
                 myRoleState,
                 publicUsername,
+                hasCollectibleUsername,
                 activeStoryState,
             )
         val changedLive =
@@ -167,6 +168,7 @@ class PresenceFlow(
                 supergroup.date.coerceAtLeast(0),
                 myRoleState,
                 publicUsername,
+                hasCollectibleUsername,
                 activeStoryState,
             )
         if (changedPending || changedLive) {
@@ -201,6 +203,7 @@ class PresenceFlow(
         supergroupCreatedDate: Int,
         myRoleState: Int,
         publicUsername: String,
+        hasCollectibleUsername: Boolean,
         activeStoryState: Int,
     ): Boolean {
         var changed = false
@@ -231,7 +234,7 @@ class PresenceFlow(
                         memberCount = memberCount,
                         supergroupCreatedDate = supergroupCreatedDate,
                         myRoleState = myRoleState,
-                        publicUsername = publicUsername,
+                        publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername,
                         activeStoryState = activeStoryState,
                     )
                 if (updated != it) {

@@ -297,7 +297,7 @@ class ChatModelFlow(
                     existingModel?.isBroadcastGroup ?: false,
                 hasDirectMessagesGroup =
                     existingModel?.hasDirectMessagesGroup ?: false,
-                hasForumTabs = existingModel?.hasForumTabs ?: false,
+                hasForumTabs = existingModel?.hasForumTabs ?: false, botInlinePlaceholder = existingModel?.botInlinePlaceholder ?: "",
                 isAdministeredDirectMessagesGroup =
                     existingModel?.isAdministeredDirectMessagesGroup ?: false,
                 signMessages = existingModel?.signMessages ?: false, botCommandCount = existingModel?.botCommandCount ?: 0,
@@ -313,8 +313,8 @@ class ChatModelFlow(
                 myRoleState = existingModel?.myRoleState ?: 0, ratingAtMaximumLevel = existingModel?.ratingAtMaximumLevel ?: false,
                 basicGroupState = existingModel?.basicGroupState ?: 0, botHasMediaPreviews = existingModel?.botHasMediaPreviews ?: false,
                 botCanManageEmojiStatus = existingModel?.botCanManageEmojiStatus ?: false, botHasMenuButton = existingModel?.botHasMenuButton ?: false,
-                publicUsername = existingModel?.publicUsername ?: "", botHasAffiliateProgram = existingModel?.botHasAffiliateProgram ?: false,
-                userLanguageCode = existingModel?.userLanguageCode ?: "", botInlinePlaceholder = existingModel?.botInlinePlaceholder ?: "",
+                publicUsername = existingModel?.publicUsername ?: "", hasCollectibleUsername = existingModel?.hasCollectibleUsername ?: false,
+                userLanguageCode = existingModel?.userLanguageCode ?: "", botHasAffiliateProgram = existingModel?.botHasAffiliateProgram ?: false,
                 // Live-only (UpdateChatActiveStories);
                 // carry over so a refresh does not wipe
                 // the last reported story state.

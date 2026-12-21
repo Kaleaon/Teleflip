@@ -1009,6 +1009,14 @@ data class ChatModel(
     // name, no @. Empty for private groups/users
     // with no public handle. Display only.
     val publicUsername: String = "",
+    // True when this chat/user holds a collectible
+    // (Fragment) username, from TdApi.Usernames
+    // .collectibleUsernames (slice 460), folded
+    // by PresenceFlow / UserCacheFlow beside
+    // publicUsername. False = unknown or none,
+    // silent; the collectible names themselves
+    // are never stored or shown. Display only.
+    val hasCollectibleUsername: Boolean = false,
     // IETF language tag of this direct chat's
     // user, from TdApi.User.languageCode
     // (UserCacheFlow, slice 348); in practice

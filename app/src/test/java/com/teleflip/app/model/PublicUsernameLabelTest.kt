@@ -23,6 +23,17 @@ class PublicUsernameLabelTest {
     }
 
     @Test
+    fun collectibleUsernameRendersSuffixAndSpokenHint() {
+        assertEquals(true, PublicUsernameLabel.hasCollectible(arrayOf("rare_name")))
+        assertEquals(false, PublicUsernameLabel.hasCollectible(null))
+        assertEquals(false, PublicUsernameLabel.hasCollectible(arrayOf("", "bad name")))
+        assertEquals(" \u00b7 collectible username", PublicUsernameLabel.collectibleMetaSuffix(true))
+        assertEquals("has a collectible username", PublicUsernameLabel.collectibleContentDescription(true))
+        assertNull(PublicUsernameLabel.collectibleMetaSuffix(false))
+        assertNull(PublicUsernameLabel.collectibleContentDescription(false))
+    }
+
+    @Test
     fun privateChatRendersNothing() {
         assertEquals("", PublicUsernameLabel.normalize(null))
         assertEquals("", PublicUsernameLabel.normalize(emptyArray()))

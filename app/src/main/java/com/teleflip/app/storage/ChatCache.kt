@@ -532,6 +532,8 @@ data class CachedChat(
     // the same cold-start reason. Default ""
     // keeps older lines decoding as private.
     val publicUsername: String = "",
+    // Slice 460 collectible-username flag, cold-start.
+    val hasCollectibleUsername: Boolean = false,
     // Slice 348 user language tag, persisted
     // for the same cold-start reason. Default
     // "" keeps older lines decoding as unknown.
@@ -789,8 +791,8 @@ data class CachedChat(
             memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews, botCanManageEmojiStatus = botCanManageEmojiStatus,
             supergroupCreatedDate = supergroupCreatedDate, botHasMenuButton = botHasMenuButton,
             myRoleState = myRoleState, botHasAffiliateProgram = botHasAffiliateProgram,
-            basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts,
-            publicUsername = publicUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl, botGroupAdminRights = botGroupAdminRights,
+            basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts, botGroupAdminRights = botGroupAdminRights,
+            publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl,
             userLanguageCode = userLanguageCode, botInlinePlaceholder = botInlinePlaceholder,
             isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit, botShortDescription = botShortDescription,
             restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount, botDescription = botDescription,
@@ -892,8 +894,8 @@ data class CachedChat(
                 supergroupCreatedDate = model.supergroupCreatedDate, botCanManageEmojiStatus = model.botCanManageEmojiStatus,
                 myRoleState = model.myRoleState, botHasMenuButton = model.botHasMenuButton, botGroupAdminRights = model.botGroupAdminRights,
                 basicGroupState = model.basicGroupState, botHasAffiliateProgram = model.botHasAffiliateProgram,
-                publicUsername = model.publicUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl, botCanVerifyAccounts = model.botCanVerifyAccounts,
-                userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder,
+                publicUsername = model.publicUsername, hasCollectibleUsername = model.hasCollectibleUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl,
+                userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder, botCanVerifyAccounts = model.botCanVerifyAccounts,
                 isCloseFriend = model.isCloseFriend, botChannelAdminRights = model.botChannelAdminRights, botCanEdit = model.botCanEdit,
                 restrictsNewChats = model.restrictsNewChats, botShortDescription = model.botShortDescription, botCommandCount = model.botCommandCount,
                 isSupport = model.isSupport, botCanJoinAttachmentMenu = model.botCanJoinAttachmentMenu, botDescription = model.botDescription,
@@ -1589,6 +1591,7 @@ object ChatCacheCodec {
         w.stringField("time", chat.time)
         w.nonZeroIntField("unreadCount", chat.unreadCount)
         writeOptionalChatMetadata(w, chat)
+        w.trueBooleanField("hasCollectibleUsername", chat.hasCollectibleUsername)
         writePermissionFlags(w, chat)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
@@ -1803,7 +1806,7 @@ object ChatCacheCodec {
             unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0), botHasManager = fieldBoolean(fields, "botHasManager", false),
             hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false), pendingRatingLevel = fieldInt(fields, "pendingRatingLevel", 0),
             hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false), botHasMediaPreviews = fieldBoolean(fields, "botHasMediaPreviews", false),
-            videoChatHasDefaultParticipant = fieldBoolean(fields, "videoChatHasDefaultParticipant", false),
+            videoChatHasDefaultParticipant = fields["videoChatHasDefaultParticipant"] == true, canGetStatistics = fields["canGetStatistics"] == true,
             viewAsTopics = fieldBoolean(fields, "viewAsTopics", false), botConnectsToBusiness = fieldBoolean(fields, "botConnectsToBusiness", false),
             isTranslatable = fieldBoolean(fields, "isTranslatable", false), botAllowsTopicCreation = fieldBoolean(fields, "botAllowsTopicCreation", false),
             hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false), botIsGuard = fieldBoolean(fields, "botIsGuard", false),
@@ -1861,7 +1864,7 @@ object ChatCacheCodec {
             supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0), canSetLocation = fieldBoolean(fields, "canSetLocation", false),
             myRoleState = fieldInt(fields, "myRoleState", 0), canSetStickerSet = fieldBoolean(fields, "canSetStickerSet", false),
             basicGroupState = fieldInt(fields, "basicGroupState", 0), canToggleAggressiveAntiSpam = fieldBoolean(fields, "canToggleAggressiveAntiSpam", false),
-            publicUsername = fieldString(fields, "publicUsername", ""), canGetStatistics = fieldBoolean(fields, "canGetStatistics", false),
+            publicUsername = fieldString(fields, "publicUsername", ""), hasCollectibleUsername = fields["hasCollectibleUsername"] == true,
             userLanguageCode = fieldString(fields, "userLanguageCode", ""), canGetRevenueStatistics = fieldBoolean(fields, "canGetRevenueStatistics", false),
             isCloseFriend = fieldBoolean(fields, "isCloseFriend", false), canEnablePaidReaction = fieldBoolean(fields, "canEnablePaidReaction", false),
             restrictsNewChats = fieldBoolean(fields, "restrictsNewChats", false), setChatBackground = fieldBoolean(fields, "setChatBackground", false),

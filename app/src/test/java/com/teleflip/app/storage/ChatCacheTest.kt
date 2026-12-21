@@ -219,7 +219,7 @@ class ChatCacheTest {
                 availableReactionsState = 1, hasAnimatedChatPhoto = true, businessBotPaused = true, textCompositionFixText = true,
                 hasMessageSenderChoice = true, textCompositionAddEmojis = true, aiTranslateLanguage = "es", aiStyleName = "formal",
                 isReadOnlyGroup = true, businessBotCannotReply = true,
-                isTextOnlyGroup = true,
+                isTextOnlyGroup = true, botConnectsToBusiness = true,
                 isReactionsOffGroup = true,
                 isLinkPreviewsOffGroup = true,
                 isPinningOffGroup = true,
@@ -245,7 +245,7 @@ class ChatCacheTest {
                 signMessages = true, showMessageSender = true, hasForumSidebar = true, isSlowModeEnabled = true, canGetRevenueStatistics = true,
                 canGetStarRevenueStatistics = true, boostLevel = 3, memberCount = 42, supergroupCreatedDate = 1577836800, canEnablePaidReaction = true,
                 myRoleState = 2, basicGroupState = 2, setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true, botVerified = true,
-                publicUsername = "linkpoint_flip", userLanguageCode = "en", sponsoredMessagesEnabled = true, botConnectsToBusiness = true,
+                publicUsername = "linkpoint_flip", hasCollectibleUsername = true, userLanguageCode = "en", sponsoredMessagesEnabled = true,
                 isVerified = true, isBot = true, voiceNotesRestricted = true, privateForwards = true, privateCalls = true, phonePrivacyException = true,
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
@@ -551,7 +551,7 @@ class ChatCacheTest {
             "paidMessageStarCount",
             "joinByRequest",
             "joinToSendMessages",
-            "hasLocation",
+            "hasLocation", "showsGiftButton",
             "isDirectMessagesGroup",
             "isBroadcastGroup",
             "hasDirectMessagesGroup",
@@ -575,7 +575,7 @@ class ChatCacheTest {
             "hasPinnedStories", "phonePrivacyException", "cannotBeCalled", "memberListUnavailable", "cannotBeReported", "noVideoCalls",
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet", "hasProfileAudio",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
-            "publicUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity", "showsGiftButton",
+            "publicUsername", "hasCollectibleUsername", "userLanguageCode", "canHaveSponsoredMessages", "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -684,8 +684,8 @@ private fun sampleChat(id: Long): CachedChat =
         memberCount = 42, businessBotCannotReply = true, textCompositionAddEmojis = true, aiTranslateLanguage = "es", aiStyleName = "formal",
         supergroupCreatedDate = 1577836800,
         myRoleState = 2,
-        basicGroupState = 2,
-        publicUsername = "linkpoint_flip", botInlinePlaceholder = "Search GIFs", botPrivacyPolicyUrl = "https://example.com/privacy", botHasManager = true,
+        basicGroupState = 2, botHasManager = true, botInlinePlaceholder = "Search GIFs",
+        publicUsername = "linkpoint_flip", hasCollectibleUsername = true, botPrivacyPolicyUrl = "https://example.com/privacy",
         userLanguageCode = "en", botCanJoinAttachmentMenu = true, botHasTopicSidebar = true, botActiveUserCount = 1234,
         isVerified = true, botHasTopics = true, botAllowsTopicCreation = true, botIsGuard = true, botSupportsGuestQueries = true,
         isBot = true, botReadsAllGroupMessages = true, botCanJoinGroups = true, botNeedsLocation = true, botConnectsToBusiness = true, botCanManageBots = true,

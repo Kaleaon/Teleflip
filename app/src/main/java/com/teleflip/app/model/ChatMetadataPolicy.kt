@@ -250,6 +250,7 @@ private fun groupCapabilityLabels(chat: ChatModel): List<String> =
 private fun profileAttributeLabels(chat: ChatModel): List<String> =
     listOfNotNull(
         PublicUsernameLabel.metaSuffix(chat.publicUsername),
+        PublicUsernameLabel.collectibleMetaSuffix(chat.hasCollectibleUsername),
         UserLanguageLabel.metaSuffix(chat.userLanguageCode),
         VerifiedLabel.metaSuffix(chat.isVerified),
         BotLabel.metaSuffix(chat.isBot),

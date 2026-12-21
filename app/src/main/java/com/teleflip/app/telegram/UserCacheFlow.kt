@@ -204,6 +204,7 @@ class UserCacheFlow(
                 restrictionState = restrictionState,
                 activeStoryState = activeStoryState,
                 publicUsername = publicUsername,
+                hasCollectibleUsername = PublicUsernameLabel.hasCollectible(user.usernames?.collectibleUsernames),
                 userLanguageCode = userLanguageCode,
             )
         return if (folded != chat) folded else null

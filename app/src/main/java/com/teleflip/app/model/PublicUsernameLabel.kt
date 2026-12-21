@@ -8,8 +8,10 @@ package com.teleflip.app.model
  * chat list hints which public handle a group,
  * channel or person answers to. Only the first
  * active username renders; private chats/users
- * stay silent. Display only; rendering it never
- * marks anything read.
+ * stay silent. Slice 460 also flags a collectible
+ * (Fragment) username from the same object:
+ * only its presence renders, never the names.
+ * Display only; rendering it never marks read.
  */
 object PublicUsernameLabel {
     /** First usable active username, without @, or "". */
@@ -31,4 +33,13 @@ object PublicUsernameLabel {
         normalize(arrayOf(publicUsername))
             .takeIf { it.isNotEmpty() }
             ?.let { "public username @$it" }
+
+    /** True when a usable collectible username exists. */
+    fun hasCollectible(collectibleUsernames: Array<String>?): Boolean = normalize(collectibleUsernames).isNotEmpty()
+
+    /** Meta-line suffix for a collectible username, or null. */
+    fun collectibleMetaSuffix(hasCollectibleUsername: Boolean): String? = if (hasCollectibleUsername) " \u00b7 collectible username" else null
+
+    /** Spoken form for a collectible username, or null. */
+    fun collectibleContentDescription(hasCollectibleUsername: Boolean): String? = if (hasCollectibleUsername) "has a collectible username" else null
 }
