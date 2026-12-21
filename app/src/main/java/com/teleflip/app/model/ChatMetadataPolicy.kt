@@ -330,6 +330,7 @@ private fun privacyAndPhotoLabels(chat: ChatModel): List<String> =
         ProfileAudioLabel.metaSuffix(chat.hasProfileAudio),
         TonWalletCardLabel.metaSuffix(chat.hasTonWalletCard),
         BusinessInfoLabel.metaSuffix(chat.hasBusinessInfo),
+        BusinessStartPageLabel.metaSuffix(chat.hasBusinessStartPage),
         PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto),
         PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto),
         AnimatedChatPhotoLabel.metaSuffix(chat.hasAnimatedChatPhoto),

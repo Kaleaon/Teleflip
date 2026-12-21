@@ -747,6 +747,16 @@ data class ChatModel(
     // location/hours are never stored.
     // Display only.
     val hasBusinessInfo: Boolean = false,
+    // Direct-chat partner's business has
+    // a start page, from TdApi
+    // .UserFullInfo.businessInfo
+    // .startPage (slice 473): false is
+    // unknown (no FullInfo yet), no
+    // business info, or no start page
+    // and renders nothing. Positive-
+    // only; the page itself is never
+    // stored or opened. Display only.
+    val hasBusinessStartPage: Boolean = false,
     // Direct-chat partner has a public
     // photo, from TdApi.UserFullInfo
     // .publicPhoto (slice 397): false

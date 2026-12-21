@@ -63,6 +63,7 @@ class ChatMetadataPolicyTest {
             hasProfileAudio = true,
             hasTonWalletCard = true,
             hasBusinessInfo = true,
+            hasBusinessStartPage = true,
             hasPublicPhoto = true,
             hasPersonalPhoto = true,
             showsGiftButton = true,

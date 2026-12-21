@@ -423,6 +423,7 @@ data class CachedChat(
     val hasProfileAudio: Boolean = false,
     val hasTonWalletCard: Boolean = false,
     val hasBusinessInfo: Boolean = false,
+    val hasBusinessStartPage: Boolean = false,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
@@ -788,7 +789,7 @@ data class CachedChat(
             isTagEditableGroup = isTagEditableGroup, businessBotCannotReply = businessBotCannotReply,
             secretChatState = secretChatState, secretChatOrigin = secretChatOrigin, secretChatLayer = secretChatLayer,
             hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers, canSetLocation = canSetLocation, canSetStickerSet = canSetStickerSet,
-            hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
+            hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled, hasBusinessStartPage = hasBusinessStartPage,
             usesUnofficialApp = usesUnofficialApp, canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam, canGetStatistics = canGetStatistics,
             groupInCommonCount = groupInCommonCount, canGetRevenueStatistics = canGetRevenueStatistics,
             hasPinnedStories = hasPinnedStories, canGetStarRevenueStatistics = canGetStarRevenueStatistics, canEnablePaidReaction = canEnablePaidReaction,
@@ -878,7 +879,7 @@ data class CachedChat(
                 availableReactionsState = model.availableReactionsState, textCompositionAddEmojis = model.textCompositionAddEmojis,
                 hasMessageSenderChoice = model.hasMessageSenderChoice, aiTranslateLanguage = model.aiTranslateLanguage,
                 aiStyleName = model.aiStyleName, isReadOnlyGroup = model.isReadOnlyGroup,
-                isTextOnlyGroup = model.isTextOnlyGroup,
+                isTextOnlyGroup = model.isTextOnlyGroup, hasBusinessStartPage = model.hasBusinessStartPage,
                 isReactionsOffGroup = model.isReactionsOffGroup,
                 isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
                 isPinningOffGroup = model.isPinningOffGroup,
@@ -1643,6 +1644,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasProfileAudio", chat.hasProfileAudio)
         w.trueBooleanField("hasTonWalletCard", chat.hasTonWalletCard)
         w.trueBooleanField("hasBusinessInfo", chat.hasBusinessInfo)
+        w.trueBooleanField("hasBusinessStartPage", chat.hasBusinessStartPage)
         w.trueBooleanField("hasPublicPhoto", chat.hasPublicPhoto)
         w.trueBooleanField("hasPersonalPhoto", chat.hasPersonalPhoto)
         w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
@@ -1940,6 +1942,7 @@ object ChatCacheCodec {
             hasGroupStickerSet = fields["hasGroupStickerSet"] == true,
             canEnablePaidMessages = fields["canEnablePaidMessages"] == true,
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
+            hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
         )
 
     fun encodeMessage(message: CachedMessage): String {
