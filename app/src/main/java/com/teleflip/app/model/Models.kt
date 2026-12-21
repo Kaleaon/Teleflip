@@ -1253,6 +1253,9 @@ data class ChatModel(
     // Slice 442: botInfo.commands size;
     // positive-only, display only.
     val botCommandCount: Int = 0,
+    // Slice 443: botInfo.description;
+    // positive-only, display only.
+    val botDescription: String = "",
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

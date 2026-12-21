@@ -272,6 +272,7 @@ private fun profileAttributeLabels(chat: ChatModel): List<String> =
         BotEditableLabel.metaSuffix(chat.botCanEdit),
         BotShortDescriptionLabel.metaSuffix(chat.botShortDescription),
         BotCommandCountLabel.metaSuffix(chat.botCommandCount),
+        BotDescriptionLabel.metaSuffix(chat.botDescription),
         BotVerificationLabel.metaSuffix(chat.botVerified),
         SupportAccountLabel.metaSuffix(chat.isSupport),
         MutualContactLabel.metaSuffix(chat.isMutualContact),

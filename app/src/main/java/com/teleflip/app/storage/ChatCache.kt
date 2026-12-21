@@ -678,6 +678,8 @@ data class CachedChat(
     val botShortDescription: String = "",
     // Slice 442 bot command count, cold-start.
     val botCommandCount: Int = 0,
+    // Slice 443 bot long description, cold-start.
+    val botDescription: String = "",
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -768,7 +770,7 @@ data class CachedChat(
             publicUsername = publicUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl, botGroupAdminRights = botGroupAdminRights,
             userLanguageCode = userLanguageCode, botInlinePlaceholder = botInlinePlaceholder,
             isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit, botShortDescription = botShortDescription,
-            restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount,
+            restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount, botDescription = botDescription,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
             isMutualContact = isMutualContact, botHasTopicSidebar = botHasTopicSidebar, botActiveUserCount = botActiveUserCount,
             isContact = isContact, botCanManageBots = botCanManageBots, botHasTopics = botHasTopics,
@@ -871,7 +873,7 @@ data class CachedChat(
                 userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder,
                 isCloseFriend = model.isCloseFriend, botChannelAdminRights = model.botChannelAdminRights, botCanEdit = model.botCanEdit,
                 restrictsNewChats = model.restrictsNewChats, botShortDescription = model.botShortDescription, botCommandCount = model.botCommandCount,
-                isSupport = model.isSupport, botCanJoinAttachmentMenu = model.botCanJoinAttachmentMenu,
+                isSupport = model.isSupport, botCanJoinAttachmentMenu = model.botCanJoinAttachmentMenu, botDescription = model.botDescription,
                 isMutualContact = model.isMutualContact, botHasTopicSidebar = model.botHasTopicSidebar, botActiveUserCount = model.botActiveUserCount,
                 isContact = model.isContact, botCanManageBots = model.botCanManageBots, botHasTopics = model.botHasTopics,
                 isInaccessibleUser = model.isInaccessibleUser, botAllowsTopicCreation = model.botAllowsTopicCreation, botIsGuard = model.botIsGuard,
@@ -1612,6 +1614,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botCanEdit", chat.botCanEdit)
         w.nonEmptyStringField("botShortDescription", chat.botShortDescription.trim())
         w.nonZeroIntField("botCommandCount", chat.botCommandCount.coerceAtLeast(0))
+        w.nonEmptyStringField("botDescription", chat.botDescription.trim())
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1789,7 +1792,7 @@ object ChatCacheCodec {
             isOtherMessagesOffGroup = fieldBoolean(fields, "isOtherMessagesOffGroup", false),
             isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false), botCanManageEmojiStatus = fieldBoolean(fields, "botCanManageEmojiStatus", false),
             isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false), botHasMenuButton = fieldBoolean(fields, "botHasMenuButton", false),
-            botHasAffiliateProgram = fieldBoolean(fields, "botHasAffiliateProgram", false),
+            botHasAffiliateProgram = fieldBoolean(fields, "botHasAffiliateProgram", false), botDescription = fieldString(fields, "botDescription", ""),
             isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false), availableReactionsState = fieldInt(fields, "availableReactionsState", 0),
             isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false), botCanVerifyAccounts = fieldBoolean(fields, "botCanVerifyAccounts", false),
             secretChatState = fieldInt(fields, "secretChatState", 0), secretChatOrigin = fieldInt(fields, "secretChatOrigin", 0),

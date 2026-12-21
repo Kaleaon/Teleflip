@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BirthdateLabel
+import com.teleflip.app.model.BotDescriptionLabel
 import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.BotShortDescriptionLabel
 import com.teleflip.app.model.BoundedCache
@@ -207,6 +208,7 @@ class UpdateDispatchFlow(
                                         it.editDescriptionMediaLink != null || it.editSettingsLink != null
                                 } ?: false,
                             botShortDescription = BotShortDescriptionLabel.normalize(fullInfo.botInfo?.shortDescription),
+                            botDescription = BotDescriptionLabel.normalize(fullInfo.botInfo?.description),
                             phonePrivacyException = fullInfo.needPhoneNumberPrivacyException, botCommandCount = fullInfo.botInfo?.commands?.size ?: 0,
                             cannotBeCalled = !fullInfo.canBeCalled,
                             noVideoCalls = !fullInfo.supportsVideoCalls,
