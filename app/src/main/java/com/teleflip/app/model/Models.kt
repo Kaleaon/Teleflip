@@ -576,6 +576,15 @@ data class ChatModel(
     // or shown. False is none or unknown
     // and renders nothing. Display only.
     val hasRevenueBalance: Boolean = false,
+    // Slice 490: cumulative revenue earned
+    // by this chat (ChatRevenueAmount
+    // .totalAmount > 0 via
+    // UpdateChatRevenueAmount), distinct
+    // from balance/available parts; raw
+    // amount and currency never stored or
+    // shown. False is none or unknown and
+    // renders nothing. Display only.
+    val hasRevenueTotal: Boolean = false,
     // Whether this supergroup was upgraded
     // from a basic group, from TdApi
     // .SupergroupFullInfo

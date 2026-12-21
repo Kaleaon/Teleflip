@@ -47,6 +47,7 @@ class ChatMetadataPolicyTest {
             revenueWithdrawalEnabled = true,
             hasAvailableRevenue = true,
             hasRevenueBalance = true,
+            hasRevenueTotal = true,
             wasUpgradedFromBasicGroup = true,
             canHideMembers = true,
             canSetLocation = true,
@@ -239,6 +240,7 @@ class ChatMetadataPolicyTest {
         assertTrue(labels.any { it == "hidden in community" } && labels.any { it == "community history hidden" })
         assertTrue(labels.any { it == "2 community add-chat requests" })
         assertTrue(labels.any { it == "revenue withdrawal enabled" } && labels.any { it == "revenue balance" })
+        assertTrue(labels.any { it == "revenue earned" })
         assertTrue(labels.any { it.contains("emoji status ends") })
         assertTrue(labels.none { it.startsWith(" · ") })
     }

@@ -466,7 +466,7 @@ class ChatModelFlow(
                 hasGroupStickerSet = existingModel?.hasGroupStickerSet ?: false, revenueWithdrawalEnabled = existingModel?.revenueWithdrawalEnabled ?: false,
                 hasPrimaryInviteLink = existingModel?.hasPrimaryInviteLink ?: false, hasAvailableRevenue = existingModel?.hasAvailableRevenue ?: false,
                 isHiddenInCommunity = existingModel?.isHiddenInCommunity ?: false, hasRevenueBalance = existingModel?.hasRevenueBalance ?: false,
-                communityHistoryHidden = existingModel?.communityHistoryHidden ?: false,
+                communityHistoryHidden = existingModel?.communityHistoryHidden ?: false, hasRevenueTotal = existingModel?.hasRevenueTotal ?: false,
                 communityAddChatRequestCount = existingModel?.communityAddChatRequestCount ?: 0,
             )
 
