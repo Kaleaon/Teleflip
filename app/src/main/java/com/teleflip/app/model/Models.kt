@@ -1256,9 +1256,13 @@ data class ChatModel(
     // positive-only, score never stored.
     val ratingAtMaximumLevel: Boolean = false,
     // Slice 430: pendingRating.level; positive-
-    // only (0 = none/unknown), score/date never
+    // only (0 = none/unknown), score never
     // stored, silent when equal to current level.
     val pendingRatingLevel: Int = 0,
+    // Slice 466: pendingRatingDate epoch seconds;
+    // positive-only (0 = none/unknown), shown
+    // only beside a pending level. Display only.
+    val pendingRatingDate: Int = 0,
     // Slice 433: botInfo.hasMediaPreviews;
     // positive-only, display only.
     val botHasMediaPreviews: Boolean = false,

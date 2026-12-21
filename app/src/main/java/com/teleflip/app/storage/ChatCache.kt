@@ -672,6 +672,8 @@ data class CachedChat(
     val ratingAtMaximumLevel: Boolean = false,
     // Slice 430 pending-rating level, cold-start.
     val pendingRatingLevel: Int = 0,
+    // Slice 466 pending-rating date, cold-start.
+    val pendingRatingDate: Int = 0,
     // Slice 433 bot media-previews marker, cold-start.
     val botHasMediaPreviews: Boolean = false,
     // Slice 434 bot emoji-status marker, cold-start.
@@ -798,7 +800,7 @@ data class CachedChat(
             isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup, previewHidden = previewHidden,
             signMessages = signMessages, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound, hasCustomSound = hasCustomSound,
             showMessageSender = showMessageSender, muteUntilEpochSeconds = muteUntilEpochSeconds,
-            hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode,
+            hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode, pendingRatingDate = pendingRatingDate,
             isSlowModeEnabled = isSlowModeEnabled, botHasDescriptionPhoto = botHasDescriptionPhoto, botHasDescriptionAnimation = botHasDescriptionAnimation,
             boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
             memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews, botCanManageEmojiStatus = botCanManageEmojiStatus,
@@ -902,7 +904,7 @@ data class CachedChat(
                 signMessages = model.signMessages, previewHidden = model.previewHidden, hasCustomSound = model.hasCustomSound,
                 showMessageSender = model.showMessageSender, storyPosterHidden = model.storyPosterHidden, hasCustomStorySound = model.hasCustomStorySound,
                 hasForumSidebar = model.hasForumSidebar, muteUntilEpochSeconds = model.muteUntilEpochSeconds,
-                isSlowModeEnabled = model.isSlowModeEnabled, birthdateCode = model.birthdateCode,
+                isSlowModeEnabled = model.isSlowModeEnabled, birthdateCode = model.birthdateCode, pendingRatingDate = model.pendingRatingDate,
                 boostLevel = model.boostLevel, botHasManager = model.botHasManager, ratingAtMaximumLevel = model.ratingAtMaximumLevel,
                 memberCount = model.memberCount, pendingRatingLevel = model.pendingRatingLevel, botHasMediaPreviews = model.botHasMediaPreviews,
                 supergroupCreatedDate = model.supergroupCreatedDate, botCanManageEmojiStatus = model.botCanManageEmojiStatus,
@@ -1674,6 +1676,7 @@ object ChatCacheCodec {
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
+        w.nonZeroIntField("pendingRatingDate", chat.pendingRatingDate.coerceAtLeast(0))
         w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
         w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
         w.trueBooleanField("pinnedAlertsOff", chat.pinnedAlertsOff)
@@ -1908,8 +1911,17 @@ object ChatCacheCodec {
             hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false), hasTonWalletCard = fieldBoolean(fields, "hasTonWalletCard", false),
             avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null }, mentionAlertsOff = fieldBoolean(fields, "mentionAlertsOff", false),
             folderPositions = decodeFolderPositions(fieldStringList(fields, "folderPositions")), giftCount = fieldInt(fields, "giftCount", 0),
-        ).copy(hasSecondaryUsername = fields["hasSecondaryUsername"] == true, hasBotVerificationIcon = fields["hasBotVerificationIcon"] == true)
+        ).withDecodedExtras(fields)
     }
+
+    // Slice 466: decode extras that no longer fit decodeChat's
+    // detekt LongMethod budget; add future fields here.
+    private fun CachedChat.withDecodedExtras(fields: Map<String, Any?>): CachedChat =
+        copy(
+            hasSecondaryUsername = fields["hasSecondaryUsername"] == true,
+            hasBotVerificationIcon = fields["hasBotVerificationIcon"] == true,
+            pendingRatingDate = fieldInt(fields, "pendingRatingDate", 0),
+        )
 
     fun encodeMessage(message: CachedMessage): String {
         val sb = StringBuilder(256)

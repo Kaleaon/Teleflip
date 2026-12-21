@@ -60,5 +60,31 @@ class UserRatingLabelTest {
             "Telegram rating level 4 pending",
             UserRatingLabel.contentDescription(0, false, 4),
         )
+        // 1799107200 = Jan 5, 2027 UTC; date shows only
+        // beside a pending level, never on its own.
+        assertEquals(
+            " · rating level 3, level 4 pending from Jan 5, 2027",
+            UserRatingLabel.metaSuffix(3, false, 4, 1799107200),
+        )
+        assertEquals(
+            "Telegram rating level 3, level 4 pending from January 5, 2027",
+            UserRatingLabel.contentDescription(3, false, 4, 1799107200),
+        )
+        assertEquals(
+            " · rating level 4 pending from Jan 5, 2027",
+            UserRatingLabel.metaSuffix(0, false, 4, 1799107200),
+        )
+        assertEquals(
+            " · rating level 3",
+            UserRatingLabel.metaSuffix(3, false, 3, 1799107200),
+        )
+        assertEquals(
+            " · rating level 3, level 4 pending",
+            UserRatingLabel.metaSuffix(3, false, 4, 0),
+        )
+        assertEquals(
+            " · rating level 3, level 4 pending",
+            UserRatingLabel.metaSuffix(3, false, 4, -1),
+        )
     }
 }

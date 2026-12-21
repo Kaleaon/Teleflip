@@ -223,6 +223,7 @@ class UpdateDispatchFlow(
                             showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,
                             userRatingLevel = fullInfo.rating?.level ?: 0, ratingAtMaximumLevel = fullInfo.rating?.isMaximumLevelReached ?: false,
                             birthdateCode = BirthdateLabel.codeOf(fullInfo.birthdate), pendingRatingLevel = fullInfo.pendingRating?.level ?: 0,
+                            pendingRatingDate = fullInfo.pendingRatingDate.coerceAtLeast(0),
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                             incomingPaidMessageStarCount = fullInfo.incomingPaidMessageStarCount.coerceAtLeast(0L),
