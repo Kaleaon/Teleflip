@@ -302,6 +302,7 @@ private fun profileAttributeLabels(chat: ChatModel): List<String> =
         BotRevenueStatisticsLabel.metaSuffix(chat.botRevenueStatistics),
         BotWebAppColorsLabel.metaSuffix(chat.botHasWebAppColors),
         BotVerificationLabel.metaSuffix(chat.botVerified),
+        BotVerificationDescriptionLabel.metaSuffix(chat.botVerificationDescription),
         SupportAccountLabel.metaSuffix(chat.isSupport),
         MutualContactLabel.metaSuffix(chat.isMutualContact),
         ContactLabel.metaSuffix(chat.isContact, chat.isMutualContact),

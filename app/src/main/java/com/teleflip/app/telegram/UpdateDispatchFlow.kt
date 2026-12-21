@@ -7,6 +7,7 @@ import com.teleflip.app.model.BotCommandCountLabel
 import com.teleflip.app.model.BotDescriptionLabel
 import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.BotShortDescriptionLabel
+import com.teleflip.app.model.BotVerificationDescriptionLabel
 import com.teleflip.app.model.BotWebAppColorsLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatDraft
@@ -195,7 +196,10 @@ class UpdateDispatchFlow(
                                 hasHiddenMembers = fullInfo.hasHiddenMembers, canGetStarRevenueStatistics = fullInfo.canGetStarRevenueStatistics,
                                 canSetLocation = fullInfo.canSetLocation, hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled,
                                 canSetStickerSet = fullInfo.canSetStickerSet, canHideMembers = fullInfo.canHideMembers,
-                                botVerified = fullInfo.botVerification != null, hasCustomEmojiStickerSet = fullInfo.customEmojiStickerSetId != 0L,
+                                botVerified = fullInfo.botVerification != null,
+                                botVerificationDescription =
+                                    BotVerificationDescriptionLabel.normalize(fullInfo.botVerification?.customDescription?.text),
+                                hasCustomEmojiStickerSet = fullInfo.customEmojiStickerSetId != 0L,
                                 canEnablePaidReaction = fullInfo.canEnablePaidReaction, canEnablePaidMessages = fullInfo.canEnablePaidMessages,
                                 hasSharedTheme = fullInfo.shareTheme != null, historyVisibleToNewMembers = fullInfo.isAllHistoryAvailable,
                                 hasGroupStickerSet = fullInfo.stickerSetId != 0L,
@@ -231,7 +235,10 @@ class UpdateDispatchFlow(
                             botCanManageEmojiStatus = fullInfo.botInfo?.canManageEmojiStatus ?: false, botHasMenuButton = fullInfo.botInfo?.menuButton != null,
                             hasPersonalChat = fullInfo.personalChatId != 0L, botHasAffiliateProgram = fullInfo.botInfo?.affiliateProgram != null,
                             hasSharedTheme = fullInfo.shareTheme != null, botCanVerifyAccounts = fullInfo.botInfo?.verificationParameters != null,
-                            botVerified = fullInfo.botVerification != null, botGroupAdminRights = fullInfo.botInfo?.defaultGroupAdministratorRights != null,
+                            botVerified = fullInfo.botVerification != null,
+                            botVerificationDescription =
+                                BotVerificationDescriptionLabel.normalize(fullInfo.botVerification?.customDescription?.text),
+                            botGroupAdminRights = fullInfo.botInfo?.defaultGroupAdministratorRights != null,
                             sponsoredMessagesEnabled = fullInfo.hasSponsoredMessagesEnabled,
                             voiceNotesRestricted = fullInfo.hasRestrictedVoiceAndVideoNoteMessages,
                             privateForwards = fullInfo.hasPrivateForwards,

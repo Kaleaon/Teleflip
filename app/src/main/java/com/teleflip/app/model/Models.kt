@@ -733,6 +733,14 @@ data class ChatModel(
     // none and renders nothing. Basic
     // groups stay false. Display only.
     val botVerified: Boolean = false,
+    // What the bot verification says, from
+    // TdApi.BotVerification
+    // .customDescription text via the
+    // FullInfo updates (slice 494).
+    // Positive-only: empty is unknown,
+    // not bot-verified, or blank and
+    // renders nothing. Display only.
+    val botVerificationDescription: String = "",
     // Direct-chat partner has sponsored
     // messages enabled, from TdApi
     // .UserFullInfo
