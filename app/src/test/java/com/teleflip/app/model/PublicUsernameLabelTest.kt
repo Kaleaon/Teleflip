@@ -45,6 +45,18 @@ class PublicUsernameLabelTest {
     }
 
     @Test
+    fun secondaryUsernameRendersSuffixAndSpokenHint() {
+        assertEquals(true, SecondaryUsernameLabel.hasSecondary("second_name"))
+        assertEquals(false, SecondaryUsernameLabel.hasSecondary(null))
+        assertEquals(false, SecondaryUsernameLabel.hasSecondary(""))
+        assertEquals(false, SecondaryUsernameLabel.hasSecondary("bad name"))
+        assertEquals(" \u00b7 secondary username", SecondaryUsernameLabel.metaSuffix(true))
+        assertEquals("has a secondary username", SecondaryUsernameLabel.contentDescription(true))
+        assertNull(SecondaryUsernameLabel.metaSuffix(false))
+        assertNull(SecondaryUsernameLabel.contentDescription(false))
+    }
+
+    @Test
     fun privateChatRendersNothing() {
         assertEquals("", PublicUsernameLabel.normalize(null))
         assertEquals("", PublicUsernameLabel.normalize(emptyArray()))

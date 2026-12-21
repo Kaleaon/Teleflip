@@ -13,6 +13,8 @@ package com.teleflip.app.model
  * only its presence renders, never the names.
  * Slice 461 likewise flags a disabled username
  * from the same object, presence only.
+ * Slice 462 secondary username lives in
+ * SecondaryUsernameLabel, presence only.
  * Display only; rendering it never marks read.
  */
 object PublicUsernameLabel {

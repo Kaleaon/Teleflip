@@ -9,6 +9,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
+import com.teleflip.app.model.SecondaryUsernameLabel
 import com.teleflip.app.model.UserLanguageLabel
 import com.teleflip.app.model.VerificationWarningLabel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -206,6 +207,7 @@ class UserCacheFlow(
                 publicUsername = publicUsername,
                 hasCollectibleUsername = PublicUsernameLabel.hasCollectible(user.usernames?.collectibleUsernames),
                 hasDisabledUsername = PublicUsernameLabel.hasDisabled(user.usernames?.disabledUsernames),
+                hasSecondaryUsername = SecondaryUsernameLabel.hasSecondary(user.usernames?.secondaryUsername),
                 userLanguageCode = userLanguageCode,
             )
         return if (folded != chat) folded else null

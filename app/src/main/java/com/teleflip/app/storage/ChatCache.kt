@@ -3,6 +3,7 @@
 package com.teleflip.app.storage
 
 import com.teleflip.app.model.ChatFolderPolicy
+import com.teleflip.app.model.ChatFolderPolicy.decodeFolderPositions
 import com.teleflip.app.model.ChatFolderPosition
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -536,6 +537,8 @@ data class CachedChat(
     val hasCollectibleUsername: Boolean = false,
     // Slice 461 disabled-username flag, cold-start.
     val hasDisabledUsername: Boolean = false,
+    // Slice 462 secondary-username flag, cold-start.
+    val hasSecondaryUsername: Boolean = false,
     // Slice 348 user language tag, persisted
     // for the same cold-start reason. Default
     // "" keeps older lines decoding as unknown.
@@ -795,7 +798,7 @@ data class CachedChat(
             myRoleState = myRoleState, botHasAffiliateProgram = botHasAffiliateProgram,
             basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts, botGroupAdminRights = botGroupAdminRights,
             publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
-            hasDisabledUsername = hasDisabledUsername, botPrivacyPolicyUrl = botPrivacyPolicyUrl, userLanguageCode = userLanguageCode,
+            hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, userLanguageCode = userLanguageCode,
             isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit, botShortDescription = botShortDescription,
             restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount, botDescription = botDescription,
             isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu,
@@ -803,7 +806,7 @@ data class CachedChat(
             isContact = isContact, botCanManageBots = botCanManageBots, botHasTopics = botHasTopics,
             isInaccessibleUser = isInaccessibleUser, botAllowsTopicCreation = botAllowsTopicCreation, botIsGuard = botIsGuard,
             addedToAttachmentMenu = addedToAttachmentMenu, botSupportsGuestQueries = botSupportsGuestQueries,
-            isDeletedAccount = isDeletedAccount,
+            isDeletedAccount = isDeletedAccount, botPrivacyPolicyUrl = botPrivacyPolicyUrl,
             isVerified = isVerified, botCanJoinGroups = botCanJoinGroups, botConnectsToBusiness = botConnectsToBusiness,
             isBot = isBot, botReadsAllGroupMessages = botReadsAllGroupMessages, botNeedsLocation = botNeedsLocation,
         )
@@ -815,7 +818,7 @@ data class CachedChat(
                 title = model.title, botHasWebAppColors = model.botHasWebAppColors,
                 lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto, businessBotPaused = model.businessBotPaused,
                 time = model.time, businessBotCannotReply = model.businessBotCannotReply,
-                unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername,
+                unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername, hasSecondaryUsername = model.hasSecondaryUsername,
                 chatType = model.chatType,
                 avatarLetters = model.avatarLetters,
                 isPinned = model.isPinned,
@@ -1595,6 +1598,7 @@ object ChatCacheCodec {
         writeOptionalChatMetadata(w, chat)
         w.trueBooleanField("hasCollectibleUsername", chat.hasCollectibleUsername)
         w.trueBooleanField("hasDisabledUsername", chat.hasDisabledUsername)
+        w.trueBooleanField("hasSecondaryUsername", chat.hasSecondaryUsername)
         writePermissionFlags(w, chat)
         w.stringField("chatType", chat.chatType.name)
         w.stringField("avatarLetters", chat.avatarLetters)
@@ -1803,7 +1807,6 @@ object ChatCacheCodec {
             lastMessage = fieldString(fields, "lastMessage", ""), botHasTopicSidebar = fieldBoolean(fields, "botHasTopicSidebar", false),
             time = fieldString(fields, "time", ""), botActiveUserCount = fieldInt(fields, "botActiveUserCount", 0),
             unreadCount = fieldInt(fields, "unreadCount", 0), botSupportsGuestQueries = fieldBoolean(fields, "botSupportsGuestQueries", false),
-            // Absent (pre-slice-275 lines) or explicit null decodes as 0.
             unreadMentionCount = fieldInt(fields, "unreadMentionCount", 0), botInlinePlaceholder = fieldString(fields, "botInlinePlaceholder", ""),
             unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0), botPrivacyPolicyUrl = fieldString(fields, "botPrivacyPolicyUrl", ""),
             unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0), botHasManager = fieldBoolean(fields, "botHasManager", false),
@@ -1892,8 +1895,8 @@ object ChatCacheCodec {
             noVideoCalls = fieldBoolean(fields, "noVideoCalls", false), isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
             hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false), hasTonWalletCard = fieldBoolean(fields, "hasTonWalletCard", false),
             avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null }, mentionAlertsOff = fieldBoolean(fields, "mentionAlertsOff", false),
-            folderPositions = ChatFolderPolicy.decodeFolderPositions(fieldStringList(fields, "folderPositions")),
-        )
+            folderPositions = decodeFolderPositions(fieldStringList(fields, "folderPositions")),
+        ).copy(hasSecondaryUsername = fields["hasSecondaryUsername"] == true)
     }
 
     fun encodeMessage(message: CachedMessage): String {

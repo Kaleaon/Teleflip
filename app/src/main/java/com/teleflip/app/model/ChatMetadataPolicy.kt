@@ -252,6 +252,7 @@ private fun profileAttributeLabels(chat: ChatModel): List<String> =
         PublicUsernameLabel.metaSuffix(chat.publicUsername),
         PublicUsernameLabel.collectibleMetaSuffix(chat.hasCollectibleUsername),
         PublicUsernameLabel.disabledMetaSuffix(chat.hasDisabledUsername),
+        SecondaryUsernameLabel.metaSuffix(chat.hasSecondaryUsername),
         UserLanguageLabel.metaSuffix(chat.userLanguageCode),
         VerifiedLabel.metaSuffix(chat.isVerified),
         BotLabel.metaSuffix(chat.isBot),

@@ -11,6 +11,7 @@ import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MyRoleLabel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
+import com.teleflip.app.model.SecondaryUsernameLabel
 import com.teleflip.app.model.SecretChatOriginLabel
 import com.teleflip.app.model.SecretChatStateLabel
 import com.teleflip.app.model.SlowModeState
@@ -81,10 +82,7 @@ class PresenceFlow(
         val chatId = supergroupToChatIdMap[supergroup.id] ?: return
         val isForum = supergroup.isForum && !supergroup.isChannel
         val verificationWarningState =
-            VerificationWarningLabel.stateOf(
-                isScam = supergroup.verificationStatus?.isScam ?: false,
-                isFake = supergroup.verificationStatus?.isFake ?: false,
-            )
+            VerificationWarningLabel.stateOf(isScam = supergroup.verificationStatus?.isScam ?: false, isFake = supergroup.verificationStatus?.isFake ?: false)
         val isVerified = supergroup.verificationStatus?.isVerified ?: false
         val restrictionState =
             RestrictedChatLabel.stateOf(
@@ -102,6 +100,7 @@ class PresenceFlow(
         val publicUsername = PublicUsernameLabel.normalize(supergroup.usernames?.activeUsernames)
         val hasCollectibleUsername = PublicUsernameLabel.hasCollectible(supergroup.usernames?.collectibleUsernames)
         val hasDisabledUsername = PublicUsernameLabel.hasDisabled(supergroup.usernames?.disabledUsernames)
+        val hasSecondaryUsername = SecondaryUsernameLabel.hasSecondary(supergroup.usernames?.secondaryUsername)
         val activeStoryState =
             ActiveStoryLabel.stateOf(
                 isUnread = supergroup.activeStoryState is TdApi.ActiveStoryStateUnread,
@@ -137,7 +136,7 @@ class PresenceFlow(
                 myRoleState,
                 publicUsername,
                 hasCollectibleUsername,
-                hasDisabledUsername,
+                hasDisabledUsername, hasSecondaryUsername,
                 activeStoryState,
             )
         val changedLive =
@@ -169,7 +168,7 @@ class PresenceFlow(
                 myRoleState,
                 publicUsername,
                 hasCollectibleUsername,
-                hasDisabledUsername,
+                hasDisabledUsername, hasSecondaryUsername,
                 activeStoryState,
             )
         if (changedPending || changedLive) {
@@ -206,6 +205,7 @@ class PresenceFlow(
         publicUsername: String,
         hasCollectibleUsername: Boolean,
         hasDisabledUsername: Boolean,
+        hasSecondaryUsername: Boolean,
         activeStoryState: Int,
     ): Boolean {
         var changed = false
@@ -236,8 +236,8 @@ class PresenceFlow(
                         memberCount = memberCount,
                         supergroupCreatedDate = supergroupCreatedDate,
                         myRoleState = myRoleState,
-                        publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, hasDisabledUsername = hasDisabledUsername,
-                        activeStoryState = activeStoryState,
+                        publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername,
+                        hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, activeStoryState = activeStoryState,
                     )
                 if (updated != it) {
                     chatsById[chatId] = updated

@@ -1025,6 +1025,14 @@ data class ChatModel(
     // silent; the disabled names themselves
     // are never stored or shown. Display only.
     val hasDisabledUsername: Boolean = false,
+    // True when this chat/user holds a secondary
+    // username, from TdApi.Usernames
+    // .secondaryUsername (slice 462), folded
+    // by PresenceFlow / UserCacheFlow beside
+    // publicUsername. False = unknown or none,
+    // silent; the secondary name itself is
+    // never stored or shown. Display only.
+    val hasSecondaryUsername: Boolean = false,
     // IETF language tag of this direct chat's
     // user, from TdApi.User.languageCode
     // (UserCacheFlow, slice 348); in practice
