@@ -237,7 +237,7 @@ class UpdateDispatchFlow(
                             mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
                             hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
                             incomingPaidMessageStarCount = fullInfo.incomingPaidMessageStarCount.coerceAtLeast(0L),
-                            isInCommunity = fullInfo.communityId != 0L,
+                            isInCommunity = fullInfo.communityId != 0L, hasBusinessGreetingMessage = fullInfo.businessInfo?.greetingMessageSettings != null,
                         )
                     }
                 }

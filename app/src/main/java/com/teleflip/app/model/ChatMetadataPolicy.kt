@@ -333,6 +333,7 @@ private fun privacyAndPhotoLabels(chat: ChatModel): List<String> =
         BusinessStartPageLabel.metaSuffix(chat.hasBusinessStartPage),
         BusinessOpeningHoursLabel.metaSuffix(chat.hasBusinessOpeningHours),
         BusinessLocationLabel.metaSuffix(chat.hasBusinessLocation),
+        BusinessGreetingLabel.metaSuffix(chat.hasBusinessGreetingMessage),
         PublicPhotoLabel.metaSuffix(chat.hasPublicPhoto),
         PersonalPhotoLabel.metaSuffix(chat.hasPersonalPhoto),
         AnimatedChatPhotoLabel.metaSuffix(chat.hasAnimatedChatPhoto),

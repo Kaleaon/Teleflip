@@ -779,6 +779,18 @@ data class ChatModel(
     // coordinates are never stored.
     // Display only.
     val hasBusinessLocation: Boolean = false,
+    // Direct-chat partner's business
+    // sends a greeting message, from
+    // TdApi.UserFullInfo.businessInfo
+    // .greetingMessageSettings (slice
+    // 476): false is unknown (no
+    // FullInfo yet), no business info,
+    // or no greeting message and
+    // renders nothing. Positive-only;
+    // the message, recipients, and
+    // inactivity window are never
+    // stored. Display only.
+    val hasBusinessGreetingMessage: Boolean = false,
     // Direct-chat partner has a public
     // photo, from TdApi.UserFullInfo
     // .publicPhoto (slice 397): false

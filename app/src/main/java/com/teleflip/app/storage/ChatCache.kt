@@ -426,6 +426,7 @@ data class CachedChat(
     val hasBusinessStartPage: Boolean = false,
     val hasBusinessOpeningHours: Boolean = false,
     val hasBusinessLocation: Boolean = false,
+    val hasBusinessGreetingMessage: Boolean = false,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
@@ -740,7 +741,7 @@ data class CachedChat(
             id = id, title = title,
             lastMessage = lastMessage,
             time = time, hasBusinessOpeningHours = hasBusinessOpeningHours, hasBusinessLocation = hasBusinessLocation,
-            unreadCount = unreadCount,
+            unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage,
             chatType = chatType,
             avatarLetters = avatarLetters,
             isPinned = isPinned,
@@ -854,7 +855,7 @@ data class CachedChat(
                 isArchived = model.isArchived,
                 folderName = model.folderName,
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
-                lastMessageDate = model.lastMessageDate,
+                lastMessageDate = model.lastMessageDate, hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
                 lastMessageId = model.lastMessageId,
                 isMarkedUnread = model.isMarkedUnread,
                 avatarPath = model.avatarPath,
@@ -1649,6 +1650,7 @@ object ChatCacheCodec {
         w.trueBooleanField("hasBusinessStartPage", chat.hasBusinessStartPage)
         w.trueBooleanField("hasBusinessOpeningHours", chat.hasBusinessOpeningHours)
         w.trueBooleanField("hasBusinessLocation", chat.hasBusinessLocation)
+        w.trueBooleanField("hasBusinessGreetingMessage", chat.hasBusinessGreetingMessage)
         w.trueBooleanField("hasPublicPhoto", chat.hasPublicPhoto)
         w.trueBooleanField("hasPersonalPhoto", chat.hasPersonalPhoto)
         w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
@@ -1948,6 +1950,7 @@ object ChatCacheCodec {
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,
+            hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true,
         )
 
     fun encodeMessage(message: CachedMessage): String {

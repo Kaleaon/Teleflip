@@ -448,7 +448,7 @@ class ChatModelFlow(
                 canHideMembers = existingModel?.canHideMembers ?: false, hasTonWalletCard = existingModel?.hasTonWalletCard ?: false,
                 hasBusinessInfo = existingModel?.hasBusinessInfo ?: false, hasBusinessStartPage = existingModel?.hasBusinessStartPage ?: false,
                 hasBusinessOpeningHours = existingModel?.hasBusinessOpeningHours ?: false, hasBusinessLocation = existingModel?.hasBusinessLocation ?: false,
-                hasPublicPhoto = existingModel?.hasPublicPhoto ?: false,
+                hasPublicPhoto = existingModel?.hasPublicPhoto ?: false, hasBusinessGreetingMessage = existingModel?.hasBusinessGreetingMessage ?: false,
                 isInCommunity = existingModel?.isInCommunity ?: false, restrictedCount = existingModel?.restrictedCount ?: 0,
                 giftCount = existingModel?.giftCount ?: 0, hasGuardBot = existingModel?.hasGuardBot ?: false, canSendGift = existingModel?.canSendGift ?: false,
                 myBoostCount = existingModel?.myBoostCount ?: 0, bannedCount = existingModel?.bannedCount ?: 0, pinnedAlertsOff = pinnedAlertsOff,
