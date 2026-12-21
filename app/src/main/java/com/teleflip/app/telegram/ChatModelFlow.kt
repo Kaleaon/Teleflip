@@ -371,6 +371,8 @@ class ChatModelFlow(
                 actionBarInfo = chatActionBarInfo(chat.actionBar),
                 hasTextComposition =
                     chat.textCompositionParameters != null,
+                textCompositionFixText =
+                    chat.textCompositionParameters?.fixText == true,
                 availableReactionsState =
                     availableReactionsStateOf(
                         chat.availableReactions,

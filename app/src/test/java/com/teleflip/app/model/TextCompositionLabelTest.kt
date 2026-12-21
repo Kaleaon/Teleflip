@@ -20,6 +20,14 @@ class TextCompositionLabelTest {
     }
 
     @Test
+    fun fixTextMarksAiFixesText() {
+        assertEquals(" · AI fixes text", TextCompositionLabel.fixTextMetaSuffix(true))
+        assertEquals("AI composition fixes text", TextCompositionLabel.fixTextContentDescription(true))
+        assertNull(TextCompositionLabel.fixTextMetaSuffix(false))
+        assertNull(TextCompositionLabel.fixTextContentDescription(false))
+    }
+
+    @Test
     fun contentDescriptionSpeaksAiCompose() {
         assertEquals(
             "AI text composition on",

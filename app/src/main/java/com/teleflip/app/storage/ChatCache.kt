@@ -692,6 +692,8 @@ data class CachedChat(
     val hasAnimatedChatPhoto: Boolean = false,
     // Slice 449 business bot paused, cold-start.
     val businessBotPaused: Boolean = false,
+    // Slice 450 AI compose fix-text, cold-start.
+    val textCompositionFixText: Boolean = false,
 ) {
     fun toModel(): ChatModel =
         ChatModel(
@@ -733,7 +735,7 @@ data class CachedChat(
             hasEmojiBackground = hasEmojiBackground,
             hasBusinessBotManageBar = hasBusinessBotManageBar,
             actionBarState = actionBarState,
-            hasTextComposition = hasTextComposition,
+            hasTextComposition = hasTextComposition, textCompositionFixText = textCompositionFixText,
             availableReactionsState = availableReactionsState,
             hasMessageSenderChoice = hasMessageSenderChoice,
             isReadOnlyGroup = isReadOnlyGroup,
@@ -834,7 +836,7 @@ data class CachedChat(
                 hasEmojiBackground = model.hasEmojiBackground,
                 hasBusinessBotManageBar = model.hasBusinessBotManageBar,
                 actionBarState = model.actionBarState,
-                hasTextComposition = model.hasTextComposition,
+                hasTextComposition = model.hasTextComposition, textCompositionFixText = model.textCompositionFixText,
                 availableReactionsState = model.availableReactionsState,
                 hasMessageSenderChoice = model.hasMessageSenderChoice,
                 isReadOnlyGroup = model.isReadOnlyGroup,
@@ -1633,6 +1635,7 @@ object ChatCacheCodec {
         w.trueBooleanField("botHasWebAppColors", chat.botHasWebAppColors)
         w.trueBooleanField("hasAnimatedChatPhoto", chat.hasAnimatedChatPhoto)
         w.trueBooleanField("businessBotPaused", chat.businessBotPaused)
+        w.trueBooleanField("textCompositionFixText", chat.textCompositionFixText)
         w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
         w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
         w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
@@ -1821,7 +1824,7 @@ object ChatCacheCodec {
             groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0), ratingAtMaximumLevel = fieldBoolean(fields, "ratingAtMaximumLevel", false),
             hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false), storiesMuted = fieldBoolean(fields, "storiesMuted", false),
             giftCount = fieldInt(fields, "giftCount", 0), myBoostCount = fieldInt(fields, "myBoostCount", 0),
-            hasPostedToProfileStories = fieldBoolean(fields, "hasPostedToProfileStories", false),
+            hasPostedToProfileStories = fields["hasPostedToProfileStories"] == true, textCompositionFixText = fields["textCompositionFixText"] == true,
             unrestrictBoostCount = fieldInt(fields, "unrestrictBoostCount", 0), restrictedCount = fieldInt(fields, "restrictedCount", 0),
             bannedCount = fieldInt(fields, "bannedCount", 0), administratorCount = fieldInt(fields, "administratorCount", 0),
             verificationWarningState = fieldInt(fields, "verificationWarningState", 0), restrictionState = fieldInt(fields, "restrictionState", 0),

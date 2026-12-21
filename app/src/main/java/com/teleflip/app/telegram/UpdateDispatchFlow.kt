@@ -1171,9 +1171,14 @@ private fun applyTextCompositionParameters(
 ) {
     val hasTextComposition =
         update.textCompositionParameters != null
+    val textCompositionFixText =
+        update.textCompositionParameters?.fixText == true
     mutateChat(update.chatId) {
-        if (it.hasTextComposition != hasTextComposition) {
-            it.copy(hasTextComposition = hasTextComposition)
+        if (it.hasTextComposition != hasTextComposition || it.textCompositionFixText != textCompositionFixText) {
+            it.copy(
+                hasTextComposition = hasTextComposition,
+                textCompositionFixText = textCompositionFixText,
+            )
         } else {
             it
         }

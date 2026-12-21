@@ -1274,6 +1274,9 @@ data class ChatModel(
     // Slice 449: businessBotManageBar
     // .isBotPaused; positive-only, display.
     val businessBotPaused: Boolean = false,
+    // Slice 450: textCompositionParameters
+    // .fixText; positive-only, display.
+    val textCompositionFixText: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {

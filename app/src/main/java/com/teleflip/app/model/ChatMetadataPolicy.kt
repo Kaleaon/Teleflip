@@ -181,6 +181,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> =
         PendingJoinRequestsLabel.metaSuffix(chat.pendingJoinRequestCount),
         ChatActionBarLabel.metaSuffix(chat.actionBarState),
         TextCompositionLabel.metaSuffix(chat.hasTextComposition),
+        TextCompositionLabel.fixTextMetaSuffix(chat.textCompositionFixText),
         AvailableReactionsLabel.metaSuffix(chat.availableReactionsState),
         MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice),
         BusinessBotLabel.metaSuffix(chat.hasBusinessBotManageBar),
