@@ -486,6 +486,8 @@ data class CachedChat(
     val businessAwayScheduleCode: Int = 0,
     // Slice 502 business away recipients code, cold-start.
     val businessAwayRecipientsCode: Int = 0,
+    // Slice 506 business away named-chat count, cold-start.
+    val businessAwayNamedChats: Int = 0,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
@@ -814,7 +816,13 @@ data class CachedChat(
                 ),
             chatType = chatType, ratingProgressPercent = ratingProgressPercent, avatarLetters = avatarLetters,
             businessAwayState =
-                BusinessAwayMessageLabel.stateOf(hasBusinessAwayMessage, businessAwayOfflineOnly, businessAwayScheduleCode, businessAwayRecipientsCode),
+                BusinessAwayMessageLabel.stateOf(
+                    hasBusinessAwayMessage,
+                    businessAwayOfflineOnly,
+                    businessAwayScheduleCode,
+                    businessAwayRecipientsCode,
+                    businessAwayNamedChats,
+                ),
             isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
             isMuted = isMuted, revenueWithdrawalEnabled = revenueWithdrawalEnabled, hasAvailableRevenue = hasAvailableRevenue,
@@ -826,23 +834,16 @@ data class CachedChat(
             isMarkedUnread = isMarkedUnread, avatarPath = avatarPath,
             unreadMentionCount = unreadMentionCount, unreadReactionCount = unreadReactionCount, unreadPollVoteCount = unreadPollVoteCount,
             hasScheduledMessages = hasScheduledMessages, hasProtectedContent = hasProtectedContent, viewAsTopics = viewAsTopics,
-            isTranslatable = isTranslatable,
-            hasWelcomeMessages = hasWelcomeMessages, welcomeMessageCount = welcomeMessageCount,
-            defaultDisableNotification = defaultDisableNotification,
-            blockListState = blockListState,
+            isTranslatable = isTranslatable, hasWelcomeMessages = hasWelcomeMessages, welcomeMessageCount = welcomeMessageCount,
+            defaultDisableNotification = defaultDisableNotification, blockListState = blockListState,
             videoChatState = videoChatState, videoChatHasDefaultParticipant = videoChatHasDefaultParticipant,
-            pendingJoinRequestCount = pendingJoinRequestCount,
-            hasEmojiStatus = hasEmojiStatus, emojiStatusExpirationDate = emojiStatusExpirationDate,
-            hasReplyKeyboard = hasReplyKeyboard,
-            hasGiftColors = hasGiftColors, hasProfileAccentColor = hasProfileAccentColor,
-            hasEmojiBackground = hasEmojiBackground,
-            hasBusinessBotManageBar = hasBusinessBotManageBar,
-            actionBarState = actionBarState,
+            pendingJoinRequestCount = pendingJoinRequestCount, hasEmojiStatus = hasEmojiStatus, emojiStatusExpirationDate = emojiStatusExpirationDate,
+            hasReplyKeyboard = hasReplyKeyboard, hasGiftColors = hasGiftColors, hasProfileAccentColor = hasProfileAccentColor,
+            hasEmojiBackground = hasEmojiBackground, hasBusinessBotManageBar = hasBusinessBotManageBar, actionBarState = actionBarState,
             hasTextComposition = hasTextComposition, textCompositionFixText = textCompositionFixText,
             availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis,
             aiTranslateLanguage = aiTranslateLanguage, aiStyleName = aiStyleName,
-            hasMessageSenderChoice = hasMessageSenderChoice,
-            isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
+            hasMessageSenderChoice = hasMessageSenderChoice, isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
             isTextOnlyGroup = isTextOnlyGroup, isReactionsOffGroup = isReactionsOffGroup, isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
             isPinningOffGroup = isPinningOffGroup,
             isInvitesOffGroup = isInvitesOffGroup,
@@ -901,8 +902,7 @@ data class CachedChat(
     companion object {
         fun fromModel(model: ChatModel): CachedChat =
             CachedChat(
-                id = model.id, botRevenueStatistics = model.botRevenueStatistics,
-                title = model.title, botHasWebAppColors = model.botHasWebAppColors,
+                id = model.id, botRevenueStatistics = model.botRevenueStatistics, title = model.title, botHasWebAppColors = model.botHasWebAppColors,
                 lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto, businessBotPaused = model.businessBotPaused,
                 time = model.time, businessBotCannotReply = model.businessBotCannotReply,
                 unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername, hasSecondaryUsername = model.hasSecondaryUsername,
@@ -949,7 +949,8 @@ data class CachedChat(
                 isReactionsOffGroup = model.isReactionsOffGroup, isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
                 isPinningOffGroup = model.isPinningOffGroup, businessAwayOfflineOnly = model.businessAwayOfflineOnly,
                 businessAwayScheduleCode = model.businessAwayScheduleCode, businessAwayRecipientsCode = model.businessAwayRecipientsCode,
-                isInvitesOffGroup = model.isInvitesOffGroup, isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
+                businessAwayNamedChats = model.businessAwayNamedChats, isInvitesOffGroup = model.isInvitesOffGroup,
+                isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
                 isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
                 isInfoLockedGroup = model.isInfoLockedGroup, isTopicsLockedGroup = model.isTopicsLockedGroup,
                 isTagEditableGroup = model.isTagEditableGroup, basicGroupCreatedByYou = model.basicGroupCreatedByYou,
@@ -1941,6 +1942,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessOpeningHoursDaysCovered", chat.businessOpeningHoursDaysCovered.coerceIn(0, 7))
         // Slice 505: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessGreetingNamedChats", chat.businessGreetingNamedChats.coerceIn(0, 1000))
+        // Slice 506: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessAwayNamedChats", chat.businessAwayNamedChats.coerceIn(0, 1000))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2075,6 +2078,7 @@ object ChatCacheCodec {
             businessOpeningHoursIntervalCount = fieldInt(fields, "businessOpeningHoursIntervalCount", 0).coerceAtLeast(0),
             businessOpeningHoursDaysCovered = fieldInt(fields, "businessOpeningHoursDaysCovered", 0).coerceIn(0, 7),
             businessAwayRecipientsCode = fieldInt(fields, "businessAwayRecipientsCode", 0).coerceIn(0, 32),
+            businessAwayNamedChats = fieldInt(fields, "businessAwayNamedChats", 0).coerceIn(0, 1000),
         )
 
     fun encodeMessage(message: CachedMessage): String {

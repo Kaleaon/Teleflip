@@ -1608,13 +1608,16 @@ data class ChatModel(
 
     /** Slice 497 offline-only flag, derived from the packed [businessAwayState]. */
     val businessAwayOfflineOnly: Boolean
-        get() = (if (businessAwayState <= 0) 0 else businessAwayState % 9).let { it == 2 || it in 6..8 }
+        get() = businessAwayState > 0 && (((businessAwayState - 1) / 1001) % 8 + 1).let { it == 2 || it in 6..8 }
 
     /** Slice 499 schedule code (0 unknown, 1 always, 2 outside hours, 3 custom). */
     val businessAwayScheduleCode: Int get() = BusinessAwayMessageLabel.scheduleCodeOf(businessAwayState)
 
     /** Slice 502 recipients code, 0 when unknown/none. */
     val businessAwayRecipientsCode: Int get() = BusinessAwayMessageLabel.recipientsCodeOfState(businessAwayState)
+
+    /** Slice 506 specific chats named, 0 when unknown/none. */
+    val businessAwayNamedChats: Int get() = if (businessAwayState <= 0) 0 else (businessAwayState - 1) % 1001
 
     /** Slice 475 presence, derived from the packed [businessLocationState]. */
     val hasBusinessLocation: Boolean get() = businessLocationState != 0

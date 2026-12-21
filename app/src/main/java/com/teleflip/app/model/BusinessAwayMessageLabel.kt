@@ -49,26 +49,38 @@ package com.teleflip.app.model
  * one aimed only at new chats
  * looked like one sent to everyone.
  * The recipient chat ids are never
- * stored. Display only; rendering
+ * stored. Slice 506 also folds how
+ * many specific chats the recipients
+ * name (the selected plus excluded
+ * chat lists): the kind alone never
+ * said whether any individual chat
+ * was named at all. Display only;
+ * rendering
  * it never marks anything read.
  */
 object BusinessAwayMessageLabel {
     /**
      * Packed state for ChatModel.businessAwayState:
-     * 0 none, 1 set (schedule unknown), 2 offline-only
-     * (schedule unknown), 3-5 schedule known (always /
-     * outside opening hours / custom), 6-8 the same
-     * schedules while offline-only. Schedule codes:
-     * 0 unknown, 1 always, 2 outside hours, 3 custom.
-     * Slice 502 packs the recipients code above that
-     * base: state = base + 9 * recipientsCode, so legacy
-     * states 0-8 decode with recipients unknown (code 0).
+     * 0 none, else 1 + ((base - 1) + 8 * recipientsCode)
+     * * 1001 + namedChats (slice 506). Base: 1 set
+     * (schedule unknown), 2 offline-only (schedule
+     * unknown), 3-5 schedule known (always / outside
+     * opening hours / custom), 6-8 the same schedules
+     * while offline-only. Schedule codes: 0 unknown,
+     * 1 always, 2 outside hours, 3 custom. Recipients
+     * code 0 unknown, else 1..32 as in [recipientsCodeOf];
+     * namedChats 0 unknown/none named, else 1..1000 with
+     * 1000 meaning 1000 or more. The cache stores presence,
+     * offline-only, schedule, code, and count as separate
+     * fields, so re-encoding the in-memory state loses
+     * nothing persisted.
      */
     fun stateOf(
         hasAwayMessage: Boolean,
         offlineOnly: Boolean,
         scheduleCode: Int = 0,
         recipientsCode: Int = 0,
+        namedChats: Int = 0,
     ): Int {
         if (!hasAwayMessage) return 0
         val base =
@@ -76,11 +88,15 @@ object BusinessAwayMessageLabel {
                 scheduleCode !in 1..3 -> if (offlineOnly) 2 else 1
                 else -> scheduleCode + 2 + if (offlineOnly) 3 else 0
             }
-        return base + 9 * recipientsCode.coerceIn(0, 32)
+        return 1 + ((base - 1) + 8 * recipientsCode.coerceIn(0, 32)) * 1001 + namedChats.coerceIn(0, 1000)
     }
 
     /** Schedule code (0 unknown, 1 always, 2 outside hours, 3 custom) from a packed state. */
-    fun scheduleCodeOf(businessAwayState: Int): Int = if (businessAwayState % 9 in 3..8) (businessAwayState % 9 - 3) % 3 + 1 else 0
+    fun scheduleCodeOf(businessAwayState: Int): Int {
+        if (businessAwayState <= 0) return 0
+        val base = ((businessAwayState - 1) / 1001) % 8 + 1
+        return if (base in 3..8) (base - 3) % 3 + 1 else 0
+    }
 
     /**
      * Recipients code (slice 502): 0 unknown, else mask + 1
@@ -100,7 +116,14 @@ object BusinessAwayMessageLabel {
             (if (excludeSelected) 16 else 0)
 
     /** Recipients code from a packed state, 0 when unknown. */
-    fun recipientsCodeOfState(businessAwayState: Int): Int = if (businessAwayState % 9 == 0) 0 else (businessAwayState / 9).coerceIn(0, 32)
+    fun recipientsCodeOfState(businessAwayState: Int): Int = if (businessAwayState <= 0) 0 else ((businessAwayState - 1) / 1001 / 8).coerceIn(0, 32)
+
+    /** Spoken named-chat form, or null when none named/unknown. */
+    fun namedChatsContentDescription(namedChats: Int): String? {
+        if (namedChats <= 0) return null
+        val count = if (namedChats >= 1000) "1000+" else namedChats.toString()
+        return if (namedChats == 1) "away message names $count specific chat" else "away message names $count specific chats"
+    }
 
     /** Spoken recipients form for accessibility, or null when unknown. */
     fun recipientsContentDescription(recipientsCode: Int): String? {
@@ -125,15 +148,6 @@ object BusinessAwayMessageLabel {
 
     /** Meta-line suffix when the away message is offline-only (slice 497), or null. */
     fun offlineOnlyMetaSuffix(businessAwayOfflineOnly: Boolean): String? = if (businessAwayOfflineOnly) " \u00b7 away message offline only" else null
-
-    /** Meta-line suffix for the away schedule kind (slice 499), or null when unknown. */
-    fun scheduleMetaSuffix(scheduleCode: Int): String? =
-        when (scheduleCode) {
-            1 -> " · away message always on"
-            2 -> " · away message outside business hours"
-            3 -> " · away message on custom schedule"
-            else -> null
-        }
 
     /** Spoken schedule form for accessibility, or null when unknown. */
     fun scheduleContentDescription(scheduleCode: Int): String? =

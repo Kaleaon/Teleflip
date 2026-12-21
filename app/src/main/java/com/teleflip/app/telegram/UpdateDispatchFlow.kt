@@ -296,6 +296,9 @@ class UpdateDispatchFlow(
                                             it.selectExistingChats, it.selectNewChats, it.selectContacts, it.selectNonContacts, it.excludeSelected,
                                         )
                                     } ?: 0,
+                                    fullInfo.businessInfo?.awayMessageSettings?.recipients?.let {
+                                        ((it.chatIds?.size ?: 0) + (it.excludedChatIds?.size ?: 0)).coerceAtMost(1000)
+                                    } ?: 0,
                                 ),
                             acceptedGiftTypeMask =
                                 fullInfo.giftSettings?.acceptedGiftTypes?.let {
