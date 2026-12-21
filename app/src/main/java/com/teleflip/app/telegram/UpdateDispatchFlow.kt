@@ -229,7 +229,7 @@ class UpdateDispatchFlow(
                                 fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false,
                             botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,
                             hasPublicPhoto = fullInfo.publicPhoto != null, botHasWebAppColors = BotWebAppColorsLabel.hasCustomColors(fullInfo.botInfo),
-                            hasPersonalPhoto = fullInfo.personalPhoto != null,
+                            hasPersonalPhoto = fullInfo.personalPhoto != null, hasBusinessAwayMessage = fullInfo.businessInfo?.awayMessageSettings != null,
                             showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,
                             userRatingLevel = fullInfo.rating?.level ?: 0, ratingAtMaximumLevel = fullInfo.rating?.isMaximumLevelReached ?: false,
                             birthdateCode = BirthdateLabel.codeOf(fullInfo.birthdate), pendingRatingLevel = fullInfo.pendingRating?.level ?: 0,

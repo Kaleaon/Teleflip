@@ -427,6 +427,7 @@ data class CachedChat(
     val hasBusinessOpeningHours: Boolean = false,
     val hasBusinessLocation: Boolean = false,
     val hasBusinessGreetingMessage: Boolean = false,
+    val hasBusinessAwayMessage: Boolean = false,
     val hasPublicPhoto: Boolean = false,
     val hasPersonalPhoto: Boolean = false,
     val showsGiftButton: Boolean = false,
@@ -741,7 +742,7 @@ data class CachedChat(
             id = id, title = title,
             lastMessage = lastMessage,
             time = time, hasBusinessOpeningHours = hasBusinessOpeningHours, hasBusinessLocation = hasBusinessLocation,
-            unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage,
+            unreadCount = unreadCount, hasBusinessGreetingMessage = hasBusinessGreetingMessage, hasBusinessAwayMessage = hasBusinessAwayMessage,
             chatType = chatType,
             avatarLetters = avatarLetters,
             isPinned = isPinned,
@@ -856,7 +857,7 @@ data class CachedChat(
                 folderName = model.folderName,
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
                 lastMessageDate = model.lastMessageDate, hasBusinessGreetingMessage = model.hasBusinessGreetingMessage,
-                lastMessageId = model.lastMessageId,
+                lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
                 isMarkedUnread = model.isMarkedUnread,
                 avatarPath = model.avatarPath,
                 folderPositions = model.folderPositions,
@@ -1835,6 +1836,8 @@ object ChatCacheCodec {
         w.trueBooleanField("canEnablePaidMessages", chat.canEnablePaidMessages)
         w.trueBooleanField("historyVisibleToNewMembers", chat.historyVisibleToNewMembers)
         w.trueBooleanField("hasGroupStickerSet", chat.hasGroupStickerSet)
+        // Slice 477: here because encodeChatTo is at the detekt LongMethod ceiling.
+        w.trueBooleanField("hasBusinessAwayMessage", chat.hasBusinessAwayMessage)
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -1950,7 +1953,7 @@ object ChatCacheCodec {
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,
-            hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true,
+            hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
         )
 
     fun encodeMessage(message: CachedMessage): String {

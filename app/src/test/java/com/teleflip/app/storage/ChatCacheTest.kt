@@ -221,7 +221,7 @@ class ChatCacheTest {
                 hasMessageSenderChoice = true, textCompositionAddEmojis = true, aiTranslateLanguage = "es", aiStyleName = "formal",
                 isReadOnlyGroup = true, businessBotCannotReply = true,
                 isTextOnlyGroup = true, botConnectsToBusiness = true, hasBusinessStartPage = true, hasBusinessOpeningHours = true, hasBusinessLocation = true,
-                isReactionsOffGroup = true, hasBusinessGreetingMessage = true,
+                isReactionsOffGroup = true, hasBusinessGreetingMessage = true, hasBusinessAwayMessage = true,
                 isLinkPreviewsOffGroup = true,
                 isPinningOffGroup = true,
                 isInvitesOffGroup = true,
@@ -581,7 +581,7 @@ class ChatCacheTest {
             "giftCount", "myBoostCount", "wasUpgradedFromBasicGroup", "canHideMembers", "canSetLocation", "canSetStickerSet", "hasProfileAudio",
             "hasPostedToProfileStories", "unrestrictBoostCount", "restrictedCount", "bannedCount", "administratorCount", "canSendGift",
             "publicUsername", "hasCollectibleUsername", "hasDisabledUsername", "hasSecondaryUsername", "hasBotVerificationIcon", "userLanguageCode",
-            "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity", "hasBusinessGreetingMessage",
+            "hasPaidMediaAllowed", "hasGuardBot", "isInCommunity", "hasBusinessGreetingMessage", "hasBusinessAwayMessage",
         ).forEach { key -> assertFalse("Expected default $key omitted", encodedDefault.contains(key)) }
         assertTrue(encodedDefault.length * 3 < encodedPopulated.length)
         val streamed = StringBuilder()
@@ -656,7 +656,7 @@ private fun sampleChat(id: Long): CachedChat =
         hasMessageSenderChoice = true,
         isReadOnlyGroup = true,
         isTextOnlyGroup = true, hasBusinessStartPage = true, hasBusinessOpeningHours = true, hasBusinessLocation = true,
-        isReactionsOffGroup = true, hasBusinessGreetingMessage = true,
+        isReactionsOffGroup = true, hasBusinessGreetingMessage = true, hasBusinessAwayMessage = true,
         isLinkPreviewsOffGroup = true,
         isPinningOffGroup = true,
         isInvitesOffGroup = true,
