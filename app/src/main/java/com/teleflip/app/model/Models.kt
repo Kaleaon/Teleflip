@@ -1256,6 +1256,9 @@ data class ChatModel(
     // Slice 443: botInfo.description;
     // positive-only, display only.
     val botDescription: String = "",
+    // Slice 444: botInfo.photo presence;
+    // positive-only, photo never stored.
+    val botHasDescriptionPhoto: Boolean = false,
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
