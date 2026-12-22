@@ -21,6 +21,7 @@ import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatThemeOption
 import com.teleflip.app.model.ChatThemePolicy
+import com.teleflip.app.model.InviteLinkExpiredMembersLabel
 import com.teleflip.app.model.InviteLinkExpiryLabel
 import com.teleflip.app.model.MainProfileTabLabel
 import com.teleflip.app.model.MessageEffectPickerPolicy
@@ -226,6 +227,7 @@ class UpdateDispatchFlow(
                                 hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(fullInfo.inviteLink),
                                 hasPaidInviteLink = PaidInviteLinkLabel.isPaid(fullInfo.inviteLink),
                                 inviteLinkExpirationDate = InviteLinkExpiryLabel.expiryOf(fullInfo.inviteLink),
+                                inviteLinkExpiredMemberCount = InviteLinkExpiredMembersLabel.countOf(fullInfo.inviteLink),
                             )
                         }
                     }

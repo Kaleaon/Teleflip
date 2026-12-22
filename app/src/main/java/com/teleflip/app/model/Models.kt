@@ -550,6 +550,14 @@ data class ChatModel(
     // stale. Link text never stored.
     // Groups only. Display only.
     val inviteLinkExpirationDate: Int = 0,
+    // Slice 515: primary invite link
+    // expiredMemberCount from the same
+    // FullInfo inviteLink folds; 0 is
+    // unknown, no link, or nobody lapsed
+    // and renders nothing. Link text
+    // never stored. Groups only.
+    // Display only.
+    val inviteLinkExpiredMemberCount: Int = 0,
     // Whether this chat belongs to a
     // community, from TdApi
     // .SupergroupFullInfo.communityId

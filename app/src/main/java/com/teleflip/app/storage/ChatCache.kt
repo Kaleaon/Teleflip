@@ -385,6 +385,8 @@ data class CachedChat(
     val hasPaidInviteLink: Boolean = false,
     // Slice 513 invite-link expiry, cold-start; 0 omitted.
     val inviteLinkExpirationDate: Int = 0,
+    // Slice 515 expired invite members, cold-start; 0 omitted.
+    val inviteLinkExpiredMemberCount: Int = 0,
     // Slice 369 in-community marker,
     // persisted so it shows on cold start
     // before UpdateSupergroupFullInfo
@@ -858,6 +860,7 @@ data class CachedChat(
                     businessAwayCustomWindowDays,
                 ),
             hasPrimaryInviteLink = hasPrimaryInviteLink, hasPaidInviteLink = hasPaidInviteLink, inviteLinkExpirationDate = inviteLinkExpirationDate,
+            inviteLinkExpiredMemberCount = inviteLinkExpiredMemberCount,
             isHiddenInCommunity = isHiddenInCommunity, avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden,
             communityAddChatRequestCount = communityAddChatRequestCount, isMuted = isMuted, draftText = draftText,
             revenueState = RevenueStateLabel.stateOf(revenueWithdrawalEnabled, hasAvailableRevenue, hasRevenueBalance, hasRevenueTotal),
@@ -911,9 +914,8 @@ data class CachedChat(
             hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode, pendingRatingDate = pendingRatingDate, hasUserNote = hasUserNote,
             isSlowModeEnabled = isSlowModeEnabled, botHasDescriptionPhoto = botHasDescriptionPhoto, botHasDescriptionAnimation = botHasDescriptionAnimation,
             boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
-            memberCount = memberCount, botInfoState = packedBotInfoState(),
+            memberCount = memberCount, botInfoState = packedBotInfoState(), botGroupAdminRights = botGroupAdminRights,
             supergroupCreatedDate = supergroupCreatedDate, myRoleState = myRoleState, basicGroupState = basicGroupState,
-            botGroupAdminRights = botGroupAdminRights,
             publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
             hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, hasBotVerificationIcon = hasBotVerificationIcon,
             userLanguageCode = userLanguageCode, canEnablePaidMessages = canEnablePaidMessages, historyVisibleToNewMembers = historyVisibleToNewMembers,
@@ -964,7 +966,7 @@ data class CachedChat(
                 videoChatState = model.videoChatState, videoChatHasDefaultParticipant = model.videoChatHasDefaultParticipant,
                 pendingJoinRequestCount = model.pendingJoinRequestCount, hasEmojiStatus = model.hasEmojiStatus,
                 emojiStatusExpirationDate = model.emojiStatusExpirationDate, hasPaidInviteLink = model.hasPaidInviteLink,
-                inviteLinkExpirationDate = model.inviteLinkExpirationDate,
+                inviteLinkExpirationDate = model.inviteLinkExpirationDate, inviteLinkExpiredMemberCount = model.inviteLinkExpiredMemberCount,
                 hasReplyKeyboard = model.hasReplyKeyboard, businessStartPageTitle = model.businessStartPageTitle,
                 hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
                 hasEmojiBackground = model.hasEmojiBackground, businessStartPageMessage = model.businessStartPageMessage,
@@ -1945,6 +1947,8 @@ object ChatCacheCodec {
         w.trueBooleanField("hasPaidInviteLink", chat.hasPaidInviteLink)
         // Slice 513: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("inviteLinkExpirationDate", chat.inviteLinkExpirationDate)
+        // Slice 515: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("inviteLinkExpiredMemberCount", chat.inviteLinkExpiredMemberCount)
         // Slices 484-486: here for the same ceiling; false/0 omitted.
         w.trueBooleanField("isHiddenInCommunity", chat.isHiddenInCommunity)
         w.trueBooleanField("communityHistoryHidden", chat.communityHistoryHidden)
@@ -2106,6 +2110,7 @@ object ChatCacheCodec {
             hasBusinessStartPageSticker = fields["hasBusinessStartPageSticker"] == true,
             hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true, hasPaidInviteLink = fields["hasPaidInviteLink"] == true,
             inviteLinkExpirationDate = fieldInt(fields, "inviteLinkExpirationDate", 0),
+            inviteLinkExpiredMemberCount = fieldInt(fields, "inviteLinkExpiredMemberCount", 0),
             revenueWithdrawalEnabled = fields["revenueWithdrawalEnabled"] == true,
             isHiddenInCommunity = fields["isHiddenInCommunity"] == true, communityHistoryHidden = fields["communityHistoryHidden"] == true,
             communityAddChatRequestCount = fieldInt(fields, "communityAddChatRequestCount", 0),

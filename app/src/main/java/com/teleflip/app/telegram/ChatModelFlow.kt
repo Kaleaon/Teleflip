@@ -474,6 +474,7 @@ class ChatModelFlow(
                 hasPrimaryInviteLink = existingModel?.hasPrimaryInviteLink ?: false,
                 hasPaidInviteLink = existingModel?.hasPaidInviteLink ?: false,
                 inviteLinkExpirationDate = existingModel?.inviteLinkExpirationDate ?: 0,
+                inviteLinkExpiredMemberCount = existingModel?.inviteLinkExpiredMemberCount ?: 0,
                 isHiddenInCommunity = existingModel?.isHiddenInCommunity ?: false,
                 communityHistoryHidden = existingModel?.communityHistoryHidden ?: false,
                 communityAddChatRequestCount = existingModel?.communityAddChatRequestCount ?: 0,
