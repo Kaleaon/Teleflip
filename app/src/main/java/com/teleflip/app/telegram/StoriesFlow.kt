@@ -81,6 +81,7 @@ class StoriesFlow(
                 val story = sendQuery(TdApi.GetStory(chatId, storyId, false)) as TdApi.Story
                 val (kind, fileId, durationSeconds) = storyMedia(story.content)
                 val localPath = if (fileId > 0) downloadFileSuspending(fileId) else null
+                val repostOriginName = repostOriginName(story)
                 runCatching { sendQuery(TdApi.CloseStory(chatId, storyId)) }
                 callback(
                     StorySummary.StoryDetail(
@@ -102,6 +103,9 @@ class StoriesFlow(
                         isPostedToChatPage = story.isPostedToChatPage,
                         isBeingPosted = story.isBeingPosted,
                         isBeingEdited = story.isBeingEdited,
+                        isRepost = story.repostInfo != null,
+                        repostOriginName = repostOriginName,
+                        repostContentModified = story.repostInfo?.isContentModified == true,
                     ),
                     null,
                 )
@@ -111,6 +115,25 @@ class StoriesFlow(
             }
         }
     }
+
+    /**
+     * Repost origin name for the viewer label (slice
+     * 544): the hidden-user poster name TDLib hands
+     * us, or the public origin chat's title via the
+     * sender-name seam. Null for an original story
+     * or an unresolvable origin — the label then
+     * just says reposted, never a raw chat id.
+     * Display only; resolving a title marks nothing
+     * read.
+     */
+    private suspend fun repostOriginName(story: TdApi.Story): String? =
+        when (val origin = story.repostInfo?.origin) {
+            is TdApi.StoryOriginHiddenUser -> origin.posterName?.trim()?.takeIf { it.isNotEmpty() }
+            is TdApi.StoryOriginPublicStory ->
+                resolveSenderName(TdApi.MessageSenderChat(origin.chatId)).trim()
+                    .takeIf { it.isNotEmpty() && it != "Unknown" && !it.startsWith("Chat ") }
+            else -> null
+        }
 
     /**
      * Kind + downloadable file for one story's content (A2 steps

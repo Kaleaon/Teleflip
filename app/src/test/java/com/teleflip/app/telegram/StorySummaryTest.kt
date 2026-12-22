@@ -239,6 +239,16 @@ class StorySummaryTest {
         assertEquals("\n\n⏳ Posting…", StoryActionsHelper.postingStateSuffix(true, false))
         assertEquals("\n\n✏️ Editing…", StoryActionsHelper.postingStateSuffix(false, true))
         assertEquals("\n\n⏳ Posting…\n\n✏️ Editing…", StoryActionsHelper.postingStateSuffix(true, true))
+        assertFalse(defaults.isRepost)
+        assertNull(defaults.repostOriginName)
+        assertFalse(defaults.repostContentModified)
+        assertNull(StoryActionsHelper.repostSuffix(false, "Alice", true))
+        assertEquals("\n\n🔁 Reposted", StoryActionsHelper.repostSuffix(true, null, false))
+        assertEquals("\n\n🔁 Reposted from Alice", StoryActionsHelper.repostSuffix(true, " Alice ", false))
+        assertEquals(
+            "\n\n🔁 Reposted from Alice · content modified",
+            StoryActionsHelper.repostSuffix(true, "Alice", true),
+        )
         assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
         assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
 
@@ -258,6 +268,9 @@ class StorySummaryTest {
                 hasExpiredViewers = true,
                 isPostedToChatPage = true,
                 isBeingPosted = true,
+                isRepost = true,
+                repostOriginName = "Alice",
+                repostContentModified = true,
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -271,8 +284,12 @@ class StorySummaryTest {
         assertTrue(rich.isPostedToChatPage)
         assertTrue(rich.isBeingPosted)
         assertFalse(rich.isBeingEdited)
+        assertTrue(rich.isRepost)
+        assertEquals("Alice", rich.repostOriginName)
+        assertTrue(rich.repostContentModified)
         assertEquals(
-            "Sunset\n\n⏳ Posting…\n\n🔒 Visible only to you\n\n📌 Posted to chat page",
+            "Sunset\n\n⏳ Posting…\n\n🔒 Visible only to you\n\n📌 Posted to chat page" +
+                "\n\n🔁 Reposted from Alice · content modified",
             StoryActionsHelper.detailCaption("Sunset", rich),
         )
     }

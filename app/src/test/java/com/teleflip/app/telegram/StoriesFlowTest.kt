@@ -50,6 +50,7 @@ class StoriesFlowTest {
                 isPostedToChatPage = true
                 isBeingPosted = true
                 isBeingEdited = true
+                repostInfo = TdApi.StoryRepostInfo(TdApi.StoryOriginPublicStory(999L, 3), true)
                 chosenReactionType = TdApi.ReactionTypeEmoji("🔥")
                 interactionInfo = TdApi.StoryInteractionInfo(42, 3, 9, longArrayOf())
                 content = TdApi.StoryContentLive()
@@ -66,6 +67,9 @@ class StoriesFlowTest {
                 },
                 hasClient = { true },
                 downloadFileSuspending = { null },
+                resolveSenderName = { sender ->
+                    if ((sender as? TdApi.MessageSenderChat)?.chatId == 999L) "Origin Chat" else ""
+                },
             )
 
         var detail: StorySummary.StoryDetail? = null
@@ -90,6 +94,9 @@ class StoriesFlowTest {
         assertTrue(detail!!.isPostedToChatPage)
         assertTrue(detail!!.isBeingPosted)
         assertTrue(detail!!.isBeingEdited)
+        assertTrue(detail!!.isRepost)
+        assertEquals("Origin Chat", detail!!.repostOriginName)
+        assertTrue(detail!!.repostContentModified)
     }
 
     @Test

@@ -198,6 +198,18 @@ object StorySummary {
         // finished story in the viewer.
         val isBeingPosted: Boolean = false,
         val isBeingEdited: Boolean = false,
+        // Slice 544: TdApi.Story.repostInfo.
+        // Positive-only: null repostInfo = an original
+        // story (or unknown) and stays silent; present
+        // means this story was reposted from another
+        // poster, which looked identical to an original
+        // in the viewer. Origin name is the hidden-user
+        // poster name, or the public origin chat title
+        // when it resolves; content-modified names that
+        // the repost changed the original content.
+        val isRepost: Boolean = false,
+        val repostOriginName: String? = null,
+        val repostContentModified: Boolean = false,
     )
 
     data class StoryInteractionItem(
@@ -435,20 +447,41 @@ object StoryActionsHelper {
     }
 
     /**
+     * Viewer suffix for a reposted story (slice
+     * 544): a line naming the repost, its origin
+     * when known, and whether the content was
+     * modified, or null for an original story.
+     * Display only; never reposts anything.
+     */
+    fun repostSuffix(
+        isRepost: Boolean,
+        originName: String?,
+        contentModified: Boolean,
+    ): String? {
+        if (!isRepost) return null
+        val origin = originName?.trim()?.takeIf { it.isNotEmpty() }
+        val from = if (origin != null) " from $origin" else ""
+        val modified = if (contentModified) " · content modified" else ""
+        return "\n\n🔁 Reposted$from$modified"
+    }
+
+    /**
      * Caption (or body) text with the display-only
      * story suffixes appended: posting state (slice
-     * 543), self-only (slice 540), then
-     * posted-to-chat-page (slice 542). Takes the
-     * detail so callers stay one short line and the
-     * Elvis chain stays out of the dialogs, keeping
-     * their complexity and size in budget.
+     * 543), self-only (slice 540),
+     * posted-to-chat-page (slice 542), then repost
+     * attribution (slice 544). Takes the detail so
+     * callers stay one short line and the Elvis
+     * chain stays out of the dialogs, keeping their
+     * complexity and size in budget.
      */
     fun detailCaption(
         caption: String?,
         detail: StorySummary.StoryDetail,
     ): String =
         (caption ?: "") + (postingStateSuffix(detail.isBeingPosted, detail.isBeingEdited) ?: "") +
-            (selfOnlySuffix(detail.isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(detail.isPostedToChatPage) ?: "")
+            (selfOnlySuffix(detail.isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(detail.isPostedToChatPage) ?: "") +
+            (repostSuffix(detail.isRepost, detail.repostOriginName, detail.repostContentModified) ?: "")
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"
