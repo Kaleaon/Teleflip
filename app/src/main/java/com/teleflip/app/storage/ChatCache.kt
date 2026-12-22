@@ -17,6 +17,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.RevenueStateLabel
 import java.io.BufferedWriter
 import java.io.File
 
@@ -772,6 +773,8 @@ data class CachedChat(
     val botHasAffiliateProgram: Boolean = false,
     // Slice 437 bot can-verify marker, cold-start.
     val botCanVerifyAccounts: Boolean = false,
+    // Slice 511 bot verification-description marker, cold-start.
+    val botCanSetVerificationDescription: Boolean = false,
     // Slice 438 bot group-admin-rights marker, cold-start.
     val botGroupAdminRights: Boolean = false,
     // Slice 439 bot channel-admin-rights marker, cold-start.
@@ -840,8 +843,8 @@ data class CachedChat(
                 ),
             hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
-            isMuted = isMuted, revenueWithdrawalEnabled = revenueWithdrawalEnabled, hasAvailableRevenue = hasAvailableRevenue,
-            draftText = draftText, hasRevenueBalance = hasRevenueBalance, hasRevenueTotal = hasRevenueTotal,
+            isMuted = isMuted, revenueState = RevenueStateLabel.stateOf(revenueWithdrawalEnabled, hasAvailableRevenue, hasRevenueBalance, hasRevenueTotal),
+            draftText = draftText, botCanSetVerificationDescription = botCanSetVerificationDescription,
             pinnedMessageIds = pinnedMessageIds, basicGroupCreatedByYou = basicGroupCreatedByYou,
             isArchived = isArchived, folderName = folderName, folderPositions = folderPositions,
             order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount, lastMessageDate = lastMessageDate, lastMessageId = lastMessageId,
@@ -950,7 +953,7 @@ data class CachedChat(
                 hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
                 hasEmojiBackground = model.hasEmojiBackground, businessStartPageMessage = model.businessStartPageMessage,
                 hasBusinessBotManageBar = model.hasBusinessBotManageBar, actionBarState = model.actionBarState,
-                ratingProgressPercent = model.ratingProgressPercent,
+                ratingProgressPercent = model.ratingProgressPercent, botCanSetVerificationDescription = model.botCanSetVerificationDescription,
                 hasTextComposition = model.hasTextComposition, textCompositionFixText = model.textCompositionFixText,
                 availableReactionsState = model.availableReactionsState, textCompositionAddEmojis = model.textCompositionAddEmojis,
                 hasMessageSenderChoice = model.hasMessageSenderChoice, aiTranslateLanguage = model.aiTranslateLanguage,
@@ -1898,6 +1901,8 @@ object ChatCacheCodec {
         w.trueBooleanField("hasBusinessStartPageSticker", chat.hasBusinessStartPageSticker)
         // Slice 510: here for the same ceiling; empty omitted.
         w.nonEmptyStringField("businessOpeningHoursTimeZoneId", chat.businessOpeningHoursTimeZoneId.trim())
+        // Slice 511: here for the same ceiling; false omitted.
+        w.trueBooleanField("botCanSetVerificationDescription", chat.botCanSetVerificationDescription)
         w.nonZeroIntField("businessGreetingInactivityDays", chat.businessGreetingInactivityDays.coerceAtLeast(0))
         w.trueBooleanField("isReadOnlyGroup", chat.isReadOnlyGroup)
         w.trueBooleanField("isTextOnlyGroup", chat.isTextOnlyGroup)
@@ -2074,7 +2079,7 @@ object ChatCacheCodec {
             pendingRatingDate = fieldInt(fields, "pendingRatingDate", 0),
             hasUserNote = fields["hasUserNote"] == true, hasAvailableRevenue = fields["hasAvailableRevenue"] == true,
             hasGroupStickerSet = fields["hasGroupStickerSet"] == true, hasRevenueBalance = fields["hasRevenueBalance"] == true,
-            hasRevenueTotal = fields["hasRevenueTotal"] == true,
+            hasRevenueTotal = fields["hasRevenueTotal"] == true, botCanSetVerificationDescription = fields["botCanSetVerificationDescription"] == true,
             canEnablePaidMessages = fields["canEnablePaidMessages"] == true,
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,

@@ -562,38 +562,19 @@ data class ChatModel(
     // .addChatRequestCount); 0 is none or unknown and
     // renders nothing. Display only.
     val communityAddChatRequestCount: Int = 0,
-    // Slice 487: revenue withdrawal enabled for
-    // this chat (ChatRevenueAmount
-    // .withdrawalEnabled via the previously
-    // undispatched UpdateChatRevenueAmount);
-    // false is disabled or unknown and renders
-    // nothing. Display only.
-    val revenueWithdrawalEnabled: Boolean = false,
-    // Slice 488: revenue available to withdraw
-    // (ChatRevenueAmount.availableAmount > 0
-    // via UpdateChatRevenueAmount); raw amount
-    // and currency never stored or shown.
-    // False is none or unknown and renders
-    // nothing. Display only.
-    val hasAvailableRevenue: Boolean = false,
-    // Slice 489: revenue balance held for
-    // this chat (ChatRevenueAmount
-    // .balanceAmount > 0 via
-    // UpdateChatRevenueAmount), distinct
-    // from the available-to-withdraw part;
-    // raw amount and currency never stored
-    // or shown. False is none or unknown
-    // and renders nothing. Display only.
-    val hasRevenueBalance: Boolean = false,
-    // Slice 490: cumulative revenue earned
-    // by this chat (ChatRevenueAmount
-    // .totalAmount > 0 via
-    // UpdateChatRevenueAmount), distinct
-    // from balance/available parts; raw
-    // amount and currency never stored or
-    // shown. False is none or unknown and
-    // renders nothing. Display only.
-    val hasRevenueTotal: Boolean = false,
+    // Slices 487-490 packed (slice 511):
+    // revenue state mask from
+    // UpdateChatRevenueAmount -- bit 1
+    // withdrawal enabled, bit 2 revenue
+    // available, bit 4 revenue balance,
+    // bit 8 revenue earned in total. Raw
+    // amounts and currency never stored
+    // or shown. 0 is none or unknown and
+    // renders nothing. Packing the four
+    // former Boolean slots frees three
+    // constructor slots at the JVM
+    // 255-slot limit. Display only.
+    val revenueState: Int = 0,
     // Whether this supergroup was upgraded
     // from a basic group, from TdApi
     // .SupergroupFullInfo
@@ -1537,6 +1518,13 @@ data class ChatModel(
     // presence; positive-only, organization/
     // icon/description never stored.
     val botCanVerifyAccounts: Boolean = false,
+    // Slice 511: botInfo
+    // .verificationParameters
+    // .canSetCustomDescription, in a
+    // slot the revenue mask pack freed;
+    // positive-only, organization/icon/
+    // description never stored.
+    val botCanSetVerificationDescription: Boolean = false,
     // Slice 438: botInfo.defaultGroup-
     // AdministratorRights presence;
     // positive-only, rights never stored.
@@ -1660,6 +1648,18 @@ data class ChatModel(
     /** Slice 508 weekly open quarter-hours, 0 when unknown/none. */
     val businessOpeningHoursWeeklyQuarterHours: Int
         get() = BusinessOpeningHoursLabel.weeklyQuarterHoursOf(businessOpeningHoursState)
+
+    /** Slice 487 withdrawal flag, derived from the packed [revenueState]. */
+    val revenueWithdrawalEnabled: Boolean get() = RevenueStateLabel.withdrawalEnabledOf(revenueState)
+
+    /** Slice 488 available flag, derived from the packed [revenueState]. */
+    val hasAvailableRevenue: Boolean get() = RevenueStateLabel.hasAvailableOf(revenueState)
+
+    /** Slice 489 balance flag, derived from the packed [revenueState]. */
+    val hasRevenueBalance: Boolean get() = RevenueStateLabel.hasBalanceOf(revenueState)
+
+    /** Slice 490 earned-total flag, derived from the packed [revenueState]. */
+    val hasRevenueTotal: Boolean get() = RevenueStateLabel.hasTotalOf(revenueState)
 
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {

@@ -324,6 +324,7 @@ class ChatModelFlow(
                 // carry over so a refresh does not wipe
                 // the last reported story state.
                 activeStoryState = existingModel?.activeStoryState ?: 0, botCanVerifyAccounts = existingModel?.botCanVerifyAccounts ?: false,
+                botCanSetVerificationDescription = existingModel?.botCanSetVerificationDescription ?: false,
                 botGroupAdminRights = existingModel?.botGroupAdminRights ?: false, botShortDescription = existingModel?.botShortDescription ?: "",
                 botDescription = existingModel?.botDescription ?: "", botHasDescriptionPhoto = existingModel?.botHasDescriptionPhoto ?: false,
                 botChannelAdminRights = existingModel?.botChannelAdminRights ?: false, botCanEdit = existingModel?.botCanEdit ?: false,
@@ -470,10 +471,10 @@ class ChatModelFlow(
                 noVideoCalls = existingModel?.noVideoCalls ?: false, hasProfileAudio = existingModel?.hasProfileAudio ?: false, hasCustomSound = hasCustomSound,
                 previewHidden = previewHidden, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound,
                 muteUntilEpochSeconds = muteUntilEpochSeconds, historyVisibleToNewMembers = existingModel?.historyVisibleToNewMembers ?: false,
-                hasGroupStickerSet = existingModel?.hasGroupStickerSet ?: false, revenueWithdrawalEnabled = existingModel?.revenueWithdrawalEnabled ?: false,
-                hasPrimaryInviteLink = existingModel?.hasPrimaryInviteLink ?: false, hasAvailableRevenue = existingModel?.hasAvailableRevenue ?: false,
-                isHiddenInCommunity = existingModel?.isHiddenInCommunity ?: false, hasRevenueBalance = existingModel?.hasRevenueBalance ?: false,
-                communityHistoryHidden = existingModel?.communityHistoryHidden ?: false, hasRevenueTotal = existingModel?.hasRevenueTotal ?: false,
+                hasGroupStickerSet = existingModel?.hasGroupStickerSet ?: false, revenueState = existingModel?.revenueState ?: 0,
+                hasPrimaryInviteLink = existingModel?.hasPrimaryInviteLink ?: false,
+                isHiddenInCommunity = existingModel?.isHiddenInCommunity ?: false,
+                communityHistoryHidden = existingModel?.communityHistoryHidden ?: false,
                 communityAddChatRequestCount = existingModel?.communityAddChatRequestCount ?: 0,
             )
 

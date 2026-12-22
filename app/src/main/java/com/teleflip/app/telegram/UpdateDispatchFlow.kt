@@ -26,6 +26,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PrimaryInviteLinkLabel
+import com.teleflip.app.model.RevenueStateLabel
 import com.teleflip.app.model.TdlibErrorPolicy
 import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.UserRatingLabel
@@ -242,6 +243,7 @@ class UpdateDispatchFlow(
                             botCanManageEmojiStatus = fullInfo.botInfo?.canManageEmojiStatus ?: false, botHasMenuButton = fullInfo.botInfo?.menuButton != null,
                             hasPersonalChat = fullInfo.personalChatId != 0L, botHasAffiliateProgram = fullInfo.botInfo?.affiliateProgram != null,
                             hasSharedTheme = fullInfo.shareTheme != null, botCanVerifyAccounts = fullInfo.botInfo?.verificationParameters != null,
+                            botCanSetVerificationDescription = fullInfo.botInfo?.verificationParameters?.canSetCustomDescription == true,
                             botVerified = fullInfo.botVerification != null,
                             botVerificationDescription =
                                 BotVerificationDescriptionLabel.normalize(fullInfo.botVerification?.customDescription?.text),
@@ -1015,24 +1017,10 @@ private fun applyChatRevenueAmount(
         (update.revenueAmount?.balanceAmount ?: 0L) > 0L
     val hasRevenueTotal =
         (update.revenueAmount?.totalAmount ?: 0L) > 0L
+    val revenueState =
+        RevenueStateLabel.stateOf(revenueWithdrawalEnabled, hasAvailableRevenue, hasRevenueBalance, hasRevenueTotal)
     mutateChat(update.chatId) {
-        val revenueChanged =
-            listOf(
-                it.revenueWithdrawalEnabled != revenueWithdrawalEnabled,
-                it.hasAvailableRevenue != hasAvailableRevenue,
-                it.hasRevenueBalance != hasRevenueBalance,
-                it.hasRevenueTotal != hasRevenueTotal,
-            ).any { changed -> changed }
-        if (revenueChanged) {
-            it.copy(
-                revenueWithdrawalEnabled = revenueWithdrawalEnabled,
-                hasAvailableRevenue = hasAvailableRevenue,
-                hasRevenueBalance = hasRevenueBalance,
-                hasRevenueTotal = hasRevenueTotal,
-            )
-        } else {
-            it
-        }
+        if (it.revenueState != revenueState) it.copy(revenueState = revenueState) else it
     }
 }
 
