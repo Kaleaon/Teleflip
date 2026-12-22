@@ -469,6 +469,8 @@ data class CachedChat(
     val businessOpeningHoursIntervalCount: Int = 0,
     // Slice 504 business opening-hours days covered, cold-start.
     val businessOpeningHoursDaysCovered: Int = 0,
+    // Slice 508 business opening-hours weekly open quarter-hours, cold-start.
+    val businessOpeningHoursWeeklyQuarterHours: Int = 0,
     val hasBusinessLocation: Boolean = false,
     // Slice 500 business location detail code, cold-start.
     val businessLocationDetailCode: Int = 0,
@@ -807,7 +809,12 @@ data class CachedChat(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
             lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage, time = time,
             businessOpeningHoursState =
-                BusinessOpeningHoursLabel.stateOf(hasBusinessOpeningHours, businessOpeningHoursIntervalCount, businessOpeningHoursDaysCovered),
+                BusinessOpeningHoursLabel.stateOf(
+                    hasBusinessOpeningHours,
+                    businessOpeningHoursIntervalCount,
+                    businessOpeningHoursDaysCovered,
+                    businessOpeningHoursWeeklyQuarterHours,
+                ),
             businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation, businessLocationDetailCode), unreadCount = unreadCount,
             businessGreetingState =
                 BusinessGreetingLabel.stateOf(
@@ -832,8 +839,7 @@ data class CachedChat(
             draftText = draftText, hasRevenueBalance = hasRevenueBalance, hasRevenueTotal = hasRevenueTotal,
             pinnedMessageIds = pinnedMessageIds, basicGroupCreatedByYou = basicGroupCreatedByYou,
             isArchived = isArchived, folderName = folderName, folderPositions = folderPositions,
-            order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount,
-            lastMessageDate = lastMessageDate, lastMessageId = lastMessageId,
+            order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount, lastMessageDate = lastMessageDate, lastMessageId = lastMessageId,
             isMarkedUnread = isMarkedUnread, avatarPath = avatarPath,
             unreadMentionCount = unreadMentionCount, unreadReactionCount = unreadReactionCount, unreadPollVoteCount = unreadPollVoteCount,
             hasScheduledMessages = hasScheduledMessages, hasProtectedContent = hasProtectedContent, viewAsTopics = viewAsTopics,
@@ -848,9 +854,7 @@ data class CachedChat(
             aiTranslateLanguage = aiTranslateLanguage, aiStyleName = aiStyleName,
             hasMessageSenderChoice = hasMessageSenderChoice, isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
             isTextOnlyGroup = isTextOnlyGroup, isReactionsOffGroup = isReactionsOffGroup, isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
-            isPinningOffGroup = isPinningOffGroup,
-            isInvitesOffGroup = isInvitesOffGroup,
-            isOtherMessagesOffGroup = isOtherMessagesOffGroup,
+            isPinningOffGroup = isPinningOffGroup, isInvitesOffGroup = isInvitesOffGroup, isOtherMessagesOffGroup = isOtherMessagesOffGroup,
             isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
             isInfoLockedGroup = isInfoLockedGroup, botHasWebAppColors = botHasWebAppColors,
             isTopicsLockedGroup = isTopicsLockedGroup, hasAnimatedChatPhoto = hasAnimatedChatPhoto, businessBotPaused = businessBotPaused,
@@ -884,9 +888,8 @@ data class CachedChat(
             isSlowModeEnabled = isSlowModeEnabled, botHasDescriptionPhoto = botHasDescriptionPhoto, botHasDescriptionAnimation = botHasDescriptionAnimation,
             boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
             memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews, botCanManageEmojiStatus = botCanManageEmojiStatus,
-            supergroupCreatedDate = supergroupCreatedDate, botHasMenuButton = botHasMenuButton,
-            myRoleState = myRoleState, botHasAffiliateProgram = botHasAffiliateProgram,
-            basicGroupState = basicGroupState, botCanVerifyAccounts = botCanVerifyAccounts, botGroupAdminRights = botGroupAdminRights,
+            supergroupCreatedDate = supergroupCreatedDate, botHasMenuButton = botHasMenuButton, myRoleState = myRoleState, basicGroupState = basicGroupState,
+            botHasAffiliateProgram = botHasAffiliateProgram, botCanVerifyAccounts = botCanVerifyAccounts, botGroupAdminRights = botGroupAdminRights,
             publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
             hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, hasBotVerificationIcon = hasBotVerificationIcon,
             userLanguageCode = userLanguageCode, canEnablePaidMessages = canEnablePaidMessages, historyVisibleToNewMembers = historyVisibleToNewMembers,
@@ -910,8 +913,7 @@ data class CachedChat(
                 time = model.time, businessBotCannotReply = model.businessBotCannotReply,
                 unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername, hasSecondaryUsername = model.hasSecondaryUsername,
                 hasBotVerificationIcon = model.hasBotVerificationIcon, incomingPaidMessageStarCount = model.incomingPaidMessageStarCount,
-                chatType = model.chatType, avatarLetters = model.avatarLetters,
-                isPinned = model.isPinned, photoByYou = model.photoByYou,
+                chatType = model.chatType, avatarLetters = model.avatarLetters, isPinned = model.isPinned, photoByYou = model.photoByYou,
                 avatarFileId = model.avatarFileId, hasUserNote = model.hasUserNote,
                 isMuted = model.isMuted, historyVisibleToNewMembers = model.historyVisibleToNewMembers,
                 draftText = model.draftText, hasGroupStickerSet = model.hasGroupStickerSet,
@@ -921,6 +923,7 @@ data class CachedChat(
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
                 businessOpeningHoursIntervalCount = model.businessOpeningHoursIntervalCount,
                 businessOpeningHoursDaysCovered = model.businessOpeningHoursDaysCovered,
+                businessOpeningHoursWeeklyQuarterHours = model.businessOpeningHoursWeeklyQuarterHours,
                 lastMessageDate = model.lastMessageDate, businessGreetingNamedChats = model.businessGreetingNamedChats,
                 hasBusinessGreetingMessage = model.hasBusinessGreetingMessage, businessGreetingRecipientsCode = model.businessGreetingRecipientsCode,
                 lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
@@ -1949,6 +1952,8 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessAwayNamedChats", chat.businessAwayNamedChats.coerceIn(0, 1000))
         // Slice 507: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessAwayCustomWindowDays", chat.businessAwayCustomWindowDays.coerceIn(0, 1000))
+        // Slice 508: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("businessOpeningHoursWeeklyQuarterHours", chat.businessOpeningHoursWeeklyQuarterHours.coerceIn(0, 672))
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2085,6 +2090,7 @@ object ChatCacheCodec {
             businessAwayRecipientsCode = fieldInt(fields, "businessAwayRecipientsCode", 0).coerceIn(0, 32),
             businessAwayNamedChats = fieldInt(fields, "businessAwayNamedChats", 0).coerceIn(0, 1000),
             businessAwayCustomWindowDays = fieldInt(fields, "businessAwayCustomWindowDays", 0).coerceIn(0, 1000),
+            businessOpeningHoursWeeklyQuarterHours = fieldInt(fields, "businessOpeningHoursWeeklyQuarterHours", 0).coerceIn(0, 672),
         )
 
     fun encodeMessage(message: CachedMessage): String {

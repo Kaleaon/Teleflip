@@ -8,12 +8,11 @@ class BusinessOpeningHoursLabelTest {
     @Test
     fun noneRendersNothing() {
         assertNull(BusinessOpeningHoursLabel.metaSuffix(false))
-        assertNull(BusinessOpeningHoursLabel.contentDescription(false))
-        assertNull(BusinessOpeningHoursLabel.intervalMetaSuffix(0))
         assertNull(BusinessOpeningHoursLabel.intervalContentDescription(0))
-        assertNull(BusinessOpeningHoursLabel.intervalMetaSuffix(-1))
-        assertNull(BusinessOpeningHoursLabel.daysMetaSuffix(0))
+        assertNull(BusinessOpeningHoursLabel.intervalContentDescription(-1))
         assertNull(BusinessOpeningHoursLabel.daysContentDescription(8))
+        assertNull(BusinessOpeningHoursLabel.weeklyContentDescription(0))
+        assertNull(BusinessOpeningHoursLabel.weeklyContentDescription(673))
     }
 
     @Test
@@ -32,19 +31,27 @@ class BusinessOpeningHoursLabelTest {
         assertEquals(2, BusinessOpeningHoursLabel.daysCoveredOf(listOf(1380 to 1500)))
         assertEquals(7, BusinessOpeningHoursLabel.daysCoveredOf(listOf(0 to 10080)))
         assertEquals(2, BusinessOpeningHoursLabel.daysCoveredOf(listOf(10020 to 10140)))
+        assertEquals(129601358, BusinessOpeningHoursLabel.stateOf(true, 7, 5, 162))
+        assertEquals(7, BusinessOpeningHoursLabel.intervalCountOf(129601358))
+        assertEquals(5, BusinessOpeningHoursLabel.daysCoveredOf(129601358))
+        assertEquals(0, BusinessOpeningHoursLabel.weeklyQuarterHoursOf(62))
+        assertEquals(162, BusinessOpeningHoursLabel.weeklyQuarterHoursOf(129601358))
+        assertEquals(0, BusinessOpeningHoursLabel.weeklyQuarterHoursOf(emptyList()))
+        assertEquals(32, BusinessOpeningHoursLabel.weeklyQuarterHoursOf(listOf(540 to 1020)))
+        assertEquals(672, BusinessOpeningHoursLabel.weeklyQuarterHoursOf(listOf(0 to 10080, 0 to 10080)))
     }
 
     @Test
     fun intervalCountRendersSuffixAndSpokenForm() {
         assertEquals(
-            " \u00b7 business hours in 1 weekly interval",
-            BusinessOpeningHoursLabel.intervalMetaSuffix(1),
+            "business hours in 1 weekly interval",
+            BusinessOpeningHoursLabel.intervalContentDescription(1),
         )
         assertEquals(
             "business hours in 7 weekly intervals",
             BusinessOpeningHoursLabel.intervalContentDescription(7),
         )
-        assertEquals(" \u00b7 business hours on 1 day a week", BusinessOpeningHoursLabel.daysMetaSuffix(1))
+        assertEquals("business hours on 1 day a week", BusinessOpeningHoursLabel.daysContentDescription(1))
         assertEquals("business hours on 5 days a week", BusinessOpeningHoursLabel.daysContentDescription(5))
         assertEquals("business hours every day", BusinessOpeningHoursLabel.daysContentDescription(7))
     }
@@ -55,9 +62,10 @@ class BusinessOpeningHoursLabelTest {
             " · business hours",
             BusinessOpeningHoursLabel.metaSuffix(true),
         )
-        assertEquals(
-            "business hours",
-            BusinessOpeningHoursLabel.contentDescription(true),
-        )
+        assertEquals("open 45 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(3))
+        assertEquals("open 1 hour a week", BusinessOpeningHoursLabel.weeklyContentDescription(4))
+        assertEquals("open 1 hour 30 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(6))
+        assertEquals("open 40 hours 30 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(162))
+        assertEquals("open 168 hours a week", BusinessOpeningHoursLabel.weeklyContentDescription(672))
     }
 }

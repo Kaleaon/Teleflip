@@ -271,8 +271,10 @@ class UpdateDispatchFlow(
                             businessStartPageMessage = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.message),
                             businessOpeningHoursState =
                                 fullInfo.businessInfo?.let { it.openingHours?.openingHours ?: it.localOpeningHours?.openingHours }?.let { intervals ->
+                                    val spans = intervals.map { it.startMinute to it.endMinute }
                                     BusinessOpeningHoursLabel.stateOf(
-                                        true, intervals.size, BusinessOpeningHoursLabel.daysCoveredOf(intervals.map { it.startMinute to it.endMinute }),
+                                        true, intervals.size, BusinessOpeningHoursLabel.daysCoveredOf(spans),
+                                        BusinessOpeningHoursLabel.weeklyQuarterHoursOf(spans),
                                     )
                                 } ?: BusinessOpeningHoursLabel.stateOf(
                                     fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false, 0,

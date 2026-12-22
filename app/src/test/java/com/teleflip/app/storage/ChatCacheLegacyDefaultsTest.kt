@@ -115,7 +115,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals("", legacy?.businessStartPageTitle)
         assertEquals("", legacy?.businessStartPageMessage)
         assertEquals(
-            listOf(false, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            listOf(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
             listOf(
                 legacy?.businessAwayOfflineOnly,
                 legacy?.businessAwayScheduleCode,
@@ -127,6 +127,7 @@ class ChatCacheLegacyDefaultsTest {
                 legacy?.businessGreetingNamedChats,
                 legacy?.businessAwayNamedChats,
                 legacy?.businessAwayCustomWindowDays,
+                legacy?.businessOpeningHoursWeeklyQuarterHours,
             ),
         )
         assertEquals(false, legacy?.canSetLocation)

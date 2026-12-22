@@ -24,7 +24,12 @@ package com.teleflip.app.model
  * seven intervals could be one a
  * day or seven in a single day,
  * and the count alone never said
- * which. The interval times, the
+ * which. Slice 508 folds the total
+ * weekly open time (in quarter
+ * hours): the count and days never
+ * said whether those intervals add
+ * up to a few hours or most of the
+ * week. The interval times, the
  * time zone id,
  * and the time-varying nextOpenIn /
  * nextCloseIn countdowns are never
@@ -37,27 +42,43 @@ object BusinessOpeningHoursLabel {
     /**
      * Packed state for ChatModel.businessOpeningHoursState:
      * 0 none, else 1 + intervalCount * 8 + daysCovered
-     * (slice 504; days 0 unknown, else 1..7). The cache
-     * stores presence, count, and days as separate fields,
-     * so re-encoding the in-memory state loses nothing
+     * (slice 504; days 0 unknown, else 1..7) + 800008 *
+     * weeklyQuarterHours (slice 508; 0 unknown, else
+     * 1..672, so a zero weekly total keeps the slice-504
+     * encoding byte-identical). The cache stores presence,
+     * count, days, and weekly total as separate fields, so
+     * re-encoding the in-memory state loses nothing
      * persisted.
      */
     fun stateOf(
         hasBusinessOpeningHours: Boolean,
         intervalCount: Int,
         daysCovered: Int = 0,
+        weeklyQuarterHours: Int = 0,
     ): Int =
         if (!hasBusinessOpeningHours) {
             0
         } else {
-            1 + intervalCount.coerceIn(0, 100_000) * 8 + daysCovered.coerceIn(0, 7)
+            1 + intervalCount.coerceIn(0, 100_000) * 8 + daysCovered.coerceIn(0, 7) +
+                800_008 * weeklyQuarterHours.coerceIn(0, 672)
         }
 
     /** Weekly interval count (0 unknown/none) from a packed state. */
-    fun intervalCountOf(businessOpeningHoursState: Int): Int = if (businessOpeningHoursState <= 0) 0 else (businessOpeningHoursState - 1) / 8
+    fun intervalCountOf(businessOpeningHoursState: Int): Int = if (businessOpeningHoursState <= 0) 0 else (businessOpeningHoursState - 1) % 800_008 / 8
 
     /** Days of the week covered (0 unknown/none) from a packed state. */
-    fun daysCoveredOf(businessOpeningHoursState: Int): Int = if (businessOpeningHoursState <= 0) 0 else (businessOpeningHoursState - 1) % 8
+    fun daysCoveredOf(businessOpeningHoursState: Int): Int = if (businessOpeningHoursState <= 0) 0 else (businessOpeningHoursState - 1) % 800_008 % 8
+
+    /** Weekly open quarter-hours (0 unknown/none) from a packed state. */
+    fun weeklyQuarterHoursOf(businessOpeningHoursState: Int): Int = if (businessOpeningHoursState <= 0) 0 else (businessOpeningHoursState - 1) / 800_008
+
+    /**
+     * Total weekly open time in quarter hours from
+     * minute-of-week intervals (slice 508), floored to a
+     * whole quarter hour and capped at a full week.
+     * Interval times themselves are never stored.
+     */
+    fun weeklyQuarterHoursOf(intervals: List<Pair<Int, Int>>): Int = intervals.sumOf { (s, e) -> (e - s).coerceIn(0, 10_080) }.coerceAtMost(10_080) / 15
 
     /**
      * Days of the week touched by minute-of-week intervals
@@ -79,15 +100,6 @@ object BusinessOpeningHoursLabel {
     /** Meta-line suffix after the chat-list time, or null. */
     fun metaSuffix(hasBusinessOpeningHours: Boolean): String? = if (hasBusinessOpeningHours) " · business hours" else null
 
-    /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasBusinessOpeningHours: Boolean): String? = if (hasBusinessOpeningHours) "business hours" else null
-
-    /** Meta-line suffix for the weekly interval count (slice 501), or null when unknown. */
-    fun intervalMetaSuffix(intervalCount: Int): String? = intervalContentDescription(intervalCount)?.let { " \u00b7 $it" }
-
-    /** Meta-line suffix for days covered (slice 504), or null when unknown. */
-    fun daysMetaSuffix(daysCovered: Int): String? = daysContentDescription(daysCovered)?.let { " \u00b7 $it" }
-
     /** Spoken days-covered form for accessibility, or null when unknown. */
     fun daysContentDescription(daysCovered: Int): String? =
         when (daysCovered) {
@@ -95,6 +107,17 @@ object BusinessOpeningHoursLabel {
             7 -> "business hours every day"
             in 2..6 -> "business hours on $daysCovered days a week"
             else -> null
+        }
+
+    /** Spoken weekly open-time form (slice 508), or null when unknown. */
+    fun weeklyContentDescription(weeklyQuarterHours: Int): String? =
+        when {
+            weeklyQuarterHours !in 1..672 -> null
+            weeklyQuarterHours < 4 -> "open ${weeklyQuarterHours * 15} minutes a week"
+            weeklyQuarterHours % 4 == 0 ->
+                if (weeklyQuarterHours == 4) "open 1 hour a week" else "open ${weeklyQuarterHours / 4} hours a week"
+            weeklyQuarterHours < 8 -> "open 1 hour ${(weeklyQuarterHours % 4) * 15} minutes a week"
+            else -> "open ${weeklyQuarterHours / 4} hours ${(weeklyQuarterHours % 4) * 15} minutes a week"
         }
 
     /** Spoken interval-count form for accessibility, or null when unknown. */
