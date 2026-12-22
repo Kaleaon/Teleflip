@@ -415,10 +415,7 @@ class StoriesFlow(
         storyId: Int,
         callback: (Boolean, String?) -> Unit,
     ) {
-        if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
-            return
-        }
+        if (!hasClient()) return callback(false, "TDLib is not initialized")
         scope.launch {
             try {
                 sendQuery(TdApi.DeleteStory(chatId, storyId))
@@ -441,10 +438,7 @@ class StoriesFlow(
         isPostedToChatPage: Boolean,
         callback: (Boolean, String?) -> Unit,
     ) {
-        if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
-            return
-        }
+        if (!hasClient()) return callback(false, "TDLib is not initialized")
         scope.launch {
             try {
                 sendQuery(TdApi.ToggleStoryIsPostedToChatPage(chatId, storyId, isPostedToChatPage))
@@ -527,22 +521,41 @@ class StoriesFlow(
         callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
     ) {
         if (offset < 0) return callback(emptyList(), 0, "Album page is invalid")
+        val request = TdApi.GetStoryAlbumStories(chatId, albumId, offset, ALBUM_STORY_PAGE_SIZE)
+        fetchStoryPage(request, "Could not load album stories", callback)
+    }
+
+    /**
+     * Slice 561: archived stories for [chatId] via
+     * TdApi.GetChatArchivedStories, for the archive browser.
+     * [fromStoryId] pages: pass the last story id already
+     * listed (0 for the first page). Listing only — opening a
+     * story goes through [fetchStoryDetail], which registers
+     * the view.
+     */
+    fun fetchArchivedStories(
+        chatId: Long,
+        fromStoryId: Int = 0,
+        callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
+    ) {
+        if (fromStoryId < 0) return callback(emptyList(), 0, "Archive page is invalid")
+        val request = TdApi.GetChatArchivedStories(chatId, fromStoryId, ALBUM_STORY_PAGE_SIZE)
+        fetchStoryPage(request, "Could not load archived stories", callback)
+    }
+
+    /** Slice 561: shared album/archive page fetch + mapping. */
+    private fun fetchStoryPage(
+        request: TdApi.Function<*>,
+        failure: String,
+        callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
+    ) {
         if (!hasClient()) return callback(emptyList(), 0, "TDLib is not initialized")
         scope.launch {
             try {
-                val page = sendQuery(TdApi.GetStoryAlbumStories(chatId, albumId, offset, ALBUM_STORY_PAGE_SIZE)) as TdApi.Stories
-                val choices =
-                    page.stories.orEmpty().filterNotNull().map { story ->
-                        StorySummary.AlbumStoryChoice(
-                            storyId = story.id,
-                            dateSeconds = story.date,
-                            kind = storyMedia(story.content).first,
-                            caption = story.caption?.text?.ifBlank { null },
-                        )
-                    }
-                withContext(Dispatchers.Main) { callback(choices, page.totalCount, null) }
+                val page = sendQuery(request) as TdApi.Stories
+                withContext(Dispatchers.Main) { callback(storyChoices(page) { storyMedia(it).first }, page.totalCount, null) }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { callback(emptyList(), 0, e.message ?: "Could not load album stories") }
+                withContext(Dispatchers.Main) { callback(emptyList(), 0, e.message ?: failure) }
             }
         }
     }
@@ -796,3 +809,12 @@ class StoriesFlow(
         }
     }
 }
+
+/** Slice 561: one Stories page as browser rows. */
+private fun storyChoices(
+    page: TdApi.Stories,
+    kindOf: (TdApi.StoryContent?) -> StorySummary.StoryKind,
+): List<StorySummary.AlbumStoryChoice> =
+    page.stories.orEmpty().filterNotNull().map { story ->
+        StorySummary.AlbumStoryChoice(story.id, story.date, kindOf(story.content), story.caption?.text?.ifBlank { null })
+    }

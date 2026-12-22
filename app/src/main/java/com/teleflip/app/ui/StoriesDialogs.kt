@@ -70,9 +70,13 @@ class StoriesDialogs(
         val options = mutableListOf<MenuOption>()
         // A2 step 6: posting lives at the top, and the menu shows
         // even with no active stories so posting is always reachable.
-        options.add(
-            MenuOption(1, "➕ Post a story") { showPostStoryMenu() },
-        )
+        options.add(MenuOption(1, "➕ Post a story") { showPostStoryMenu() })
+        // Slice 561: own archived stories, browsable like an album.
+        // A private chat's id is the user id in TDLib.
+        telegramManager.currentUser.value?.userId?.takeIf { it != 0L }?.let { ownChatId ->
+            val host = StoryAlbumHost(activity, telegramManager, notify, commitInputEngines, ::openAlbumStory)
+            options.add(archivedStoriesOption(options.size + 1, ownChatId, host))
+        }
         posters.forEach { poster ->
             val title = titles[poster.chatId] ?: "Chat #${poster.chatId}"
             options.add(
@@ -88,12 +92,8 @@ class StoriesDialogs(
     private fun showPostStoryMenu() {
         val options =
             listOf(
-                MenuOption(1, "🖼 Photo story") {
-                    host.launchStoryPicker("image/*")
-                },
-                MenuOption(2, "🎬 Video story") {
-                    host.launchStoryPicker("video/*")
-                },
+                MenuOption(1, "🖼 Photo story") { host.launchStoryPicker("image/*") },
+                MenuOption(2, "🎬 Video story") { host.launchStoryPicker("video/*") },
             )
         OptionsMenuDialog(activity, "➕ Post a story", options, onCancel = { showStoriesList() }).show()
     }
@@ -1059,6 +1059,52 @@ private fun showAlbumStories(
                 }
         }
         val title = if (total > entries.size) "🗂 ${album.name} (${entries.size} of $total)" else "🗂 ${album.name}"
+        OptionsMenuDialog(host.activity, title, options).show()
+    }
+}
+
+/** Slice 561: Stories-list entry for the archive browser. */
+private fun archivedStoriesOption(
+    index: Int,
+    ownChatId: Long,
+    host: StoryAlbumHost,
+): MenuOption = MenuOption(index, "🗄 My archived stories") { showArchivedStories(host, ownChatId) }
+
+/** Slice 561: browse own archived stories, paged by last id. */
+private fun showArchivedStories(
+    host: StoryAlbumHost,
+    chatId: Long,
+    loaded: List<StorySummary.AlbumStoryChoice> = emptyList(),
+) {
+    host.notify(if (loaded.isEmpty()) "Loading archived stories..." else "Loading more archived stories...", false)
+    host.telegramManager.fetchArchivedStories(chatId, loaded.lastOrNull()?.storyId ?: 0) { page, total, error ->
+        if (host.activity.isFinishing || host.activity.isDestroyed) return@fetchArchivedStories
+        if (error != null) {
+            return@fetchArchivedStories host.notify(
+                UserErrorFormatter.formatCallbackError(error, "Could not load archived stories."),
+                true,
+            )
+        }
+        val seen = loaded.map { it.storyId }.toSet()
+        val entries = loaded + page.filter { it.storyId !in seen }
+        if (entries.isEmpty()) return@fetchArchivedStories host.notify("No archived stories", false)
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        val shownTotal = maxOf(total, entries.size)
+        val options =
+            entries.mapIndexed { idx, entry ->
+                MenuOption(idx + 1, entry.label(idx, shownTotal, now)) {
+                    host.openAlbumStory(chatId, "Archived stories", entries, idx)
+                }
+            }.toMutableList()
+        // Only offer another page when this one made progress,
+        // so a stale total cannot loop the loader forever.
+        if (total > entries.size && entries.size > loaded.size) {
+            options +=
+                MenuOption(options.size + 1, "⬇️ Load more stories (${entries.size} of $total)") {
+                    showArchivedStories(host, chatId, entries)
+                }
+        }
+        val title = if (total > entries.size) "🗄 Archived stories (${entries.size} of $total)" else "🗄 Archived stories"
         OptionsMenuDialog(host.activity, title, options).show()
     }
 }
