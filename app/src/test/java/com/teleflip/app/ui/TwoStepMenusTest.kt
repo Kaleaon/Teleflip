@@ -137,6 +137,14 @@ class TwoStepMenusTest {
                 "Passport data: Saved",
             TwoStepMenus.buildHeader(passportState),
         )
+
+        val loginEmailState =
+            TdApi.PasswordState(true, "Blue flip phone", true, false, null, "j***@example.com", 0)
+        assertEquals(
+            "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified\n" +
+                "Login email: j***@example.com",
+            TwoStepMenus.buildHeader(loginEmailState),
+        )
     }
 
     @Test
