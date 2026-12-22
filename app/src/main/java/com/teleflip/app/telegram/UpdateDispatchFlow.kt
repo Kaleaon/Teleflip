@@ -5,6 +5,7 @@ import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.BirthdateLabel
 import com.teleflip.app.model.BotCommandCountLabel
 import com.teleflip.app.model.BotDescriptionLabel
+import com.teleflip.app.model.BotInfoStateLabel
 import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.BotShortDescriptionLabel
 import com.teleflip.app.model.BotVerificationDescriptionLabel
@@ -243,10 +244,17 @@ class UpdateDispatchFlow(
                             usesUnofficialApp = fullInfo.usesUnofficialApp,
                             groupInCommonCount = fullInfo.groupInCommonCount, botHasManager = (fullInfo.botInfo?.managerBotUserId ?: 0L) != 0L,
                             giftCount = fullInfo.giftCount, botPrivacyPolicyUrl = BotPrivacyPolicyLabel.normalize(fullInfo.botInfo?.privacyPolicyUrl),
-                            setChatBackground = fullInfo.setChatBackground, botHasMediaPreviews = fullInfo.botInfo?.hasMediaPreviews ?: false,
-                            botCanManageEmojiStatus = fullInfo.botInfo?.canManageEmojiStatus ?: false, botHasMenuButton = fullInfo.botInfo?.menuButton != null,
-                            hasPersonalChat = fullInfo.personalChatId != 0L, botHasAffiliateProgram = fullInfo.botInfo?.affiliateProgram != null,
-                            hasSharedTheme = fullInfo.shareTheme != null, botCanVerifyAccounts = fullInfo.botInfo?.verificationParameters != null,
+                            setChatBackground = fullInfo.setChatBackground,
+                            botInfoState =
+                                BotInfoStateLabel.stateOf(
+                                    fullInfo.botInfo?.hasMediaPreviews ?: false,
+                                    fullInfo.botInfo?.canManageEmojiStatus ?: false,
+                                    fullInfo.botInfo?.menuButton != null,
+                                    fullInfo.botInfo?.affiliateProgram != null,
+                                    fullInfo.botInfo?.verificationParameters != null,
+                                ),
+                            hasPersonalChat = fullInfo.personalChatId != 0L,
+                            hasSharedTheme = fullInfo.shareTheme != null,
                             botCanSetVerificationDescription = fullInfo.botInfo?.verificationParameters?.canSetCustomDescription == true,
                             botVerified = fullInfo.botVerification != null,
                             botVerificationDescription =

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.storage
 
+import com.teleflip.app.model.BotInfoStateLabel
 import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessGreetingLabel
 import com.teleflip.app.model.BusinessInfoLabel
@@ -816,6 +817,17 @@ data class CachedChat(
     // Slice 458 AI compose style, cold-start.
     val aiStyleName: String = "",
 ) {
+    // Slice 514: the five separately stored
+    // botInfo flags as the packed ChatModel mask.
+    private fun packedBotInfoState(): Int =
+        BotInfoStateLabel.stateOf(
+            botHasMediaPreviews,
+            botCanManageEmojiStatus,
+            botHasMenuButton,
+            botHasAffiliateProgram,
+            botCanVerifyAccounts,
+        )
+
     fun toModel(): ChatModel =
         ChatModel(
             id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
@@ -899,9 +911,9 @@ data class CachedChat(
             hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode, pendingRatingDate = pendingRatingDate, hasUserNote = hasUserNote,
             isSlowModeEnabled = isSlowModeEnabled, botHasDescriptionPhoto = botHasDescriptionPhoto, botHasDescriptionAnimation = botHasDescriptionAnimation,
             boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
-            memberCount = memberCount, botHasMediaPreviews = botHasMediaPreviews, botCanManageEmojiStatus = botCanManageEmojiStatus,
-            supergroupCreatedDate = supergroupCreatedDate, botHasMenuButton = botHasMenuButton, myRoleState = myRoleState, basicGroupState = basicGroupState,
-            botHasAffiliateProgram = botHasAffiliateProgram, botCanVerifyAccounts = botCanVerifyAccounts, botGroupAdminRights = botGroupAdminRights,
+            memberCount = memberCount, botInfoState = packedBotInfoState(),
+            supergroupCreatedDate = supergroupCreatedDate, myRoleState = myRoleState, basicGroupState = basicGroupState,
+            botGroupAdminRights = botGroupAdminRights,
             publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
             hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, hasBotVerificationIcon = hasBotVerificationIcon,
             userLanguageCode = userLanguageCode, canEnablePaidMessages = canEnablePaidMessages, historyVisibleToNewMembers = historyVisibleToNewMembers,

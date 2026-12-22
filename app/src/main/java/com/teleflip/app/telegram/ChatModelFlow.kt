@@ -314,16 +314,15 @@ class ChatModelFlow(
                 pendingRatingDate = existingModel?.pendingRatingDate ?: 0, hasUserNote = existingModel?.hasUserNote ?: false,
                 ratingProgressPercent = existingModel?.ratingProgressPercent ?: 0,
                 myRoleState = existingModel?.myRoleState ?: 0, ratingAtMaximumLevel = existingModel?.ratingAtMaximumLevel ?: false,
-                basicGroupState = existingModel?.basicGroupState ?: 0, botHasMediaPreviews = existingModel?.botHasMediaPreviews ?: false,
-                botCanManageEmojiStatus = existingModel?.botCanManageEmojiStatus ?: false, botHasMenuButton = existingModel?.botHasMenuButton ?: false,
+                basicGroupState = existingModel?.basicGroupState ?: 0, botInfoState = existingModel?.botInfoState ?: 0,
                 publicUsername = existingModel?.publicUsername ?: "", hasCollectibleUsername = existingModel?.hasCollectibleUsername ?: false,
                 hasDisabledUsername = existingModel?.hasDisabledUsername ?: false, hasSecondaryUsername = existingModel?.hasSecondaryUsername ?: false,
                 hasBotVerificationIcon = existingModel?.hasBotVerificationIcon ?: false,
-                userLanguageCode = existingModel?.userLanguageCode ?: "", botHasAffiliateProgram = existingModel?.botHasAffiliateProgram ?: false,
+                userLanguageCode = existingModel?.userLanguageCode ?: "",
                 // Live-only (UpdateChatActiveStories);
                 // carry over so a refresh does not wipe
                 // the last reported story state.
-                activeStoryState = existingModel?.activeStoryState ?: 0, botCanVerifyAccounts = existingModel?.botCanVerifyAccounts ?: false,
+                activeStoryState = existingModel?.activeStoryState ?: 0,
                 botCanSetVerificationDescription = existingModel?.botCanSetVerificationDescription ?: false,
                 botGroupAdminRights = existingModel?.botGroupAdminRights ?: false, botShortDescription = existingModel?.botShortDescription ?: "",
                 botDescription = existingModel?.botDescription ?: "", botHasDescriptionPhoto = existingModel?.botHasDescriptionPhoto ?: false,

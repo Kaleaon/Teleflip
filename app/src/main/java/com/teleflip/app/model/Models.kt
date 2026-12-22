@@ -1520,23 +1520,16 @@ data class ChatModel(
     // (your private note on this user);
     // positive-only, note text never stored.
     val hasUserNote: Boolean = false,
-    // Slice 433: botInfo.hasMediaPreviews;
-    // positive-only, display only.
-    val botHasMediaPreviews: Boolean = false,
-    // Slice 434: botInfo.canManageEmojiStatus;
-    // positive-only, display only.
-    val botCanManageEmojiStatus: Boolean = false,
-    // Slice 435: botInfo.menuButton presence;
-    // positive-only, text/url never stored.
-    val botHasMenuButton: Boolean = false,
-    // Slice 436: botInfo.affiliateProgram
-    // presence; positive-only, program
-    // terms/IDs never stored.
-    val botHasAffiliateProgram: Boolean = false,
-    // Slice 437: botInfo.verificationParameters
-    // presence; positive-only, organization/
-    // icon/description never stored.
-    val botCanVerifyAccounts: Boolean = false,
+    // Slice 514: slices 433-437 botInfo flags
+    // (hasMediaPreviews, canManageEmojiStatus,
+    // menuButton, affiliateProgram and
+    // verificationParameters presence) packed
+    // into one mask; see BotInfoStateLabel.
+    // Positive-only, display only; menu text/
+    // url, program terms/IDs and verification
+    // organization/icon/description are never
+    // stored.
+    val botInfoState: Int = 0,
     // Slice 511: botInfo
     // .verificationParameters
     // .canSetCustomDescription, in a
@@ -1679,6 +1672,21 @@ data class ChatModel(
 
     /** Slice 490 earned-total flag, derived from the packed [revenueState]. */
     val hasRevenueTotal: Boolean get() = RevenueStateLabel.hasTotalOf(revenueState)
+
+    /** Slice 433 media-previews flag, derived from the packed [botInfoState]. */
+    val botHasMediaPreviews: Boolean get() = BotInfoStateLabel.hasMediaPreviewsOf(botInfoState)
+
+    /** Slice 434 emoji-status flag, derived from the packed [botInfoState]. */
+    val botCanManageEmojiStatus: Boolean get() = BotInfoStateLabel.canManageEmojiStatusOf(botInfoState)
+
+    /** Slice 435 menu-button flag, derived from the packed [botInfoState]. */
+    val botHasMenuButton: Boolean get() = BotInfoStateLabel.hasMenuButtonOf(botInfoState)
+
+    /** Slice 436 affiliate-program flag, derived from the packed [botInfoState]. */
+    val botHasAffiliateProgram: Boolean get() = BotInfoStateLabel.hasAffiliateProgramOf(botInfoState)
+
+    /** Slice 437 can-verify flag, derived from the packed [botInfoState]. */
+    val botCanVerifyAccounts: Boolean get() = BotInfoStateLabel.canVerifyAccountsOf(botInfoState)
 
     fun getEffectivePinnedMessageIds(): List<Long> {
         return if (pinnedMessageIds.isNotEmpty()) {
