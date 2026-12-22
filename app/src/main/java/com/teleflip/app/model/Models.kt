@@ -531,6 +531,15 @@ data class ChatModel(
     // unknown or no link and renders
     // nothing. Groups only. Display only.
     val hasPrimaryInviteLink: Boolean = false,
+    // Slice 512: the primary invite link
+    // carries subscriptionPricing (paid
+    // join), from the same FullInfo
+    // inviteLink folds as slice 483.
+    // Presence only, price never stored.
+    // Positive-only: false is unknown, no
+    // link, or a free link and renders
+    // nothing. Groups only. Display only.
+    val hasPaidInviteLink: Boolean = false,
     // Whether this chat belongs to a
     // community, from TdApi
     // .SupergroupFullInfo.communityId

@@ -40,6 +40,7 @@ class ChatMetadataPolicyTest {
             hasPaidMediaAllowed = true,
             hasGuardBot = true,
             hasPrimaryInviteLink = true,
+            hasPaidInviteLink = true,
             isInCommunity = true,
             isHiddenInCommunity = true,
             communityHistoryHidden = true,
@@ -235,6 +236,7 @@ class ChatMetadataPolicyTest {
         assertTrue(labels.any { it.contains("slow mode") })
         assertTrue(labels.any { it.contains("custom emoji set") })
         assertTrue(labels.any { it == "invite link" })
+        assertTrue(labels.any { it == "paid invite link" })
         assertTrue(labels.any { it == "hidden in community" } && labels.any { it == "community history hidden" })
         assertTrue(labels.any { it == "2 community add-chat requests" })
         assertTrue(labels.any { it == "revenue withdrawal enabled" } && labels.any { it == "revenue balance" })

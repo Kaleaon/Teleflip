@@ -12,6 +12,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MyRoleLabel
+import com.teleflip.app.model.PaidInviteLinkLabel
 import com.teleflip.app.model.PrimaryInviteLinkLabel
 import com.teleflip.app.model.PublicUsernameLabel
 import com.teleflip.app.model.RestrictedChatLabel
@@ -340,7 +341,6 @@ class PresenceFlow(
         val chatId = basicGroupToChatIdMap[basicGroupId] ?: return
         val botCommandCount = BotCommandCountLabel.groupCount(info.botCommands)
         val createdByYou = BasicGroupCreatorLabel.isCreator(info.creatorUserId, currentUserId())
-        val hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(info.inviteLink)
         val changedPending =
             applyBasicGroupFullInfoTo(
                 pendingChats,
@@ -348,7 +348,7 @@ class PresenceFlow(
                 info.canHideMembers,
                 info.canToggleAggressiveAntiSpam,
                 botCommandCount,
-                hasPrimaryInviteLink,
+                info.inviteLink,
                 createdByYou,
             )
         val changedLive =
@@ -358,7 +358,7 @@ class PresenceFlow(
                 info.canHideMembers,
                 info.canToggleAggressiveAntiSpam,
                 botCommandCount,
-                hasPrimaryInviteLink,
+                info.inviteLink,
                 createdByYou,
             )
         if (changedPending || changedLive) {
@@ -372,7 +372,7 @@ class PresenceFlow(
         canHideMembers: Boolean,
         canToggleAggressiveAntiSpam: Boolean,
         botCommandCount: Int,
-        hasPrimaryInviteLink: Boolean,
+        inviteLink: TdApi.ChatInviteLink?,
         createdByYou: Boolean,
     ): Boolean {
         var changed = false
@@ -383,7 +383,8 @@ class PresenceFlow(
                         canHideMembers = canHideMembers,
                         canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
                         botCommandCount = botCommandCount,
-                        hasPrimaryInviteLink = hasPrimaryInviteLink,
+                        hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(inviteLink),
+                        hasPaidInviteLink = PaidInviteLinkLabel.isPaid(inviteLink),
                         basicGroupCreatedByYou = createdByYou,
                     )
                 if (updated != it) {

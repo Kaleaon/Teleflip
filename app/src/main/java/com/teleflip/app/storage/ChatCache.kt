@@ -380,6 +380,8 @@ data class CachedChat(
     // Default false keeps older lines
     // decoding as not known.
     val hasPrimaryInviteLink: Boolean = false,
+    // Slice 512 paid-invite-link marker, cold-start.
+    val hasPaidInviteLink: Boolean = false,
     // Slice 369 in-community marker,
     // persisted so it shows on cold start
     // before UpdateSupergroupFullInfo
@@ -841,7 +843,7 @@ data class CachedChat(
                     businessAwayNamedChats,
                     businessAwayCustomWindowDays,
                 ),
-            hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
+            hasPrimaryInviteLink = hasPrimaryInviteLink, hasPaidInviteLink = hasPaidInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
             isMuted = isMuted, revenueState = RevenueStateLabel.stateOf(revenueWithdrawalEnabled, hasAvailableRevenue, hasRevenueBalance, hasRevenueTotal),
             draftText = draftText, botCanSetVerificationDescription = botCanSetVerificationDescription,
@@ -948,7 +950,7 @@ data class CachedChat(
                 blockListState = model.blockListState, hasRevenueBalance = model.hasRevenueBalance, hasRevenueTotal = model.hasRevenueTotal,
                 videoChatState = model.videoChatState, videoChatHasDefaultParticipant = model.videoChatHasDefaultParticipant,
                 pendingJoinRequestCount = model.pendingJoinRequestCount, hasEmojiStatus = model.hasEmojiStatus,
-                emojiStatusExpirationDate = model.emojiStatusExpirationDate,
+                emojiStatusExpirationDate = model.emojiStatusExpirationDate, hasPaidInviteLink = model.hasPaidInviteLink,
                 hasReplyKeyboard = model.hasReplyKeyboard, businessStartPageTitle = model.businessStartPageTitle,
                 hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
                 hasEmojiBackground = model.hasEmojiBackground, businessStartPageMessage = model.businessStartPageMessage,
@@ -1925,6 +1927,8 @@ object ChatCacheCodec {
         // Slice 479: here for the same LongMethod ceiling; 0 omitted.
         w.nonZeroIntField("emojiStatusExpirationDate", chat.emojiStatusExpirationDate)
         w.trueBooleanField("hasPrimaryInviteLink", chat.hasPrimaryInviteLink)
+        // Slice 512: here for the same ceiling; false omitted.
+        w.trueBooleanField("hasPaidInviteLink", chat.hasPaidInviteLink)
         // Slices 484-486: here for the same ceiling; false/0 omitted.
         w.trueBooleanField("isHiddenInCommunity", chat.isHiddenInCommunity)
         w.trueBooleanField("communityHistoryHidden", chat.communityHistoryHidden)
@@ -2084,7 +2088,8 @@ object ChatCacheCodec {
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
             hasBusinessStartPageSticker = fields["hasBusinessStartPageSticker"] == true,
-            hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true, revenueWithdrawalEnabled = fields["revenueWithdrawalEnabled"] == true,
+            hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true, hasPaidInviteLink = fields["hasPaidInviteLink"] == true,
+            revenueWithdrawalEnabled = fields["revenueWithdrawalEnabled"] == true,
             isHiddenInCommunity = fields["isHiddenInCommunity"] == true, communityHistoryHidden = fields["communityHistoryHidden"] == true,
             communityAddChatRequestCount = fieldInt(fields, "communityAddChatRequestCount", 0),
             hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,

@@ -236,6 +236,7 @@ private fun groupCapabilityLabels(chat: ChatModel): List<String> =
         PaidMediaAllowedLabel.metaSuffix(chat.hasPaidMediaAllowed),
         GuardBotLabel.metaSuffix(chat.hasGuardBot),
         PrimaryInviteLinkLabel.metaSuffix(chat.hasPrimaryInviteLink),
+        PaidInviteLinkLabel.metaSuffix(chat.hasPaidInviteLink),
         CommunityLabel.metaSuffix(chat.isInCommunity),
         HiddenInCommunityLabel.metaSuffix(chat.isHiddenInCommunity),
         CommunityHistoryLabel.metaSuffix(chat.communityHistoryHidden),

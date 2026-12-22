@@ -24,6 +24,7 @@ import com.teleflip.app.model.MainProfileTabLabel
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.PaidInviteLinkLabel
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PrimaryInviteLinkLabel
 import com.teleflip.app.model.RevenueStateLabel
@@ -221,6 +222,7 @@ class UpdateDispatchFlow(
                                 mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab), memberListUnavailable = !fullInfo.canGetMembers,
                                 botCommandCount = BotCommandCountLabel.groupCount(fullInfo.botCommands),
                                 hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(fullInfo.inviteLink),
+                                hasPaidInviteLink = PaidInviteLinkLabel.isPaid(fullInfo.inviteLink),
                             )
                         }
                     }
