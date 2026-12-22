@@ -36,6 +36,29 @@ object ForumTopicCreatePolicy {
             IconColour(0xFB6F5F, "🔴 Red"),
         )
 
+    /**
+     * Slice 525: D-pad row marker for a topic's
+     * TdApi.ForumTopicIcon, which paged load, live
+     * info updates, and create all dropped, so
+     * every topic showed the same speech balloon
+     * whatever colour Joe picked. A custom-emoji
+     * icon (customEmojiId != 0; the id itself is
+     * never stored or fetched) reads as sparkles,
+     * a known standard colour as its circle, and
+     * anything else keeps the balloon. Display
+     * only; never opens or marks anything read.
+     */
+    fun iconEmojiFor(
+        colour: Int,
+        customEmojiId: Long,
+    ): String =
+        when {
+            customEmojiId != 0L -> "✨"
+            else ->
+                iconColours.firstOrNull { it.colour == colour }
+                    ?.label?.substringBefore(' ') ?: "💬"
+        }
+
     /** Name as it will be sent: trimmed, inner spacing kept. */
     fun normalizeName(raw: String): String = raw.trim()
 

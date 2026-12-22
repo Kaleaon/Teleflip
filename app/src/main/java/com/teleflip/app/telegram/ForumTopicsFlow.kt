@@ -175,7 +175,11 @@ class ForumTopicsFlow(
                                 topicId = topic.info.forumTopicId.toLong(),
                                 name = topic.info.name,
                                 unreadCount = topic.unreadCount,
-                                iconEmoji = "💬",
+                                iconEmoji =
+                                    ForumTopicCreatePolicy.iconEmojiFor(
+                                        topic.info.icon?.color ?: 0,
+                                        topic.info.icon?.customEmojiId ?: 0L,
+                                    ),
                                 isClosed = topic.info.isClosed,
                                 isPinned = topic.isPinned,
                                 isGeneral = topic.info.isGeneral,
@@ -256,6 +260,11 @@ class ForumTopicsFlow(
                     topic.copy(
                         creationDateSeconds = info.creationDate.coerceAtLeast(0),
                         isOutgoing = info.isOutgoing,
+                        iconEmoji =
+                            ForumTopicCreatePolicy.iconEmojiFor(
+                                info.icon?.color ?: 0,
+                                info.icon?.customEmojiId ?: 0L,
+                            ),
                     )
                 } else {
                     topic
@@ -329,7 +338,15 @@ class ForumTopicsFlow(
                         topicId = info.forumTopicId.toLong(),
                         name = info.name,
                         unreadCount = 0,
-                        iconEmoji = iconEmoji,
+                        iconEmoji =
+                            if (info.icon != null) {
+                                ForumTopicCreatePolicy.iconEmojiFor(
+                                    info.icon.color,
+                                    info.icon.customEmojiId,
+                                )
+                            } else {
+                                iconEmoji
+                            },
                         isGeneral = info.isGeneral,
                         isOutgoing = info.isOutgoing,
                         isNameImplicit = info.isNameImplicit,

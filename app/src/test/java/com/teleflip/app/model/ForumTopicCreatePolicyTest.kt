@@ -44,6 +44,15 @@ class ForumTopicCreatePolicyTest {
     }
 
     @Test
+    fun `icon emoji follows colour and custom emoji presence`() {
+        assertEquals("🔵", ForumTopicCreatePolicy.iconEmojiFor(0x6FB9F0, 0L))
+        assertEquals("🔴", ForumTopicCreatePolicy.iconEmojiFor(0xFB6F5F, 0L))
+        assertEquals("✨", ForumTopicCreatePolicy.iconEmojiFor(0x6FB9F0, 42L))
+        assertEquals("💬", ForumTopicCreatePolicy.iconEmojiFor(0, 0L))
+        assertEquals("💬", ForumTopicCreatePolicy.iconEmojiFor(0x123456, 0L))
+    }
+
+    @Test
     fun `menu and toast labels name the topic`() {
         assertTrue(ForumTopicCreatePolicy.colourMenuTitle(" News ").contains("News"))
         assertEquals(
