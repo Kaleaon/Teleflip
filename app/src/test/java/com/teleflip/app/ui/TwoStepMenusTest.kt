@@ -119,6 +119,17 @@ class TwoStepMenusTest {
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Pending (j***@example.com)",
             TwoStepMenus.buildHeader(pendingState),
         )
+
+        val resetEpoch = 1_700_000_000
+        val resetDate =
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                .format(java.util.Date(resetEpoch * 1000L))
+        val resetState = TdApi.PasswordState(true, "Blue flip phone", true, false, null, "", resetEpoch)
+        assertEquals(
+            "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified\n" +
+                "Password reset pending: takes effect $resetDate",
+            TwoStepMenus.buildHeader(resetState),
+        )
     }
 
     @Test

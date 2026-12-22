@@ -3,6 +3,7 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.model.PendingPasswordResetLabel
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.cancelRecoveryEmailCode
@@ -317,6 +318,7 @@ class TwoStepMenus(
                 lines += "Hint: $hint"
             }
             lines += "Recovery email: ${recoveryEmailStatus(state)}"
+            PendingPasswordResetLabel.headerLine(state.pendingResetDate)?.let { lines += it }
             return lines.joinToString("\n")
         }
 
