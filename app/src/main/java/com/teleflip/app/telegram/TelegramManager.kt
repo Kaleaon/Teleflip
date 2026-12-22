@@ -2662,8 +2662,9 @@ class TelegramManager(
     fun fetchStoryAlbumStories(
         chatId: Long,
         albumId: Int,
+        offset: Int = 0,
         callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
-    ) = storiesFlow.fetchStoryAlbumStories(chatId, albumId, callback)
+    ) = storiesFlow.fetchStoryAlbumStories(chatId, albumId, offset, callback)
 
     fun addStoryToAlbum(
         chatId: Long,

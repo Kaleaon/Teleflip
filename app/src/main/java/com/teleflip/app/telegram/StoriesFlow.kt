@@ -515,19 +515,22 @@ class StoriesFlow(
 
     /**
      * Slice 559: stories filed in one album via
-     * TdApi.GetStoryAlbumStories (first page), for the album
-     * browser. Listing only — opening a story goes through
+     * TdApi.GetStoryAlbumStories, for the album browser.
+     * Slice 560: [offset] pages beyond the first page.
+     * Listing only — opening a story goes through
      * [fetchStoryDetail], which registers the view.
      */
     fun fetchStoryAlbumStories(
         chatId: Long,
         albumId: Int,
+        offset: Int = 0,
         callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
     ) {
+        if (offset < 0) return callback(emptyList(), 0, "Album page is invalid")
         if (!hasClient()) return callback(emptyList(), 0, "TDLib is not initialized")
         scope.launch {
             try {
-                val page = sendQuery(TdApi.GetStoryAlbumStories(chatId, albumId, 0, ALBUM_STORY_PAGE_SIZE)) as TdApi.Stories
+                val page = sendQuery(TdApi.GetStoryAlbumStories(chatId, albumId, offset, ALBUM_STORY_PAGE_SIZE)) as TdApi.Stories
                 val choices =
                     page.stories.orEmpty().filterNotNull().map { story ->
                         StorySummary.AlbumStoryChoice(

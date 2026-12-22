@@ -502,8 +502,12 @@ class StoriesDialogs(
         OptionsMenuDialog(activity, "📖 Story Actions", options, onCancel = onCancel).show()
     }
 
-    private fun openAlbumStory(chatId: Long, name: String, entries: List<StorySummary.AlbumStoryChoice>, index: Int) =
-        showStoryDetail(albumPoster(chatId, entries, index), name, index)
+    private fun openAlbumStory(
+        chatId: Long,
+        name: String,
+        entries: List<StorySummary.AlbumStoryChoice>,
+        index: Int,
+    ) = showStoryDetail(albumPoster(chatId, entries, index), name, index)
 
     private fun showStoryReplyDialog(
         chatId: Long,
@@ -707,7 +711,11 @@ class StoriesDialogs(
     }
 }
 
-private fun deleteStoryCacheFileAsync(activity: AppCompatActivity, ioDispatcher: CoroutineDispatcher, filePath: String) {
+private fun deleteStoryCacheFileAsync(
+    activity: AppCompatActivity,
+    ioDispatcher: CoroutineDispatcher,
+    filePath: String,
+) {
     if (activity.isDestroyed) {
         deleteStoryCacheFile(filePath)
     } else {
@@ -1018,9 +1026,10 @@ private fun showAlbumStories(
     host: StoryAlbumHost,
     chatId: Long,
     album: StorySummary.StoryAlbumChoice,
+    loaded: List<StorySummary.AlbumStoryChoice> = emptyList(),
 ) {
-    host.notify("Loading album stories...", false)
-    host.telegramManager.fetchStoryAlbumStories(chatId, album.id) { entries, total, error ->
+    host.notify(if (loaded.isEmpty()) "Loading album stories..." else "Loading more album stories...", false)
+    host.telegramManager.fetchStoryAlbumStories(chatId, album.id, loaded.size) { page, total, error ->
         if (host.activity.isFinishing || host.activity.isDestroyed) return@fetchStoryAlbumStories
         if (error != null) {
             return@fetchStoryAlbumStories host.notify(
@@ -1028,14 +1037,27 @@ private fun showAlbumStories(
                 true,
             )
         }
+        // Slice 560: append the next page, dropping any story
+        // already listed (album changed between pages).
+        val seen = loaded.map { it.storyId }.toSet()
+        val entries = loaded + page.filter { it.storyId !in seen }
         if (entries.isEmpty()) return@fetchStoryAlbumStories host.notify("No stories in ${album.name}", false)
         val now = (System.currentTimeMillis() / 1000).toInt()
+        val shownTotal = maxOf(total, entries.size)
         val options =
             entries.mapIndexed { idx, entry ->
-                MenuOption(idx + 1, entry.label(idx, entries.size, now)) {
+                MenuOption(idx + 1, entry.label(idx, shownTotal, now)) {
                     host.openAlbumStory(chatId, album.name, entries, idx)
                 }
-            }
+            }.toMutableList()
+        // Only offer another page when this one made progress,
+        // so a stale total cannot loop the loader forever.
+        if (total > entries.size && entries.size > loaded.size) {
+            options +=
+                MenuOption(options.size + 1, "⬇️ Load more stories (${entries.size} of $total)") {
+                    showAlbumStories(host, chatId, album, entries)
+                }
+        }
         val title = if (total > entries.size) "🗂 ${album.name} (${entries.size} of $total)" else "🗂 ${album.name}"
         OptionsMenuDialog(host.activity, title, options).show()
     }

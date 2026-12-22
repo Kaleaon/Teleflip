@@ -218,17 +218,19 @@ class StoriesFlowTest {
                 scope = testScope,
                 sendQuery = { fn ->
                     sent.add(fn)
-                    val photo = TdApi.Story().apply {
-                        id = 21
-                        date = 1_800_000_000
-                        content = TdApi.StoryContentPhoto()
-                        caption = TdApi.FormattedText("  Beach   day  ", emptyArray())
-                    }
-                    val video = TdApi.Story().apply {
-                        id = 22
-                        date = 1_800_086_400
-                        content = TdApi.StoryContentVideo()
-                    }
+                    val photo =
+                        TdApi.Story().apply {
+                            id = 21
+                            date = 1_800_000_000
+                            content = TdApi.StoryContentPhoto()
+                            caption = TdApi.FormattedText("  Beach   day  ", emptyArray())
+                        }
+                    val video =
+                        TdApi.Story().apply {
+                            id = 22
+                            date = 1_800_086_400
+                            content = TdApi.StoryContentVideo()
+                        }
                     TdApi.Stories(5, arrayOf(photo, video), intArrayOf())
                 },
                 hasClient = { true },
@@ -253,6 +255,15 @@ class StoriesFlowTest {
             "Story 1/2 — photo, 1d ago — Beach day",
             entries!![0].label(0, 2, 1_800_086_400),
         )
+        // Slice 560: the next page is requested by offset, and
+        // a negative offset is rejected before any request.
+        flow.fetchStoryAlbumStories(100L, 11, 2) { _, _, error -> assertNull(error) }
+        val nextPage = sent[1] as TdApi.GetStoryAlbumStories
+        assertEquals(2, nextPage.offset)
+        var invalidError: String? = null
+        flow.fetchStoryAlbumStories(100L, 11, -1) { _, _, error -> invalidError = error }
+        assertEquals("Album page is invalid", invalidError)
+        assertEquals(2, sent.size)
     }
 
     @Test
