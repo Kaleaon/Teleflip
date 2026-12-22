@@ -121,6 +121,10 @@ class StoriesFlow(
                         // label only; never changes
                         // privacy settings.
                         privacyLabel = privacyLabel(story.privacySettings),
+                        // Slice 549: interactive-sticker
+                        // kinds only; never opens a link
+                        // or shares a location.
+                        areasLabel = areasLabel(story.areas),
                     ),
                     null,
                 )
@@ -157,6 +161,31 @@ class StoriesFlow(
                     (settings.userIds?.size?.takeIf { it > 0 }?.let { " ($it)" } ?: "")
             else -> null
         }
+
+    /**
+     * Interactive-sticker label for the viewer
+     * (slice 549): null when the story carries no
+     * areas so plain stories stay silent; otherwise
+     * the distinct sticker kinds in story order.
+     * Kinds only — link urls, coordinates and
+     * reaction counts are never shown, and nothing
+     * is opened or tapped. Display only.
+     */
+    private fun areasLabel(areas: Array<TdApi.StoryArea>?): String? =
+        areas.orEmpty().mapNotNull { area ->
+            when (area.type) {
+                is TdApi.StoryAreaTypeLink -> "link"
+                is TdApi.StoryAreaTypeLocation -> "location"
+                is TdApi.StoryAreaTypeVenue -> "venue"
+                is TdApi.StoryAreaTypeSuggestedReaction -> "reaction"
+                is TdApi.StoryAreaTypeMessage -> "message"
+                is TdApi.StoryAreaTypeWeather -> "weather"
+                is TdApi.StoryAreaTypeUpgradedGift -> "gift"
+                null -> null
+                else -> "sticker"
+            }
+        }.distinct().takeIf { it.isNotEmpty() }
+            ?.joinToString(" · ", prefix = "🧩 Stickers: ")
 
     /**
      * Repost origin name for the viewer label (slice

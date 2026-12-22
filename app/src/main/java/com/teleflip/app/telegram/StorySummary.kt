@@ -242,6 +242,16 @@ object StorySummary {
         // story in the viewer. Pre-formatted label;
         // user ids are counted, never shown.
         val privacyLabel: String? = null,
+        // Slice 549: TdApi.Story.areas.
+        // Positive-only: null = no interactive
+        // stickers (or unknown) and stays silent;
+        // present means the story carries tappable
+        // areas (link, location, reaction, ...)
+        // a keypad viewer cannot tap, which looked
+        // like a plain story. Pre-formatted label
+        // naming the sticker kinds only; urls,
+        // coordinates and counts never shown.
+        val areasLabel: String? = null,
     )
 
     data class StoryInteractionItem(
@@ -507,7 +517,8 @@ object StoryActionsHelper {
      * album filing (slice 547, inlined
      * like edited — a new suffix function
      * would breach detekt TooManyFunctions),
-     * then restricted audience (slice 548).
+     * restricted audience (slice 548), then
+     * interactive stickers (slice 549).
      * Takes the detail so
      * callers stay one short line and the Elvis
      * chain stays out of the dialogs, keeping their
@@ -521,13 +532,13 @@ object StoryActionsHelper {
             (selfOnlySuffix(detail.isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(detail.isPostedToChatPage) ?: "") +
             (repostSuffix(detail.isRepost, detail.repostOriginName, detail.repostContentModified) ?: "") +
             (if (detail.isEdited) "\n\n✏️ Edited" else "") +
-            (detail.musicLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { "\n\n🎵 $it" } ?: "") +
+            labelLine(detail.musicLabel, "🎵 ") +
             when {
                 detail.albumCount == 1 -> "\n\n📚 In album"
                 detail.albumCount > 1 -> "\n\n📚 In ${detail.albumCount} albums"
                 else -> ""
             } +
-            (detail.privacyLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { "\n\n$it" } ?: "")
+            labelLine(detail.privacyLabel) + labelLine(detail.areasLabel)
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"
@@ -542,3 +553,9 @@ object StoryActionsHelper {
         }
     }
 }
+
+/** One pre-formatted label as its own viewer line, or empty. */
+private fun labelLine(
+    label: String?,
+    prefix: String = "",
+): String = label?.trim()?.takeIf { it.isNotEmpty() }?.let { "\n\n$prefix$it" } ?: ""

@@ -59,6 +59,12 @@ class StoriesFlowTest {
                     }
                 albumIds = intArrayOf(11, 12)
                 privacySettings = TdApi.StoryPrivacySettingsContacts(longArrayOf(5L))
+                areas =
+                    arrayOf(
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLink("https://example.com")),
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLocation(null, null)),
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLink("https://example.org")),
+                    )
                 chosenReactionType = TdApi.ReactionTypeEmoji("🔥")
                 interactionInfo = TdApi.StoryInteractionInfo(42, 3, 9, longArrayOf())
                 content = TdApi.StoryContentLive()
@@ -109,6 +115,7 @@ class StoriesFlowTest {
         assertEquals("Blue Sky — The Band", detail!!.musicLabel)
         assertEquals(2, detail!!.albumCount)
         assertEquals("👥 Contacts only · except 1 person", detail!!.privacyLabel)
+        assertEquals("🧩 Stickers: link · location", detail!!.areasLabel)
     }
 
     @Test
