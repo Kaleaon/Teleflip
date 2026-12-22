@@ -122,6 +122,27 @@ class ForumTopicNavPolicyTest {
             ),
         )
         assertEquals(
+            "💬 Help (5 unread) (2 unread mentions, 1 unread reaction, 3 unread poll votes)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(
+                    topicId = 10L,
+                    name = "Help",
+                    unreadCount = 5,
+                    unreadMentionCount = 2,
+                    unreadReactionCount = 1,
+                    unreadPollVoteCount = 3,
+                ),
+                activeTopicId = 7L,
+            ),
+        )
+        assertEquals(
+            "💬 Help (1 unread poll vote)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadPollVoteCount = 1),
+                activeTopicId = 7L,
+            ),
+        )
+        assertEquals(
             "💬 General",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 1L, name = "General"),

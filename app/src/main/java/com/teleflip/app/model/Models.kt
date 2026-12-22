@@ -57,6 +57,17 @@ data class ForumTopicModel(
     // ordinary unread traffic. Display
     // only; rendering never marks read.
     val unreadMentionCount: Int = 0,
+    // Slice 519: TdApi.ForumTopic
+    // .unreadReactionCount and
+    // .unreadPollVoteCount for this topic,
+    // the siblings of slice 518's mention
+    // count. Positive-only: 0 renders
+    // nothing, so new reactions or poll
+    // votes in a topic no longer look like
+    // ordinary unread traffic. Display
+    // only; rendering never marks read.
+    val unreadReactionCount: Int = 0,
+    val unreadPollVoteCount: Int = 0,
 )
 
 data class ChatFolderPosition(

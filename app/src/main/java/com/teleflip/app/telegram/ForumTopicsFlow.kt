@@ -183,6 +183,8 @@ class ForumTopicsFlow(
                                 isOutgoing = topic.info.isOutgoing,
                                 isNameImplicit = topic.info.isNameImplicit,
                                 unreadMentionCount = topic.unreadMentionCount.coerceAtLeast(0),
+                                unreadReactionCount = topic.unreadReactionCount.coerceAtLeast(0),
+                                unreadPollVoteCount = topic.unreadPollVoteCount.coerceAtLeast(0),
                             )
                         },
                     )

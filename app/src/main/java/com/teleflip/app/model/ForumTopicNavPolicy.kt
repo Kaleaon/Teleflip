@@ -176,15 +176,19 @@ object ForumTopicNavPolicy {
         val activeMark = if (topic.topicId == activeTopicId) "✓ " else ""
         val pinBadge = if (topic.isPinned) "📌 " else ""
         val unread = if (topic.unreadCount > 0) " (${topic.unreadCount} unread)" else ""
-        val mentions =
-            when {
-                topic.unreadMentionCount == 1 -> " (1 unread mention)"
-                topic.unreadMentionCount > 1 -> " (${topic.unreadMentionCount} unread mentions)"
-                else -> ""
-            }
+        // Slices 518-519: unread mention / reaction /
+        // poll-vote counts share the chat-level spoken
+        // wording, parenthesized as one segment.
+        val counts =
+            ChatUnreadCountsLabel.contentDescription(
+                topic.unreadMentionCount,
+                topic.unreadReactionCount,
+                topic.unreadPollVoteCount,
+            )
+                ?.let { " ($it)" } ?: ""
         val closed = if (topic.isClosed) " 🔒" else ""
         val autoNamed = if (topic.isNameImplicit) " (auto-named)" else ""
-        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$unread$mentions$closed"
+        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$unread$counts$closed"
     }
 
     /** Row wording for the flattened all-topics escape hatch. */
