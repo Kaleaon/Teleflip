@@ -47,6 +47,7 @@ class StoriesFlowTest {
                 canGetInteractions = true
                 canGetStatistics = true
                 canBeForwarded = true
+                canToggleIsPostedToChatPage = true
                 isVisibleOnlyForSelf = true
                 hasExpiredViewers = true
                 isPostedToChatPage = true
@@ -120,6 +121,35 @@ class StoriesFlowTest {
         assertEquals("🧩 Stickers: link · location", detail!!.areasLabel)
         assertTrue(detail!!.canGetStatistics)
         assertTrue(detail!!.canBeForwarded)
+        assertTrue(detail!!.canToggleIsPostedToChatPage)
+    }
+
+    @Test
+    fun toggleStoryPostedToChatPageSendsToggleRequest() {
+        val sent = mutableListOf<TdApi.Function<*>>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn)
+                    TdApi.Ok()
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+        var ok: Boolean? = null
+        var err: String? = "unset"
+        flow.toggleStoryPostedToChatPage(100L, 7, true) { success, error ->
+            ok = success
+            err = error
+        }
+        assertEquals(true, ok)
+        assertNull(err)
+        assertEquals(1, sent.size)
+        val request = sent.single() as TdApi.ToggleStoryIsPostedToChatPage
+        assertEquals(100L, request.storyPosterChatId)
+        assertEquals(7, request.storyId)
+        assertTrue(request.isPostedToChatPage)
     }
 
     @Test

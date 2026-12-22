@@ -267,6 +267,12 @@ object StorySummary {
         // to a forward-blocked story in the viewer.
         // Display only; never forwards anything.
         val canBeForwarded: Boolean = false,
+        // Slice 552: TdApi.Story.canToggleIsPostedToChatPage.
+        // Gates the Story Actions toggle that posts this
+        // story to (or removes it from) the chat page;
+        // false = toggle not allowed (or unknown) and the
+        // menu item stays hidden.
+        val canToggleIsPostedToChatPage: Boolean = false,
     )
 
     data class StoryInteractionItem(

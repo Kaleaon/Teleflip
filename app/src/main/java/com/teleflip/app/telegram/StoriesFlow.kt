@@ -131,6 +131,9 @@ class StoriesFlow(
                         // Slice 551: forwarding allowed
                         // only; never forwarded here.
                         canBeForwarded = story.canBeForwarded,
+                        // Slice 552: gates the chat-page
+                        // toggle in Story Actions.
+                        canToggleIsPostedToChatPage = story.canToggleIsPostedToChatPage,
                     ),
                     null,
                 )
@@ -399,6 +402,31 @@ class StoriesFlow(
                 withContext(Dispatchers.Main) { callback(true, null) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not delete story") }
+            }
+        }
+    }
+
+    /**
+     * Slice 552: post a story to the chat page, or remove it,
+     * via TdApi.ToggleStoryIsPostedToChatPage. Callers gate
+     * this on StoryDetail.canToggleIsPostedToChatPage.
+     */
+    fun toggleStoryPostedToChatPage(
+        chatId: Long,
+        storyId: Int,
+        isPostedToChatPage: Boolean,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        if (!hasClient()) {
+            callback(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                sendQuery(TdApi.ToggleStoryIsPostedToChatPage(chatId, storyId, isPostedToChatPage))
+                withContext(Dispatchers.Main) { callback(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not update chat page posting") }
             }
         }
     }

@@ -2640,6 +2640,13 @@ class TelegramManager(
         callback: (Boolean, String?) -> Unit,
     ) = storiesFlow.deleteStory(chatId, storyId, callback)
 
+    fun toggleStoryPostedToChatPage(
+        chatId: Long,
+        storyId: Int,
+        isPostedToChatPage: Boolean,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.toggleStoryPostedToChatPage(chatId, storyId, isPostedToChatPage, callback)
+
     fun setStoryReaction(
         chatId: Long,
         storyId: Int,

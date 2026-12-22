@@ -509,18 +509,14 @@ class StoriesDialogs(
             )
         }
         if (detail.canBeEdited) {
-            options.add(
-                MenuOption(options.size + 1, "✏️ Edit caption") {
-                    showEditStoryCaptionDialog(chatId, storyId, detail, onDetailUpdated)
-                },
-            )
+            options.add(MenuOption(options.size + 1, "✏️ Edit caption") { showEditStoryCaptionDialog(chatId, storyId, detail, onDetailUpdated) })
+        }
+        if (detail.canToggleIsPostedToChatPage) {
+            val label = if (detail.isPostedToChatPage) "📌 Remove from chat page" else "📌 Post to chat page"
+            options.add(MenuOption(options.size + 1, label) { togglePostedToChatPage(chatId, storyId, detail, onDetailUpdated) })
         }
         if (detail.canBeDeleted) {
-            options.add(
-                MenuOption(options.size + 1, "🗑️ Delete story") {
-                    confirmDeleteStory(chatId, storyId, onDeleted)
-                },
-            )
+            options.add(MenuOption(options.size + 1, "🗑️ Delete story") { confirmDeleteStory(chatId, storyId, onDeleted) })
         }
         OptionsMenuDialog(activity, "📖 Story Actions", options, onCancel = onCancel).show()
     }
@@ -668,6 +664,23 @@ class StoriesDialogs(
                 }
             }
         }.show()
+    }
+
+    private fun togglePostedToChatPage(
+        chatId: Long,
+        storyId: Int,
+        detail: StorySummary.StoryDetail,
+        onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+    ) {
+        val target = !detail.isPostedToChatPage
+        telegramManager.toggleStoryPostedToChatPage(chatId, storyId, target) { ok, error ->
+            if (ok) {
+                onDetailUpdated(detail.copy(isPostedToChatPage = target))
+                notify(if (target) "Posted to chat page" else "Removed from chat page", false)
+            } else {
+                notify(com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not update chat page posting."), true)
+            }
+        }
     }
 
     private fun confirmDeleteStory(

@@ -251,7 +251,7 @@ class StorySummaryTest {
         assertEquals(0, defaults.albumCount)
         assertNull(defaults.privacyLabel)
         assertNull(defaults.areasLabel)
-        assertFalse(defaults.canBeForwarded)
+        assertTrue(!defaults.canBeForwarded && !defaults.canToggleIsPostedToChatPage)
         assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
         assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
         val rich =
@@ -280,6 +280,7 @@ class StorySummaryTest {
                 areasLabel = "🧩 Stickers: link",
                 canGetStatistics = true,
                 canBeForwarded = true,
+                canToggleIsPostedToChatPage = true,
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -302,7 +303,7 @@ class StorySummaryTest {
         assertEquals("👥 Contacts only", rich.privacyLabel)
         assertEquals("🧩 Stickers: link", rich.areasLabel)
         assertTrue(rich.canGetStatistics)
-        assertTrue(rich.canBeForwarded)
+        assertTrue(rich.canBeForwarded && rich.canToggleIsPostedToChatPage)
         assertEquals(
             "Sunset\n\n⏳ Posting…\n\n🔒 Visible only to you\n\n📌 Posted to chat page" +
                 "\n\n🔁 Reposted from Alice · content modified\n\n✏️ Edited" +
