@@ -224,6 +224,9 @@ class StorySummaryTest {
         assertNull(defaults.chosenReactionKey)
         assertEquals(0, defaults.viewCount)
         assertEquals(0, defaults.reactionCount)
+        assertFalse(defaults.isVisibleOnlyForSelf)
+        assertNull(StoryActionsHelper.selfOnlySuffix(false))
+        assertEquals("\n\n🔒 Visible only to you", StoryActionsHelper.selfOnlySuffix(true))
 
         val rich =
             StorySummary.StoryDetail(
@@ -237,6 +240,7 @@ class StorySummaryTest {
                 chosenReactionKey = "❤️",
                 viewCount = 12,
                 reactionCount = 3,
+                isVisibleOnlyForSelf = true,
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -245,6 +249,7 @@ class StorySummaryTest {
         assertEquals("❤️", rich.chosenReactionKey)
         assertEquals(12, rich.viewCount)
         assertEquals(3, rich.reactionCount)
+        assertTrue(rich.isVisibleOnlyForSelf)
     }
 
     @Test

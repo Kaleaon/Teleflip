@@ -338,7 +338,9 @@ class StoriesDialogs(
                     id = -storyId.toLong(),
                     chatId = chatId,
                     senderName = title,
-                    text = currentDetail.caption ?: "",
+                    text =
+                        (currentDetail.caption ?: "") +
+                            (StoryActionsHelper.selfOnlySuffix(currentDetail.isVisibleOnlyForSelf) ?: ""),
                     time = "",
                     isOutbound = false,
                     mediaType =
@@ -347,7 +349,9 @@ class StoriesDialogs(
                         } else {
                             MediaType.VIDEO
                         },
-                    mediaCaption = currentDetail.caption ?: "",
+                    mediaCaption =
+                        (currentDetail.caption ?: "") +
+                            (StoryActionsHelper.selfOnlySuffix(currentDetail.isVisibleOnlyForSelf) ?: ""),
                     mediaFilePath = currentDetail.localPath,
                     mediaFileId = currentDetail.fileId,
                     durationSeconds = currentDetail.durationSeconds,
@@ -374,8 +378,12 @@ class StoriesDialogs(
                                 currentDetail = updated
                                 storyMessage =
                                     storyMessage.copy(
-                                        text = updated.caption ?: "",
-                                        mediaCaption = updated.caption ?: "",
+                                        text =
+                                            (updated.caption ?: "") +
+                                                (StoryActionsHelper.selfOnlySuffix(updated.isVisibleOnlyForSelf) ?: ""),
+                                        mediaCaption =
+                                            (updated.caption ?: "") +
+                                                (StoryActionsHelper.selfOnlySuffix(updated.isVisibleOnlyForSelf) ?: ""),
                                     )
                                 viewer?.updateMessage(storyMessage)
                             },
@@ -406,11 +414,13 @@ class StoriesDialogs(
                 else -> "Story"
             }
         val body =
-            if (currentDetail.caption.isNullOrBlank()) {
-                kindText
-            } else {
-                "$kindText\n\n${currentDetail.caption}"
-            }
+            (
+                if (currentDetail.caption.isNullOrBlank()) {
+                    kindText
+                } else {
+                    "$kindText\n\n${currentDetail.caption}"
+                }
+            ) + (StoryActionsHelper.selfOnlySuffix(currentDetail.isVisibleOnlyForSelf) ?: "")
         // A2 step 5: live/unsupported/failed-download
         // stories open Actions on Left Softkey and step with Previous/Next buttons or D-pad Left/Right.
         val hasPrevious = index > 0

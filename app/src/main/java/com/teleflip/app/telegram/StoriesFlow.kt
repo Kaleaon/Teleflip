@@ -97,6 +97,7 @@ class StoriesFlow(
                         chosenReactionKey = ReactionMapper.reactionKey(story.chosenReactionType),
                         viewCount = story.interactionInfo?.viewCount ?: 0,
                         reactionCount = story.interactionInfo?.reactionCount ?: 0,
+                        isVisibleOnlyForSelf = story.isVisibleOnlyForSelf,
                     ),
                     null,
                 )

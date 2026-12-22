@@ -45,6 +45,7 @@ class StoriesFlowTest {
                 canBeReplied = true
                 canBeEdited = true
                 canGetInteractions = true
+                isVisibleOnlyForSelf = true
                 chosenReactionType = TdApi.ReactionTypeEmoji("🔥")
                 interactionInfo = TdApi.StoryInteractionInfo(42, 3, 9, longArrayOf())
                 content = TdApi.StoryContentLive()
@@ -80,6 +81,7 @@ class StoriesFlowTest {
         assertEquals(42, detail!!.viewCount)
         assertEquals(9, detail!!.reactionCount)
         assertEquals("Live from Tokyo", detail!!.caption)
+        assertTrue(detail!!.isVisibleOnlyForSelf)
     }
 
     @Test

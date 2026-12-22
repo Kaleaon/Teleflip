@@ -172,6 +172,12 @@ object StorySummary {
         val chosenReactionKey: String? = null,
         val viewCount: Int = 0,
         val reactionCount: Int = 0,
+        // Slice 540: TdApi.Story.isVisibleOnlyForSelf.
+        // Positive-only: false = visible to its audience
+        // (or unknown) and stays silent; true means only
+        // Joe can see this story, which looked identical
+        // to a public one in the viewer.
+        val isVisibleOnlyForSelf: Boolean = false,
     )
 
     data class StoryInteractionItem(
@@ -362,6 +368,14 @@ object StoryActionsHelper {
             }
         return "$name$suffix"
     }
+
+    /**
+     * Viewer suffix for a self-only story (slice 540):
+     * a line naming that only Joe can see it, or null
+     * when the story is visible to its audience.
+     * Display only; never changes privacy settings.
+     */
+    fun selfOnlySuffix(isVisibleOnlyForSelf: Boolean): String? = if (isVisibleOnlyForSelf) "\n\n🔒 Visible only to you" else null
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"
