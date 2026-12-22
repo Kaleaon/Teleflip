@@ -211,6 +211,51 @@ class StoriesFlowTest {
     }
 
     @Test
+    fun fetchStoryAlbumStoriesMapsPageAndLabel() {
+        val sent = mutableListOf<TdApi.Function<*>>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn)
+                    val photo = TdApi.Story().apply {
+                        id = 21
+                        date = 1_800_000_000
+                        content = TdApi.StoryContentPhoto()
+                        caption = TdApi.FormattedText("  Beach   day  ", emptyArray())
+                    }
+                    val video = TdApi.Story().apply {
+                        id = 22
+                        date = 1_800_086_400
+                        content = TdApi.StoryContentVideo()
+                    }
+                    TdApi.Stories(5, arrayOf(photo, video), intArrayOf())
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+        var entries: List<StorySummary.AlbumStoryChoice>? = null
+        var total = 0
+        flow.fetchStoryAlbumStories(100L, 11) { stories, totalCount, error ->
+            assertNull(error)
+            entries = stories
+            total = totalCount
+        }
+        assertEquals(5, total)
+        assertEquals(listOf(21, 22), entries!!.map { it.storyId })
+        assertEquals(
+            listOf(StorySummary.StoryKind.PHOTO, StorySummary.StoryKind.VIDEO),
+            entries!!.map { it.kind },
+        )
+        val request = sent.single() as TdApi.GetStoryAlbumStories
+        assertEquals(100L to listOf(11, 0, 100), request.chatId to listOf(request.storyAlbumId, request.offset, request.limit))
+        assertEquals(
+            "Story 1/2 — photo, 1d ago — Beach day",
+            entries!![0].label(0, 2, 1_800_086_400),
+        )
+    }
+
+    @Test
     fun setStoryPrivacySendsSettingsPreservingExclusions() {
         val sent = mutableListOf<TdApi.Function<*>>()
         val flow =

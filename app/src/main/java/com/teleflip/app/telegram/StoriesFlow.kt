@@ -37,6 +37,11 @@ class StoriesFlow(
     private val _storyPosters = MutableStateFlow<List<StorySummary.PosterSummary>>(emptyList())
     val storyPosters: StateFlow<List<StorySummary.PosterSummary>> = _storyPosters.asStateFlow()
 
+    private companion object {
+        /** Slice 559: album stories fetched per browser page. */
+        const val ALBUM_STORY_PAGE_SIZE = 100
+    }
+
     fun clearStoryPosters() {
         storyPosterInputs = emptyMap()
         _storyPosters.value = emptyList()
@@ -504,6 +509,37 @@ class StoriesFlow(
                 withContext(Dispatchers.Main) { callback(choices, null) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { callback(emptyList(), e.message ?: "Could not load story albums") }
+            }
+        }
+    }
+
+    /**
+     * Slice 559: stories filed in one album via
+     * TdApi.GetStoryAlbumStories (first page), for the album
+     * browser. Listing only — opening a story goes through
+     * [fetchStoryDetail], which registers the view.
+     */
+    fun fetchStoryAlbumStories(
+        chatId: Long,
+        albumId: Int,
+        callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
+    ) {
+        if (!hasClient()) return callback(emptyList(), 0, "TDLib is not initialized")
+        scope.launch {
+            try {
+                val page = sendQuery(TdApi.GetStoryAlbumStories(chatId, albumId, 0, ALBUM_STORY_PAGE_SIZE)) as TdApi.Stories
+                val choices =
+                    page.stories.orEmpty().filterNotNull().map { story ->
+                        StorySummary.AlbumStoryChoice(
+                            storyId = story.id,
+                            dateSeconds = story.date,
+                            kind = storyMedia(story.content).first,
+                            caption = story.caption?.text?.ifBlank { null },
+                        )
+                    }
+                withContext(Dispatchers.Main) { callback(choices, page.totalCount, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(emptyList(), 0, e.message ?: "Could not load album stories") }
             }
         }
     }

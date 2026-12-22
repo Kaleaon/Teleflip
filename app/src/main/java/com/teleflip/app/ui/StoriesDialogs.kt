@@ -138,16 +138,6 @@ class StoriesDialogs(
 
     private fun isActivityActive(): Boolean = !activity.isDestroyed && !activity.isFinishing
 
-    private fun deleteStoryCacheFileAsync(filePath: String) {
-        if (activity.isDestroyed) {
-            deleteStoryCacheFile(filePath)
-        } else {
-            // NonCancellable so a destroy landing before the IO block
-            // runs cannot cancel the delete and leak the cache file.
-            activity.lifecycleScope.launch(NonCancellable + ioDispatcher) { deleteStoryCacheFile(filePath) }
-        }
-    }
-
     /** Caption entry for a story being posted (A2 step 6); empty is fine. */
     private fun showStoryCaptionDialog(
         filePath: String,
@@ -160,7 +150,7 @@ class StoriesDialogs(
             timeoutMs = telegramManager.keypadTimeoutMs,
             submitLabel = "Next",
             hint = "Caption (optional)",
-            onCancel = { deleteStoryCacheFileAsync(filePath) },
+            onCancel = { deleteStoryCacheFileAsync(activity, ioDispatcher, filePath) },
         ) { caption ->
             showStoryPrivacyMenu(filePath, kind, caption.trim())
         }.show()
@@ -180,13 +170,13 @@ class StoriesDialogs(
                         if (posted) {
                             notify("Story posted", false)
                         } else {
-                            deleteStoryCacheFileAsync(filePath)
+                            deleteStoryCacheFileAsync(activity, ioDispatcher, filePath)
                             notify(UserErrorFormatter.formatCallbackError(error, "Could not post story."), true)
                         }
                     }
                 }
             }
-        OptionsMenuDialog(activity, "Who can see this story?", options, onCancel = { deleteStoryCacheFileAsync(filePath) }).show()
+        OptionsMenuDialog(activity, "Who can see this story?", options, onCancel = { deleteStoryCacheFileAsync(activity, ioDispatcher, filePath) }).show()
     }
 
     private fun showPosterStories(
@@ -501,7 +491,8 @@ class StoriesDialogs(
         if (detail.canBeAddedToAlbum) {
             options.add(
                 MenuOption(options.size + 1, "🗂 Add to album") {
-                    showStoryAlbumMenu(StoryAlbumHost(activity, telegramManager, notify, commitInputEngines), chatId, storyId, detail, onDetailUpdated)
+                    val host = StoryAlbumHost(activity, telegramManager, notify, commitInputEngines, ::openAlbumStory)
+                    showStoryAlbumMenu(host, chatId, storyId, detail, onDetailUpdated)
                 },
             )
         }
@@ -510,6 +501,9 @@ class StoriesDialogs(
         }
         OptionsMenuDialog(activity, "📖 Story Actions", options, onCancel = onCancel).show()
     }
+
+    private fun openAlbumStory(chatId: Long, name: String, entries: List<StorySummary.AlbumStoryChoice>, index: Int) =
+        showStoryDetail(albumPoster(chatId, entries, index), name, index)
 
     private fun showStoryReplyDialog(
         chatId: Long,
@@ -713,12 +707,53 @@ class StoriesDialogs(
     }
 }
 
+private fun deleteStoryCacheFileAsync(activity: AppCompatActivity, ioDispatcher: CoroutineDispatcher, filePath: String) {
+    if (activity.isDestroyed) {
+        deleteStoryCacheFile(filePath)
+    } else {
+        // NonCancellable so a destroy landing before the IO block
+        // runs cannot cancel the delete and leak the cache file.
+        activity.lifecycleScope.launch(NonCancellable + ioDispatcher) { deleteStoryCacheFile(filePath) }
+    }
+}
+
+/** Slice 559: synthetic poster so album stories step in the viewer. */
+private fun albumPoster(
+    chatId: Long,
+    entries: List<StorySummary.AlbumStoryChoice>,
+    index: Int,
+): StorySummary.PosterSummary =
+    StorySummary.PosterSummary(
+        chatId = chatId,
+        order = 0L,
+        stories =
+            entries.map { entry ->
+                StorySummary.StoryEntry(
+                    storyId = entry.storyId,
+                    dateSeconds = entry.dateSeconds,
+                    isForCloseFriends = false,
+                    isLive = entry.kind == StorySummary.StoryKind.LIVE,
+                    isUnseen = false,
+                    kind = entry.kind,
+                    caption = entry.caption,
+                )
+            },
+        unseenCount = 0,
+        hasLive = false,
+        hasCloseFriends = false,
+        latestDateSeconds = entries.maxOfOrNull { it.dateSeconds } ?: 0,
+        firstUnseenStoryId = entries.getOrNull(index)?.storyId,
+    )
+
 /** Slice 554: seams for the top-level story-album dialogs. */
 private class StoryAlbumHost(
     val activity: AppCompatActivity,
     val telegramManager: TelegramManager,
     val notify: (String, Boolean) -> Unit,
     val commitInputEngines: () -> Unit,
+    // Slice 559: opens an album story in the story viewer
+    // (chatId, album name, album stories, chosen index).
+    val openAlbumStory: (Long, String, List<StorySummary.AlbumStoryChoice>, Int) -> Unit,
 )
 
 /** Slice 554/555: file this story into an album, remove it, or make a new one. */
@@ -762,6 +797,9 @@ private fun showStoryAlbumMenu(
             MenuOption(options.size + 1, "➕ New album...") { showCreateStoryAlbumDialog(host, chatId, storyId, detail, onDetailUpdated) },
         )
         if (albums.isNotEmpty()) {
+            options.add(
+                MenuOption(options.size + 1, "👀 View an album...") { showViewStoryAlbumMenu(host, chatId, albums) },
+            )
             options.add(
                 MenuOption(options.size + 1, "✏️ Rename an album...") { showRenameStoryAlbumMenu(host, chatId, albums) },
             )
@@ -960,6 +998,46 @@ private fun moveStoryAlbum(
         } else {
             host.notify(UserErrorFormatter.formatCallbackError(error, "Could not reorder story albums."), true)
         }
+    }
+}
+
+/** Slice 559: pick an album, then browse the stories filed in it. */
+private fun showViewStoryAlbumMenu(
+    host: StoryAlbumHost,
+    chatId: Long,
+    albums: List<StorySummary.StoryAlbumChoice>,
+) {
+    val options =
+        albums.mapIndexed { idx, album ->
+            MenuOption(idx + 1, album.name) { showAlbumStories(host, chatId, album) }
+        }
+    OptionsMenuDialog(host.activity, "👀 View which album?", options).show()
+}
+
+private fun showAlbumStories(
+    host: StoryAlbumHost,
+    chatId: Long,
+    album: StorySummary.StoryAlbumChoice,
+) {
+    host.notify("Loading album stories...", false)
+    host.telegramManager.fetchStoryAlbumStories(chatId, album.id) { entries, total, error ->
+        if (host.activity.isFinishing || host.activity.isDestroyed) return@fetchStoryAlbumStories
+        if (error != null) {
+            return@fetchStoryAlbumStories host.notify(
+                UserErrorFormatter.formatCallbackError(error, "Could not load album stories."),
+                true,
+            )
+        }
+        if (entries.isEmpty()) return@fetchStoryAlbumStories host.notify("No stories in ${album.name}", false)
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        val options =
+            entries.mapIndexed { idx, entry ->
+                MenuOption(idx + 1, entry.label(idx, entries.size, now)) {
+                    host.openAlbumStory(chatId, album.name, entries, idx)
+                }
+            }
+        val title = if (total > entries.size) "🗂 ${album.name} (${entries.size} of $total)" else "🗂 ${album.name}"
+        OptionsMenuDialog(host.activity, title, options).show()
     }
 }
 

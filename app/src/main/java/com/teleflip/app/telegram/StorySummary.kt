@@ -296,6 +296,32 @@ object StorySummary {
     /** Slice 554: one story album in the album picker. */
     data class StoryAlbumChoice(val id: Int, val name: String)
 
+    /** Slice 559: one story filed in an album, for the album browser. */
+    data class AlbumStoryChoice(
+        val storyId: Int,
+        val dateSeconds: Int,
+        val kind: StoryKind,
+        val caption: String? = null,
+    ) {
+        /** Slice 559: one D-pad row in the album story list. */
+        fun label(
+            position: Int,
+            total: Int,
+            nowSeconds: Int,
+        ): String {
+            val kindLabel =
+                when (kind) {
+                    StoryKind.PHOTO -> "photo"
+                    StoryKind.VIDEO -> "video"
+                    StoryKind.LIVE -> "live"
+                    else -> "story"
+                }
+            val clean = caption?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
+            val suffix = if (clean != null) " — ${clean.take(40)}" else ""
+            return "Story ${position + 1}/$total — $kindLabel, ${ageLabel(dateSeconds, nowSeconds)} ago$suffix"
+        }
+    }
+
     data class StoryInteractionItem(
         val actorName: String,
         val reactionKey: String? = null,
