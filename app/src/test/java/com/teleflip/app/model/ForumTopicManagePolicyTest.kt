@@ -113,6 +113,9 @@ class ForumTopicManagePolicyTest {
     @Test
     fun labelsAndConfirmationCopyMatchSpec() {
         assertEquals("Topic Actions: Bug Reports", ForumTopicManagePolicy.topicActionsTitle(regularTopic))
+        // Slice 524: only Joe's own topic says so;
+        // someone else's (or unknown) stays silent.
+        assertEquals("Topic Actions: My Thread (your topic)", ForumTopicManagePolicy.topicActionsTitle(ownTopic))
         assertEquals("Rename topic", ForumTopicManagePolicy.actionLabel(TopicAction.RENAME, regularTopic))
         assertEquals("Close topic", ForumTopicManagePolicy.actionLabel(TopicAction.TOGGLE_CLOSED, regularTopic))
         assertEquals(

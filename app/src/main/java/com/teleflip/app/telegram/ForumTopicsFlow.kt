@@ -243,11 +243,20 @@ class ForumTopicsFlow(
                 isHidden = info.isHidden,
                 isNameImplicit = info.isNameImplicit,
             ).map { topic ->
-                // Slice 523: fold creation date via
-                // copy; applyTopicInfo is near the
-                // detekt parameter threshold.
+                // Slices 523-524: fold creation date
+                // and the creator flag via copy;
+                // applyTopicInfo is near the detekt
+                // parameter threshold. Without this,
+                // a topic appended by a live info
+                // update lost isOutgoing (paged load
+                // and create already fold it), so
+                // Joe's own topic looked like
+                // someone else's until a reload.
                 if (topic.topicId == info.forumTopicId.toLong()) {
-                    topic.copy(creationDateSeconds = info.creationDate.coerceAtLeast(0))
+                    topic.copy(
+                        creationDateSeconds = info.creationDate.coerceAtLeast(0),
+                        isOutgoing = info.isOutgoing,
+                    )
                 } else {
                     topic
                 }
