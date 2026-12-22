@@ -252,6 +252,7 @@ class StorySummaryTest {
         assertFalse(defaults.isEdited)
         assertNull(defaults.musicLabel)
         assertEquals(0, defaults.albumCount)
+        assertNull(defaults.privacyLabel)
         assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
         assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
 
@@ -277,6 +278,7 @@ class StorySummaryTest {
                 isEdited = true,
                 musicLabel = "Blue Sky — The Band",
                 albumCount = 2,
+                privacyLabel = "👥 Contacts only",
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -296,10 +298,11 @@ class StorySummaryTest {
         assertTrue(rich.isEdited)
         assertEquals("Blue Sky — The Band", rich.musicLabel)
         assertEquals(2, rich.albumCount)
+        assertEquals("👥 Contacts only", rich.privacyLabel)
         assertEquals(
             "Sunset\n\n⏳ Posting…\n\n🔒 Visible only to you\n\n📌 Posted to chat page" +
                 "\n\n🔁 Reposted from Alice · content modified\n\n✏️ Edited" +
-                "\n\n🎵 Blue Sky — The Band\n\n📚 In 2 albums",
+                "\n\n🎵 Blue Sky — The Band\n\n📚 In 2 albums\n\n👥 Contacts only",
             StoryActionsHelper.detailCaption("Sunset", rich),
         )
         assertEquals(

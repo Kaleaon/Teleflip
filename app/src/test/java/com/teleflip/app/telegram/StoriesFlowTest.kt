@@ -58,6 +58,7 @@ class StoriesFlowTest {
                         performer = "The Band"
                     }
                 albumIds = intArrayOf(11, 12)
+                privacySettings = TdApi.StoryPrivacySettingsContacts(longArrayOf(5L))
                 chosenReactionType = TdApi.ReactionTypeEmoji("🔥")
                 interactionInfo = TdApi.StoryInteractionInfo(42, 3, 9, longArrayOf())
                 content = TdApi.StoryContentLive()
@@ -107,6 +108,7 @@ class StoriesFlowTest {
         assertTrue(detail!!.isEdited)
         assertEquals("Blue Sky — The Band", detail!!.musicLabel)
         assertEquals(2, detail!!.albumCount)
+        assertEquals("👥 Contacts only · except 1 person", detail!!.privacyLabel)
     }
 
     @Test

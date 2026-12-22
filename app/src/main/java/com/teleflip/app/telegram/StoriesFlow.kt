@@ -117,6 +117,10 @@ class StoriesFlow(
                         // Slice 547: album filing count
                         // only; album ids never shown.
                         albumCount = story.albumIds?.size ?: 0,
+                        // Slice 548: restricted-audience
+                        // label only; never changes
+                        // privacy settings.
+                        privacyLabel = privacyLabel(story.privacySettings),
                     ),
                     null,
                 )
@@ -126,6 +130,33 @@ class StoriesFlow(
             }
         }
     }
+
+    /**
+     * Restricted-audience label for the viewer
+     * (slice 548): null for a public story (or
+     * unknown settings) so public stories stay
+     * silent; contacts / close friends /
+     * selected users / exclusions are named,
+     * with user ids counted, never shown.
+     * Display only; never changes privacy.
+     */
+    private fun privacyLabel(settings: TdApi.StoryPrivacySettings?): String? =
+        when (settings) {
+            is TdApi.StoryPrivacySettingsEveryone ->
+                settings.exceptUserIds?.size?.takeIf { it > 0 }
+                    ?.let { "🌍 Everyone except $it ${if (it == 1) "person" else "people"}" }
+            is TdApi.StoryPrivacySettingsContacts ->
+                "👥 Contacts only" +
+                    (
+                        settings.exceptUserIds?.size?.takeIf { it > 0 }
+                            ?.let { " · except $it ${if (it == 1) "person" else "people"}" } ?: ""
+                    )
+            is TdApi.StoryPrivacySettingsCloseFriends -> "💚 Close friends only"
+            is TdApi.StoryPrivacySettingsSelectedUsers ->
+                "👤 Selected users" +
+                    (settings.userIds?.size?.takeIf { it > 0 }?.let { " ($it)" } ?: "")
+            else -> null
+        }
 
     /**
      * Repost origin name for the viewer label (slice

@@ -233,6 +233,15 @@ object StorySummary {
         // to an unfiled story in the viewer.
         // Count only; album ids never shown.
         val albumCount: Int = 0,
+        // Slice 548: TdApi.Story.privacySettings.
+        // Positive-only: null = everyone (or
+        // unknown) and stays silent; a restricted
+        // audience (contacts, close friends,
+        // selected users, or everyone with
+        // exclusions) looked identical to a public
+        // story in the viewer. Pre-formatted label;
+        // user ids are counted, never shown.
+        val privacyLabel: String? = null,
     )
 
     data class StoryInteractionItem(
@@ -495,9 +504,10 @@ object StoryActionsHelper {
      * posted-to-chat-page (slice 542), repost
      * attribution (slice 544), edited
      * (slice 545), soundtrack (slice 546),
-     * then album filing (slice 547, inlined
+     * album filing (slice 547, inlined
      * like edited — a new suffix function
-     * would breach detekt TooManyFunctions).
+     * would breach detekt TooManyFunctions),
+     * then restricted audience (slice 548).
      * Takes the detail so
      * callers stay one short line and the Elvis
      * chain stays out of the dialogs, keeping their
@@ -516,7 +526,8 @@ object StoryActionsHelper {
                 detail.albumCount == 1 -> "\n\n📚 In album"
                 detail.albumCount > 1 -> "\n\n📚 In ${detail.albumCount} albums"
                 else -> ""
-            }
+            } +
+            (detail.privacyLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { "\n\n$it" } ?: "")
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"
