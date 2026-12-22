@@ -227,6 +227,9 @@ class StorySummaryTest {
         assertFalse(defaults.isVisibleOnlyForSelf)
         assertNull(StoryActionsHelper.selfOnlySuffix(false))
         assertEquals("\n\n🔒 Visible only to you", StoryActionsHelper.selfOnlySuffix(true))
+        assertFalse(defaults.hasExpiredViewers)
+        assertEquals("", StoryActionsHelper.expiredViewersSuffix(false))
+        assertEquals(" · some viewers expired", StoryActionsHelper.expiredViewersSuffix(true))
 
         val rich =
             StorySummary.StoryDetail(
@@ -241,6 +244,7 @@ class StorySummaryTest {
                 viewCount = 12,
                 reactionCount = 3,
                 isVisibleOnlyForSelf = true,
+                hasExpiredViewers = true,
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -250,6 +254,7 @@ class StorySummaryTest {
         assertEquals(12, rich.viewCount)
         assertEquals(3, rich.reactionCount)
         assertTrue(rich.isVisibleOnlyForSelf)
+        assertTrue(rich.hasExpiredViewers)
     }
 
     @Test

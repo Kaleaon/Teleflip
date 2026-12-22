@@ -98,6 +98,7 @@ class StoriesFlow(
                         viewCount = story.interactionInfo?.viewCount ?: 0,
                         reactionCount = story.interactionInfo?.reactionCount ?: 0,
                         isVisibleOnlyForSelf = story.isVisibleOnlyForSelf,
+                        hasExpiredViewers = story.hasExpiredViewers,
                     ),
                     null,
                 )

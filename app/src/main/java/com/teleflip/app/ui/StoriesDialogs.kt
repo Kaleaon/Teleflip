@@ -506,7 +506,11 @@ class StoriesDialogs(
         if (detail.canGetInteractions) {
             val countSuffix = if (detail.viewCount > 0) " (${detail.viewCount})" else ""
             options.add(
-                MenuOption(options.size + 1, "👥 Viewers and reactions$countSuffix") {
+                MenuOption(
+                    options.size + 1,
+                    "👥 Viewers and reactions$countSuffix" +
+                        StoryActionsHelper.expiredViewersSuffix(detail.hasExpiredViewers),
+                ) {
                     showStoryInteractions(storyId)
                 },
             )

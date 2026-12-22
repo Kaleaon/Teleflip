@@ -178,6 +178,12 @@ object StorySummary {
         // Joe can see this story, which looked identical
         // to a public one in the viewer.
         val isVisibleOnlyForSelf: Boolean = false,
+        // Slice 541: TdApi.Story.hasExpiredViewers.
+        // Positive-only: false = the viewers list is
+        // complete (or unknown) and stays silent; true
+        // means some viewers have expired, so the list
+        // Joe opens is shorter than the view count.
+        val hasExpiredViewers: Boolean = false,
     )
 
     data class StoryInteractionItem(
@@ -376,6 +382,15 @@ object StoryActionsHelper {
      * Display only; never changes privacy settings.
      */
     fun selfOnlySuffix(isVisibleOnlyForSelf: Boolean): String? = if (isVisibleOnlyForSelf) "\n\n🔒 Visible only to you" else null
+
+    /**
+     * Viewers-row suffix for expired viewers (slice
+     * 541): names that some viewers have expired so a
+     * short list next to a higher view count does not
+     * read as missing people, or empty when complete.
+     * Display only; never fetches interactions.
+     */
+    fun expiredViewersSuffix(hasExpiredViewers: Boolean): String = if (hasExpiredViewers) " · some viewers expired" else ""
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"
