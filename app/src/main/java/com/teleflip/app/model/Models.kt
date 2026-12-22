@@ -77,6 +77,16 @@ data class ForumTopicModel(
     // reply no longer looks ordinary in the
     // topic list. Display only.
     val hasDraft: Boolean = false,
+    // Slice 522: true when this topic's own
+    // TdApi.ChatNotificationSettings mute it
+    // (!useDefaultMuteFor && muteFor > 0, the
+    // same positive-only semantics as chat
+    // mute). False is not muted, using the
+    // scope default, or unknown, and renders
+    // nothing, so a muted topic no longer
+    // looks ordinary in the topic list.
+    // Display only; never changes settings.
+    val isMuted: Boolean = false,
 )
 
 data class ChatFolderPosition(

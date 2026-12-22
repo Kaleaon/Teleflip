@@ -210,7 +210,11 @@ object ForumTopicNavPolicy {
         // presence only, right after the name so it
         // is heard before the unread counts.
         val draft = if (topic.hasDraft) " (draft)" else ""
-        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$draft$unread$counts$closed"
+        // Slice 522: a muted topic says so right after
+        // the name, before the unread counts it will
+        // never alert about.
+        val muted = if (topic.isMuted) " (muted)" else ""
+        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$muted$draft$unread$counts$closed"
     }
 
     /** Row wording for the flattened all-topics escape hatch. */

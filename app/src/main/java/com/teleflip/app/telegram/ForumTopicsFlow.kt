@@ -186,6 +186,10 @@ class ForumTopicsFlow(
                                 unreadReactionCount = topic.unreadReactionCount.coerceAtLeast(0),
                                 unreadPollVoteCount = topic.unreadPollVoteCount.coerceAtLeast(0),
                                 hasDraft = topic.draftMessage != null,
+                                isMuted =
+                                    topic.notificationSettings?.let {
+                                        !it.useDefaultMuteFor && it.muteFor > 0
+                                    } ?: false,
                             )
                         },
                     )
@@ -253,10 +257,10 @@ class ForumTopicsFlow(
         }
     }
 
-    /** Live UpdateForumTopic pin/draft/unread-count change into the cached list. */
+    /** Live UpdateForumTopic pin/draft/unread-count/mute change into the cached list. */
     fun applyForumTopicPin(update: TdApi.UpdateForumTopic) {
         val cached = topicsCache[update.chatId] ?: return
-        topicsCache[update.chatId] =
+        val pinned =
             ForumTopicNavPolicy.applyTopicPin(
                 topics = cached,
                 topicId = update.forumTopicId.toLong(),
@@ -266,6 +270,18 @@ class ForumTopicsFlow(
                 unreadReactionCount = update.unreadReactionCount,
                 unreadPollVoteCount = update.unreadPollVoteCount,
             )
+        // Slice 522: fold the live mute state via copy
+        // here; applyTopicPin is at the detekt parameter
+        // threshold and ForumTopicNavPolicy at its
+        // function-count threshold.
+        val isMuted =
+            update.notificationSettings?.let {
+                !it.useDefaultMuteFor && it.muteFor > 0
+            } ?: false
+        topicsCache[update.chatId] =
+            pinned.map { topic ->
+                if (topic.topicId == update.forumTopicId.toLong()) topic.copy(isMuted = isMuted) else topic
+            }
     }
 
     fun createForumTopic(

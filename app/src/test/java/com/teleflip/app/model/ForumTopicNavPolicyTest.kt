@@ -156,6 +156,13 @@ class ForumTopicNavPolicyTest {
                 activeTopicId = 7L,
             ),
         )
+        assertEquals(
+            "💬 Help (muted) (5 unread)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadCount = 5, isMuted = true),
+                activeTopicId = 7L,
+            ),
+        )
     }
 
     @Test
