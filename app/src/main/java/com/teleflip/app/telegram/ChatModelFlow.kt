@@ -450,7 +450,7 @@ class ChatModelFlow(
                 wasUpgradedFromBasicGroup = existingModel?.wasUpgradedFromBasicGroup ?: false, administratorCount = existingModel?.administratorCount ?: 0,
                 canHaveSponsoredMessages = existingModel?.canHaveSponsoredMessages ?: false, hasPaidMediaAllowed = existingModel?.hasPaidMediaAllowed ?: false,
                 canHideMembers = existingModel?.canHideMembers ?: false, hasTonWalletCard = existingModel?.hasTonWalletCard ?: false,
-                hasBusinessInfo = existingModel?.hasBusinessInfo ?: false, hasBusinessStartPage = existingModel?.hasBusinessStartPage ?: false,
+                businessInfoState = existingModel?.businessInfoState ?: 0,
                 businessStartPageTitle = existingModel?.businessStartPageTitle ?: "",
                 businessStartPageMessage = existingModel?.businessStartPageMessage ?: "",
                 businessOpeningHoursState = existingModel?.businessOpeningHoursState ?: 0, businessLocationState = existingModel?.businessLocationState ?: 0,

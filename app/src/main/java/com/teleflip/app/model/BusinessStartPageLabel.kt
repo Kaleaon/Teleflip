@@ -21,8 +21,13 @@ package com.teleflip.app.model
  * page message (`startPage.message`),
  * dropped until now: the title said
  * what it greets with, never the
- * message under it. Positive-only --
- * unknown, no start page, or a blank
+ * message under it. Slice 509 also
+ * folds the page sticker presence
+ * (`startPage.sticker`), dropped
+ * until now; the sticker itself is
+ * never stored or shown.
+ * Positive-only -- unknown, no
+ * start page, or a blank
  * title/message renders nothing.
  * Display only;
  * rendering it never marks anything
@@ -49,6 +54,12 @@ object BusinessStartPageLabel {
 
     /** Meta-line suffix for the page message, or null. */
     fun messageMetaSuffix(businessStartPageMessage: String): String? = messageContentDescription(businessStartPageMessage)?.let { " \u00b7 $it" }
+
+    /** Meta-line suffix when the page carries a sticker, or null. */
+    fun stickerMetaSuffix(hasStartPageSticker: Boolean): String? = if (hasStartPageSticker) " \u00b7 start page sticker" else null
+
+    /** Spoken form for the page sticker, or null when silent. */
+    fun stickerContentDescription(hasStartPageSticker: Boolean): String? = if (hasStartPageSticker) "start page sticker" else null
 
     /** Spoken form for the page message, or null when silent. */
     fun messageContentDescription(businessStartPageMessage: String): String? =

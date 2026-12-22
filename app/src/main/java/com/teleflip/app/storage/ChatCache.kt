@@ -4,6 +4,7 @@ package com.teleflip.app.storage
 
 import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessGreetingLabel
+import com.teleflip.app.model.BusinessInfoLabel
 import com.teleflip.app.model.BusinessLocationLabel
 import com.teleflip.app.model.BusinessOpeningHoursLabel
 import com.teleflip.app.model.ChatFolderPolicy
@@ -460,6 +461,8 @@ data class CachedChat(
     val hasTonWalletCard: Boolean = false,
     val hasBusinessInfo: Boolean = false,
     val hasBusinessStartPage: Boolean = false,
+    // Slice 509 business start-page sticker presence, cold-start.
+    val hasBusinessStartPageSticker: Boolean = false,
     // Slice 495 business start-page title, cold-start.
     val businessStartPageTitle: String = "",
     // Slice 496 business start-page message, cold-start.
@@ -850,9 +853,8 @@ data class CachedChat(
             hasReplyKeyboard = hasReplyKeyboard, hasGiftColors = hasGiftColors, hasProfileAccentColor = hasProfileAccentColor,
             hasEmojiBackground = hasEmojiBackground, hasBusinessBotManageBar = hasBusinessBotManageBar, actionBarState = actionBarState,
             hasTextComposition = hasTextComposition, textCompositionFixText = textCompositionFixText,
-            availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis,
-            aiTranslateLanguage = aiTranslateLanguage, aiStyleName = aiStyleName,
-            hasMessageSenderChoice = hasMessageSenderChoice, isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
+            availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis, aiTranslateLanguage = aiTranslateLanguage,
+            aiStyleName = aiStyleName, hasMessageSenderChoice = hasMessageSenderChoice, isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
             isTextOnlyGroup = isTextOnlyGroup, isReactionsOffGroup = isReactionsOffGroup, isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
             isPinningOffGroup = isPinningOffGroup, isInvitesOffGroup = isInvitesOffGroup, isOtherMessagesOffGroup = isOtherMessagesOffGroup,
             isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
@@ -861,7 +863,7 @@ data class CachedChat(
             isTagEditableGroup = isTagEditableGroup, businessBotCannotReply = businessBotCannotReply,
             secretChatState = secretChatState, secretChatOrigin = secretChatOrigin, secretChatLayer = secretChatLayer,
             hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers, canSetLocation = canSetLocation, canSetStickerSet = canSetStickerSet,
-            hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled, hasBusinessStartPage = hasBusinessStartPage,
+            hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
             usesUnofficialApp = usesUnofficialApp, canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam, canGetStatistics = canGetStatistics,
             groupInCommonCount = groupInCommonCount, canGetRevenueStatistics = canGetRevenueStatistics,
             hasPinnedStories = hasPinnedStories, canGetStarRevenueStatistics = canGetStarRevenueStatistics, canEnablePaidReaction = canEnablePaidReaction,
@@ -871,7 +873,8 @@ data class CachedChat(
             restrictedCount = restrictedCount, bannedCount = bannedCount, administratorCount = administratorCount,
             verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
             restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed, showsGiftButton = showsGiftButton,
-            paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot, hasTonWalletCard = hasTonWalletCard, hasBusinessInfo = hasBusinessInfo,
+            paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot, hasTonWalletCard = hasTonWalletCard,
+            businessInfoState = BusinessInfoLabel.stateOf(hasBusinessInfo, hasBusinessStartPage, hasBusinessStartPageSticker),
             hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity, hasPublicPhoto = hasPublicPhoto,
             hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup, hasPersonalPhoto = hasPersonalPhoto,
             joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState, voiceNotesRestricted = voiceNotesRestricted,
@@ -910,11 +913,10 @@ data class CachedChat(
             CachedChat(
                 id = model.id, botRevenueStatistics = model.botRevenueStatistics, title = model.title, botHasWebAppColors = model.botHasWebAppColors,
                 lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto, businessBotPaused = model.businessBotPaused,
-                time = model.time, businessBotCannotReply = model.businessBotCannotReply,
+                time = model.time, businessBotCannotReply = model.businessBotCannotReply, avatarFileId = model.avatarFileId, hasUserNote = model.hasUserNote,
                 unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername, hasSecondaryUsername = model.hasSecondaryUsername,
                 hasBotVerificationIcon = model.hasBotVerificationIcon, incomingPaidMessageStarCount = model.incomingPaidMessageStarCount,
                 chatType = model.chatType, avatarLetters = model.avatarLetters, isPinned = model.isPinned, photoByYou = model.photoByYou,
-                avatarFileId = model.avatarFileId, hasUserNote = model.hasUserNote,
                 isMuted = model.isMuted, historyVisibleToNewMembers = model.historyVisibleToNewMembers,
                 draftText = model.draftText, hasGroupStickerSet = model.hasGroupStickerSet,
                 pinnedMessageIds = model.pinnedMessageIds, botVerificationDescription = model.botVerificationDescription,
@@ -940,18 +942,19 @@ data class CachedChat(
                 defaultDisableNotification = model.defaultDisableNotification,
                 blockListState = model.blockListState, hasRevenueBalance = model.hasRevenueBalance, hasRevenueTotal = model.hasRevenueTotal,
                 videoChatState = model.videoChatState, videoChatHasDefaultParticipant = model.videoChatHasDefaultParticipant,
-                pendingJoinRequestCount = model.pendingJoinRequestCount,
-                hasEmojiStatus = model.hasEmojiStatus, emojiStatusExpirationDate = model.emojiStatusExpirationDate,
+                pendingJoinRequestCount = model.pendingJoinRequestCount, hasEmojiStatus = model.hasEmojiStatus,
+                emojiStatusExpirationDate = model.emojiStatusExpirationDate,
                 hasReplyKeyboard = model.hasReplyKeyboard, businessStartPageTitle = model.businessStartPageTitle,
                 hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
                 hasEmojiBackground = model.hasEmojiBackground, businessStartPageMessage = model.businessStartPageMessage,
-                hasBusinessBotManageBar = model.hasBusinessBotManageBar,
-                actionBarState = model.actionBarState, ratingProgressPercent = model.ratingProgressPercent,
+                hasBusinessBotManageBar = model.hasBusinessBotManageBar, actionBarState = model.actionBarState,
+                ratingProgressPercent = model.ratingProgressPercent,
                 hasTextComposition = model.hasTextComposition, textCompositionFixText = model.textCompositionFixText,
                 availableReactionsState = model.availableReactionsState, textCompositionAddEmojis = model.textCompositionAddEmojis,
                 hasMessageSenderChoice = model.hasMessageSenderChoice, aiTranslateLanguage = model.aiTranslateLanguage,
                 aiStyleName = model.aiStyleName, isReadOnlyGroup = model.isReadOnlyGroup,
                 isTextOnlyGroup = model.isTextOnlyGroup, hasBusinessStartPage = model.hasBusinessStartPage,
+                hasBusinessStartPageSticker = model.hasBusinessStartPageSticker,
                 isReactionsOffGroup = model.isReactionsOffGroup, isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
                 isPinningOffGroup = model.isPinningOffGroup, businessAwayOfflineOnly = model.businessAwayOfflineOnly,
                 businessAwayScheduleCode = model.businessAwayScheduleCode, businessAwayRecipientsCode = model.businessAwayRecipientsCode,
@@ -1889,6 +1892,8 @@ object ChatCacheCodec {
         w: JsonObjectWriter,
         chat: CachedChat,
     ) {
+        // Slice 509: here, not encodeChatTo (detekt LongMethod budget).
+        w.trueBooleanField("hasBusinessStartPageSticker", chat.hasBusinessStartPageSticker)
         w.nonZeroIntField("businessGreetingInactivityDays", chat.businessGreetingInactivityDays.coerceAtLeast(0))
         w.trueBooleanField("isReadOnlyGroup", chat.isReadOnlyGroup)
         w.trueBooleanField("isTextOnlyGroup", chat.isTextOnlyGroup)
@@ -2069,6 +2074,7 @@ object ChatCacheCodec {
             canEnablePaidMessages = fields["canEnablePaidMessages"] == true,
             historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
+            hasBusinessStartPageSticker = fields["hasBusinessStartPageSticker"] == true,
             hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true, revenueWithdrawalEnabled = fields["revenueWithdrawalEnabled"] == true,
             isHiddenInCommunity = fields["isHiddenInCommunity"] == true, communityHistoryHidden = fields["communityHistoryHidden"] == true,
             communityAddChatRequestCount = fieldInt(fields, "communityAddChatRequestCount", 0),

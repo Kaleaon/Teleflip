@@ -9,6 +9,8 @@ class BusinessStartPageLabelTest {
     fun noneRendersNothing() {
         assertNull(BusinessStartPageLabel.metaSuffix(false))
         assertNull(BusinessStartPageLabel.contentDescription(false))
+        assertNull(BusinessStartPageLabel.stickerMetaSuffix(false))
+        assertNull(BusinessStartPageLabel.stickerContentDescription(false))
     }
 
     @Test
@@ -20,6 +22,14 @@ class BusinessStartPageLabelTest {
         assertEquals(
             "business start page",
             BusinessStartPageLabel.contentDescription(true),
+        )
+        assertEquals(
+            " \u00b7 start page sticker",
+            BusinessStartPageLabel.stickerMetaSuffix(true),
+        )
+        assertEquals(
+            "start page sticker",
+            BusinessStartPageLabel.stickerContentDescription(true),
         )
     }
 

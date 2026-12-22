@@ -12,6 +12,7 @@ import com.teleflip.app.model.BotWebAppColorsLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessGreetingLabel
+import com.teleflip.app.model.BusinessInfoLabel
 import com.teleflip.app.model.BusinessLocationLabel
 import com.teleflip.app.model.BusinessOpeningHoursLabel
 import com.teleflip.app.model.BusinessStartPageLabel
@@ -266,7 +267,12 @@ class UpdateDispatchFlow(
                                     fullInfo.businessInfo?.location?.location != null,
                                 ),
                             hasTonWalletCard = fullInfo.tonWalletCard != null,
-                            hasBusinessInfo = fullInfo.businessInfo != null, hasBusinessStartPage = fullInfo.businessInfo?.startPage != null,
+                            businessInfoState =
+                                BusinessInfoLabel.stateOf(
+                                    fullInfo.businessInfo != null,
+                                    fullInfo.businessInfo?.startPage != null,
+                                    fullInfo.businessInfo?.startPage?.sticker != null,
+                                ),
                             businessStartPageTitle = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.title),
                             businessStartPageMessage = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.message),
                             businessOpeningHoursState =

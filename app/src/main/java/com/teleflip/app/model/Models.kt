@@ -832,25 +832,23 @@ data class ChatModel(
     // only; the address/amount are
     // never stored. Display only.
     val hasTonWalletCard: Boolean = false,
-    // Direct-chat partner has business
-    // info, from TdApi.UserFullInfo
-    // .businessInfo (slice 396): false
-    // is unknown (no FullInfo yet) or
-    // no business info and renders
-    // nothing. Positive-only; the
-    // location/hours are never stored.
-    // Display only.
-    val hasBusinessInfo: Boolean = false,
-    // Direct-chat partner's business has
-    // a start page, from TdApi
-    // .UserFullInfo.businessInfo
-    // .startPage (slice 473): false is
-    // unknown (no FullInfo yet), no
-    // business info, or no start page
-    // and renders nothing. Positive-
-    // only; the page itself is never
-    // stored or opened. Display only.
-    val hasBusinessStartPage: Boolean = false,
+    // Packed business-info mask
+    // (slice 509) in the slice-396
+    // slot: 0 = unknown / no business
+    // info, 1 = business info
+    // (TdApi.UserFullInfo.businessInfo,
+    // slice 396), 3 = plus a start
+    // page (.businessInfo.startPage,
+    // slice 473), 7 = plus a sticker
+    // on that page (.startPage
+    // .sticker, slice 509). Packing
+    // the two former Boolean slots
+    // frees one constructor slot at
+    // the JVM 255-slot limit.
+    // Positive-only; the location,
+    // hours, page and sticker are
+    // never stored. Display only.
+    val businessInfoState: Int = 0,
     // Title of that start page, from
     // TdApi.UserFullInfo.businessInfo
     // .startPage.title (slice 495):
@@ -1592,6 +1590,15 @@ data class ChatModel(
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
+    /** Slice 396 presence, derived from the packed [businessInfoState]. */
+    val hasBusinessInfo: Boolean get() = BusinessInfoLabel.hasInfoOf(businessInfoState)
+
+    /** Slice 473 presence, derived from the packed [businessInfoState]. */
+    val hasBusinessStartPage: Boolean get() = BusinessInfoLabel.hasStartPageOf(businessInfoState)
+
+    /** Slice 509 sticker presence, derived from the packed [businessInfoState]. */
+    val hasBusinessStartPageSticker: Boolean get() = BusinessInfoLabel.hasStartPageStickerOf(businessInfoState)
+
     /** Slice 476 presence, derived from the packed [businessGreetingState]. */
     val hasBusinessGreetingMessage: Boolean get() = businessGreetingState != 0
 
