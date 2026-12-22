@@ -2693,6 +2693,12 @@ class TelegramManager(
         callback: (Boolean, String?) -> Unit,
     ) = storiesFlow.deleteStoryAlbum(chatId, albumId, callback)
 
+    fun reorderStoryAlbums(
+        chatId: Long,
+        albumIds: List<Int>,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.reorderStoryAlbums(chatId, albumIds, callback)
+
     fun setStoryReaction(
         chatId: Long,
         storyId: Int,

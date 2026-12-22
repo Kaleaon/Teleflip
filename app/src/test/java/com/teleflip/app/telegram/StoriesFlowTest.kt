@@ -196,6 +196,18 @@ class StoriesFlowTest {
         flow.renameStoryAlbum(100L, 11, "   ") { _, error -> blankError = error }
         assertEquals("Album name cannot be empty", blankError)
         assertEquals(6, sent.size)
+        var reordered = false
+        flow.reorderStoryAlbums(100L, listOf(12, 11)) { moved, error ->
+            assertNull(error)
+            reordered = moved
+        }
+        assertTrue(reordered)
+        val reorder = sent[6] as TdApi.ReorderStoryAlbums
+        assertEquals(100L to listOf(12, 11), reorder.chatId to reorder.storyAlbumIds.toList())
+        var invalidError: String? = null
+        flow.reorderStoryAlbums(100L, listOf(11, 11)) { _, error -> invalidError = error }
+        assertEquals("Album order is invalid", invalidError)
+        assertEquals(7, sent.size)
     }
 
     @Test

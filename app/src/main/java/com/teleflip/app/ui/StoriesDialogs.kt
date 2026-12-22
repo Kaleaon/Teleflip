@@ -770,6 +770,11 @@ private fun showStoryAlbumMenu(
                     showDeleteStoryAlbumMenu(host, chatId, albums, detail, onDetailUpdated)
                 },
             )
+            if (albums.size > 1) {
+                options.add(
+                    MenuOption(options.size + 1, "↕️ Reorder albums...") { showReorderStoryAlbumMenu(host, chatId, albums) },
+                )
+            }
         }
         OptionsMenuDialog(host.activity, "🗂 Story albums", options).show()
     }
@@ -908,6 +913,54 @@ private fun confirmDeleteStoryAlbum(
             }
         },
     ).show()
+}
+
+/** Slice 558: pick an album, then move it one step up or down. */
+private fun showReorderStoryAlbumMenu(
+    host: StoryAlbumHost,
+    chatId: Long,
+    albums: List<StorySummary.StoryAlbumChoice>,
+) {
+    val options =
+        albums.mapIndexed { idx, album ->
+            MenuOption(idx + 1, "${idx + 1}. ${album.name}") { showMoveStoryAlbumMenu(host, chatId, albums, idx) }
+        }
+    OptionsMenuDialog(host.activity, "↕️ Move which album?", options).show()
+}
+
+private fun showMoveStoryAlbumMenu(
+    host: StoryAlbumHost,
+    chatId: Long,
+    albums: List<StorySummary.StoryAlbumChoice>,
+    index: Int,
+) {
+    val album = albums[index]
+    val options = mutableListOf<MenuOption>()
+    if (index > 0) {
+        options.add(MenuOption(options.size + 1, "⬆️ Move up") { moveStoryAlbum(host, chatId, albums, index, index - 1) })
+    }
+    if (index < albums.lastIndex) {
+        options.add(MenuOption(options.size + 1, "⬇️ Move down") { moveStoryAlbum(host, chatId, albums, index, index + 1) })
+    }
+    OptionsMenuDialog(host.activity, "↕️ ${album.name}", options).show()
+}
+
+private fun moveStoryAlbum(
+    host: StoryAlbumHost,
+    chatId: Long,
+    albums: List<StorySummary.StoryAlbumChoice>,
+    from: Int,
+    to: Int,
+) {
+    val reordered = albums.toMutableList()
+    reordered.add(to, reordered.removeAt(from))
+    host.telegramManager.reorderStoryAlbums(chatId, reordered.map { it.id }) { moved, error ->
+        if (moved) {
+            host.notify("Album moved ${if (to < from) "up" else "down"}: ${albums[from].name}", false)
+        } else {
+            host.notify(UserErrorFormatter.formatCallbackError(error, "Could not reorder story albums."), true)
+        }
+    }
 }
 
 private const val STORY_CACHE_PREFIX = "story_"

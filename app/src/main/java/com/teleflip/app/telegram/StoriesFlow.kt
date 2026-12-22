@@ -565,6 +565,26 @@ class StoriesFlow(
         }
     }
 
+    /** Slice 558: reorder story albums; [albumIds] is the full new order. */
+    fun reorderStoryAlbums(
+        chatId: Long,
+        albumIds: List<Int>,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        if (albumIds.isEmpty() || albumIds.distinct().size != albumIds.size) {
+            return callback(false, "Album order is invalid")
+        }
+        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        scope.launch {
+            try {
+                sendQuery(TdApi.ReorderStoryAlbums(chatId, albumIds.toIntArray()))
+                withContext(Dispatchers.Main) { callback(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not reorder story albums") }
+            }
+        }
+    }
+
     private fun storyAlbumRequest(
         request: TdApi.Function<*>,
         failMessage: String,
