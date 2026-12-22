@@ -548,6 +548,23 @@ class StoriesFlow(
         storyAlbumRequest(TdApi.SetStoryAlbumName(chatId, albumId, trimmed), "Could not rename story album", callback)
     }
 
+    /** Slice 557: delete a story album; the stories themselves stay. */
+    fun deleteStoryAlbum(
+        chatId: Long,
+        albumId: Int,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        scope.launch {
+            try {
+                sendQuery(TdApi.DeleteStoryAlbum(chatId, albumId))
+                withContext(Dispatchers.Main) { callback(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not delete story album") }
+            }
+        }
+    }
+
     private fun storyAlbumRequest(
         request: TdApi.Function<*>,
         failMessage: String,

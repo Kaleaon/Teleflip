@@ -765,6 +765,11 @@ private fun showStoryAlbumMenu(
             options.add(
                 MenuOption(options.size + 1, "✏️ Rename an album...") { showRenameStoryAlbumMenu(host, chatId, albums) },
             )
+            options.add(
+                MenuOption(options.size + 1, "🗑️ Delete an album...") {
+                    showDeleteStoryAlbumMenu(host, chatId, albums, detail, onDetailUpdated)
+                },
+            )
         }
         OptionsMenuDialog(host.activity, "🗂 Story albums", options).show()
     }
@@ -842,6 +847,67 @@ private fun showRenameStoryAlbumDialog(
                 }
         }
     }.show()
+}
+
+/** Slice 557: pick an album to delete (management entry, distinct from filing). */
+private fun showDeleteStoryAlbumMenu(
+    host: StoryAlbumHost,
+    chatId: Long,
+    albums: List<StorySummary.StoryAlbumChoice>,
+    detail: StorySummary.StoryDetail,
+    onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+) {
+    val options =
+        albums.mapIndexed { idx, album ->
+            MenuOption(idx + 1, album.name) { confirmDeleteStoryAlbum(host, chatId, album, detail, onDetailUpdated) }
+        }
+    OptionsMenuDialog(host.activity, "🗑️ Delete which album?", options).show()
+}
+
+private fun deleteStoryAlbumSpec(albumName: String): DeletionPromptSpec {
+    val cleanName = albumName.trim().ifBlank { "this album" }
+    return DeletionPromptSpec(
+        title = "Delete Album?",
+        message =
+            "Delete story album \"$cleanName\"? The stories in it stay on your profile; " +
+                "only the album grouping is removed.",
+        confirmLabel = "Delete Album",
+        cancelLabel = "Cancel",
+        scopes =
+            listOf(
+                DeletionScopeOption(
+                    label = "Delete album only",
+                    description = "Removes \"$cleanName\". Its stories remain untouched.",
+                    revoke = false,
+                ),
+            ),
+        defaultScopeIndex = 0,
+    )
+}
+
+private fun confirmDeleteStoryAlbum(
+    host: StoryAlbumHost,
+    chatId: Long,
+    album: StorySummary.StoryAlbumChoice,
+    detail: StorySummary.StoryDetail,
+    onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+) {
+    DestructiveActionDialog(
+        context = host.activity,
+        spec = deleteStoryAlbumSpec(album.name),
+        onConfirm = {
+            host.telegramManager.deleteStoryAlbum(chatId, album.id) { deleted, error ->
+                if (deleted) {
+                    if (album.id in detail.albumIds) {
+                        onDetailUpdated(detail.copy(albumIds = detail.albumIds - album.id, albumCount = (detail.albumCount - 1).coerceAtLeast(0)))
+                    }
+                    host.notify("Album deleted: ${album.name}", false)
+                } else {
+                    host.notify(UserErrorFormatter.formatCallbackError(error, "Could not delete story album."), true)
+                }
+            }
+        },
+    ).show()
 }
 
 private const val STORY_CACHE_PREFIX = "story_"
