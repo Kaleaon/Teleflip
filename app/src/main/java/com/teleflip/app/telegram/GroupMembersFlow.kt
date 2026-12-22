@@ -97,6 +97,7 @@ class GroupMembersFlow(
             status = if (user.status is TdApi.UserStatusOnline) "online" else "offline",
             isAdmin = admin,
             isCreator = creator,
+            joinedChatDate = member.joinedChatDate.coerceAtLeast(0),
         )
     }
 
@@ -263,6 +264,7 @@ class GroupMembersFlow(
                             bannedUntilDate =
                                 (member.status as? TdApi.ChatMemberStatusBanned)
                                     ?.bannedUntilDate ?: 0,
+                            joinedChatDate = member.joinedChatDate.coerceAtLeast(0),
                         )
                     }
                 withContext(Dispatchers.Main) { onResult(models, null) }
@@ -406,6 +408,7 @@ class GroupMembersFlow(
                             restrictedUntilDate =
                                 (member.status as? TdApi.ChatMemberStatusRestricted)
                                     ?.restrictedUntilDate ?: 0,
+                            joinedChatDate = member.joinedChatDate.coerceAtLeast(0),
                         )
                     }
                 withContext(Dispatchers.Main) { onResult(models, null) }

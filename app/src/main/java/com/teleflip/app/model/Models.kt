@@ -28,6 +28,14 @@ data class GroupMember(
     // Set for rows from the restricted-members list.
     val isRestricted: Boolean = false,
     val restrictedUntilDate: Int = 0,
+    // Slice 532: TdApi.ChatMember
+    // .joinedChatDate (Unix seconds) for
+    // this member. Positive-only: 0 is
+    // unknown and renders nothing, so a
+    // long-standing member no longer looks
+    // like one who joined yesterday.
+    // Display only.
+    val joinedChatDate: Int = 0,
 )
 
 data class ForumTopicModel(

@@ -5,6 +5,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupSettingsLabels
 import com.teleflip.app.model.MemberBanPolicy
+import com.teleflip.app.model.MemberJoinedLabel
 import com.teleflip.app.model.MemberRestrictionPolicy
 import com.teleflip.app.model.ModerationDuration
 import com.teleflip.app.model.PaidMessageSettingsPolicy
@@ -521,7 +522,8 @@ class GroupAdminDialogs(
                     },
                 )
             }
-            OptionsMenuDialog(activity, member.name, options).show()
+            val title = member.name + MemberJoinedLabel.titleSuffix(member.joinedChatDate).orEmpty()
+            OptionsMenuDialog(activity, title, options).show()
         }
     }
 

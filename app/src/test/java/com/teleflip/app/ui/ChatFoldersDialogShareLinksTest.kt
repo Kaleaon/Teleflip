@@ -156,7 +156,7 @@ class ChatFoldersDialogShareLinksTest {
         assertTrue(dialog.findViewById<TextView>(R.id.tv_folders_dialog_title).text.toString().contains("Share Links: Work"))
 
         val linksContainer = dialog.findViewById<LinearLayout>(R.id.layout_share_links_container)
-        assertEquals(1, linksContainer.childCount)
+        awaitChildCount(linksContainer, 1)
 
         // Copy link to clipboard
         val linkCard = linksContainer.getChildAt(0) as LinearLayout
@@ -186,7 +186,7 @@ class ChatFoldersDialogShareLinksTest {
         val createCall = sentQueries.filterIsInstance<TdApi.CreateChatFolderInviteLink>().firstOrNull()
         assertNotNull(createCall)
         assertEquals("Public Channels", createCall?.name)
-        assertEquals(2, linksContainer.childCount)
+        awaitChildCount(linksContainer, 2)
 
         // Edit first invite link
         val firstLinkActions = (linksContainer.getChildAt(0) as LinearLayout).getChildAt(2) as LinearLayout
@@ -222,9 +222,25 @@ class ChatFoldersDialogShareLinksTest {
         val deleteCall = sentQueries.filterIsInstance<TdApi.DeleteChatFolderInviteLink>().firstOrNull()
         assertNotNull(deleteCall)
         assertEquals("https://t.me/addlist/workTeam26", deleteCall?.inviteLink)
-        assertEquals(1, linksContainer.childCount)
+        awaitChildCount(linksContainer, 1)
 
         dialog.dismiss()
+    }
+
+    // Slice 532: share-links reload clears the container and
+    // refills it from an async callback; a fixed sleep raced
+    // that callback under CI load (CI #2205 saw 0 children
+    // where 2 were expected). Poll instead of sleeping once.
+    private fun awaitChildCount(
+        container: LinearLayout,
+        expected: Int,
+    ) {
+        repeat(50) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (container.childCount == expected) return
+            Thread.sleep(100)
+        }
+        assertEquals(expected, container.childCount)
     }
 
     private fun openWorkShareLinks(dialog: ChatFoldersDialog) {
@@ -248,7 +264,7 @@ class ChatFoldersDialogShareLinksTest {
         openWorkShareLinks(dialog)
 
         val linksContainer = dialog.findViewById<LinearLayout>(R.id.layout_share_links_container)
-        assertEquals(2, linksContainer.childCount)
+        awaitChildCount(linksContainer, 2)
 
         // Focus first link's Revoke button and confirm revocation
         val firstActions = (linksContainer.getChildAt(0) as LinearLayout).getChildAt(2) as LinearLayout
@@ -262,7 +278,7 @@ class ChatFoldersDialogShareLinksTest {
         Thread.sleep(250)
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(1, linksContainer.childCount)
+        awaitChildCount(linksContainer, 1)
         val remainingActions = (linksContainer.getChildAt(0) as LinearLayout).getChildAt(2) as LinearLayout
         val remainingCopyBtn = remainingActions.getChildAt(0) as Button
         assertEquals("Focus should move to first remaining link's Copy button", remainingCopyBtn, dialog.currentFocus)
