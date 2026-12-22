@@ -176,9 +176,15 @@ object ForumTopicNavPolicy {
         val activeMark = if (topic.topicId == activeTopicId) "✓ " else ""
         val pinBadge = if (topic.isPinned) "📌 " else ""
         val unread = if (topic.unreadCount > 0) " (${topic.unreadCount} unread)" else ""
+        val mentions =
+            when {
+                topic.unreadMentionCount == 1 -> " (1 unread mention)"
+                topic.unreadMentionCount > 1 -> " (${topic.unreadMentionCount} unread mentions)"
+                else -> ""
+            }
         val closed = if (topic.isClosed) " 🔒" else ""
         val autoNamed = if (topic.isNameImplicit) " (auto-named)" else ""
-        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$unread$closed"
+        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$unread$mentions$closed"
     }
 
     /** Row wording for the flattened all-topics escape hatch. */

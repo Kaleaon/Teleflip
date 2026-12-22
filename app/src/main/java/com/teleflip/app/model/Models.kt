@@ -48,6 +48,15 @@ data class ForumTopicModel(
     // auto-named topic no longer looks
     // deliberately titled. Display only.
     val isNameImplicit: Boolean = false,
+    // Slice 518: TdApi.ForumTopic
+    // .unreadMentionCount for this topic.
+    // Positive-only: 0 is no unread
+    // mentions (or unknown) and renders
+    // nothing, so a topic where Joe was
+    // @-mentioned no longer looks like
+    // ordinary unread traffic. Display
+    // only; rendering never marks read.
+    val unreadMentionCount: Int = 0,
 )
 
 data class ChatFolderPosition(

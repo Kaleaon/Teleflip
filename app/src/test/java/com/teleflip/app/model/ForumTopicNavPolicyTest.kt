@@ -108,6 +108,20 @@ class ForumTopicNavPolicyTest {
             ),
         )
         assertEquals(
+            "💬 Help (5 unread) (2 unread mentions)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadCount = 5, unreadMentionCount = 2),
+                activeTopicId = 7L,
+            ),
+        )
+        assertEquals(
+            "💬 Help (1 unread mention)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadMentionCount = 1),
+                activeTopicId = 7L,
+            ),
+        )
+        assertEquals(
             "💬 General",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 1L, name = "General"),
