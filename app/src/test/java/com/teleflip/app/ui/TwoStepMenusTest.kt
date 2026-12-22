@@ -130,6 +130,13 @@ class TwoStepMenusTest {
                 "Password reset pending: takes effect $resetDate",
             TwoStepMenus.buildHeader(resetState),
         )
+
+        val passportState = TdApi.PasswordState(true, "Blue flip phone", true, true, null, "", 0)
+        assertEquals(
+            "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified\n" +
+                "Passport data: Saved",
+            TwoStepMenus.buildHeader(passportState),
+        )
     }
 
     @Test
