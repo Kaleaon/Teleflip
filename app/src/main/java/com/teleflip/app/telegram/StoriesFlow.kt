@@ -128,6 +128,9 @@ class StoriesFlow(
                         // Slice 550: statistics access
                         // only; never fetched here.
                         canGetStatistics = story.canGetStatistics,
+                        // Slice 551: forwarding allowed
+                        // only; never forwarded here.
+                        canBeForwarded = story.canBeForwarded,
                     ),
                     null,
                 )

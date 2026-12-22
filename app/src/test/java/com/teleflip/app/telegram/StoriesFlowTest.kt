@@ -46,6 +46,7 @@ class StoriesFlowTest {
                 canBeEdited = true
                 canGetInteractions = true
                 canGetStatistics = true
+                canBeForwarded = true
                 isVisibleOnlyForSelf = true
                 hasExpiredViewers = true
                 isPostedToChatPage = true
@@ -118,6 +119,7 @@ class StoriesFlowTest {
         assertEquals("👥 Contacts only · except 1 person", detail!!.privacyLabel)
         assertEquals("🧩 Stickers: link · location", detail!!.areasLabel)
         assertTrue(detail!!.canGetStatistics)
+        assertTrue(detail!!.canBeForwarded)
     }
 
     @Test

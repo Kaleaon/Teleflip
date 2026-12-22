@@ -259,6 +259,14 @@ object StorySummary {
         // looked identical to a story without them.
         // Display only; statistics are never fetched.
         val canGetStatistics: Boolean = false,
+        // Slice 551: TdApi.Story.canBeForwarded.
+        // Positive-only: false = forwarding not
+        // allowed (or unknown) and stays silent;
+        // true means the poster allows this story
+        // to be forwarded, which looked identical
+        // to a forward-blocked story in the viewer.
+        // Display only; never forwards anything.
+        val canBeForwarded: Boolean = false,
     )
 
     data class StoryInteractionItem(
@@ -526,7 +534,8 @@ object StoryActionsHelper {
      * would breach detekt TooManyFunctions),
      * restricted audience (slice 548), then
      * interactive stickers (slice 549), then
-     * statistics access (slice 550, inlined).
+     * statistics access (slice 550, inlined), then
+     * forwarding allowed (slice 551, inlined).
      * Takes the detail so
      * callers stay one short line and the Elvis
      * chain stays out of the dialogs, keeping their
@@ -547,7 +556,8 @@ object StoryActionsHelper {
                 else -> ""
             } +
             labelLine(detail.privacyLabel) + labelLine(detail.areasLabel) +
-            (if (detail.canGetStatistics) "\n\n📊 Statistics available" else "")
+            (if (detail.canGetStatistics) "\n\n📊 Statistics available" else "") +
+            (if (detail.canBeForwarded) "\n\n➡️ Can be forwarded" else "")
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"
