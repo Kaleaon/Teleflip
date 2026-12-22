@@ -139,6 +139,10 @@ class StoriesFlow(
                         canSetPrivacySettings = story.canSetPrivacySettings,
                         privacy = privacyOf(story.privacySettings),
                         privacyExceptUserIds = exceptUserIdsOf(story.privacySettings),
+                        // Slice 554: gates the Story
+                        // Actions album picker.
+                        canBeAddedToAlbum = story.canBeAddedToAlbum,
+                        albumIds = story.albumIds?.toList().orEmpty(),
                     ),
                     null,
                 )
@@ -479,6 +483,63 @@ class StoriesFlow(
                 withContext(Dispatchers.Main) { callback(true, null) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not change story privacy") }
+            }
+        }
+    }
+
+    /**
+     * Slice 554: story albums for [chatId] via
+     * TdApi.GetChatStoryAlbums, for the album picker.
+     * Callers gate this on StoryDetail.canBeAddedToAlbum.
+     */
+    fun fetchStoryAlbums(
+        chatId: Long,
+        callback: (List<StorySummary.StoryAlbumChoice>, String?) -> Unit,
+    ) {
+        if (!hasClient()) return callback(emptyList(), "TDLib is not initialized")
+        scope.launch {
+            try {
+                val albums = (sendQuery(TdApi.GetChatStoryAlbums(chatId)) as TdApi.StoryAlbums).albums.orEmpty()
+                val choices = albums.map { StorySummary.StoryAlbumChoice(it.id, it.name.orEmpty().trim().ifEmpty { "Album ${it.id}" }) }
+                withContext(Dispatchers.Main) { callback(choices, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(emptyList(), e.message ?: "Could not load story albums") }
+            }
+        }
+    }
+
+    /** Slice 554: file a story into an existing album. */
+    fun addStoryToAlbum(
+        chatId: Long,
+        albumId: Int,
+        storyId: Int,
+        callback: (Int?, String?) -> Unit,
+    ) = storyAlbumRequest(TdApi.AddStoryAlbumStories(chatId, albumId, intArrayOf(storyId)), "Could not add story to album", callback)
+
+    /** Slice 554: create an album holding this story. */
+    fun createStoryAlbum(
+        chatId: Long,
+        name: String,
+        storyId: Int,
+        callback: (Int?, String?) -> Unit,
+    ) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return callback(null, "Album name cannot be empty")
+        storyAlbumRequest(TdApi.CreateStoryAlbum(chatId, trimmed, intArrayOf(storyId)), "Could not create story album", callback)
+    }
+
+    private fun storyAlbumRequest(
+        request: TdApi.Function<*>,
+        failMessage: String,
+        callback: (Int?, String?) -> Unit,
+    ) {
+        if (!hasClient()) return callback(null, "TDLib is not initialized")
+        scope.launch {
+            try {
+                val album = sendQuery(request) as? TdApi.StoryAlbum
+                withContext(Dispatchers.Main) { callback(album?.id, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(null, e.message ?: failMessage) }
             }
         }
     }

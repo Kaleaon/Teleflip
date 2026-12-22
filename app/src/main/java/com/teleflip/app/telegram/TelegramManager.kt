@@ -2654,6 +2654,25 @@ class TelegramManager(
         callback: (Boolean, String?) -> Unit,
     ) = storiesFlow.setStoryPrivacy(storyId, privacy, exceptUserIds, callback)
 
+    fun fetchStoryAlbums(
+        chatId: Long,
+        callback: (List<StorySummary.StoryAlbumChoice>, String?) -> Unit,
+    ) = storiesFlow.fetchStoryAlbums(chatId, callback)
+
+    fun addStoryToAlbum(
+        chatId: Long,
+        albumId: Int,
+        storyId: Int,
+        callback: (Int?, String?) -> Unit,
+    ) = storiesFlow.addStoryToAlbum(chatId, albumId, storyId, callback)
+
+    fun createStoryAlbum(
+        chatId: Long,
+        name: String,
+        storyId: Int,
+        callback: (Int?, String?) -> Unit,
+    ) = storiesFlow.createStoryAlbum(chatId, name, storyId, callback)
+
     fun setStoryReaction(
         chatId: Long,
         storyId: Int,

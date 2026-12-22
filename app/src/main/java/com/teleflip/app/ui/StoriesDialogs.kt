@@ -498,6 +498,13 @@ class StoriesDialogs(
         if (detail.canSetPrivacySettings) {
             options.add(MenuOption(options.size + 1, "🔒 Story privacy") { showStoryPrivacyEditMenu(storyId, detail, onDetailUpdated) })
         }
+        if (detail.canBeAddedToAlbum) {
+            options.add(
+                MenuOption(options.size + 1, "🗂 Add to album") {
+                    showStoryAlbumMenu(StoryAlbumHost(activity, telegramManager, notify, commitInputEngines), chatId, storyId, detail, onDetailUpdated)
+                },
+            )
+        }
         if (detail.canBeDeleted) {
             options.add(MenuOption(options.size + 1, "🗑️ Delete story") { confirmDeleteStory(chatId, storyId, onDeleted) })
         }
@@ -704,6 +711,82 @@ class StoriesDialogs(
             },
         ).show()
     }
+}
+
+/** Slice 554: seams for the top-level story-album dialogs. */
+private class StoryAlbumHost(
+    val activity: AppCompatActivity,
+    val telegramManager: TelegramManager,
+    val notify: (String, Boolean) -> Unit,
+    val commitInputEngines: () -> Unit,
+)
+
+/** Slice 554: file this story into an album, or a new one. */
+private fun showStoryAlbumMenu(
+    host: StoryAlbumHost,
+    chatId: Long,
+    storyId: Int,
+    detail: StorySummary.StoryDetail,
+    onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+) {
+    host.notify("Loading albums...", false)
+    host.telegramManager.fetchStoryAlbums(chatId) { albums, error ->
+        if (host.activity.isFinishing || host.activity.isDestroyed) return@fetchStoryAlbums
+        if (error != null) return@fetchStoryAlbums host.notify(UserErrorFormatter.formatCallbackError(error, "Could not load story albums."), true)
+        val options =
+            albums.mapIndexed { idx, album ->
+                val filed = album.id in detail.albumIds
+                MenuOption(idx + 1, (if (filed) "✓ " else "") + album.name) {
+                    if (filed) {
+                        host.notify("Already in ${album.name}", false)
+                    } else {
+                        host.telegramManager.addStoryToAlbum(chatId, album.id, storyId) { albumId, addError ->
+                            if (addError == null) {
+                                onDetailUpdated(detail.copy(albumIds = detail.albumIds + (albumId ?: album.id), albumCount = detail.albumCount + 1))
+                                host.notify("Added to ${album.name}", false)
+                            } else {
+                                host.notify(UserErrorFormatter.formatCallbackError(addError, "Could not add story to album."), true)
+                            }
+                        }
+                    }
+                }
+            }.toMutableList()
+        options.add(
+            MenuOption(options.size + 1, "➕ New album...") { showCreateStoryAlbumDialog(host, chatId, storyId, detail, onDetailUpdated) },
+        )
+        OptionsMenuDialog(host.activity, "🗂 Add to album", options).show()
+    }
+}
+
+private fun showCreateStoryAlbumDialog(
+    host: StoryAlbumHost,
+    chatId: Long,
+    storyId: Int,
+    detail: StorySummary.StoryDetail,
+    onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+) {
+    host.commitInputEngines()
+    KeypadTextDialog(
+        context = host.activity,
+        title = "➕ New story album",
+        timeoutMs = host.telegramManager.keypadTimeoutMs,
+        submitLabel = "Create",
+        hint = "Album name",
+    ) { name ->
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            host.notify("Album name cannot be empty", true)
+        } else {
+            host.telegramManager.createStoryAlbum(chatId, trimmed, storyId) { albumId, error ->
+                if (error == null) {
+                    onDetailUpdated(detail.copy(albumIds = detail.albumIds + listOfNotNull(albumId), albumCount = detail.albumCount + 1))
+                    host.notify("Album created: $trimmed", false)
+                } else {
+                    host.notify(UserErrorFormatter.formatCallbackError(error, "Could not create story album."), true)
+                }
+            }
+        }
+    }.show()
 }
 
 private const val STORY_CACHE_PREFIX = "story_"

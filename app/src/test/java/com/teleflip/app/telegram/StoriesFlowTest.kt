@@ -49,6 +49,7 @@ class StoriesFlowTest {
                 canBeForwarded = true
                 canToggleIsPostedToChatPage = true
                 canSetPrivacySettings = true
+                canBeAddedToAlbum = true
                 isVisibleOnlyForSelf = true
                 hasExpiredViewers = true
                 isPostedToChatPage = true
@@ -126,6 +127,47 @@ class StoriesFlowTest {
         assertTrue(detail!!.canSetPrivacySettings)
         assertEquals(StorySummary.PostPrivacy.CONTACTS, detail!!.privacy)
         assertEquals(listOf(5L), detail!!.privacyExceptUserIds)
+        assertEquals(true to listOf(11, 12), detail!!.canBeAddedToAlbum to detail!!.albumIds)
+    }
+
+    @Test
+    fun storyAlbumFetchAddAndCreateSendAlbumRequests() {
+        val sent = mutableListOf<TdApi.Function<*>>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn)
+                    if (fn is TdApi.GetChatStoryAlbums) {
+                        TdApi.StoryAlbums(arrayOf(TdApi.StoryAlbum(11, "Trips", null, null), TdApi.StoryAlbum(12, "", null, null)))
+                    } else {
+                        TdApi.StoryAlbum(13, "New", null, null)
+                    }
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+        var choices: List<StorySummary.StoryAlbumChoice>? = null
+        flow.fetchStoryAlbums(100L) { albums, error ->
+            assertNull(error)
+            choices = albums
+        }
+        assertEquals(listOf(11 to "Trips", 12 to "Album 12"), choices!!.map { it.id to it.name })
+        var addedId: Int? = null
+        flow.addStoryToAlbum(100L, 11, 7) { albumId, error ->
+            assertNull(error)
+            addedId = albumId
+        }
+        var createdId: Int? = null
+        flow.createStoryAlbum(100L, "  New  ", 7) { albumId, error ->
+            assertNull(error)
+            createdId = albumId
+        }
+        assertEquals(13 to 13, addedId to createdId)
+        val add = sent[1] as TdApi.AddStoryAlbumStories
+        assertEquals(Triple(100L, 11, listOf(7)), Triple(add.chatId, add.storyAlbumId, add.storyIds.toList()))
+        val create = sent[2] as TdApi.CreateStoryAlbum
+        assertEquals(Triple(100L, "New", listOf(7)), Triple(create.storyPosterChatId, create.name, create.storyIds.toList()))
     }
 
     @Test

@@ -285,7 +285,16 @@ object StorySummary {
         val canSetPrivacySettings: Boolean = false,
         val privacy: PostPrivacy? = null,
         val privacyExceptUserIds: List<Long> = emptyList(),
+        // Slice 554: TdApi.Story.canBeAddedToAlbum.
+        // Gates the Story Actions album picker;
+        // [albumIds] (never shown raw) check-marks
+        // albums this story is already filed in.
+        val canBeAddedToAlbum: Boolean = false,
+        val albumIds: List<Int> = emptyList(),
     )
+
+    /** Slice 554: one story album in the album picker. */
+    data class StoryAlbumChoice(val id: Int, val name: String)
 
     data class StoryInteractionItem(
         val actorName: String,
