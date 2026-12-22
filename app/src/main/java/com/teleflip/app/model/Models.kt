@@ -111,6 +111,17 @@ data class ForumTopicModel(
     // in the Topic Actions title, not the
     // D-pad row. Display only.
     val lastMessageDateSeconds: Int = 0,
+    // Slice 530: true only when this
+    // topic's last message is Joe's own
+    // and lastReadOutboxMessageId has
+    // reached it. Positive-only: false
+    // is someone else's last message,
+    // unread, or unknown, and renders
+    // nothing. Raw message ids are
+    // never stored. Shown in the Topic
+    // Actions title, not the D-pad row.
+    // Display only; never marks read.
+    val isOwnLastMessageRead: Boolean = false,
 )
 
 data class ChatFolderPosition(

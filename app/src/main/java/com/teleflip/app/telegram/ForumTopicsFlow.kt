@@ -8,6 +8,7 @@ import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicManagePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
+import com.teleflip.app.model.ForumTopicOwnReadLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -127,6 +128,21 @@ class ForumTopicsFlow(
         }
     }
 
+    // Slice 530: own-last-message-read from
+    // the paged topic. Kept out of
+    // loadForumTopics: inline ?: branches
+    // there pushed its detekt complexity
+    // over the threshold. Display only;
+    // never marks anything read.
+    private fun ownLastMessageRead(topic: TdApi.ForumTopic): Boolean {
+        val last = topic.lastMessage ?: return false
+        return ForumTopicOwnReadLabel.isOwnLastMessageRead(
+            lastMessageId = last.id,
+            lastMessageIsOutgoing = last.isOutgoing,
+            lastReadOutboxMessageId = topic.lastReadOutboxMessageId,
+        )
+    }
+
     fun loadForumTopics(
         chatId: Long,
         onResult: (List<ForumTopicModel>) -> Unit,
@@ -196,6 +212,10 @@ class ForumTopicsFlow(
                                 // never text/sender.
                                 lastMessageDateSeconds =
                                     (topic.lastMessage?.date ?: 0).coerceAtLeast(0),
+                                // Slice 530: computed
+                                // here; raw ids never
+                                // reach the model.
+                                isOwnLastMessageRead = ownLastMessageRead(topic),
                                 isMuted =
                                     topic.notificationSettings?.let {
                                         !it.useDefaultMuteFor && it.muteFor > 0

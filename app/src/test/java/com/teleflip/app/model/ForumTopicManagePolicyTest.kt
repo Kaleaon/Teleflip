@@ -124,6 +124,14 @@ class ForumTopicManagePolicyTest {
                 regularTopic.copy(lastMessageDateSeconds = 1797940800),
             ),
         )
+        // Slice 530: own-last-message-read in
+        // title; false stays silent above.
+        assertEquals(
+            "Topic Actions: Bug Reports (your last message was read)",
+            ForumTopicManagePolicy.topicActionsTitle(
+                regularTopic.copy(isOwnLastMessageRead = true),
+            ),
+        )
         assertEquals("Rename topic", ForumTopicManagePolicy.actionLabel(TopicAction.RENAME, regularTopic))
         assertEquals("Close topic", ForumTopicManagePolicy.actionLabel(TopicAction.TOGGLE_CLOSED, regularTopic))
         assertEquals(

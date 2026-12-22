@@ -93,7 +93,11 @@ object ForumTopicManagePolicy {
         // in the title beside creation date.
         val lastMessage =
             ForumTopicLastMessageLabel.label(topic.lastMessageDateSeconds)?.let { " $it" } ?: ""
-        return "Topic Actions: ${topic.name}$yours$created$lastMessage"
+        // Slice 530: own-last-message-read
+        // state rides in the title too.
+        val ownRead =
+            ForumTopicOwnReadLabel.label(topic.isOwnLastMessageRead)?.let { " $it" } ?: ""
+        return "Topic Actions: ${topic.name}$yours$created$lastMessage$ownRead"
     }
 
     /** Row label for one action inside the Topic Actions dialog. */
