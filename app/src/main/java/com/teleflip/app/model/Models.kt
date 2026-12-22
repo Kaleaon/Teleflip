@@ -2104,6 +2104,11 @@ data class MessageModel(
     // unknown (local echo, legacy cache). Drives the date
     // dividers between days; display only.
     val dateSeconds: Int = 0,
+    // True when this message is a channel post (TDLib
+    // Message.isChannelPost), e.g. auto-forwarded into
+    // a discussion group; display only, never marks
+    // anything read.
+    val isChannelPost: Boolean = false,
 ) {
     @Transient
     @Volatile

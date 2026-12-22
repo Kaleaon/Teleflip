@@ -33,6 +33,7 @@ import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.AutoDeleteLabel
 import com.teleflip.app.model.BusinessBotLabel
+import com.teleflip.app.model.ChannelPostLabel
 import com.teleflip.app.model.ChecklistPolicy
 import com.teleflip.app.model.DateDividerPolicy
 import com.teleflip.app.model.DocumentMediaPolicy
@@ -1624,6 +1625,7 @@ internal fun metaLineSuffixes(message: MessageModel): String {
     sb.appendIfNotNull(AutoDeleteLabel.metaSuffix(message.autoDeleteInSeconds))
     sb.appendIfNotNull(BusinessBotLabel.metaSuffix(message.senderBusinessBotUserId))
     sb.appendIfNotNull(OfflineMessageLabel.metaSuffix(message.isFromOffline))
+    sb.appendIfNotNull(ChannelPostLabel.metaSuffix(message.isChannelPost))
     sb.appendIfNotNull(ProtectedContentLabel.metaSuffix(message.canBeSaved))
     sb.appendIfNotNull(MediaAlbumLabel.metaSuffix(message.mediaAlbumId))
     sb.appendIfNotNull(GuestBotLabel.metaSuffix(message.hasGuestBotCaller))
@@ -1703,6 +1705,7 @@ internal fun metaContentDescription(message: MessageModel): String? {
     sb.appendCommaSeparated(AutoDeleteLabel.contentDescription(message.autoDeleteInSeconds))
     sb.appendCommaSeparated(BusinessBotLabel.contentDescription(message.senderBusinessBotUserId))
     sb.appendCommaSeparated(OfflineMessageLabel.contentDescription(message.isFromOffline))
+    sb.appendCommaSeparated(ChannelPostLabel.contentDescription(message.isChannelPost))
     sb.appendCommaSeparated(ProtectedContentLabel.contentDescription(message.canBeSaved))
     sb.appendCommaSeparated(MediaAlbumLabel.contentDescription(message.mediaAlbumId))
     sb.appendCommaSeparated(GuestBotLabel.contentDescription(message.hasGuestBotCaller))

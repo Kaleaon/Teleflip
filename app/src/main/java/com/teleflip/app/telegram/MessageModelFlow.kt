@@ -547,7 +547,7 @@ class MessageModelFlow(
             unreadReactionCount = msg.unreadReactions?.size ?: 0,
             autoDeleteInSeconds = msg.autoDeleteIn,
             senderBusinessBotUserId = msg.senderBusinessBotUserId,
-            isFromOffline = msg.isFromOffline,
+            isFromOffline = msg.isFromOffline, isChannelPost = msg.isChannelPost,
             canBeSaved = msg.ephemeralContent?.canBeSaved ?: msg.canBeSaved,
             mediaAlbumId = msg.mediaAlbumId,
             hasGuestBotCaller = msg.guestBotCallerId != null,
