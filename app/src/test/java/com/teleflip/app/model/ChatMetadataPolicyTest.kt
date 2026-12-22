@@ -41,6 +41,7 @@ class ChatMetadataPolicyTest {
             hasGuardBot = true,
             hasPrimaryInviteLink = true,
             hasPaidInviteLink = true,
+            inviteLinkExpirationDate = 2000000000,
             isInCommunity = true,
             isHiddenInCommunity = true,
             communityHistoryHidden = true,
@@ -237,6 +238,7 @@ class ChatMetadataPolicyTest {
         assertTrue(labels.any { it.contains("custom emoji set") })
         assertTrue(labels.any { it == "invite link" })
         assertTrue(labels.any { it == "paid invite link" })
+        assertTrue(labels.any { it.startsWith("invite link expires in ") })
         assertTrue(labels.any { it == "hidden in community" } && labels.any { it == "community history hidden" })
         assertTrue(labels.any { it == "2 community add-chat requests" })
         assertTrue(labels.any { it == "revenue withdrawal enabled" } && labels.any { it == "revenue balance" })

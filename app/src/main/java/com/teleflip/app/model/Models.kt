@@ -540,6 +540,16 @@ data class ChatModel(
     // link, or a free link and renders
     // nothing. Groups only. Display only.
     val hasPaidInviteLink: Boolean = false,
+    // Slice 513: primary invite link
+    // expirationDate (epoch seconds) from
+    // the same FullInfo inviteLink folds;
+    // 0 is unknown, no link, or no expiry
+    // and renders nothing, and a past
+    // expiry renders nothing too, so the
+    // label counts down instead of going
+    // stale. Link text never stored.
+    // Groups only. Display only.
+    val inviteLinkExpirationDate: Int = 0,
     // Whether this chat belongs to a
     // community, from TdApi
     // .SupergroupFullInfo.communityId

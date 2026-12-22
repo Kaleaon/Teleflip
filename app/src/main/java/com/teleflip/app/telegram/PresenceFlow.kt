@@ -10,6 +10,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.InviteLinkExpiryLabel
 import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MyRoleLabel
 import com.teleflip.app.model.PaidInviteLinkLabel
@@ -385,6 +386,7 @@ class PresenceFlow(
                         botCommandCount = botCommandCount,
                         hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(inviteLink),
                         hasPaidInviteLink = PaidInviteLinkLabel.isPaid(inviteLink),
+                        inviteLinkExpirationDate = InviteLinkExpiryLabel.expiryOf(inviteLink),
                         basicGroupCreatedByYou = createdByYou,
                     )
                 if (updated != it) {

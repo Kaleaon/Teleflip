@@ -382,6 +382,8 @@ data class CachedChat(
     val hasPrimaryInviteLink: Boolean = false,
     // Slice 512 paid-invite-link marker, cold-start.
     val hasPaidInviteLink: Boolean = false,
+    // Slice 513 invite-link expiry, cold-start; 0 omitted.
+    val inviteLinkExpirationDate: Int = 0,
     // Slice 369 in-community marker,
     // persisted so it shows on cold start
     // before UpdateSupergroupFullInfo
@@ -843,12 +845,12 @@ data class CachedChat(
                     businessAwayNamedChats,
                     businessAwayCustomWindowDays,
                 ),
-            hasPrimaryInviteLink = hasPrimaryInviteLink, hasPaidInviteLink = hasPaidInviteLink, isHiddenInCommunity = isHiddenInCommunity,
-            avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
-            isMuted = isMuted, revenueState = RevenueStateLabel.stateOf(revenueWithdrawalEnabled, hasAvailableRevenue, hasRevenueBalance, hasRevenueTotal),
-            draftText = draftText, botCanSetVerificationDescription = botCanSetVerificationDescription,
-            pinnedMessageIds = pinnedMessageIds, basicGroupCreatedByYou = basicGroupCreatedByYou,
-            isArchived = isArchived, folderName = folderName, folderPositions = folderPositions,
+            hasPrimaryInviteLink = hasPrimaryInviteLink, hasPaidInviteLink = hasPaidInviteLink, inviteLinkExpirationDate = inviteLinkExpirationDate,
+            isHiddenInCommunity = isHiddenInCommunity, avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden,
+            communityAddChatRequestCount = communityAddChatRequestCount, isMuted = isMuted, draftText = draftText,
+            revenueState = RevenueStateLabel.stateOf(revenueWithdrawalEnabled, hasAvailableRevenue, hasRevenueBalance, hasRevenueTotal),
+            botCanSetVerificationDescription = botCanSetVerificationDescription, pinnedMessageIds = pinnedMessageIds,
+            basicGroupCreatedByYou = basicGroupCreatedByYou, isArchived = isArchived, folderName = folderName, folderPositions = folderPositions,
             order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount, lastMessageDate = lastMessageDate, lastMessageId = lastMessageId,
             isMarkedUnread = isMarkedUnread, avatarPath = avatarPath, businessOpeningHoursTimeZoneId = businessOpeningHoursTimeZoneId,
             unreadMentionCount = unreadMentionCount, unreadReactionCount = unreadReactionCount, unreadPollVoteCount = unreadPollVoteCount,
@@ -925,9 +927,8 @@ data class CachedChat(
                 hasBotVerificationIcon = model.hasBotVerificationIcon, incomingPaidMessageStarCount = model.incomingPaidMessageStarCount,
                 chatType = model.chatType, avatarLetters = model.avatarLetters, isPinned = model.isPinned, photoByYou = model.photoByYou,
                 isMuted = model.isMuted, historyVisibleToNewMembers = model.historyVisibleToNewMembers,
-                draftText = model.draftText, hasGroupStickerSet = model.hasGroupStickerSet,
-                pinnedMessageIds = model.pinnedMessageIds, botVerificationDescription = model.botVerificationDescription,
-                isArchived = model.isArchived, acceptedGiftTypeMask = model.acceptedGiftTypeMask,
+                draftText = model.draftText, hasGroupStickerSet = model.hasGroupStickerSet, pinnedMessageIds = model.pinnedMessageIds,
+                botVerificationDescription = model.botVerificationDescription, isArchived = model.isArchived, acceptedGiftTypeMask = model.acceptedGiftTypeMask,
                 folderName = model.folderName, hasPrimaryInviteLink = model.hasPrimaryInviteLink, isHiddenInCommunity = model.isHiddenInCommunity,
                 order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
                 businessOpeningHoursIntervalCount = model.businessOpeningHoursIntervalCount,
@@ -951,6 +952,7 @@ data class CachedChat(
                 videoChatState = model.videoChatState, videoChatHasDefaultParticipant = model.videoChatHasDefaultParticipant,
                 pendingJoinRequestCount = model.pendingJoinRequestCount, hasEmojiStatus = model.hasEmojiStatus,
                 emojiStatusExpirationDate = model.emojiStatusExpirationDate, hasPaidInviteLink = model.hasPaidInviteLink,
+                inviteLinkExpirationDate = model.inviteLinkExpirationDate,
                 hasReplyKeyboard = model.hasReplyKeyboard, businessStartPageTitle = model.businessStartPageTitle,
                 hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
                 hasEmojiBackground = model.hasEmojiBackground, businessStartPageMessage = model.businessStartPageMessage,
@@ -1929,6 +1931,8 @@ object ChatCacheCodec {
         w.trueBooleanField("hasPrimaryInviteLink", chat.hasPrimaryInviteLink)
         // Slice 512: here for the same ceiling; false omitted.
         w.trueBooleanField("hasPaidInviteLink", chat.hasPaidInviteLink)
+        // Slice 513: here for the same ceiling; 0 omitted.
+        w.nonZeroIntField("inviteLinkExpirationDate", chat.inviteLinkExpirationDate)
         // Slices 484-486: here for the same ceiling; false/0 omitted.
         w.trueBooleanField("isHiddenInCommunity", chat.isHiddenInCommunity)
         w.trueBooleanField("communityHistoryHidden", chat.communityHistoryHidden)
@@ -2089,6 +2093,7 @@ object ChatCacheCodec {
             hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
             hasBusinessStartPageSticker = fields["hasBusinessStartPageSticker"] == true,
             hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true, hasPaidInviteLink = fields["hasPaidInviteLink"] == true,
+            inviteLinkExpirationDate = fieldInt(fields, "inviteLinkExpirationDate", 0),
             revenueWithdrawalEnabled = fields["revenueWithdrawalEnabled"] == true,
             isHiddenInCommunity = fields["isHiddenInCommunity"] == true, communityHistoryHidden = fields["communityHistoryHidden"] == true,
             communityAddChatRequestCount = fieldInt(fields, "communityAddChatRequestCount", 0),

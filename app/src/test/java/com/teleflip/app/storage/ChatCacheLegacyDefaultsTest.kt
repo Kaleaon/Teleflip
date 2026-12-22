@@ -105,6 +105,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.hasGuardBot)
         assertEquals(false, legacy?.hasPrimaryInviteLink)
         assertEquals(false, legacy?.hasPaidInviteLink)
+        assertEquals(0, legacy?.inviteLinkExpirationDate)
         assertEquals(false, legacy?.isInCommunity)
         assertTrue(legacy?.isHiddenInCommunity == false && legacy?.communityHistoryHidden == false)
         assertTrue(legacy?.communityAddChatRequestCount == 0)
