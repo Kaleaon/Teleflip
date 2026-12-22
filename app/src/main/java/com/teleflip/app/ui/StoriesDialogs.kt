@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.StoryActionsHelper
@@ -127,13 +128,7 @@ class StoriesDialogs(
                     }
                     is StoryCopyResult.Failure -> {
                         if (isActivityActive()) {
-                            notify(
-                                com.teleflip.app.model.UserErrorFormatter.formatException(
-                                    copyResult.error,
-                                    "Could not load story file. Pick another file and try again.",
-                                ),
-                                true,
-                            )
+                            notify(UserErrorFormatter.formatException(copyResult.error, "Could not load story file. Pick another file and try again."), true)
                         }
                     }
                 }
@@ -186,20 +181,12 @@ class StoriesDialogs(
                             notify("Story posted", false)
                         } else {
                             deleteStoryCacheFileAsync(filePath)
-                            notify(
-                                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not post story."),
-                                true,
-                            )
+                            notify(UserErrorFormatter.formatCallbackError(error, "Could not post story."), true)
                         }
                     }
                 }
             }
-        OptionsMenuDialog(
-            activity,
-            "Who can see this story?",
-            options,
-            onCancel = { deleteStoryCacheFileAsync(filePath) },
-        ).show()
+        OptionsMenuDialog(activity, "Who can see this story?", options, onCancel = { deleteStoryCacheFileAsync(filePath) }).show()
     }
 
     private fun showPosterStories(
@@ -210,11 +197,7 @@ class StoriesDialogs(
         val options = mutableListOf<MenuOption>()
         // A2 step 5: one entry that opens at the first unseen
         // story; Left/Right then steps across the poster's stories.
-        options.add(
-            MenuOption(1, "▶ View stories") {
-                showStoryDetail(poster, title, StorySummary.openIndex(poster))
-            },
-        )
+        options.add(MenuOption(1, "▶ View stories") { showStoryDetail(poster, title, StorySummary.openIndex(poster)) })
         poster.stories.forEachIndexed { idx, entry ->
             options.add(
                 MenuOption(options.size + 1, StorySummary.storyLabel(entry, idx, poster.stories.size, now)) {
@@ -303,10 +286,7 @@ class StoriesDialogs(
         telegramManager.fetchStoryDetail(chatId, storyId) { detail, error ->
             activity.runOnUiThread {
                 if (detail == null) {
-                    notify(
-                        com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not load story."),
-                        true,
-                    )
+                    notify(UserErrorFormatter.formatCallbackError(error, "Could not load story."), true)
                 } else {
                     displayStoryDetail(poster, title, index, detail)
                 }
@@ -515,6 +495,9 @@ class StoriesDialogs(
             val label = if (detail.isPostedToChatPage) "📌 Remove from chat page" else "📌 Post to chat page"
             options.add(MenuOption(options.size + 1, label) { togglePostedToChatPage(chatId, storyId, detail, onDetailUpdated) })
         }
+        if (detail.canSetPrivacySettings) {
+            options.add(MenuOption(options.size + 1, "🔒 Story privacy") { showStoryPrivacyEditMenu(storyId, detail, onDetailUpdated) })
+        }
         if (detail.canBeDeleted) {
             options.add(MenuOption(options.size + 1, "🗑️ Delete story") { confirmDeleteStory(chatId, storyId, onDeleted) })
         }
@@ -541,10 +524,7 @@ class StoriesDialogs(
                     if (sent) {
                         notify("Reply sent", false)
                     } else {
-                        notify(
-                            com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not reply to story."),
-                            true,
-                        )
+                        notify(UserErrorFormatter.formatCallbackError(error, "Could not reply to story."), true)
                     }
                 }
             }
@@ -593,10 +573,7 @@ class StoriesDialogs(
                 val msg = if (reactionKey == null) "Reaction removed" else "Reacted with $reactionKey"
                 notify(msg, false)
             } else {
-                notify(
-                    com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not update story reaction."),
-                    true,
-                )
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not update story reaction."), true)
             }
         }
     }
@@ -609,10 +586,7 @@ class StoriesDialogs(
         telegramManager.getStoryInteractions(storyId, offset = offset) { page, error ->
             if (activity.isFinishing || activity.isDestroyed) return@getStoryInteractions
             if (page == null) {
-                notify(
-                    com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not load story viewers."),
-                    true,
-                )
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not load story viewers."), true)
                 return@getStoryInteractions
             }
             if (page.items.isEmpty()) {
@@ -657,10 +631,7 @@ class StoriesDialogs(
                     onDetailUpdated(detail.copy(caption = trimmed.ifBlank { null }))
                     notify("Story caption updated", false)
                 } else {
-                    notify(
-                        com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not edit story caption."),
-                        true,
-                    )
+                    notify(UserErrorFormatter.formatCallbackError(error, "Could not edit story caption."), true)
                 }
             }
         }.show()
@@ -678,9 +649,39 @@ class StoriesDialogs(
                 onDetailUpdated(detail.copy(isPostedToChatPage = target))
                 notify(if (target) "Posted to chat page" else "Removed from chat page", false)
             } else {
-                notify(com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not update chat page posting."), true)
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not update chat page posting."), true)
             }
         }
+    }
+
+    /** Slice 553: change who may see this story; exclusions are preserved. */
+    private fun showStoryPrivacyEditMenu(
+        storyId: Int,
+        detail: StorySummary.StoryDetail,
+        onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+    ) {
+        val options =
+            StorySummary.PostPrivacy.values().mapIndexed { idx, privacy ->
+                val label = (if (detail.privacy == privacy) "✓ " else "") + privacy.label
+                MenuOption(idx + 1, label) {
+                    telegramManager.setStoryPrivacy(storyId, privacy, detail.privacyExceptUserIds) { ok, error ->
+                        if (ok) {
+                            val except = if (privacy == StorySummary.PostPrivacy.CLOSE_FRIENDS) emptyList() else detail.privacyExceptUserIds
+                            onDetailUpdated(
+                                detail.copy(
+                                    privacy = privacy,
+                                    privacyExceptUserIds = except,
+                                    privacyLabel = privacy.viewerLabel(except.size),
+                                ),
+                            )
+                            notify("Story privacy: ${privacy.label}", false)
+                        } else {
+                            notify(UserErrorFormatter.formatCallbackError(error, "Could not change story privacy."), true)
+                        }
+                    }
+                }
+            }
+        OptionsMenuDialog(activity, "Who can see this story?", options).show()
     }
 
     private fun confirmDeleteStory(
@@ -697,10 +698,7 @@ class StoriesDialogs(
                         onDeleted()
                         notify("Story deleted", false)
                     } else {
-                        notify(
-                            com.teleflip.app.model.UserErrorFormatter.formatCallbackError(error, "Could not delete story."),
-                            true,
-                        )
+                        notify(UserErrorFormatter.formatCallbackError(error, "Could not delete story."), true)
                     }
                 }
             },

@@ -2647,6 +2647,13 @@ class TelegramManager(
         callback: (Boolean, String?) -> Unit,
     ) = storiesFlow.toggleStoryPostedToChatPage(chatId, storyId, isPostedToChatPage, callback)
 
+    fun setStoryPrivacy(
+        storyId: Int,
+        privacy: StorySummary.PostPrivacy,
+        exceptUserIds: List<Long>,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.setStoryPrivacy(storyId, privacy, exceptUserIds, callback)
+
     fun setStoryReaction(
         chatId: Long,
         storyId: Int,

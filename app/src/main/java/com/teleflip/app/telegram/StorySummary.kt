@@ -273,6 +273,18 @@ object StorySummary {
         // false = toggle not allowed (or unknown) and the
         // menu item stays hidden.
         val canToggleIsPostedToChatPage: Boolean = false,
+        // Slice 553: TdApi.Story.canSetPrivacySettings.
+        // Gates the Story Actions privacy menu; false =
+        // audience not changeable (or unknown) and the
+        // menu item stays hidden. [privacy] is the
+        // current coarse audience (null = selected
+        // users / unknown, not offered in the menu);
+        // [privacyExceptUserIds] is carried only so a
+        // change preserves existing exclusions — the
+        // ids are never shown.
+        val canSetPrivacySettings: Boolean = false,
+        val privacy: PostPrivacy? = null,
+        val privacyExceptUserIds: List<Long> = emptyList(),
     )
 
     data class StoryInteractionItem(
@@ -403,6 +415,26 @@ object StorySummary {
         EVERYONE("🌍 Everyone"),
         CONTACTS("👥 My contacts"),
         CLOSE_FRIENDS("💚 Close friends"),
+        ;
+
+        /**
+         * Viewer label for this audience (slices
+         * 548/553): null for everyone with no
+         * exclusions so public stories stay silent;
+         * exclusions are counted, never named.
+         * Shared by the detail fetch and the privacy
+         * menu's detail update so they cannot drift.
+         */
+        fun viewerLabel(exceptCount: Int): String? {
+            val except =
+                exceptCount.takeIf { it > 0 }
+                    ?.let { "except $it ${if (it == 1) "person" else "people"}" }
+            return when (this) {
+                EVERYONE -> except?.let { "🌍 Everyone $it" }
+                CONTACTS -> "👥 Contacts only" + (except?.let { " · $it" } ?: "")
+                CLOSE_FRIENDS -> "💚 Close friends only"
+            }
+        }
     }
 
     /**

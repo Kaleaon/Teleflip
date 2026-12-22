@@ -252,6 +252,10 @@ class StorySummaryTest {
         assertNull(defaults.privacyLabel)
         assertNull(defaults.areasLabel)
         assertTrue(!defaults.canBeForwarded && !defaults.canToggleIsPostedToChatPage)
+        assertTrue(!defaults.canSetPrivacySettings && defaults.privacy == null && defaults.privacyExceptUserIds.isEmpty())
+        val labels = StorySummary.PostPrivacy.values().map { it.viewerLabel(if (it == StorySummary.PostPrivacy.EVERYONE) 2 else 1) }
+        assertEquals(listOf("🌍 Everyone except 2 people", "👥 Contacts only · except 1 person", "💚 Close friends only"), labels)
+        assertNull(StorySummary.PostPrivacy.EVERYONE.viewerLabel(0))
         assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
         assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
         val rich =
@@ -282,17 +286,11 @@ class StorySummaryTest {
                 canBeForwarded = true,
                 canToggleIsPostedToChatPage = true,
             )
-        assertTrue(rich.canBeDeleted)
-        assertTrue(rich.canBeReplied)
-        assertTrue(rich.canBeEdited)
-        assertTrue(rich.canGetInteractions)
+        assertTrue(rich.canBeDeleted && rich.canBeReplied && rich.canBeEdited && rich.canGetInteractions)
         assertEquals("❤️", rich.chosenReactionKey)
         assertEquals(12, rich.viewCount)
         assertEquals(3, rich.reactionCount)
-        assertTrue(rich.isVisibleOnlyForSelf)
-        assertTrue(rich.hasExpiredViewers)
-        assertTrue(rich.isPostedToChatPage)
-        assertTrue(rich.isBeingPosted)
+        assertTrue(rich.isVisibleOnlyForSelf && rich.hasExpiredViewers && rich.isPostedToChatPage && rich.isBeingPosted)
         assertFalse(rich.isBeingEdited)
         assertTrue(rich.isRepost)
         assertEquals("Alice", rich.repostOriginName)

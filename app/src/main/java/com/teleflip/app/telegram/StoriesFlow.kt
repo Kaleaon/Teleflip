@@ -134,6 +134,11 @@ class StoriesFlow(
                         // Slice 552: gates the chat-page
                         // toggle in Story Actions.
                         canToggleIsPostedToChatPage = story.canToggleIsPostedToChatPage,
+                        // Slice 553: gates the Story
+                        // Actions privacy menu.
+                        canSetPrivacySettings = story.canSetPrivacySettings,
+                        privacy = privacyOf(story.privacySettings),
+                        privacyExceptUserIds = exceptUserIdsOf(story.privacySettings),
                     ),
                     null,
                 )
@@ -155,20 +160,30 @@ class StoriesFlow(
      */
     private fun privacyLabel(settings: TdApi.StoryPrivacySettings?): String? =
         when (settings) {
-            is TdApi.StoryPrivacySettingsEveryone ->
-                settings.exceptUserIds?.size?.takeIf { it > 0 }
-                    ?.let { "🌍 Everyone except $it ${if (it == 1) "person" else "people"}" }
-            is TdApi.StoryPrivacySettingsContacts ->
-                "👥 Contacts only" +
-                    (
-                        settings.exceptUserIds?.size?.takeIf { it > 0 }
-                            ?.let { " · except $it ${if (it == 1) "person" else "people"}" } ?: ""
-                    )
-            is TdApi.StoryPrivacySettingsCloseFriends -> "💚 Close friends only"
             is TdApi.StoryPrivacySettingsSelectedUsers ->
                 "👤 Selected users" +
                     (settings.userIds?.size?.takeIf { it > 0 }?.let { " ($it)" } ?: "")
+            else ->
+                privacyOf(settings)?.let {
+                    it.viewerLabel(exceptUserIdsOf(settings).size)
+                }
+        }
+
+    /** Coarse audience of [settings] (slice 553); null = selected users / unknown. */
+    private fun privacyOf(settings: TdApi.StoryPrivacySettings?): StorySummary.PostPrivacy? =
+        when (settings) {
+            is TdApi.StoryPrivacySettingsEveryone -> StorySummary.PostPrivacy.EVERYONE
+            is TdApi.StoryPrivacySettingsContacts -> StorySummary.PostPrivacy.CONTACTS
+            is TdApi.StoryPrivacySettingsCloseFriends -> StorySummary.PostPrivacy.CLOSE_FRIENDS
             else -> null
+        }
+
+    /** Excluded user ids of [settings] (slice 553), carried only to preserve them. */
+    private fun exceptUserIdsOf(settings: TdApi.StoryPrivacySettings?): List<Long> =
+        when (settings) {
+            is TdApi.StoryPrivacySettingsEveryone -> settings.exceptUserIds?.toList().orEmpty()
+            is TdApi.StoryPrivacySettingsContacts -> settings.exceptUserIds?.toList().orEmpty()
+            else -> emptyList()
         }
 
     /**
@@ -427,6 +442,43 @@ class StoriesFlow(
                 withContext(Dispatchers.Main) { callback(true, null) }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not update chat page posting") }
+            }
+        }
+    }
+
+    /**
+     * Slice 553: change a story's audience via
+     * TdApi.SetStoryPrivacySettings (own story, so
+     * storyId only). Callers gate this on
+     * StoryDetail.canSetPrivacySettings and pass the
+     * detail's exclusions back so they survive the
+     * change instead of being silently cleared.
+     */
+    fun setStoryPrivacy(
+        storyId: Int,
+        privacy: StorySummary.PostPrivacy,
+        exceptUserIds: List<Long>,
+        callback: (Boolean, String?) -> Unit,
+    ) {
+        if (!hasClient()) {
+            callback(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val settings =
+                    when (privacy) {
+                        StorySummary.PostPrivacy.EVERYONE ->
+                            TdApi.StoryPrivacySettingsEveryone(exceptUserIds.toLongArray())
+                        StorySummary.PostPrivacy.CONTACTS ->
+                            TdApi.StoryPrivacySettingsContacts(exceptUserIds.toLongArray())
+                        StorySummary.PostPrivacy.CLOSE_FRIENDS ->
+                            TdApi.StoryPrivacySettingsCloseFriends()
+                    }
+                sendQuery(TdApi.SetStoryPrivacySettings(storyId, settings))
+                withContext(Dispatchers.Main) { callback(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not change story privacy") }
             }
         }
     }

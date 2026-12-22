@@ -48,6 +48,7 @@ class StoriesFlowTest {
                 canGetStatistics = true
                 canBeForwarded = true
                 canToggleIsPostedToChatPage = true
+                canSetPrivacySettings = true
                 isVisibleOnlyForSelf = true
                 hasExpiredViewers = true
                 isPostedToChatPage = true
@@ -122,6 +123,36 @@ class StoriesFlowTest {
         assertTrue(detail!!.canGetStatistics)
         assertTrue(detail!!.canBeForwarded)
         assertTrue(detail!!.canToggleIsPostedToChatPage)
+        assertTrue(detail!!.canSetPrivacySettings)
+        assertEquals(StorySummary.PostPrivacy.CONTACTS, detail!!.privacy)
+        assertEquals(listOf(5L), detail!!.privacyExceptUserIds)
+    }
+
+    @Test
+    fun setStoryPrivacySendsSettingsPreservingExclusions() {
+        val sent = mutableListOf<TdApi.Function<*>>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn)
+                    TdApi.Ok()
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+        var ok: Boolean? = null
+        var err: String? = "unset"
+        flow.setStoryPrivacy(7, StorySummary.PostPrivacy.EVERYONE, listOf(5L, 9L)) { success, error ->
+            ok = success
+            err = error
+        }
+        assertEquals(true, ok)
+        assertNull(err)
+        val request = sent.single() as TdApi.SetStoryPrivacySettings
+        assertEquals(7, request.storyId)
+        val settings = request.privacySettings as TdApi.StoryPrivacySettingsEveryone
+        assertEquals(listOf(5L, 9L), settings.exceptUserIds.toList())
     }
 
     @Test
