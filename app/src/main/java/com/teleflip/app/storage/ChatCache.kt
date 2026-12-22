@@ -1099,6 +1099,7 @@ data class CachedMessage(
     val isExpiredMedia: Boolean = false,
     val dateSeconds: Int = 0,
     val pollMembersOnly: Boolean = false,
+    val pollVoteRestriction: String = "",
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1153,6 +1154,7 @@ data class CachedMessage(
             isExpiredMedia = isExpiredMedia,
             dateSeconds = dateSeconds,
             pollMembersOnly = pollMembersOnly,
+            pollVoteRestriction = pollVoteRestriction,
         )
 
     companion object {
@@ -1209,6 +1211,7 @@ data class CachedMessage(
                 isExpiredMedia = model.isExpiredMedia,
                 dateSeconds = model.dateSeconds,
                 pollMembersOnly = model.pollMembersOnly,
+                pollVoteRestriction = model.pollVoteRestriction,
             )
     }
 }
@@ -2186,6 +2189,7 @@ object ChatCacheCodec {
         w.stringField("pollExplanation", message.pollExplanation)
         w.booleanField("pollAllowsMultipleAnswers", message.pollAllowsMultipleAnswers)
         w.booleanField("pollMembersOnly", message.pollMembersOnly)
+        w.stringField("pollVoteRestriction", message.pollVoteRestriction)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2255,6 +2259,7 @@ object ChatCacheCodec {
             pollExplanation = fieldString(fields, "pollExplanation", ""),
             pollAllowsMultipleAnswers = fieldBoolean(fields, "pollAllowsMultipleAnswers", false),
             pollMembersOnly = fieldBoolean(fields, "pollMembersOnly", false),
+            pollVoteRestriction = fieldString(fields, "pollVoteRestriction", ""),
             messageThreadId = fieldLong(fields, "messageThreadId", 0L),
             selfDestructSeconds = fieldInt(fields, "selfDestructSeconds", 0),
             transcript = fieldString(fields, "transcript", ""),

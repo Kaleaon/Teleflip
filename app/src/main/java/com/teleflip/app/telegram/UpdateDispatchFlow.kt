@@ -29,6 +29,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidInviteLinkLabel
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.PollVoteRestrictionLabel
 import com.teleflip.app.model.PrimaryInviteLinkLabel
 import com.teleflip.app.model.RevenueStateLabel
 import com.teleflip.app.model.TdlibErrorPolicy
@@ -533,6 +534,10 @@ class UpdateDispatchFlow(
                                         pollIsClosed = poll.isClosed,
                                         pollTotalVoters = poll.totalVoterCount,
                                         pollMembersOnly = poll.membersOnly,
+                                        pollVoteRestriction =
+                                            PollVoteRestrictionLabel.encode(
+                                                poll.voteRestrictionReason,
+                                            ),
                                     )
                                 } else {
                                     message

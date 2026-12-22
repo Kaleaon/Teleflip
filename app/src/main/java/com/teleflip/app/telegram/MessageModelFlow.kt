@@ -8,6 +8,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.PollVoteRestrictionLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.drinkless.tdlib.Client
@@ -489,6 +490,7 @@ class MessageModelFlow(
                 pollExplanation = pollData.explanation,
                 pollAllowsMultipleAnswers = pollData.allowsMultipleAnswers,
                 pollMembersOnly = pollData.membersOnly,
+                pollVoteRestriction = pollData.voteRestriction,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -754,6 +756,7 @@ private data class PollData(
     val explanation: String = "",
     val allowsMultipleAnswers: Boolean = false,
     val membersOnly: Boolean = false,
+    val voteRestriction: String = "",
 )
 
 private fun extractPollData(content: TdApi.MessageContent?): PollData {
@@ -794,6 +797,8 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         explanation = explanationText,
         allowsMultipleAnswers = poll.allowsMultipleAnswers,
         membersOnly = poll.membersOnly,
+        voteRestriction =
+            PollVoteRestrictionLabel.encode(poll.voteRestrictionReason),
     )
 }
 

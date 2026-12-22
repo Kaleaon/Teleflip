@@ -1958,6 +1958,11 @@ data class MessageModel(
     // True when voting is restricted to chat members
     // (TDLib Poll.membersOnly); display only.
     val pollMembersOnly: Boolean = false,
+    // Why this user cannot vote (TDLib
+    // Poll.voteRestrictionReason), encoded as "",
+    // "country:<code>", "membership" or "other";
+    // display only.
+    val pollVoteRestriction: String = "",
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,

@@ -77,6 +77,7 @@ class ChatCacheTest {
             pollExplanation = "Because pizza.",
             pollAllowsMultipleAnswers = true,
             pollMembersOnly = true,
+            pollVoteRestriction = "country:US",
             messageThreadId = 11L,
             selfDestructSeconds = 60,
             transcript = "voice transcript",
