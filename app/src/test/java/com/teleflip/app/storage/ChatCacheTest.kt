@@ -78,6 +78,7 @@ class ChatCacheTest {
             pollAllowsMultipleAnswers = true,
             pollMembersOnly = true,
             pollVoteRestriction = "country:US",
+            pollCountryCodes = "US,CA",
             messageThreadId = 11L,
             selfDestructSeconds = 60,
             transcript = "voice transcript",

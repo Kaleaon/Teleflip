@@ -28,6 +28,7 @@ import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidInviteLinkLabel
+import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PollVoteRestrictionLabel
 import com.teleflip.app.model.PrimaryInviteLinkLabel
@@ -537,6 +538,10 @@ class UpdateDispatchFlow(
                                         pollVoteRestriction =
                                             PollVoteRestrictionLabel.encode(
                                                 poll.voteRestrictionReason,
+                                            ),
+                                        pollCountryCodes =
+                                            PollCountryCodesLabel.encode(
+                                                poll.countryCodes,
                                             ),
                                     )
                                 } else {

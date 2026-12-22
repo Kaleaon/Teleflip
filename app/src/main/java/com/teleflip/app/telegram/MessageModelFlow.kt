@@ -7,6 +7,7 @@ import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
+import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PollVoteRestrictionLabel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -491,6 +492,7 @@ class MessageModelFlow(
                 pollAllowsMultipleAnswers = pollData.allowsMultipleAnswers,
                 pollMembersOnly = pollData.membersOnly,
                 pollVoteRestriction = pollData.voteRestriction,
+                pollCountryCodes = pollData.countryCodes,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -757,6 +759,7 @@ private data class PollData(
     val allowsMultipleAnswers: Boolean = false,
     val membersOnly: Boolean = false,
     val voteRestriction: String = "",
+    val countryCodes: String = "",
 )
 
 private fun extractPollData(content: TdApi.MessageContent?): PollData {
@@ -799,6 +802,7 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         membersOnly = poll.membersOnly,
         voteRestriction =
             PollVoteRestrictionLabel.encode(poll.voteRestrictionReason),
+        countryCodes = PollCountryCodesLabel.encode(poll.countryCodes),
     )
 }
 

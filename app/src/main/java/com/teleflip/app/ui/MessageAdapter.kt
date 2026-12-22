@@ -53,6 +53,7 @@ import com.teleflip.app.model.MessageSummaryLabel
 import com.teleflip.app.model.OfflineMessageLabel
 import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.PaidSuggestedPostLabel
+import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.PollMembersOnlyLabel
 import com.teleflip.app.model.PollVoteRestrictionLabel
 import com.teleflip.app.model.ProtectedContentLabel
@@ -821,7 +822,10 @@ class MessageAdapter(
                     val membersOnlySuffix = PollMembersOnlyLabel.badgeSuffix(message.pollMembersOnly) ?: ""
                     val restrictionSuffix =
                         PollVoteRestrictionLabel.badgeSuffix(message.pollVoteRestriction) ?: ""
-                    tvMedia.text = "$icon [$modeTag$membersOnlySuffix$restrictionSuffix • $actionLabel]"
+                    val countrySuffix =
+                        PollCountryCodesLabel.badgeSuffix(message.pollCountryCodes) ?: ""
+                    tvMedia.text =
+                        "$icon [$modeTag$membersOnlySuffix$countrySuffix$restrictionSuffix • $actionLabel]"
                 }
                 MediaType.CHECKLIST -> {
                     ViewCompat.setStateDescription(tvMedia, null)

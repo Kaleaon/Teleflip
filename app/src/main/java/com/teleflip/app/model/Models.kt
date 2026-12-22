@@ -1963,6 +1963,10 @@ data class MessageModel(
     // "country:<code>", "membership" or "other";
     // display only.
     val pollVoteRestriction: String = "",
+    // Countries whose users may vote (TDLib
+    // Poll.countryCodes), comma-joined ISO codes;
+    // "" means every country may vote. Display only.
+    val pollCountryCodes: String = "",
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,
