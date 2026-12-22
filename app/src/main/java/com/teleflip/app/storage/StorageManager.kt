@@ -21,6 +21,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class StorageLocationType {
     INTERNAL,
@@ -92,6 +93,13 @@ object StorageManager {
 
     private val sdRefreshInFlight = AtomicBoolean(false)
 
+    // Bumped by invalidateCache() so a background refresh
+    // scheduled before the invalidation cannot publish its
+    // stale result over the cleared cache afterwards (the
+    // CI #2202 StorageManagerTest flake: a prior refresh
+    // landed after setUp and cold populate read its null).
+    private val sdCacheGeneration = AtomicInteger(0)
+
     private val sdRefreshScope =
         CoroutineScope(
             SupervisorJob() + Dispatchers.IO +
@@ -116,6 +124,7 @@ object StorageManager {
     @Synchronized
     fun invalidateCache() {
         FallbackMediaResolver.clearResolvedPathCache()
+        sdCacheGeneration.incrementAndGet()
         sdCardCache = null
         cachedAutoDownloadConfig = null
         activeNetworkTypeCache.invalidate()
@@ -253,9 +262,10 @@ object StorageManager {
     private fun scheduleBackgroundSdRefresh(context: Context) {
         if (!sdRefreshInFlight.compareAndSet(false, true)) return
         val appContext = context.applicationContext ?: context
+        val generation = sdCacheGeneration.get()
         sdRefreshScope.launch(sdRefreshDispatcher) {
             try {
-                refreshSdCardCache(appContext, forceRefresh = true)
+                refreshSdCardCache(appContext, forceRefresh = true, expectedGeneration = generation)
             } finally {
                 sdRefreshInFlight.set(false)
             }
@@ -265,8 +275,16 @@ object StorageManager {
     private fun refreshSdCardCache(
         context: Context,
         forceRefresh: Boolean = false,
+        expectedGeneration: Int? = null,
     ): SdCardCache {
         synchronized(this) {
+            // A background refresh scheduled before an
+            // invalidateCache() must neither run the (possibly
+            // swapped) detector nor publish over the cleared
+            // cache; the next read re-detects synchronously.
+            if (expectedGeneration != null && expectedGeneration != sdCacheGeneration.get()) {
+                return sdCardCache ?: SdCardCache(null, false, timeProvider())
+            }
             if (!forceRefresh) {
                 val cache = sdCardCache
                 if (cache != null) {
@@ -280,7 +298,9 @@ object StorageManager {
             val dir = sdCardDetector(context)
             val available = dir != null && dir.exists() && dir.canWrite()
             val newCache = SdCardCache(dir, available, timeProvider())
-            sdCardCache = newCache
+            if (expectedGeneration == null || expectedGeneration == sdCacheGeneration.get()) {
+                sdCardCache = newCache
+            }
             if (dir?.absolutePath != prevDir) {
                 sdFilesDirCache.clear()
             }
