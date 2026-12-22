@@ -245,10 +245,7 @@ class StorySummaryTest {
         assertNull(StoryActionsHelper.repostSuffix(false, "Alice", true))
         assertEquals("\n\n🔁 Reposted", StoryActionsHelper.repostSuffix(true, null, false))
         assertEquals("\n\n🔁 Reposted from Alice", StoryActionsHelper.repostSuffix(true, " Alice ", false))
-        assertEquals(
-            "\n\n🔁 Reposted from Alice · content modified",
-            StoryActionsHelper.repostSuffix(true, "Alice", true),
-        )
+        assertEquals("\n\n🔁 Reposted from Alice · content modified", StoryActionsHelper.repostSuffix(true, "Alice", true))
         assertFalse(defaults.isEdited)
         assertNull(defaults.musicLabel)
         assertEquals(0, defaults.albumCount)
@@ -256,7 +253,6 @@ class StorySummaryTest {
         assertNull(defaults.areasLabel)
         assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
         assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
-
         val rich =
             StorySummary.StoryDetail(
                 kind = StorySummary.StoryKind.PHOTO,
@@ -281,6 +277,7 @@ class StorySummaryTest {
                 albumCount = 2,
                 privacyLabel = "👥 Contacts only",
                 areasLabel = "🧩 Stickers: link",
+                canGetStatistics = true,
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -302,11 +299,12 @@ class StorySummaryTest {
         assertEquals(2, rich.albumCount)
         assertEquals("👥 Contacts only", rich.privacyLabel)
         assertEquals("🧩 Stickers: link", rich.areasLabel)
+        assertTrue(rich.canGetStatistics)
         assertEquals(
             "Sunset\n\n⏳ Posting…\n\n🔒 Visible only to you\n\n📌 Posted to chat page" +
                 "\n\n🔁 Reposted from Alice · content modified\n\n✏️ Edited" +
                 "\n\n🎵 Blue Sky — The Band\n\n📚 In 2 albums\n\n👥 Contacts only" +
-                "\n\n🧩 Stickers: link",
+                "\n\n🧩 Stickers: link\n\n📊 Statistics available",
             StoryActionsHelper.detailCaption("Sunset", rich),
         )
         assertEquals(

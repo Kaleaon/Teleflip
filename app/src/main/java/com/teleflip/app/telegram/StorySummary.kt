@@ -252,6 +252,13 @@ object StorySummary {
         // naming the sticker kinds only; urls,
         // coordinates and counts never shown.
         val areasLabel: String? = null,
+        // Slice 550: TdApi.Story.canGetStatistics.
+        // Positive-only: false = no story statistics
+        // access (or unknown) and stays silent; true
+        // means statistics exist for this story, which
+        // looked identical to a story without them.
+        // Display only; statistics are never fetched.
+        val canGetStatistics: Boolean = false,
     )
 
     data class StoryInteractionItem(
@@ -518,7 +525,8 @@ object StoryActionsHelper {
      * like edited — a new suffix function
      * would breach detekt TooManyFunctions),
      * restricted audience (slice 548), then
-     * interactive stickers (slice 549).
+     * interactive stickers (slice 549), then
+     * statistics access (slice 550, inlined).
      * Takes the detail so
      * callers stay one short line and the Elvis
      * chain stays out of the dialogs, keeping their
@@ -538,7 +546,8 @@ object StoryActionsHelper {
                 detail.albumCount > 1 -> "\n\n📚 In ${detail.albumCount} albums"
                 else -> ""
             } +
-            labelLine(detail.privacyLabel) + labelLine(detail.areasLabel)
+            labelLine(detail.privacyLabel) + labelLine(detail.areasLabel) +
+            (if (detail.canGetStatistics) "\n\n📊 Statistics available" else "")
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"

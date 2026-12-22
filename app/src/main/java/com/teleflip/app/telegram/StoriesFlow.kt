@@ -125,6 +125,9 @@ class StoriesFlow(
                         // kinds only; never opens a link
                         // or shares a location.
                         areasLabel = areasLabel(story.areas),
+                        // Slice 550: statistics access
+                        // only; never fetched here.
+                        canGetStatistics = story.canGetStatistics,
                     ),
                     null,
                 )
