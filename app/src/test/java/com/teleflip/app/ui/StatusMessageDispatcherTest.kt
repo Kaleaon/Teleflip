@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
@@ -95,6 +96,23 @@ class StatusMessageDispatcherTest {
         activity.setContentView(view)
 
         StatusMessageDispatcher.showStatus(view, "View status message", isError = true)
+    }
+
+    @Test
+    fun testConsecutivePlainStatusesShowLatestImmediately() {
+        // Regression (CI #2198/#2199): a second plain status queued
+        // behind the first snackbar's dismiss transition, so the
+        // newest message was not visible yet. Latest must win now.
+        val controller = Robolectric.buildActivity(RecordingContentActivity::class.java).setup()
+        val hostActivity = controller.get()
+        StatusMessageDispatcher.showStatus(hostActivity, "Link mode", isError = false)
+        ShadowLooper.idleMainLooper()
+        StatusMessageDispatcher.showStatus(hostActivity, "Scroll mode", isError = false)
+        ShadowLooper.idleMainLooper()
+        val shown =
+            hostActivity.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.text?.toString()
+        assertEquals("Scroll mode", shown)
+        controller.destroy()
     }
 
     @Test
