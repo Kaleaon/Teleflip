@@ -114,6 +114,9 @@ class StoriesFlow(
                                 story.music?.title?.trim()?.takeIf { it.isNotEmpty() },
                                 story.music?.performer?.trim()?.takeIf { it.isNotEmpty() },
                             ).joinToString(" — ").ifEmpty { null },
+                        // Slice 547: album filing count
+                        // only; album ids never shown.
+                        albumCount = story.albumIds?.size ?: 0,
                     ),
                     null,
                 )

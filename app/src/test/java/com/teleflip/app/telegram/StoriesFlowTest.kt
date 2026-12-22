@@ -57,6 +57,7 @@ class StoriesFlowTest {
                         title = " Blue Sky "
                         performer = "The Band"
                     }
+                albumIds = intArrayOf(11, 12)
                 chosenReactionType = TdApi.ReactionTypeEmoji("🔥")
                 interactionInfo = TdApi.StoryInteractionInfo(42, 3, 9, longArrayOf())
                 content = TdApi.StoryContentLive()
@@ -105,6 +106,7 @@ class StoriesFlowTest {
         assertTrue(detail!!.repostContentModified)
         assertTrue(detail!!.isEdited)
         assertEquals("Blue Sky — The Band", detail!!.musicLabel)
+        assertEquals(2, detail!!.albumCount)
     }
 
     @Test

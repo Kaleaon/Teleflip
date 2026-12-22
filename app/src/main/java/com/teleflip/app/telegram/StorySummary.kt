@@ -225,6 +225,14 @@ object StorySummary {
         // missing); the audio file itself is never
         // downloaded or played from this label.
         val musicLabel: String? = null,
+        // Slice 547: TdApi.Story.albumIds.
+        // Positive-only: 0 = in no album (or
+        // unknown) and stays silent; positive
+        // means the story is filed in that many
+        // story albums, which looked identical
+        // to an unfiled story in the viewer.
+        // Count only; album ids never shown.
+        val albumCount: Int = 0,
     )
 
     data class StoryInteractionItem(
@@ -486,8 +494,9 @@ object StoryActionsHelper {
      * 543), self-only (slice 540),
      * posted-to-chat-page (slice 542), repost
      * attribution (slice 544), edited
-     * (slice 545), then soundtrack (slice 546,
-     * inlined like edited — a new suffix function
+     * (slice 545), soundtrack (slice 546),
+     * then album filing (slice 547, inlined
+     * like edited — a new suffix function
      * would breach detekt TooManyFunctions).
      * Takes the detail so
      * callers stay one short line and the Elvis
@@ -502,7 +511,12 @@ object StoryActionsHelper {
             (selfOnlySuffix(detail.isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(detail.isPostedToChatPage) ?: "") +
             (repostSuffix(detail.isRepost, detail.repostOriginName, detail.repostContentModified) ?: "") +
             (if (detail.isEdited) "\n\n✏️ Edited" else "") +
-            (detail.musicLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { "\n\n🎵 $it" } ?: "")
+            (detail.musicLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { "\n\n🎵 $it" } ?: "") +
+            when {
+                detail.albumCount == 1 -> "\n\n📚 In album"
+                detail.albumCount > 1 -> "\n\n📚 In ${detail.albumCount} albums"
+                else -> ""
+            }
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"
