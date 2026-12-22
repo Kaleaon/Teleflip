@@ -2680,6 +2680,13 @@ class TelegramManager(
         callback: (Int?, String?) -> Unit,
     ) = storiesFlow.removeStoryFromAlbum(chatId, albumId, storyId, callback)
 
+    fun renameStoryAlbum(
+        chatId: Long,
+        albumId: Int,
+        name: String,
+        callback: (Int?, String?) -> Unit,
+    ) = storiesFlow.renameStoryAlbum(chatId, albumId, name, callback)
+
     fun setStoryReaction(
         chatId: Long,
         storyId: Int,

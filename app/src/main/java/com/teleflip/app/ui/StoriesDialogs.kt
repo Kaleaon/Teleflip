@@ -761,6 +761,11 @@ private fun showStoryAlbumMenu(
         options.add(
             MenuOption(options.size + 1, "➕ New album...") { showCreateStoryAlbumDialog(host, chatId, storyId, detail, onDetailUpdated) },
         )
+        if (albums.isNotEmpty()) {
+            options.add(
+                MenuOption(options.size + 1, "✏️ Rename an album...") { showRenameStoryAlbumMenu(host, chatId, albums) },
+            )
+        }
         OptionsMenuDialog(host.activity, "🗂 Story albums", options).show()
     }
 }
@@ -792,6 +797,49 @@ private fun showCreateStoryAlbumDialog(
                     host.notify(UserErrorFormatter.formatCallbackError(error, "Could not create story album."), true)
                 }
             }
+        }
+    }.show()
+}
+
+/** Slice 556: pick an album to rename (management entry, distinct from filing). */
+private fun showRenameStoryAlbumMenu(
+    host: StoryAlbumHost,
+    chatId: Long,
+    albums: List<StorySummary.StoryAlbumChoice>,
+) {
+    val options =
+        albums.mapIndexed { idx, album ->
+            MenuOption(idx + 1, album.name) { showRenameStoryAlbumDialog(host, chatId, album) }
+        }
+    OptionsMenuDialog(host.activity, "✏️ Rename which album?", options).show()
+}
+
+private fun showRenameStoryAlbumDialog(
+    host: StoryAlbumHost,
+    chatId: Long,
+    album: StorySummary.StoryAlbumChoice,
+) {
+    host.commitInputEngines()
+    KeypadTextDialog(
+        context = host.activity,
+        title = "✏️ Rename album",
+        initial = album.name,
+        timeoutMs = host.telegramManager.keypadTimeoutMs,
+        submitLabel = "Rename",
+        hint = "Album name",
+    ) { name ->
+        val trimmed = name.trim()
+        when {
+            trimmed.isEmpty() -> host.notify("Album name cannot be empty", true)
+            trimmed == album.name -> host.notify("Album name unchanged", false)
+            else ->
+                host.telegramManager.renameStoryAlbum(chatId, album.id, trimmed) { _, error ->
+                    if (error == null) {
+                        host.notify("Album renamed: $trimmed", false)
+                    } else {
+                        host.notify(UserErrorFormatter.formatCallbackError(error, "Could not rename story album."), true)
+                    }
+                }
         }
     }.show()
 }

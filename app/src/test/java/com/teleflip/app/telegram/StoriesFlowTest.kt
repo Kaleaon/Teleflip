@@ -176,6 +176,18 @@ class StoriesFlowTest {
         assertEquals(13, removedId)
         val remove = sent[3] as TdApi.RemoveStoryAlbumStories
         assertEquals(Triple(100L, 11, listOf(7)), Triple(remove.chatId, remove.storyAlbumId, remove.storyIds.toList()))
+        var renamedId: Int? = null
+        flow.renameStoryAlbum(100L, 11, "  Trips 2026  ") { albumId, error ->
+            assertNull(error)
+            renamedId = albumId
+        }
+        assertEquals(13, renamedId)
+        val rename = sent[4] as TdApi.SetStoryAlbumName
+        assertEquals(Triple(100L, 11, "Trips 2026"), Triple(rename.chatId, rename.storyAlbumId, rename.name))
+        var blankError: String? = null
+        flow.renameStoryAlbum(100L, 11, "   ") { _, error -> blankError = error }
+        assertEquals("Album name cannot be empty", blankError)
+        assertEquals(5, sent.size)
     }
 
     @Test

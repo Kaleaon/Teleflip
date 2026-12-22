@@ -536,6 +536,18 @@ class StoriesFlow(
         storyAlbumRequest(TdApi.CreateStoryAlbum(chatId, trimmed, intArrayOf(storyId)), "Could not create story album", callback)
     }
 
+    /** Slice 556: rename an existing story album. */
+    fun renameStoryAlbum(
+        chatId: Long,
+        albumId: Int,
+        name: String,
+        callback: (Int?, String?) -> Unit,
+    ) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return callback(null, "Album name cannot be empty")
+        storyAlbumRequest(TdApi.SetStoryAlbumName(chatId, albumId, trimmed), "Could not rename story album", callback)
+    }
+
     private fun storyAlbumRequest(
         request: TdApi.Function<*>,
         failMessage: String,
