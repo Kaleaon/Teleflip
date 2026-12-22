@@ -182,6 +182,7 @@ class ForumTopicsFlow(
                                 isHidden = topic.info.isHidden,
                                 isOutgoing = topic.info.isOutgoing,
                                 isNameImplicit = topic.info.isNameImplicit,
+                                creationDateSeconds = topic.info.creationDate.coerceAtLeast(0),
                                 unreadMentionCount = topic.unreadMentionCount.coerceAtLeast(0),
                                 unreadReactionCount = topic.unreadReactionCount.coerceAtLeast(0),
                                 unreadPollVoteCount = topic.unreadPollVoteCount.coerceAtLeast(0),
@@ -241,7 +242,16 @@ class ForumTopicsFlow(
                 isClosed = info.isClosed,
                 isHidden = info.isHidden,
                 isNameImplicit = info.isNameImplicit,
-            )
+            ).map { topic ->
+                // Slice 523: fold creation date via
+                // copy; applyTopicInfo is near the
+                // detekt parameter threshold.
+                if (topic.topicId == info.forumTopicId.toLong()) {
+                    topic.copy(creationDateSeconds = info.creationDate.coerceAtLeast(0))
+                } else {
+                    topic
+                }
+            }
         if (!info.isHidden) {
             renameActiveForumTopic(info.chatId, info.forumTopicId.toLong(), info.name)
         }
@@ -314,6 +324,7 @@ class ForumTopicsFlow(
                         isGeneral = info.isGeneral,
                         isOutgoing = info.isOutgoing,
                         isNameImplicit = info.isNameImplicit,
+                        creationDateSeconds = info.creationDate.coerceAtLeast(0),
                     )
                 topicsCache[chatId] = topicsCache[chatId].orEmpty() + topic
                 selectForumTopic(chatId, topic.topicId, topic.name)

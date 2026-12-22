@@ -78,7 +78,12 @@ object ForumTopicManagePolicy {
         }
 
     /** Title of the Topic Actions dialog for [topic]. */
-    fun topicActionsTitle(topic: ForumTopicModel): String = "Topic Actions: ${topic.name}"
+    fun topicActionsTitle(topic: ForumTopicModel): String {
+        // Slice 523: creation date rides in the
+        // title, keeping D-pad rows uncluttered.
+        val created = ForumTopicCreationLabel.label(topic.creationDateSeconds)?.let { " $it" } ?: ""
+        return "Topic Actions: ${topic.name}$created"
+    }
 
     /** Row label for one action inside the Topic Actions dialog. */
     fun actionLabel(

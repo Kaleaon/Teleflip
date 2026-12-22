@@ -87,6 +87,14 @@ data class ForumTopicModel(
     // looks ordinary in the topic list.
     // Display only; never changes settings.
     val isMuted: Boolean = false,
+    // Slice 523: TdApi.ForumTopicInfo
+    // .creationDate (epoch seconds) for
+    // this topic. Positive-only: 0 is
+    // unknown and renders nothing. Shown
+    // in the Topic Actions title, not the
+    // D-pad row, so every row does not
+    // carry a date. Display only.
+    val creationDateSeconds: Int = 0,
 )
 
 data class ChatFolderPosition(
