@@ -192,6 +192,10 @@ class ForumTopicsFlow(
                                 unreadPollVoteCount = topic.unreadPollVoteCount.coerceAtLeast(0),
                                 hasDraft = topic.draftMessage != null,
                                 order = topic.order,
+                                // Slice 528: date only,
+                                // never text/sender.
+                                lastMessageDateSeconds =
+                                    (topic.lastMessage?.date ?: 0).coerceAtLeast(0),
                                 isMuted =
                                     topic.notificationSettings?.let {
                                         !it.useDefaultMuteFor && it.muteFor > 0

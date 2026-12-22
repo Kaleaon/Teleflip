@@ -116,6 +116,14 @@ class ForumTopicManagePolicyTest {
         // Slice 524: only Joe's own topic says so;
         // someone else's (or unknown) stays silent.
         assertEquals("Topic Actions: My Thread (your topic)", ForumTopicManagePolicy.topicActionsTitle(ownTopic))
+        // Slice 528: last-activity date in title;
+        // unknown (0) stays silent above.
+        assertEquals(
+            "Topic Actions: Bug Reports ${ForumTopicLastMessageLabel.label(1797940800)}",
+            ForumTopicManagePolicy.topicActionsTitle(
+                regularTopic.copy(lastMessageDateSeconds = 1797940800),
+            ),
+        )
         assertEquals("Rename topic", ForumTopicManagePolicy.actionLabel(TopicAction.RENAME, regularTopic))
         assertEquals("Close topic", ForumTopicManagePolicy.actionLabel(TopicAction.TOGGLE_CLOSED, regularTopic))
         assertEquals(

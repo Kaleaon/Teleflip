@@ -102,6 +102,15 @@ data class ForumTopicModel(
     // within its pin group. Sorting only;
     // never shown, never marks read.
     val order: Long = 0L,
+    // Slice 528: TdApi.ForumTopic
+    // .lastMessage.date (epoch seconds).
+    // Positive-only: 0 is no last message
+    // or unknown and renders nothing.
+    // Date only: message text/sender are
+    // never stored or shown here. Shown
+    // in the Topic Actions title, not the
+    // D-pad row. Display only.
+    val lastMessageDateSeconds: Int = 0,
 )
 
 data class ChatFolderPosition(

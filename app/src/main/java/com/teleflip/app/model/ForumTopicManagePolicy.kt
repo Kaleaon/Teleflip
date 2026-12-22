@@ -89,7 +89,11 @@ object ForumTopicManagePolicy {
         // creatorId is never stored or shown.
         val yours = if (topic.isOutgoing) " (your topic)" else ""
         val created = ForumTopicCreationLabel.label(topic.creationDateSeconds)?.let { " $it" } ?: ""
-        return "Topic Actions: ${topic.name}$yours$created"
+        // Slice 528: last-activity date rides
+        // in the title beside creation date.
+        val lastMessage =
+            ForumTopicLastMessageLabel.label(topic.lastMessageDateSeconds)?.let { " $it" } ?: ""
+        return "Topic Actions: ${topic.name}$yours$created$lastMessage"
     }
 
     /** Row label for one action inside the Topic Actions dialog. */
