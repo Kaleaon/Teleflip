@@ -13,6 +13,9 @@ class BusinessOpeningHoursLabelTest {
         assertNull(BusinessOpeningHoursLabel.daysContentDescription(8))
         assertNull(BusinessOpeningHoursLabel.weeklyContentDescription(0))
         assertNull(BusinessOpeningHoursLabel.weeklyContentDescription(673))
+        assertNull(BusinessOpeningHoursLabel.timeZoneMetaSuffix(""))
+        assertNull(BusinessOpeningHoursLabel.timeZoneMetaSuffix("  "))
+        assertEquals("", normalizeBusinessTimeZoneId(null))
     }
 
     @Test
@@ -24,8 +27,6 @@ class BusinessOpeningHoursLabelTest {
         assertEquals(0, BusinessOpeningHoursLabel.intervalCountOf(0))
         assertEquals(0, BusinessOpeningHoursLabel.intervalCountOf(1))
         assertEquals(7, BusinessOpeningHoursLabel.intervalCountOf(62))
-        assertEquals(0, BusinessOpeningHoursLabel.daysCoveredOf(0))
-        assertEquals(5, BusinessOpeningHoursLabel.daysCoveredOf(62))
         assertEquals(0, BusinessOpeningHoursLabel.daysCoveredOf(emptyList()))
         assertEquals(1, BusinessOpeningHoursLabel.daysCoveredOf(listOf(540 to 1020, 1080 to 1200)))
         assertEquals(2, BusinessOpeningHoursLabel.daysCoveredOf(listOf(1380 to 1500)))
@@ -33,7 +34,6 @@ class BusinessOpeningHoursLabelTest {
         assertEquals(2, BusinessOpeningHoursLabel.daysCoveredOf(listOf(10020 to 10140)))
         assertEquals(129601358, BusinessOpeningHoursLabel.stateOf(true, 7, 5, 162))
         assertEquals(7, BusinessOpeningHoursLabel.intervalCountOf(129601358))
-        assertEquals(5, BusinessOpeningHoursLabel.daysCoveredOf(129601358))
         assertEquals(0, BusinessOpeningHoursLabel.weeklyQuarterHoursOf(62))
         assertEquals(162, BusinessOpeningHoursLabel.weeklyQuarterHoursOf(129601358))
         assertEquals(0, BusinessOpeningHoursLabel.weeklyQuarterHoursOf(emptyList()))
@@ -58,14 +58,16 @@ class BusinessOpeningHoursLabelTest {
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
-        assertEquals(
-            " · business hours",
-            BusinessOpeningHoursLabel.metaSuffix(true),
-        )
+        assertEquals(" · business hours", BusinessOpeningHoursLabel.metaSuffix(true))
         assertEquals("open 45 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(3))
         assertEquals("open 1 hour a week", BusinessOpeningHoursLabel.weeklyContentDescription(4))
         assertEquals("open 1 hour 30 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(6))
         assertEquals("open 40 hours 30 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(162))
         assertEquals("open 168 hours a week", BusinessOpeningHoursLabel.weeklyContentDescription(672))
+        assertEquals("America/Chicago", normalizeBusinessTimeZoneId("  America/Chicago "))
+        assertEquals(
+            " \u00b7 business hours time zone: America/Chicago",
+            BusinessOpeningHoursLabel.timeZoneMetaSuffix("America/Chicago"),
+        )
     }
 }

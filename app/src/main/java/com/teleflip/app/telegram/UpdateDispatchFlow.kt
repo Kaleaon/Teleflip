@@ -30,6 +30,7 @@ import com.teleflip.app.model.TdlibErrorPolicy
 import com.teleflip.app.model.TextCompositionLabel
 import com.teleflip.app.model.UserRatingLabel
 import com.teleflip.app.model.normalizeAiStyleName
+import com.teleflip.app.model.normalizeBusinessTimeZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -285,6 +286,8 @@ class UpdateDispatchFlow(
                                 } ?: BusinessOpeningHoursLabel.stateOf(
                                     fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false, 0,
                                 ),
+                            businessOpeningHoursTimeZoneId =
+                                normalizeBusinessTimeZoneId(fullInfo.businessInfo?.openingHours?.timeZoneId),
                             botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,
                             hasPublicPhoto = fullInfo.publicPhoto != null, botHasWebAppColors = BotWebAppColorsLabel.hasCustomColors(fullInfo.botInfo),
                             hasPersonalPhoto = fullInfo.personalPhoto != null,

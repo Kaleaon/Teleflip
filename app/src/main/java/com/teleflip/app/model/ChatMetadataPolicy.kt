@@ -355,6 +355,7 @@ private fun privacyAndPhotoLabels(chat: ChatModel): List<String> =
         BusinessOpeningHoursLabel.intervalContentDescription(chat.businessOpeningHoursIntervalCount)?.let { " \u00b7 $it" },
         BusinessOpeningHoursLabel.daysContentDescription(chat.businessOpeningHoursDaysCovered)?.let { " \u00b7 $it" },
         BusinessOpeningHoursLabel.weeklyContentDescription(chat.businessOpeningHoursWeeklyQuarterHours)?.let { " \u00b7 $it" },
+        BusinessOpeningHoursLabel.timeZoneMetaSuffix(chat.businessOpeningHoursTimeZoneId),
         BusinessLocationLabel.metaSuffix(chat.hasBusinessLocation),
         BusinessLocationLabel.detailMetaSuffix(chat.businessLocationDetailCode),
         BusinessGreetingLabel.metaSuffix(chat.hasBusinessGreetingMessage),

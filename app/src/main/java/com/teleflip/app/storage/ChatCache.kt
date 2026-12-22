@@ -474,6 +474,8 @@ data class CachedChat(
     val businessOpeningHoursDaysCovered: Int = 0,
     // Slice 508 business opening-hours weekly open quarter-hours, cold-start.
     val businessOpeningHoursWeeklyQuarterHours: Int = 0,
+    // Slice 510 business opening-hours time zone id, cold-start.
+    val businessOpeningHoursTimeZoneId: String = "",
     val hasBusinessLocation: Boolean = false,
     // Slice 500 business location detail code, cold-start.
     val businessLocationDetailCode: Int = 0,
@@ -826,7 +828,7 @@ data class CachedChat(
                     businessGreetingRecipientsCode,
                     businessGreetingNamedChats,
                 ),
-            chatType = chatType, ratingProgressPercent = ratingProgressPercent, avatarLetters = avatarLetters,
+            chatType = chatType, ratingProgressPercent = ratingProgressPercent, avatarLetters = avatarLetters, isPinned = isPinned,
             businessAwayState =
                 BusinessAwayMessageLabel.stateOf(
                     hasBusinessAwayMessage,
@@ -836,14 +838,14 @@ data class CachedChat(
                     businessAwayNamedChats,
                     businessAwayCustomWindowDays,
                 ),
-            isPinned = isPinned, hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
+            hasPrimaryInviteLink = hasPrimaryInviteLink, isHiddenInCommunity = isHiddenInCommunity,
             avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden, communityAddChatRequestCount = communityAddChatRequestCount,
             isMuted = isMuted, revenueWithdrawalEnabled = revenueWithdrawalEnabled, hasAvailableRevenue = hasAvailableRevenue,
             draftText = draftText, hasRevenueBalance = hasRevenueBalance, hasRevenueTotal = hasRevenueTotal,
             pinnedMessageIds = pinnedMessageIds, basicGroupCreatedByYou = basicGroupCreatedByYou,
             isArchived = isArchived, folderName = folderName, folderPositions = folderPositions,
             order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount, lastMessageDate = lastMessageDate, lastMessageId = lastMessageId,
-            isMarkedUnread = isMarkedUnread, avatarPath = avatarPath,
+            isMarkedUnread = isMarkedUnread, avatarPath = avatarPath, businessOpeningHoursTimeZoneId = businessOpeningHoursTimeZoneId,
             unreadMentionCount = unreadMentionCount, unreadReactionCount = unreadReactionCount, unreadPollVoteCount = unreadPollVoteCount,
             hasScheduledMessages = hasScheduledMessages, hasProtectedContent = hasProtectedContent, viewAsTopics = viewAsTopics,
             isTranslatable = isTranslatable, hasWelcomeMessages = hasWelcomeMessages, welcomeMessageCount = welcomeMessageCount,
@@ -926,9 +928,9 @@ data class CachedChat(
                 businessOpeningHoursIntervalCount = model.businessOpeningHoursIntervalCount,
                 businessOpeningHoursDaysCovered = model.businessOpeningHoursDaysCovered,
                 businessOpeningHoursWeeklyQuarterHours = model.businessOpeningHoursWeeklyQuarterHours,
-                lastMessageDate = model.lastMessageDate, businessGreetingNamedChats = model.businessGreetingNamedChats,
+                lastMessageDate = model.lastMessageDate, businessGreetingNamedChats = model.businessGreetingNamedChats, lastMessageId = model.lastMessageId,
                 hasBusinessGreetingMessage = model.hasBusinessGreetingMessage, businessGreetingRecipientsCode = model.businessGreetingRecipientsCode,
-                lastMessageId = model.lastMessageId, hasBusinessAwayMessage = model.hasBusinessAwayMessage,
+                hasBusinessAwayMessage = model.hasBusinessAwayMessage, businessOpeningHoursTimeZoneId = model.businessOpeningHoursTimeZoneId,
                 businessGreetingInactivityDays = model.businessGreetingInactivityDays, isMarkedUnread = model.isMarkedUnread,
                 communityAddChatRequestCount = model.communityAddChatRequestCount, businessLocationDetailCode = model.businessLocationDetailCode,
                 avatarPath = model.avatarPath, communityHistoryHidden = model.communityHistoryHidden,
@@ -1894,6 +1896,8 @@ object ChatCacheCodec {
     ) {
         // Slice 509: here, not encodeChatTo (detekt LongMethod budget).
         w.trueBooleanField("hasBusinessStartPageSticker", chat.hasBusinessStartPageSticker)
+        // Slice 510: here for the same ceiling; empty omitted.
+        w.nonEmptyStringField("businessOpeningHoursTimeZoneId", chat.businessOpeningHoursTimeZoneId.trim())
         w.nonZeroIntField("businessGreetingInactivityDays", chat.businessGreetingInactivityDays.coerceAtLeast(0))
         w.trueBooleanField("isReadOnlyGroup", chat.isReadOnlyGroup)
         w.trueBooleanField("isTextOnlyGroup", chat.isTextOnlyGroup)
@@ -2097,6 +2101,7 @@ object ChatCacheCodec {
             businessAwayNamedChats = fieldInt(fields, "businessAwayNamedChats", 0).coerceIn(0, 1000),
             businessAwayCustomWindowDays = fieldInt(fields, "businessAwayCustomWindowDays", 0).coerceIn(0, 1000),
             businessOpeningHoursWeeklyQuarterHours = fieldInt(fields, "businessOpeningHoursWeeklyQuarterHours", 0).coerceIn(0, 672),
+            businessOpeningHoursTimeZoneId = fieldString(fields, "businessOpeningHoursTimeZoneId", ""),
         )
 
     fun encodeMessage(message: CachedMessage): String {

@@ -878,9 +878,20 @@ data class ChatModel(
     // ChatModel's synthetic constructor
     // is at the JVM 255-slot limit
     // (slice 497). Positive-only; the
-    // interval times and time zone are
-    // never stored. Display only.
+    // interval times are never stored.
+    // Display only.
     val businessOpeningHoursState: Int = 0,
+    // Business time zone id (slice
+    // 510) in the slot slice 509's
+    // mask pack freed, from TdApi
+    // .UserFullInfo.businessInfo
+    // .openingHours.timeZoneId (the
+    // business's own zone, never the
+    // localOpeningHours conversion):
+    // empty is unknown / no published
+    // hours and renders nothing.
+    // Positive-only. Display only.
+    val businessOpeningHoursTimeZoneId: String = "",
     // Packed business-location state
     // (slice 500) in the slice-475
     // slot: 0 = unknown / no published
@@ -1644,7 +1655,7 @@ data class ChatModel(
     val businessOpeningHoursIntervalCount: Int get() = BusinessOpeningHoursLabel.intervalCountOf(businessOpeningHoursState)
 
     /** Slice 504 days of the week covered, 0 when unknown/none. */
-    val businessOpeningHoursDaysCovered: Int get() = BusinessOpeningHoursLabel.daysCoveredOf(businessOpeningHoursState)
+    val businessOpeningHoursDaysCovered: Int get() = if (businessOpeningHoursState <= 0) 0 else (businessOpeningHoursState - 1) % 800_008 % 8
 
     /** Slice 508 weekly open quarter-hours, 0 when unknown/none. */
     val businessOpeningHoursWeeklyQuarterHours: Int

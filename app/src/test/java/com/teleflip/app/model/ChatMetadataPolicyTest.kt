@@ -72,6 +72,7 @@ class ChatMetadataPolicyTest {
             hasTonWalletCard = true,
             businessInfoState = 7,
             businessOpeningHoursState = 129601358,
+            businessOpeningHoursTimeZoneId = "America/Chicago",
             businessLocationState = 4,
             businessGreetingState = 234239,
             businessAwayState = 3730733,

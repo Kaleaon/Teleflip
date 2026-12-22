@@ -29,9 +29,14 @@ package com.teleflip.app.model
  * hours): the count and days never
  * said whether those intervals add
  * up to a few hours or most of the
- * week. The interval times, the
- * time zone id,
- * and the time-varying nextOpenIn /
+ * week. Slice 510 folds the
+ * business time zone id
+ * (`openingHours.timeZoneId`, in
+ * the slot slice 509 freed): the
+ * counts never said which zone
+ * those hours are kept in. The
+ * interval times and the
+ * time-varying nextOpenIn /
  * nextCloseIn countdowns are never
  * stored (the countdowns would go
  * stale in the cache). Display only;
@@ -65,9 +70,6 @@ object BusinessOpeningHoursLabel {
 
     /** Weekly interval count (0 unknown/none) from a packed state. */
     fun intervalCountOf(businessOpeningHoursState: Int): Int = if (businessOpeningHoursState <= 0) 0 else (businessOpeningHoursState - 1) % 800_008 / 8
-
-    /** Days of the week covered (0 unknown/none) from a packed state. */
-    fun daysCoveredOf(businessOpeningHoursState: Int): Int = if (businessOpeningHoursState <= 0) 0 else (businessOpeningHoursState - 1) % 800_008 % 8
 
     /** Weekly open quarter-hours (0 unknown/none) from a packed state. */
     fun weeklyQuarterHoursOf(businessOpeningHoursState: Int): Int = if (businessOpeningHoursState <= 0) 0 else (businessOpeningHoursState - 1) / 800_008
@@ -120,6 +122,12 @@ object BusinessOpeningHoursLabel {
             else -> "open ${weeklyQuarterHours / 4} hours ${(weeklyQuarterHours % 4) * 15} minutes a week"
         }
 
+    /** Meta-line suffix for the business time zone (slice 510), or null. */
+    fun timeZoneMetaSuffix(businessOpeningHoursTimeZoneId: String): String? =
+        normalizeBusinessTimeZoneId(businessOpeningHoursTimeZoneId)
+            .takeIf { it.isNotEmpty() }
+            ?.let { " \u00b7 business hours time zone: $it" }
+
     /** Spoken interval-count form for accessibility, or null when unknown. */
     fun intervalContentDescription(intervalCount: Int): String? =
         when {
@@ -128,3 +136,6 @@ object BusinessOpeningHoursLabel {
             else -> null
         }
 }
+
+/** Stored business time zone id (slice 510): trimmed, one line, capped. */
+fun normalizeBusinessTimeZoneId(timeZoneId: String?): String = timeZoneId?.trim()?.replace(Regex("\\s+"), " ")?.take(64).orEmpty()

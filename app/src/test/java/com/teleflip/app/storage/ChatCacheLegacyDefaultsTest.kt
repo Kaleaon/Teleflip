@@ -114,6 +114,7 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals("", legacy?.botVerificationDescription)
         assertEquals("", legacy?.businessStartPageTitle)
         assertEquals("", legacy?.businessStartPageMessage)
+        assertEquals("", legacy?.businessOpeningHoursTimeZoneId)
         assertEquals(
             listOf(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
             listOf(
