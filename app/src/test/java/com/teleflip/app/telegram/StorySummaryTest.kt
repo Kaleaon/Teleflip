@@ -250,6 +250,7 @@ class StorySummaryTest {
             StoryActionsHelper.repostSuffix(true, "Alice", true),
         )
         assertFalse(defaults.isEdited)
+        assertNull(defaults.musicLabel)
         assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
         assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
 
@@ -273,6 +274,7 @@ class StorySummaryTest {
                 repostOriginName = "Alice",
                 repostContentModified = true,
                 isEdited = true,
+                musicLabel = "Blue Sky — The Band",
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -290,9 +292,11 @@ class StorySummaryTest {
         assertEquals("Alice", rich.repostOriginName)
         assertTrue(rich.repostContentModified)
         assertTrue(rich.isEdited)
+        assertEquals("Blue Sky — The Band", rich.musicLabel)
         assertEquals(
             "Sunset\n\n⏳ Posting…\n\n🔒 Visible only to you\n\n📌 Posted to chat page" +
-                "\n\n🔁 Reposted from Alice · content modified\n\n✏️ Edited",
+                "\n\n🔁 Reposted from Alice · content modified\n\n✏️ Edited" +
+                "\n\n🎵 Blue Sky — The Band",
             StoryActionsHelper.detailCaption("Sunset", rich),
         )
     }

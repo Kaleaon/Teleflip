@@ -216,6 +216,15 @@ object StorySummary {
         // poster edited the story after posting,
         // which looked identical to an original.
         val isEdited: Boolean = false,
+        // Slice 546: TdApi.Story.music (Audio).
+        // Positive-only: null = no soundtrack (or
+        // unknown) and stays silent; present means
+        // the story carries music, which looked
+        // silent in the viewer. Pre-formatted
+        // "Title — Performer" (either part may be
+        // missing); the audio file itself is never
+        // downloaded or played from this label.
+        val musicLabel: String? = null,
     )
 
     data class StoryInteractionItem(
@@ -476,8 +485,11 @@ object StoryActionsHelper {
      * story suffixes appended: posting state (slice
      * 543), self-only (slice 540),
      * posted-to-chat-page (slice 542), repost
-     * attribution (slice 544), then edited
-     * (slice 545). Takes the detail so
+     * attribution (slice 544), edited
+     * (slice 545), then soundtrack (slice 546,
+     * inlined like edited — a new suffix function
+     * would breach detekt TooManyFunctions).
+     * Takes the detail so
      * callers stay one short line and the Elvis
      * chain stays out of the dialogs, keeping their
      * complexity and size in budget.
@@ -489,7 +501,8 @@ object StoryActionsHelper {
         (caption ?: "") + (postingStateSuffix(detail.isBeingPosted, detail.isBeingEdited) ?: "") +
             (selfOnlySuffix(detail.isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(detail.isPostedToChatPage) ?: "") +
             (repostSuffix(detail.isRepost, detail.repostOriginName, detail.repostContentModified) ?: "") +
-            (if (detail.isEdited) "\n\n✏️ Edited" else "")
+            (if (detail.isEdited) "\n\n✏️ Edited" else "") +
+            (detail.musicLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { "\n\n🎵 $it" } ?: "")
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"

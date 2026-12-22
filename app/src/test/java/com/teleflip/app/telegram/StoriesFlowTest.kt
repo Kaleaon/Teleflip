@@ -52,6 +52,11 @@ class StoriesFlowTest {
                 isBeingEdited = true
                 repostInfo = TdApi.StoryRepostInfo(TdApi.StoryOriginPublicStory(999L, 3), true)
                 isEdited = true
+                music =
+                    TdApi.Audio().apply {
+                        title = " Blue Sky "
+                        performer = "The Band"
+                    }
                 chosenReactionType = TdApi.ReactionTypeEmoji("🔥")
                 interactionInfo = TdApi.StoryInteractionInfo(42, 3, 9, longArrayOf())
                 content = TdApi.StoryContentLive()
@@ -99,6 +104,7 @@ class StoriesFlowTest {
         assertEquals("Origin Chat", detail!!.repostOriginName)
         assertTrue(detail!!.repostContentModified)
         assertTrue(detail!!.isEdited)
+        assertEquals("Blue Sky — The Band", detail!!.musicLabel)
     }
 
     @Test

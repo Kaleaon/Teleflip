@@ -107,6 +107,13 @@ class StoriesFlow(
                         repostOriginName = repostOriginName,
                         repostContentModified = story.repostInfo?.isContentModified == true,
                         isEdited = story.isEdited,
+                        // Slice 546: soundtrack label only;
+                        // never downloads or plays the audio.
+                        musicLabel =
+                            listOfNotNull(
+                                story.music?.title?.trim()?.takeIf { it.isNotEmpty() },
+                                story.music?.performer?.trim()?.takeIf { it.isNotEmpty() },
+                            ).joinToString(" — ").ifEmpty { null },
                     ),
                     null,
                 )
