@@ -150,18 +150,25 @@ object ForumTopicNavPolicy {
 
     /**
      * Apply an UpdateForumTopic pin change to the cached list,
-     * re-sorted pinned-first. Unknown topics are left alone:
-     * the update carries no name, so inventing a row would show
-     * a blank topic.
+     * re-sorted pinned-first. The same update also carries the
+     * topic's draft presence (slice 520), folded when given;
+     * null keeps the cached value. Unknown topics are left
+     * alone: the update carries no name, so inventing a row
+     * would show a blank topic.
      */
     fun applyTopicPin(
         topics: List<ForumTopicModel>,
         topicId: Long,
         isPinned: Boolean,
+        hasDraft: Boolean? = null,
     ): List<ForumTopicModel> =
         sortTopics(
             topics.map { topic ->
-                if (topic.topicId == topicId) topic.copy(isPinned = isPinned) else topic
+                if (topic.topicId == topicId) {
+                    topic.copy(isPinned = isPinned, hasDraft = hasDraft ?: topic.hasDraft)
+                } else {
+                    topic
+                }
             },
         )
 
@@ -188,7 +195,11 @@ object ForumTopicNavPolicy {
                 ?.let { " ($it)" } ?: ""
         val closed = if (topic.isClosed) " 🔒" else ""
         val autoNamed = if (topic.isNameImplicit) " (auto-named)" else ""
-        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$unread$counts$closed"
+        // Slice 520: an unsent draft in this topic,
+        // presence only, right after the name so it
+        // is heard before the unread counts.
+        val draft = if (topic.hasDraft) " (draft)" else ""
+        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$draft$unread$counts$closed"
     }
 
     /** Row wording for the flattened all-topics escape hatch. */

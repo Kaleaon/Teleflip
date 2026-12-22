@@ -149,6 +149,13 @@ class ForumTopicNavPolicyTest {
                 activeTopicId = 7L,
             ),
         )
+        assertEquals(
+            "💬 Help (draft) (5 unread)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadCount = 5, hasDraft = true),
+                activeTopicId = 7L,
+            ),
+        )
     }
 
     @Test
@@ -257,6 +264,14 @@ class ForumTopicNavPolicyTest {
         // Unknown topic: no invented blank row.
         val unchanged = ForumTopicNavPolicy.applyTopicPin(topics, topicId = 99L, isPinned = true)
         assertEquals(listOf(2L, 3L), unchanged.map { it.topicId })
+        // Slice 520: live draft presence folds in and
+        // clears again; omitting it keeps the cached value.
+        val drafted = ForumTopicNavPolicy.applyTopicPin(topics, topicId = 2L, isPinned = false, hasDraft = true)
+        assertTrue(drafted.first { it.topicId == 2L }.hasDraft)
+        val kept = ForumTopicNavPolicy.applyTopicPin(drafted, topicId = 2L, isPinned = true)
+        assertTrue(kept.first { it.topicId == 2L }.hasDraft)
+        val cleared = ForumTopicNavPolicy.applyTopicPin(drafted, topicId = 2L, isPinned = false, hasDraft = false)
+        assertEquals(false, cleared.first { it.topicId == 2L }.hasDraft)
     }
 
     @Test

@@ -185,6 +185,7 @@ class ForumTopicsFlow(
                                 unreadMentionCount = topic.unreadMentionCount.coerceAtLeast(0),
                                 unreadReactionCount = topic.unreadReactionCount.coerceAtLeast(0),
                                 unreadPollVoteCount = topic.unreadPollVoteCount.coerceAtLeast(0),
+                                hasDraft = topic.draftMessage != null,
                             )
                         },
                     )
@@ -252,7 +253,7 @@ class ForumTopicsFlow(
         }
     }
 
-    /** Live UpdateForumTopic pin change into the cached list. */
+    /** Live UpdateForumTopic pin/draft change into the cached list. */
     fun applyForumTopicPin(update: TdApi.UpdateForumTopic) {
         val cached = topicsCache[update.chatId] ?: return
         topicsCache[update.chatId] =
@@ -260,6 +261,7 @@ class ForumTopicsFlow(
                 topics = cached,
                 topicId = update.forumTopicId.toLong(),
                 isPinned = update.isPinned,
+                hasDraft = update.draftMessage != null,
             )
     }
 

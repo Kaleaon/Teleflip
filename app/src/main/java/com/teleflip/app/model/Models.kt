@@ -68,6 +68,15 @@ data class ForumTopicModel(
     // only; rendering never marks read.
     val unreadReactionCount: Int = 0,
     val unreadPollVoteCount: Int = 0,
+    // Slice 520: true when TdApi.ForumTopic
+    // .draftMessage is present for this topic.
+    // Presence only: the draft text itself is
+    // never stored or shown here. False is no
+    // unsent draft (or unknown) and renders
+    // nothing, so a topic holding an unsent
+    // reply no longer looks ordinary in the
+    // topic list. Display only.
+    val hasDraft: Boolean = false,
 )
 
 data class ChatFolderPosition(
