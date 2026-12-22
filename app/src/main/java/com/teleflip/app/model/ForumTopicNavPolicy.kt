@@ -122,6 +122,7 @@ object ForumTopicNavPolicy {
         name: String,
         isClosed: Boolean,
         isHidden: Boolean,
+        isNameImplicit: Boolean = false,
     ): List<ForumTopicModel> {
         if (isHidden && topicId != GENERAL_TOPIC_ID) {
             return topics.filterNot { it.topicId == topicId }
@@ -135,11 +136,12 @@ object ForumTopicNavPolicy {
                     isClosed = isClosed,
                     isGeneral = topicId == GENERAL_TOPIC_ID,
                     isHidden = isHidden,
+                    isNameImplicit = isNameImplicit,
                 )
         }
         return topics.map { topic ->
             if (topic.topicId == topicId) {
-                topic.copy(name = name, isClosed = isClosed, isHidden = isHidden)
+                topic.copy(name = name, isClosed = isClosed, isHidden = isHidden, isNameImplicit = isNameImplicit)
             } else {
                 topic
             }
@@ -175,7 +177,8 @@ object ForumTopicNavPolicy {
         val pinBadge = if (topic.isPinned) "📌 " else ""
         val unread = if (topic.unreadCount > 0) " (${topic.unreadCount} unread)" else ""
         val closed = if (topic.isClosed) " 🔒" else ""
-        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$unread$closed"
+        val autoNamed = if (topic.isNameImplicit) " (auto-named)" else ""
+        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$unread$closed"
     }
 
     /** Row wording for the flattened all-topics escape hatch. */

@@ -181,6 +181,7 @@ class ForumTopicsFlow(
                                 isGeneral = topic.info.isGeneral,
                                 isHidden = topic.info.isHidden,
                                 isOutgoing = topic.info.isOutgoing,
+                                isNameImplicit = topic.info.isNameImplicit,
                             )
                         },
                     )
@@ -231,6 +232,7 @@ class ForumTopicsFlow(
                 name = info.name,
                 isClosed = info.isClosed,
                 isHidden = info.isHidden,
+                isNameImplicit = info.isNameImplicit,
             )
         if (!info.isHidden) {
             renameActiveForumTopic(info.chatId, info.forumTopicId.toLong(), info.name)
@@ -287,6 +289,7 @@ class ForumTopicsFlow(
                         iconEmoji = iconEmoji,
                         isGeneral = info.isGeneral,
                         isOutgoing = info.isOutgoing,
+                        isNameImplicit = info.isNameImplicit,
                     )
                 topicsCache[chatId] = topicsCache[chatId].orEmpty() + topic
                 selectForumTopic(chatId, topic.topicId, topic.name)

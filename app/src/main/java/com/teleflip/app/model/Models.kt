@@ -40,6 +40,14 @@ data class ForumTopicModel(
     val isGeneral: Boolean = false,
     val isHidden: Boolean = false,
     val isOutgoing: Boolean = false,
+    // Slice 517: true when Telegram generated
+    // this topic's name itself, from TdApi
+    // .ForumTopicInfo.isNameImplicit. False
+    // is an explicitly chosen name (or
+    // unknown) and renders nothing, so an
+    // auto-named topic no longer looks
+    // deliberately titled. Display only.
+    val isNameImplicit: Boolean = false,
 )
 
 data class ChatFolderPosition(

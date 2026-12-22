@@ -101,6 +101,13 @@ class ForumTopicNavPolicyTest {
             ForumTopicNavPolicy.topicLabel(topic, activeTopicId = 7L),
         )
         assertEquals(
+            "💬 2024 (auto-named)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 9L, name = "2024", isNameImplicit = true),
+                activeTopicId = 7L,
+            ),
+        )
+        assertEquals(
             "💬 General",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 1L, name = "General"),
@@ -168,8 +175,10 @@ class ForumTopicNavPolicyTest {
                 name = "New",
                 isClosed = true,
                 isHidden = false,
+                isNameImplicit = true,
             )
         assertEquals("New", updated[0].name)
+        assertTrue(updated[0].isNameImplicit)
         assertTrue(updated[0].isClosed)
         assertEquals(3, updated[0].unreadCount)
         assertTrue(updated[0].isPinned)
@@ -195,8 +204,10 @@ class ForumTopicNavPolicyTest {
                 name = "Fresh",
                 isClosed = false,
                 isHidden = false,
+                isNameImplicit = true,
             )
         assertEquals(listOf(7L, 9L), appended.map { it.topicId })
+        assertTrue(appended[1].isNameImplicit)
     }
 
     @Test
