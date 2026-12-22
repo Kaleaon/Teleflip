@@ -151,8 +151,10 @@ object ForumTopicNavPolicy {
     /**
      * Apply an UpdateForumTopic pin change to the cached list,
      * re-sorted pinned-first. The same update also carries the
-     * topic's draft presence (slice 520), folded when given;
-     * null keeps the cached value. Unknown topics are left
+     * topic's draft presence (slice 520) and unread mention /
+     * reaction / poll-vote counts (slice 521), folded when
+     * given; null keeps the cached value, so a pin-only fold
+     * cannot clear them. Unknown topics are left
      * alone: the update carries no name, so inventing a row
      * would show a blank topic.
      */
@@ -161,11 +163,20 @@ object ForumTopicNavPolicy {
         topicId: Long,
         isPinned: Boolean,
         hasDraft: Boolean? = null,
+        unreadMentionCount: Int? = null,
+        unreadReactionCount: Int? = null,
+        unreadPollVoteCount: Int? = null,
     ): List<ForumTopicModel> =
         sortTopics(
             topics.map { topic ->
                 if (topic.topicId == topicId) {
-                    topic.copy(isPinned = isPinned, hasDraft = hasDraft ?: topic.hasDraft)
+                    topic.copy(
+                        isPinned = isPinned,
+                        hasDraft = hasDraft ?: topic.hasDraft,
+                        unreadMentionCount = unreadMentionCount?.coerceAtLeast(0) ?: topic.unreadMentionCount,
+                        unreadReactionCount = unreadReactionCount?.coerceAtLeast(0) ?: topic.unreadReactionCount,
+                        unreadPollVoteCount = unreadPollVoteCount?.coerceAtLeast(0) ?: topic.unreadPollVoteCount,
+                    )
                 } else {
                     topic
                 }

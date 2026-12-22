@@ -272,6 +272,37 @@ class ForumTopicNavPolicyTest {
         assertTrue(kept.first { it.topicId == 2L }.hasDraft)
         val cleared = ForumTopicNavPolicy.applyTopicPin(drafted, topicId = 2L, isPinned = false, hasDraft = false)
         assertEquals(false, cleared.first { it.topicId == 2L }.hasDraft)
+        // Slice 521: live unread mention / reaction /
+        // poll-vote counts fold in, clear to zero, and
+        // clamp negatives; omitting them keeps cached.
+        val counted =
+            ForumTopicNavPolicy.applyTopicPin(
+                topics,
+                topicId = 2L,
+                isPinned = false,
+                unreadMentionCount = 2,
+                unreadReactionCount = 1,
+                unreadPollVoteCount = 3,
+            )
+        val countedTopic = counted.first { it.topicId == 2L }
+        assertEquals(2, countedTopic.unreadMentionCount)
+        assertEquals(1, countedTopic.unreadReactionCount)
+        assertEquals(3, countedTopic.unreadPollVoteCount)
+        val keptCounts = ForumTopicNavPolicy.applyTopicPin(counted, topicId = 2L, isPinned = true)
+        assertEquals(2, keptCounts.first { it.topicId == 2L }.unreadMentionCount)
+        val zeroed =
+            ForumTopicNavPolicy.applyTopicPin(
+                counted,
+                topicId = 2L,
+                isPinned = false,
+                unreadMentionCount = -1,
+                unreadReactionCount = 0,
+                unreadPollVoteCount = 0,
+            )
+        val zeroedTopic = zeroed.first { it.topicId == 2L }
+        assertEquals(0, zeroedTopic.unreadMentionCount)
+        assertEquals(0, zeroedTopic.unreadReactionCount)
+        assertEquals(0, zeroedTopic.unreadPollVoteCount)
     }
 
     @Test
