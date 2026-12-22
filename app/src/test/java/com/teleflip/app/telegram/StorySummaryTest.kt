@@ -233,12 +233,14 @@ class StorySummaryTest {
         assertFalse(defaults.isPostedToChatPage)
         assertNull(StoryActionsHelper.postedToChatPageSuffix(false))
         assertEquals("\n\n📌 Posted to chat page", StoryActionsHelper.postedToChatPageSuffix(true))
-        assertEquals("", StoryActionsHelper.detailCaption(null, false, false))
-        assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", false, false))
-        assertEquals(
-            "Sunset\n\n🔒 Visible only to you\n\n📌 Posted to chat page",
-            StoryActionsHelper.detailCaption("Sunset", true, true),
-        )
+        assertFalse(defaults.isBeingPosted)
+        assertFalse(defaults.isBeingEdited)
+        assertNull(StoryActionsHelper.postingStateSuffix(false, false))
+        assertEquals("\n\n⏳ Posting…", StoryActionsHelper.postingStateSuffix(true, false))
+        assertEquals("\n\n✏️ Editing…", StoryActionsHelper.postingStateSuffix(false, true))
+        assertEquals("\n\n⏳ Posting…\n\n✏️ Editing…", StoryActionsHelper.postingStateSuffix(true, true))
+        assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
+        assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
 
         val rich =
             StorySummary.StoryDetail(
@@ -255,6 +257,7 @@ class StorySummaryTest {
                 isVisibleOnlyForSelf = true,
                 hasExpiredViewers = true,
                 isPostedToChatPage = true,
+                isBeingPosted = true,
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -266,6 +269,12 @@ class StorySummaryTest {
         assertTrue(rich.isVisibleOnlyForSelf)
         assertTrue(rich.hasExpiredViewers)
         assertTrue(rich.isPostedToChatPage)
+        assertTrue(rich.isBeingPosted)
+        assertFalse(rich.isBeingEdited)
+        assertEquals(
+            "Sunset\n\n⏳ Posting…\n\n🔒 Visible only to you\n\n📌 Posted to chat page",
+            StoryActionsHelper.detailCaption("Sunset", rich),
+        )
     }
 
     @Test

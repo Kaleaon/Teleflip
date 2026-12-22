@@ -190,6 +190,14 @@ object StorySummary {
         // silent; true means it is also posted to the
         // chat page, which looked identical before.
         val isPostedToChatPage: Boolean = false,
+        // Slice 543: TdApi.Story.isBeingPosted /
+        // isBeingEdited. Positive-only: false = the
+        // story is settled (or unknown) and stays
+        // silent; true means TDLib is still posting
+        // or editing it, which looked identical to a
+        // finished story in the viewer.
+        val isBeingPosted: Boolean = false,
+        val isBeingEdited: Boolean = false,
     )
 
     data class StoryInteractionItem(
@@ -408,17 +416,39 @@ object StoryActionsHelper {
     fun postedToChatPageSuffix(isPostedToChatPage: Boolean): String? = if (isPostedToChatPage) "\n\n📌 Posted to chat page" else null
 
     /**
+     * Viewer suffix for a story TDLib is still
+     * posting or editing (slice 543): a line naming
+     * the in-flight state, both lines when both
+     * hold, or null when the story is settled.
+     * Display only; never posts or edits anything.
+     */
+    fun postingStateSuffix(
+        isBeingPosted: Boolean,
+        isBeingEdited: Boolean,
+    ): String? {
+        val lines =
+            listOfNotNull(
+                if (isBeingPosted) "\n\n⏳ Posting…" else null,
+                if (isBeingEdited) "\n\n✏️ Editing…" else null,
+            )
+        return lines.joinToString("").ifEmpty { null }
+    }
+
+    /**
      * Caption (or body) text with the display-only
-     * story suffixes appended: self-only (slice
-     * 540) then posted-to-chat-page (slice 542).
-     * Keeps the Elvis chain out of the dialogs so
-     * their cyclomatic complexity stays in budget.
+     * story suffixes appended: posting state (slice
+     * 543), self-only (slice 540), then
+     * posted-to-chat-page (slice 542). Takes the
+     * detail so callers stay one short line and the
+     * Elvis chain stays out of the dialogs, keeping
+     * their complexity and size in budget.
      */
     fun detailCaption(
         caption: String?,
-        isVisibleOnlyForSelf: Boolean,
-        isPostedToChatPage: Boolean,
-    ): String = (caption ?: "") + (selfOnlySuffix(isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(isPostedToChatPage) ?: "")
+        detail: StorySummary.StoryDetail,
+    ): String =
+        (caption ?: "") + (postingStateSuffix(detail.isBeingPosted, detail.isBeingEdited) ?: "") +
+            (selfOnlySuffix(detail.isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(detail.isPostedToChatPage) ?: "")
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"

@@ -48,6 +48,8 @@ class StoriesFlowTest {
                 isVisibleOnlyForSelf = true
                 hasExpiredViewers = true
                 isPostedToChatPage = true
+                isBeingPosted = true
+                isBeingEdited = true
                 chosenReactionType = TdApi.ReactionTypeEmoji("🔥")
                 interactionInfo = TdApi.StoryInteractionInfo(42, 3, 9, longArrayOf())
                 content = TdApi.StoryContentLive()
@@ -86,6 +88,8 @@ class StoriesFlowTest {
         assertTrue(detail!!.isVisibleOnlyForSelf)
         assertTrue(detail!!.hasExpiredViewers)
         assertTrue(detail!!.isPostedToChatPage)
+        assertTrue(detail!!.isBeingPosted)
+        assertTrue(detail!!.isBeingEdited)
     }
 
     @Test

@@ -100,6 +100,8 @@ class StoriesFlow(
                         isVisibleOnlyForSelf = story.isVisibleOnlyForSelf,
                         hasExpiredViewers = story.hasExpiredViewers,
                         isPostedToChatPage = story.isPostedToChatPage,
+                        isBeingPosted = story.isBeingPosted,
+                        isBeingEdited = story.isBeingEdited,
                     ),
                     null,
                 )

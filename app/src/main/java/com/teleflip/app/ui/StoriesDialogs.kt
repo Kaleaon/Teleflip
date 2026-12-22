@@ -339,7 +339,7 @@ class StoriesDialogs(
                     chatId = chatId,
                     senderName = title,
                     text =
-                        StoryActionsHelper.detailCaption(currentDetail.caption, currentDetail.isVisibleOnlyForSelf, currentDetail.isPostedToChatPage),
+                        StoryActionsHelper.detailCaption(currentDetail.caption, currentDetail),
                     time = "",
                     isOutbound = false,
                     mediaType =
@@ -349,7 +349,7 @@ class StoriesDialogs(
                             MediaType.VIDEO
                         },
                     mediaCaption =
-                        StoryActionsHelper.detailCaption(currentDetail.caption, currentDetail.isVisibleOnlyForSelf, currentDetail.isPostedToChatPage),
+                        StoryActionsHelper.detailCaption(currentDetail.caption, currentDetail),
                     mediaFilePath = currentDetail.localPath,
                     mediaFileId = currentDetail.fileId,
                     durationSeconds = currentDetail.durationSeconds,
@@ -377,17 +377,9 @@ class StoriesDialogs(
                                 storyMessage =
                                     storyMessage.copy(
                                         text =
-                                            StoryActionsHelper.detailCaption(
-                                                updated.caption,
-                                                updated.isVisibleOnlyForSelf,
-                                                updated.isPostedToChatPage,
-                                            ),
+                                            StoryActionsHelper.detailCaption(updated.caption, updated),
                                         mediaCaption =
-                                            StoryActionsHelper.detailCaption(
-                                                updated.caption,
-                                                updated.isVisibleOnlyForSelf,
-                                                updated.isPostedToChatPage,
-                                            ),
+                                            StoryActionsHelper.detailCaption(updated.caption, updated),
                                     )
                                 viewer?.updateMessage(storyMessage)
                             },
@@ -420,8 +412,7 @@ class StoriesDialogs(
         val body =
             StoryActionsHelper.detailCaption(
                 if (currentDetail.caption.isNullOrBlank()) kindText else "$kindText\n\n${currentDetail.caption}",
-                currentDetail.isVisibleOnlyForSelf,
-                currentDetail.isPostedToChatPage,
+                currentDetail,
             )
         // A2 step 5: live/unsupported/failed-download
         // stories open Actions on Left Softkey and step with Previous/Next buttons or D-pad Left/Right.
