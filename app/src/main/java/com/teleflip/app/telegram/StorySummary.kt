@@ -210,6 +210,12 @@ object StorySummary {
         val isRepost: Boolean = false,
         val repostOriginName: String? = null,
         val repostContentModified: Boolean = false,
+        // Slice 545: TdApi.Story.isEdited.
+        // Positive-only: false = never edited (or
+        // unknown) and stays silent; true means the
+        // poster edited the story after posting,
+        // which looked identical to an original.
+        val isEdited: Boolean = false,
     )
 
     data class StoryInteractionItem(
@@ -469,8 +475,9 @@ object StoryActionsHelper {
      * Caption (or body) text with the display-only
      * story suffixes appended: posting state (slice
      * 543), self-only (slice 540),
-     * posted-to-chat-page (slice 542), then repost
-     * attribution (slice 544). Takes the detail so
+     * posted-to-chat-page (slice 542), repost
+     * attribution (slice 544), then edited
+     * (slice 545). Takes the detail so
      * callers stay one short line and the Elvis
      * chain stays out of the dialogs, keeping their
      * complexity and size in budget.
@@ -481,7 +488,8 @@ object StoryActionsHelper {
     ): String =
         (caption ?: "") + (postingStateSuffix(detail.isBeingPosted, detail.isBeingEdited) ?: "") +
             (selfOnlySuffix(detail.isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(detail.isPostedToChatPage) ?: "") +
-            (repostSuffix(detail.isRepost, detail.repostOriginName, detail.repostContentModified) ?: "")
+            (repostSuffix(detail.isRepost, detail.repostOriginName, detail.repostContentModified) ?: "") +
+            (if (detail.isEdited) "\n\n✏️ Edited" else "")
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"

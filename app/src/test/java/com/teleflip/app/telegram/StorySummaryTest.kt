@@ -249,6 +249,7 @@ class StorySummaryTest {
             "\n\n🔁 Reposted from Alice · content modified",
             StoryActionsHelper.repostSuffix(true, "Alice", true),
         )
+        assertFalse(defaults.isEdited)
         assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
         assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
 
@@ -271,6 +272,7 @@ class StorySummaryTest {
                 isRepost = true,
                 repostOriginName = "Alice",
                 repostContentModified = true,
+                isEdited = true,
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -287,9 +289,10 @@ class StorySummaryTest {
         assertTrue(rich.isRepost)
         assertEquals("Alice", rich.repostOriginName)
         assertTrue(rich.repostContentModified)
+        assertTrue(rich.isEdited)
         assertEquals(
             "Sunset\n\n⏳ Posting…\n\n🔒 Visible only to you\n\n📌 Posted to chat page" +
-                "\n\n🔁 Reposted from Alice · content modified",
+                "\n\n🔁 Reposted from Alice · content modified\n\n✏️ Edited",
             StoryActionsHelper.detailCaption("Sunset", rich),
         )
     }

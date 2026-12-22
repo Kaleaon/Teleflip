@@ -106,6 +106,7 @@ class StoriesFlow(
                         isRepost = story.repostInfo != null,
                         repostOriginName = repostOriginName,
                         repostContentModified = story.repostInfo?.isContentModified == true,
+                        isEdited = story.isEdited,
                     ),
                     null,
                 )
