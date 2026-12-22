@@ -17,6 +17,7 @@ import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.ChatFolderInviteLinksLabel
 import com.teleflip.app.model.ChatFolderInvitePolicy
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatFolderPolicy
@@ -312,7 +313,13 @@ class ChatFoldersDialog(
                 setBackgroundResource(R.drawable.bg_item_selector)
                 isFocusable = true
                 isFocusableInTouchMode = true
-                contentDescription = "Edit folder ${folder.title}"
+                val inviteSpoken = ChatFolderInviteLinksLabel.contentDescription(folder.hasMyInviteLinks)
+                contentDescription =
+                    if (inviteSpoken == null) {
+                        "Edit folder ${folder.title}"
+                    } else {
+                        "Edit folder ${folder.title}, $inviteSpoken"
+                    }
                 setOnClickListener { openEditor(folder) }
             }
         card.addView(editBtn)

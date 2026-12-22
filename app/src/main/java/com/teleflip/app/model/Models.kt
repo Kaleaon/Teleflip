@@ -182,6 +182,16 @@ data class ChatFolderModel(
     val colorId: Int = -1,
     val iconName: String = "",
     val isShareable: Boolean = false,
+    // Slice 531: TdApi.ChatFolderInfo
+    // .hasMyInviteLinks -- true when Joe
+    // has already created invite links
+    // for this folder, distinct from
+    // isShareable (the folder merely can
+    // be shared). Positive-only: false
+    // is no links of his, or unknown,
+    // and renders nothing. Display only;
+    // link text is never stored here.
+    val hasMyInviteLinks: Boolean = false,
 )
 
 data class ChatActionBarInfo(

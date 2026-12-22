@@ -171,7 +171,8 @@ object ChatFolderPolicy {
         }
 
         val incText = if (includes.isEmpty()) "No filters" else includes.joinToString(", ")
-        return if (excludes.isEmpty()) incText else "$incText • Excl: ${excludes.joinToString(", ")}"
+        val base = if (excludes.isEmpty()) incText else "$incText • Excl: ${excludes.joinToString(", ")}"
+        return base + ChatFolderInviteLinksLabel.summarySuffix(folder.hasMyInviteLinks).orEmpty()
     }
 
     fun mergeFolderPositions(

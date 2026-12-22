@@ -304,12 +304,14 @@ class ChatFoldersFlow(
                         colorId = info.colorId,
                         iconName = info.icon?.name.orEmpty().ifBlank { existing.iconName },
                         isShareable = info.isShareable,
+                        hasMyInviteLinks = info.hasMyInviteLinks,
                     ) ?: ChatFolderModel(
                         id = info.id,
                         title = folderName,
                         colorId = info.colorId,
                         iconName = info.icon?.name.orEmpty(),
                         isShareable = info.isShareable,
+                        hasMyInviteLinks = info.hasMyInviteLinks,
                     )
                 updatedFolders.add(merged)
             }
@@ -345,7 +347,11 @@ class ChatFoldersFlow(
         if (idx < 0) return
         val existing = currentFolders[idx]
         val parsed = ChatFolderPolicy.fromTdApi(existing.id, folder, fallbackTitle = existing.title)
-        currentFolders[idx] = parsed
+        // TdApi.ChatFolder has no hasMyInviteLinks
+        // (it lives on ChatFolderInfo), so carry
+        // the known value over instead of
+        // resetting it on every folder reload.
+        currentFolders[idx] = parsed.copy(hasMyInviteLinks = existing.hasMyInviteLinks)
         chatFolders.value = currentFolders
     }
 
@@ -434,7 +440,9 @@ class ChatFoldersFlow(
                 runCatching {
                     val link = sendQuery(TdApi.CreateChatFolderInviteLink(folderId, name, chatIds)) as TdApi.ChatFolderInviteLink
                     chatFolders.update { current ->
-                        current.map { if (it.id == folderId) it.copy(isShareable = true) else it }
+                        current.map {
+                            if (it.id == folderId) it.copy(isShareable = true, hasMyInviteLinks = true) else it
+                        }
                     }
                     link
                 }
