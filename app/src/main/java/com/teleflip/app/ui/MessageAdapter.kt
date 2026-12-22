@@ -53,6 +53,7 @@ import com.teleflip.app.model.MessageSummaryLabel
 import com.teleflip.app.model.OfflineMessageLabel
 import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.PaidSuggestedPostLabel
+import com.teleflip.app.model.PollMembersOnlyLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.RestrictionLabel
 import com.teleflip.app.model.SelfDestructLabel
@@ -816,7 +817,8 @@ class MessageAdapter(
                             message.pollIsAnonymous -> "Anonymous Poll"
                             else -> "Public Poll"
                         }
-                    tvMedia.text = "$icon [$modeTag • $actionLabel]"
+                    val membersOnlySuffix = PollMembersOnlyLabel.badgeSuffix(message.pollMembersOnly) ?: ""
+                    tvMedia.text = "$icon [$modeTag$membersOnlySuffix • $actionLabel]"
                 }
                 MediaType.CHECKLIST -> {
                     ViewCompat.setStateDescription(tvMedia, null)

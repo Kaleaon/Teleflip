@@ -532,6 +532,7 @@ class UpdateDispatchFlow(
                                         pollIsAnonymous = poll.isAnonymous,
                                         pollIsClosed = poll.isClosed,
                                         pollTotalVoters = poll.totalVoterCount,
+                                        pollMembersOnly = poll.membersOnly,
                                     )
                                 } else {
                                     message

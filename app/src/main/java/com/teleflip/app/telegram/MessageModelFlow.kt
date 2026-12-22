@@ -488,6 +488,7 @@ class MessageModelFlow(
                 pollCorrectOptionIndex = pollData.correctOptionIndex,
                 pollExplanation = pollData.explanation,
                 pollAllowsMultipleAnswers = pollData.allowsMultipleAnswers,
+                pollMembersOnly = pollData.membersOnly,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -752,6 +753,7 @@ private data class PollData(
     val correctOptionIndex: Int = -1,
     val explanation: String = "",
     val allowsMultipleAnswers: Boolean = false,
+    val membersOnly: Boolean = false,
 )
 
 private fun extractPollData(content: TdApi.MessageContent?): PollData {
@@ -791,6 +793,7 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         correctOptionIndex = correctIndex,
         explanation = explanationText,
         allowsMultipleAnswers = poll.allowsMultipleAnswers,
+        membersOnly = poll.membersOnly,
     )
 }
 

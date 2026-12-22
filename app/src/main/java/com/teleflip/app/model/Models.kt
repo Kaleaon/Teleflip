@@ -1955,6 +1955,9 @@ data class MessageModel(
     val pollCorrectOptionIndex: Int = -1,
     val pollExplanation: String = "",
     val pollAllowsMultipleAnswers: Boolean = false,
+    // True when voting is restricted to chat members
+    // (TDLib Poll.membersOnly); display only.
+    val pollMembersOnly: Boolean = false,
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,
