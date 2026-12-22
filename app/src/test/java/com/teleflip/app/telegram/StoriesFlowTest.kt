@@ -168,6 +168,14 @@ class StoriesFlowTest {
         assertEquals(Triple(100L, 11, listOf(7)), Triple(add.chatId, add.storyAlbumId, add.storyIds.toList()))
         val create = sent[2] as TdApi.CreateStoryAlbum
         assertEquals(Triple(100L, "New", listOf(7)), Triple(create.storyPosterChatId, create.name, create.storyIds.toList()))
+        var removedId: Int? = null
+        flow.removeStoryFromAlbum(100L, 11, 7) { albumId, error ->
+            assertNull(error)
+            removedId = albumId
+        }
+        assertEquals(13, removedId)
+        val remove = sent[3] as TdApi.RemoveStoryAlbumStories
+        assertEquals(Triple(100L, 11, listOf(7)), Triple(remove.chatId, remove.storyAlbumId, remove.storyIds.toList()))
     }
 
     @Test

@@ -516,6 +516,14 @@ class StoriesFlow(
         callback: (Int?, String?) -> Unit,
     ) = storyAlbumRequest(TdApi.AddStoryAlbumStories(chatId, albumId, intArrayOf(storyId)), "Could not add story to album", callback)
 
+    /** Slice 555: remove a story from an album it is filed in. */
+    fun removeStoryFromAlbum(
+        chatId: Long,
+        albumId: Int,
+        storyId: Int,
+        callback: (Int?, String?) -> Unit,
+    ) = storyAlbumRequest(TdApi.RemoveStoryAlbumStories(chatId, albumId, intArrayOf(storyId)), "Could not remove story from album", callback)
+
     /** Slice 554: create an album holding this story. */
     fun createStoryAlbum(
         chatId: Long,

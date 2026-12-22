@@ -721,7 +721,7 @@ private class StoryAlbumHost(
     val commitInputEngines: () -> Unit,
 )
 
-/** Slice 554: file this story into an album, or a new one. */
+/** Slice 554/555: file this story into an album, remove it, or make a new one. */
 private fun showStoryAlbumMenu(
     host: StoryAlbumHost,
     chatId: Long,
@@ -736,9 +736,16 @@ private fun showStoryAlbumMenu(
         val options =
             albums.mapIndexed { idx, album ->
                 val filed = album.id in detail.albumIds
-                MenuOption(idx + 1, (if (filed) "✓ " else "") + album.name) {
+                MenuOption(idx + 1, (if (filed) "✓ " else "") + album.name + if (filed) " (select to remove)" else "") {
                     if (filed) {
-                        host.notify("Already in ${album.name}", false)
+                        host.telegramManager.removeStoryFromAlbum(chatId, album.id, storyId) { _, removeError ->
+                            if (removeError == null) {
+                                onDetailUpdated(detail.copy(albumIds = detail.albumIds - album.id, albumCount = (detail.albumCount - 1).coerceAtLeast(0)))
+                                host.notify("Removed from ${album.name}", false)
+                            } else {
+                                host.notify(UserErrorFormatter.formatCallbackError(removeError, "Could not remove story from album."), true)
+                            }
+                        }
                     } else {
                         host.telegramManager.addStoryToAlbum(chatId, album.id, storyId) { albumId, addError ->
                             if (addError == null) {
@@ -754,7 +761,7 @@ private fun showStoryAlbumMenu(
         options.add(
             MenuOption(options.size + 1, "➕ New album...") { showCreateStoryAlbumDialog(host, chatId, storyId, detail, onDetailUpdated) },
         )
-        OptionsMenuDialog(host.activity, "🗂 Add to album", options).show()
+        OptionsMenuDialog(host.activity, "🗂 Story albums", options).show()
     }
 }
 
