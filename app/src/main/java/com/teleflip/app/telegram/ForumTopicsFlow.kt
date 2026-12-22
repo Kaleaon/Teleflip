@@ -191,6 +191,7 @@ class ForumTopicsFlow(
                                 unreadReactionCount = topic.unreadReactionCount.coerceAtLeast(0),
                                 unreadPollVoteCount = topic.unreadPollVoteCount.coerceAtLeast(0),
                                 hasDraft = topic.draftMessage != null,
+                                order = topic.order,
                                 isMuted =
                                     topic.notificationSettings?.let {
                                         !it.useDefaultMuteFor && it.muteFor > 0
@@ -372,7 +373,7 @@ class ForumTopicsFlow(
         val updated =
             existing.map {
                 if (it.topicId == topicId) it.copy(isPinned = newPinned) else it
-            }.sortedByDescending { it.isPinned }
+            }.let { ForumTopicNavPolicy.sortTopics(it) }
         topicsCache[chatId] = updated
 
         val client = tdClient()
@@ -399,7 +400,7 @@ class ForumTopicsFlow(
                     val reverted =
                         existing.map {
                             if (it.topicId == topicId) it.copy(isPinned = currentPinned) else it
-                        }.sortedByDescending { it.isPinned }
+                        }.let { ForumTopicNavPolicy.sortTopics(it) }
                     topicsCache[chatId] = reverted
                     scope.launch(Dispatchers.Main) {
                         onResult?.invoke(currentPinned, errMsg)
@@ -411,7 +412,7 @@ class ForumTopicsFlow(
             val reverted =
                 existing.map {
                     if (it.topicId == topicId) it.copy(isPinned = currentPinned) else it
-                }.sortedByDescending { it.isPinned }
+                }.let { ForumTopicNavPolicy.sortTopics(it) }
             topicsCache[chatId] = reverted
             onResult?.invoke(currentPinned, e.message)
         }

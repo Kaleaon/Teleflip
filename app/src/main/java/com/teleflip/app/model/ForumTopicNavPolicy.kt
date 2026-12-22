@@ -183,8 +183,18 @@ object ForumTopicNavPolicy {
             },
         )
 
-    /** Pinned topics first; server order kept within each group. */
-    fun sortTopics(topics: List<ForumTopicModel>): List<ForumTopicModel> = topics.sortedByDescending { it.isPinned }
+    /**
+     * Pinned topics first, then TdApi.ForumTopic.order
+     * descending (slice 527) so a topic appended by a live
+     * info update or merged from a later page still lands
+     * in server order instead of at the end. Unknown order
+     * (0) keeps its relative place: the sort is stable.
+     */
+    fun sortTopics(topics: List<ForumTopicModel>): List<ForumTopicModel> =
+        topics.sortedWith(
+            compareByDescending<ForumTopicModel> { it.isPinned }
+                .thenByDescending { it.order },
+        )
 
     /** D-pad row wording for one topic, unread count included. */
     fun topicLabel(

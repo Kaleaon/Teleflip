@@ -87,6 +87,28 @@ class ForumTopicNavPolicyTest {
     }
 
     @Test
+    fun sortTopicsOrdersByServerOrderWithinPinGroups() {
+        // Slice 527: TdApi.ForumTopic.order descending
+        // within each pin group, so an appended or
+        // page-merged topic lands in server order.
+        // Unknown order (0) sinks below known order
+        // but keeps its relative place among unknowns.
+        val topics =
+            listOf(
+                ForumTopicModel(topicId = 2L, name = "B", order = 10L),
+                ForumTopicModel(topicId = 3L, name = "C", isPinned = true, order = 5L),
+                ForumTopicModel(topicId = 4L, name = "D", order = 30L),
+                ForumTopicModel(topicId = 5L, name = "E", isPinned = true, order = 9L),
+                ForumTopicModel(topicId = 6L, name = "F"),
+                ForumTopicModel(topicId = 7L, name = "G"),
+            )
+        assertEquals(
+            listOf(5L, 3L, 4L, 2L, 6L, 7L),
+            ForumTopicNavPolicy.sortTopics(topics).map { it.topicId },
+        )
+    }
+
+    @Test
     fun topicLabelShowsUnreadClosedPinnedAndActive() {
         val topic =
             ForumTopicModel(

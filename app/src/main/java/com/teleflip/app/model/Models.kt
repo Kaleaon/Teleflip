@@ -95,6 +95,13 @@ data class ForumTopicModel(
     // D-pad row, so every row does not
     // carry a date. Display only.
     val creationDateSeconds: Int = 0,
+    // Slice 527: TdApi.ForumTopic.order, the
+    // server ordering key (larger sorts
+    // higher). 0 is unknown (live-created or
+    // info-only rows) and keeps its place
+    // within its pin group. Sorting only;
+    // never shown, never marks read.
+    val order: Long = 0L,
 )
 
 data class ChatFolderPosition(
