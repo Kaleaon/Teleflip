@@ -622,6 +622,8 @@ data class CachedChat(
     // same cold-start reason. Default 0 keeps
     // older lines decoding as plain member.
     val myRoleState: Int = 0,
+    // Slice 516 membership-end, cold-start; 0 = permanent/unknown.
+    val myMemberUntilDate: Int = 0,
     // Slice 350 basic-group state, persisted
     // for the same cold-start reason. Default
     // 0 keeps older lines decoding as active.
@@ -915,7 +917,7 @@ data class CachedChat(
             isSlowModeEnabled = isSlowModeEnabled, botHasDescriptionPhoto = botHasDescriptionPhoto, botHasDescriptionAnimation = botHasDescriptionAnimation,
             boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
             memberCount = memberCount, botInfoState = packedBotInfoState(), botGroupAdminRights = botGroupAdminRights,
-            supergroupCreatedDate = supergroupCreatedDate, myRoleState = myRoleState, basicGroupState = basicGroupState,
+            supergroupCreatedDate = supergroupCreatedDate, myRoleState = myRoleState, myMemberUntilDate = myMemberUntilDate, basicGroupState = basicGroupState,
             publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
             hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, hasBotVerificationIcon = hasBotVerificationIcon,
             userLanguageCode = userLanguageCode, canEnablePaidMessages = canEnablePaidMessages, historyVisibleToNewMembers = historyVisibleToNewMembers,
@@ -1017,8 +1019,8 @@ data class CachedChat(
                 boostLevel = model.boostLevel, botHasManager = model.botHasManager, ratingAtMaximumLevel = model.ratingAtMaximumLevel,
                 memberCount = model.memberCount, pendingRatingLevel = model.pendingRatingLevel, botHasMediaPreviews = model.botHasMediaPreviews,
                 supergroupCreatedDate = model.supergroupCreatedDate, botCanManageEmojiStatus = model.botCanManageEmojiStatus,
-                myRoleState = model.myRoleState, botHasMenuButton = model.botHasMenuButton, botGroupAdminRights = model.botGroupAdminRights,
-                basicGroupState = model.basicGroupState, botHasAffiliateProgram = model.botHasAffiliateProgram,
+                myRoleState = model.myRoleState, myMemberUntilDate = model.myMemberUntilDate, botHasMenuButton = model.botHasMenuButton,
+                botGroupAdminRights = model.botGroupAdminRights, basicGroupState = model.basicGroupState, botHasAffiliateProgram = model.botHasAffiliateProgram,
                 publicUsername = model.publicUsername, hasCollectibleUsername = model.hasCollectibleUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl,
                 userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder, botCanVerifyAccounts = model.botCanVerifyAccounts,
                 isCloseFriend = model.isCloseFriend, botChannelAdminRights = model.botChannelAdminRights, botCanEdit = model.botCanEdit,
@@ -1916,6 +1918,7 @@ object ChatCacheCodec {
         chat: CachedChat,
     ) {
         // Slice 509: here, not encodeChatTo (detekt LongMethod budget).
+        w.nonZeroIntField("myMemberUntilDate", chat.myMemberUntilDate)
         w.trueBooleanField("hasBusinessStartPageSticker", chat.hasBusinessStartPageSticker)
         // Slice 510: here for the same ceiling; empty omitted.
         w.nonEmptyStringField("businessOpeningHoursTimeZoneId", chat.businessOpeningHoursTimeZoneId.trim())
@@ -2098,7 +2101,7 @@ object ChatCacheCodec {
     // detekt LongMethod budget; add future fields here.
     private fun CachedChat.withDecodedExtras(fields: Map<String, Any?>): CachedChat =
         copy(
-            hasSecondaryUsername = fields["hasSecondaryUsername"] == true,
+            hasSecondaryUsername = fields["hasSecondaryUsername"] == true, myMemberUntilDate = fieldInt(fields, "myMemberUntilDate", 0),
             hasBotVerificationIcon = fields["hasBotVerificationIcon"] == true,
             pendingRatingDate = fieldInt(fields, "pendingRatingDate", 0),
             hasUserNote = fields["hasUserNote"] == true, hasAvailableRevenue = fields["hasAvailableRevenue"] == true,

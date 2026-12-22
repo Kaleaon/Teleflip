@@ -171,10 +171,10 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(listOf(0, 0, false, false), listOf(legacy?.boostLevel, legacy?.userRatingLevel, legacy?.botCanJoinGroups, legacy?.botCanManageBots))
         assertEquals(listOf(0, 0, false), listOf(legacy?.memberCount, legacy?.supergroupCreatedDate, legacy?.botConnectsToBusiness))
         assertEquals(
-            listOf(0, false, false, false),
-            listOf(legacy?.myRoleState, legacy?.hasBusinessStartPage, legacy?.hasBusinessOpeningHours, legacy?.hasBusinessStartPageSticker),
+            listOf(0, 0, false, false, false, 0),
+            listOf(legacy?.myRoleState, legacy?.myMemberUntilDate, legacy?.hasBusinessStartPage, legacy?.hasBusinessOpeningHours) +
+                listOf(legacy?.hasBusinessStartPageSticker, legacy?.basicGroupState),
         )
-        assertEquals(0, legacy?.basicGroupState)
         assertEquals("", legacy?.publicUsername)
         assertEquals(listOf(false, false, false), listOf(legacy?.hasCollectibleUsername, legacy?.hasDisabledUsername, legacy?.hasBusinessLocation))
         assertEquals(false, legacy?.hasSecondaryUsername)

@@ -43,6 +43,7 @@ class ChatMetadataPolicyTest {
             hasPaidInviteLink = true,
             inviteLinkExpirationDate = 2000000000,
             inviteLinkExpiredMemberCount = 3,
+            myMemberUntilDate = 2000000000,
             isInCommunity = true,
             isHiddenInCommunity = true,
             communityHistoryHidden = true,

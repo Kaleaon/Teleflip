@@ -12,6 +12,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.InviteLinkExpiredMembersLabel
 import com.teleflip.app.model.InviteLinkExpiryLabel
+import com.teleflip.app.model.MemberUntilLabel
 import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MyRoleLabel
 import com.teleflip.app.model.PaidInviteLinkLabel
@@ -142,7 +143,7 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
-                myRoleState,
+                myRoleState, MemberUntilLabel.untilOf(supergroup.status),
                 publicUsername,
                 hasCollectibleUsername,
                 hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
@@ -174,7 +175,7 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
-                myRoleState,
+                myRoleState, MemberUntilLabel.untilOf(supergroup.status),
                 publicUsername,
                 hasCollectibleUsername,
                 hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
@@ -211,6 +212,7 @@ class PresenceFlow(
         memberCount: Int,
         supergroupCreatedDate: Int,
         myRoleState: Int,
+        myMemberUntilDate: Int,
         publicUsername: String,
         hasCollectibleUsername: Boolean,
         hasDisabledUsername: Boolean,
@@ -245,7 +247,7 @@ class PresenceFlow(
                         boostLevel = boostLevel,
                         memberCount = memberCount,
                         supergroupCreatedDate = supergroupCreatedDate,
-                        myRoleState = myRoleState,
+                        myRoleState = myRoleState, myMemberUntilDate = myMemberUntilDate,
                         publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername,
                         hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername,
                         hasBotVerificationIcon = hasBotVerificationIcon, activeStoryState = activeStoryState,
@@ -286,9 +288,9 @@ class PresenceFlow(
                 upgradedToSupergroupId = basicGroup.upgradedToSupergroupId,
             )
         val changedPending =
-            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState, basicGroupState)
+            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState, basicGroupState, MemberUntilLabel.untilOf(basicGroup.status))
         val changedLive =
-            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState, basicGroupState)
+            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState, basicGroupState, MemberUntilLabel.untilOf(basicGroup.status))
         if (changedPending || changedLive) {
             scheduleChatListFlush()
         }
@@ -300,6 +302,7 @@ class PresenceFlow(
         memberCount: Int,
         myRoleState: Int,
         basicGroupState: Int,
+        myMemberUntilDate: Int,
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
@@ -308,6 +311,7 @@ class PresenceFlow(
                     it.copy(
                         memberCount = memberCount,
                         myRoleState = myRoleState,
+                        myMemberUntilDate = myMemberUntilDate,
                         basicGroupState = basicGroupState,
                     )
                 if (updated != it) {

@@ -201,6 +201,7 @@ private fun groupCapabilityLabels(chat: ChatModel): List<String> =
         OnlineMembersLabel.metaSuffix(chat.onlineMemberCount),
         SupergroupCreatedLabel.metaSuffix(chat.supergroupCreatedDate),
         MyRoleLabel.metaSuffix(chat.myRoleState),
+        MemberUntilLabel.metaSuffix(chat.myMemberUntilDate),
         AdministratorCountLabel.metaSuffix(chat.administratorCount),
         RestrictedMembersLabel.metaSuffix(chat.restrictedCount),
         BannedMembersLabel.metaSuffix(chat.bannedCount),

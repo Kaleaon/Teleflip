@@ -1251,6 +1251,16 @@ data class ChatModel(
     // render, so plain membership stays silent.
     // Display only.
     val myRoleState: Int = 0,
+    // Slice 516: when Joe's own plain
+    // membership ends, from TdApi
+    // .ChatMemberStatusMember
+    // .memberUntilDate in the same
+    // status folds; 0 is unknown, not
+    // a plain member, or permanent
+    // and renders nothing, and a past
+    // end renders nothing too.
+    // Groups only. Display only.
+    val myMemberUntilDate: Int = 0,
     // Basic-group state, from TdApi.BasicGroup
     // .isActive / .upgradedToSupergroupId
     // (slice 350), kept live via PresenceFlow:
