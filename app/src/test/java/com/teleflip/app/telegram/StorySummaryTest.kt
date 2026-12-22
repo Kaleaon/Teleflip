@@ -230,6 +230,15 @@ class StorySummaryTest {
         assertFalse(defaults.hasExpiredViewers)
         assertEquals("", StoryActionsHelper.expiredViewersSuffix(false))
         assertEquals(" · some viewers expired", StoryActionsHelper.expiredViewersSuffix(true))
+        assertFalse(defaults.isPostedToChatPage)
+        assertNull(StoryActionsHelper.postedToChatPageSuffix(false))
+        assertEquals("\n\n📌 Posted to chat page", StoryActionsHelper.postedToChatPageSuffix(true))
+        assertEquals("", StoryActionsHelper.detailCaption(null, false, false))
+        assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", false, false))
+        assertEquals(
+            "Sunset\n\n🔒 Visible only to you\n\n📌 Posted to chat page",
+            StoryActionsHelper.detailCaption("Sunset", true, true),
+        )
 
         val rich =
             StorySummary.StoryDetail(
@@ -245,6 +254,7 @@ class StorySummaryTest {
                 reactionCount = 3,
                 isVisibleOnlyForSelf = true,
                 hasExpiredViewers = true,
+                isPostedToChatPage = true,
             )
         assertTrue(rich.canBeDeleted)
         assertTrue(rich.canBeReplied)
@@ -255,6 +265,7 @@ class StorySummaryTest {
         assertEquals(3, rich.reactionCount)
         assertTrue(rich.isVisibleOnlyForSelf)
         assertTrue(rich.hasExpiredViewers)
+        assertTrue(rich.isPostedToChatPage)
     }
 
     @Test

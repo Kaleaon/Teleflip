@@ -184,6 +184,12 @@ object StorySummary {
         // means some viewers have expired, so the list
         // Joe opens is shorter than the view count.
         val hasExpiredViewers: Boolean = false,
+        // Slice 542: TdApi.Story.isPostedToChatPage.
+        // Positive-only: false = story lives only in
+        // the stories list (or unknown) and stays
+        // silent; true means it is also posted to the
+        // chat page, which looked identical before.
+        val isPostedToChatPage: Boolean = false,
     )
 
     data class StoryInteractionItem(
@@ -391,6 +397,28 @@ object StoryActionsHelper {
      * Display only; never fetches interactions.
      */
     fun expiredViewersSuffix(hasExpiredViewers: Boolean): String = if (hasExpiredViewers) " · some viewers expired" else ""
+
+    /**
+     * Viewer suffix for a story also posted to the
+     * chat page (slice 542): a line naming that it
+     * lives on the chat page too, or null when it
+     * only sits in the stories list. Display only;
+     * never posts or unposts anything.
+     */
+    fun postedToChatPageSuffix(isPostedToChatPage: Boolean): String? = if (isPostedToChatPage) "\n\n📌 Posted to chat page" else null
+
+    /**
+     * Caption (or body) text with the display-only
+     * story suffixes appended: self-only (slice
+     * 540) then posted-to-chat-page (slice 542).
+     * Keeps the Elvis chain out of the dialogs so
+     * their cyclomatic complexity stays in budget.
+     */
+    fun detailCaption(
+        caption: String?,
+        isVisibleOnlyForSelf: Boolean,
+        isPostedToChatPage: Boolean,
+    ): String = (caption ?: "") + (selfOnlySuffix(isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(isPostedToChatPage) ?: "")
 
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"

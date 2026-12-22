@@ -99,6 +99,7 @@ class StoriesFlow(
                         reactionCount = story.interactionInfo?.reactionCount ?: 0,
                         isVisibleOnlyForSelf = story.isVisibleOnlyForSelf,
                         hasExpiredViewers = story.hasExpiredViewers,
+                        isPostedToChatPage = story.isPostedToChatPage,
                     ),
                     null,
                 )
