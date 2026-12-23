@@ -9,6 +9,7 @@ import com.teleflip.app.model.InlineContactLabel
 import com.teleflip.app.model.InlinePhotoLabel
 import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
+import com.teleflip.app.model.InlineVideoLabel
 import org.drinkless.tdlib.TdApi
 import java.util.Locale
 
@@ -256,7 +257,16 @@ class InlineBotEngine(
                     queryId = queryId,
                     type = InlineBotResultType.VIDEO,
                     title = result.title.orEmpty().ifBlank { result.video?.fileName.orEmpty().ifBlank { "Video" } },
-                    subtitle = result.description.orEmpty().ifBlank { InlineBotPolicy.formatDuration(result.video?.duration ?: 0) },
+                    subtitle =
+                        InlineVideoLabel.subtitle(
+                            description = result.description.orEmpty(),
+                            durationSeconds = result.video?.duration ?: 0,
+                            width = result.video?.width ?: 0,
+                            height = result.video?.height ?: 0,
+                            hasStickers = result.video?.hasStickers == true,
+                            supportsStreaming = result.video?.supportsStreaming == true,
+                            hasPreview = result.video?.minithumbnail != null || result.video?.thumbnail != null,
+                        ),
                 )
             is TdApi.InlineQueryResultDocument ->
                 InlineBotResult(

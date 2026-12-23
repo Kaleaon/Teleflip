@@ -195,6 +195,26 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `videoSubtitle folds duration dimensions stickers streaming and preview`() {
+        assertEquals("Video Desc", InlineVideoLabel.subtitle("Video Desc"))
+        assertEquals(
+            "Video Desc • 1:30 • 1280×720 • with stickers • streamable • with preview",
+            InlineVideoLabel.subtitle(
+                "Video Desc",
+                durationSeconds = 90,
+                width = 1280,
+                height = 720,
+                hasStickers = true,
+                supportsStreaming = true,
+                hasPreview = true,
+            ),
+        )
+        assertEquals("0:09", InlineVideoLabel.subtitle("", durationSeconds = 9))
+        assertEquals("", InlineVideoLabel.subtitle("  ", durationSeconds = 0, width = 0, height = 720))
+        assertEquals("", InlineVideoLabel.subtitle("", durationSeconds = -5, width = -1, height = -1))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))

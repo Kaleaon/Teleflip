@@ -160,7 +160,12 @@ class InlineBotEngineTest {
                     },
                     "Cat GIF",
                 ),
-                TdApi.InlineQueryResultVideo("4", TdApi.Video().apply { duration = 90 }, "Video Title", ""),
+                TdApi.InlineQueryResultVideo(
+                    "4",
+                    TdApi.Video(90, 1280, 720, "clip.mp4", "video/mp4", true, true, TdApi.Minithumbnail(), null, null),
+                    "Video Title",
+                    "Video Desc",
+                ),
                 TdApi.InlineQueryResultDocument("5", TdApi.Document().apply { fileName = "spec.pdf" }, "", "PDF doc"),
                 TdApi.InlineQueryResultAudio(
                     "6",
@@ -220,6 +225,7 @@ class InlineBotEngineTest {
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
         assertEquals("Photo Desc • 1280×960 • with stickers • with preview", mapped[1].subtitle)
+        assertEquals("Video Desc • 1:30 • 1280×720 • with stickers • streamable • with preview", mapped[3].subtitle)
         assertEquals("Jane Doe", mapped[8].title)
         assertEquals("+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • with thumbnail", mapped[9].subtitle)
