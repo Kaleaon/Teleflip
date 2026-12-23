@@ -40,7 +40,10 @@ data class InlineBotResult(
 /** Optional switch-PM button returned by a bot alongside inline results. */
 data class InlineBotSwitchPm(
     val text: String,
-    val parameter: String,
+    val parameter: String = "",
+    // Non-blank when the button is a Web App (Mini App) instead
+    // of a switch-PM start: opening it must not start the bot.
+    val webAppUrl: String = "",
 )
 
 /** One page of inline bot query results returned by TDLib. */

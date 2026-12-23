@@ -36,6 +36,20 @@ class MiniAppDialogs(
         }
     }
 
+    /** Inline-results Web App button: no message, chat + bot known. */
+    fun openInlineResults(
+        chatId: Long,
+        botUserId: Long,
+        label: String,
+        url: String,
+    ) {
+        confirm("Open Mini App?", MiniAppPolicy.confirmText(label, url)) {
+            resolve { done ->
+                api().openWebApp(chatId, botUserId, url, MiniAppPolicy.Source.INLINE, label, done)
+            }
+        }
+    }
+
     /** Slice 2: the bot chat's main Mini App (Attach & Actions). */
     fun openMain(chat: ChatModel) {
         confirm("Open Mini App?", MiniAppPolicy.entryConfirmText(chat.title)) {

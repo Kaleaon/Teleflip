@@ -82,6 +82,40 @@ class InlineBotEngineTest {
     }
 
     @Test
+    fun `web app results button surfaces as webAppUrl not switch pm`() {
+        val engine =
+            InlineBotEngine(
+                send = { req, cb ->
+                    when (req) {
+                        is TdApi.SearchPublicChat -> cb(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(42L) })
+                        is TdApi.GetUser ->
+                            cb(TdApi.User().apply { type = TdApi.UserTypeBot().apply { isInline = true } })
+                        is TdApi.GetInlineQueryResults ->
+                            cb(
+                                TdApi.InlineQueryResults(
+                                    9002L,
+                                    TdApi.InlineQueryResultsButton(
+                                        "Open shop",
+                                        TdApi.InlineQueryResultsButtonTypeWebApp("https://shop.example/app"),
+                                    ),
+                                    emptyArray(),
+                                    "",
+                                ),
+                            )
+                        else -> cb(TdApi.Error(400, "Unexpected"))
+                    }
+                },
+                requestFileDownload = { _, _ -> },
+            )
+        var outcome: InlineQueryOutcome? = null
+        engine.queryInlineBot("shopbot", chatId = 100L, query = "") { outcome = it }
+        val page = (outcome as InlineQueryOutcome.Success).page
+        assertEquals("Open shop", page.switchPm?.text)
+        assertEquals("https://shop.example/app", page.switchPm?.webAppUrl)
+        assertEquals("", page.switchPm?.parameter)
+    }
+
+    @Test
     fun `non-inline username fails quietly with NotInlineBot`() {
         val engine =
             InlineBotEngine(
@@ -219,7 +253,7 @@ class InlineBotEngineTest {
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
         assertEquals("Photo Desc • 1280×960 • with stickers • with preview", mapped[1].subtitle)
-        assertEquals("Video Desc • 1:30 • 1280×720 • with stickers • streamable • with preview", mapped[3].subtitle)
+        assertEquals("Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • with stickers • streamable • with preview", mapped[3].subtitle)
         assertEquals("Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • with album cover", mapped[5].title to mapped[5].subtitle)
         assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • with preview", mapped[4].title to mapped[4].subtitle)
         assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].title to mapped[8].subtitle)

@@ -16,6 +16,7 @@ import com.teleflip.app.model.InlineBotSwitchPm
 import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.model.ParsedInlineQuery
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +65,7 @@ class InlineBotDrawerController(
     private val host: InlineBotDrawerHost,
     private val getBinding: () -> InlineBotDrawerBinding? = { null },
     private val setBinding: (InlineBotDrawerBinding?) -> Unit = {},
+    private val openInlineWebApp: (Long, Long, String, String) -> Unit = { _, _, _, _ -> },
 ) {
     private val drawerContainer: View?
         get() = getBinding()?.drawerContainer
@@ -410,7 +412,8 @@ class InlineBotDrawerController(
 
         val pm = page.switchPm
         if (pm != null) {
-            btnSwitchPm?.text = "⚙ ${pm.text}"
+            btnSwitchPm?.text =
+                if (pm.webAppUrl.isNotBlank()) MiniAppPolicy.buttonLabel(pm.text) else "⚙ ${pm.text}"
             btnSwitchPm?.visibility = View.VISIBLE
         } else {
             btnSwitchPm?.visibility = View.GONE
@@ -418,7 +421,9 @@ class InlineBotDrawerController(
 
         if (currentResults.isEmpty()) {
             tvStatus?.text =
-                if (pm != null) {
+                if (pm != null && pm.webAppUrl.isNotBlank()) {
+                    "No results yet. Select \"${pm.text}\" to open its Mini App."
+                } else if (pm != null) {
                     "No results yet. Select \"${pm.text}\" to configure @${page.botUsername}."
                 } else {
                     "No inline results returned by @${page.botUsername}."
@@ -469,6 +474,11 @@ class InlineBotDrawerController(
         val pm = activeSwitchPm ?: return
         val botId = activeBotUserId
         if (botId == 0L) return
+        if (pm.webAppUrl.isNotBlank()) {
+            val chatId = host.activeChat()?.id ?: return
+            openInlineWebApp(chatId, botId, pm.text, pm.webAppUrl)
+            return
+        }
         telegramManager.inlineBots.openSwitchPmChat(botId, pm.parameter) { result ->
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread

@@ -480,6 +480,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 },
             getBinding = { screenBindingHost.current<ConversationBinding>()?.inlineBotDrawer },
             setBinding = { screenBindingHost.current<ConversationBinding>()?.inlineBotDrawer = it },
+            openInlineWebApp = { chatId, botUserId, label, url ->
+                featureMenus.miniApps.openInlineResults(chatId, botUserId, label, url)
+            },
         )
     }
 

@@ -211,9 +211,15 @@ class InlineBotEngine(
     }
 
     private fun extractSwitchPm(button: TdApi.InlineQueryResultsButton?): InlineBotSwitchPm? {
-        val startBot = button?.type as? TdApi.InlineQueryResultsButtonTypeStartBot ?: return null
-        val label = button.text.orEmpty().trim().ifEmpty { "Configure bot" }
-        return InlineBotSwitchPm(text = label, parameter = startBot.parameter.orEmpty())
+        val label = button?.text.orEmpty().trim().ifEmpty { "Configure bot" }
+        return when (val type = button?.type) {
+            is TdApi.InlineQueryResultsButtonTypeStartBot ->
+                InlineBotSwitchPm(text = label, parameter = type.parameter.orEmpty())
+            is TdApi.InlineQueryResultsButtonTypeWebApp ->
+                type.url.orEmpty().trim().takeIf { it.isNotEmpty() }
+                    ?.let { InlineBotSwitchPm(text = label, webAppUrl = it) }
+            else -> null
+        }
     }
 
     internal fun mapResult(
