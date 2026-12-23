@@ -380,6 +380,16 @@ class InlineBotEngine(
             thumbnail?.file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
         )
 
+    private fun previewDetail(
+        thumbnail: TdApi.Thumbnail?,
+        minithumbnail: TdApi.Minithumbnail?,
+    ): Triple<Int, Int, Long> =
+        Triple(
+            thumbnail?.width ?: minithumbnail?.width ?: 0,
+            thumbnail?.height ?: minithumbnail?.height ?: 0,
+            thumbnailDetail(thumbnail).third,
+        )
+
     private fun mapVoiceNote(
         result: TdApi.InlineQueryResultVoiceNote,
         queryId: Long,
@@ -557,6 +567,7 @@ class InlineBotEngine(
                 requestFileDownload(file.id, 1)
             }
         }
+        val thumb = previewDetail(anim?.thumbnail, anim?.minithumbnail)
         val title = result.title.orEmpty().ifBlank { anim?.fileName.orEmpty().ifBlank { "GIF" } }
         val duration = anim?.duration ?: 0
         val subtitle =
@@ -569,6 +580,9 @@ class InlineBotEngine(
                 hasPreview = anim?.minithumbnail != null || anim?.thumbnail != null,
                 fileName = if (result.title.isNullOrBlank()) "" else anim?.fileName.orEmpty(),
                 sizeBytes = file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                previewWidth = thumb.first,
+                previewHeight = thumb.second,
+                previewSizeBytes = thumb.third,
             )
         return InlineBotResult(
             id = result.id.orEmpty(),

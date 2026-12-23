@@ -193,7 +193,7 @@ class InlineBotEngineTest {
                     TdApi.Animation().apply {
                         duration = 4
                         fileName = "cat.mp4"
-                        animation = animFile
+                        animation = animFile; thumbnail = thumb160
                     },
                     "Cat GIF",
                 ),
@@ -252,7 +252,7 @@ class InlineBotEngineTest {
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • thumbnail 320×180, 24 KB", mapped[0].subtitle)
         assertEquals("Photo Desc • 1280×960 • 2.0 MB • with stickers • preview 40×30, 2 KB", mapped[1].subtitle)
-        assertEquals("Cat GIF" to "0:04 • 3.0 MB", mapped[2].title to mapped[2].subtitle)
+        assertEquals("Cat GIF" to "0:04 • 3.0 MB • preview 160×160, 8 KB", mapped[2].title to mapped[2].subtitle)
         assertEquals(
             "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • preview 160×160, 8 KB",
             mapped[3].subtitle,

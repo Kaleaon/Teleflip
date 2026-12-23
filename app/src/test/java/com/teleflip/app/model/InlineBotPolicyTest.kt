@@ -472,7 +472,7 @@ class InlineBotPolicyTest {
         assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = " cat.gif "))
         assertEquals("0:03", InlineAnimationLabel.subtitle(durationSeconds = 3, fileName = "cat.gif"))
         assertEquals(
-            "0:03 • 480×270 • video/mp4 • 3.0 MB • with stickers • with preview",
+            "0:03 • 480×270 • video/mp4 • 3.0 MB • with stickers • preview 160×160, 8 KB",
             InlineAnimationLabel.subtitle(
                 durationSeconds = 3,
                 width = 480,
@@ -482,8 +482,12 @@ class InlineBotPolicyTest {
                 hasPreview = true,
                 fileName = "cat.gif",
                 sizeBytes = 3_145_728L,
+                previewWidth = 160,
+                previewHeight = 160,
+                previewSizeBytes = 8_192L,
             ),
         )
+        assertEquals("with preview", InlineAnimationLabel.subtitle(hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
         assertEquals("image/gif", InlineAnimationLabel.subtitle(mimeType = " image/gif "))
         assertEquals("", InlineAnimationLabel.subtitle(durationSeconds = -5, width = 0, height = 270, mimeType = " "))
         assertEquals("512 B", InlineAnimationLabel.subtitle(sizeBytes = 512L))
