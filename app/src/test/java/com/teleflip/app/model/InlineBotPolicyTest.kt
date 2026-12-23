@@ -261,6 +261,19 @@ class InlineBotPolicyTest {
         assertEquals("application/pdf", InlineDocumentLabel.subtitle("", mimeType = "application/pdf"))
         assertEquals("spec.pdf", InlineDocumentLabel.subtitle("spec.pdf", fileName = "spec.pdf"))
         assertEquals("", InlineDocumentLabel.subtitle("  ", fileName = " ", mimeType = " "))
+        assertEquals(
+            "PDF doc • spec.pdf • application/pdf • 2.5 MB • with preview",
+            InlineDocumentLabel.subtitle(
+                "PDF doc",
+                fileName = "spec.pdf",
+                mimeType = "application/pdf",
+                hasPreview = true,
+                sizeBytes = 2_621_440L,
+            ),
+        )
+        assertEquals("512 B", InlineDocumentLabel.subtitle("", sizeBytes = 512L))
+        assertEquals("PDF doc", InlineDocumentLabel.subtitle("PDF doc", sizeBytes = 0L))
+        assertEquals("PDF doc", InlineDocumentLabel.subtitle("PDF doc", sizeBytes = -1L))
     }
 
     @Test

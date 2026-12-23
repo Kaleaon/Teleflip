@@ -464,6 +464,7 @@ class InlineBotEngine(
                     fileName = if (result.title.isNullOrBlank()) "" else result.document?.fileName.orEmpty(),
                     mimeType = result.document?.mimeType.orEmpty(),
                     hasPreview = result.document?.minithumbnail != null || result.document?.thumbnail != null,
+                    sizeBytes = result.document?.document?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
                 ),
         )
 

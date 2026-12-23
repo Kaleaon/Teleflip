@@ -200,7 +200,12 @@ class InlineBotEngineTest {
                     "Video Title",
                     "Video Desc",
                 ),
-                TdApi.InlineQueryResultDocument("5", TdApi.Document("spec.pdf", "application/pdf", TdApi.Minithumbnail(), null, null), "Spec", "PDF doc"),
+                TdApi.InlineQueryResultDocument(
+                    "5",
+                    TdApi.Document("spec.pdf", "application/pdf", TdApi.Minithumbnail(), null, TdApi.File(0, 1024L, 2_621_440L, null, null)),
+                    "Spec",
+                    "PDF doc",
+                ),
                 TdApi.InlineQueryResultAudio("6", TdApi.Audio(125, "Track", "Artist", "track.mp3", "audio/mpeg", TdApi.Minithumbnail(), null, null, null)),
                 TdApi.InlineQueryResultVoiceNote("7", TdApi.VoiceNote().apply { duration = 12 }, "Memo"),
                 TdApi.InlineQueryResultSticker("8", TdApi.Sticker().apply { emoji = "🔥" }),
@@ -255,7 +260,7 @@ class InlineBotEngineTest {
         assertEquals("Photo Desc • 1280×960 • with stickers • with preview", mapped[1].subtitle)
         assertEquals("Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • with stickers • streamable • with preview", mapped[3].subtitle)
         assertEquals("Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • with album cover", mapped[5].title to mapped[5].subtitle)
-        assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • with preview", mapped[4].title to mapped[4].subtitle)
+        assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • with preview", mapped[4].title to mapped[4].subtitle)
         assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].title to mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • with thumbnail", mapped[9].subtitle)
         assertEquals("Cafe", mapped[10].title)
