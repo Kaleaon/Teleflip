@@ -173,12 +173,14 @@ class InlineBotEngineTest {
 
         val animFile = TdApi.File(303, 1024L, 3_145_728L, TdApi.LocalFile().apply { isDownloadingCompleted = false }, null)
         val audioFile = TdApi.File(0, 1024L, 5_242_880L, null, null)
+        val photoFile = TdApi.File(0, 1024L, 2_097_152L, null, null)
+        val stickerFile = TdApi.File(0, 1024L, 131_072L, null, null)
         val rawResults =
             listOf<TdApi.InlineQueryResult>(
                 TdApi.InlineQueryResultArticle("1", "https://example.com", "Article Title", "Desc", TdApi.Thumbnail()),
                 TdApi.InlineQueryResultPhoto(
                     "2",
-                    TdApi.Photo(true, TdApi.Minithumbnail(), arrayOf(TdApi.PhotoSize("m", null, 320, 240, null), TdApi.PhotoSize("x", null, 1280, 960, null))),
+                    TdApi.Photo(true, TdApi.Minithumbnail(), arrayOf(TdApi.PhotoSize("x", photoFile, 1280, 960, null))),
                     "Photo Title",
                     "Photo Desc",
                 ),
@@ -208,7 +210,7 @@ class InlineBotEngineTest {
                     TdApi.Audio(125, "Track", "Artist", "track.mp3", "audio/mpeg", TdApi.Minithumbnail(), null, null, audioFile),
                 ),
                 TdApi.InlineQueryResultVoiceNote("7", TdApi.VoiceNote(12, null, "audio/ogg", null, TdApi.File(0, 1024L, 524_288L, null, null)), "Memo"),
-                TdApi.InlineQueryResultSticker("8", TdApi.Sticker().apply { emoji = "🔥" }),
+                TdApi.InlineQueryResultSticker("8", TdApi.Sticker(0L, 0L, 512, 512, "🔥", null, null, null, stickerFile)),
                 TdApi.InlineQueryResultContact(
                     "9",
                     TdApi.Contact("+15551234", "Jane", "Doe", "BEGIN:VCARD", 99L),
@@ -248,7 +250,7 @@ class InlineBotEngineTest {
         )
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
-        assertEquals("Photo Desc • 1280×960 • with stickers • with preview", mapped[1].subtitle)
+        assertEquals("Photo Desc • 1280×960 • 2.0 MB • with stickers • with preview", mapped[1].subtitle)
         assertEquals("Cat GIF" to "0:04 • 3.0 MB", mapped[2].title to mapped[2].subtitle)
         assertEquals(
             "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • with preview",
@@ -257,6 +259,7 @@ class InlineBotEngineTest {
         assertEquals("Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • with album cover", mapped[5].title to mapped[5].subtitle)
         assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • with preview", mapped[4].title to mapped[4].subtitle)
         assertEquals("Memo" to "0:12 • audio/ogg • 512 KB", mapped[6].title to mapped[6].subtitle)
+        assertEquals("🔥" to "512×512 • 128 KB", mapped[7].title to mapped[7].subtitle)
         assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].title to mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • with thumbnail", mapped[9].subtitle)
         assertEquals("Cafe", mapped[10].title)

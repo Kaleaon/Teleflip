@@ -196,21 +196,24 @@ class InlineBotPolicyTest {
     }
 
     @Test
-    fun `photoSubtitle folds dimensions stickers and preview presence`() {
+    fun `photoSubtitle folds dimensions size stickers and preview presence`() {
         assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc"))
         assertEquals(
-            "Photo Desc • 1280×960 • with stickers • with preview",
+            "Photo Desc • 1280×960 • 2.0 MB • with stickers • with preview",
             InlinePhotoLabel.subtitle(
                 "Photo Desc",
                 width = 1280,
                 height = 960,
                 hasStickers = true,
                 hasMinithumbnail = true,
+                sizeBytes = 2_097_152L,
             ),
         )
         assertEquals("1280×960", InlinePhotoLabel.subtitle("", width = 1280, height = 960))
         assertEquals("", InlinePhotoLabel.subtitle("  ", width = 0, height = 960))
         assertEquals("", InlinePhotoLabel.subtitle("", width = -1, height = -1))
+        assertEquals("512 B", InlinePhotoLabel.subtitle("", sizeBytes = 512L))
+        assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc", sizeBytes = -1L))
     }
 
     @Test
@@ -304,23 +307,26 @@ class InlineBotPolicyTest {
     }
 
     @Test
-    fun `stickerSubtitle folds dimensions format kind and preview presence`() {
+    fun `stickerSubtitle folds dimensions size format kind and preview presence`() {
         assertEquals("Sticker", InlineStickerLabel.subtitle())
         assertEquals("512×512", InlineStickerLabel.subtitle(width = 512, height = 512))
         assertEquals(
-            "512×512 • animated • custom emoji • with preview",
+            "512×512 • 128 KB • animated • custom emoji • with preview",
             InlineStickerLabel.subtitle(
                 width = 512,
                 height = 512,
                 isAnimated = true,
                 isCustomEmoji = true,
                 hasThumbnail = true,
+                sizeBytes = 131_072L,
             ),
         )
         assertEquals("video • mask", InlineStickerLabel.subtitle(isVideo = true, isMask = true))
         assertEquals("animated", InlineStickerLabel.subtitle(isAnimated = true, isVideo = true))
         assertEquals("Sticker", InlineStickerLabel.subtitle(width = 0, height = 512))
         assertEquals("Sticker", InlineStickerLabel.subtitle(width = -1, height = -1))
+        assertEquals("512 B", InlineStickerLabel.subtitle(sizeBytes = 512L))
+        assertEquals("Sticker", InlineStickerLabel.subtitle(sizeBytes = -1L))
     }
 
     @Test

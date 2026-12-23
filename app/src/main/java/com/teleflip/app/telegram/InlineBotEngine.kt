@@ -258,6 +258,7 @@ class InlineBotEngine(
                             height = largest?.height ?: 0,
                             hasStickers = result.photo?.hasStickers == true,
                             hasMinithumbnail = result.photo?.minithumbnail != null,
+                            sizeBytes = largest?.photo?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
                         ),
                 )
             }
@@ -399,6 +400,7 @@ class InlineBotEngine(
                     isCustomEmoji = sticker?.fullType is TdApi.StickerFullTypeCustomEmoji,
                     isMask = sticker?.fullType is TdApi.StickerFullTypeMask,
                     hasThumbnail = sticker?.thumbnail != null,
+                    sizeBytes = sticker?.sticker?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
                 ),
         )
     }
