@@ -262,7 +262,7 @@ class BotButtonMenus(
                 context = activity,
                 timeoutMs = manager.keypadTimeoutMs,
                 forcedQuiz = forced,
-                onCreatePoll = { question, pollOptions, isAnonymous, isQuiz, correctIndex, explanation, allowsMultipleAnswers ->
+                onCreatePoll = { question, pollOptions, isAnonymous, isQuiz, correctIndex, explanation, allowsMultipleAnswers, allowAddingOptions ->
                     manager.sendPoll(
                         chatId = message.chatId,
                         question = question,
@@ -272,6 +272,7 @@ class BotButtonMenus(
                         correctOptionIndex = correctIndex,
                         explanation = explanation,
                         allowsMultipleAnswers = allowsMultipleAnswers,
+                        allowAddingOptions = allowAddingOptions,
                     )
                     notify(if (isQuiz) "Quiz published!" else "Poll published!", false)
                 },

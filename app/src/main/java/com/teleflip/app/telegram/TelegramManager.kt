@@ -1711,6 +1711,7 @@ class TelegramManager(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         paidMessageStarCount: Long = 0L,
+        allowAddingOptions: Boolean = false,
     ) = pollDiceFlow.sendPoll(
         chatId,
         question,
@@ -1723,6 +1724,7 @@ class TelegramManager(
         disableNotification,
         schedulingState,
         paidMessageStarCount,
+        allowAddingOptions,
     )
 
     /**
@@ -1765,6 +1767,12 @@ class TelegramManager(
         chatId: Long,
         messageId: Long,
     ) = pollDiceFlow.stopPoll(chatId, messageId)
+
+    suspend fun addPollOption(
+        chatId: Long,
+        messageId: Long,
+        text: String,
+    ): Result<Unit> = pollDiceFlow.addPollOption(chatId, messageId, text)
 
     @Suppress("LongParameterList")
     fun sendChecklist(

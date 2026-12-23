@@ -292,7 +292,7 @@ class SendOptionsDialogs(
         PollDialog(
             context = activity,
             timeoutMs = telegramManager.keypadTimeoutMs,
-            onCreatePoll = { question, pollOptions, isAnonymous, isQuiz, correctIndex, explanation, allowsMultipleAnswers ->
+            onCreatePoll = { question, pollOptions, isAnonymous, isQuiz, correctIndex, explanation, allowsMultipleAnswers, allowAddingOptions ->
                 val kind = if (isQuiz) "Quiz" else "Poll"
                 showMediaDeliveryMenu(
                     chat = chat,
@@ -310,6 +310,7 @@ class SendOptionsDialogs(
                             correctOptionIndex = correctIndex,
                             explanation = explanation,
                             allowsMultipleAnswers = allowsMultipleAnswers,
+                            allowAddingOptions = allowAddingOptions,
                             disableNotification = selection.disableNotification,
                             schedulingState = selection.schedulingState,
                             paidMessageStarCount = paidStarCount,

@@ -470,7 +470,7 @@ class PollDialogTest {
         val dialog =
             PollDialog(
                 context,
-                onCreatePoll = { _, _, _, isQuiz, _, _, allowsMultipleAnswers ->
+                onCreatePoll = { _, _, _, isQuiz, _, _, allowsMultipleAnswers, _ ->
                     createdQuiz = isQuiz
                     createdMulti = allowsMultipleAnswers
                 },
@@ -816,14 +816,14 @@ class PollDialogTest {
         dialog.dismiss()
 
         // forcedQuiz = true focuses btn_poll_correct_choice; forcedQuiz = false focuses btn_poll_multiple_answers_toggle
-        val quizDialog = PollDialog(context, forcedQuiz = true, onCreatePoll = { _, _, _, _, _, _, _ -> })
+        val quizDialog = PollDialog(context, forcedQuiz = true, onCreatePoll = { _, _, _, _, _, _, _, _ -> })
         quizDialog.show()
         advancePollToStep2(quizDialog)
         assertTrue(quizDialog.findViewById<Button>(R.id.btn_poll_correct_choice).isFocused)
         assertPollSoftkeys(quizDialog, "", "Select", "Back")
         quizDialog.dismiss()
 
-        val regularDialog = PollDialog(context, forcedQuiz = false, onCreatePoll = { _, _, _, _, _, _, _ -> })
+        val regularDialog = PollDialog(context, forcedQuiz = false, onCreatePoll = { _, _, _, _, _, _, _, _ -> })
         regularDialog.show()
         advancePollToStep2(regularDialog)
         assertTrue(regularDialog.findViewById<Button>(R.id.btn_poll_multiple_answers_toggle).isFocused)

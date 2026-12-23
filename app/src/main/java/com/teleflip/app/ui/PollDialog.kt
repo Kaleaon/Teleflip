@@ -28,6 +28,7 @@ class PollDialog(
         correctOptionIndex: Int,
         explanation: String,
         allowsMultipleAnswers: Boolean,
+        allowAddingOptions: Boolean,
     ) -> Unit,
 ) : BaseDialog(context) {
     constructor(
@@ -37,7 +38,7 @@ class PollDialog(
     ) : this(
         context = context,
         timeoutMs = timeoutMs,
-        onCreatePoll = { question, options, isAnonymous, _, _, _, _ ->
+        onCreatePoll = { question, options, isAnonymous, _, _, _, _, _ ->
             onCreatePoll(question, options, isAnonymous)
         },
     )
@@ -47,6 +48,7 @@ class PollDialog(
     private var isQuiz = forcedQuiz ?: false
     private var correctOptionIndex = 0
     private var allowsMultipleAnswers = false
+    private var allowAddingOptions = false
     private var currentStep = 1
     private var tvError: TextView? = null
 
@@ -75,6 +77,7 @@ class PollDialog(
         val btnModeToggle = findViewById<Button>(R.id.btn_poll_mode_toggle)
         val btnCorrectChoice = findViewById<Button>(R.id.btn_poll_correct_choice)
         val btnMultipleAnswersToggle = findViewById<Button>(R.id.btn_poll_multiple_answers_toggle)
+        val btnAddOptionsToggle = findViewById<Button>(R.id.btn_poll_add_options_toggle)
         val btnSubmit = findViewById<Button>(R.id.btn_poll_submit)
         val btnBack = findViewById<Button>(R.id.btn_poll_back)
 
@@ -93,6 +96,7 @@ class PollDialog(
             btnModeToggle,
             btnCorrectChoice,
             btnMultipleAnswersToggle,
+            btnAddOptionsToggle,
             btnSubmit,
             btnBack,
         ).forEach {
@@ -112,11 +116,11 @@ class PollDialog(
             dismiss()
         }
 
-        updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle)
+        updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle, btnAddOptionsToggle)
 
         btnAnon?.setOnClickListener {
             isAnonymous = !isAnonymous
-            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle)
+            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle, btnAddOptionsToggle)
         }
 
         if (forcedQuiz != null) {
@@ -126,7 +130,7 @@ class PollDialog(
         btnModeToggle?.setOnClickListener {
             if (forcedQuiz != null) return@setOnClickListener
             isQuiz = !isQuiz
-            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle)
+            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle, btnAddOptionsToggle)
             updateStepViews()
         }
 
@@ -140,7 +144,12 @@ class PollDialog(
 
         btnMultipleAnswersToggle?.setOnClickListener {
             allowsMultipleAnswers = !allowsMultipleAnswers
-            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle)
+            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle, btnAddOptionsToggle)
+        }
+
+        btnAddOptionsToggle?.setOnClickListener {
+            allowAddingOptions = !allowAddingOptions
+            updatePollOptionToggles(btnAnon, btnModeToggle, btnMultipleAnswersToggle, btnAddOptionsToggle)
         }
 
         btnBack?.setOnClickListener {
@@ -160,6 +169,7 @@ class PollDialog(
         btnAnon: Button?,
         btnModeToggle: Button?,
         btnMultipleAnswersToggle: Button?,
+        btnAddOptionsToggle: Button?,
     ) {
         btnAnon?.text = if (isAnonymous) "☑ Anonymous Voting: ON" else "☐ Anonymous Voting: OFF"
         AccessibilitySemantics.applyToggle(
@@ -190,6 +200,15 @@ class PollDialog(
             checked = allowsMultipleAnswers,
             role = AccessibilitySemantics.ToggleRole.CHECK_BOX,
             label = "Multiple Answers",
+        )
+
+        btnAddOptionsToggle?.text =
+            if (allowAddingOptions) "☑ Others Can Add Options: ON" else "☐ Others Can Add Options: OFF"
+        AccessibilitySemantics.applyToggle(
+            view = btnAddOptionsToggle,
+            checked = allowAddingOptions,
+            role = AccessibilitySemantics.ToggleRole.CHECK_BOX,
+            label = "Others Can Add Options",
         )
     }
 
@@ -264,6 +283,7 @@ class PollDialog(
             safeCorrectIndex,
             if (isQuiz) explanation else "",
             if (!isQuiz) allowsMultipleAnswers else false,
+            if (!isQuiz) allowAddingOptions else false,
         )
     }
 
@@ -370,7 +390,7 @@ class PollDialog(
                 layoutQuizSettings?.visibility = View.GONE
                 layoutRegularSettings?.visibility = View.VISIBLE
                 btnModeToggle?.nextFocusDownId = R.id.btn_poll_multiple_answers_toggle
-                btnSubmit?.nextFocusUpId = R.id.btn_poll_multiple_answers_toggle
+                btnSubmit?.nextFocusUpId = R.id.btn_poll_add_options_toggle
             }
             if (forcedQuiz != null) {
                 // The mode toggle is disabled; route D-pad focus

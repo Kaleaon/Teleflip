@@ -11,6 +11,7 @@ import com.teleflip.app.model.ChecklistPolicy
 import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PollAddOptionPolicy
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.update.SystemUpdateInstaller
@@ -352,6 +353,13 @@ class MediaMessageActions(
                 },
             )
         }
+        if (PollAddOptionPolicy.canOffer(msg.pollIsQuiz, msg.pollIsClosed)) {
+            options.add(
+                MenuOption(options.size + 1, "➕ Add Option") {
+                    showAddPollOptionDialog(msg)
+                },
+            )
+        }
         if (msg.isOutbound) {
             options.add(
                 MenuOption(options.size + 1, "🛑 Close / Stop Poll") {
@@ -360,6 +368,32 @@ class MediaMessageActions(
                 },
             )
         }
+    }
+
+    private fun showAddPollOptionDialog(msg: MessageModel) {
+        KeypadTextDialog(
+            context = activity,
+            title = "Add Poll Option",
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            submitLabel = "Add",
+            hint = "Enter option...",
+        ) { rawText ->
+            val error = PollAddOptionPolicy.errorFor(rawText, msg.pollOptions.map { it.text })
+            if (error != null) {
+                notify(error, false)
+            } else {
+                val optionText = PollAddOptionPolicy.normalized(rawText)
+                activity.lifecycleScope.launch {
+                    val result = telegramManager.addPollOption(msg.chatId, msg.id, optionText)
+                    if (activity.isFinishing || activity.isDestroyed) return@launch
+                    result
+                        .onSuccess { notify("Option added: $optionText", false) }
+                        .onFailure { failure ->
+                            notify(failure.message ?: "Could not add that option", true)
+                        }
+                }
+            }
+        }.show()
     }
 
     private fun showPollVotersOptionMenu(msg: MessageModel) {

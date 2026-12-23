@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.util.Log
 import com.teleflip.app.model.DiceGamePolicy
+import com.teleflip.app.model.PollAddOptionPolicy
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
@@ -36,6 +37,7 @@ class PollDiceFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         paidMessageStarCount: Long = 0L,
+        allowAddingOptions: Boolean = false,
     ) {
         val trimmedQuestion = question.trim()
         val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
@@ -52,7 +54,7 @@ class PollDiceFlow(
                         val formattedExp = TdApi.FormattedText(explanation.trim(), emptyArray())
                         this.type = TdApi.InputPollTypeQuiz(correctOptionIds, formattedExp, null)
                     } else {
-                        this.type = TdApi.InputPollTypeRegular(false)
+                        this.type = TdApi.InputPollTypeRegular(allowAddingOptions)
                     }
                 }
             setPollQuestionAndOptionsCompat(pollContent, trimmedQuestion, cleanOptions)
@@ -184,6 +186,36 @@ class PollDiceFlow(
             throw e
         } catch (e: Exception) {
             Log.w(tag, "getPollVoters TDLib call failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Adds one option to an open regular poll (slice 564).
+     * The result is the server's answer: a poll whose
+     * creator did not allow added options fails here and
+     * the caller says so, instead of a hopeful toast.
+     */
+    suspend fun addPollOption(
+        chatId: Long,
+        messageId: Long,
+        text: String,
+    ): Result<Unit> {
+        val clean = PollAddOptionPolicy.normalized(text)
+        if (clean.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Option cannot be empty"))
+        }
+        return try {
+            val option = TdApi.InputPollOption(TdApi.FormattedText(clean, emptyArray()), null)
+            when (val response = sendQuery(TdApi.AddPollOption(chatId, messageId, option))) {
+                is TdApi.Ok -> Result.success(Unit)
+                is TdApi.Error -> Result.failure(IllegalStateException(response.message))
+                else -> Result.failure(IllegalStateException("Unexpected add-option response"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(tag, "addPollOption TDLib call failed: ${e.message}")
             Result.failure(e)
         }
     }

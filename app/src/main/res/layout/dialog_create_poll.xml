@@ -258,6 +258,21 @@
                         android:focusable="true"
                         android:focusableInTouchMode="true"
                         android:nextFocusUp="@+id/btn_poll_mode_toggle"
+                        android:nextFocusDown="@+id/btn_poll_add_options_toggle"
+                        android:layout_marginBottom="6dp" />
+
+                    <Button
+                        android:id="@+id/btn_poll_add_options_toggle"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="☐ Others Can Add Options: OFF"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="true"
+                        android:focusableInTouchMode="true"
+                        android:nextFocusUp="@+id/btn_poll_multiple_answers_toggle"
                         android:nextFocusDown="@+id/btn_poll_submit"
                         android:layout_marginBottom="6dp" />
                 </LinearLayout>
@@ -274,7 +289,7 @@
                     android:background="@drawable/bg_button_selector"
                     android:focusable="true"
                     android:focusableInTouchMode="true"
-                    android:nextFocusUp="@+id/btn_poll_multiple_answers_toggle"
+                    android:nextFocusUp="@+id/btn_poll_add_options_toggle"
                     android:nextFocusDown="@+id/btn_poll_back"
                     android:layout_marginBottom="6dp" />
 

@@ -437,7 +437,7 @@ class AccessibilitySemanticsTest {
 
     @Test
     fun pollDialog_exposesToggleSemanticsForAnonymousModeAndMultipleAnswers() {
-        val dialog = PollDialog(context) { _, _, _, _, _, _, _ -> }
+        val dialog = PollDialog(context) { _, _, _, _, _, _, _, _ -> }
         dialog.show()
 
         val btnAnon = dialog.findViewById<Button>(R.id.btn_poll_anonymous_toggle)
