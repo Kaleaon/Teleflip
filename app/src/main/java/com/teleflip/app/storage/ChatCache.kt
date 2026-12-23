@@ -1425,6 +1425,10 @@ private class JsonObjectWriter(
                 out.append(",\"additionDate\":")
                 out.append(option.additionDate.toString())
             }
+            if (option.recentVoterCount > 0) {
+                out.append(",\"recentVoterCount\":")
+                out.append(option.recentVoterCount.toString())
+            }
             out.append('}')
         }
         out.append(']')
@@ -1719,6 +1723,7 @@ private fun fieldPollOptions(
             id = fieldString(typed, "id", ""),
             authorUserId = fieldLong(typed, "authorUserId", 0L),
             additionDate = fieldInt(typed, "additionDate", 0),
+            recentVoterCount = fieldInt(typed, "recentVoterCount", 0),
         )
     }
 }

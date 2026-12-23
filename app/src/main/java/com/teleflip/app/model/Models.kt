@@ -26,6 +26,12 @@ data class PollOption(
     // original option / unknown and
     // renders nothing. Display only.
     val additionDate: Int = 0,
+    // Slice 571: count of TdApi.PollOption
+    // .recentVoterIds. Positive-only: 0 is
+    // none/unknown/legacy and renders
+    // nothing. Raw voter ids are never
+    // stored or shown. Display only.
+    val recentVoterCount: Int = 0,
 )
 
 data class GroupMember(
