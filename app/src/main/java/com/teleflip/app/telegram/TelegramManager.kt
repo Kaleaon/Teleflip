@@ -2672,6 +2672,12 @@ class TelegramManager(
         callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
     ) = storiesFlow.fetchArchivedStories(chatId, fromStoryId, callback)
 
+    fun togglePinnedStory(
+        chatId: Long,
+        storyId: Int,
+        callback: (Boolean?, String?) -> Unit,
+    ) = storiesFlow.togglePinnedStory(chatId, storyId, callback)
+
     fun addStoryToAlbum(
         chatId: Long,
         albumId: Int,

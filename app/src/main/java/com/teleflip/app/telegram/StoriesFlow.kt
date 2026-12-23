@@ -240,36 +240,6 @@ class StoriesFlow(
         }
 
     /**
-     * Kind + downloadable file for one story's content (A2 steps
-     * 3–4, extracted for detekt complexity): largest photo size,
-     * else the video file with the alternative as fallback.
-     * fileId 0 = nothing to download (live / unsupported).
-     */
-    private fun storyMedia(content: TdApi.StoryContent?): Triple<StorySummary.StoryKind, Int, Int> =
-        when (content) {
-            is TdApi.StoryContentPhoto ->
-                Triple(
-                    StorySummary.StoryKind.PHOTO,
-                    StorySummary.pickPhotoFileId(
-                        (content.photo?.sizes ?: emptyArray()).filterNotNull().map { size ->
-                            StorySummary.PhotoSizeInput(size.photo?.id ?: 0, size.width, size.height)
-                        },
-                    ),
-                    0,
-                )
-            is TdApi.StoryContentVideo -> {
-                val video = content.video ?: content.alternativeVideo
-                Triple(
-                    StorySummary.StoryKind.VIDEO,
-                    video?.video?.id ?: 0,
-                    (video?.duration ?: 0.0).toInt(),
-                )
-            }
-            is TdApi.StoryContentLive -> Triple(StorySummary.StoryKind.LIVE, 0, 0)
-            else -> Triple(StorySummary.StoryKind.UNSUPPORTED, 0, 0)
-        }
-
-    /**
      * Post a photo/video story as the current user (parity A2
      * step 6). TDLib wants the Saved Messages chat id when posting
      * on behalf of the current user (postStory docs), so resolve it
@@ -560,6 +530,20 @@ class StoriesFlow(
         }
     }
 
+    /**
+     * Slice 562: pin or unpin a chat-page story via
+     * TdApi.SetChatPinnedStories, which takes the FULL pinned
+     * list — so the current pinned ids are fetched first
+     * (GetChatPostedToChatPageStories) and only this story is
+     * toggled in that list; sending just this id would unpin
+     * every other pinned story. Callback gets the new state.
+     */
+    fun togglePinnedStory(
+        chatId: Long,
+        storyId: Int,
+        callback: (Boolean?, String?) -> Unit,
+    ) = togglePinnedStoryImpl(scope, hasClient, sendQuery, chatId, storyId, callback)
+
     /** Slice 554: file a story into an existing album. */
     fun addStoryToAlbum(
         chatId: Long,
@@ -806,6 +790,60 @@ class StoriesFlow(
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not edit story caption") }
             }
+        }
+    }
+}
+
+/**
+ * Kind + downloadable file for one story's content (A2 steps
+ * 3–4, extracted for detekt complexity): largest photo size,
+ * else the video file with the alternative as fallback.
+ * fileId 0 = nothing to download (live / unsupported).
+ */
+private fun storyMedia(content: TdApi.StoryContent?): Triple<StorySummary.StoryKind, Int, Int> =
+    when (content) {
+        is TdApi.StoryContentPhoto ->
+            Triple(
+                StorySummary.StoryKind.PHOTO,
+                StorySummary.pickPhotoFileId(
+                    (content.photo?.sizes ?: emptyArray()).filterNotNull().map { size ->
+                        StorySummary.PhotoSizeInput(size.photo?.id ?: 0, size.width, size.height)
+                    },
+                ),
+                0,
+            )
+        is TdApi.StoryContentVideo -> {
+            val video = content.video ?: content.alternativeVideo
+            Triple(
+                StorySummary.StoryKind.VIDEO,
+                video?.video?.id ?: 0,
+                (video?.duration ?: 0.0).toInt(),
+            )
+        }
+        is TdApi.StoryContentLive -> Triple(StorySummary.StoryKind.LIVE, 0, 0)
+        else -> Triple(StorySummary.StoryKind.UNSUPPORTED, 0, 0)
+    }
+
+/** Slice 562: fetch-then-toggle body of [StoriesFlow.togglePinnedStory]. */
+private fun togglePinnedStoryImpl(
+    scope: CoroutineScope,
+    hasClient: () -> Boolean,
+    sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
+    chatId: Long,
+    storyId: Int,
+    callback: (Boolean?, String?) -> Unit,
+) {
+    if (storyId <= 0) return callback(null, "Story is invalid")
+    if (!hasClient()) return callback(null, "TDLib is not initialized")
+    scope.launch {
+        try {
+            val page = sendQuery(TdApi.GetChatPostedToChatPageStories(chatId, 0, 100)) as TdApi.Stories
+            val pinned = (page.pinnedStoryIds ?: intArrayOf()).toList().distinct()
+            val updated = if (storyId in pinned) pinned - storyId else pinned + storyId
+            sendQuery(TdApi.SetChatPinnedStories(chatId, updated.toIntArray()))
+            withContext(Dispatchers.Main) { callback(storyId in updated, null) }
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) { callback(null, e.message ?: "Could not update pinned stories") }
         }
     }
 }

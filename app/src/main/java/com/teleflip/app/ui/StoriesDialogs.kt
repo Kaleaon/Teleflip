@@ -485,6 +485,9 @@ class StoriesDialogs(
             val label = if (detail.isPostedToChatPage) "📌 Remove from chat page" else "📌 Post to chat page"
             options.add(MenuOption(options.size + 1, label) { togglePostedToChatPage(chatId, storyId, detail, onDetailUpdated) })
         }
+        if (detail.isPostedToChatPage) {
+            options.add(MenuOption(options.size + 1, "📌 Pin or unpin on chat page") { togglePinnedStory(telegramManager, notify, chatId, storyId) })
+        }
         if (detail.canSetPrivacySettings) {
             options.add(MenuOption(options.size + 1, "🔒 Story privacy") { showStoryPrivacyEditMenu(storyId, detail, onDetailUpdated) })
         }
@@ -1060,6 +1063,20 @@ private fun showAlbumStories(
         }
         val title = if (total > entries.size) "🗂 ${album.name} (${entries.size} of $total)" else "🗂 ${album.name}"
         OptionsMenuDialog(host.activity, title, options).show()
+    }
+}
+
+/** Slice 562: pin/unpin on the chat page; the flow fetches the full pinned list first. */
+private fun togglePinnedStory(
+    telegramManager: TelegramManager,
+    notify: (String, Boolean) -> Unit,
+    chatId: Long,
+    storyId: Int,
+) = telegramManager.togglePinnedStory(chatId, storyId) { pinned, error ->
+    if (pinned != null) {
+        notify(if (pinned) "Pinned on chat page" else "Unpinned from chat page", false)
+    } else {
+        notify(UserErrorFormatter.formatCallbackError(error, "Could not update pinned stories."), true)
     }
 }
 
