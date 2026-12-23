@@ -2018,6 +2018,11 @@ data class MessageModel(
     // caches default to not-hidden. Display
     // only.
     val pollResultsHidden: Boolean = false,
+    // Unix time the poll closes (TDLib
+    // Poll.closeDate, slice 577); 0 means no
+    // scheduled close, so legacy caches never
+    // claim one. Display only.
+    val pollCloseDate: Int = 0,
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,

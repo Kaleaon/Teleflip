@@ -546,6 +546,7 @@ class UpdateDispatchFlow(
                                         pollAllowsRevoting = poll.allowsRevoting,
                                         pollCanGetVoters = poll.canGetVoters,
                                         pollResultsHidden = !poll.canSeeResults,
+                                        pollCloseDate = poll.closeDate,
                                     )
                                 } else {
                                     message

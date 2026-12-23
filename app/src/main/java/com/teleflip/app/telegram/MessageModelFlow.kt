@@ -507,6 +507,7 @@ class MessageModelFlow(
                 pollAllowsRevoting = pollData.allowsRevoting,
                 pollCanGetVoters = pollData.canGetVoters,
                 pollResultsHidden = pollData.resultsHidden,
+                pollCloseDate = pollData.closeDate,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -777,6 +778,7 @@ private data class PollData(
     val allowsRevoting: Boolean = false,
     val canGetVoters: Boolean = false,
     val resultsHidden: Boolean = false,
+    val closeDate: Int = 0,
 )
 
 // Slice 573: kind-only name for a poll
@@ -848,6 +850,7 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         allowsRevoting = poll.allowsRevoting,
         canGetVoters = poll.canGetVoters,
         resultsHidden = !poll.canSeeResults,
+        closeDate = poll.closeDate,
     )
 }
 
