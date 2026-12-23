@@ -1,0 +1,26 @@
+package com.teleflip.app.model
+
+/**
+ * Inline contact result subtitle (slice 602). Whether the
+ * contact is on Telegram, carries a vCard, or has a thumbnail
+ * was dropped at mapping, so the drawer row showed only the
+ * phone number before sending. The raw user id and vCard
+ * contents are never shown. Defaults keep old rows identical.
+ * Display only; nothing is opened or fetched.
+ */
+object InlineContactLabel {
+    fun subtitle(
+        phoneNumber: String,
+        hasTelegramAccount: Boolean = false,
+        hasVcard: Boolean = false,
+        hasThumbnail: Boolean = false,
+    ): String {
+        val parts = mutableListOf<String>()
+        val phone = phoneNumber.trim()
+        if (phone.isNotEmpty()) parts += phone
+        if (hasTelegramAccount) parts += "on Telegram"
+        if (hasVcard) parts += "with vCard"
+        if (hasThumbnail) parts += "with thumbnail"
+        return parts.joinToString(" • ")
+    }
+}

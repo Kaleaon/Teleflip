@@ -161,6 +161,22 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `contactSubtitle folds telegram vcard and thumbnail presence`() {
+        assertEquals("+15551234", InlineContactLabel.subtitle("+15551234"))
+        assertEquals(
+            "+15551234 • on Telegram • with vCard • with thumbnail",
+            InlineContactLabel.subtitle(
+                "+15551234",
+                hasTelegramAccount = true,
+                hasVcard = true,
+                hasThumbnail = true,
+            ),
+        )
+        assertEquals("on Telegram", InlineContactLabel.subtitle("", hasTelegramAccount = true))
+        assertEquals("", InlineContactLabel.subtitle("  "))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))

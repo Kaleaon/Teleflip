@@ -168,8 +168,8 @@ class InlineBotEngineTest {
                 TdApi.InlineQueryResultSticker("8", TdApi.Sticker().apply { emoji = "🔥" }),
                 TdApi.InlineQueryResultContact(
                     "9",
-                    TdApi.Contact("+15551234", "Jane", "Doe", "", 99L),
-                    null,
+                    TdApi.Contact("+15551234", "Jane", "Doe", "BEGIN:VCARD", 99L),
+                    TdApi.Thumbnail(),
                 ),
                 TdApi.InlineQueryResultLocation("10", TdApi.Location(37.7749, -122.4194, 25.0), "SF", TdApi.Thumbnail()),
                 TdApi.InlineQueryResultVenue(
@@ -215,7 +215,7 @@ class InlineBotEngineTest {
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
         assertEquals("Jane Doe", mapped[8].title)
-        assertEquals("+15551234", mapped[8].subtitle)
+        assertEquals("+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • with thumbnail", mapped[9].subtitle)
         assertEquals("Cafe", mapped[10].title)
         assertEquals("123 Main St • foursquare • cafe • with thumbnail", mapped[10].subtitle)

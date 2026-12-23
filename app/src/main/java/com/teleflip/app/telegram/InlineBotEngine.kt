@@ -5,6 +5,7 @@ import com.teleflip.app.model.InlineBotPolicy
 import com.teleflip.app.model.InlineBotResult
 import com.teleflip.app.model.InlineBotResultType
 import com.teleflip.app.model.InlineBotSwitchPm
+import com.teleflip.app.model.InlineContactLabel
 import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
 import org.drinkless.tdlib.TdApi
@@ -293,7 +294,13 @@ class InlineBotEngine(
                     queryId = queryId,
                     type = InlineBotResultType.CONTACT,
                     title = name.ifBlank { "Contact" },
-                    subtitle = contact?.phoneNumber.orEmpty(),
+                    subtitle =
+                        InlineContactLabel.subtitle(
+                            phoneNumber = contact?.phoneNumber.orEmpty(),
+                            hasTelegramAccount = (contact?.userId ?: 0L) != 0L,
+                            hasVcard = !contact?.vcard.isNullOrBlank(),
+                            hasThumbnail = result.thumbnail != null,
+                        ),
                 )
             }
             is TdApi.InlineQueryResultLocation -> {
