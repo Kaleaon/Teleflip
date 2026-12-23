@@ -418,16 +418,18 @@ class PollDialogTest {
         var createdQuiz = false
         var createdCorrectIdx = -1
         var createdExp = ""
+        var createdAllowAdding = true
 
         val dialog =
             PollDialog(
                 context,
-                onCreatePoll = { question, options, _, isQuiz, correctIndex, explanation, _ ->
+                onCreatePoll = { question, options, _, isQuiz, correctIndex, explanation, _, allowAddingOptions ->
                     createdQuestion = question
                     createdOpts = options
                     createdQuiz = isQuiz
                     createdCorrectIdx = correctIndex
                     createdExp = explanation
+                    createdAllowAdding = allowAddingOptions
                 },
             )
         dialog.show()
@@ -455,9 +457,8 @@ class PollDialogTest {
         // Submit poll
         dialog.findViewById<Button>(R.id.btn_poll_submit).performClick()
 
-        assertEquals("What is 5 x 5?", createdQuestion)
-        assertEquals(listOf("10", "25", "50"), createdOpts)
-        assertTrue(createdQuiz)
+        assertTrue(createdQuestion == "What is 5 x 5?" && createdOpts == listOf("10", "25", "50"))
+        assertTrue(createdQuiz && !createdAllowAdding)
         assertEquals(1, createdCorrectIdx)
         assertEquals("5 multiplied by 5 is 25", createdExp)
     }
