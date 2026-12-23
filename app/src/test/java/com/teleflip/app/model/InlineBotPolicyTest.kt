@@ -232,6 +232,25 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `audioSubtitle folds duration file name mime type and album cover`() {
+        assertEquals("Artist", InlineAudioLabel.subtitle("Artist"))
+        assertEquals("2:05", InlineAudioLabel.subtitle("", durationSeconds = 125))
+        assertEquals(
+            "Artist • 2:05 • track.mp3 • audio/mpeg • with album cover",
+            InlineAudioLabel.subtitle(
+                "Artist",
+                durationSeconds = 125,
+                fileName = "track.mp3",
+                mimeType = "audio/mpeg",
+                hasAlbumCover = true,
+            ),
+        )
+        assertEquals("track.mp3", InlineAudioLabel.subtitle("track.mp3", fileName = "track.mp3"))
+        assertEquals("", InlineAudioLabel.subtitle("  ", durationSeconds = 0, fileName = " ", mimeType = " "))
+        assertEquals("", InlineAudioLabel.subtitle("", durationSeconds = -5))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))

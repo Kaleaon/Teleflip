@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.InlineAudioLabel
 import com.teleflip.app.model.InlineBotPolicy
 import com.teleflip.app.model.InlineBotResult
 import com.teleflip.app.model.InlineBotResultType
@@ -278,16 +279,7 @@ class InlineBotEngine(
         queryId: Long,
     ): InlineBotResult? =
         when (result) {
-            is TdApi.InlineQueryResultAudio -> {
-                val audio = result.audio
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.AUDIO,
-                    title = audio?.title.orEmpty().ifBlank { audio?.fileName.orEmpty().ifBlank { "Audio" } },
-                    subtitle = audio?.performer.orEmpty().ifBlank { InlineBotPolicy.formatDuration(audio?.duration ?: 0) },
-                )
-            }
+            is TdApi.InlineQueryResultAudio -> mapAudio(result, queryId)
             is TdApi.InlineQueryResultVoiceNote ->
                 InlineBotResult(
                     id = result.id.orEmpty(),
@@ -376,6 +368,30 @@ class InlineBotEngine(
             }
             else -> null
         }
+
+    private fun mapAudio(
+        result: TdApi.InlineQueryResultAudio,
+        queryId: Long,
+    ): InlineBotResult {
+        val audio = result.audio
+        return InlineBotResult(
+            id = result.id.orEmpty(),
+            queryId = queryId,
+            type = InlineBotResultType.AUDIO,
+            title = audio?.title.orEmpty().ifBlank { audio?.fileName.orEmpty().ifBlank { "Audio" } },
+            subtitle =
+                InlineAudioLabel.subtitle(
+                    performer = audio?.performer.orEmpty(),
+                    durationSeconds = audio?.duration ?: 0,
+                    fileName = if (audio?.title.isNullOrBlank()) "" else audio.fileName.orEmpty(),
+                    mimeType = audio?.mimeType.orEmpty(),
+                    hasAlbumCover =
+                        audio?.albumCoverMinithumbnail != null ||
+                            audio?.albumCoverThumbnail != null ||
+                            !audio?.externalAlbumCovers.isNullOrEmpty(),
+                ),
+        )
+    }
 
     private fun mapDocument(
         result: TdApi.InlineQueryResultDocument,
