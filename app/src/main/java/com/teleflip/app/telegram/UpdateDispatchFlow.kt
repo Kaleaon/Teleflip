@@ -543,6 +543,7 @@ class UpdateDispatchFlow(
                                             PollCountryCodesLabel.encode(
                                                 poll.countryCodes,
                                             ),
+                                        pollAllowsRevoting = poll.allowsRevoting,
                                     )
                                 } else {
                                     message

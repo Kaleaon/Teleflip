@@ -2004,6 +2004,10 @@ data class MessageModel(
     // Poll.countryCodes), comma-joined ISO codes;
     // "" means every country may vote. Display only.
     val pollCountryCodes: String = "",
+    // True when the vote can be changed after
+    // voting (TDLib Poll.allowsRevoting,
+    // slice 574); display only.
+    val pollAllowsRevoting: Boolean = false,
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,

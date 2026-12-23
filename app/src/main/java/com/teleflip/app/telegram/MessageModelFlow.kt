@@ -504,6 +504,7 @@ class MessageModelFlow(
                 pollMembersOnly = pollData.membersOnly,
                 pollVoteRestriction = pollData.voteRestriction,
                 pollCountryCodes = pollData.countryCodes,
+                pollAllowsRevoting = pollData.allowsRevoting,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -771,6 +772,7 @@ private data class PollData(
     val membersOnly: Boolean = false,
     val voteRestriction: String = "",
     val countryCodes: String = "",
+    val allowsRevoting: Boolean = false,
 )
 
 // Slice 573: kind-only name for a poll
@@ -839,6 +841,7 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         voteRestriction =
             PollVoteRestrictionLabel.encode(poll.voteRestrictionReason),
         countryCodes = PollCountryCodesLabel.encode(poll.countryCodes),
+        allowsRevoting = poll.allowsRevoting,
     )
 }
 
