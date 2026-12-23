@@ -259,6 +259,57 @@ class ForumTopicsFlowTest {
         }
 
     @Test
+    fun readAllForumTopicMentionsSendsRequestZeroesCacheAndRestoresOnError() =
+        runTest(testDispatcher) {
+            // Slice 568: explicit clear only; the
+            // other topic's mentions stay untouched and
+            // a TDLib refusal restores the count.
+            val client = mock(Client::class.java)
+            var nextResponse: TdApi.Object = TdApi.Ok()
+            val reqCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            doAnswer { invocation ->
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                handler.onResult(nextResponse)
+                null
+            }.`when`(client).send(reqCaptor.capture(), any())
+
+            val topicsCache = BoundedCache<Long, List<ForumTopicModel>>(16)
+            topicsCache[chatId] =
+                listOf(
+                    ForumTopicModel(topicId = 1L, name = "General", unreadMentionCount = 2),
+                    ForumTopicModel(topicId = 42L, name = "Bug Reports", unreadMentionCount = 3),
+                )
+            val flow = createFlow(this, client, topicsCache)
+
+            var ok: Boolean? = null
+            flow.readAllForumTopicMentions(chatId, 42L) { ok = it }
+            advanceUntilIdle()
+
+            val sent = reqCaptor.value as TdApi.ReadAllForumTopicMentions
+            assertEquals(chatId, sent.chatId)
+            assertEquals(42, sent.forumTopicId)
+            assertEquals(true, ok)
+            assertEquals(2, topicsCache[chatId]?.get(0)?.unreadMentionCount)
+            assertEquals(0, topicsCache[chatId]?.get(1)?.unreadMentionCount)
+
+            topicsCache[chatId] =
+                topicsCache[chatId].orEmpty().map {
+                    if (it.topicId == 42L) it.copy(unreadMentionCount = 5) else it
+                }
+            nextResponse = TdApi.Error(403, "RIGHT_FORBIDDEN")
+            flow.readAllForumTopicMentions(chatId, 42L) { ok = it }
+            advanceUntilIdle()
+            assertEquals(false, ok)
+            assertEquals(5, topicsCache[chatId]?.get(1)?.unreadMentionCount)
+
+            // Zero ids are refused without a send.
+            flow.readAllForumTopicMentions(0L, 42L) { ok = it }
+            assertEquals(false, ok)
+            flow.readAllForumTopicMentions(chatId, 0L) { ok = it }
+            assertEquals(false, ok)
+        }
+
+    @Test
     fun readAllForumTopicPollVotesSendsRequestZeroesCacheAndRestoresOnError() =
         runTest(testDispatcher) {
             // Slice 567: explicit clear only; the

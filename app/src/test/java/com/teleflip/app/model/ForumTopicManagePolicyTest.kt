@@ -147,6 +147,26 @@ class ForumTopicManagePolicyTest {
     }
 
     @Test
+    fun mentionClearOfferedOnlyWithUnreadMentionsAndNeedsNoRights() {
+        // Slice 568: mentions sibling of slice
+        // 567's poll-vote clear.
+        val noRights = ChatRights(canManageTopics = false, canDeleteMessages = false)
+        val withMentions = regularTopic.copy(unreadMentionCount = 2)
+        assertEquals(
+            listOf(TopicAction.MARK_MENTIONS_READ),
+            ForumTopicManagePolicy.eligibleActions(withMentions, noRights),
+        )
+        assertEquals(
+            "@ Mark mentions read (2)",
+            ForumTopicManagePolicy.actionLabel(TopicAction.MARK_MENTIONS_READ, withMentions),
+        )
+        assertEquals(
+            "Marked mentions read: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.MARK_MENTIONS_READ, "Bug Reports"),
+        )
+    }
+
+    @Test
     fun labelsAndConfirmationCopyMatchSpec() {
         assertEquals("Topic Actions: Bug Reports", ForumTopicManagePolicy.topicActionsTitle(regularTopic))
         // Slice 524: only Joe's own topic says so;

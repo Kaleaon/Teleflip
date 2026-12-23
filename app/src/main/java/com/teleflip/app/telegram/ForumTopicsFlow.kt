@@ -576,6 +576,70 @@ class ForumTopicsFlow(
         }
     }
 
+    // Slice 568: mentions sibling of slice
+    // 567's poll-vote clear. Explicit Topic Actions
+    // menu pick only; nothing calls this
+    // automatically, so mentions are never marked
+    // read behind Joe's back (bug d). The
+    // cached count zeroes optimistically and
+    // is restored if TDLib refuses.
+    fun readAllForumTopicMentions(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        if (chatId == 0L || topicId <= 0L || topicId > Int.MAX_VALUE) {
+            onResult?.invoke(false)
+            return
+        }
+        val previousCount =
+            topicsCache[chatId]?.firstOrNull { it.topicId == topicId }?.unreadMentionCount ?: 0
+        // Inline map, not a ManagePolicy helper:
+        // that object sits at its detekt
+        // TooManyFunctions threshold.
+        topicsCache[chatId] =
+            topicsCache[chatId].orEmpty().map {
+                if (it.topicId == topicId && it.unreadMentionCount != 0) {
+                    it.copy(unreadMentionCount = 0)
+                } else {
+                    it
+                }
+            }
+
+        fun restoreCount() {
+            topicsCache[chatId] =
+                topicsCache[chatId].orEmpty().map {
+                    if (it.topicId == topicId) it.copy(unreadMentionCount = previousCount) else it
+                }
+        }
+
+        val client = tdClient()
+        if (client == null) {
+            restoreCount()
+            onResult?.invoke(false)
+            return
+        }
+        try {
+            val req =
+                TdApi.ReadAllForumTopicMentions().apply {
+                    this.chatId = chatId
+                    this.forumTopicId = topicId.toInt()
+                }
+            client.send(req) { obj ->
+                if (obj is TdApi.Ok) {
+                    scope.launch(Dispatchers.Main) { onResult?.invoke(true) }
+                } else {
+                    restoreCount()
+                    scope.launch(Dispatchers.Main) { onResult?.invoke(false) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "readAllForumTopicMentions failed: ${e.message}")
+            restoreCount()
+            onResult?.invoke(false)
+        }
+    }
+
     // Slice 567: forum sibling of slice 566's
     // chat-level clear. Explicit Topic Actions
     // menu pick only; nothing calls this

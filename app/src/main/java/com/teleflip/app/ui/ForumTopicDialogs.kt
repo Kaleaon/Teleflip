@@ -234,7 +234,9 @@ class ForumTopicDialogs(
             ForumTopicManagePolicy.TopicAction.RENAME -> promptRenameForumTopic(chat, topic, topic.name, topics)
             ForumTopicManagePolicy.TopicAction.TOGGLE_CLOSED -> toggleTopicClosed(chat, topic)
             ForumTopicManagePolicy.TopicAction.TOGGLE_PIN -> toggleTopicPin(chat, topic)
-            ForumTopicManagePolicy.TopicAction.MARK_POLL_VOTES_READ -> markTopicPollVotesRead(chat, topic)
+            ForumTopicManagePolicy.TopicAction.MARK_MENTIONS_READ,
+            ForumTopicManagePolicy.TopicAction.MARK_POLL_VOTES_READ,
+            -> markTopicUnreadRead(chat, topic, action)
             ForumTopicManagePolicy.TopicAction.DELETE -> confirmDeleteForumTopic(chat, topic)
         }
     }
@@ -324,24 +326,27 @@ class ForumTopicDialogs(
         }
     }
 
-    // Slice 567: explicit pick only; the row
-    // exists solely while the topic carries
-    // unread poll votes (see eligibleActions).
-    private fun markTopicPollVotesRead(
+    // Slices 567/568: explicit pick only; the
+    // rows exist solely while the topic carries
+    // unread poll votes / mentions (see
+    // eligibleActions).
+    private fun markTopicUnreadRead(
         chat: ChatModel,
         topic: ForumTopicModel,
+        action: ForumTopicManagePolicy.TopicAction,
     ) {
-        telegramManager.readAllForumTopicPollVotes(chat.id, topic.topicId) { ok ->
-            if (ok) {
-                notify(
-                    ForumTopicManagePolicy.actionToast(
-                        ForumTopicManagePolicy.TopicAction.MARK_POLL_VOTES_READ,
-                        topic.name,
-                    ),
-                    false,
-                )
+        val mentions = action == ForumTopicManagePolicy.TopicAction.MARK_MENTIONS_READ
+        val clear: (Long, Long, (Boolean) -> Unit) -> Unit =
+            if (mentions) {
+                telegramManager::readAllForumTopicMentions
             } else {
-                notify("Could not mark poll votes read", true)
+                telegramManager::readAllForumTopicPollVotes
+            }
+        clear(chat.id, topic.topicId) { ok ->
+            if (ok) {
+                notify(ForumTopicManagePolicy.actionToast(action, topic.name), false)
+            } else {
+                notify(if (mentions) "Could not mark mentions read" else "Could not mark poll votes read", true)
             }
             showForumTopicsMenu(chat)
         }

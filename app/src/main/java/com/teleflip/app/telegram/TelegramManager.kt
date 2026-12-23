@@ -2012,6 +2012,12 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = forumTopicsFlow.deleteForumTopic(chatId, topicId, onResult)
 
+    fun readAllForumTopicMentions(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = forumTopicsFlow.readAllForumTopicMentions(chatId, topicId, onResult)
+
     fun readAllForumTopicPollVotes(
         chatId: Long,
         topicId: Long,
