@@ -207,6 +207,10 @@ class ChatFoldersDialogShareLinksTest {
         val editCall = sentQueries.filterIsInstance<TdApi.EditChatFolderInviteLink>().firstOrNull()
         assertNotNull(editCall)
         assertEquals("Core Team", editCall?.name)
+        // Slice 603: the edit reload clears the container and
+        // refills it async; the fixed sleep raced it under CI
+        // load twice (#2276/#2277 NPE at the revoke row below).
+        awaitChildCount(linksContainer, 2)
 
         // Revoke first invite link -> requires DestructiveActionDialog confirmation
         val revokeActions = (linksContainer.getChildAt(0) as LinearLayout).getChildAt(2) as LinearLayout
@@ -320,6 +324,7 @@ class ChatFoldersDialogShareLinksTest {
         openWorkShareLinks(dialog)
 
         val linksContainer = dialog.findViewById<LinearLayout>(R.id.layout_share_links_container)
+        awaitChildCount(linksContainer, 1)
         val firstActions = (linksContainer.getChildAt(0) as LinearLayout).getChildAt(2) as LinearLayout
         val revokeBtn = firstActions.getChildAt(2) as Button
         revokeBtn.requestFocus()
