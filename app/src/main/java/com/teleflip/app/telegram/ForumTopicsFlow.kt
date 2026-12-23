@@ -576,130 +576,104 @@ class ForumTopicsFlow(
         }
     }
 
-    // Slice 568: mentions sibling of slice
-    // 567's poll-vote clear. Explicit Topic Actions
-    // menu pick only; nothing calls this
-    // automatically, so mentions are never marked
-    // read behind Joe's back (bug d). The
-    // cached count zeroes optimistically and
-    // is restored if TDLib refuses.
+    // Slices 567-569: explicit Topic Actions
+    // menu pick only; nothing calls these
+    // automatically, so mentions, reactions,
+    // and poll votes are never marked read
+    // behind Joe's back (bug d). The cached
+    // count zeroes optimistically and is
+    // restored if TDLib refuses.
     fun readAllForumTopicMentions(
         chatId: Long,
         topicId: Long,
         onResult: ((Boolean) -> Unit)? = null,
+    ) = readAllForumTopicUnread(
+        chatId,
+        topicId,
+        onResult,
+        { it.unreadMentionCount },
+        { topic, count -> topic.copy(unreadMentionCount = count) },
     ) {
-        if (chatId == 0L || topicId <= 0L || topicId > Int.MAX_VALUE) {
-            onResult?.invoke(false)
-            return
-        }
-        val previousCount =
-            topicsCache[chatId]?.firstOrNull { it.topicId == topicId }?.unreadMentionCount ?: 0
-        // Inline map, not a ManagePolicy helper:
-        // that object sits at its detekt
-        // TooManyFunctions threshold.
-        topicsCache[chatId] =
-            topicsCache[chatId].orEmpty().map {
-                if (it.topicId == topicId && it.unreadMentionCount != 0) {
-                    it.copy(unreadMentionCount = 0)
-                } else {
-                    it
-                }
-            }
-
-        fun restoreCount() {
-            topicsCache[chatId] =
-                topicsCache[chatId].orEmpty().map {
-                    if (it.topicId == topicId) it.copy(unreadMentionCount = previousCount) else it
-                }
-        }
-
-        val client = tdClient()
-        if (client == null) {
-            restoreCount()
-            onResult?.invoke(false)
-            return
-        }
-        try {
-            val req =
-                TdApi.ReadAllForumTopicMentions().apply {
-                    this.chatId = chatId
-                    this.forumTopicId = topicId.toInt()
-                }
-            client.send(req) { obj ->
-                if (obj is TdApi.Ok) {
-                    scope.launch(Dispatchers.Main) { onResult?.invoke(true) }
-                } else {
-                    restoreCount()
-                    scope.launch(Dispatchers.Main) { onResult?.invoke(false) }
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(tag, "readAllForumTopicMentions failed: ${e.message}")
-            restoreCount()
-            onResult?.invoke(false)
+        TdApi.ReadAllForumTopicMentions().apply {
+            this.chatId = chatId
+            this.forumTopicId = topicId.toInt()
         }
     }
 
-    // Slice 567: forum sibling of slice 566's
-    // chat-level clear. Explicit Topic Actions
-    // menu pick only; nothing calls this
-    // automatically, so votes are never marked
-    // read behind Joe's back (bug d). The
-    // cached count zeroes optimistically and
-    // is restored if TDLib refuses.
+    fun readAllForumTopicReactions(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = readAllForumTopicUnread(
+        chatId,
+        topicId,
+        onResult,
+        { it.unreadReactionCount },
+        { topic, count -> topic.copy(unreadReactionCount = count) },
+    ) {
+        TdApi.ReadAllForumTopicReactions().apply {
+            this.chatId = chatId
+            this.forumTopicId = topicId.toInt()
+        }
+    }
+
     fun readAllForumTopicPollVotes(
         chatId: Long,
         topicId: Long,
         onResult: ((Boolean) -> Unit)? = null,
+    ) = readAllForumTopicUnread(
+        chatId,
+        topicId,
+        onResult,
+        { it.unreadPollVoteCount },
+        { topic, count -> topic.copy(unreadPollVoteCount = count) },
+    ) {
+        TdApi.ReadAllForumTopicPollVotes().apply {
+            this.chatId = chatId
+            this.forumTopicId = topicId.toInt()
+        }
+    }
+
+    private fun readAllForumTopicUnread(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)?,
+        countOf: (ForumTopicModel) -> Int,
+        withCount: (ForumTopicModel, Int) -> ForumTopicModel,
+        request: () -> TdApi.Function<*>,
     ) {
         if (chatId == 0L || topicId <= 0L || topicId > Int.MAX_VALUE) {
             onResult?.invoke(false)
             return
         }
         val previousCount =
-            topicsCache[chatId]?.firstOrNull { it.topicId == topicId }?.unreadPollVoteCount ?: 0
-        // Inline map, not a ManagePolicy helper:
-        // that object sits at its detekt
-        // TooManyFunctions threshold.
-        topicsCache[chatId] =
-            topicsCache[chatId].orEmpty().map {
-                if (it.topicId == topicId && it.unreadPollVoteCount != 0) {
-                    it.copy(unreadPollVoteCount = 0)
-                } else {
-                    it
-                }
-            }
+            topicsCache[chatId]?.firstOrNull { it.topicId == topicId }?.let(countOf) ?: 0
 
-        fun restoreCount() {
+        fun setCount(count: Int) {
             topicsCache[chatId] =
                 topicsCache[chatId].orEmpty().map {
-                    if (it.topicId == topicId) it.copy(unreadPollVoteCount = previousCount) else it
+                    if (it.topicId == topicId) withCount(it, count) else it
                 }
         }
-
+        setCount(0)
         val client = tdClient()
         if (client == null) {
-            restoreCount()
+            setCount(previousCount)
             onResult?.invoke(false)
             return
         }
         try {
-            val req =
-                TdApi.ReadAllForumTopicPollVotes().apply {
-                    this.chatId = chatId
-                    this.forumTopicId = topicId.toInt()
-                }
-            client.send(req) { obj ->
+            client.send(request()) { obj ->
                 if (obj is TdApi.Ok) {
                     scope.launch(Dispatchers.Main) { onResult?.invoke(true) }
                 } else {
-                    restoreCount()
+                    setCount(previousCount)
                     scope.launch(Dispatchers.Main) { onResult?.invoke(false) }
                 }
             }
         } catch (e: Exception) {
-            Log.w(tag, "readAllForumTopicPollVotes failed: ${e.message}")
-            restoreCount()
+            Log.w(tag, "readAllForumTopicUnread failed: ${e.message}")
+            setCount(previousCount)
             onResult?.invoke(false)
         }
     }

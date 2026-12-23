@@ -235,6 +235,7 @@ class ForumTopicDialogs(
             ForumTopicManagePolicy.TopicAction.TOGGLE_CLOSED -> toggleTopicClosed(chat, topic)
             ForumTopicManagePolicy.TopicAction.TOGGLE_PIN -> toggleTopicPin(chat, topic)
             ForumTopicManagePolicy.TopicAction.MARK_MENTIONS_READ,
+            ForumTopicManagePolicy.TopicAction.MARK_REACTIONS_READ,
             ForumTopicManagePolicy.TopicAction.MARK_POLL_VOTES_READ,
             -> markTopicUnreadRead(chat, topic, action)
             ForumTopicManagePolicy.TopicAction.DELETE -> confirmDeleteForumTopic(chat, topic)
@@ -326,27 +327,34 @@ class ForumTopicDialogs(
         }
     }
 
-    // Slices 567/568: explicit pick only; the
+    // Slices 567-569: explicit pick only; the
     // rows exist solely while the topic carries
-    // unread poll votes / mentions (see
-    // eligibleActions).
+    // unread poll votes / mentions / reactions
+    // (see eligibleActions).
     private fun markTopicUnreadRead(
         chat: ChatModel,
         topic: ForumTopicModel,
         action: ForumTopicManagePolicy.TopicAction,
     ) {
-        val mentions = action == ForumTopicManagePolicy.TopicAction.MARK_MENTIONS_READ
         val clear: (Long, Long, (Boolean) -> Unit) -> Unit =
-            if (mentions) {
-                telegramManager::readAllForumTopicMentions
-            } else {
-                telegramManager::readAllForumTopicPollVotes
+            when (action) {
+                ForumTopicManagePolicy.TopicAction.MARK_MENTIONS_READ ->
+                    telegramManager::readAllForumTopicMentions
+                ForumTopicManagePolicy.TopicAction.MARK_REACTIONS_READ ->
+                    telegramManager::readAllForumTopicReactions
+                else -> telegramManager::readAllForumTopicPollVotes
+            }
+        val failure =
+            when (action) {
+                ForumTopicManagePolicy.TopicAction.MARK_MENTIONS_READ -> "Could not mark mentions read"
+                ForumTopicManagePolicy.TopicAction.MARK_REACTIONS_READ -> "Could not mark reactions read"
+                else -> "Could not mark poll votes read"
             }
         clear(chat.id, topic.topicId) { ok ->
             if (ok) {
                 notify(ForumTopicManagePolicy.actionToast(action, topic.name), false)
             } else {
-                notify(if (mentions) "Could not mark mentions read" else "Could not mark poll votes read", true)
+                notify(failure, true)
             }
             showForumTopicsMenu(chat)
         }

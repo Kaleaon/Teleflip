@@ -2018,6 +2018,12 @@ class TelegramManager(
         onResult: ((Boolean) -> Unit)? = null,
     ) = forumTopicsFlow.readAllForumTopicMentions(chatId, topicId, onResult)
 
+    fun readAllForumTopicReactions(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = forumTopicsFlow.readAllForumTopicReactions(chatId, topicId, onResult)
+
     fun readAllForumTopicPollVotes(
         chatId: Long,
         topicId: Long,

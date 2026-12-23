@@ -167,6 +167,26 @@ class ForumTopicManagePolicyTest {
     }
 
     @Test
+    fun reactionClearOfferedOnlyWithUnreadReactionsAndNeedsNoRights() {
+        // Slice 569: reactions sibling of slices
+        // 567/568's poll-vote/mention clears.
+        val noRights = ChatRights(canManageTopics = false, canDeleteMessages = false)
+        val withReactions = regularTopic.copy(unreadReactionCount = 4)
+        assertEquals(
+            listOf(TopicAction.MARK_REACTIONS_READ),
+            ForumTopicManagePolicy.eligibleActions(withReactions, noRights),
+        )
+        assertEquals(
+            "❤ Mark reactions read (4)",
+            ForumTopicManagePolicy.actionLabel(TopicAction.MARK_REACTIONS_READ, withReactions),
+        )
+        assertEquals(
+            "Marked reactions read: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.MARK_REACTIONS_READ, "Bug Reports"),
+        )
+    }
+
+    @Test
     fun labelsAndConfirmationCopyMatchSpec() {
         assertEquals("Topic Actions: Bug Reports", ForumTopicManagePolicy.topicActionsTitle(regularTopic))
         // Slice 524: only Joe's own topic says so;

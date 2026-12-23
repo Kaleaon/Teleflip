@@ -310,6 +310,57 @@ class ForumTopicsFlowTest {
         }
 
     @Test
+    fun readAllForumTopicReactionsSendsRequestZeroesCacheAndRestoresOnError() =
+        runTest(testDispatcher) {
+            // Slice 569: explicit clear only; the
+            // other topic's reactions stay untouched and
+            // a TDLib refusal restores the count.
+            val client = mock(Client::class.java)
+            var nextResponse: TdApi.Object = TdApi.Ok()
+            val reqCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            doAnswer { invocation ->
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                handler.onResult(nextResponse)
+                null
+            }.`when`(client).send(reqCaptor.capture(), any())
+
+            val topicsCache = BoundedCache<Long, List<ForumTopicModel>>(16)
+            topicsCache[chatId] =
+                listOf(
+                    ForumTopicModel(topicId = 1L, name = "General", unreadReactionCount = 2),
+                    ForumTopicModel(topicId = 42L, name = "Bug Reports", unreadReactionCount = 3),
+                )
+            val flow = createFlow(this, client, topicsCache)
+
+            var ok: Boolean? = null
+            flow.readAllForumTopicReactions(chatId, 42L) { ok = it }
+            advanceUntilIdle()
+
+            val sent = reqCaptor.value as TdApi.ReadAllForumTopicReactions
+            assertEquals(chatId, sent.chatId)
+            assertEquals(42, sent.forumTopicId)
+            assertEquals(true, ok)
+            assertEquals(2, topicsCache[chatId]?.get(0)?.unreadReactionCount)
+            assertEquals(0, topicsCache[chatId]?.get(1)?.unreadReactionCount)
+
+            topicsCache[chatId] =
+                topicsCache[chatId].orEmpty().map {
+                    if (it.topicId == 42L) it.copy(unreadReactionCount = 5) else it
+                }
+            nextResponse = TdApi.Error(403, "RIGHT_FORBIDDEN")
+            flow.readAllForumTopicReactions(chatId, 42L) { ok = it }
+            advanceUntilIdle()
+            assertEquals(false, ok)
+            assertEquals(5, topicsCache[chatId]?.get(1)?.unreadReactionCount)
+
+            // Zero ids are refused without a send.
+            flow.readAllForumTopicReactions(0L, 42L) { ok = it }
+            assertEquals(false, ok)
+            flow.readAllForumTopicReactions(chatId, 0L) { ok = it }
+            assertEquals(false, ok)
+        }
+
+    @Test
     fun readAllForumTopicPollVotesSendsRequestZeroesCacheAndRestoresOnError() =
         runTest(testDispatcher) {
             // Slice 567: explicit clear only; the
