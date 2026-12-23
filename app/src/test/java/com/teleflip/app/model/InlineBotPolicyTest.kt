@@ -212,6 +212,19 @@ class InlineBotPolicyTest {
         assertEquals("0:09", InlineVideoLabel.subtitle("", durationSeconds = 9))
         assertEquals("", InlineVideoLabel.subtitle("  ", durationSeconds = 0, width = 0, height = 720))
         assertEquals("", InlineVideoLabel.subtitle("", durationSeconds = -5, width = -1, height = -1))
+        assertEquals(
+            "Clip • 0:30 • 640×360 • clip.mkv • video/x-matroska",
+            InlineVideoLabel.subtitle(
+                "Clip",
+                durationSeconds = 30,
+                width = 640,
+                height = 360,
+                fileName = " clip.mkv ",
+                mimeType = " video/x-matroska ",
+            ),
+        )
+        assertEquals("video/mp4", InlineVideoLabel.subtitle("", mimeType = "video/mp4"))
+        assertEquals("Clip", InlineVideoLabel.subtitle("Clip", fileName = "Clip", mimeType = " "))
     }
 
     @Test

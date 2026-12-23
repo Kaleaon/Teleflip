@@ -256,23 +256,7 @@ class InlineBotEngine(
                 )
             }
             is TdApi.InlineQueryResultAnimation -> mapAnimation(result, queryId)
-            is TdApi.InlineQueryResultVideo ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.VIDEO,
-                    title = result.title.orEmpty().ifBlank { result.video?.fileName.orEmpty().ifBlank { "Video" } },
-                    subtitle =
-                        InlineVideoLabel.subtitle(
-                            description = result.description.orEmpty(),
-                            durationSeconds = result.video?.duration ?: 0,
-                            width = result.video?.width ?: 0,
-                            height = result.video?.height ?: 0,
-                            hasStickers = result.video?.hasStickers == true,
-                            supportsStreaming = result.video?.supportsStreaming == true,
-                            hasPreview = result.video?.minithumbnail != null || result.video?.thumbnail != null,
-                        ),
-                )
+            is TdApi.InlineQueryResultVideo -> mapVideo(result, queryId)
             is TdApi.InlineQueryResultDocument -> mapDocument(result, queryId)
             else -> mapSecondaryResult(result, queryId)
         }
@@ -425,6 +409,29 @@ class InlineBotEngine(
                 ),
         )
     }
+
+    private fun mapVideo(
+        result: TdApi.InlineQueryResultVideo,
+        queryId: Long,
+    ): InlineBotResult =
+        InlineBotResult(
+            id = result.id.orEmpty(),
+            queryId = queryId,
+            type = InlineBotResultType.VIDEO,
+            title = result.title.orEmpty().ifBlank { result.video?.fileName.orEmpty().ifBlank { "Video" } },
+            subtitle =
+                InlineVideoLabel.subtitle(
+                    description = result.description.orEmpty(),
+                    durationSeconds = result.video?.duration ?: 0,
+                    width = result.video?.width ?: 0,
+                    height = result.video?.height ?: 0,
+                    hasStickers = result.video?.hasStickers == true,
+                    supportsStreaming = result.video?.supportsStreaming == true,
+                    hasPreview = result.video?.minithumbnail != null || result.video?.thumbnail != null,
+                    fileName = if (result.title.isNullOrBlank()) "" else result.video?.fileName.orEmpty(),
+                    mimeType = result.video?.mimeType.orEmpty(),
+                ),
+        )
 
     private fun mapDocument(
         result: TdApi.InlineQueryResultDocument,
