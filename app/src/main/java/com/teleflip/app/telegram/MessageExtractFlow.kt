@@ -432,6 +432,9 @@ class MessageExtractFlow {
                         unclaimedPrizeCount = winners.unclaimedPrizeCount,
                         wasRefunded = winners.wasRefunded,
                         prizeDescription = winners.prizeDescription.orEmpty(),
+                        onlyNewMembers = winners.onlyNewMembers,
+                        actualWinnersSelectionDate =
+                            winners.actualWinnersSelectionDate,
                     ),
                 )
             }

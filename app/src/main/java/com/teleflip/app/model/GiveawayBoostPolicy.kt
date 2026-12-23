@@ -32,6 +32,8 @@ object GiveawayBoostPolicy {
         val unclaimedPrizeCount: Int = 0,
         val wasRefunded: Boolean = false,
         val prizeDescription: String = "",
+        val onlyNewMembers: Boolean = false,
+        val actualWinnersSelectionDate: Int = 0,
     )
 
     /** One prepaid giveaway waiting on a chat. */
@@ -81,23 +83,7 @@ object GiveawayBoostPolicy {
         val base =
             "🎁 [Giveaway: $winners × " +
                 prizeLabel(giveaway.monthCount, giveaway.starCount)
-        val picked =
-            if (giveaway.winnersSelectionDate > 0) {
-                " — winners picked " +
-                    java.text.SimpleDateFormat(
-                        "yyyy-MM-dd",
-                        java.util.Locale.US,
-                    ).apply {
-                        timeZone =
-                            java.util.TimeZone.getTimeZone("UTC")
-                    }.format(
-                        java.util.Date(
-                            giveaway.winnersSelectionDate * 1000L,
-                        ),
-                    )
-            } else {
-                ""
-            }
+        val picked = pickedLabel(giveaway.winnersSelectionDate)
         val extra =
             listOf(
                 giveaway.prizeDescription.trim(),
@@ -122,11 +108,16 @@ object GiveawayBoostPolicy {
             } else {
                 ""
             }
-        val description = winners.prizeDescription.trim()
-        val suffix = if (description.isBlank()) "" else " ($description)"
+        val picked = pickedLabel(winners.actualWinnersSelectionDate)
+        val extra =
+            listOf(
+                winners.prizeDescription.trim(),
+                if (winners.onlyNewMembers) "new members only" else "",
+            ).filter { it.isNotBlank() }
+        val suffix = if (extra.isEmpty()) "" else " (${extra.joinToString(", ")})"
         return "🏆 [Giveaway winners: $count × " +
             prizeLabel(winners.monthCount, winners.starCount) +
-            "$unclaimed$suffix]"
+            "$unclaimed$picked$suffix]"
     }
 
     /** Giveaway-completed service row. */
@@ -263,3 +254,20 @@ object GiveawayBoostPolicy {
         return if (parts.isEmpty()) "Premium" else parts.joinToString(", ")
     }
 }
+
+/** " — winners picked yyyy-MM-dd" (UTC), or "" when unset. */
+private fun pickedLabel(selectionDate: Int): String =
+    if (selectionDate > 0) {
+        " — winners picked " +
+            java.text.SimpleDateFormat(
+                "yyyy-MM-dd",
+                java.util.Locale.US,
+            ).apply {
+                timeZone =
+                    java.util.TimeZone.getTimeZone("UTC")
+            }.format(
+                java.util.Date(selectionDate * 1000L),
+            )
+    } else {
+        ""
+    }

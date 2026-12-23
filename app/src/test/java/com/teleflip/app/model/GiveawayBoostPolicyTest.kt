@@ -72,6 +72,20 @@ class GiveawayBoostPolicyTest {
                 GiveawayBoostPolicy.Winners(winnerCount = 5, wasRefunded = true),
             ),
         )
+        assertEquals(
+            "🏆 [Giveaway winners: 1 winner × 500 Stars" +
+                " — winners picked 2025-01-01" +
+                " (Holiday draw, new members only)]",
+            GiveawayBoostPolicy.winnersLabel(
+                GiveawayBoostPolicy.Winners(
+                    winnerCount = 1,
+                    starCount = 500,
+                    prizeDescription = "Holiday draw",
+                    onlyNewMembers = true,
+                    actualWinnersSelectionDate = 1735689600,
+                ),
+            ),
+        )
     }
 
     @Test
