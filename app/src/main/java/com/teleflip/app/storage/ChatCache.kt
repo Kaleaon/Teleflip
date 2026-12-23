@@ -1114,6 +1114,7 @@ data class CachedMessage(
     val videoNoteViewed: Boolean = false,
     val videoSupportsStreaming: Boolean = false,
     val videoHasStickers: Boolean = false,
+    val liveHeadingDegrees: Int = 0,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1162,7 +1163,7 @@ data class CachedMessage(
             effectIsPremium = effectIsPremium,
             venueTitle = venueTitle,
             venueAddress = venueAddress,
-            hasSpoiler = hasSpoiler,
+            hasSpoiler = hasSpoiler, liveHeadingDegrees = liveHeadingDegrees,
             senderUserId = senderUserId,
             isViewOnce = isViewOnce,
             isExpiredMedia = isExpiredMedia,
@@ -1216,7 +1217,7 @@ data class CachedMessage(
                 messageThreadId = model.messageThreadId,
                 selfDestructSeconds = model.selfDestructSeconds,
                 transcript = model.transcript, voiceNoteListened = model.voiceNoteListened, videoNoteViewed = model.videoNoteViewed,
-                videoSupportsStreaming = model.videoSupportsStreaming, videoHasStickers = model.videoHasStickers,
+                videoSupportsStreaming = model.videoSupportsStreaming, videoHasStickers = model.videoHasStickers, liveHeadingDegrees = model.liveHeadingDegrees,
                 starCount = model.starCount,
                 isPaidMediaLocked = model.isPaidMediaLocked,
                 mediaMimeType = model.mediaMimeType,
@@ -2267,6 +2268,7 @@ object ChatCacheCodec {
         w.booleanField("videoNoteViewed", message.videoNoteViewed)
         w.booleanField("videoSupportsStreaming", message.videoSupportsStreaming)
         w.booleanField("videoHasStickers", message.videoHasStickers)
+        w.intField("liveHeadingDegrees", message.liveHeadingDegrees)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2360,7 +2362,7 @@ object ChatCacheCodec {
             effectIsPremium = fieldBoolean(fields, "effectIsPremium", false),
             venueTitle = fieldString(fields, "venueTitle", ""),
             venueAddress = fieldString(fields, "venueAddress", ""),
-            hasSpoiler = fieldBoolean(fields, "hasSpoiler", false),
+            hasSpoiler = fieldBoolean(fields, "hasSpoiler", false), liveHeadingDegrees = fieldInt(fields, "liveHeadingDegrees", 0),
             isViewOnce = fieldBoolean(fields, "isViewOnce", false),
             isExpiredMedia = fieldBoolean(fields, "isExpiredMedia", false),
             dateSeconds = fieldInt(fields, "dateSeconds", 0), videoNoteViewed = fieldBoolean(fields, "videoNoteViewed", false),

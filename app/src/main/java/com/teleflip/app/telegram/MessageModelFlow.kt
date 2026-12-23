@@ -498,7 +498,7 @@ class MessageModelFlow(
                 liveExpiresInSeconds = (content as? TdApi.MessageLiveLocation)?.expiresIn ?: 0,
                 venueTitle = (content as? TdApi.MessageVenue)?.venue?.title ?: "",
                 venueAddress = (content as? TdApi.MessageVenue)?.venue?.address ?: "",
-                pollQuestion = pollData.question,
+                pollQuestion = pollData.question, liveHeadingDegrees = (content as? TdApi.MessageLiveLocation)?.location?.heading ?: 0,
                 pollOptions = pollData.options,
                 pollIsAnonymous = pollData.isAnonymous,
                 pollIsClosed = pollData.isClosed,

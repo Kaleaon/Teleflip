@@ -739,16 +739,13 @@ class MessageAdapter(
                                 message.livePeriodSeconds,
                                 message.liveExpiresInSeconds,
                                 message.locationAccuracyMeters,
+                                message.liveHeadingDegrees,
                             )
                         }
                     tvMedia.text =
                         locationLabel +
                         LiveLocationViewedLabel.metaSuffix(viewed).orEmpty()
-                    tvMedia.contentDescription =
-                        LiveLocationViewedLabel.contentDescription(
-                            viewed,
-                            locationLabel,
-                        )
+                    tvMedia.contentDescription = LiveLocationViewedLabel.contentDescription(viewed, locationLabel)
                 }
                 MediaType.PHOTO -> {
                     ViewCompat.setStateDescription(tvMedia, null)

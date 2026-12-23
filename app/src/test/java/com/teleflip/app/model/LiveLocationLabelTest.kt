@@ -53,6 +53,50 @@ class LiveLocationLabelTest {
     }
 
     @Test
+    fun knownHeadingIsShownAndUnknownIsNot() {
+        assertEquals(
+            "📍 [Live location: 40.6936, -89.5890 • heading NE (45°) • 12m left]",
+            LiveLocationLabel.format(
+                40.6936,
+                -89.5890,
+                livePeriodSeconds = 3600,
+                liveExpiresInSeconds = 754,
+                headingDegrees = 45,
+            ),
+        )
+        assertEquals(
+            "📍 [Live location ended: 40.6936, -89.5890 • heading N (360°)]",
+            LiveLocationLabel.format(
+                40.6936,
+                -89.5890,
+                livePeriodSeconds = 3600,
+                liveExpiresInSeconds = 0,
+                headingDegrees = 360,
+            ),
+        )
+        assertEquals(
+            "📍 [Live location: 40.6936, -89.5890 • 12m left]",
+            LiveLocationLabel.format(
+                40.6936,
+                -89.5890,
+                livePeriodSeconds = 3600,
+                liveExpiresInSeconds = 754,
+                headingDegrees = 0,
+            ),
+        )
+        assertEquals(
+            "📍 [Location: 40.6936, -89.5890]",
+            LiveLocationLabel.format(
+                40.6936,
+                -89.5890,
+                livePeriodSeconds = 0,
+                liveExpiresInSeconds = 0,
+                headingDegrees = 45,
+            ),
+        )
+    }
+
+    @Test
     fun remainingFormatsCompactly() {
         assertEquals("45s", LiveLocationLabel.remaining(45))
         assertEquals("1m", LiveLocationLabel.remaining(60))

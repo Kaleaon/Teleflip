@@ -82,7 +82,7 @@ class ChatCacheTest {
             pollAllowsMultipleAnswers = true,
             pollCanAddOption = true,
             pollDescription = "Pick one for Friday.",
-            pollMediaKind = "photo", videoHasStickers = true,
+            pollMediaKind = "photo", videoHasStickers = true, liveHeadingDegrees = 45,
             locationAccuracyMeters = 12.5, videoStartTimestampSeconds = 83, voiceNoteListened = true, videoNoteViewed = true, videoSupportsStreaming = true,
             pollMembersOnly = true,
             pollVoteRestriction = "country:US",
@@ -302,7 +302,7 @@ class ChatCacheTest {
         val chat = ChatCacheCodec.decodeChat("{\"id\": 5, \"chatType\": \"DIRECT\"}")
         assertNull(chat?.avatarPath)
         val message = ChatCacheCodec.decodeMessage("{\"id\": 6, \"chatId\": 5, \"status\": \"SENT\", \"mediaType\": \"PHOTO\"}")
-        assertNull(message?.mediaFilePath)
+        assertTrue(message?.mediaFilePath == null && message?.liveHeadingDegrees == 0)
     }
 
     @Test

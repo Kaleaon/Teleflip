@@ -2013,6 +2013,11 @@ data class MessageModel(
     // (0 expires = sharing ended); both 0 for a static pin.
     val livePeriodSeconds: Int = 0,
     val liveExpiresInSeconds: Int = 0,
+    // Direction of travel in degrees (TDLib
+    // LiveLocation.heading, slice 589); 0 =
+    // unknown / legacy cache, so no heading is
+    // ever invented. Display only.
+    val liveHeadingDegrees: Int = 0,
     // True once UpdateMessageLiveLocationViewed reports
     // someone viewed this outgoing live location.
     // Live-only: TdApi.Message has no such field, so a

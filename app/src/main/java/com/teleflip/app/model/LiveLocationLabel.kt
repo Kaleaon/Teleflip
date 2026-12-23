@@ -22,17 +22,34 @@ object LiveLocationLabel {
         livePeriodSeconds: Int,
         liveExpiresInSeconds: Int,
         accuracyMeters: Double = 0.0,
+        headingDegrees: Int = 0,
     ): String {
         val coords = String.format(Locale.US, "%.4f, %.4f", latitude, longitude)
         val accuracy =
             LocationAccuracyLabel.suffix(accuracyMeters)?.let { " • $it" }.orEmpty()
+        val heading = headingSuffix(headingDegrees)
         return when {
             livePeriodSeconds <= 0 -> "📍 [Location: $coords$accuracy]"
             liveExpiresInSeconds > 0 ->
-                "📍 [Live location: $coords$accuracy • ${remaining(liveExpiresInSeconds)} left]"
-            else -> "📍 [Live location ended: $coords$accuracy]"
+                "📍 [Live location: $coords$accuracy$heading • ${remaining(liveExpiresInSeconds)} left]"
+            else -> "📍 [Live location ended: $coords$accuracy$heading]"
         }
     }
+
+    /**
+     * Direction of travel (LiveLocation.heading, slice 589):
+     * TDLib reports 1-360 degrees, 0 when unknown, so only a
+     * positive heading is shown, as compass point plus degrees
+     * a keypad user can read at a glance. Display only.
+     */
+    fun headingSuffix(headingDegrees: Int): String {
+        if (headingDegrees <= 0) return ""
+        val normalized = headingDegrees % 360
+        val point = COMPASS_POINTS[(normalized + 22) / 45 % COMPASS_POINTS.size]
+        return " • heading $point ($headingDegrees°)"
+    }
+
+    private val COMPASS_POINTS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
     /** Compact remaining-time text: 45s, 12m, 1h 5m, 8h. */
     fun remaining(seconds: Int): String =

@@ -212,6 +212,7 @@ class MessageExtractFlow {
                     locationAccuracyMeters = extractLocationAccuracy(content),
                     livePeriodSeconds = content.location?.livePeriod ?: model.livePeriodSeconds,
                     liveExpiresInSeconds = content.expiresIn,
+                    liveHeadingDegrees = content.location?.heading ?: model.liveHeadingDegrees,
                 )
             else -> model
         }
