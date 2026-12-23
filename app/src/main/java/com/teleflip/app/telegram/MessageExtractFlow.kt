@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.calls.CallLabels
 import com.teleflip.app.model.ChecklistTask
+import com.teleflip.app.model.ContactCardLabel
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
@@ -551,7 +552,12 @@ class MessageExtractFlow {
             TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text
             TdApi.MessageContact.CONSTRUCTOR -> {
                 val c = (content as TdApi.MessageContact).contact
-                "Contact: ${c.firstName} ${c.lastName}\n${c.phoneNumber}".trim()
+                ContactCardLabel.format(
+                    firstName = c.firstName.orEmpty(),
+                    lastName = c.lastName.orEmpty(),
+                    phoneNumber = c.phoneNumber.orEmpty(),
+                    hasVcard = !c.vcard.isNullOrBlank(),
+                )
             }
             TdApi.MessageVoiceNote.CONSTRUCTOR -> "🎤 [Voice Note]"
             TdApi.MessageLocation.CONSTRUCTOR -> "📍 [Location]"
