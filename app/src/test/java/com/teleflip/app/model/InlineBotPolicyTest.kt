@@ -137,6 +137,17 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals(
+            "photo with stickers • animation with stickers",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasPhoto = true,
+                hasAnimation = true,
+                photoHasStickers = true,
+                animationHasStickers = true,
+            ),
+        )
+        assertEquals(
             "with photo • animation 320×240",
             InlineBotPolicy.gameSubtitle(
                 "Chess",

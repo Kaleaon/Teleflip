@@ -149,7 +149,7 @@ object InlineBotPolicy {
     }
 
     /**
-     * Inline game result subtitle (slices 598, 621). The game's
+     * Inline game result subtitle (slices 598, 621, 631). The game's
      * [text], [shortName] and photo/animation presence were
      * dropped at mapping, so the drawer row showed only the
      * description — never the identifier or that artwork came
@@ -175,6 +175,8 @@ object InlineBotPolicy {
         animationHeight: Int = 0,
         animationDurationSeconds: Int = 0,
         animationSizeBytes: Long = 0L,
+        photoHasStickers: Boolean = false,
+        animationHasStickers: Boolean = false,
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
@@ -184,7 +186,7 @@ object InlineBotPolicy {
         if (body.isNotEmpty()) parts += body
         val short = shortName.trim()
         if (short.isNotEmpty() && !short.equals(name, ignoreCase = true)) parts += short
-        val photo = InlineGameArtworkLabel.photoLabel(hasPhoto, photoWidth, photoHeight, photoSizeBytes)
+        val photo = InlineGameArtworkLabel.photoLabel(hasPhoto, photoWidth, photoHeight, photoSizeBytes, photoHasStickers)
         val animation =
             InlineGameArtworkLabel.animationLabel(
                 hasAnimation,
@@ -192,6 +194,7 @@ object InlineBotPolicy {
                 animationHeight,
                 animationDurationSeconds,
                 animationSizeBytes,
+                animationHasStickers,
             )
         if (photo == "with photo" && animation == "with animation") {
             parts += "with photo and animation"

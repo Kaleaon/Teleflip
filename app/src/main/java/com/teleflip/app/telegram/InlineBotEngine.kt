@@ -369,6 +369,8 @@ class InlineBotEngine(
                     animationHeight = anim?.height ?: 0,
                     animationDurationSeconds = anim?.duration ?: 0,
                     animationSizeBytes = anim?.animation?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    photoHasStickers = game?.photo?.hasStickers == true,
+                    animationHasStickers = anim?.hasStickers == true,
                 ),
         )
     }
