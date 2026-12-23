@@ -740,6 +740,7 @@ class MessageAdapter(
                                 message.liveExpiresInSeconds,
                                 message.locationAccuracyMeters,
                                 message.liveHeadingDegrees,
+                                message.liveProximityRadiusMeters,
                             )
                         }
                     tvMedia.text =

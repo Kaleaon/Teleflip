@@ -213,6 +213,7 @@ class MessageExtractFlow {
                     livePeriodSeconds = content.location?.livePeriod ?: model.livePeriodSeconds,
                     liveExpiresInSeconds = content.expiresIn,
                     liveHeadingDegrees = content.location?.heading ?: model.liveHeadingDegrees,
+                    liveProximityRadiusMeters = content.location?.proximityAlertRadius ?: model.liveProximityRadiusMeters,
                 )
             else -> model
         }

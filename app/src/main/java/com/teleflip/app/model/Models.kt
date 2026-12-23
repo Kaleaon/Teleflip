@@ -2018,6 +2018,11 @@ data class MessageModel(
     // unknown / legacy cache, so no heading is
     // ever invented. Display only.
     val liveHeadingDegrees: Int = 0,
+    // Proximity-alert radius in meters (TDLib
+    // LiveLocation.proximityAlertRadius, slice
+    // 590); 0 = no alert / legacy cache, so no
+    // alert is ever invented. Display only.
+    val liveProximityRadiusMeters: Int = 0,
     // True once UpdateMessageLiveLocationViewed reports
     // someone viewed this outgoing live location.
     // Live-only: TdApi.Message has no such field, so a

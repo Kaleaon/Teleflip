@@ -23,15 +23,17 @@ object LiveLocationLabel {
         liveExpiresInSeconds: Int,
         accuracyMeters: Double = 0.0,
         headingDegrees: Int = 0,
+        proximityRadiusMeters: Int = 0,
     ): String {
         val coords = String.format(Locale.US, "%.4f, %.4f", latitude, longitude)
         val accuracy =
             LocationAccuracyLabel.suffix(accuracyMeters)?.let { " • $it" }.orEmpty()
         val heading = headingSuffix(headingDegrees)
+        val proximity = proximitySuffix(proximityRadiusMeters)
         return when {
             livePeriodSeconds <= 0 -> "📍 [Location: $coords$accuracy]"
             liveExpiresInSeconds > 0 ->
-                "📍 [Live location: $coords$accuracy$heading • ${remaining(liveExpiresInSeconds)} left]"
+                "📍 [Live location: $coords$accuracy$heading$proximity • ${remaining(liveExpiresInSeconds)} left]"
             else -> "📍 [Live location ended: $coords$accuracy$heading]"
         }
     }
@@ -48,6 +50,18 @@ object LiveLocationLabel {
         val point = COMPASS_POINTS[(normalized + 22) / 45 % COMPASS_POINTS.size]
         return " • heading $point ($headingDegrees°)"
     }
+
+    /**
+     * Proximity alert (LiveLocation
+     * .proximityAlertRadius, slice 590): a
+     * positive radius means an alert fires when
+     * another chat member comes within it, so
+     * only a live share claims one — an ended
+     * share or static pin never does, and 0
+     * (no alert / legacy cache) stays silent.
+     * Display only; nothing is fetched.
+     */
+    fun proximitySuffix(proximityRadiusMeters: Int): String = if (proximityRadiusMeters > 0) " • proximity alert within $proximityRadiusMeters m" else ""
 
     private val COMPASS_POINTS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 

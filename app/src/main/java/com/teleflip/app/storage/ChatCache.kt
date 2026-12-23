@@ -1115,6 +1115,7 @@ data class CachedMessage(
     val videoSupportsStreaming: Boolean = false,
     val videoHasStickers: Boolean = false,
     val liveHeadingDegrees: Int = 0,
+    val liveProximityRadiusMeters: Int = 0,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1163,7 +1164,7 @@ data class CachedMessage(
             effectIsPremium = effectIsPremium,
             venueTitle = venueTitle,
             venueAddress = venueAddress,
-            hasSpoiler = hasSpoiler, liveHeadingDegrees = liveHeadingDegrees,
+            hasSpoiler = hasSpoiler, liveHeadingDegrees = liveHeadingDegrees, liveProximityRadiusMeters = liveProximityRadiusMeters,
             senderUserId = senderUserId,
             isViewOnce = isViewOnce,
             isExpiredMedia = isExpiredMedia,
@@ -1218,7 +1219,7 @@ data class CachedMessage(
                 selfDestructSeconds = model.selfDestructSeconds,
                 transcript = model.transcript, voiceNoteListened = model.voiceNoteListened, videoNoteViewed = model.videoNoteViewed,
                 videoSupportsStreaming = model.videoSupportsStreaming, videoHasStickers = model.videoHasStickers, liveHeadingDegrees = model.liveHeadingDegrees,
-                starCount = model.starCount,
+                starCount = model.starCount, liveProximityRadiusMeters = model.liveProximityRadiusMeters,
                 isPaidMediaLocked = model.isPaidMediaLocked,
                 mediaMimeType = model.mediaMimeType,
                 stickerFormat = model.stickerFormat,
@@ -2269,6 +2270,7 @@ object ChatCacheCodec {
         w.booleanField("videoSupportsStreaming", message.videoSupportsStreaming)
         w.booleanField("videoHasStickers", message.videoHasStickers)
         w.intField("liveHeadingDegrees", message.liveHeadingDegrees)
+        w.intField("liveProximityRadiusMeters", message.liveProximityRadiusMeters)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2351,7 +2353,7 @@ object ChatCacheCodec {
             messageThreadId = fieldLong(fields, "messageThreadId", 0L),
             selfDestructSeconds = fieldInt(fields, "selfDestructSeconds", 0),
             transcript = fieldString(fields, "transcript", ""), voiceNoteListened = fieldBoolean(fields, "voiceNoteListened", false),
-            starCount = fieldLong(fields, "starCount", 0L),
+            starCount = fieldLong(fields, "starCount", 0L), liveProximityRadiusMeters = fieldInt(fields, "liveProximityRadiusMeters", 0),
             isPaidMediaLocked = fieldBoolean(fields, "isPaidMediaLocked", false),
             mediaMimeType = fieldString(fields, "mediaMimeType", ""),
             stickerFormat = fieldString(fields, "stickerFormat", ""),
