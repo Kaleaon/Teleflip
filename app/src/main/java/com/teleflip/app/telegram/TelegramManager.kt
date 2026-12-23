@@ -1774,6 +1774,12 @@ class TelegramManager(
         text: String,
     ): Result<Unit> = pollDiceFlow.addPollOption(chatId, messageId, text)
 
+    suspend fun deletePollOption(
+        chatId: Long,
+        messageId: Long,
+        optionId: String,
+    ): Result<Unit> = pollDiceFlow.deletePollOption(chatId, messageId, optionId)
+
     @Suppress("LongParameterList")
     fun sendChecklist(
         chatId: Long,

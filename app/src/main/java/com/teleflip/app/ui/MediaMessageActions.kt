@@ -12,6 +12,7 @@ import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PollAddOptionPolicy
+import com.teleflip.app.model.PollDeleteOptionPolicy
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.update.SystemUpdateInstaller
@@ -360,6 +361,20 @@ class MediaMessageActions(
                 },
             )
         }
+        val deletable =
+            PollDeleteOptionPolicy.deletableOptions(
+                msg.pollOptions,
+                msg.pollIsQuiz,
+                msg.pollIsClosed,
+                telegramManager.currentUser.value?.userId,
+            )
+        if (deletable.isNotEmpty()) {
+            options.add(
+                MenuOption(options.size + 1, "🗑 Delete My Option") {
+                    showDeletePollOptionMenu(msg, deletable)
+                },
+            )
+        }
         if (msg.isOutbound) {
             options.add(
                 MenuOption(options.size + 1, "🛑 Close / Stop Poll") {
@@ -394,6 +409,41 @@ class MediaMessageActions(
                 }
             }
         }.show()
+    }
+
+    private fun showDeletePollOptionMenu(
+        msg: MessageModel,
+        deletable: List<PollOption>,
+    ) {
+        val options =
+            deletable.mapIndexed { idx, opt ->
+                MenuOption(idx + 1, "🗑 ${opt.text}") {
+                    confirmDeletePollOption(msg, opt)
+                }
+            }
+        showOptionsDialog("Delete My Option", options, 0)
+    }
+
+    private fun confirmDeletePollOption(
+        msg: MessageModel,
+        option: PollOption,
+    ) {
+        val options =
+            listOf(
+                MenuOption(1, "🗑 Delete '${option.text}'") {
+                    activity.lifecycleScope.launch {
+                        val result = telegramManager.deletePollOption(msg.chatId, msg.id, option.id)
+                        if (activity.isFinishing || activity.isDestroyed) return@launch
+                        result
+                            .onSuccess { notify("Option deleted: ${option.text}", false) }
+                            .onFailure { failure ->
+                                notify(failure.message ?: "Could not delete that option", true)
+                            }
+                    }
+                },
+                MenuOption(2, "Cancel") {},
+            )
+        showOptionsDialog("Delete this option?", options, 0)
     }
 
     private fun showPollVotersOptionMenu(msg: MessageModel) {

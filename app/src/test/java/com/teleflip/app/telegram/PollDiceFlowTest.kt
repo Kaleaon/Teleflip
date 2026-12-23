@@ -75,6 +75,37 @@ class PollDiceFlowTest {
         }
 
     @Test
+    fun deletePollOptionSendsOptionId() =
+        runBlocking {
+            val queries = mutableListOf<TdApi.Function<*>>()
+            val result = flow(response = TdApi.Ok(), queries = queries).deletePollOption(55L, 99L, "opt-2")
+            assertTrue(result.isSuccess)
+            val request = queries.single() as TdApi.DeletePollOption
+            assertEquals(55L, request.chatId)
+            assertEquals(99L, request.messageId)
+            assertEquals("opt-2", request.optionId)
+        }
+
+    @Test
+    fun deletePollOptionReportsServerRefusal() =
+        runBlocking {
+            val result =
+                flow(response = TdApi.Error(400, "POLL_OPTION_DELETE_FORBIDDEN"))
+                    .deletePollOption(55L, 99L, "opt-2")
+            assertTrue(result.isFailure)
+            assertEquals("POLL_OPTION_DELETE_FORBIDDEN", result.exceptionOrNull()?.message)
+        }
+
+    @Test
+    fun deletePollOptionRefusesBlankWithoutRequest() =
+        runBlocking {
+            val queries = mutableListOf<TdApi.Function<*>>()
+            val result = flow(queries = queries).deletePollOption(55L, 99L, "  ")
+            assertTrue(result.isFailure)
+            assertTrue(queries.isEmpty())
+        }
+
+    @Test
     fun addPollOptionRefusesBlankWithoutRequest() =
         runBlocking {
             val queries = mutableListOf<TdApi.Function<*>>()

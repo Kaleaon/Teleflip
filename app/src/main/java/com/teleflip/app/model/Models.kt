@@ -12,6 +12,13 @@ data class PollOption(
     val voterCount: Int = 0,
     val votePercentage: Int = 0,
     val isChosen: Boolean = false,
+    // Slice 565: TdApi.PollOption.id and the user who
+    // added the option (author, when a user). Empty/0
+    // mean unknown (original options, legacy cache);
+    // they exist so an option you added can be deleted
+    // again via DeletePollOption.
+    val id: String = "",
+    val authorUserId: Long = 0L,
 )
 
 data class GroupMember(

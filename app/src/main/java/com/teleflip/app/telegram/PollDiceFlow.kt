@@ -220,6 +220,34 @@ class PollDiceFlow(
         }
     }
 
+    /**
+     * Deletes one option you added to an open regular
+     * poll (slice 565). The result is the server's
+     * answer, reported truthfully by the caller; a
+     * blank option id is refused without a request.
+     */
+    suspend fun deletePollOption(
+        chatId: Long,
+        messageId: Long,
+        optionId: String,
+    ): Result<Unit> {
+        if (optionId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Option cannot be empty"))
+        }
+        return try {
+            when (val response = sendQuery(TdApi.DeletePollOption(chatId, messageId, optionId))) {
+                is TdApi.Ok -> Result.success(Unit)
+                is TdApi.Error -> Result.failure(IllegalStateException(response.message))
+                else -> Result.failure(IllegalStateException("Unexpected delete-option response"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(tag, "deletePollOption TDLib call failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
     fun stopPoll(
         chatId: Long,
         messageId: Long,

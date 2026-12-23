@@ -1413,6 +1413,14 @@ private class JsonObjectWriter(
             out.append(option.votePercentage.toString())
             out.append(",\"isChosen\":")
             out.append(if (option.isChosen) "true" else "false")
+            if (option.id.isNotEmpty()) {
+                out.append(",\"id\":")
+                appendJsonQuoted(out, option.id)
+            }
+            if (option.authorUserId != 0L) {
+                out.append(",\"authorUserId\":")
+                out.append(option.authorUserId.toString())
+            }
             out.append('}')
         }
         out.append(']')
@@ -1704,6 +1712,8 @@ private fun fieldPollOptions(
             voterCount = fieldInt(typed, "voterCount", 0),
             votePercentage = fieldInt(typed, "votePercentage", 0),
             isChosen = fieldBoolean(typed, "isChosen", false),
+            id = fieldString(typed, "id", ""),
+            authorUserId = fieldLong(typed, "authorUserId", 0L),
         )
     }
 }

@@ -391,7 +391,14 @@ class MessageModelFlow(
 
     fun pollOptions(poll: TdApi.Poll): List<PollOption> =
         poll.options.map { option ->
-            PollOption(option.text.text, option.voterCount, option.votePercentage, option.isChosen)
+            PollOption(
+                text = option.text.text,
+                voterCount = option.voterCount,
+                votePercentage = option.votePercentage,
+                isChosen = option.isChosen,
+                id = option.id.orEmpty(),
+                authorUserId = (option.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
+            )
         }
 
     private fun extractForwardedFrom(forwardInfo: TdApi.MessageForwardInfo?): String {
@@ -773,6 +780,8 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
                 voterCount = opt.voterCount,
                 votePercentage = opt.votePercentage,
                 isChosen = opt.isChosen,
+                id = opt.id.orEmpty(),
+                authorUserId = (opt.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
             )
         } ?: emptyList()
 
