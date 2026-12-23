@@ -258,6 +258,7 @@ class MessageExtractFlow {
                     invoiceCurrency = content.currency.orEmpty(),
                     invoiceTotalAmount = content.totalAmount,
                     invoiceIsTest = content.isTest,
+                    invoiceNeedShippingAddress = content.needShippingAddress,
                     invoiceReceiptMessageId = content.receiptMessageId,
                 )
             is TdApi.MessagePaymentSuccessful ->
@@ -346,6 +347,7 @@ class MessageExtractFlow {
                         totalAmount = invoice.totalAmount,
                         isTest = invoice.isTest,
                         isPaid = invoice.receiptMessageId != 0L,
+                        needShippingAddress = invoice.needShippingAddress,
                     ),
                 )
             }

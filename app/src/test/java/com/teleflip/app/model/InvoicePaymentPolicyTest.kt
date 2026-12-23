@@ -55,6 +55,37 @@ class InvoicePaymentPolicyTest {
     }
 
     @Test
+    fun shippingAddressNeedShowsOnlyOnUnpaidInvoices() {
+        val unpaid =
+            InvoicePaymentPolicy.formatInvoiceText(
+                InvoicePaymentPolicy.InvoiceDisplay(
+                    title = "Printed Poster",
+                    description = "",
+                    currency = "USD",
+                    totalAmount = 2500L,
+                    needShippingAddress = true,
+                ),
+            )
+        assertTrue(unpaid.contains("Needs shipping address"))
+        val paid =
+            InvoicePaymentPolicy.formatInvoiceText(
+                InvoicePaymentPolicy.InvoiceDisplay(
+                    title = "Printed Poster",
+                    description = "",
+                    currency = "USD",
+                    totalAmount = 2500L,
+                    isPaid = true,
+                    needShippingAddress = true,
+                ),
+            )
+        assertFalse(paid.contains("Needs shipping address"))
+        val badge = InvoicePaymentPolicy.formatInvoiceBadge("USD", 2500L, isTest = false, isPaid = false, needShippingAddress = true)
+        assertTrue(badge.contains("Needs shipping address"))
+        val plainBadge = InvoicePaymentPolicy.formatInvoiceBadge("USD", 2500L, isTest = false, isPaid = false)
+        assertFalse(plainBadge.contains("shipping"))
+    }
+
+    @Test
     fun formatReceiptTextAndBadgeIncludeItemAmountCurrencyAndRecurringStatus() {
         val normal =
             InvoicePaymentPolicy.formatReceiptText(

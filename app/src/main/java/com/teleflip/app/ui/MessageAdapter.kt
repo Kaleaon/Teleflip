@@ -878,6 +878,7 @@ class MessageAdapter(
                             totalAmount = message.invoiceTotalAmount,
                             isTest = message.invoiceIsTest,
                             isPaid = message.invoiceReceiptMessageId != 0L,
+                            needShippingAddress = message.invoiceNeedShippingAddress,
                         )
                 }
                 MediaType.PAYMENT_RECEIPT -> {

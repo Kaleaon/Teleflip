@@ -1116,6 +1116,7 @@ data class CachedMessage(
     val videoHasStickers: Boolean = false,
     val liveHeadingDegrees: Int = 0,
     val liveProximityRadiusMeters: Int = 0,
+    val invoiceNeedShippingAddress: Boolean = false,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1165,6 +1166,7 @@ data class CachedMessage(
             venueTitle = venueTitle,
             venueAddress = venueAddress,
             hasSpoiler = hasSpoiler, liveHeadingDegrees = liveHeadingDegrees, liveProximityRadiusMeters = liveProximityRadiusMeters,
+            invoiceNeedShippingAddress = invoiceNeedShippingAddress,
             senderUserId = senderUserId,
             isViewOnce = isViewOnce,
             isExpiredMedia = isExpiredMedia,
@@ -1220,6 +1222,7 @@ data class CachedMessage(
                 transcript = model.transcript, voiceNoteListened = model.voiceNoteListened, videoNoteViewed = model.videoNoteViewed,
                 videoSupportsStreaming = model.videoSupportsStreaming, videoHasStickers = model.videoHasStickers, liveHeadingDegrees = model.liveHeadingDegrees,
                 starCount = model.starCount, liveProximityRadiusMeters = model.liveProximityRadiusMeters,
+                invoiceNeedShippingAddress = model.invoiceNeedShippingAddress,
                 isPaidMediaLocked = model.isPaidMediaLocked,
                 mediaMimeType = model.mediaMimeType,
                 stickerFormat = model.stickerFormat,
@@ -2271,6 +2274,7 @@ object ChatCacheCodec {
         w.booleanField("videoHasStickers", message.videoHasStickers)
         w.intField("liveHeadingDegrees", message.liveHeadingDegrees)
         w.intField("liveProximityRadiusMeters", message.liveProximityRadiusMeters)
+        w.booleanField("invoiceNeedShippingAddress", message.invoiceNeedShippingAddress)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2354,6 +2358,7 @@ object ChatCacheCodec {
             selfDestructSeconds = fieldInt(fields, "selfDestructSeconds", 0),
             transcript = fieldString(fields, "transcript", ""), voiceNoteListened = fieldBoolean(fields, "voiceNoteListened", false),
             starCount = fieldLong(fields, "starCount", 0L), liveProximityRadiusMeters = fieldInt(fields, "liveProximityRadiusMeters", 0),
+            invoiceNeedShippingAddress = fieldBoolean(fields, "invoiceNeedShippingAddress", false),
             isPaidMediaLocked = fieldBoolean(fields, "isPaidMediaLocked", false),
             mediaMimeType = fieldString(fields, "mediaMimeType", ""),
             stickerFormat = fieldString(fields, "stickerFormat", ""),

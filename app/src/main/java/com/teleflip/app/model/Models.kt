@@ -2237,6 +2237,12 @@ data class MessageModel(
     val invoiceCurrency: String = "",
     val invoiceTotalAmount: Long = 0L,
     val invoiceIsTest: Boolean = false,
+    // True when the seller needs a shipping address
+    // at checkout (TDLib MessageInvoice.needShipping-
+    // Address, slice 591); false = not needed /
+    // legacy cache, so it is never invented.
+    // Display only.
+    val invoiceNeedShippingAddress: Boolean = false,
     val invoiceReceiptMessageId: Long = 0L,
     val paymentReceiptInvoiceChatId: Long = 0L,
     val paymentReceiptInvoiceMessageId: Long = 0L,
