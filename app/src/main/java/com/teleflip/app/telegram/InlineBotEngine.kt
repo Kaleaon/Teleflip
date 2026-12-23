@@ -375,6 +375,7 @@ class InlineBotEngine(
                     mimeType = note?.mimeType.orEmpty(),
                     hasWaveform = note?.waveform?.isNotEmpty() == true,
                     hasTranscript = !transcript?.text.isNullOrBlank(),
+                    sizeBytes = note?.voice?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
                 ),
         )
     }

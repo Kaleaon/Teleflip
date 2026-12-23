@@ -207,7 +207,7 @@ class InlineBotEngineTest {
                     "6",
                     TdApi.Audio(125, "Track", "Artist", "track.mp3", "audio/mpeg", TdApi.Minithumbnail(), null, null, audioFile),
                 ),
-                TdApi.InlineQueryResultVoiceNote("7", TdApi.VoiceNote().apply { duration = 12 }, "Memo"),
+                TdApi.InlineQueryResultVoiceNote("7", TdApi.VoiceNote(12, null, "audio/ogg", null, TdApi.File(0, 1024L, 524_288L, null, null)), "Memo"),
                 TdApi.InlineQueryResultSticker("8", TdApi.Sticker().apply { emoji = "🔥" }),
                 TdApi.InlineQueryResultContact(
                     "9",
@@ -256,6 +256,7 @@ class InlineBotEngineTest {
         )
         assertEquals("Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • with album cover", mapped[5].title to mapped[5].subtitle)
         assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • with preview", mapped[4].title to mapped[4].subtitle)
+        assertEquals("Memo" to "0:12 • audio/ogg • 512 KB", mapped[6].title to mapped[6].subtitle)
         assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].title to mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • with thumbnail", mapped[9].subtitle)
         assertEquals("Cafe", mapped[10].title)
