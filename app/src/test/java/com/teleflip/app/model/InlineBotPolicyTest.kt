@@ -120,6 +120,33 @@ class InlineBotPolicyTest {
             "Chess • with animation",
             InlineBotPolicy.gameSubtitle("Chess", "Chess", text = "Chess", shortName = "chess", hasAnimation = true),
         )
+        assertEquals(
+            "Play chess • photo 800×600, 120 KB • animation 320×240, 0:03, 1.0 MB",
+            InlineBotPolicy.gameSubtitle(
+                title = "Chess",
+                description = "Play chess",
+                hasPhoto = true,
+                hasAnimation = true,
+                photoWidth = 800,
+                photoHeight = 600,
+                photoSizeBytes = 122_880L,
+                animationWidth = 320,
+                animationHeight = 240,
+                animationDurationSeconds = 3,
+                animationSizeBytes = 1_048_576L,
+            ),
+        )
+        assertEquals(
+            "with photo • animation 320×240",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasPhoto = true,
+                hasAnimation = true,
+                animationWidth = 320,
+                animationHeight = 240,
+            ),
+        )
     }
 
     @Test

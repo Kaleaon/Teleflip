@@ -149,15 +149,18 @@ object InlineBotPolicy {
     }
 
     /**
-     * Inline game result subtitle (slice 598). The game's [text],
-     * [shortName] and photo/animation presence were dropped at
-     * mapping, so the drawer row showed only the description —
-     * never the identifier or that artwork came with it, unlike
-     * message rows since slice 597. Defaults keep old rows
-     * identical; [text] repeating the title or description and a
-     * [shortName] repeating the title are not shown twice.
-     * Display only; nothing is opened or fetched.
+     * Inline game result subtitle (slices 598, 621). The game's
+     * [text], [shortName] and photo/animation presence were
+     * dropped at mapping, so the drawer row showed only the
+     * description — never the identifier or that artwork came
+     * with it, unlike message rows since slice 597; the
+     * artwork's dimensions, duration, and sizes were likewise
+     * dropped. Defaults keep old rows identical; [text]
+     * repeating the title or description and a [shortName]
+     * repeating the title are not shown twice. Display only;
+     * nothing is opened or fetched.
      */
+    @Suppress("LongParameterList")
     fun gameSubtitle(
         title: String,
         description: String,
@@ -165,6 +168,13 @@ object InlineBotPolicy {
         shortName: String = "",
         hasPhoto: Boolean = false,
         hasAnimation: Boolean = false,
+        photoWidth: Int = 0,
+        photoHeight: Int = 0,
+        photoSizeBytes: Long = 0L,
+        animationWidth: Int = 0,
+        animationHeight: Int = 0,
+        animationDurationSeconds: Int = 0,
+        animationSizeBytes: Long = 0L,
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
@@ -174,10 +184,20 @@ object InlineBotPolicy {
         if (body.isNotEmpty()) parts += body
         val short = shortName.trim()
         if (short.isNotEmpty() && !short.equals(name, ignoreCase = true)) parts += short
-        when {
-            hasPhoto && hasAnimation -> parts += "with photo and animation"
-            hasPhoto -> parts += "with photo"
-            hasAnimation -> parts += "with animation"
+        val photo = InlineGameArtworkLabel.photoLabel(hasPhoto, photoWidth, photoHeight, photoSizeBytes)
+        val animation =
+            InlineGameArtworkLabel.animationLabel(
+                hasAnimation,
+                animationWidth,
+                animationHeight,
+                animationDurationSeconds,
+                animationSizeBytes,
+            )
+        if (photo == "with photo" && animation == "with animation") {
+            parts += "with photo and animation"
+        } else {
+            photo?.let { parts += it }
+            animation?.let { parts += it }
         }
         return parts.joinToString(" • ")
     }

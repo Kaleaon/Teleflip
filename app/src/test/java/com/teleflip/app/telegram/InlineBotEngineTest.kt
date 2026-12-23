@@ -213,11 +213,7 @@ class InlineBotEngineTest {
                 ),
                 TdApi.InlineQueryResultVoiceNote("7", TdApi.VoiceNote(12, null, "audio/ogg", null, TdApi.File(0, 1024L, 524_288L, null, null)), "Memo"),
                 TdApi.InlineQueryResultSticker("8", TdApi.Sticker(0L, 0L, 512, 512, "🔥", null, null, null, stickerFile)),
-                TdApi.InlineQueryResultContact(
-                    "9",
-                    TdApi.Contact("+15551234", "Jane", "Doe", "BEGIN:VCARD", 99L),
-                    thumb160,
-                ),
+                TdApi.InlineQueryResultContact("9", TdApi.Contact("+15551234", "Jane", "Doe", "BEGIN:VCARD", 99L), thumb160),
                 TdApi.InlineQueryResultLocation("10", TdApi.Location(37.7749, -122.4194, 25.0), "SF", thumb160),
                 TdApi.InlineQueryResultVenue(
                     "11",
@@ -235,7 +231,8 @@ class InlineBotEngineTest {
                         title = "Chess"
                         description = "Play chess"
                         shortName = "chess_game"
-                        photo = TdApi.Photo()
+                        photo = TdApi.Photo(false, null, arrayOf(TdApi.PhotoSize("x", TdApi.File(0, 1024L, 122_880L, null, null), 800, 600, null)))
+                        animation = TdApi.Animation(3, 320, 240, "chess.gif", "image/gif", false, null, null, TdApi.File(0, 1024L, 1_048_576L, null, null))
                     },
                 ),
             )
@@ -265,7 +262,8 @@ class InlineBotEngineTest {
         assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • thumbnail 160×160, 8 KB", mapped[8].title to mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, 8 KB", mapped[9].subtitle)
         assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, 24 KB", mapped[10].title to mapped[10].subtitle)
-        assertEquals("Chess" to "Play chess • chess_game • with photo", mapped[11].title to mapped[11].subtitle)
+        val gameRow = "Chess" to "Play chess • chess_game • photo 800×600, 120 KB • animation 320×240, 0:03, 1.0 MB"
+        assertEquals(gameRow, mapped[11].title to mapped[11].subtitle)
     }
 
     @Test

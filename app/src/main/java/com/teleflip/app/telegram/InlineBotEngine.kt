@@ -355,26 +355,44 @@ class InlineBotEngine(
                         ),
                 )
             }
-            is TdApi.InlineQueryResultGame -> {
-                val game = result.game
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.GAME,
-                    title = game?.title.orEmpty().ifBlank { "Game" },
-                    subtitle =
-                        InlineBotPolicy.gameSubtitle(
-                            title = game?.title.orEmpty(),
-                            description = game?.description.orEmpty(),
-                            text = game?.text?.text.orEmpty(),
-                            shortName = game?.shortName.orEmpty(),
-                            hasPhoto = game?.photo != null,
-                            hasAnimation = game?.animation != null,
-                        ),
-                )
-            }
+            is TdApi.InlineQueryResultGame -> mapGame(result, queryId)
             else -> null
         }
+
+    private fun mapGame(
+        result: TdApi.InlineQueryResultGame,
+        queryId: Long,
+    ): InlineBotResult {
+        val game = result.game
+        val largest =
+            game?.photo?.sizes.orEmpty()
+                .filterNotNull()
+                .filter { it.width > 0 && it.height > 0 }
+                .maxByOrNull { it.width.toLong() * it.height.toLong() }
+        val anim = game?.animation
+        return InlineBotResult(
+            id = result.id.orEmpty(),
+            queryId = queryId,
+            type = InlineBotResultType.GAME,
+            title = game?.title.orEmpty().ifBlank { "Game" },
+            subtitle =
+                InlineBotPolicy.gameSubtitle(
+                    title = game?.title.orEmpty(),
+                    description = game?.description.orEmpty(),
+                    text = game?.text?.text.orEmpty(),
+                    shortName = game?.shortName.orEmpty(),
+                    hasPhoto = game?.photo != null,
+                    hasAnimation = anim != null,
+                    photoWidth = largest?.width ?: 0,
+                    photoHeight = largest?.height ?: 0,
+                    photoSizeBytes = largest?.photo?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    animationWidth = anim?.width ?: 0,
+                    animationHeight = anim?.height ?: 0,
+                    animationDurationSeconds = anim?.duration ?: 0,
+                    animationSizeBytes = anim?.animation?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                ),
+        )
+    }
 
     private fun thumbnailDetail(thumbnail: TdApi.Thumbnail?): Triple<Int, Int, Long> =
         Triple(
