@@ -790,7 +790,13 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    val dur = TimestampedMediaLabel.videoRowSuffix(message.durationSeconds, message.videoStartTimestampSeconds, message.videoNoteViewed)
+                    val dur =
+                        TimestampedMediaLabel.videoRowSuffix(
+                            message.durationSeconds,
+                            message.videoStartTimestampSeconds,
+                            message.videoNoteViewed,
+                            message.videoSupportsStreaming,
+                        )
                     tvMedia.text =
                         when {
                             isViewOnceHidden -> "🔒 [1x View-once video$dur • OK to View]"
@@ -831,17 +837,10 @@ class MessageAdapter(
                             else -> "Public Poll"
                         }
                     val membersOnlySuffix = PollMembersOnlyLabel.badgeSuffix(message.pollMembersOnly) ?: ""
-                    val restrictionSuffix =
-                        PollVoteRestrictionLabel.badgeSuffix(message.pollVoteRestriction) ?: ""
-                    val countrySuffix =
-                        PollCountryCodesLabel.badgeSuffix(message.pollCountryCodes) ?: ""
-                    val revotingSuffix =
-                        PollRevotingLabel.badgeSuffix(
-                            message.pollAllowsRevoting,
-                            message.pollIsClosed,
-                        ) ?: ""
-                    val votersSuffix =
-                        PollVotersVisibleLabel.badgeSuffix(message.pollCanGetVoters) ?: ""
+                    val restrictionSuffix = PollVoteRestrictionLabel.badgeSuffix(message.pollVoteRestriction) ?: ""
+                    val countrySuffix = PollCountryCodesLabel.badgeSuffix(message.pollCountryCodes) ?: ""
+                    val revotingSuffix = PollRevotingLabel.badgeSuffix(message.pollAllowsRevoting, message.pollIsClosed) ?: ""
+                    val votersSuffix = PollVotersVisibleLabel.badgeSuffix(message.pollCanGetVoters) ?: ""
                     val resultsSuffix =
                         PollResultsHiddenLabel.badgeSuffix(message.pollResultsHidden) ?: ""
                     val closeSuffix =

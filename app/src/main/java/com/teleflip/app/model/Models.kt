@@ -1989,6 +1989,13 @@ data class MessageModel(
     // unless TDLib said viewed. Display only;
     // never marks anything viewed or read.
     val videoNoteViewed: Boolean = false,
+    // Video can stream before a full download
+    // (TDLib Video.supportsStreaming, slice
+    // 587); false = download-first / unknown /
+    // legacy cache, so nothing claims either
+    // way unless TDLib said streamable.
+    // Display only; never starts playback.
+    val videoSupportsStreaming: Boolean = false,
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     // Pin precision in meters (TDLib Location

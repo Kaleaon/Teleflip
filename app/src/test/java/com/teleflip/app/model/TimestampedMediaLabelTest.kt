@@ -51,6 +51,13 @@ class TimestampedMediaLabelTest {
     }
 
     @Test
+    fun videoRowSuffixStreamableIsPositiveOnly() {
+        assertEquals(" (12s)", TimestampedMediaLabel.videoRowSuffix(12, 0, false, false))
+        assertEquals(" (12s) \u2022 streamable", TimestampedMediaLabel.videoRowSuffix(12, 0, false, true))
+        assertEquals(" \u2022 streamable", TimestampedMediaLabel.videoRowSuffix(0, 0, false, true))
+    }
+
+    @Test
     fun videoRowSuffixCombinesDurationAndStart() {
         assertEquals("", TimestampedMediaLabel.videoRowSuffix(0, 0))
         assertEquals(" (120s)", TimestampedMediaLabel.videoRowSuffix(120, 0))

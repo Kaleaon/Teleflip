@@ -83,7 +83,7 @@ class ChatCacheTest {
             pollCanAddOption = true,
             pollDescription = "Pick one for Friday.",
             pollMediaKind = "photo",
-            locationAccuracyMeters = 12.5, videoStartTimestampSeconds = 83, voiceNoteListened = true, videoNoteViewed = true,
+            locationAccuracyMeters = 12.5, videoStartTimestampSeconds = 83, voiceNoteListened = true, videoNoteViewed = true, videoSupportsStreaming = true,
             pollMembersOnly = true,
             pollVoteRestriction = "country:US",
             pollCountryCodes = "US,CA",

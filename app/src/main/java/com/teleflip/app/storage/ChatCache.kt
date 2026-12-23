@@ -1112,6 +1112,7 @@ data class CachedMessage(
     val videoStartTimestampSeconds: Int = 0,
     val voiceNoteListened: Boolean = false,
     val videoNoteViewed: Boolean = false,
+    val videoSupportsStreaming: Boolean = false,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1148,7 +1149,7 @@ data class CachedMessage(
             pollAllowsMultipleAnswers = pollAllowsMultipleAnswers,
             messageThreadId = messageThreadId,
             selfDestructSeconds = selfDestructSeconds,
-            transcript = transcript, videoNoteViewed = videoNoteViewed,
+            transcript = transcript, videoNoteViewed = videoNoteViewed, videoSupportsStreaming = videoSupportsStreaming,
             starCount = starCount,
             isPaidMediaLocked = isPaidMediaLocked,
             mediaMimeType = mediaMimeType,
@@ -1214,6 +1215,7 @@ data class CachedMessage(
                 messageThreadId = model.messageThreadId,
                 selfDestructSeconds = model.selfDestructSeconds,
                 transcript = model.transcript, voiceNoteListened = model.voiceNoteListened, videoNoteViewed = model.videoNoteViewed,
+                videoSupportsStreaming = model.videoSupportsStreaming,
                 starCount = model.starCount,
                 isPaidMediaLocked = model.isPaidMediaLocked,
                 mediaMimeType = model.mediaMimeType,
@@ -2262,6 +2264,7 @@ object ChatCacheCodec {
         w.intField("videoStartTimestampSeconds", message.videoStartTimestampSeconds)
         w.booleanField("voiceNoteListened", message.voiceNoteListened)
         w.booleanField("videoNoteViewed", message.videoNoteViewed)
+        w.booleanField("videoSupportsStreaming", message.videoSupportsStreaming)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2359,6 +2362,7 @@ object ChatCacheCodec {
             isViewOnce = fieldBoolean(fields, "isViewOnce", false),
             isExpiredMedia = fieldBoolean(fields, "isExpiredMedia", false),
             dateSeconds = fieldInt(fields, "dateSeconds", 0), videoNoteViewed = fieldBoolean(fields, "videoNoteViewed", false),
+            videoSupportsStreaming = fieldBoolean(fields, "videoSupportsStreaming", false),
         )
     }
 }
