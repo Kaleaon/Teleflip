@@ -2031,6 +2031,12 @@ data class MessageModel(
     // scheduled close, so legacy caches never
     // claim one. Display only.
     val pollCloseDate: Int = 0,
+    // True when TDLib says this user may add
+    // an option (MessagePoll.canAddOption,
+    // slice 579). False is not allowed /
+    // unknown / legacy cache, so the add row
+    // is never offered on a guess.
+    val pollCanAddOption: Boolean = false,
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,

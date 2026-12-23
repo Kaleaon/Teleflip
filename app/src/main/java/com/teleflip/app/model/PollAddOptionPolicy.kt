@@ -6,17 +6,21 @@ package com.teleflip.app.model
  * TDLib's `AddPollOption` existed with no caller, and
  * `InputPollTypeRegular.allowAddingOptions` was hardcoded
  * false at creation, so no TeleFlip poll could ever gain
- * an option after posting. A received poll carries no
- * allow-adding flag in this TDLib version, so the row is
- * offered on every open regular poll and the server's
- * answer is reported truthfully by the caller; quizzes
- * and closed polls never offer it.
+ * an option after posting. Slice 579: a received poll
+ * does carry the flag -- MessagePoll.canAddOption --
+ * and it was dropped, so the row was offered on every
+ * open regular poll and most taps ended in a server
+ * refusal. Now the row is offered only when TDLib says
+ * this user may add an option; quizzes and closed
+ * polls never offer it, and the server's answer is
+ * still reported truthfully by the caller.
  */
 object PollAddOptionPolicy {
     fun canOffer(
         isQuiz: Boolean,
         isClosed: Boolean,
-    ): Boolean = !isQuiz && !isClosed
+        canAddOption: Boolean,
+    ): Boolean = !isQuiz && !isClosed && canAddOption
 
     /** Trimmed option text, as it should be sent. */
     fun normalized(text: String): String = text.trim()

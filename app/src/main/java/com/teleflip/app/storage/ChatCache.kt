@@ -1105,6 +1105,7 @@ data class CachedMessage(
     val pollCanGetVoters: Boolean = false,
     val pollResultsHidden: Boolean = false,
     val pollCloseDate: Int = 0,
+    val pollCanAddOption: Boolean = false,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1165,6 +1166,7 @@ data class CachedMessage(
             pollCanGetVoters = pollCanGetVoters,
             pollResultsHidden = pollResultsHidden,
             pollCloseDate = pollCloseDate,
+            pollCanAddOption = pollCanAddOption,
         )
 
     companion object {
@@ -1227,6 +1229,7 @@ data class CachedMessage(
                 pollCanGetVoters = model.pollCanGetVoters,
                 pollResultsHidden = model.pollResultsHidden,
                 pollCloseDate = model.pollCloseDate,
+                pollCanAddOption = model.pollCanAddOption,
             )
     }
 }
@@ -2240,6 +2243,7 @@ object ChatCacheCodec {
         w.booleanField("pollCanGetVoters", message.pollCanGetVoters)
         w.booleanField("pollResultsHidden", message.pollResultsHidden)
         w.intField("pollCloseDate", message.pollCloseDate)
+        w.booleanField("pollCanAddOption", message.pollCanAddOption)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2315,6 +2319,7 @@ object ChatCacheCodec {
             pollCanGetVoters = fieldBoolean(fields, "pollCanGetVoters", false),
             pollResultsHidden = fieldBoolean(fields, "pollResultsHidden", false),
             pollCloseDate = fieldInt(fields, "pollCloseDate", 0),
+            pollCanAddOption = fieldBoolean(fields, "pollCanAddOption", false),
             messageThreadId = fieldLong(fields, "messageThreadId", 0L),
             selfDestructSeconds = fieldInt(fields, "selfDestructSeconds", 0),
             transcript = fieldString(fields, "transcript", ""),

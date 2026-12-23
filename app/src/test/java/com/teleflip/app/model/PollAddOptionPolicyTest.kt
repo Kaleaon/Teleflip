@@ -9,14 +9,31 @@ import org.junit.Test
 class PollAddOptionPolicyTest {
     @Test
     fun openRegularPollOffersAddOption() {
-        assertTrue(PollAddOptionPolicy.canOffer(isQuiz = false, isClosed = false))
+        assertTrue(
+            PollAddOptionPolicy.canOffer(
+                isQuiz = false,
+                isClosed = false,
+                canAddOption = true,
+            ),
+        )
+    }
+
+    @Test
+    fun pollThatForbidsAddingNeverOffersAddOption() {
+        assertFalse(
+            PollAddOptionPolicy.canOffer(
+                isQuiz = false,
+                isClosed = false,
+                canAddOption = false,
+            ),
+        )
     }
 
     @Test
     fun quizAndClosedPollsNeverOfferAddOption() {
-        assertFalse(PollAddOptionPolicy.canOffer(isQuiz = true, isClosed = false))
-        assertFalse(PollAddOptionPolicy.canOffer(isQuiz = false, isClosed = true))
-        assertFalse(PollAddOptionPolicy.canOffer(isQuiz = true, isClosed = true))
+        assertFalse(PollAddOptionPolicy.canOffer(true, false, true))
+        assertFalse(PollAddOptionPolicy.canOffer(false, true, true))
+        assertFalse(PollAddOptionPolicy.canOffer(true, true, true))
     }
 
     @Test

@@ -513,6 +513,7 @@ class MessageModelFlow(
                 pollCanGetVoters = pollData.canGetVoters,
                 pollResultsHidden = pollData.resultsHidden,
                 pollCloseDate = pollData.closeDate,
+                pollCanAddOption = pollData.canAddOption,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -784,6 +785,7 @@ private data class PollData(
     val canGetVoters: Boolean = false,
     val resultsHidden: Boolean = false,
     val closeDate: Int = 0,
+    val canAddOption: Boolean = false,
 )
 
 // Slice 573: kind-only name for a poll
@@ -809,20 +811,31 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
     if (content !is TdApi.MessagePoll) return PollData()
     val poll = content.poll ?: return PollData()
     val questionText = poll.question?.text ?: ""
+    // Slice 579: extraction must apply optionOrder
+    // too. Slice 578 ordered only the UpdatePoll
+    // fold (pollOptions above), so a shuffled poll
+    // first rendered -- and voted -- in raw order
+    // until an update arrived.
     val optionsList =
-        poll.options?.map { opt ->
-            PollOption(
-                text = opt.text?.text ?: "",
-                voterCount = opt.voterCount,
-                votePercentage = opt.votePercentage,
-                isChosen = opt.isChosen,
-                id = opt.id.orEmpty(),
-                authorUserId = (opt.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
-                additionDate = opt.additionDate,
-                recentVoterCount = opt.recentVoterIds?.size ?: 0,
-                isBeingChosen = opt.isBeingChosen,
-                mediaKind = pollMediaKind(opt.media),
-            )
+        poll.options?.let { opts ->
+            PollOptionOrderPolicy
+                .orderedIndices(opts.size, poll.optionOrder)
+                .map { index ->
+                    val opt = opts[index]
+                    PollOption(
+                        text = opt.text?.text ?: "",
+                        voterCount = opt.voterCount,
+                        votePercentage = opt.votePercentage,
+                        isChosen = opt.isChosen,
+                        id = opt.id.orEmpty(),
+                        authorUserId = (opt.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
+                        additionDate = opt.additionDate,
+                        recentVoterCount = opt.recentVoterIds?.size ?: 0,
+                        isBeingChosen = opt.isBeingChosen,
+                        mediaKind = pollMediaKind(opt.media),
+                        originalIndex = index,
+                    )
+                }
         } ?: emptyList()
 
     var isQuizMode = false
@@ -856,6 +869,7 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         canGetVoters = poll.canGetVoters,
         resultsHidden = !poll.canSeeResults,
         closeDate = poll.closeDate,
+        canAddOption = content.canAddOption,
     )
 }
 

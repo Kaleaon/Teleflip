@@ -355,7 +355,7 @@ class MediaMessageActions(
                 },
             )
         }
-        if (PollAddOptionPolicy.canOffer(msg.pollIsQuiz, msg.pollIsClosed)) {
+        if (PollAddOptionPolicy.canOffer(msg.pollIsQuiz, msg.pollIsClosed, msg.pollCanAddOption)) {
             options.add(
                 MenuOption(options.size + 1, "➕ Add Option") {
                     showAddPollOptionDialog(msg)

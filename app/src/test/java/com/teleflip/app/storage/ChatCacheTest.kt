@@ -80,6 +80,7 @@ class ChatCacheTest {
             pollCorrectOptionIndex = 0,
             pollExplanation = "Because pizza.",
             pollAllowsMultipleAnswers = true,
+            pollCanAddOption = true,
             pollMembersOnly = true,
             pollVoteRestriction = "country:US",
             pollCountryCodes = "US,CA",
