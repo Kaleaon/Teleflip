@@ -1,18 +1,21 @@
 package com.teleflip.app.model
 
 /**
- * Inline audio result subtitle (slices 607, 616). The track
- * duration was hidden whenever a performer existed, its file
- * name was hidden whenever a title existed, and its mime type,
- * file size, and album cover presence were dropped at mapping,
- * so the drawer row gave no hint how long the track was, what
- * kind of file would be sent, or whether it was a small clip
- * or a huge download on a metered flip phone. Defaults keep
- * old rows identical; duplicate parts are shown once and
- * unknown/non-positive size adds nothing. Display only;
- * nothing is opened, fetched, or marked read.
+ * Inline audio result subtitle (slices 607, 616, 623). The
+ * track duration was hidden whenever a performer existed, its
+ * file name was hidden whenever a title existed, and its mime
+ * type, file size, and album cover presence were dropped at
+ * mapping, so the drawer row gave no hint how long the track
+ * was, what kind of file would be sent, or whether it was a
+ * small clip or a huge download on a metered flip phone; the
+ * cover's dimensions and file size and the external covers
+ * count were likewise dropped. Defaults keep old rows
+ * identical; duplicate parts are shown once, non-positive
+ * dimensions/count and unknown/non-positive size add nothing.
+ * Display only; nothing is opened, fetched, or marked read.
  */
 object InlineAudioLabel {
+    @Suppress("LongParameterList")
     fun subtitle(
         performer: String,
         durationSeconds: Int = 0,
@@ -20,6 +23,10 @@ object InlineAudioLabel {
         mimeType: String = "",
         hasAlbumCover: Boolean = false,
         sizeBytes: Long = 0L,
+        coverWidth: Int = 0,
+        coverHeight: Int = 0,
+        coverSizeBytes: Long = 0L,
+        externalCoverCount: Int = 0,
     ): String {
         val parts = mutableListOf<String>()
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
@@ -27,7 +34,11 @@ object InlineAudioLabel {
             val trimmed = part.trim()
             if (trimmed.isNotEmpty() && trimmed !in parts) parts += trimmed
         }
-        if (hasAlbumCover) parts += "with album cover"
+        InlineThumbnailLabel.label(hasAlbumCover, coverWidth, coverHeight, coverSizeBytes, "album cover")
+            ?.let { parts += it }
+        if (externalCoverCount > 0) {
+            parts += if (externalCoverCount == 1) "1 external cover" else "$externalCoverCount external covers"
+        }
         return parts.joinToString(" • ")
     }
 }

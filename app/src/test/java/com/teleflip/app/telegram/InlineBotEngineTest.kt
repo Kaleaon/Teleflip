@@ -177,6 +177,8 @@ class InlineBotEngineTest {
         val stickerFile = TdApi.File(0, 1024L, 131_072L, null, null)
         val thumb320 = TdApi.Thumbnail(null, 320, 180, TdApi.File(0, 1024L, 24_576L, null, null))
         val thumb160 = TdApi.Thumbnail(null, 160, 160, TdApi.File(0, 1024L, 8_192L, null, null))
+        val covers = arrayOf(thumb320, thumb160)
+        val audio = TdApi.Audio(125, "Track", "Artist", "track.mp3", "audio/mpeg", TdApi.Minithumbnail(40, 40, null), thumb160, covers, audioFile)
         val rawResults =
             listOf<TdApi.InlineQueryResult>(
                 TdApi.InlineQueryResultArticle("1", "https://example.com", "Article Title", "Desc", thumb320),
@@ -207,10 +209,7 @@ class InlineBotEngineTest {
                     "Spec",
                     "PDF doc",
                 ),
-                TdApi.InlineQueryResultAudio(
-                    "6",
-                    TdApi.Audio(125, "Track", "Artist", "track.mp3", "audio/mpeg", TdApi.Minithumbnail(), null, null, audioFile),
-                ),
+                TdApi.InlineQueryResultAudio("6", audio),
                 TdApi.InlineQueryResultVoiceNote("7", TdApi.VoiceNote(12, null, "audio/ogg", null, TdApi.File(0, 1024L, 524_288L, null, null)), "Memo"),
                 TdApi.InlineQueryResultSticker("8", TdApi.Sticker(0L, 0L, 512, 512, "🔥", null, null, thumb160, stickerFile)),
                 TdApi.InlineQueryResultContact("9", TdApi.Contact("+15551234", "Jane", "Doe", "BEGIN:VCARD", 99L), thumb160),
@@ -255,7 +254,8 @@ class InlineBotEngineTest {
             "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • with preview",
             mapped[3].subtitle,
         )
-        assertEquals("Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • with album cover", mapped[5].title to mapped[5].subtitle)
+        val audioRow = "Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • album cover 160×160, 8 KB • 2 external covers"
+        assertEquals(audioRow, mapped[5].title to mapped[5].subtitle)
         assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • with preview", mapped[4].title to mapped[4].subtitle)
         assertEquals("Memo" to "0:12 • audio/ogg • 512 KB", mapped[6].title to mapped[6].subtitle)
         assertEquals("🔥" to "512×512 • 128 KB • preview 160×160, 8 KB", mapped[7].title to mapped[7].subtitle)

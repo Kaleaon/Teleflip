@@ -456,6 +456,7 @@ class InlineBotEngine(
         queryId: Long,
     ): InlineBotResult {
         val audio = result.audio
+        val cover = thumbnailDetail(audio?.albumCoverThumbnail)
         return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
@@ -472,6 +473,10 @@ class InlineBotEngine(
                             audio?.albumCoverThumbnail != null ||
                             !audio?.externalAlbumCovers.isNullOrEmpty(),
                     sizeBytes = audio?.audio?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    coverWidth = audio?.albumCoverThumbnail?.width ?: audio?.albumCoverMinithumbnail?.width ?: 0,
+                    coverHeight = audio?.albumCoverThumbnail?.height ?: audio?.albumCoverMinithumbnail?.height ?: 0,
+                    coverSizeBytes = cover.third,
+                    externalCoverCount = audio?.externalAlbumCovers?.size ?: 0,
                 ),
         )
     }

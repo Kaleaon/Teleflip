@@ -375,6 +375,21 @@ class InlineBotPolicyTest {
         assertEquals("512 B", InlineAudioLabel.subtitle("", sizeBytes = 512L))
         assertEquals("Artist", InlineAudioLabel.subtitle("Artist", sizeBytes = 0L))
         assertEquals("Artist", InlineAudioLabel.subtitle("Artist", sizeBytes = -1L))
+        assertEquals(
+            "album cover 320×320, 24 KB • 2 external covers",
+            InlineAudioLabel.subtitle(
+                "",
+                hasAlbumCover = true,
+                coverWidth = 320,
+                coverHeight = 320,
+                coverSizeBytes = 24_576L,
+                externalCoverCount = 2,
+            ),
+        )
+        assertEquals("album cover 40×40", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverWidth = 40, coverHeight = 40))
+        assertEquals("1 external cover", InlineAudioLabel.subtitle("", externalCoverCount = 1))
+        assertEquals("with album cover", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverWidth = -1, coverSizeBytes = -1L))
+        assertEquals("", InlineAudioLabel.subtitle("", coverWidth = 320, coverHeight = 320, externalCoverCount = -1))
     }
 
     @Test
