@@ -522,8 +522,9 @@ class InlineBotEngine(
     private fun mapDocument(
         result: TdApi.InlineQueryResultDocument,
         queryId: Long,
-    ): InlineBotResult =
-        InlineBotResult(
+    ): InlineBotResult {
+        val thumb = thumbnailDetail(result.document?.thumbnail)
+        return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
             type = InlineBotResultType.DOCUMENT,
@@ -535,8 +536,12 @@ class InlineBotEngine(
                     mimeType = result.document?.mimeType.orEmpty(),
                     hasPreview = result.document?.minithumbnail != null || result.document?.thumbnail != null,
                     sizeBytes = result.document?.document?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    previewWidth = result.document?.thumbnail?.width ?: result.document?.minithumbnail?.width ?: 0,
+                    previewHeight = result.document?.thumbnail?.height ?: result.document?.minithumbnail?.height ?: 0,
+                    previewSizeBytes = thumb.third,
                 ),
         )
+    }
 
     private fun mapAnimation(
         result: TdApi.InlineQueryResultAnimation,

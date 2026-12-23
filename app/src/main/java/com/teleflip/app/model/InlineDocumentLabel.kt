@@ -1,11 +1,11 @@
 package com.teleflip.app.model
 
 /**
- * Inline document result subtitle (slices 606, 614). The
+ * Inline document result subtitle (slices 606, 614, 626). The
  * document's mime type was hidden whenever a description
  * existed, its file name was hidden whenever a title existed,
- * and its preview presence was dropped at mapping, so the
- * drawer row gave no hint what kind of file would be sent;
+ * and its preview presence (now with its dimensions and file
+ * size) was dropped at mapping, so the drawer row gave no hint what kind of file would be sent;
  * its file size was likewise dropped, so a huge download read
  * exactly like a tiny one before sending on a metered flip
  * phone, unlike shared-media document rows. Defaults keep old
@@ -14,12 +14,16 @@ package com.teleflip.app.model
  * opened or fetched.
  */
 object InlineDocumentLabel {
+    @Suppress("LongParameterList")
     fun subtitle(
         description: String,
         fileName: String = "",
         mimeType: String = "",
         hasPreview: Boolean = false,
         sizeBytes: Long = 0L,
+        previewWidth: Int = 0,
+        previewHeight: Int = 0,
+        previewSizeBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         for (part in listOf(description, fileName, mimeType)) {
@@ -28,7 +32,8 @@ object InlineDocumentLabel {
         }
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty() && size !in parts) parts += size
-        if (hasPreview) parts += "with preview"
+        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
+            ?.let { parts += it }
         return parts.joinToString(" • ")
     }
 }
