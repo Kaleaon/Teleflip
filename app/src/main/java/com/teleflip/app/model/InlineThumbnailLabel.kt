@@ -1,9 +1,9 @@
 package com.teleflip.app.model
 
 /**
- * Inline result thumbnail detail (slices 620, 622, 623, 624).
+ * Inline result thumbnail detail (slices 620, 622, 623, 624, 625).
  * Article, contact, location, venue, sticker, audio
- * album-cover and video preview thumbnails carry
+ * album-cover, video and photo preview thumbnails carry
  * dimensions and a file
  * size that were dropped at mapping, so every thumbnail read
  * as a bare "with thumbnail" before sending. Defaults keep

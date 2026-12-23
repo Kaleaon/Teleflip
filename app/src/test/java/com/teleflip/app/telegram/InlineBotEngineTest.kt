@@ -184,7 +184,7 @@ class InlineBotEngineTest {
                 TdApi.InlineQueryResultArticle("1", "https://example.com", "Article Title", "Desc", thumb320),
                 TdApi.InlineQueryResultPhoto(
                     "2",
-                    TdApi.Photo(true, TdApi.Minithumbnail(), arrayOf(TdApi.PhotoSize("x", photoFile, 1280, 960, null))),
+                    TdApi.Photo(true, TdApi.Minithumbnail(40, 30, ByteArray(2_048)), arrayOf(TdApi.PhotoSize("x", photoFile, 1280, 960, null))),
                     "Photo Title",
                     "Photo Desc",
                 ),
@@ -251,7 +251,7 @@ class InlineBotEngineTest {
         )
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • thumbnail 320×180, 24 KB", mapped[0].subtitle)
-        assertEquals("Photo Desc • 1280×960 • 2.0 MB • with stickers • with preview", mapped[1].subtitle)
+        assertEquals("Photo Desc • 1280×960 • 2.0 MB • with stickers • preview 40×30, 2 KB", mapped[1].subtitle)
         assertEquals("Cat GIF" to "0:04 • 3.0 MB", mapped[2].title to mapped[2].subtitle)
         assertEquals(
             "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • preview 160×160, 8 KB",

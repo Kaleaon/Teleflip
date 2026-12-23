@@ -245,28 +245,7 @@ class InlineBotEngine(
                         ),
                 )
             }
-            is TdApi.InlineQueryResultPhoto -> {
-                val largest =
-                    result.photo?.sizes.orEmpty()
-                        .filterNotNull()
-                        .filter { it.width > 0 && it.height > 0 }
-                        .maxByOrNull { it.width.toLong() * it.height.toLong() }
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.PHOTO,
-                    title = result.title.orEmpty().ifBlank { "Photo" },
-                    subtitle =
-                        InlinePhotoLabel.subtitle(
-                            description = result.description.orEmpty(),
-                            width = largest?.width ?: 0,
-                            height = largest?.height ?: 0,
-                            hasStickers = result.photo?.hasStickers == true,
-                            hasMinithumbnail = result.photo?.minithumbnail != null,
-                            sizeBytes = largest?.photo?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
-                        ),
-                )
-            }
+            is TdApi.InlineQueryResultPhoto -> mapPhoto(result, queryId)
             is TdApi.InlineQueryResultAnimation -> mapAnimation(result, queryId)
             is TdApi.InlineQueryResultVideo -> mapVideo(result, queryId)
             is TdApi.InlineQueryResultDocument -> mapDocument(result, queryId)
@@ -477,6 +456,36 @@ class InlineBotEngine(
                     coverHeight = audio?.albumCoverThumbnail?.height ?: audio?.albumCoverMinithumbnail?.height ?: 0,
                     coverSizeBytes = cover.third,
                     externalCoverCount = audio?.externalAlbumCovers?.size ?: 0,
+                ),
+        )
+    }
+
+    private fun mapPhoto(
+        result: TdApi.InlineQueryResultPhoto,
+        queryId: Long,
+    ): InlineBotResult {
+        val largest =
+            result.photo?.sizes.orEmpty()
+                .filterNotNull()
+                .filter { it.width > 0 && it.height > 0 }
+                .maxByOrNull { it.width.toLong() * it.height.toLong() }
+        val mini = result.photo?.minithumbnail
+        return InlineBotResult(
+            id = result.id.orEmpty(),
+            queryId = queryId,
+            type = InlineBotResultType.PHOTO,
+            title = result.title.orEmpty().ifBlank { "Photo" },
+            subtitle =
+                InlinePhotoLabel.subtitle(
+                    description = result.description.orEmpty(),
+                    width = largest?.width ?: 0,
+                    height = largest?.height ?: 0,
+                    hasStickers = result.photo?.hasStickers == true,
+                    hasMinithumbnail = mini != null,
+                    sizeBytes = largest?.photo?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    previewWidth = mini?.width ?: 0,
+                    previewHeight = mini?.height ?: 0,
+                    previewSizeBytes = mini?.data?.size?.toLong() ?: 0L,
                 ),
         )
     }

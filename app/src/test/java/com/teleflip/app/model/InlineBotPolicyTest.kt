@@ -285,6 +285,17 @@ class InlineBotPolicyTest {
         assertEquals("", InlinePhotoLabel.subtitle("", width = -1, height = -1))
         assertEquals("512 B", InlinePhotoLabel.subtitle("", sizeBytes = 512L))
         assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc", sizeBytes = -1L))
+        assertEquals(
+            "Photo Desc • preview 40×30, 2 KB",
+            InlinePhotoLabel.subtitle(
+                "Photo Desc",
+                hasMinithumbnail = true,
+                previewWidth = 40,
+                previewHeight = 30,
+                previewSizeBytes = 2_048L,
+            ),
+        )
+        assertEquals("with preview", InlinePhotoLabel.subtitle("", hasMinithumbnail = true, previewWidth = -1, previewSizeBytes = -1L))
     }
 
     @Test
