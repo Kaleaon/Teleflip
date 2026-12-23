@@ -146,6 +146,25 @@ class InlineBotPolicyTest {
             InlineBotPolicy.venueSubtitle("", provider = "Cafe", venueType = "cafe", hasThumbnail = true),
         )
         assertEquals("", InlineBotPolicy.venueSubtitle("", provider = "", venueType = ""))
+        assertEquals(
+            "123 Main St • 37.7749, -122.4194 • ±25 m • foursquare • cafe • with thumbnail",
+            InlineBotPolicy.venueSubtitle(
+                "123 Main St",
+                provider = "foursquare",
+                venueType = "cafe",
+                hasThumbnail = true,
+                coordinates = "37.7749, -122.4194",
+                accuracyMeters = 25.0,
+            ),
+        )
+        assertEquals(
+            "37.7749, -122.4194",
+            InlineBotPolicy.venueSubtitle(
+                "37.7749, -122.4194",
+                coordinates = "37.7749, -122.4194",
+                accuracyMeters = Double.NaN,
+            ),
+        )
     }
 
     @Test

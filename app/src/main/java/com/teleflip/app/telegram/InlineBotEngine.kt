@@ -313,7 +313,14 @@ class InlineBotEngine(
                         ),
                 )
             }
-            is TdApi.InlineQueryResultVenue ->
+            is TdApi.InlineQueryResultVenue -> {
+                val venueLoc = result.venue?.location
+                val venueCoords =
+                    if (venueLoc != null) {
+                        String.format(Locale.US, "%.4f, %.4f", venueLoc.latitude, venueLoc.longitude)
+                    } else {
+                        ""
+                    }
                 InlineBotResult(
                     id = result.id.orEmpty(),
                     queryId = queryId,
@@ -325,8 +332,11 @@ class InlineBotEngine(
                             provider = result.venue?.provider.orEmpty(),
                             venueType = result.venue?.type.orEmpty(),
                             hasThumbnail = result.thumbnail != null,
+                            coordinates = venueCoords,
+                            accuracyMeters = venueLoc?.horizontalAccuracy ?: 0.0,
                         ),
                 )
+            }
             is TdApi.InlineQueryResultGame -> {
                 val game = result.game
                 InlineBotResult(

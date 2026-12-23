@@ -205,24 +205,34 @@ object InlineBotPolicy {
     }
 
     /**
-     * Inline venue result subtitle (slice 600). The venue
+     * Inline venue result subtitle (slices 600, 613). The venue
      * [provider], [venueType] and thumbnail presence were dropped
      * at mapping, so the drawer row showed only the address —
      * never where the place listing came from or what kind of
-     * place it is before sending. The raw provider id is never
-     * shown. Defaults keep old rows identical; a [provider] or
-     * [venueType] repeating the address or each other is not
-     * shown twice. Display only; nothing is opened or fetched.
+     * place it is before sending; the venue's own [coordinates]
+     * and [accuracyMeters] were likewise dropped, unlike inline
+     * location rows since slice 601, so a venue pin's position
+     * and precision were invisible before sending. The raw
+     * provider id is never shown. Defaults keep old rows
+     * identical; a [provider], [venueType], or [coordinates]
+     * repeating an earlier part is not shown twice, and unknown
+     * or non-finite accuracy adds nothing. Display only; nothing
+     * is opened or fetched.
      */
     fun venueSubtitle(
         address: String,
         provider: String = "",
         venueType: String = "",
         hasThumbnail: Boolean = false,
+        coordinates: String = "",
+        accuracyMeters: Double = 0.0,
     ): String {
         val parts = mutableListOf<String>()
         val where = address.trim()
         if (where.isNotEmpty()) parts += where
+        val coords = coordinates.trim()
+        if (coords.isNotEmpty() && parts.none { it.equals(coords, ignoreCase = true) }) parts += coords
+        LocationAccuracyLabel.suffix(accuracyMeters)?.let { parts += it }
         for (extra in listOf(provider.trim(), venueType.trim())) {
             if (extra.isNotEmpty() && parts.none { it.equals(extra, ignoreCase = true) }) parts += extra
         }
