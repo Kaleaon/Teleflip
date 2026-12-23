@@ -1893,6 +1893,12 @@ data class ChecklistTask(
     val id: Int,
     val text: String,
     val isDone: Boolean = false,
+    // Unix time the task was completed (TDLib
+    // ChecklistTask.completionDate, slice 582);
+    // 0 means not done / unknown / legacy, so
+    // no completion date is ever invented.
+    // Display only.
+    val completionDateSeconds: Int = 0,
 )
 
 data class MessageFormatting(

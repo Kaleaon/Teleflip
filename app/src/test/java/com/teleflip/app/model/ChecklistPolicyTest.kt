@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.TimeZone
 
 class ChecklistPolicyTest {
     private fun checklistMsg(
@@ -75,6 +76,18 @@ class ChecklistPolicyTest {
             "Weekend Groceries\n☑ Buy milk\n☑ Fresh bread\n☐ Coffee beans\n☐ Apples",
             ChecklistPolicy.formatBubbleBody(msg),
         )
+    }
+
+    @Test
+    fun testDoneTaskNamesCompletionDateOnlyWhenKnown() {
+        val utc = TimeZone.getTimeZone("UTC")
+        // 2026-12-23 12:00 UTC.
+        val done = ChecklistTask(1, "Buy milk", isDone = true, completionDateSeconds = 1798027200)
+        assertEquals("☑ Buy milk · done Dec 23", ChecklistPolicy.taskRowLabel(done, utc))
+        val unknown = ChecklistTask(1, "Buy milk", isDone = true)
+        assertEquals("☑ Buy milk", ChecklistPolicy.taskRowLabel(unknown, utc))
+        val open = ChecklistTask(1, "Buy milk", isDone = false, completionDateSeconds = 1798027200)
+        assertEquals("☐ Buy milk", ChecklistPolicy.taskRowLabel(open, utc))
     }
 
     @Test

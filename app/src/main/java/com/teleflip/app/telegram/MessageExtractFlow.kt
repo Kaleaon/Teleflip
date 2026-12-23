@@ -273,6 +273,7 @@ class MessageExtractFlow {
                     id = task.id,
                     text = task.text?.text.orEmpty(),
                     isDone = task.completedBy != null,
+                    completionDateSeconds = if (task.completedBy != null) task.completionDate else 0,
                 )
             }
         return model.copy(
