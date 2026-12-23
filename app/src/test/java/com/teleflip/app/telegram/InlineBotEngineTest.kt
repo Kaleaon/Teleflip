@@ -190,11 +190,7 @@ class InlineBotEngineTest {
                 ),
                 TdApi.InlineQueryResultAnimation(
                     "3",
-                    TdApi.Animation().apply {
-                        duration = 4
-                        fileName = "cat.mp4"
-                        animation = animFile; thumbnail = thumb160
-                    },
+                    TdApi.Animation(4, 0, 0, "cat.mp4", null, false, null, thumb160, animFile),
                     "Cat GIF",
                 ),
                 TdApi.InlineQueryResultVideo(
