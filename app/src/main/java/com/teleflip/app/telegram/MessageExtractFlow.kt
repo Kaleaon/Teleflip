@@ -668,6 +668,9 @@ private fun contentMessageText(content: TdApi.MessageContent): String? =
                 game?.title.orEmpty(),
                 game?.description.orEmpty(),
                 game?.text?.text.orEmpty(),
+                game?.shortName.orEmpty(),
+                game?.photo != null,
+                game?.animation != null,
             )
         }
         TdApi.MessageGroupCall.CONSTRUCTOR -> {

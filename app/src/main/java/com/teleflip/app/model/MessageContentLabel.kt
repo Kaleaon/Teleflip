@@ -78,17 +78,35 @@ object MessageContentLabel {
      * Bot game message (C8 display half; play stays in the bot).
      * [text] is the game's accompanying message text; it reads
      * after the description and is dropped only when blank or a
-     * repeat of the name or description.
+     * repeat of the name or description. Slice 597: the game's
+     * [shortName] and photo/animation presence were dropped at
+     * extraction, so the row never named the game identifier
+     * or said artwork came with it; defaults keep old rows
+     * identical, and a short name repeating the title is not
+     * shown twice. Display only; nothing is opened or fetched.
      */
     fun gameLabel(
         title: String,
         description: String,
         text: String = "",
+        shortName: String = "",
+        hasPhoto: Boolean = false,
+        hasAnimation: Boolean = false,
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
         val body = text.trim().takeUnless { it == name || it == about }.orEmpty()
-        val lines = listOf("🎮 [$name]", about, body).filter { it.isNotEmpty() }
+        val extras = mutableListOf<String>()
+        val short = shortName.trim()
+        if (short.isNotEmpty() && !short.equals(name, ignoreCase = true)) extras += short
+        when {
+            hasPhoto && hasAnimation -> extras += "with photo and animation"
+            hasPhoto -> extras += "with photo"
+            hasAnimation -> extras += "with animation"
+        }
+        val header =
+            if (extras.isEmpty()) "🎮 [$name]" else "🎮 [$name • ${extras.joinToString(" • ")}]"
+        val lines = listOf(header, about, body).filter { it.isNotEmpty() }
         return lines.joinToString("\n")
     }
 
