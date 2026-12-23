@@ -1972,6 +1972,11 @@ data class MessageModel(
     val durationSeconds: Int = 0,
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
+    // Pin precision in meters (TDLib Location
+    // .horizontalAccuracy, slice 583); 0 means
+    // unknown / legacy cache, so no accuracy
+    // is ever invented. Display only.
+    val locationAccuracyMeters: Double = 0.0,
     // Live location (B3): total sharing window and seconds left
     // (0 expires = sharing ended); both 0 for a static pin.
     val livePeriodSeconds: Int = 0,

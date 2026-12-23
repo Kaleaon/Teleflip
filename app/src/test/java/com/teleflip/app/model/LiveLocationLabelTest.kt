@@ -29,6 +29,30 @@ class LiveLocationLabelTest {
     }
 
     @Test
+    fun knownAccuracyIsShownAndUnknownIsNot() {
+        assertEquals(
+            "📍 [Location: 40.6936, -89.5890 • ±12 m]",
+            LiveLocationLabel.format(
+                40.6936,
+                -89.5890,
+                livePeriodSeconds = 0,
+                liveExpiresInSeconds = 0,
+                accuracyMeters = 12.4,
+            ),
+        )
+        assertEquals(
+            "📍 [Location: 40.6936, -89.5890]",
+            LiveLocationLabel.format(
+                40.6936,
+                -89.5890,
+                livePeriodSeconds = 0,
+                liveExpiresInSeconds = 0,
+                accuracyMeters = 0.0,
+            ),
+        )
+    }
+
+    @Test
     fun remainingFormatsCompactly() {
         assertEquals("45s", LiveLocationLabel.remaining(45))
         assertEquals("1m", LiveLocationLabel.remaining(60))

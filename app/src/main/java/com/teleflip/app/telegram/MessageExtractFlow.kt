@@ -192,11 +192,16 @@ class MessageExtractFlow {
     ): MessageModel =
         when (content) {
             is TdApi.MessageLocation ->
-                model.copy(latitude = extractLatitude(content), longitude = extractLongitude(content))
+                model.copy(
+                    latitude = extractLatitude(content),
+                    longitude = extractLongitude(content),
+                    locationAccuracyMeters = extractLocationAccuracy(content),
+                )
             is TdApi.MessageVenue ->
                 model.copy(
                     latitude = extractLatitude(content),
                     longitude = extractLongitude(content),
+                    locationAccuracyMeters = extractLocationAccuracy(content),
                     venueTitle = content.venue?.title ?: model.venueTitle,
                     venueAddress = content.venue?.address ?: model.venueAddress,
                 )
@@ -204,6 +209,7 @@ class MessageExtractFlow {
                 model.copy(
                     latitude = extractLatitude(content),
                     longitude = extractLongitude(content),
+                    locationAccuracyMeters = extractLocationAccuracy(content),
                     livePeriodSeconds = content.location?.livePeriod ?: model.livePeriodSeconds,
                     liveExpiresInSeconds = content.expiresIn,
                 )
@@ -225,6 +231,16 @@ class MessageExtractFlow {
             is TdApi.MessageLocation -> content.location?.longitude ?: 0.0
             is TdApi.MessageVenue -> content.venue?.location?.longitude ?: 0.0
             is TdApi.MessageLiveLocation -> content.location?.location?.longitude ?: 0.0
+            else -> 0.0
+        }
+
+    // Pin precision (Location.horizontalAccuracy, slice 583);
+    // 0 when TDLib does not know it. Display only.
+    fun extractLocationAccuracy(content: TdApi.MessageContent?): Double =
+        when (content) {
+            is TdApi.MessageLocation -> content.location?.horizontalAccuracy ?: 0.0
+            is TdApi.MessageVenue -> content.venue?.location?.horizontalAccuracy ?: 0.0
+            is TdApi.MessageLiveLocation -> content.location?.location?.horizontalAccuracy ?: 0.0
             else -> 0.0
         }
 

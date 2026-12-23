@@ -21,13 +21,16 @@ object LiveLocationLabel {
         longitude: Double,
         livePeriodSeconds: Int,
         liveExpiresInSeconds: Int,
+        accuracyMeters: Double = 0.0,
     ): String {
         val coords = String.format(Locale.US, "%.4f, %.4f", latitude, longitude)
+        val accuracy =
+            LocationAccuracyLabel.suffix(accuracyMeters)?.let { " • $it" }.orEmpty()
         return when {
-            livePeriodSeconds <= 0 -> "📍 [Location: $coords]"
+            livePeriodSeconds <= 0 -> "📍 [Location: $coords$accuracy]"
             liveExpiresInSeconds > 0 ->
-                "📍 [Live location: $coords • ${remaining(liveExpiresInSeconds)} left]"
-            else -> "📍 [Live location ended: $coords]"
+                "📍 [Live location: $coords$accuracy • ${remaining(liveExpiresInSeconds)} left]"
+            else -> "📍 [Live location ended: $coords$accuracy]"
         }
     }
 

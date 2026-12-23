@@ -493,7 +493,7 @@ class MessageModelFlow(
                 transcript = messageExtractFlow.extractVoiceTranscript(content),
                 durationSeconds = extractDurationSeconds(content, paidMediaItems),
                 latitude = messageExtractFlow.extractLatitude(content),
-                longitude = messageExtractFlow.extractLongitude(content),
+                longitude = messageExtractFlow.extractLongitude(content), locationAccuracyMeters = messageExtractFlow.extractLocationAccuracy(content),
                 livePeriodSeconds = (content as? TdApi.MessageLiveLocation)?.location?.livePeriod ?: 0,
                 liveExpiresInSeconds = (content as? TdApi.MessageLiveLocation)?.expiresIn ?: 0,
                 venueTitle = (content as? TdApi.MessageVenue)?.venue?.title ?: "",

@@ -58,8 +58,11 @@ object VenuePolicy {
         address: String,
         latitude: Double,
         longitude: Double,
+        accuracyMeters: Double = 0.0,
     ): String {
         val coords = String.format(Locale.US, "%.4f, %.4f", latitude, longitude)
-        return "${label(title, address)}\n$coords"
+        val accuracy =
+            LocationAccuracyLabel.suffix(accuracyMeters)?.let { " • $it" }.orEmpty()
+        return "${label(title, address)}\n$coords$accuracy"
     }
 }
