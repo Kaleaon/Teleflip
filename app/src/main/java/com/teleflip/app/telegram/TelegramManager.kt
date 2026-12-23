@@ -2678,6 +2678,14 @@ class TelegramManager(
         callback: (Boolean?, String?) -> Unit,
     ) = storiesFlow.togglePinnedStory(chatId, storyId, callback)
 
+    fun reportStory(
+        chatId: Long,
+        storyId: Int,
+        optionId: ByteArray,
+        text: String,
+        callback: (ReportChatPolicy.Step?, String?) -> Unit,
+    ) = storiesFlow.reportStory(chatId, storyId, optionId, text, callback)
+
     fun addStoryToAlbum(
         chatId: Long,
         albumId: Int,

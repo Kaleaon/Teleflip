@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.ReactionMapper
@@ -478,9 +479,7 @@ class StoriesDialogs(
                 },
             )
         }
-        if (detail.canBeEdited) {
-            options.add(MenuOption(options.size + 1, "✏️ Edit caption") { showEditStoryCaptionDialog(chatId, storyId, detail, onDetailUpdated) })
-        }
+        addEditCaptionOption(options, detail) { showEditStoryCaptionDialog(chatId, storyId, detail, onDetailUpdated) }
         if (detail.canToggleIsPostedToChatPage) {
             val label = if (detail.isPostedToChatPage) "📌 Remove from chat page" else "📌 Post to chat page"
             options.add(MenuOption(options.size + 1, label) { togglePostedToChatPage(chatId, storyId, detail, onDetailUpdated) })
@@ -502,6 +501,7 @@ class StoriesDialogs(
         if (detail.canBeDeleted) {
             options.add(MenuOption(options.size + 1, "🗑️ Delete story") { confirmDeleteStory(chatId, storyId, onDeleted) })
         }
+        addReportStoryOption(options, detail) { showReportStoryMenu(StoryReportHost(activity, telegramManager, notify, commitInputEngines), chatId, storyId) }
         OptionsMenuDialog(activity, "📖 Story Actions", options, onCancel = onCancel).show()
     }
 
@@ -1197,4 +1197,92 @@ private fun sweepStaleStoryCacheFiles(
 private fun deleteStoryCacheFile(filePath: String) {
     if (filePath.isBlank()) return
     runCatching { File(filePath).delete() }
+}
+
+/** Slice 563: edit-caption row, moved out for LargeClass headroom. */
+private fun addEditCaptionOption(
+    options: MutableList<MenuOption>,
+    detail: StorySummary.StoryDetail,
+    onEdit: () -> Unit,
+) {
+    if (detail.canBeEdited) options.add(MenuOption(options.size + 1, "✏️ Edit caption") { onEdit() })
+}
+
+/** Slice 563: only someone else's story can be reported. */
+private fun addReportStoryOption(
+    options: MutableList<MenuOption>,
+    detail: StorySummary.StoryDetail,
+    onReport: () -> Unit,
+) {
+    if (!detail.canBeEdited && !detail.canBeDeleted) {
+        options.add(MenuOption(options.size + 1, ReportChatPolicy.STORY_MENU_LABEL) { onReport() })
+    }
+}
+
+/** Slice 563: seams for the story-report walk. */
+private class StoryReportHost(
+    val activity: AppCompatActivity,
+    val telegramManager: TelegramManager,
+    val notify: (String, Boolean) -> Unit,
+    val commitInputEngines: () -> Unit,
+)
+
+/** Slice 563: confirm, then walk Telegram's story-report steps. */
+private fun showReportStoryMenu(
+    host: StoryReportHost,
+    chatId: Long,
+    storyId: Int,
+) {
+    host.commitInputEngines()
+    val options =
+        listOf(
+            MenuOption(1, "🚩 Start report") { submitReportStoryStep(host, chatId, storyId, ByteArray(0), "", 0) },
+            MenuOption(2, "Cancel") {},
+        )
+    OptionsMenuDialog(host.activity, ReportChatPolicy.STORY_START_TITLE, options).show()
+}
+
+/** Slice 563: one ReportStory step; D-pad menus until done. */
+private fun submitReportStoryStep(
+    host: StoryReportHost,
+    chatId: Long,
+    storyId: Int,
+    optionId: ByteArray,
+    text: String,
+    stepCount: Int,
+) {
+    if (stepCount > ReportChatPolicy.MAX_STEPS) {
+        host.notify(ReportChatPolicy.TOO_MANY_STEPS_MESSAGE, true)
+        return
+    }
+    host.telegramManager.reportStory(chatId, storyId, optionId, text) { step, error ->
+        when {
+            error != null ->
+                host.notify(UserErrorFormatter.formatCallbackError(error, "Could not report this story."), true)
+            step is ReportChatPolicy.Step.Done -> host.notify(ReportChatPolicy.STORY_DONE_MESSAGE, false)
+            step is ReportChatPolicy.Step.ChooseOption -> {
+                if (step.options.isEmpty()) {
+                    host.notify("Telegram offered no report options", true)
+                } else {
+                    val options =
+                        step.options.mapIndexed { idx, option ->
+                            MenuOption(idx + 1, ReportChatPolicy.optionLabel(option)) {
+                                submitReportStoryStep(host, chatId, storyId, option.id, "", stepCount + 1)
+                            }
+                        }
+                    OptionsMenuDialog(host.activity, ReportChatPolicy.optionTitle(step.title), options).show()
+                }
+            }
+            step is ReportChatPolicy.Step.EnterText ->
+                KeypadTextDialog(host.activity, ReportChatPolicy.textPrompt(step.isOptional)) { value ->
+                    val refusal = ReportChatPolicy.textRefusal(value, step.isOptional)
+                    if (refusal != null) {
+                        host.notify(refusal, true)
+                    } else {
+                        submitReportStoryStep(host, chatId, storyId, step.optionId, value.trim(), stepCount + 1)
+                    }
+                }.show()
+            else -> host.notify("Could not report this story", true)
+        }
+    }
 }

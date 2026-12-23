@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.ReportChatPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -544,6 +545,21 @@ class StoriesFlow(
         callback: (Boolean?, String?) -> Unit,
     ) = togglePinnedStoryImpl(scope, hasClient, sendQuery, chatId, storyId, callback)
 
+    /**
+     * Slice 563: report someone else's story via
+     * TdApi.ReportStory, the same step flow as ReportChat:
+     * submit an empty option id and Telegram answers with the
+     * next step (choose an option, add text, or done), mapped
+     * onto [ReportChatPolicy.Step] for the D-pad walk.
+     */
+    fun reportStory(
+        chatId: Long,
+        storyId: Int,
+        optionId: ByteArray,
+        text: String,
+        callback: (ReportChatPolicy.Step?, String?) -> Unit,
+    ) = reportStoryImpl(scope, hasClient, sendQuery, ReportStoryRequest(chatId, storyId, optionId, text, callback))
+
     /** Slice 554: file a story into an existing album. */
     fun addStoryToAlbum(
         chatId: Long,
@@ -856,3 +872,46 @@ private fun storyChoices(
     page.stories.orEmpty().filterNotNull().map { story ->
         StorySummary.AlbumStoryChoice(story.id, story.date, kindOf(story.content), story.caption?.text?.ifBlank { null })
     }
+
+/** Slice 563: one ReportStory step's inputs. */
+private class ReportStoryRequest(
+    val chatId: Long,
+    val storyId: Int,
+    val optionId: ByteArray,
+    val text: String,
+    val callback: (ReportChatPolicy.Step?, String?) -> Unit,
+)
+
+/** Slice 563: step-flow body of [StoriesFlow.reportStory]. */
+private fun reportStoryImpl(
+    scope: CoroutineScope,
+    hasClient: () -> Boolean,
+    sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
+    request: ReportStoryRequest,
+) {
+    if (request.storyId <= 0) return request.callback(null, "Story is invalid")
+    if (!hasClient()) return request.callback(null, "TDLib is not initialized")
+    scope.launch {
+        try {
+            val result =
+                sendQuery(TdApi.ReportStory(request.chatId, request.storyId, request.optionId, request.text)) as TdApi.ReportStoryResult
+            val step =
+                when (result) {
+                    is TdApi.ReportStoryResultOk -> ReportChatPolicy.Step.Done
+                    is TdApi.ReportStoryResultOptionRequired ->
+                        ReportChatPolicy.Step.ChooseOption(
+                            result.title ?: "",
+                            result.options.orEmpty().filterNotNull().map {
+                                ReportChatPolicy.OptionInfo(it.id ?: ByteArray(0), it.text ?: "")
+                            },
+                        )
+                    is TdApi.ReportStoryResultTextRequired ->
+                        ReportChatPolicy.Step.EnterText(result.optionId ?: ByteArray(0), result.isOptional)
+                    else -> null
+                }
+            withContext(Dispatchers.Main) { request.callback(step, if (step == null) "Could not report this story" else null) }
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) { request.callback(null, e.message ?: "Could not report this story") }
+        }
+    }
+}

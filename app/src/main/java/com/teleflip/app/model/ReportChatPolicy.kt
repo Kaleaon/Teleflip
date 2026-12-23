@@ -110,4 +110,13 @@ object ReportChatPolicy {
 
     /** Confirmation once Telegram accepts the report. */
     fun doneMessage(chatTitle: String): String = "Report about $chatTitle sent to Telegram"
+
+    /** Slice 563: story-menu row label. */
+    const val STORY_MENU_LABEL = "🚩 Report this story..."
+
+    /** Slice 563: first-step heading for a story report. */
+    const val STORY_START_TITLE = "Report this story to Telegram?"
+
+    /** Slice 563: confirmation once a story report lands. */
+    const val STORY_DONE_MESSAGE = "Story report sent to Telegram"
 }
