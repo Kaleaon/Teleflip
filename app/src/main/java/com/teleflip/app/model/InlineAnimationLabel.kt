@@ -1,15 +1,18 @@
 package com.teleflip.app.model
 
 /**
- * Inline animation result subtitle (slice 610). The row showed
- * only the duration (or the file name) while the animation's
- * dimensions, mime type, sticker presence, and preview presence
- * were dropped at mapping, so a large stickered GIF read exactly
- * like a small bare one before sending. Defaults keep the old
- * duration-or-filename row. Display only; nothing is opened,
- * fetched, or marked read.
+ * Inline animation result subtitle (slices 610, 617). The row
+ * showed only the duration (or the file name) while the
+ * animation's dimensions, mime type, file size, sticker
+ * presence, and preview presence were dropped at mapping, so a
+ * large stickered GIF read exactly like a small bare one before
+ * sending on a metered flip phone. Defaults keep the old
+ * duration-or-filename row; unknown/non-positive size adds
+ * nothing. Display only; nothing is opened, fetched, or marked
+ * read.
  */
 object InlineAnimationLabel {
+    @Suppress("LongParameterList")
     fun subtitle(
         durationSeconds: Int = 0,
         width: Int = 0,
@@ -18,6 +21,7 @@ object InlineAnimationLabel {
         hasStickers: Boolean = false,
         hasPreview: Boolean = false,
         fileName: String = "",
+        sizeBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val duration = InlineBotPolicy.formatDuration(durationSeconds)
@@ -25,6 +29,8 @@ object InlineAnimationLabel {
         if (width > 0 && height > 0) parts += "$width×$height"
         val mime = mimeType.trim()
         if (mime.isNotEmpty() && mime !in parts) parts += mime
+        val size = SharedMediaPolicy.sizeLabel(sizeBytes)
+        if (size.isNotEmpty() && size !in parts) parts += size
         if (hasStickers) parts += "with stickers"
         if (hasPreview) parts += "with preview"
         if (parts.isEmpty()) {

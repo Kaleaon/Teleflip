@@ -341,12 +341,12 @@ class InlineBotPolicyTest {
     }
 
     @Test
-    fun `animationSubtitle folds duration dimensions mime stickers and preview presence`() {
+    fun `animationSubtitle folds duration dimensions mime size stickers and preview presence`() {
         assertEquals("", InlineAnimationLabel.subtitle())
         assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = " cat.gif "))
         assertEquals("0:03", InlineAnimationLabel.subtitle(durationSeconds = 3, fileName = "cat.gif"))
         assertEquals(
-            "0:03 • 480×270 • video/mp4 • with stickers • with preview",
+            "0:03 • 480×270 • video/mp4 • 3.0 MB • with stickers • with preview",
             InlineAnimationLabel.subtitle(
                 durationSeconds = 3,
                 width = 480,
@@ -355,10 +355,14 @@ class InlineBotPolicyTest {
                 hasStickers = true,
                 hasPreview = true,
                 fileName = "cat.gif",
+                sizeBytes = 3_145_728L,
             ),
         )
         assertEquals("image/gif", InlineAnimationLabel.subtitle(mimeType = " image/gif "))
         assertEquals("", InlineAnimationLabel.subtitle(durationSeconds = -5, width = 0, height = 270, mimeType = " "))
+        assertEquals("512 B", InlineAnimationLabel.subtitle(sizeBytes = 512L))
+        assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = "cat.gif", sizeBytes = 0L))
+        assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = "cat.gif", sizeBytes = -1L))
     }
 
     @Test

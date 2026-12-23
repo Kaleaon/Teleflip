@@ -171,11 +171,7 @@ class InlineBotEngineTest {
         val downloadedIds = mutableListOf<Int>()
         val engine = InlineBotEngine(send = { _, _ -> }, requestFileDownload = { id, _ -> downloadedIds.add(id) })
 
-        val animFile =
-            TdApi.File().apply {
-                id = 303
-                local = TdApi.LocalFile().apply { isDownloadingCompleted = false }
-            }
+        val animFile = TdApi.File(303, 1024L, 3_145_728L, TdApi.LocalFile().apply { isDownloadingCompleted = false }, null)
         val audioFile = TdApi.File(0, 1024L, 5_242_880L, null, null)
         val rawResults =
             listOf<TdApi.InlineQueryResult>(
@@ -253,6 +249,7 @@ class InlineBotEngineTest {
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
         assertEquals("Photo Desc • 1280×960 • with stickers • with preview", mapped[1].subtitle)
+        assertEquals("Cat GIF" to "0:04 • 3.0 MB", mapped[2].title to mapped[2].subtitle)
         assertEquals(
             "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • with preview",
             mapped[3].subtitle,
