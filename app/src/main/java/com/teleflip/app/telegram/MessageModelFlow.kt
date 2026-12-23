@@ -487,7 +487,7 @@ class MessageModelFlow(
                 stickerSetId = stickerInfo.third,
                 starCount = messageExtractFlow.extractStarCount(content),
                 isPaidMediaLocked = messageExtractFlow.extractIsPaidMediaLocked(content),
-                paidMediaCount = paidMediaCount,
+                paidMediaCount = paidMediaCount, videoStartTimestampSeconds = (content as? TdApi.MessageVideo)?.startTimestamp ?: 0,
                 paidMediaItems = paidMediaItems,
                 hasSpoiler = messageExtractFlow.extractHasSpoiler(content),
                 transcript = messageExtractFlow.extractVoiceTranscript(content),

@@ -790,7 +790,7 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    val dur = if (message.durationSeconds > 0) " (${message.durationSeconds}s)" else ""
+                    val dur = TimestampedMediaLabel.videoRowSuffix(message.durationSeconds, message.videoStartTimestampSeconds)
                     tvMedia.text =
                         when {
                             isViewOnceHidden -> "🔒 [1x View-once video$dur • OK to View]"

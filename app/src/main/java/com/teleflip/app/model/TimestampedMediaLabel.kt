@@ -16,6 +16,43 @@ object TimestampedMediaLabel {
      */
     fun metaSuffix(hasTimestampedMedia: Boolean): String? = if (hasTimestampedMedia) " · timestamp links" else null
 
+    /**
+     * Video-row suffix for a sender-set start point
+     * (TDLib `MessageVideo.startTimestamp`, slice 584),
+     * e.g. "start 1:23" — or null when playback starts
+     * at the beginning (0) or the value is unknown /
+     * legacy. Display only; playback is not seeked.
+     */
+    fun videoStartSuffix(startTimestampSeconds: Int): String? {
+        if (startTimestampSeconds <= 0) return null
+        val hours = startTimestampSeconds / SECONDS_PER_HOUR
+        val minutes = (startTimestampSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
+        val seconds = startTimestampSeconds % SECONDS_PER_MINUTE
+        val clock =
+            if (hours > 0) {
+                "%d:%02d:%02d".format(hours, minutes, seconds)
+            } else {
+                "%d:%02d".format(minutes, seconds)
+            }
+        return "start $clock"
+    }
+
+    /**
+     * Whole video-row suffix: duration when known,
+     * then the start point when set, e.g.
+     * " (120s) • start 1:23"; empty when neither.
+     */
+    fun videoRowSuffix(
+        durationSeconds: Int,
+        startTimestampSeconds: Int,
+    ): String {
+        val duration = if (durationSeconds > 0) " (${durationSeconds}s)" else ""
+        return duration + videoStartSuffix(startTimestampSeconds)?.let { " • $it" }.orEmpty()
+    }
+
+    private const val SECONDS_PER_MINUTE = 60
+    private const val SECONDS_PER_HOUR = 3600
+
     /** Spoken form for accessibility, or null if none. */
     fun contentDescription(hasTimestampedMedia: Boolean): String? =
         if (hasTimestampedMedia) {

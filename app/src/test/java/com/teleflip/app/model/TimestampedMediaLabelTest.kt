@@ -22,4 +22,26 @@ class TimestampedMediaLabelTest {
             TimestampedMediaLabel.contentDescription(true),
         )
     }
+
+    @Test
+    fun videoStartAtBeginningRendersNothing() {
+        assertNull(TimestampedMediaLabel.videoStartSuffix(0))
+        assertNull(TimestampedMediaLabel.videoStartSuffix(-5))
+    }
+
+    @Test
+    fun videoStartRendersClock() {
+        assertEquals("start 0:05", TimestampedMediaLabel.videoStartSuffix(5))
+        assertEquals("start 1:23", TimestampedMediaLabel.videoStartSuffix(83))
+        assertEquals("start 59:59", TimestampedMediaLabel.videoStartSuffix(3599))
+        assertEquals("start 1:02:03", TimestampedMediaLabel.videoStartSuffix(3723))
+    }
+
+    @Test
+    fun videoRowSuffixCombinesDurationAndStart() {
+        assertEquals("", TimestampedMediaLabel.videoRowSuffix(0, 0))
+        assertEquals(" (120s)", TimestampedMediaLabel.videoRowSuffix(120, 0))
+        assertEquals(" • start 1:23", TimestampedMediaLabel.videoRowSuffix(0, 83))
+        assertEquals(" (120s) • start 1:23", TimestampedMediaLabel.videoRowSuffix(120, 83))
+    }
 }

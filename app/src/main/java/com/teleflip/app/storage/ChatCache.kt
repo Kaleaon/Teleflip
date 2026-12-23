@@ -1109,6 +1109,7 @@ data class CachedMessage(
     val pollDescription: String = "",
     val pollMediaKind: String = "",
     val locationAccuracyMeters: Double = 0.0,
+    val videoStartTimestampSeconds: Int = 0,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1172,7 +1173,7 @@ data class CachedMessage(
             pollCanAddOption = pollCanAddOption,
             pollDescription = pollDescription,
             pollMediaKind = pollMediaKind,
-            locationAccuracyMeters = locationAccuracyMeters,
+            locationAccuracyMeters = locationAccuracyMeters, videoStartTimestampSeconds = videoStartTimestampSeconds,
         )
 
     companion object {
@@ -1238,7 +1239,7 @@ data class CachedMessage(
                 pollCanAddOption = model.pollCanAddOption,
                 pollDescription = model.pollDescription,
                 pollMediaKind = model.pollMediaKind,
-                locationAccuracyMeters = model.locationAccuracyMeters,
+                locationAccuracyMeters = model.locationAccuracyMeters, videoStartTimestampSeconds = model.videoStartTimestampSeconds,
             )
     }
 }
@@ -2256,6 +2257,7 @@ object ChatCacheCodec {
         w.stringField("pollDescription", message.pollDescription)
         w.stringField("pollMediaKind", message.pollMediaKind)
         w.doubleField("locationAccuracyMeters", message.locationAccuracyMeters)
+        w.intField("videoStartTimestampSeconds", message.videoStartTimestampSeconds)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2333,7 +2335,7 @@ object ChatCacheCodec {
             pollCloseDate = fieldInt(fields, "pollCloseDate", 0),
             pollCanAddOption = fieldBoolean(fields, "pollCanAddOption", false),
             pollDescription = fieldString(fields, "pollDescription", ""),
-            pollMediaKind = fieldString(fields, "pollMediaKind", ""),
+            pollMediaKind = fieldString(fields, "pollMediaKind", ""), videoStartTimestampSeconds = fieldInt(fields, "videoStartTimestampSeconds", 0),
             locationAccuracyMeters = fieldDouble(fields, "locationAccuracyMeters", 0.0),
             messageThreadId = fieldLong(fields, "messageThreadId", 0L),
             selfDestructSeconds = fieldInt(fields, "selfDestructSeconds", 0),

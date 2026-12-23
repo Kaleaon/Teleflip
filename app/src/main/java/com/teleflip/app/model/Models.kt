@@ -1970,6 +1970,11 @@ data class MessageModel(
     val mediaFilePath: String? = null,
     val mediaFileId: Int = 0,
     val durationSeconds: Int = 0,
+    // Sender-set video start point in seconds
+    // (TDLib MessageVideo.startTimestamp,
+    // slice 584); 0 = from the beginning /
+    // unknown / legacy cache. Display only.
+    val videoStartTimestampSeconds: Int = 0,
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     // Pin precision in meters (TDLib Location
