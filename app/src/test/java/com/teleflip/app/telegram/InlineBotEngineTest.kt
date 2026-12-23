@@ -196,7 +196,7 @@ class InlineBotEngineTest {
                 ),
                 TdApi.InlineQueryResultVideo(
                     "4",
-                    TdApi.Video(90, 1280, 720, "clip.mp4", "video/mp4", true, true, TdApi.Minithumbnail(), null, null),
+                    TdApi.Video(90, 1280, 720, "clip.mp4", "video/mp4", true, true, TdApi.Minithumbnail(), null, TdApi.File(0, 1024L, 10_485_760L, null, null)),
                     "Video Title",
                     "Video Desc",
                 ),
@@ -240,25 +240,19 @@ class InlineBotEngineTest {
         assertEquals(12, mapped.size)
         assertEquals(
             listOf(
-                InlineBotResultType.ARTICLE,
-                InlineBotResultType.PHOTO,
-                InlineBotResultType.ANIMATION,
-                InlineBotResultType.VIDEO,
-                InlineBotResultType.DOCUMENT,
-                InlineBotResultType.AUDIO,
-                InlineBotResultType.VOICE_NOTE,
-                InlineBotResultType.STICKER,
-                InlineBotResultType.CONTACT,
-                InlineBotResultType.LOCATION,
-                InlineBotResultType.VENUE,
-                InlineBotResultType.GAME,
+                InlineBotResultType.ARTICLE, InlineBotResultType.PHOTO, InlineBotResultType.ANIMATION, InlineBotResultType.VIDEO,
+                InlineBotResultType.DOCUMENT, InlineBotResultType.AUDIO, InlineBotResultType.VOICE_NOTE, InlineBotResultType.STICKER,
+                InlineBotResultType.CONTACT, InlineBotResultType.LOCATION, InlineBotResultType.VENUE, InlineBotResultType.GAME,
             ),
             mapped.map { it.type },
         )
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
         assertEquals("Photo Desc • 1280×960 • with stickers • with preview", mapped[1].subtitle)
-        assertEquals("Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • with stickers • streamable • with preview", mapped[3].subtitle)
+        assertEquals(
+            "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • with preview",
+            mapped[3].subtitle,
+        )
         assertEquals("Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • with album cover", mapped[5].title to mapped[5].subtitle)
         assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • with preview", mapped[4].title to mapped[4].subtitle)
         assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].title to mapped[8].subtitle)

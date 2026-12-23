@@ -446,6 +446,7 @@ class InlineBotEngine(
                     hasPreview = result.video?.minithumbnail != null || result.video?.thumbnail != null,
                     fileName = if (result.title.isNullOrBlank()) "" else result.video?.fileName.orEmpty(),
                     mimeType = result.video?.mimeType.orEmpty(),
+                    sizeBytes = result.video?.video?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
                 ),
         )
 

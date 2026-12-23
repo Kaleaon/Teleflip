@@ -244,6 +244,10 @@ class InlineBotPolicyTest {
         )
         assertEquals("video/mp4", InlineVideoLabel.subtitle("", mimeType = "video/mp4"))
         assertEquals("Clip", InlineVideoLabel.subtitle("Clip", fileName = "Clip", mimeType = " "))
+        assertEquals("Clip • 10.0 MB • streamable", InlineVideoLabel.subtitle("Clip", supportsStreaming = true, sizeBytes = 10_485_760L))
+        assertEquals("512 B", InlineVideoLabel.subtitle("", sizeBytes = 512L))
+        assertEquals("Clip", InlineVideoLabel.subtitle("Clip", sizeBytes = 0L))
+        assertEquals("Clip", InlineVideoLabel.subtitle("Clip", sizeBytes = -1L))
     }
 
     @Test
