@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.InlineAnimationLabel
 import com.teleflip.app.model.InlineAudioLabel
 import com.teleflip.app.model.InlineBotPolicy
 import com.teleflip.app.model.InlineBotResult
@@ -459,7 +460,16 @@ class InlineBotEngine(
         }
         val title = result.title.orEmpty().ifBlank { anim?.fileName.orEmpty().ifBlank { "GIF" } }
         val duration = anim?.duration ?: 0
-        val subtitle = InlineBotPolicy.formatDuration(duration).ifBlank { anim?.fileName.orEmpty() }
+        val subtitle =
+            InlineAnimationLabel.subtitle(
+                durationSeconds = duration,
+                width = anim?.width ?: 0,
+                height = anim?.height ?: 0,
+                mimeType = anim?.mimeType.orEmpty(),
+                hasStickers = anim?.hasStickers == true,
+                hasPreview = anim?.minithumbnail != null || anim?.thumbnail != null,
+                fileName = if (result.title.isNullOrBlank()) "" else anim?.fileName.orEmpty(),
+            )
         return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
