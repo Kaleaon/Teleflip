@@ -13,10 +13,14 @@ import java.util.Locale
 object VenuePolicy {
     const val MAX_TITLE_LENGTH = 128
     const val MAX_ADDRESS_LENGTH = 256
+    const val MAX_TYPE_LENGTH = 64
 
     fun cleanTitle(raw: String): String = raw.trim().take(MAX_TITLE_LENGTH)
 
     fun cleanAddress(raw: String): String = raw.trim().take(MAX_ADDRESS_LENGTH)
+
+    /** Provider category, single-line; blank stays blank. */
+    fun cleanType(raw: String): String = raw.replace(Regex("\\s+"), " ").trim().take(MAX_TYPE_LENGTH)
 
     /**
      * Why this venue cannot be sent yet, or null when it can. A
@@ -37,18 +41,28 @@ object VenuePolicy {
             else -> null
         }
 
-    /** Message text for a venue, e.g. "📍 Joe's Diner\n12 Main St". */
+    /**
+     * Message text for a venue, e.g.
+     * "📍 Joe's Diner (restaurant)\n12 Main St". The provider
+     * category rides in parentheses after the name (or the
+     * address / placeholder when there is no name) so a
+     * received venue says what kind of place it is; blank
+     * type changes nothing.
+     */
     fun label(
         title: String,
         address: String,
+        type: String = "",
     ): String {
         val name = cleanTitle(title)
         val where = cleanAddress(address)
+        val kind = cleanType(type)
+        val suffix = if (kind.isEmpty()) "" else " ($kind)"
         return when {
-            name.isEmpty() && where.isEmpty() -> "📍 [Venue]"
-            name.isEmpty() -> "📍 $where"
-            where.isEmpty() -> "📍 $name"
-            else -> "📍 $name\n$where"
+            name.isEmpty() && where.isEmpty() -> "📍 [Venue]$suffix"
+            name.isEmpty() -> "📍 $where$suffix"
+            where.isEmpty() -> "📍 $name$suffix"
+            else -> "📍 $name$suffix\n$where"
         }
     }
 
@@ -59,10 +73,11 @@ object VenuePolicy {
         latitude: Double,
         longitude: Double,
         accuracyMeters: Double = 0.0,
+        type: String = "",
     ): String {
         val coords = String.format(Locale.US, "%.4f, %.4f", latitude, longitude)
         val accuracy =
             LocationAccuracyLabel.suffix(accuracyMeters)?.let { " • $it" }.orEmpty()
-        return "${label(title, address)}\n$coords$accuracy"
+        return "${label(title, address, type)}\n$coords$accuracy"
     }
 }

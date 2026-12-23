@@ -2033,6 +2033,10 @@ data class MessageModel(
     // both blank for a plain pin or live share.
     val venueTitle: String = "",
     val venueAddress: String = "",
+    // Venue category from the places provider (Venue.type,
+    // e.g. "restaurant"); blank when the sender's client
+    // attached none. Display only.
+    val venueType: String = "",
     val stickerEmoji: String = "",
     val isPremiumSticker: Boolean = false,
     val stickerSetId: Long = 0L,

@@ -1092,6 +1092,7 @@ data class CachedMessage(
     val effectIsPremium: Boolean = false,
     val venueTitle: String = "",
     val venueAddress: String = "",
+    val venueType: String = "",
     val canGetAddedReactions: Boolean = false,
     val hasSpoiler: Boolean = false,
     val senderUserId: Long = 0L,
@@ -1165,6 +1166,7 @@ data class CachedMessage(
             effectIsPremium = effectIsPremium,
             venueTitle = venueTitle,
             venueAddress = venueAddress,
+            venueType = venueType,
             hasSpoiler = hasSpoiler, liveHeadingDegrees = liveHeadingDegrees, liveProximityRadiusMeters = liveProximityRadiusMeters,
             invoiceNeedShippingAddress = invoiceNeedShippingAddress,
             senderUserId = senderUserId,
@@ -1233,6 +1235,7 @@ data class CachedMessage(
                 effectIsPremium = model.effectIsPremium,
                 venueTitle = model.venueTitle,
                 venueAddress = model.venueAddress,
+                venueType = model.venueType,
                 canGetAddedReactions = model.canGetAddedReactions,
                 hasSpoiler = model.hasSpoiler,
                 senderUserId = model.senderUserId,
@@ -2289,6 +2292,7 @@ object ChatCacheCodec {
         w.booleanField("effectIsPremium", message.effectIsPremium)
         w.stringField("venueTitle", message.venueTitle)
         w.stringField("venueAddress", message.venueAddress)
+        w.stringField("venueType", message.venueType)
         w.booleanField("hasSpoiler", message.hasSpoiler)
         w.booleanField("isViewOnce", message.isViewOnce)
         w.booleanField("isExpiredMedia", message.isExpiredMedia)
@@ -2369,6 +2373,7 @@ object ChatCacheCodec {
             effectIsPremium = fieldBoolean(fields, "effectIsPremium", false),
             venueTitle = fieldString(fields, "venueTitle", ""),
             venueAddress = fieldString(fields, "venueAddress", ""),
+            venueType = fieldString(fields, "venueType", ""),
             hasSpoiler = fieldBoolean(fields, "hasSpoiler", false), liveHeadingDegrees = fieldInt(fields, "liveHeadingDegrees", 0),
             isViewOnce = fieldBoolean(fields, "isViewOnce", false),
             isExpiredMedia = fieldBoolean(fields, "isExpiredMedia", false),

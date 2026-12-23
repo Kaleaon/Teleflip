@@ -205,6 +205,7 @@ class MessageExtractFlow {
                     locationAccuracyMeters = extractLocationAccuracy(content),
                     venueTitle = content.venue?.title ?: model.venueTitle,
                     venueAddress = content.venue?.address ?: model.venueAddress,
+                    venueType = content.venue?.type ?: model.venueType,
                 )
             is TdApi.MessageLiveLocation ->
                 model.copy(
@@ -563,7 +564,7 @@ class MessageExtractFlow {
             TdApi.MessageLocation.CONSTRUCTOR -> "📍 [Location]"
             TdApi.MessageVenue.CONSTRUCTOR -> {
                 val venue = (content as TdApi.MessageVenue).venue
-                VenuePolicy.label(venue?.title ?: "", venue?.address ?: "")
+                VenuePolicy.label(venue?.title ?: "", venue?.address ?: "", venue?.type ?: "")
             }
             TdApi.MessageLiveLocation.CONSTRUCTOR ->
                 if ((content as TdApi.MessageLiveLocation).expiresIn > 0) {

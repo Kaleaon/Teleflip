@@ -721,7 +721,9 @@ class MessageAdapter(
                 MediaType.LOCATION -> {
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.visibility = View.VISIBLE
-                    val isVenue = message.venueTitle.isNotBlank() || message.venueAddress.isNotBlank()
+                    val isVenue =
+                        message.venueTitle.isNotBlank() || message.venueAddress.isNotBlank() ||
+                            message.venueType.isNotBlank()
                     val viewed = message.liveLocationViewed && !isVenue
                     val locationLabel =
                         if (isVenue) {
@@ -731,6 +733,7 @@ class MessageAdapter(
                                 message.latitude,
                                 message.longitude,
                                 message.locationAccuracyMeters,
+                                message.venueType,
                             )
                         } else {
                             LiveLocationLabel.format(
