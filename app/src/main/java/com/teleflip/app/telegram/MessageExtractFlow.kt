@@ -660,7 +660,11 @@ private fun contentMessageText(content: TdApi.MessageContent): String? =
         }
         TdApi.MessageGame.CONSTRUCTOR -> {
             val game = (content as TdApi.MessageGame).game
-            MessageContentLabel.gameLabel(game?.title.orEmpty(), game?.description.orEmpty())
+            MessageContentLabel.gameLabel(
+                game?.title.orEmpty(),
+                game?.description.orEmpty(),
+                game?.text?.text.orEmpty(),
+            )
         }
         TdApi.MessageGroupCall.CONSTRUCTOR -> {
             val call = content as TdApi.MessageGroupCall

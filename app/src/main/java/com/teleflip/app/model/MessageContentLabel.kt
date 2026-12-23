@@ -74,14 +74,22 @@ object MessageContentLabel {
         return "☑️ [Checklist: ${parts.joinToString(", ")}]"
     }
 
-    /** Bot game message (C8 display half; play stays in the bot). */
+    /**
+     * Bot game message (C8 display half; play stays in the bot).
+     * [text] is the game's accompanying message text; it reads
+     * after the description and is dropped only when blank or a
+     * repeat of the name or description.
+     */
     fun gameLabel(
         title: String,
         description: String,
+        text: String = "",
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
-        return if (about.isEmpty()) "🎮 [$name]" else "🎮 [$name]\n$about"
+        val body = text.trim().takeUnless { it == name || it == about }.orEmpty()
+        val lines = listOf("🎮 [$name]", about, body).filter { it.isNotEmpty() }
+        return lines.joinToString("\n")
     }
 
     /** Forwarded story; viaMention means it mentions the user. */

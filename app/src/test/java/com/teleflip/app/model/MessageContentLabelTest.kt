@@ -47,6 +47,18 @@ class MessageContentLabelTest {
     fun gameAndStoryLabels() {
         assertEquals("🎮 [Chess]\nPlay chess with a friend", MessageContentLabel.gameLabel("Chess", "Play chess with a friend"))
         assertEquals("🎮 [Game]", MessageContentLabel.gameLabel("", ""))
+        assertEquals(
+            "🎮 [Chess]\nPlay chess with a friend\nYour move, white to play",
+            MessageContentLabel.gameLabel("Chess", "Play chess with a friend", "Your move, white to play"),
+        )
+        assertEquals(
+            "🎮 [Chess]\nYour move",
+            MessageContentLabel.gameLabel("Chess", "", "  Your move  "),
+        )
+        assertEquals(
+            "🎮 [Chess]\nPlay chess",
+            MessageContentLabel.gameLabel("Chess", "Play chess", "Play chess"),
+        )
         assertEquals("📖 [Story]", MessageContentLabel.storyLabel(viaMention = false))
         assertEquals("📖 [Story mentioning you]", MessageContentLabel.storyLabel(viaMention = true))
     }
