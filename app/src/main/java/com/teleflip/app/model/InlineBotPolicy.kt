@@ -201,6 +201,32 @@ object InlineBotPolicy {
         return parts.joinToString(" • ")
     }
 
+    /**
+     * Inline venue result subtitle (slice 600). The venue
+     * [provider], [venueType] and thumbnail presence were dropped
+     * at mapping, so the drawer row showed only the address —
+     * never where the place listing came from or what kind of
+     * place it is before sending. The raw provider id is never
+     * shown. Defaults keep old rows identical; a [provider] or
+     * [venueType] repeating the address or each other is not
+     * shown twice. Display only; nothing is opened or fetched.
+     */
+    fun venueSubtitle(
+        address: String,
+        provider: String = "",
+        venueType: String = "",
+        hasThumbnail: Boolean = false,
+    ): String {
+        val parts = mutableListOf<String>()
+        val where = address.trim()
+        if (where.isNotEmpty()) parts += where
+        for (extra in listOf(provider.trim(), venueType.trim())) {
+            if (extra.isNotEmpty() && parts.none { it.equals(extra, ignoreCase = true) }) parts += extra
+        }
+        if (hasThumbnail) parts += "with thumbnail"
+        return parts.joinToString(" • ")
+    }
+
     /** Compact duration formatting for audio/video/voice inline subtitles. */
     fun formatDuration(seconds: Int): String {
         if (seconds <= 0) return ""

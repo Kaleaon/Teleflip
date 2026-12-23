@@ -135,6 +135,20 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `venueSubtitle folds provider type and thumbnail presence`() {
+        assertEquals("123 Main St", InlineBotPolicy.venueSubtitle("123 Main St"))
+        assertEquals(
+            "123 Main St • foursquare • cafe • with thumbnail",
+            InlineBotPolicy.venueSubtitle("123 Main St", provider = "foursquare", venueType = "cafe", hasThumbnail = true),
+        )
+        assertEquals(
+            "Cafe • with thumbnail",
+            InlineBotPolicy.venueSubtitle("", provider = "Cafe", venueType = "cafe", hasThumbnail = true),
+        )
+        assertEquals("", InlineBotPolicy.venueSubtitle("", provider = "", venueType = ""))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))

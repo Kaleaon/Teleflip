@@ -177,8 +177,10 @@ class InlineBotEngineTest {
                     TdApi.Venue().apply {
                         title = "Cafe"
                         address = "123 Main St"
+                        provider = "foursquare"
+                        type = "cafe"
                     },
-                    null,
+                    TdApi.Thumbnail(),
                 ),
                 TdApi.InlineQueryResultGame(
                     "12",
@@ -215,7 +217,7 @@ class InlineBotEngineTest {
         assertEquals("Jane Doe", mapped[8].title)
         assertEquals("+15551234", mapped[8].subtitle)
         assertEquals("Cafe", mapped[10].title)
-        assertEquals("123 Main St", mapped[10].subtitle)
+        assertEquals("123 Main St • foursquare • cafe • with thumbnail", mapped[10].subtitle)
         assertEquals("Chess", mapped[11].title)
         assertEquals("Play chess • chess_game • with photo", mapped[11].subtitle)
     }

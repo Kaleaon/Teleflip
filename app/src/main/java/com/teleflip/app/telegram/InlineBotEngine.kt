@@ -318,7 +318,13 @@ class InlineBotEngine(
                     queryId = queryId,
                     type = InlineBotResultType.VENUE,
                     title = result.venue?.title.orEmpty().ifBlank { "Venue" },
-                    subtitle = result.venue?.address.orEmpty(),
+                    subtitle =
+                        InlineBotPolicy.venueSubtitle(
+                            address = result.venue?.address.orEmpty(),
+                            provider = result.venue?.provider.orEmpty(),
+                            venueType = result.venue?.type.orEmpty(),
+                            hasThumbnail = result.thumbnail != null,
+                        ),
                 )
             is TdApi.InlineQueryResultGame -> {
                 val game = result.game
