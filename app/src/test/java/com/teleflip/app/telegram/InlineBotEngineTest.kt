@@ -171,7 +171,7 @@ class InlineBotEngineTest {
                     TdApi.Contact("+15551234", "Jane", "Doe", "", 99L),
                     null,
                 ),
-                TdApi.InlineQueryResultLocation("10", TdApi.Location(37.7749, -122.4194, 0.0), "SF", null),
+                TdApi.InlineQueryResultLocation("10", TdApi.Location(37.7749, -122.4194, 25.0), "SF", TdApi.Thumbnail()),
                 TdApi.InlineQueryResultVenue(
                     "11",
                     TdApi.Venue().apply {
@@ -216,6 +216,7 @@ class InlineBotEngineTest {
         assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
         assertEquals("Jane Doe", mapped[8].title)
         assertEquals("+15551234", mapped[8].subtitle)
+        assertEquals("37.7749, -122.4194 • ±25 m • with thumbnail", mapped[9].subtitle)
         assertEquals("Cafe", mapped[10].title)
         assertEquals("123 Main St • foursquare • cafe • with thumbnail", mapped[10].subtitle)
         assertEquals("Chess", mapped[11].title)

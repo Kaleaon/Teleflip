@@ -309,7 +309,12 @@ class InlineBotEngine(
                     queryId = queryId,
                     type = InlineBotResultType.LOCATION,
                     title = result.title.orEmpty().ifBlank { "Location" },
-                    subtitle = coords,
+                    subtitle =
+                        InlineBotPolicy.locationSubtitle(
+                            coordinates = coords,
+                            accuracyMeters = loc?.horizontalAccuracy ?: 0.0,
+                            hasThumbnail = result.thumbnail != null,
+                        ),
                 )
             }
             is TdApi.InlineQueryResultVenue ->

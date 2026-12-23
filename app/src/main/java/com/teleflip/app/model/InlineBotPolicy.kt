@@ -227,6 +227,28 @@ object InlineBotPolicy {
         return parts.joinToString(" • ")
     }
 
+    /**
+     * Inline location result subtitle (slice 601). The location
+     * [accuracyMeters] and thumbnail presence were dropped at
+     * mapping, so a vague pin read exactly like a precise fix in
+     * the drawer row before sending, unlike message rows since
+     * slice 583. Defaults keep old rows identical; unknown,
+     * non-positive, or non-finite accuracy adds nothing.
+     * Display only; nothing is opened or fetched.
+     */
+    fun locationSubtitle(
+        coordinates: String,
+        accuracyMeters: Double = 0.0,
+        hasThumbnail: Boolean = false,
+    ): String {
+        val parts = mutableListOf<String>()
+        val coords = coordinates.trim()
+        if (coords.isNotEmpty()) parts += coords
+        LocationAccuracyLabel.suffix(accuracyMeters)?.let { parts += it }
+        if (hasThumbnail) parts += "with thumbnail"
+        return parts.joinToString(" • ")
+    }
+
     /** Compact duration formatting for audio/video/voice inline subtitles. */
     fun formatDuration(seconds: Int): String {
         if (seconds <= 0) return ""

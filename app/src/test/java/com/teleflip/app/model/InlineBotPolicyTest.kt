@@ -149,6 +149,18 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `locationSubtitle folds accuracy and thumbnail presence`() {
+        assertEquals("37.7749, -122.4194", InlineBotPolicy.locationSubtitle("37.7749, -122.4194"))
+        assertEquals(
+            "37.7749, -122.4194 • ±25 m • with thumbnail",
+            InlineBotPolicy.locationSubtitle("37.7749, -122.4194", accuracyMeters = 25.0, hasThumbnail = true),
+        )
+        assertEquals("±1.5 km", InlineBotPolicy.locationSubtitle("", accuracyMeters = 1500.0))
+        assertEquals("with thumbnail", InlineBotPolicy.locationSubtitle("", accuracyMeters = Double.NaN, hasThumbnail = true))
+        assertEquals("", InlineBotPolicy.locationSubtitle("", accuracyMeters = 0.0))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))
