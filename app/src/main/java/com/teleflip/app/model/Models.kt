@@ -2012,6 +2012,12 @@ data class MessageModel(
     // (TDLib Poll.canGetVoters, slice 575);
     // display only, never fetches voters.
     val pollCanGetVoters: Boolean = false,
+    // True when poll results cannot be seen
+    // yet (inverse of TDLib Poll.canSeeResults,
+    // slice 576); stored inverted so legacy
+    // caches default to not-hidden. Display
+    // only.
+    val pollResultsHidden: Boolean = false,
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,

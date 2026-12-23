@@ -506,6 +506,7 @@ class MessageModelFlow(
                 pollCountryCodes = pollData.countryCodes,
                 pollAllowsRevoting = pollData.allowsRevoting,
                 pollCanGetVoters = pollData.canGetVoters,
+                pollResultsHidden = pollData.resultsHidden,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -775,6 +776,7 @@ private data class PollData(
     val countryCodes: String = "",
     val allowsRevoting: Boolean = false,
     val canGetVoters: Boolean = false,
+    val resultsHidden: Boolean = false,
 )
 
 // Slice 573: kind-only name for a poll
@@ -845,6 +847,7 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         countryCodes = PollCountryCodesLabel.encode(poll.countryCodes),
         allowsRevoting = poll.allowsRevoting,
         canGetVoters = poll.canGetVoters,
+        resultsHidden = !poll.canSeeResults,
     )
 }
 
