@@ -353,4 +353,29 @@ class InlineBotEngineTest {
         assertEquals("wiki", usernameResult?.getOrNull())
         assertEquals(3, getUserCalls)
     }
+
+    @Test
+    fun `sticker full type detail reaches the subtitle`() {
+        val engine = InlineBotEngine(send = { _, _ -> }, requestFileDownload = { _, _ -> })
+
+        fun sticker(fullType: TdApi.StickerFullType): TdApi.InlineQueryResultSticker =
+            TdApi.InlineQueryResultSticker(
+                "s",
+                TdApi.Sticker().apply {
+                    emoji = "x"
+                    this.fullType = fullType
+                },
+            )
+        val premium =
+            TdApi.StickerFullTypeRegular(TdApi.File().apply { expectedSize = 32_768L })
+        assertEquals("premium animation 32 KB", engine.mapResult(sticker(premium), 1L)?.subtitle)
+        val repainting = TdApi.StickerFullTypeCustomEmoji(7L, true)
+        assertEquals(
+            "custom emoji • repaints to text color",
+            engine.mapResult(sticker(repainting), 1L)?.subtitle,
+        )
+        val mask =
+            TdApi.StickerFullTypeMask(TdApi.MaskPosition(TdApi.MaskPointEyes(), 0.0, 0.0, 1.0))
+        assertEquals("mask for eyes", engine.mapResult(sticker(mask), 1L)?.subtitle)
+    }
 }

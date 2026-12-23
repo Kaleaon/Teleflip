@@ -418,6 +418,10 @@ class InlineBotEngine(
     ): InlineBotResult {
         val sticker = result.sticker
         val thumb = thumbnailDetail(sticker?.thumbnail)
+        val regular = sticker?.fullType as? TdApi.StickerFullTypeRegular
+        val customEmoji = sticker?.fullType as? TdApi.StickerFullTypeCustomEmoji
+        val mask = sticker?.fullType as? TdApi.StickerFullTypeMask
+        val premiumFile = regular?.premiumAnimation
         return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
@@ -436,9 +440,23 @@ class InlineBotEngine(
                     thumbnailWidth = thumb.first,
                     thumbnailHeight = thumb.second,
                     thumbnailSizeBytes = thumb.third,
+                    hasPremiumAnimation = premiumFile != null,
+                    premiumAnimationSizeBytes =
+                        premiumFile?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    needsRepainting = customEmoji?.needsRepainting == true,
+                    maskPoint = maskPointName(mask?.maskPosition?.point),
                 ),
         )
     }
+
+    private fun maskPointName(point: TdApi.MaskPoint?): String =
+        when (point) {
+            is TdApi.MaskPointForehead -> "forehead"
+            is TdApi.MaskPointEyes -> "eyes"
+            is TdApi.MaskPointMouth -> "mouth"
+            is TdApi.MaskPointChin -> "chin"
+            else -> ""
+        }
 
     private fun mapAudio(
         result: TdApi.InlineQueryResultAudio,

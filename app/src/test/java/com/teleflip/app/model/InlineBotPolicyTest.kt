@@ -446,6 +446,20 @@ class InlineBotPolicyTest {
         )
         assertEquals("with preview", InlineStickerLabel.subtitle(hasThumbnail = true, thumbnailWidth = -1, thumbnailSizeBytes = -1L))
         assertEquals("Sticker", InlineStickerLabel.subtitle(thumbnailWidth = 160, thumbnailHeight = 160, thumbnailSizeBytes = 8_192L))
+        assertEquals("with premium animation", InlineStickerLabel.subtitle(hasPremiumAnimation = true))
+        assertEquals(
+            "premium animation 32 KB",
+            InlineStickerLabel.subtitle(hasPremiumAnimation = true, premiumAnimationSizeBytes = 32_768L),
+        )
+        assertEquals("Sticker", InlineStickerLabel.subtitle(premiumAnimationSizeBytes = 32_768L))
+        assertEquals(
+            "custom emoji • repaints to text color",
+            InlineStickerLabel.subtitle(isCustomEmoji = true, needsRepainting = true),
+        )
+        assertEquals("custom emoji", InlineStickerLabel.subtitle(isCustomEmoji = true, hasPremiumAnimation = true))
+        assertEquals("mask for eyes", InlineStickerLabel.subtitle(isMask = true, maskPoint = "Eyes"))
+        assertEquals("mask", InlineStickerLabel.subtitle(isMask = true, maskPoint = "nose"))
+        assertEquals("Sticker", InlineStickerLabel.subtitle(maskPoint = "eyes", needsRepainting = true))
     }
 
     @Test

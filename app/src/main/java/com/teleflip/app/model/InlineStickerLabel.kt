@@ -1,12 +1,17 @@
 package com.teleflip.app.model
 
+import java.util.Locale
+
 /**
- * Inline sticker result subtitle (slices 608, 619, 622). The
+ * Inline sticker result subtitle (slices 608, 619, 622, 629). The
  * subtitle was the constant "Sticker" while the sticker's
  * dimensions and file size,
  * format (animated, video, or static), kind (custom emoji or
  * mask), and thumbnail presence (now with its dimensions and
- * file size) were dropped at mapping, so
+ * file size) were dropped at mapping; the full-type detail
+ * (a regular sticker's premium animation and its file size, a
+ * custom emoji that repaints to the text color, and which face
+ * point a mask sticker sits on) was likewise dropped, so
  * every drawer row looked identical before sending. Defaults
  * keep the old constant row; non-positive dimensions and
  * unknown/non-positive size add nothing. Display only;
@@ -26,6 +31,10 @@ object InlineStickerLabel {
         thumbnailWidth: Int = 0,
         thumbnailHeight: Int = 0,
         thumbnailSizeBytes: Long = 0L,
+        hasPremiumAnimation: Boolean = false,
+        premiumAnimationSizeBytes: Long = 0L,
+        needsRepainting: Boolean = false,
+        maskPoint: String = "",
     ): String {
         val parts = mutableListOf<String>()
         if (width > 0 && height > 0) parts += "$width×$height"
@@ -38,11 +47,18 @@ object InlineStickerLabel {
         }
         if (isCustomEmoji) {
             parts += "custom emoji"
+            if (needsRepainting) parts += "repaints to text color"
         } else if (isMask) {
-            parts += "mask"
+            val point = maskPoint.trim().lowercase(Locale.US)
+            parts += if (point in MASK_POINTS) "mask for $point" else "mask"
+        } else if (hasPremiumAnimation) {
+            val premiumSize = SharedMediaPolicy.sizeLabel(premiumAnimationSizeBytes)
+            parts += if (premiumSize.isEmpty()) "with premium animation" else "premium animation $premiumSize"
         }
         InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, "preview")
             ?.let { parts += it }
         return parts.joinToString(" • ").ifEmpty { "Sticker" }
     }
+
+    private val MASK_POINTS = setOf("forehead", "eyes", "mouth", "chin")
 }
