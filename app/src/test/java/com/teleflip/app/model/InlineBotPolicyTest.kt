@@ -285,18 +285,22 @@ class InlineBotPolicyTest {
         assertEquals("Artist", InlineAudioLabel.subtitle("Artist"))
         assertEquals("2:05", InlineAudioLabel.subtitle("", durationSeconds = 125))
         assertEquals(
-            "Artist • 2:05 • track.mp3 • audio/mpeg • with album cover",
+            "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • with album cover",
             InlineAudioLabel.subtitle(
                 "Artist",
                 durationSeconds = 125,
                 fileName = "track.mp3",
                 mimeType = "audio/mpeg",
                 hasAlbumCover = true,
+                sizeBytes = 5_242_880L,
             ),
         )
         assertEquals("track.mp3", InlineAudioLabel.subtitle("track.mp3", fileName = "track.mp3"))
         assertEquals("", InlineAudioLabel.subtitle("  ", durationSeconds = 0, fileName = " ", mimeType = " "))
         assertEquals("", InlineAudioLabel.subtitle("", durationSeconds = -5))
+        assertEquals("512 B", InlineAudioLabel.subtitle("", sizeBytes = 512L))
+        assertEquals("Artist", InlineAudioLabel.subtitle("Artist", sizeBytes = 0L))
+        assertEquals("Artist", InlineAudioLabel.subtitle("Artist", sizeBytes = -1L))
     }
 
     @Test

@@ -422,6 +422,7 @@ class InlineBotEngine(
                         audio?.albumCoverMinithumbnail != null ||
                             audio?.albumCoverThumbnail != null ||
                             !audio?.externalAlbumCovers.isNullOrEmpty(),
+                    sizeBytes = audio?.audio?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
                 ),
         )
     }
