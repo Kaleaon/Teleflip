@@ -14,6 +14,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PollAddOptionPolicy
 import com.teleflip.app.model.PollDeleteOptionPolicy
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.PollOptionOrderPolicy
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.update.SystemUpdateInstaller
 import com.teleflip.app.update.unknownAppSourcesIntent
@@ -292,7 +293,7 @@ class MediaMessageActions(
             val mark = if (opt.isChosen) "✓ " else ""
             options.add(
                 MenuOption(idx + 1, "${mark}Vote: ${opt.text} (${opt.votePercentage}%)") {
-                    telegramManager.votePoll(msg.chatId, msg.id, idx)
+                    telegramManager.votePoll(msg.chatId, msg.id, PollOptionOrderPolicy.optionId(opt, idx))
                     notify("Voted for '${opt.text}'", false)
                 },
             )
@@ -325,7 +326,7 @@ class MediaMessageActions(
                     notify("Select at least one option", false)
                     showMultiChoicePollMenu(msg, selectedIndices, initialPage = submitIdx / POLL_MENU_PAGE_SIZE)
                 } else {
-                    val chosen = selectedIndices.sorted().toIntArray()
+                    val chosen = selectedIndices.map { PollOptionOrderPolicy.optionId(msg.pollOptions[it], it) }.sorted().toIntArray()
                     telegramManager.votePoll(msg.chatId, msg.id, chosen)
                     notify("Vote submitted (${chosen.size} selected)", false)
                 }
@@ -455,7 +456,7 @@ class MediaMessageActions(
             msg.pollOptions.mapIndexed { idx, opt ->
                 val countLabel = if (opt.voterCount == 1) "1 voter" else "${opt.voterCount} voters"
                 MenuOption(idx + 1, "👥 ${opt.text} ($countLabel)") {
-                    loadAndShowOptionVoters(msg, idx, opt)
+                    loadAndShowOptionVoters(msg, PollOptionOrderPolicy.optionId(opt, idx), opt)
                 }
             }
         val title = "Voters: ${msg.pollQuestion.ifBlank { "Poll" }}"

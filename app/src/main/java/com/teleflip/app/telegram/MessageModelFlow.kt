@@ -9,6 +9,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.PollOptionOrderPolicy
 import com.teleflip.app.model.PollVoteRestrictionLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -390,20 +391,24 @@ class MessageModelFlow(
     }
 
     fun pollOptions(poll: TdApi.Poll): List<PollOption> =
-        poll.options.map { option ->
-            PollOption(
-                text = option.text.text,
-                voterCount = option.voterCount,
-                votePercentage = option.votePercentage,
-                isChosen = option.isChosen,
-                id = option.id.orEmpty(),
-                authorUserId = (option.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
-                additionDate = option.additionDate,
-                recentVoterCount = option.recentVoterIds?.size ?: 0,
-                isBeingChosen = option.isBeingChosen,
-                mediaKind = pollMediaKind(option.media),
-            )
-        }
+        PollOptionOrderPolicy
+            .orderedIndices(poll.options.size, poll.optionOrder)
+            .map { index ->
+                val option = poll.options[index]
+                PollOption(
+                    text = option.text.text,
+                    voterCount = option.voterCount,
+                    votePercentage = option.votePercentage,
+                    isChosen = option.isChosen,
+                    id = option.id.orEmpty(),
+                    authorUserId = (option.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
+                    additionDate = option.additionDate,
+                    recentVoterCount = option.recentVoterIds?.size ?: 0,
+                    isBeingChosen = option.isBeingChosen,
+                    mediaKind = pollMediaKind(option.media),
+                    originalIndex = index,
+                )
+            }
 
     private fun extractForwardedFrom(forwardInfo: TdApi.MessageForwardInfo?): String {
         val origin = forwardInfo?.origin ?: return ""

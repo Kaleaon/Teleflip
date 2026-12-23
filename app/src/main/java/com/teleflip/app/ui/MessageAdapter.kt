@@ -59,6 +59,7 @@ import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.PollMembersOnlyLabel
 import com.teleflip.app.model.PollOptionAddedLabel
 import com.teleflip.app.model.PollOptionMediaLabel
+import com.teleflip.app.model.PollOptionOrderPolicy
 import com.teleflip.app.model.PollRecentVotersLabel
 import com.teleflip.app.model.PollResultsHiddenLabel
 import com.teleflip.app.model.PollRevotingLabel
@@ -996,7 +997,10 @@ class MessageAdapter(
                         val headerPrefix = if (message.pollIsQuiz && !message.pollQuestion.startsWith("💡")) "💡 Quiz: " else ""
                         appendLine("$headerPrefix${message.pollQuestion.ifBlank { message.text }}")
                         message.pollOptions.forEachIndexed { idx, opt ->
-                            val isCorrect = message.pollIsQuiz && idx == message.pollCorrectOptionIndex
+                            val isCorrect =
+                                message.pollIsQuiz &&
+                                    PollOptionOrderPolicy.optionId(opt, idx) ==
+                                    message.pollCorrectOptionIndex
                             val mark =
                                 when {
                                     opt.isChosen && isCorrect -> "[✓ Correct]"

@@ -49,6 +49,14 @@ data class PollOption(
     // and renders nothing. Kind only: no
     // URL or file is stored. Display only.
     val mediaKind: String = "",
+    // Slice 578: 0-based identifier of this
+    // option in TdApi.Poll.options, kept when
+    // Poll.optionOrder shuffles the display
+    // order so voting/voters/correct-answer
+    // still address this option, not its row.
+    // -1 is unknown (legacy cache, unshuffled
+    // poll): the display position is the id.
+    val originalIndex: Int = -1,
 )
 
 data class GroupMember(

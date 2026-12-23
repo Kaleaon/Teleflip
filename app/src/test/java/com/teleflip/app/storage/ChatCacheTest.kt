@@ -68,7 +68,11 @@ class ChatCacheTest {
             canGetAddedReactions = true,
             forwardedFrom = "Some Channel",
             pollQuestion = "Best snack?",
-            pollOptions = listOf(PollOption("Pizza", 3, 60, true), PollOption("Tacos", 2, 40, false)),
+            pollOptions =
+                listOf(
+                    PollOption("Tacos", 2, 40, false, originalIndex = 1),
+                    PollOption("Pizza", 3, 60, true, originalIndex = 0),
+                ),
             pollIsAnonymous = false,
             pollIsClosed = true,
             pollTotalVoters = 5,
