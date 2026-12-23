@@ -2037,6 +2037,12 @@ data class MessageModel(
     // unknown / legacy cache, so the add row
     // is never offered on a guess.
     val pollCanAddOption: Boolean = false,
+    // Poll description text (MessagePoll
+    // .description, slice 580); "" means
+    // none / unknown / legacy cache, so no
+    // description line is ever invented.
+    // Display only.
+    val pollDescription: String = "",
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,

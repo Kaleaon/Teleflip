@@ -56,6 +56,7 @@ import com.teleflip.app.model.PaidSuggestedPostLabel
 import com.teleflip.app.model.PollBeingChosenLabel
 import com.teleflip.app.model.PollCloseDateLabel
 import com.teleflip.app.model.PollCountryCodesLabel
+import com.teleflip.app.model.PollDescriptionLabel
 import com.teleflip.app.model.PollMembersOnlyLabel
 import com.teleflip.app.model.PollOptionAddedLabel
 import com.teleflip.app.model.PollOptionMediaLabel
@@ -996,6 +997,7 @@ class MessageAdapter(
                     buildString {
                         val headerPrefix = if (message.pollIsQuiz && !message.pollQuestion.startsWith("💡")) "💡 Quiz: " else ""
                         appendLine("$headerPrefix${message.pollQuestion.ifBlank { message.text }}")
+                        PollDescriptionLabel.line(message.pollDescription)?.let { appendLine(it) }
                         message.pollOptions.forEachIndexed { idx, opt ->
                             val isCorrect =
                                 message.pollIsQuiz &&
@@ -1016,9 +1018,7 @@ class MessageAdapter(
                                     PollOptionMediaLabel.lineSuffix(opt.mediaKind),
                             )
                         }
-                        if (message.pollAllowsMultipleAnswers && !message.pollIsQuiz) {
-                            appendLine("Multiple answers allowed")
-                        }
+                        if (message.pollAllowsMultipleAnswers && !message.pollIsQuiz) appendLine("Multiple answers allowed")
                         if (message.pollIsQuiz && message.pollExplanation.isNotBlank()) {
                             appendLine("Explanation: ${message.pollExplanation}")
                         }

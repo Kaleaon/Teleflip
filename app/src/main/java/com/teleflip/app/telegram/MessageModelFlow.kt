@@ -8,6 +8,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PollCountryCodesLabel
+import com.teleflip.app.model.PollDescriptionLabel
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PollOptionOrderPolicy
 import com.teleflip.app.model.PollVoteRestrictionLabel
@@ -512,8 +513,8 @@ class MessageModelFlow(
                 pollAllowsRevoting = pollData.allowsRevoting,
                 pollCanGetVoters = pollData.canGetVoters,
                 pollResultsHidden = pollData.resultsHidden,
-                pollCloseDate = pollData.closeDate,
-                pollCanAddOption = pollData.canAddOption,
+                pollCloseDate = pollData.closeDate, pollCanAddOption = pollData.canAddOption,
+                pollDescription = pollData.description,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -786,6 +787,7 @@ private data class PollData(
     val resultsHidden: Boolean = false,
     val closeDate: Int = 0,
     val canAddOption: Boolean = false,
+    val description: String = "",
 )
 
 // Slice 573: kind-only name for a poll
@@ -870,6 +872,12 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         resultsHidden = !poll.canSeeResults,
         closeDate = poll.closeDate,
         canAddOption = content.canAddOption,
+        // Slice 580: MessagePoll.description
+        // was dropped, so a poll's explanatory
+        // text never showed. UpdatePoll carries
+        // no MessagePoll, so this rides through
+        // poll updates like canAddOption.
+        description = PollDescriptionLabel.normalize(content.description?.text),
     )
 }
 
