@@ -260,6 +260,17 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(buildUnifiedReadUnreadOption(options.size + 1, focusedChat))
+        if (focusedChat.unreadPollVoteCount > 0) {
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    "🗳 Mark poll votes read (${focusedChat.unreadPollVoteCount})",
+                ) {
+                    telegramManager.readAllChatPollVotes(focusedChat.id)
+                    notify("Marked poll votes in ${focusedChat.title} as read", false)
+                },
+            )
+        }
         val archiveLabel = if (focusedChat.isArchived) "📤 Unarchive ${focusedChat.title}" else "📦 Archive ${focusedChat.title}"
         options.add(
             MenuOption(options.size + 1, archiveLabel) {

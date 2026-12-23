@@ -3323,6 +3323,11 @@ class TelegramManager(
         onResult: ((Boolean) -> Unit)? = null,
     ) = chatOpsFlow.readAllChatReactions(chatId, onResult)
 
+    fun readAllChatPollVotes(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = chatOpsFlow.readAllChatPollVotes(chatId, onResult)
+
     // Chat actions live in ChatActionFlow (CODE-01 slice 70);
     // these stubs keep every call site and signature unchanged.
     fun sendChatAction(

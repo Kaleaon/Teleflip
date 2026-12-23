@@ -338,6 +338,34 @@ class ChatOpsFlow(
         }
     }
 
+    // Slice 566: the poll-vote sibling of the two clears
+    // above. Explicit menu action only; nothing calls this
+    // automatically, so votes are never marked read behind
+    // Joe's back (bug d).
+    fun readAllChatPollVotes(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        if (chatId == 0L) {
+            onResult?.invoke(false)
+            return
+        }
+        mutateChat(chatId) {
+            if (it.unreadPollVoteCount != 0) it.copy(unreadPollVoteCount = 0) else it
+        }
+        val client = tdClient()
+        if (client == null) {
+            onResult?.invoke(true)
+            return
+        }
+        client.send(TdApi.ReadAllChatPollVotes(chatId)) { obj ->
+            val ok = obj is TdApi.Ok
+            scope.launch(Dispatchers.Main) {
+                onResult?.invoke(ok)
+            }
+        }
+    }
+
     fun loadSponsoredMessages(chatId: Long) {
         try {
             tdClient()?.send(TdApi.GetChatSponsoredMessages(chatId), resultHandler)
