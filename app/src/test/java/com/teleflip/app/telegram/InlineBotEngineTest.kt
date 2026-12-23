@@ -180,7 +180,15 @@ class InlineBotEngineTest {
                     },
                     null,
                 ),
-                TdApi.InlineQueryResultGame("12", TdApi.Game().apply { title = "Chess" }),
+                TdApi.InlineQueryResultGame(
+                    "12",
+                    TdApi.Game().apply {
+                        title = "Chess"
+                        description = "Play chess"
+                        shortName = "chess_game"
+                        photo = TdApi.Photo()
+                    },
+                ),
             )
 
         val mapped = rawResults.mapNotNull { engine.mapResult(it, queryId = 500L) }
@@ -207,6 +215,8 @@ class InlineBotEngineTest {
         assertEquals("+15551234", mapped[8].subtitle)
         assertEquals("Cafe", mapped[10].title)
         assertEquals("123 Main St", mapped[10].subtitle)
+        assertEquals("Chess", mapped[11].title)
+        assertEquals("Play chess • chess_game • with photo", mapped[11].subtitle)
     }
 
     @Test

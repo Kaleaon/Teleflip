@@ -145,6 +145,40 @@ object InlineBotPolicy {
         return proportionalPx.coerceIn(minPx, maxCapPx)
     }
 
+    /**
+     * Inline game result subtitle (slice 598). The game's [text],
+     * [shortName] and photo/animation presence were dropped at
+     * mapping, so the drawer row showed only the description —
+     * never the identifier or that artwork came with it, unlike
+     * message rows since slice 597. Defaults keep old rows
+     * identical; [text] repeating the title or description and a
+     * [shortName] repeating the title are not shown twice.
+     * Display only; nothing is opened or fetched.
+     */
+    fun gameSubtitle(
+        title: String,
+        description: String,
+        text: String = "",
+        shortName: String = "",
+        hasPhoto: Boolean = false,
+        hasAnimation: Boolean = false,
+    ): String {
+        val name = title.trim().ifEmpty { "Game" }
+        val about = description.trim()
+        val body = text.trim().takeUnless { it == name || it == about }.orEmpty()
+        val parts = mutableListOf<String>()
+        if (about.isNotEmpty()) parts += about
+        if (body.isNotEmpty()) parts += body
+        val short = shortName.trim()
+        if (short.isNotEmpty() && !short.equals(name, ignoreCase = true)) parts += short
+        when {
+            hasPhoto && hasAnimation -> parts += "with photo and animation"
+            hasPhoto -> parts += "with photo"
+            hasAnimation -> parts += "with animation"
+        }
+        return parts.joinToString(" • ")
+    }
+
     /** Compact duration formatting for audio/video/voice inline subtitles. */
     fun formatDuration(seconds: Int): String {
         if (seconds <= 0) return ""

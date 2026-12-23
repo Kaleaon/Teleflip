@@ -98,6 +98,31 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `gameSubtitle folds text short name and artwork presence`() {
+        assertEquals("Play chess", InlineBotPolicy.gameSubtitle("Chess", "Play chess"))
+        assertEquals("", InlineBotPolicy.gameSubtitle("Chess", ""))
+        assertEquals(
+            "Play chess • Beat the bot • chess_game • with photo and animation",
+            InlineBotPolicy.gameSubtitle(
+                title = "Chess",
+                description = "Play chess",
+                text = "Beat the bot",
+                shortName = "chess_game",
+                hasPhoto = true,
+                hasAnimation = true,
+            ),
+        )
+        assertEquals(
+            "chess_game • with photo",
+            InlineBotPolicy.gameSubtitle("Chess", "", shortName = "chess_game", hasPhoto = true),
+        )
+        assertEquals(
+            "Chess • with animation",
+            InlineBotPolicy.gameSubtitle("Chess", "Chess", text = "Chess", shortName = "chess", hasAnimation = true),
+        )
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))

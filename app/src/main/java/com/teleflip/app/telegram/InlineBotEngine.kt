@@ -315,14 +315,24 @@ class InlineBotEngine(
                     title = result.venue?.title.orEmpty().ifBlank { "Venue" },
                     subtitle = result.venue?.address.orEmpty(),
                 )
-            is TdApi.InlineQueryResultGame ->
+            is TdApi.InlineQueryResultGame -> {
+                val game = result.game
                 InlineBotResult(
                     id = result.id.orEmpty(),
                     queryId = queryId,
                     type = InlineBotResultType.GAME,
-                    title = result.game?.title.orEmpty().ifBlank { "Game" },
-                    subtitle = result.game?.description.orEmpty(),
+                    title = game?.title.orEmpty().ifBlank { "Game" },
+                    subtitle =
+                        InlineBotPolicy.gameSubtitle(
+                            title = game?.title.orEmpty(),
+                            description = game?.description.orEmpty(),
+                            text = game?.text?.text.orEmpty(),
+                            shortName = game?.shortName.orEmpty(),
+                            hasPhoto = game?.photo != null,
+                            hasAnimation = game?.animation != null,
+                        ),
                 )
+            }
             else -> null
         }
 
