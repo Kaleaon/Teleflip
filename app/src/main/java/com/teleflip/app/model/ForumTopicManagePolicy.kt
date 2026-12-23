@@ -7,7 +7,10 @@ package com.teleflip.app.model
  * determines which actions (rename, close/reopen, pin/unpin,
  * delete) are offered for a given topic based on cached user
  * rights and topic creator ownership, provides all menu/dialog/
- * toast copy, and holds pure cache-update helpers.
+ * toast copy, and holds pure cache-update helpers. Slice 567
+ * adds marking the topic's poll votes read: a personal unread
+ * clear, offered whenever the count is non-zero regardless of
+ * manage rights, and only ever on Joe's explicit menu pick.
  *
  * Unknown rights (null) never block so TDLib remains the final
  * judge, matching ForumTopicGatePolicy.closedSendRefusal.
@@ -25,6 +28,7 @@ object ForumTopicManagePolicy {
         RENAME,
         TOGGLE_CLOSED,
         TOGGLE_PIN,
+        MARK_POLL_VOTES_READ,
         DELETE,
     }
 
@@ -74,6 +78,9 @@ object ForumTopicManagePolicy {
             if (rights.canRename(topic)) add(TopicAction.RENAME)
             if (rights.canToggleClosed(topic)) add(TopicAction.TOGGLE_CLOSED)
             if (rights.canTogglePin()) add(TopicAction.TOGGLE_PIN)
+            // Slice 567: clearing own unread poll
+            // votes needs no manage rights.
+            if (topic.unreadPollVoteCount > 0) add(TopicAction.MARK_POLL_VOTES_READ)
             if (rights.canDelete(topic)) add(TopicAction.DELETE)
         }
 
@@ -109,6 +116,8 @@ object ForumTopicManagePolicy {
             TopicAction.RENAME -> "Rename topic"
             TopicAction.TOGGLE_CLOSED -> if (topic.isClosed) "Reopen topic" else "Close topic"
             TopicAction.TOGGLE_PIN -> if (topic.isPinned) "Unpin topic" else "Pin topic"
+            TopicAction.MARK_POLL_VOTES_READ ->
+                "🗳 Mark poll votes read (${topic.unreadPollVoteCount})"
             TopicAction.DELETE -> "Delete topic"
         }
 
@@ -127,6 +136,7 @@ object ForumTopicManagePolicy {
                 if (newState) "Closed topic: $topicName" else "Reopened topic: $topicName"
             TopicAction.TOGGLE_PIN ->
                 if (newState) "Pinned topic: $topicName" else "Unpinned topic: $topicName"
+            TopicAction.MARK_POLL_VOTES_READ -> "Marked poll votes read: $topicName"
             TopicAction.DELETE -> "Deleted topic: $topicName"
         }
 

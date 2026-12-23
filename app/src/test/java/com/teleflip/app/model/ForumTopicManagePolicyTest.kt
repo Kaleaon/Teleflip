@@ -111,6 +111,42 @@ class ForumTopicManagePolicyTest {
     }
 
     @Test
+    fun pollVoteClearOfferedOnlyWithUnreadVotesAndNeedsNoRights() {
+        // Slice 567: personal unread clear, so a
+        // non-admin non-creator still gets it, and
+        // only while votes are actually unread.
+        val noRights = ChatRights(canManageTopics = false, canDeleteMessages = false)
+        val withVotes = regularTopic.copy(unreadPollVoteCount = 3)
+        assertEquals(
+            listOf(TopicAction.MARK_POLL_VOTES_READ),
+            ForumTopicManagePolicy.eligibleActions(withVotes, noRights),
+        )
+        assertEquals(
+            emptyList<TopicAction>(),
+            ForumTopicManagePolicy.eligibleActions(regularTopic, noRights),
+        )
+        val admin = ChatRights(canManageTopics = true, canDeleteMessages = true)
+        assertEquals(
+            listOf(
+                TopicAction.RENAME,
+                TopicAction.TOGGLE_CLOSED,
+                TopicAction.TOGGLE_PIN,
+                TopicAction.MARK_POLL_VOTES_READ,
+                TopicAction.DELETE,
+            ),
+            ForumTopicManagePolicy.eligibleActions(withVotes, admin),
+        )
+        assertEquals(
+            "🗳 Mark poll votes read (3)",
+            ForumTopicManagePolicy.actionLabel(TopicAction.MARK_POLL_VOTES_READ, withVotes),
+        )
+        assertEquals(
+            "Marked poll votes read: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.MARK_POLL_VOTES_READ, "Bug Reports"),
+        )
+    }
+
+    @Test
     fun labelsAndConfirmationCopyMatchSpec() {
         assertEquals("Topic Actions: Bug Reports", ForumTopicManagePolicy.topicActionsTitle(regularTopic))
         // Slice 524: only Joe's own topic says so;

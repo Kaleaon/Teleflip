@@ -2012,6 +2012,12 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = forumTopicsFlow.deleteForumTopic(chatId, topicId, onResult)
 
+    fun readAllForumTopicPollVotes(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = forumTopicsFlow.readAllForumTopicPollVotes(chatId, topicId, onResult)
+
     fun isSavedMessagesChat(chatId: Long): Boolean = savedMessagesFlow.isSavedMessagesChat(chatId, _currentUser.value?.userId)
 
     fun loadSavedMessagesTopics(

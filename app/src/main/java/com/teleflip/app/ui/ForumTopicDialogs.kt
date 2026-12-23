@@ -194,7 +194,7 @@ class ForumTopicDialogs(
         ).show()
     }
 
-    /** Topic Actions menu: rename, close/reopen, pin/unpin, and delete as permitted. */
+    /** Topic Actions menu: rename, close/reopen, pin/unpin, poll-vote clear, delete as permitted. */
     private fun showTopicActionsMenu(
         chat: ChatModel,
         topic: ForumTopicModel,
@@ -234,6 +234,7 @@ class ForumTopicDialogs(
             ForumTopicManagePolicy.TopicAction.RENAME -> promptRenameForumTopic(chat, topic, topic.name, topics)
             ForumTopicManagePolicy.TopicAction.TOGGLE_CLOSED -> toggleTopicClosed(chat, topic)
             ForumTopicManagePolicy.TopicAction.TOGGLE_PIN -> toggleTopicPin(chat, topic)
+            ForumTopicManagePolicy.TopicAction.MARK_POLL_VOTES_READ -> markTopicPollVotesRead(chat, topic)
             ForumTopicManagePolicy.TopicAction.DELETE -> confirmDeleteForumTopic(chat, topic)
         }
     }
@@ -320,6 +321,29 @@ class ForumTopicDialogs(
                 )
                 showForumTopicsMenu(chat)
             }
+        }
+    }
+
+    // Slice 567: explicit pick only; the row
+    // exists solely while the topic carries
+    // unread poll votes (see eligibleActions).
+    private fun markTopicPollVotesRead(
+        chat: ChatModel,
+        topic: ForumTopicModel,
+    ) {
+        telegramManager.readAllForumTopicPollVotes(chat.id, topic.topicId) { ok ->
+            if (ok) {
+                notify(
+                    ForumTopicManagePolicy.actionToast(
+                        ForumTopicManagePolicy.TopicAction.MARK_POLL_VOTES_READ,
+                        topic.name,
+                    ),
+                    false,
+                )
+            } else {
+                notify("Could not mark poll votes read", true)
+            }
+            showForumTopicsMenu(chat)
         }
     }
 

@@ -576,6 +576,70 @@ class ForumTopicsFlow(
         }
     }
 
+    // Slice 567: forum sibling of slice 566's
+    // chat-level clear. Explicit Topic Actions
+    // menu pick only; nothing calls this
+    // automatically, so votes are never marked
+    // read behind Joe's back (bug d). The
+    // cached count zeroes optimistically and
+    // is restored if TDLib refuses.
+    fun readAllForumTopicPollVotes(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        if (chatId == 0L || topicId <= 0L || topicId > Int.MAX_VALUE) {
+            onResult?.invoke(false)
+            return
+        }
+        val previousCount =
+            topicsCache[chatId]?.firstOrNull { it.topicId == topicId }?.unreadPollVoteCount ?: 0
+        // Inline map, not a ManagePolicy helper:
+        // that object sits at its detekt
+        // TooManyFunctions threshold.
+        topicsCache[chatId] =
+            topicsCache[chatId].orEmpty().map {
+                if (it.topicId == topicId && it.unreadPollVoteCount != 0) {
+                    it.copy(unreadPollVoteCount = 0)
+                } else {
+                    it
+                }
+            }
+
+        fun restoreCount() {
+            topicsCache[chatId] =
+                topicsCache[chatId].orEmpty().map {
+                    if (it.topicId == topicId) it.copy(unreadPollVoteCount = previousCount) else it
+                }
+        }
+
+        val client = tdClient()
+        if (client == null) {
+            restoreCount()
+            onResult?.invoke(false)
+            return
+        }
+        try {
+            val req =
+                TdApi.ReadAllForumTopicPollVotes().apply {
+                    this.chatId = chatId
+                    this.forumTopicId = topicId.toInt()
+                }
+            client.send(req) { obj ->
+                if (obj is TdApi.Ok) {
+                    scope.launch(Dispatchers.Main) { onResult?.invoke(true) }
+                } else {
+                    restoreCount()
+                    scope.launch(Dispatchers.Main) { onResult?.invoke(false) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "readAllForumTopicPollVotes failed: ${e.message}")
+            restoreCount()
+            onResult?.invoke(false)
+        }
+    }
+
     fun selectForumTopic(
         chatId: Long,
         topicId: Long,
