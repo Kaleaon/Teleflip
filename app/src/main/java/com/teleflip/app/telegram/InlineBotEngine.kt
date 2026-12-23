@@ -428,6 +428,7 @@ class InlineBotEngine(
         queryId: Long,
     ): InlineBotResult {
         val sticker = result.sticker
+        val thumb = thumbnailDetail(sticker?.thumbnail)
         return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
@@ -443,6 +444,9 @@ class InlineBotEngine(
                     isMask = sticker?.fullType is TdApi.StickerFullTypeMask,
                     hasThumbnail = sticker?.thumbnail != null,
                     sizeBytes = sticker?.sticker?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    thumbnailWidth = thumb.first,
+                    thumbnailHeight = thumb.second,
+                    thumbnailSizeBytes = thumb.third,
                 ),
         )
     }

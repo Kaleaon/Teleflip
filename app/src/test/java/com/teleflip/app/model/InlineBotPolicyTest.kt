@@ -398,6 +398,12 @@ class InlineBotPolicyTest {
         assertEquals("Sticker", InlineStickerLabel.subtitle(width = -1, height = -1))
         assertEquals("512 B", InlineStickerLabel.subtitle(sizeBytes = 512L))
         assertEquals("Sticker", InlineStickerLabel.subtitle(sizeBytes = -1L))
+        assertEquals(
+            "preview 160×160, 8 KB",
+            InlineStickerLabel.subtitle(hasThumbnail = true, thumbnailWidth = 160, thumbnailHeight = 160, thumbnailSizeBytes = 8_192L),
+        )
+        assertEquals("with preview", InlineStickerLabel.subtitle(hasThumbnail = true, thumbnailWidth = -1, thumbnailSizeBytes = -1L))
+        assertEquals("Sticker", InlineStickerLabel.subtitle(thumbnailWidth = 160, thumbnailHeight = 160, thumbnailSizeBytes = 8_192L))
     }
 
     @Test

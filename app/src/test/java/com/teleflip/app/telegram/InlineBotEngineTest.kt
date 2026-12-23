@@ -212,7 +212,7 @@ class InlineBotEngineTest {
                     TdApi.Audio(125, "Track", "Artist", "track.mp3", "audio/mpeg", TdApi.Minithumbnail(), null, null, audioFile),
                 ),
                 TdApi.InlineQueryResultVoiceNote("7", TdApi.VoiceNote(12, null, "audio/ogg", null, TdApi.File(0, 1024L, 524_288L, null, null)), "Memo"),
-                TdApi.InlineQueryResultSticker("8", TdApi.Sticker(0L, 0L, 512, 512, "🔥", null, null, null, stickerFile)),
+                TdApi.InlineQueryResultSticker("8", TdApi.Sticker(0L, 0L, 512, 512, "🔥", null, null, thumb160, stickerFile)),
                 TdApi.InlineQueryResultContact("9", TdApi.Contact("+15551234", "Jane", "Doe", "BEGIN:VCARD", 99L), thumb160),
                 TdApi.InlineQueryResultLocation("10", TdApi.Location(37.7749, -122.4194, 25.0), "SF", thumb160),
                 TdApi.InlineQueryResultVenue(
@@ -258,7 +258,7 @@ class InlineBotEngineTest {
         assertEquals("Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • with album cover", mapped[5].title to mapped[5].subtitle)
         assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • with preview", mapped[4].title to mapped[4].subtitle)
         assertEquals("Memo" to "0:12 • audio/ogg • 512 KB", mapped[6].title to mapped[6].subtitle)
-        assertEquals("🔥" to "512×512 • 128 KB", mapped[7].title to mapped[7].subtitle)
+        assertEquals("🔥" to "512×512 • 128 KB • preview 160×160, 8 KB", mapped[7].title to mapped[7].subtitle)
         assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • thumbnail 160×160, 8 KB", mapped[8].title to mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, 8 KB", mapped[9].subtitle)
         assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, 24 KB", mapped[10].title to mapped[10].subtitle)

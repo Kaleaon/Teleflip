@@ -1,11 +1,12 @@
 package com.teleflip.app.model
 
 /**
- * Inline sticker result subtitle (slices 608, 619). The
+ * Inline sticker result subtitle (slices 608, 619, 622). The
  * subtitle was the constant "Sticker" while the sticker's
  * dimensions and file size,
  * format (animated, video, or static), kind (custom emoji or
- * mask), and thumbnail presence were dropped at mapping, so
+ * mask), and thumbnail presence (now with its dimensions and
+ * file size) were dropped at mapping, so
  * every drawer row looked identical before sending. Defaults
  * keep the old constant row; non-positive dimensions and
  * unknown/non-positive size add nothing. Display only;
@@ -22,6 +23,9 @@ object InlineStickerLabel {
         isMask: Boolean = false,
         hasThumbnail: Boolean = false,
         sizeBytes: Long = 0L,
+        thumbnailWidth: Int = 0,
+        thumbnailHeight: Int = 0,
+        thumbnailSizeBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         if (width > 0 && height > 0) parts += "$width×$height"
@@ -37,7 +41,8 @@ object InlineStickerLabel {
         } else if (isMask) {
             parts += "mask"
         }
-        if (hasThumbnail) parts += "with preview"
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, "preview")
+            ?.let { parts += it }
         return parts.joinToString(" • ").ifEmpty { "Sticker" }
     }
 }
