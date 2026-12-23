@@ -1,10 +1,11 @@
 package com.teleflip.app.model
 
 /**
- * Inline video result subtitle (slices 605, 611, 615). The
+ * Inline video result subtitle (slices 605, 611, 615, 624). The
  * video's duration was hidden whenever a description existed,
  * and its dimensions, sticker overlay flag, streaming support,
- * and preview presence were dropped at mapping, so the drawer
+ * and preview presence (now with its dimensions and file
+ * size) were dropped at mapping, so the drawer
  * row gave no hint whether a clip was seconds or an hour, tiny
  * or full-resolution, before sending; its file name, mime type,
  * and file size were likewise dropped, so a huge clip read
@@ -26,6 +27,9 @@ object InlineVideoLabel {
         fileName: String = "",
         mimeType: String = "",
         sizeBytes: Long = 0L,
+        previewWidth: Int = 0,
+        previewHeight: Int = 0,
+        previewSizeBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -41,7 +45,8 @@ object InlineVideoLabel {
         if (size.isNotEmpty() && size !in parts) parts += size
         if (hasStickers) parts += "with stickers"
         if (supportsStreaming) parts += "streamable"
-        if (hasPreview) parts += "with preview"
+        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
+            ?.let { parts += it }
         return parts.joinToString(" • ")
     }
 }

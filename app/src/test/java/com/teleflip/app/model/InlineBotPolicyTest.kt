@@ -322,6 +322,11 @@ class InlineBotPolicyTest {
         assertEquals("512 B", InlineVideoLabel.subtitle("", sizeBytes = 512L))
         assertEquals("Clip", InlineVideoLabel.subtitle("Clip", sizeBytes = 0L))
         assertEquals("Clip", InlineVideoLabel.subtitle("Clip", sizeBytes = -1L))
+        assertEquals(
+            "Clip • preview 160×160, 8 KB",
+            InlineVideoLabel.subtitle("Clip", hasPreview = true, previewWidth = 160, previewHeight = 160, previewSizeBytes = 8_192L),
+        )
+        assertEquals("with preview", InlineVideoLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
     }
 
     @Test

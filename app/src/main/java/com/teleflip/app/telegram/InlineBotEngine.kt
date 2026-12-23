@@ -484,8 +484,9 @@ class InlineBotEngine(
     private fun mapVideo(
         result: TdApi.InlineQueryResultVideo,
         queryId: Long,
-    ): InlineBotResult =
-        InlineBotResult(
+    ): InlineBotResult {
+        val thumb = thumbnailDetail(result.video?.thumbnail)
+        return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
             type = InlineBotResultType.VIDEO,
@@ -502,8 +503,12 @@ class InlineBotEngine(
                     fileName = if (result.title.isNullOrBlank()) "" else result.video?.fileName.orEmpty(),
                     mimeType = result.video?.mimeType.orEmpty(),
                     sizeBytes = result.video?.video?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    previewWidth = result.video?.thumbnail?.width ?: result.video?.minithumbnail?.width ?: 0,
+                    previewHeight = result.video?.thumbnail?.height ?: result.video?.minithumbnail?.height ?: 0,
+                    previewSizeBytes = thumb.third,
                 ),
         )
+    }
 
     private fun mapDocument(
         result: TdApi.InlineQueryResultDocument,

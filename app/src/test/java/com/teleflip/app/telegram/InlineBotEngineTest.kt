@@ -199,7 +199,10 @@ class InlineBotEngineTest {
                 ),
                 TdApi.InlineQueryResultVideo(
                     "4",
-                    TdApi.Video(90, 1280, 720, "clip.mp4", "video/mp4", true, true, TdApi.Minithumbnail(), null, TdApi.File(0, 1024L, 10_485_760L, null, null)),
+                    TdApi.Video(
+                        90, 1280, 720, "clip.mp4", "video/mp4", true, true,
+                        TdApi.Minithumbnail(40, 40, null), thumb160, TdApi.File(0, 1024L, 10_485_760L, null, null),
+                    ),
                     "Video Title",
                     "Video Desc",
                 ),
@@ -251,7 +254,7 @@ class InlineBotEngineTest {
         assertEquals("Photo Desc • 1280×960 • 2.0 MB • with stickers • with preview", mapped[1].subtitle)
         assertEquals("Cat GIF" to "0:04 • 3.0 MB", mapped[2].title to mapped[2].subtitle)
         assertEquals(
-            "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • with preview",
+            "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • preview 160×160, 8 KB",
             mapped[3].subtitle,
         )
         val audioRow = "Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • album cover 160×160, 8 KB • 2 external covers"
