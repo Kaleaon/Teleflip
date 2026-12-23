@@ -489,7 +489,7 @@ class MessageModelFlow(
                 isPaidMediaLocked = messageExtractFlow.extractIsPaidMediaLocked(content),
                 paidMediaCount = paidMediaCount, videoStartTimestampSeconds = (content as? TdApi.MessageVideo)?.startTimestamp ?: 0,
                 paidMediaItems = paidMediaItems, videoSupportsStreaming = (content as? TdApi.MessageVideo)?.video?.supportsStreaming == true,
-                hasSpoiler = messageExtractFlow.extractHasSpoiler(content),
+                hasSpoiler = messageExtractFlow.extractHasSpoiler(content), videoHasStickers = (content as? TdApi.MessageVideo)?.video?.hasStickers == true,
                 transcript = messageExtractFlow.extractVoiceTranscript(content), voiceNoteListened = (content as? TdApi.MessageVoiceNote)?.isListened == true,
                 durationSeconds = extractDurationSeconds(content, paidMediaItems), videoNoteViewed = (content as? TdApi.MessageVideoNote)?.isViewed == true,
                 latitude = messageExtractFlow.extractLatitude(content),

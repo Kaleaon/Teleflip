@@ -765,11 +765,7 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    val docKind =
-                        DocumentMediaPolicy.classify(
-                            message.mediaMimeType,
-                            message.mediaFilePath ?: message.text,
-                        )
+                    val docKind = DocumentMediaPolicy.classify(message.mediaMimeType, message.mediaFilePath ?: message.text)
                     tvMedia.text =
                         if (message.mediaCaption.isNotBlank()) {
                             mediaTextWithCaption(
@@ -796,6 +792,7 @@ class MessageAdapter(
                             message.videoStartTimestampSeconds,
                             message.videoNoteViewed,
                             message.videoSupportsStreaming,
+                            message.videoHasStickers,
                         )
                     tvMedia.text =
                         when {

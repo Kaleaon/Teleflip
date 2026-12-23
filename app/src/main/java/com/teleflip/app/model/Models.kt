@@ -1996,6 +1996,12 @@ data class MessageModel(
     // way unless TDLib said streamable.
     // Display only; never starts playback.
     val videoSupportsStreaming: Boolean = false,
+    // Video carries stickers (TDLib
+    // Video.hasStickers, slice 588); false =
+    // no stickers / unknown / legacy cache, so
+    // nothing claims either way unless TDLib
+    // said stickers. Display only.
+    val videoHasStickers: Boolean = false,
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     // Pin precision in meters (TDLib Location

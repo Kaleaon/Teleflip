@@ -1113,6 +1113,7 @@ data class CachedMessage(
     val voiceNoteListened: Boolean = false,
     val videoNoteViewed: Boolean = false,
     val videoSupportsStreaming: Boolean = false,
+    val videoHasStickers: Boolean = false,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1149,7 +1150,7 @@ data class CachedMessage(
             pollAllowsMultipleAnswers = pollAllowsMultipleAnswers,
             messageThreadId = messageThreadId,
             selfDestructSeconds = selfDestructSeconds,
-            transcript = transcript, videoNoteViewed = videoNoteViewed, videoSupportsStreaming = videoSupportsStreaming,
+            transcript = transcript, videoNoteViewed = videoNoteViewed, videoSupportsStreaming = videoSupportsStreaming, videoHasStickers = videoHasStickers,
             starCount = starCount,
             isPaidMediaLocked = isPaidMediaLocked,
             mediaMimeType = mediaMimeType,
@@ -1215,7 +1216,7 @@ data class CachedMessage(
                 messageThreadId = model.messageThreadId,
                 selfDestructSeconds = model.selfDestructSeconds,
                 transcript = model.transcript, voiceNoteListened = model.voiceNoteListened, videoNoteViewed = model.videoNoteViewed,
-                videoSupportsStreaming = model.videoSupportsStreaming,
+                videoSupportsStreaming = model.videoSupportsStreaming, videoHasStickers = model.videoHasStickers,
                 starCount = model.starCount,
                 isPaidMediaLocked = model.isPaidMediaLocked,
                 mediaMimeType = model.mediaMimeType,
@@ -2265,6 +2266,7 @@ object ChatCacheCodec {
         w.booleanField("voiceNoteListened", message.voiceNoteListened)
         w.booleanField("videoNoteViewed", message.videoNoteViewed)
         w.booleanField("videoSupportsStreaming", message.videoSupportsStreaming)
+        w.booleanField("videoHasStickers", message.videoHasStickers)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2362,7 +2364,7 @@ object ChatCacheCodec {
             isViewOnce = fieldBoolean(fields, "isViewOnce", false),
             isExpiredMedia = fieldBoolean(fields, "isExpiredMedia", false),
             dateSeconds = fieldInt(fields, "dateSeconds", 0), videoNoteViewed = fieldBoolean(fields, "videoNoteViewed", false),
-            videoSupportsStreaming = fieldBoolean(fields, "videoSupportsStreaming", false),
+            videoSupportsStreaming = fieldBoolean(fields, "videoSupportsStreaming", false), videoHasStickers = fieldBoolean(fields, "videoHasStickers", false),
         )
     }
 }

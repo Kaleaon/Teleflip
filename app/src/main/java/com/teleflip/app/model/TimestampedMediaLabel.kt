@@ -43,7 +43,9 @@ object TimestampedMediaLabel {
      * for a video note TDLib says was already
      * viewed (slice 586), then streamable for a
      * video TDLib says supports streaming
-     * (slice 587), e.g. " (12s) • streamable";
+     * (slice 587), then stickers for a video
+     * TDLib says carries stickers (slice 588),
+     * e.g. " (12s) • streamable • stickers";
      * empty when none apply, so a legacy cache
      * never claims "unviewed" or download-first.
      * Display only; nothing is marked viewed
@@ -54,11 +56,13 @@ object TimestampedMediaLabel {
         startTimestampSeconds: Int,
         videoNoteViewed: Boolean = false,
         videoSupportsStreaming: Boolean = false,
+        videoHasStickers: Boolean = false,
     ): String {
         val duration = if (durationSeconds > 0) " (${durationSeconds}s)" else ""
         val viewed = if (videoNoteViewed) " • viewed" else ""
         val streamable = if (videoSupportsStreaming) " • streamable" else ""
-        return duration + videoStartSuffix(startTimestampSeconds)?.let { " • $it" }.orEmpty() + viewed + streamable
+        val stickers = if (videoHasStickers) " • stickers" else ""
+        return duration + videoStartSuffix(startTimestampSeconds)?.let { " • $it" }.orEmpty() + viewed + streamable + stickers
     }
 
     /**
