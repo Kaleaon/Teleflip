@@ -54,6 +54,35 @@ class GiveawayBoostPolicyTest {
     }
 
     @Test
+    fun giveawayLabelNamesPublicWinnersChatsAndCountries() {
+        assertEquals(
+            "🎁 [Giveaway: 2 winners × 1 month of Premium" +
+                " (public winners, also in 1 other chat," +
+                " countries: US, CA)]",
+            GiveawayBoostPolicy.giveawayLabel(
+                GiveawayBoostPolicy.Giveaway(
+                    winnerCount = 2,
+                    monthCount = 1,
+                    hasPublicWinners = true,
+                    additionalChatCount = 1,
+                    countryCodes = "US,CA",
+                ),
+            ),
+        )
+        assertEquals(
+            "🏆 [Giveaway winners: 3 winners × 500 Stars" +
+                " (also in 4 other chats)]",
+            GiveawayBoostPolicy.winnersLabel(
+                GiveawayBoostPolicy.Winners(
+                    winnerCount = 3,
+                    starCount = 500,
+                    additionalChatCount = 4,
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun winnersLabelCoversUnclaimedAndRefund() {
         assertEquals(
             "🏆 [Giveaway winners: 5 winners × 1 month of Premium" +

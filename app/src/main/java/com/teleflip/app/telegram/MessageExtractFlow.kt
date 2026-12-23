@@ -10,6 +10,7 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageContentLabel
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.ServiceMessageLabel
 import com.teleflip.app.model.StarGiftPolicy
 import com.teleflip.app.model.VenuePolicy
@@ -380,38 +381,37 @@ class MessageExtractFlow {
             else -> null
         }
 
+    /** Giveaway announcement row; parameters flattened. */
+    private fun giveawayAnnouncementText(giveaway: TdApi.MessageGiveaway): String {
+        val params = giveaway.parameters
+        return GiveawayBoostPolicy.giveawayLabel(
+            GiveawayBoostPolicy.Giveaway(
+                winnerCount = giveaway.winnerCount,
+                monthCount =
+                    (giveaway.prize as? TdApi.GiveawayPrizePremium)
+                        ?.monthCount ?: 0,
+                starCount =
+                    (giveaway.prize as? TdApi.GiveawayPrizeStars)
+                        ?.starCount ?: 0,
+                winnersSelectionDate = params?.winnersSelectionDate ?: 0,
+                prizeDescription = params?.prizeDescription.orEmpty(),
+                onlyNewMembers = params?.onlyNewMembers ?: false,
+                hasPublicWinners = params?.hasPublicWinners ?: false,
+                additionalChatCount = params?.additionalChatIds?.size ?: 0,
+                countryCodes =
+                    PollCountryCodesLabel.encode(params?.countryCodes),
+            ),
+        )
+    }
+
     /**
      * C13: giveaway, gift-code, gifted-Premium/Stars and
      * chat-boost message rows; null for other content.
      */
     private fun giveawayBoostText(content: TdApi.MessageContent): String? =
         when (content.constructor) {
-            TdApi.MessageGiveaway.CONSTRUCTOR -> {
-                val giveaway = content as TdApi.MessageGiveaway
-                GiveawayBoostPolicy.giveawayLabel(
-                    GiveawayBoostPolicy.Giveaway(
-                        winnerCount = giveaway.winnerCount,
-                        monthCount =
-                            (
-                                giveaway.prize as?
-                                    TdApi.GiveawayPrizePremium
-                            )
-                                ?.monthCount ?: 0,
-                        starCount =
-                            (
-                                giveaway.prize as?
-                                    TdApi.GiveawayPrizeStars
-                            )
-                                ?.starCount ?: 0,
-                        winnersSelectionDate =
-                            giveaway.parameters?.winnersSelectionDate ?: 0,
-                        prizeDescription =
-                            giveaway.parameters?.prizeDescription.orEmpty(),
-                        onlyNewMembers =
-                            giveaway.parameters?.onlyNewMembers ?: false,
-                    ),
-                )
-            }
+            TdApi.MessageGiveaway.CONSTRUCTOR ->
+                giveawayAnnouncementText(content as TdApi.MessageGiveaway)
             TdApi.MessageGiveawayWinners.CONSTRUCTOR -> {
                 val winners = content as TdApi.MessageGiveawayWinners
                 GiveawayBoostPolicy.winnersLabel(
@@ -435,6 +435,7 @@ class MessageExtractFlow {
                         onlyNewMembers = winners.onlyNewMembers,
                         actualWinnersSelectionDate =
                             winners.actualWinnersSelectionDate,
+                        additionalChatCount = winners.additionalChatCount,
                     ),
                 )
             }
