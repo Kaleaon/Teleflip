@@ -14,13 +14,17 @@ object InlineContactLabel {
         hasTelegramAccount: Boolean = false,
         hasVcard: Boolean = false,
         hasThumbnail: Boolean = false,
+        thumbnailWidth: Int = 0,
+        thumbnailHeight: Int = 0,
+        thumbnailSizeBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val phone = phoneNumber.trim()
         if (phone.isNotEmpty()) parts += phone
         if (hasTelegramAccount) parts += "on Telegram"
         if (hasVcard) parts += "with vCard"
-        if (hasThumbnail) parts += "with thumbnail"
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes)
+            ?.let { parts += it }
         return parts.joinToString(" • ")
     }
 }

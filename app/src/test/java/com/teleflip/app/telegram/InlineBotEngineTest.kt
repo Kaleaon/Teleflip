@@ -175,9 +175,11 @@ class InlineBotEngineTest {
         val audioFile = TdApi.File(0, 1024L, 5_242_880L, null, null)
         val photoFile = TdApi.File(0, 1024L, 2_097_152L, null, null)
         val stickerFile = TdApi.File(0, 1024L, 131_072L, null, null)
+        val thumb320 = TdApi.Thumbnail(null, 320, 180, TdApi.File(0, 1024L, 24_576L, null, null))
+        val thumb160 = TdApi.Thumbnail(null, 160, 160, TdApi.File(0, 1024L, 8_192L, null, null))
         val rawResults =
             listOf<TdApi.InlineQueryResult>(
-                TdApi.InlineQueryResultArticle("1", "https://example.com", "Article Title", "Desc", TdApi.Thumbnail()),
+                TdApi.InlineQueryResultArticle("1", "https://example.com", "Article Title", "Desc", thumb320),
                 TdApi.InlineQueryResultPhoto(
                     "2",
                     TdApi.Photo(true, TdApi.Minithumbnail(), arrayOf(TdApi.PhotoSize("x", photoFile, 1280, 960, null))),
@@ -214,9 +216,9 @@ class InlineBotEngineTest {
                 TdApi.InlineQueryResultContact(
                     "9",
                     TdApi.Contact("+15551234", "Jane", "Doe", "BEGIN:VCARD", 99L),
-                    TdApi.Thumbnail(),
+                    thumb160,
                 ),
-                TdApi.InlineQueryResultLocation("10", TdApi.Location(37.7749, -122.4194, 25.0), "SF", TdApi.Thumbnail()),
+                TdApi.InlineQueryResultLocation("10", TdApi.Location(37.7749, -122.4194, 25.0), "SF", thumb160),
                 TdApi.InlineQueryResultVenue(
                     "11",
                     TdApi.Venue().apply {
@@ -225,7 +227,7 @@ class InlineBotEngineTest {
                         provider = "foursquare"
                         type = "cafe"
                     },
-                    TdApi.Thumbnail(),
+                    thumb320,
                 ),
                 TdApi.InlineQueryResultGame(
                     "12",
@@ -249,7 +251,7 @@ class InlineBotEngineTest {
             mapped.map { it.type },
         )
         assertEquals(listOf(303), downloadedIds)
-        assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
+        assertEquals("Desc • https://example.com • thumbnail 320×180, 24 KB", mapped[0].subtitle)
         assertEquals("Photo Desc • 1280×960 • 2.0 MB • with stickers • with preview", mapped[1].subtitle)
         assertEquals("Cat GIF" to "0:04 • 3.0 MB", mapped[2].title to mapped[2].subtitle)
         assertEquals(
@@ -260,12 +262,10 @@ class InlineBotEngineTest {
         assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • with preview", mapped[4].title to mapped[4].subtitle)
         assertEquals("Memo" to "0:12 • audio/ogg • 512 KB", mapped[6].title to mapped[6].subtitle)
         assertEquals("🔥" to "512×512 • 128 KB", mapped[7].title to mapped[7].subtitle)
-        assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].title to mapped[8].subtitle)
-        assertEquals("37.7749, -122.4194 • ±25 m • with thumbnail", mapped[9].subtitle)
-        assertEquals("Cafe", mapped[10].title)
-        assertEquals("123 Main St • foursquare • cafe • with thumbnail", mapped[10].subtitle)
-        assertEquals("Chess", mapped[11].title)
-        assertEquals("Play chess • chess_game • with photo", mapped[11].subtitle)
+        assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • thumbnail 160×160, 8 KB", mapped[8].title to mapped[8].subtitle)
+        assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, 8 KB", mapped[9].subtitle)
+        assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, 24 KB", mapped[10].title to mapped[10].subtitle)
+        assertEquals("Chess" to "Play chess • chess_game • with photo", mapped[11].title to mapped[11].subtitle)
     }
 
     @Test

@@ -131,6 +131,20 @@ class InlineBotPolicyTest {
             InlineBotPolicy.articleSubtitle("Desc", url = "https://example.com", hasThumbnail = true),
         )
         assertEquals("Desc • with thumbnail", InlineBotPolicy.articleSubtitle("Desc", url = "Desc", hasThumbnail = true))
+        assertEquals(
+            "Desc • thumbnail 320×180, 24 KB",
+            InlineBotPolicy.articleSubtitle(
+                "Desc",
+                hasThumbnail = true,
+                thumbnailWidth = 320,
+                thumbnailHeight = 180,
+                thumbnailSizeBytes = 24_576L,
+            ),
+        )
+        assertEquals(
+            "Desc • thumbnail 24 KB",
+            InlineBotPolicy.articleSubtitle("Desc", hasThumbnail = true, thumbnailSizeBytes = 24_576L),
+        )
         assertEquals("", InlineBotPolicy.articleSubtitle("", url = ""))
     }
 
@@ -146,6 +160,16 @@ class InlineBotPolicyTest {
             InlineBotPolicy.venueSubtitle("", provider = "Cafe", venueType = "cafe", hasThumbnail = true),
         )
         assertEquals("", InlineBotPolicy.venueSubtitle("", provider = "", venueType = ""))
+        assertEquals(
+            "123 Main St • thumbnail 320×180, 24 KB",
+            InlineBotPolicy.venueSubtitle(
+                "123 Main St",
+                hasThumbnail = true,
+                thumbnailWidth = 320,
+                thumbnailHeight = 180,
+                thumbnailSizeBytes = 24_576L,
+            ),
+        )
         assertEquals(
             "123 Main St • 37.7749, -122.4194 • ±25 m • foursquare • cafe • with thumbnail",
             InlineBotPolicy.venueSubtitle(
@@ -176,6 +200,16 @@ class InlineBotPolicyTest {
         )
         assertEquals("±1.5 km", InlineBotPolicy.locationSubtitle("", accuracyMeters = 1500.0))
         assertEquals("with thumbnail", InlineBotPolicy.locationSubtitle("", accuracyMeters = Double.NaN, hasThumbnail = true))
+        assertEquals(
+            "37.7749, -122.4194 • thumbnail 160×160, 8 KB",
+            InlineBotPolicy.locationSubtitle(
+                "37.7749, -122.4194",
+                hasThumbnail = true,
+                thumbnailWidth = 160,
+                thumbnailHeight = 160,
+                thumbnailSizeBytes = 8_192L,
+            ),
+        )
         assertEquals("", InlineBotPolicy.locationSubtitle("", accuracyMeters = 0.0))
     }
 
@@ -192,6 +226,16 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals("on Telegram", InlineContactLabel.subtitle("", hasTelegramAccount = true))
+        assertEquals(
+            "+15551234 • thumbnail 160×160, 8 KB",
+            InlineContactLabel.subtitle(
+                "+15551234",
+                hasThumbnail = true,
+                thumbnailWidth = 160,
+                thumbnailHeight = 160,
+                thumbnailSizeBytes = 8_192L,
+            ),
+        )
         assertEquals("", InlineContactLabel.subtitle("  "))
     }
 

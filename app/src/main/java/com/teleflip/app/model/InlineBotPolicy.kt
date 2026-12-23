@@ -194,13 +194,16 @@ object InlineBotPolicy {
         description: String,
         url: String = "",
         hasThumbnail: Boolean = false,
+        thumbnailWidth: Int = 0,
+        thumbnailHeight: Int = 0,
+        thumbnailSizeBytes: Long = 0L,
     ): String {
         val about = description.trim()
         val link = url.trim().takeUnless { it == about }.orEmpty()
         val parts = mutableListOf<String>()
         if (about.isNotEmpty()) parts += about
         if (link.isNotEmpty()) parts += link
-        if (hasThumbnail) parts += "with thumbnail"
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes)?.let { parts += it }
         return parts.joinToString(" • ")
     }
 
@@ -219,6 +222,7 @@ object InlineBotPolicy {
      * or non-finite accuracy adds nothing. Display only; nothing
      * is opened or fetched.
      */
+    @Suppress("LongParameterList")
     fun venueSubtitle(
         address: String,
         provider: String = "",
@@ -226,6 +230,9 @@ object InlineBotPolicy {
         hasThumbnail: Boolean = false,
         coordinates: String = "",
         accuracyMeters: Double = 0.0,
+        thumbnailWidth: Int = 0,
+        thumbnailHeight: Int = 0,
+        thumbnailSizeBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val where = address.trim()
@@ -236,7 +243,7 @@ object InlineBotPolicy {
         for (extra in listOf(provider.trim(), venueType.trim())) {
             if (extra.isNotEmpty() && parts.none { it.equals(extra, ignoreCase = true) }) parts += extra
         }
-        if (hasThumbnail) parts += "with thumbnail"
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes)?.let { parts += it }
         return parts.joinToString(" • ")
     }
 
@@ -253,12 +260,15 @@ object InlineBotPolicy {
         coordinates: String,
         accuracyMeters: Double = 0.0,
         hasThumbnail: Boolean = false,
+        thumbnailWidth: Int = 0,
+        thumbnailHeight: Int = 0,
+        thumbnailSizeBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val coords = coordinates.trim()
         if (coords.isNotEmpty()) parts += coords
         LocationAccuracyLabel.suffix(accuracyMeters)?.let { parts += it }
-        if (hasThumbnail) parts += "with thumbnail"
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes)?.let { parts += it }
         return parts.joinToString(" • ")
     }
 

@@ -227,7 +227,8 @@ class InlineBotEngine(
         queryId: Long,
     ): InlineBotResult? =
         when (result) {
-            is TdApi.InlineQueryResultArticle ->
+            is TdApi.InlineQueryResultArticle -> {
+                val thumb = thumbnailDetail(result.thumbnail)
                 InlineBotResult(
                     id = result.id.orEmpty(),
                     queryId = queryId,
@@ -238,8 +239,12 @@ class InlineBotEngine(
                             description = result.description.orEmpty(),
                             url = result.url.orEmpty(),
                             hasThumbnail = result.thumbnail != null,
+                            thumbnailWidth = thumb.first,
+                            thumbnailHeight = thumb.second,
+                            thumbnailSizeBytes = thumb.third,
                         ),
                 )
+            }
             is TdApi.InlineQueryResultPhoto -> {
                 val largest =
                     result.photo?.sizes.orEmpty()
@@ -277,6 +282,7 @@ class InlineBotEngine(
             is TdApi.InlineQueryResultVoiceNote -> mapVoiceNote(result, queryId)
             is TdApi.InlineQueryResultSticker -> mapSticker(result, queryId)
             is TdApi.InlineQueryResultContact -> {
+                val thumb = thumbnailDetail(result.thumbnail)
                 val contact = result.contact
                 val name = listOf(contact?.firstName.orEmpty(), contact?.lastName.orEmpty()).joinToString(" ").trim()
                 InlineBotResult(
@@ -290,10 +296,14 @@ class InlineBotEngine(
                             hasTelegramAccount = (contact?.userId ?: 0L) != 0L,
                             hasVcard = !contact?.vcard.isNullOrBlank(),
                             hasThumbnail = result.thumbnail != null,
+                            thumbnailWidth = thumb.first,
+                            thumbnailHeight = thumb.second,
+                            thumbnailSizeBytes = thumb.third,
                         ),
                 )
             }
             is TdApi.InlineQueryResultLocation -> {
+                val thumb = thumbnailDetail(result.thumbnail)
                 val loc = result.location
                 val coords =
                     if (loc != null) {
@@ -311,10 +321,14 @@ class InlineBotEngine(
                             coordinates = coords,
                             accuracyMeters = loc?.horizontalAccuracy ?: 0.0,
                             hasThumbnail = result.thumbnail != null,
+                            thumbnailWidth = thumb.first,
+                            thumbnailHeight = thumb.second,
+                            thumbnailSizeBytes = thumb.third,
                         ),
                 )
             }
             is TdApi.InlineQueryResultVenue -> {
+                val thumb = thumbnailDetail(result.thumbnail)
                 val venueLoc = result.venue?.location
                 val venueCoords =
                     if (venueLoc != null) {
@@ -333,6 +347,9 @@ class InlineBotEngine(
                             provider = result.venue?.provider.orEmpty(),
                             venueType = result.venue?.type.orEmpty(),
                             hasThumbnail = result.thumbnail != null,
+                            thumbnailWidth = thumb.first,
+                            thumbnailHeight = thumb.second,
+                            thumbnailSizeBytes = thumb.third,
                             coordinates = venueCoords,
                             accuracyMeters = venueLoc?.horizontalAccuracy ?: 0.0,
                         ),
@@ -358,6 +375,13 @@ class InlineBotEngine(
             }
             else -> null
         }
+
+    private fun thumbnailDetail(thumbnail: TdApi.Thumbnail?): Triple<Int, Int, Long> =
+        Triple(
+            thumbnail?.width ?: 0,
+            thumbnail?.height ?: 0,
+            thumbnail?.file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+        )
 
     private fun mapVoiceNote(
         result: TdApi.InlineQueryResultVoiceNote,
