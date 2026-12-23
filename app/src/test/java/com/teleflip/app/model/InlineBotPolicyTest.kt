@@ -251,6 +251,26 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `stickerSubtitle folds dimensions format kind and preview presence`() {
+        assertEquals("Sticker", InlineStickerLabel.subtitle())
+        assertEquals("512×512", InlineStickerLabel.subtitle(width = 512, height = 512))
+        assertEquals(
+            "512×512 • animated • custom emoji • with preview",
+            InlineStickerLabel.subtitle(
+                width = 512,
+                height = 512,
+                isAnimated = true,
+                isCustomEmoji = true,
+                hasThumbnail = true,
+            ),
+        )
+        assertEquals("video • mask", InlineStickerLabel.subtitle(isVideo = true, isMask = true))
+        assertEquals("animated", InlineStickerLabel.subtitle(isAnimated = true, isVideo = true))
+        assertEquals("Sticker", InlineStickerLabel.subtitle(width = 0, height = 512))
+        assertEquals("Sticker", InlineStickerLabel.subtitle(width = -1, height = -1))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))

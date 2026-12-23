@@ -11,6 +11,7 @@ import com.teleflip.app.model.InlineDocumentLabel
 import com.teleflip.app.model.InlinePhotoLabel
 import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
+import com.teleflip.app.model.InlineStickerLabel
 import com.teleflip.app.model.InlineVideoLabel
 import org.drinkless.tdlib.TdApi
 import java.util.Locale
@@ -288,14 +289,7 @@ class InlineBotEngine(
                     title = result.title.orEmpty().ifBlank { "Voice note" },
                     subtitle = InlineBotPolicy.formatDuration(result.voiceNote?.duration ?: 0),
                 )
-            is TdApi.InlineQueryResultSticker ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.STICKER,
-                    title = result.sticker?.emoji.orEmpty().ifBlank { "Sticker" },
-                    subtitle = "Sticker",
-                )
+            is TdApi.InlineQueryResultSticker -> mapSticker(result, queryId)
             is TdApi.InlineQueryResultContact -> {
                 val contact = result.contact
                 val name = listOf(contact?.firstName.orEmpty(), contact?.lastName.orEmpty()).joinToString(" ").trim()
@@ -368,6 +362,29 @@ class InlineBotEngine(
             }
             else -> null
         }
+
+    private fun mapSticker(
+        result: TdApi.InlineQueryResultSticker,
+        queryId: Long,
+    ): InlineBotResult {
+        val sticker = result.sticker
+        return InlineBotResult(
+            id = result.id.orEmpty(),
+            queryId = queryId,
+            type = InlineBotResultType.STICKER,
+            title = sticker?.emoji.orEmpty().ifBlank { "Sticker" },
+            subtitle =
+                InlineStickerLabel.subtitle(
+                    width = sticker?.width ?: 0,
+                    height = sticker?.height ?: 0,
+                    isAnimated = sticker?.format is TdApi.StickerFormatTgs,
+                    isVideo = sticker?.format is TdApi.StickerFormatWebm,
+                    isCustomEmoji = sticker?.fullType is TdApi.StickerFullTypeCustomEmoji,
+                    isMask = sticker?.fullType is TdApi.StickerFullTypeMask,
+                    hasThumbnail = sticker?.thumbnail != null,
+                ),
+        )
+    }
 
     private fun mapAudio(
         result: TdApi.InlineQueryResultAudio,
