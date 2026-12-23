@@ -6,6 +6,7 @@ import com.teleflip.app.model.InlineBotResult
 import com.teleflip.app.model.InlineBotResultType
 import com.teleflip.app.model.InlineBotSwitchPm
 import com.teleflip.app.model.InlineContactLabel
+import com.teleflip.app.model.InlinePhotoLabel
 import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
 import org.drinkless.tdlib.TdApi
@@ -227,14 +228,27 @@ class InlineBotEngine(
                             hasThumbnail = result.thumbnail != null,
                         ),
                 )
-            is TdApi.InlineQueryResultPhoto ->
+            is TdApi.InlineQueryResultPhoto -> {
+                val largest =
+                    result.photo?.sizes.orEmpty()
+                        .filterNotNull()
+                        .filter { it.width > 0 && it.height > 0 }
+                        .maxByOrNull { it.width.toLong() * it.height.toLong() }
                 InlineBotResult(
                     id = result.id.orEmpty(),
                     queryId = queryId,
                     type = InlineBotResultType.PHOTO,
                     title = result.title.orEmpty().ifBlank { "Photo" },
-                    subtitle = result.description.orEmpty(),
+                    subtitle =
+                        InlinePhotoLabel.subtitle(
+                            description = result.description.orEmpty(),
+                            width = largest?.width ?: 0,
+                            height = largest?.height ?: 0,
+                            hasStickers = result.photo?.hasStickers == true,
+                            hasMinithumbnail = result.photo?.minithumbnail != null,
+                        ),
                 )
+            }
             is TdApi.InlineQueryResultAnimation -> mapAnimation(result, queryId)
             is TdApi.InlineQueryResultVideo ->
                 InlineBotResult(

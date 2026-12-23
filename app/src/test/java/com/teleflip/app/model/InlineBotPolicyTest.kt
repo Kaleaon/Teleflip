@@ -177,6 +177,24 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `photoSubtitle folds dimensions stickers and preview presence`() {
+        assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc"))
+        assertEquals(
+            "Photo Desc • 1280×960 • with stickers • with preview",
+            InlinePhotoLabel.subtitle(
+                "Photo Desc",
+                width = 1280,
+                height = 960,
+                hasStickers = true,
+                hasMinithumbnail = true,
+            ),
+        )
+        assertEquals("1280×960", InlinePhotoLabel.subtitle("", width = 1280, height = 960))
+        assertEquals("", InlinePhotoLabel.subtitle("  ", width = 0, height = 960))
+        assertEquals("", InlinePhotoLabel.subtitle("", width = -1, height = -1))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))

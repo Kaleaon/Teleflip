@@ -145,7 +145,12 @@ class InlineBotEngineTest {
         val rawResults =
             listOf<TdApi.InlineQueryResult>(
                 TdApi.InlineQueryResultArticle("1", "https://example.com", "Article Title", "Desc", TdApi.Thumbnail()),
-                TdApi.InlineQueryResultPhoto("2", null, "Photo Title", "Photo Desc"),
+                TdApi.InlineQueryResultPhoto(
+                    "2",
+                    TdApi.Photo(true, TdApi.Minithumbnail(), arrayOf(TdApi.PhotoSize("m", null, 320, 240, null), TdApi.PhotoSize("x", null, 1280, 960, null))),
+                    "Photo Title",
+                    "Photo Desc",
+                ),
                 TdApi.InlineQueryResultAnimation(
                     "3",
                     TdApi.Animation().apply {
@@ -214,6 +219,7 @@ class InlineBotEngineTest {
         )
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
+        assertEquals("Photo Desc • 1280×960 • with stickers • with preview", mapped[1].subtitle)
         assertEquals("Jane Doe", mapped[8].title)
         assertEquals("+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • with thumbnail", mapped[9].subtitle)
