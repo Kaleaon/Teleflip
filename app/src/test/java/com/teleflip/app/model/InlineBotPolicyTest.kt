@@ -123,6 +123,18 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `articleSubtitle folds url and thumbnail presence`() {
+        assertEquals("Desc", InlineBotPolicy.articleSubtitle("Desc"))
+        assertEquals("https://example.com", InlineBotPolicy.articleSubtitle("", url = "https://example.com"))
+        assertEquals(
+            "Desc • https://example.com • with thumbnail",
+            InlineBotPolicy.articleSubtitle("Desc", url = "https://example.com", hasThumbnail = true),
+        )
+        assertEquals("Desc • with thumbnail", InlineBotPolicy.articleSubtitle("Desc", url = "Desc", hasThumbnail = true))
+        assertEquals("", InlineBotPolicy.articleSubtitle("", url = ""))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))

@@ -219,7 +219,12 @@ class InlineBotEngine(
                     queryId = queryId,
                     type = InlineBotResultType.ARTICLE,
                     title = result.title.orEmpty().ifBlank { "Article" },
-                    subtitle = result.description.orEmpty().ifBlank { result.url.orEmpty() },
+                    subtitle =
+                        InlineBotPolicy.articleSubtitle(
+                            description = result.description.orEmpty(),
+                            url = result.url.orEmpty(),
+                            hasThumbnail = result.thumbnail != null,
+                        ),
                 )
             is TdApi.InlineQueryResultPhoto ->
                 InlineBotResult(

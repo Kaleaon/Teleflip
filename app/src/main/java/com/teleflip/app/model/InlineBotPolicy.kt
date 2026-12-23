@@ -179,6 +179,28 @@ object InlineBotPolicy {
         return parts.joinToString(" • ")
     }
 
+    /**
+     * Inline article result subtitle (slice 599). The article [url]
+     * was shown only when the description was blank and thumbnail
+     * presence was dropped at mapping, so a described article hid
+     * where it leads before sending. Defaults keep old rows
+     * identical; a [url] repeating the description is not shown
+     * twice. Display only; nothing is opened or fetched.
+     */
+    fun articleSubtitle(
+        description: String,
+        url: String = "",
+        hasThumbnail: Boolean = false,
+    ): String {
+        val about = description.trim()
+        val link = url.trim().takeUnless { it == about }.orEmpty()
+        val parts = mutableListOf<String>()
+        if (about.isNotEmpty()) parts += about
+        if (link.isNotEmpty()) parts += link
+        if (hasThumbnail) parts += "with thumbnail"
+        return parts.joinToString(" • ")
+    }
+
     /** Compact duration formatting for audio/video/voice inline subtitles. */
     fun formatDuration(seconds: Int): String {
         if (seconds <= 0) return ""
