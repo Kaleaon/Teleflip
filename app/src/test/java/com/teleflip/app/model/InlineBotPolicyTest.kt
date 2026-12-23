@@ -215,6 +215,23 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `documentSubtitle folds file name mime type and preview presence`() {
+        assertEquals("PDF doc", InlineDocumentLabel.subtitle("PDF doc"))
+        assertEquals(
+            "PDF doc • spec.pdf • application/pdf • with preview",
+            InlineDocumentLabel.subtitle(
+                "PDF doc",
+                fileName = "spec.pdf",
+                mimeType = "application/pdf",
+                hasPreview = true,
+            ),
+        )
+        assertEquals("application/pdf", InlineDocumentLabel.subtitle("", mimeType = "application/pdf"))
+        assertEquals("spec.pdf", InlineDocumentLabel.subtitle("spec.pdf", fileName = "spec.pdf"))
+        assertEquals("", InlineDocumentLabel.subtitle("  ", fileName = " ", mimeType = " "))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))

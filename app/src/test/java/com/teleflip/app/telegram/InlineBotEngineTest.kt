@@ -166,7 +166,7 @@ class InlineBotEngineTest {
                     "Video Title",
                     "Video Desc",
                 ),
-                TdApi.InlineQueryResultDocument("5", TdApi.Document().apply { fileName = "spec.pdf" }, "", "PDF doc"),
+                TdApi.InlineQueryResultDocument("5", TdApi.Document("spec.pdf", "application/pdf", TdApi.Minithumbnail(), null, null), "Spec", "PDF doc"),
                 TdApi.InlineQueryResultAudio(
                     "6",
                     TdApi.Audio().apply {
@@ -226,8 +226,8 @@ class InlineBotEngineTest {
         assertEquals("Desc • https://example.com • with thumbnail", mapped[0].subtitle)
         assertEquals("Photo Desc • 1280×960 • with stickers • with preview", mapped[1].subtitle)
         assertEquals("Video Desc • 1:30 • 1280×720 • with stickers • streamable • with preview", mapped[3].subtitle)
-        assertEquals("Jane Doe", mapped[8].title)
-        assertEquals("+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].subtitle)
+        assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • with preview", mapped[4].title to mapped[4].subtitle)
+        assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • with thumbnail", mapped[8].title to mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • with thumbnail", mapped[9].subtitle)
         assertEquals("Cafe", mapped[10].title)
         assertEquals("123 Main St • foursquare • cafe • with thumbnail", mapped[10].subtitle)

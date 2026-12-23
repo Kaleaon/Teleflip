@@ -6,6 +6,7 @@ import com.teleflip.app.model.InlineBotResult
 import com.teleflip.app.model.InlineBotResultType
 import com.teleflip.app.model.InlineBotSwitchPm
 import com.teleflip.app.model.InlineContactLabel
+import com.teleflip.app.model.InlineDocumentLabel
 import com.teleflip.app.model.InlinePhotoLabel
 import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
@@ -268,14 +269,7 @@ class InlineBotEngine(
                             hasPreview = result.video?.minithumbnail != null || result.video?.thumbnail != null,
                         ),
                 )
-            is TdApi.InlineQueryResultDocument ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.DOCUMENT,
-                    title = result.title.orEmpty().ifBlank { result.document?.fileName.orEmpty().ifBlank { "Document" } },
-                    subtitle = result.description.orEmpty().ifBlank { result.document?.mimeType.orEmpty() },
-                )
+            is TdApi.InlineQueryResultDocument -> mapDocument(result, queryId)
             else -> mapSecondaryResult(result, queryId)
         }
 
@@ -382,6 +376,24 @@ class InlineBotEngine(
             }
             else -> null
         }
+
+    private fun mapDocument(
+        result: TdApi.InlineQueryResultDocument,
+        queryId: Long,
+    ): InlineBotResult =
+        InlineBotResult(
+            id = result.id.orEmpty(),
+            queryId = queryId,
+            type = InlineBotResultType.DOCUMENT,
+            title = result.title.orEmpty().ifBlank { result.document?.fileName.orEmpty().ifBlank { "Document" } },
+            subtitle =
+                InlineDocumentLabel.subtitle(
+                    description = result.description.orEmpty(),
+                    fileName = if (result.title.isNullOrBlank()) "" else result.document?.fileName.orEmpty(),
+                    mimeType = result.document?.mimeType.orEmpty(),
+                    hasPreview = result.document?.minithumbnail != null || result.document?.thumbnail != null,
+                ),
+        )
 
     private fun mapAnimation(
         result: TdApi.InlineQueryResultAnimation,
