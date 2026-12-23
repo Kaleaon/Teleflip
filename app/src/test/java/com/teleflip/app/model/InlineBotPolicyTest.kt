@@ -472,12 +472,16 @@ class InlineBotPolicyTest {
                 durationSeconds = 9,
                 mimeType = "audio/ogg",
                 hasWaveform = true,
-                hasTranscript = true,
+                transcriptState = "complete",
                 sizeBytes = 524_288L,
             ),
         )
         assertEquals("audio/ogg", InlineVoiceNoteLabel.subtitle(mimeType = " audio/ogg "))
         assertEquals("", InlineVoiceNoteLabel.subtitle(durationSeconds = -5, mimeType = " ", sizeBytes = -1L))
+        assertEquals("partial transcript", InlineVoiceNoteLabel.subtitle(transcriptState = "partial"))
+        assertEquals("transcript pending", InlineVoiceNoteLabel.subtitle(transcriptState = "pending"))
+        assertEquals("transcript failed", InlineVoiceNoteLabel.subtitle(transcriptState = "failed"))
+        assertEquals("", InlineVoiceNoteLabel.subtitle(transcriptState = "unknown"))
     }
 
     @Test

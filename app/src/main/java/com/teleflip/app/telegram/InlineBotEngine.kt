@@ -395,7 +395,9 @@ class InlineBotEngine(
         queryId: Long,
     ): InlineBotResult {
         val note = result.voiceNote
-        val transcript = note?.speechRecognitionResult as? TdApi.SpeechRecognitionResultText
+        val speech = note?.speechRecognitionResult
+        val transcript = speech as? TdApi.SpeechRecognitionResultText
+        val pending = speech as? TdApi.SpeechRecognitionResultPending
         return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
@@ -406,7 +408,14 @@ class InlineBotEngine(
                     durationSeconds = note?.duration ?: 0,
                     mimeType = note?.mimeType.orEmpty(),
                     hasWaveform = note?.waveform?.isNotEmpty() == true,
-                    hasTranscript = !transcript?.text.isNullOrBlank(),
+                    transcriptState =
+                        when {
+                            !transcript?.text.isNullOrBlank() -> "complete"
+                            !pending?.partialText.isNullOrBlank() -> "partial"
+                            pending != null -> "pending"
+                            speech is TdApi.SpeechRecognitionResultError -> "failed"
+                            else -> ""
+                        },
                     sizeBytes = note?.voice?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
                 ),
         )

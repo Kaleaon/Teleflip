@@ -378,4 +378,36 @@ class InlineBotEngineTest {
             TdApi.StickerFullTypeMask(TdApi.MaskPosition(TdApi.MaskPointEyes(), 0.0, 0.0, 1.0))
         assertEquals("mask for eyes", engine.mapResult(sticker(mask), 1L)?.subtitle)
     }
+
+    @Test
+    fun `voice note speech recognition state reaches the subtitle`() {
+        val engine = InlineBotEngine(send = { _, _ -> }, requestFileDownload = { _, _ -> })
+
+        fun voice(speech: TdApi.SpeechRecognitionResult?): TdApi.InlineQueryResultVoiceNote =
+            TdApi.InlineQueryResultVoiceNote(
+                "v",
+                TdApi.VoiceNote().apply { speechRecognitionResult = speech },
+                "Memo",
+            )
+        assertEquals("", engine.mapResult(voice(null), 1L)?.subtitle)
+        assertEquals(
+            "with transcript",
+            engine.mapResult(voice(TdApi.SpeechRecognitionResultText("hello")), 1L)?.subtitle,
+        )
+        assertEquals(
+            "partial transcript",
+            engine.mapResult(voice(TdApi.SpeechRecognitionResultPending("hel")), 1L)?.subtitle,
+        )
+        assertEquals(
+            "transcript pending",
+            engine.mapResult(voice(TdApi.SpeechRecognitionResultPending("")), 1L)?.subtitle,
+        )
+        assertEquals(
+            "transcript failed",
+            engine.mapResult(
+                voice(TdApi.SpeechRecognitionResultError(TdApi.Error(400, "nope"))),
+                1L,
+            )?.subtitle,
+        )
+    }
 }
