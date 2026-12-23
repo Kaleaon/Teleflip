@@ -13,6 +13,7 @@ import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
 import com.teleflip.app.model.InlineStickerLabel
 import com.teleflip.app.model.InlineVideoLabel
+import com.teleflip.app.model.InlineVoiceNoteLabel
 import org.drinkless.tdlib.TdApi
 import java.util.Locale
 
@@ -281,14 +282,7 @@ class InlineBotEngine(
     ): InlineBotResult? =
         when (result) {
             is TdApi.InlineQueryResultAudio -> mapAudio(result, queryId)
-            is TdApi.InlineQueryResultVoiceNote ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.VOICE_NOTE,
-                    title = result.title.orEmpty().ifBlank { "Voice note" },
-                    subtitle = InlineBotPolicy.formatDuration(result.voiceNote?.duration ?: 0),
-                )
+            is TdApi.InlineQueryResultVoiceNote -> mapVoiceNote(result, queryId)
             is TdApi.InlineQueryResultSticker -> mapSticker(result, queryId)
             is TdApi.InlineQueryResultContact -> {
                 val contact = result.contact
@@ -362,6 +356,27 @@ class InlineBotEngine(
             }
             else -> null
         }
+
+    private fun mapVoiceNote(
+        result: TdApi.InlineQueryResultVoiceNote,
+        queryId: Long,
+    ): InlineBotResult {
+        val note = result.voiceNote
+        val transcript = note?.speechRecognitionResult as? TdApi.SpeechRecognitionResultText
+        return InlineBotResult(
+            id = result.id.orEmpty(),
+            queryId = queryId,
+            type = InlineBotResultType.VOICE_NOTE,
+            title = result.title.orEmpty().ifBlank { "Voice note" },
+            subtitle =
+                InlineVoiceNoteLabel.subtitle(
+                    durationSeconds = note?.duration ?: 0,
+                    mimeType = note?.mimeType.orEmpty(),
+                    hasWaveform = note?.waveform?.isNotEmpty() == true,
+                    hasTranscript = !transcript?.text.isNullOrBlank(),
+                ),
+        )
+    }
 
     private fun mapSticker(
         result: TdApi.InlineQueryResultSticker,

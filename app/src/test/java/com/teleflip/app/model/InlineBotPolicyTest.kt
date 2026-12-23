@@ -271,6 +271,23 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `voiceNoteSubtitle folds duration mime waveform and transcript presence`() {
+        assertEquals("", InlineVoiceNoteLabel.subtitle())
+        assertEquals("0:09", InlineVoiceNoteLabel.subtitle(durationSeconds = 9))
+        assertEquals(
+            "0:09 • audio/ogg • with waveform • with transcript",
+            InlineVoiceNoteLabel.subtitle(
+                durationSeconds = 9,
+                mimeType = "audio/ogg",
+                hasWaveform = true,
+                hasTranscript = true,
+            ),
+        )
+        assertEquals("audio/ogg", InlineVoiceNoteLabel.subtitle(mimeType = " audio/ogg "))
+        assertEquals("", InlineVoiceNoteLabel.subtitle(durationSeconds = -5, mimeType = " "))
+    }
+
+    @Test
     fun `formatDuration formats positive seconds only`() {
         assertEquals("", InlineBotPolicy.formatDuration(0))
         assertEquals("", InlineBotPolicy.formatDuration(-5))
