@@ -1110,6 +1110,7 @@ data class CachedMessage(
     val pollMediaKind: String = "",
     val locationAccuracyMeters: Double = 0.0,
     val videoStartTimestampSeconds: Int = 0,
+    val voiceNoteListened: Boolean = false,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1173,7 +1174,7 @@ data class CachedMessage(
             pollCanAddOption = pollCanAddOption,
             pollDescription = pollDescription,
             pollMediaKind = pollMediaKind,
-            locationAccuracyMeters = locationAccuracyMeters, videoStartTimestampSeconds = videoStartTimestampSeconds,
+            locationAccuracyMeters = locationAccuracyMeters, videoStartTimestampSeconds = videoStartTimestampSeconds, voiceNoteListened = voiceNoteListened,
         )
 
     companion object {
@@ -1211,7 +1212,7 @@ data class CachedMessage(
                 pollAllowsMultipleAnswers = model.pollAllowsMultipleAnswers,
                 messageThreadId = model.messageThreadId,
                 selfDestructSeconds = model.selfDestructSeconds,
-                transcript = model.transcript,
+                transcript = model.transcript, voiceNoteListened = model.voiceNoteListened,
                 starCount = model.starCount,
                 isPaidMediaLocked = model.isPaidMediaLocked,
                 mediaMimeType = model.mediaMimeType,
@@ -2258,6 +2259,7 @@ object ChatCacheCodec {
         w.stringField("pollMediaKind", message.pollMediaKind)
         w.doubleField("locationAccuracyMeters", message.locationAccuracyMeters)
         w.intField("videoStartTimestampSeconds", message.videoStartTimestampSeconds)
+        w.booleanField("voiceNoteListened", message.voiceNoteListened)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2339,7 +2341,7 @@ object ChatCacheCodec {
             locationAccuracyMeters = fieldDouble(fields, "locationAccuracyMeters", 0.0),
             messageThreadId = fieldLong(fields, "messageThreadId", 0L),
             selfDestructSeconds = fieldInt(fields, "selfDestructSeconds", 0),
-            transcript = fieldString(fields, "transcript", ""),
+            transcript = fieldString(fields, "transcript", ""), voiceNoteListened = fieldBoolean(fields, "voiceNoteListened", false),
             starCount = fieldLong(fields, "starCount", 0L),
             isPaidMediaLocked = fieldBoolean(fields, "isPaidMediaLocked", false),
             mediaMimeType = fieldString(fields, "mediaMimeType", ""),

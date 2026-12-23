@@ -1975,6 +1975,13 @@ data class MessageModel(
     // slice 584); 0 = from the beginning /
     // unknown / legacy cache. Display only.
     val videoStartTimestampSeconds: Int = 0,
+    // Voice note already listened to (TDLib
+    // MessageVoiceNote.isListened, slice 585);
+    // false = unlistened / unknown / legacy
+    // cache, so nothing claims either way
+    // unless TDLib said listened. Display only;
+    // never marks anything listened or read.
+    val voiceNoteListened: Boolean = false,
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     // Pin precision in meters (TDLib Location

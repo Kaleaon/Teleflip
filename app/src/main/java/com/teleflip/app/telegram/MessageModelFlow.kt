@@ -490,7 +490,7 @@ class MessageModelFlow(
                 paidMediaCount = paidMediaCount, videoStartTimestampSeconds = (content as? TdApi.MessageVideo)?.startTimestamp ?: 0,
                 paidMediaItems = paidMediaItems,
                 hasSpoiler = messageExtractFlow.extractHasSpoiler(content),
-                transcript = messageExtractFlow.extractVoiceTranscript(content),
+                transcript = messageExtractFlow.extractVoiceTranscript(content), voiceNoteListened = (content as? TdApi.MessageVoiceNote)?.isListened == true,
                 durationSeconds = extractDurationSeconds(content, paidMediaItems),
                 latitude = messageExtractFlow.extractLatitude(content),
                 longitude = messageExtractFlow.extractLongitude(content), locationAccuracyMeters = messageExtractFlow.extractLocationAccuracy(content),

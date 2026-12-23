@@ -38,6 +38,12 @@ class TimestampedMediaLabelTest {
     }
 
     @Test
+    fun voiceListenedSuffixIsPositiveOnly() {
+        assertEquals("", TimestampedMediaLabel.voiceListenedSuffix(false))
+        assertEquals(" · listened", TimestampedMediaLabel.voiceListenedSuffix(true))
+    }
+
+    @Test
     fun videoRowSuffixCombinesDurationAndStart() {
         assertEquals("", TimestampedMediaLabel.videoRowSuffix(0, 0))
         assertEquals(" (120s)", TimestampedMediaLabel.videoRowSuffix(120, 0))

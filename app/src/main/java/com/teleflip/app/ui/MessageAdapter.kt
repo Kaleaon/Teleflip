@@ -546,7 +546,7 @@ class MessageAdapter(
                     } else if (message.mediaType == MediaType.AUDIO) {
                         "🎵 [Audio] $icon"
                     } else {
-                        "🎤 [Voice Message] $icon"
+                        "🎤 [Voice Message] $icon${TimestampedMediaLabel.voiceListenedSuffix(message.voiceNoteListened)}"
                     }
             }
         }
@@ -700,7 +700,7 @@ class MessageAdapter(
                         } else if (message.mediaType == MediaType.AUDIO) {
                             "🎵 [Audio] $icon"
                         } else {
-                            "🎤 [Voice Message] $icon"
+                            "🎤 [Voice Message] $icon${TimestampedMediaLabel.voiceListenedSuffix(message.voiceNoteListened)}"
                         }
 
                     val stateDesc =

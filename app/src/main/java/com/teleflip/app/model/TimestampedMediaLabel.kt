@@ -50,6 +50,16 @@ object TimestampedMediaLabel {
         return duration + videoStartSuffix(startTimestampSeconds)?.let { " • $it" }.orEmpty()
     }
 
+    /**
+     * Voice-row suffix for a voice note TDLib says
+     * was already listened to (slice 585), e.g.
+     * " · listened" — or empty when unlistened /
+     * unknown / legacy, so a legacy cache never
+     * claims "unlistened". Display only; nothing
+     * is marked listened or read.
+     */
+    fun voiceListenedSuffix(listened: Boolean): String = if (listened) " · listened" else ""
+
     private const val SECONDS_PER_MINUTE = 60
     private const val SECONDS_PER_HOUR = 3600
 
