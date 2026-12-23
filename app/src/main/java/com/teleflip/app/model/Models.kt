@@ -32,6 +32,15 @@ data class PollOption(
     // nothing. Raw voter ids are never
     // stored or shown. Display only.
     val recentVoterCount: Int = 0,
+    // Slice 572: TdApi.PollOption
+    // .isBeingChosen -- true only while
+    // an answerPoll request for this
+    // option is in flight. Transient:
+    // ChatCache deliberately never
+    // persists it, so a restart can
+    // never show a stale sending state.
+    // Display only.
+    val isBeingChosen: Boolean = false,
 )
 
 data class GroupMember(

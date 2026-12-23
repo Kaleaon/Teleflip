@@ -400,6 +400,7 @@ class MessageModelFlow(
                 authorUserId = (option.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 additionDate = option.additionDate,
                 recentVoterCount = option.recentVoterIds?.size ?: 0,
+                isBeingChosen = option.isBeingChosen,
             )
         }
 
@@ -786,6 +787,7 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
                 authorUserId = (opt.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
                 additionDate = opt.additionDate,
                 recentVoterCount = opt.recentVoterIds?.size ?: 0,
+                isBeingChosen = opt.isBeingChosen,
             )
         } ?: emptyList()
 
