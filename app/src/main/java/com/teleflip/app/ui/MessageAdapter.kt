@@ -57,6 +57,7 @@ import com.teleflip.app.model.PollBeingChosenLabel
 import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.PollMembersOnlyLabel
 import com.teleflip.app.model.PollOptionAddedLabel
+import com.teleflip.app.model.PollOptionMediaLabel
 import com.teleflip.app.model.PollRecentVotersLabel
 import com.teleflip.app.model.PollVoteRestrictionLabel
 import com.teleflip.app.model.ProtectedContentLabel
@@ -988,7 +989,8 @@ class MessageAdapter(
                                 "${idx + 1}. $mark ${opt.text} (${opt.votePercentage}% • ${opt.voterCount})" +
                                     PollOptionAddedLabel.lineSuffix(opt.additionDate) +
                                     PollRecentVotersLabel.lineSuffix(opt.recentVoterCount) +
-                                    PollBeingChosenLabel.lineSuffix(opt.isBeingChosen),
+                                    PollBeingChosenLabel.lineSuffix(opt.isBeingChosen) +
+                                    PollOptionMediaLabel.lineSuffix(opt.mediaKind),
                             )
                         }
                         if (message.pollAllowsMultipleAnswers && !message.pollIsQuiz) {

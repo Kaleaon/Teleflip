@@ -401,6 +401,7 @@ class MessageModelFlow(
                 additionDate = option.additionDate,
                 recentVoterCount = option.recentVoterIds?.size ?: 0,
                 isBeingChosen = option.isBeingChosen,
+                mediaKind = pollMediaKind(option.media),
             )
         }
 
@@ -772,6 +773,25 @@ private data class PollData(
     val countryCodes: String = "",
 )
 
+// Slice 573: kind-only name for a poll
+// option's attached media. Empty when
+// there is none; "media" for a future
+// PollMedia kind this build predates.
+private fun pollMediaKind(media: TdApi.PollMedia?): String =
+    when (media) {
+        null -> ""
+        is TdApi.PollMediaPhoto -> "photo"
+        is TdApi.PollMediaVideo -> "video"
+        is TdApi.PollMediaAnimation -> "animation"
+        is TdApi.PollMediaAudio -> "audio"
+        is TdApi.PollMediaDocument -> "document"
+        is TdApi.PollMediaLink -> "link"
+        is TdApi.PollMediaLocation -> "location"
+        is TdApi.PollMediaVenue -> "venue"
+        is TdApi.PollMediaSticker -> "sticker"
+        else -> "media"
+    }
+
 private fun extractPollData(content: TdApi.MessageContent?): PollData {
     if (content !is TdApi.MessagePoll) return PollData()
     val poll = content.poll ?: return PollData()
@@ -788,6 +808,7 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
                 additionDate = opt.additionDate,
                 recentVoterCount = opt.recentVoterIds?.size ?: 0,
                 isBeingChosen = opt.isBeingChosen,
+                mediaKind = pollMediaKind(opt.media),
             )
         } ?: emptyList()
 

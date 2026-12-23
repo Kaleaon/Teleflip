@@ -1429,6 +1429,10 @@ private class JsonObjectWriter(
                 out.append(",\"recentVoterCount\":")
                 out.append(option.recentVoterCount.toString())
             }
+            if (option.mediaKind.isNotEmpty()) {
+                out.append(",\"mediaKind\":")
+                appendJsonQuoted(out, option.mediaKind)
+            }
             out.append('}')
         }
         out.append(']')
@@ -1724,6 +1728,7 @@ private fun fieldPollOptions(
             authorUserId = fieldLong(typed, "authorUserId", 0L),
             additionDate = fieldInt(typed, "additionDate", 0),
             recentVoterCount = fieldInt(typed, "recentVoterCount", 0),
+            mediaKind = fieldString(typed, "mediaKind", ""),
         )
     }
 }

@@ -41,6 +41,14 @@ data class PollOption(
     // never show a stale sending state.
     // Display only.
     val isBeingChosen: Boolean = false,
+    // Slice 573: kind of TdApi.PollOption
+    // .media (photo/video/animation/audio/
+    // document/link/location/venue/sticker,
+    // or "media" for a future kind). Empty
+    // is no attachment / unknown / legacy
+    // and renders nothing. Kind only: no
+    // URL or file is stored. Display only.
+    val mediaKind: String = "",
 )
 
 data class GroupMember(
