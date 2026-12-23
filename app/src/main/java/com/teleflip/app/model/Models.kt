@@ -2043,6 +2043,12 @@ data class MessageModel(
     // description line is ever invented.
     // Display only.
     val pollDescription: String = "",
+    // Kind of media attached to the poll itself
+    // (MessagePoll.media, slice 581), e.g.
+    // "photo"; "" means none / unknown /
+    // legacy cache, so no line is invented.
+    // Display only; never fetched or opened.
+    val pollMediaKind: String = "",
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,

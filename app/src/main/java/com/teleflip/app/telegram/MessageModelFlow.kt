@@ -514,7 +514,7 @@ class MessageModelFlow(
                 pollCanGetVoters = pollData.canGetVoters,
                 pollResultsHidden = pollData.resultsHidden,
                 pollCloseDate = pollData.closeDate, pollCanAddOption = pollData.canAddOption,
-                pollDescription = pollData.description,
+                pollDescription = pollData.description, pollMediaKind = pollData.mediaKind,
                 messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -788,6 +788,7 @@ private data class PollData(
     val closeDate: Int = 0,
     val canAddOption: Boolean = false,
     val description: String = "",
+    val mediaKind: String = "",
 )
 
 // Slice 573: kind-only name for a poll
@@ -878,6 +879,11 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         // no MessagePoll, so this rides through
         // poll updates like canAddOption.
         description = PollDescriptionLabel.normalize(content.description?.text),
+        // Slice 581: MessagePoll.media (the
+        // poll's own attachment) was dropped;
+        // kind only, rides through UpdatePoll
+        // like description. Never fetched.
+        mediaKind = pollMediaKind(content.media),
     )
 }
 
