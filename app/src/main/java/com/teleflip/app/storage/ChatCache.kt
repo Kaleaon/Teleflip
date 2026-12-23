@@ -1102,6 +1102,7 @@ data class CachedMessage(
     val pollVoteRestriction: String = "",
     val pollCountryCodes: String = "",
     val pollAllowsRevoting: Boolean = false,
+    val pollCanGetVoters: Boolean = false,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -1159,6 +1160,7 @@ data class CachedMessage(
             pollVoteRestriction = pollVoteRestriction,
             pollCountryCodes = pollCountryCodes,
             pollAllowsRevoting = pollAllowsRevoting,
+            pollCanGetVoters = pollCanGetVoters,
         )
 
     companion object {
@@ -1218,6 +1220,7 @@ data class CachedMessage(
                 pollVoteRestriction = model.pollVoteRestriction,
                 pollCountryCodes = model.pollCountryCodes,
                 pollAllowsRevoting = model.pollAllowsRevoting,
+                pollCanGetVoters = model.pollCanGetVoters,
             )
     }
 }
@@ -2223,6 +2226,7 @@ object ChatCacheCodec {
         w.stringField("pollVoteRestriction", message.pollVoteRestriction)
         w.stringField("pollCountryCodes", message.pollCountryCodes)
         w.booleanField("pollAllowsRevoting", message.pollAllowsRevoting)
+        w.booleanField("pollCanGetVoters", message.pollCanGetVoters)
         w.longField("messageThreadId", message.messageThreadId)
         w.intField("selfDestructSeconds", message.selfDestructSeconds)
         w.stringField("transcript", message.transcript)
@@ -2295,6 +2299,7 @@ object ChatCacheCodec {
             pollVoteRestriction = fieldString(fields, "pollVoteRestriction", ""),
             pollCountryCodes = fieldString(fields, "pollCountryCodes", ""),
             pollAllowsRevoting = fieldBoolean(fields, "pollAllowsRevoting", false),
+            pollCanGetVoters = fieldBoolean(fields, "pollCanGetVoters", false),
             messageThreadId = fieldLong(fields, "messageThreadId", 0L),
             selfDestructSeconds = fieldInt(fields, "selfDestructSeconds", 0),
             transcript = fieldString(fields, "transcript", ""),

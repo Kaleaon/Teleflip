@@ -544,6 +544,7 @@ class UpdateDispatchFlow(
                                                 poll.countryCodes,
                                             ),
                                         pollAllowsRevoting = poll.allowsRevoting,
+                                        pollCanGetVoters = poll.canGetVoters,
                                     )
                                 } else {
                                     message

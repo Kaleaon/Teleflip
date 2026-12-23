@@ -61,6 +61,7 @@ import com.teleflip.app.model.PollOptionMediaLabel
 import com.teleflip.app.model.PollRecentVotersLabel
 import com.teleflip.app.model.PollRevotingLabel
 import com.teleflip.app.model.PollVoteRestrictionLabel
+import com.teleflip.app.model.PollVotersVisibleLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.RestrictionLabel
 import com.teleflip.app.model.SelfDestructLabel
@@ -834,8 +835,11 @@ class MessageAdapter(
                             message.pollAllowsRevoting,
                             message.pollIsClosed,
                         ) ?: ""
+                    val votersSuffix =
+                        PollVotersVisibleLabel.badgeSuffix(message.pollCanGetVoters) ?: ""
                     tvMedia.text =
-                        "$icon [$modeTag$membersOnlySuffix$countrySuffix$restrictionSuffix$revotingSuffix • $actionLabel]"
+                        "$icon [$modeTag$membersOnlySuffix$countrySuffix$restrictionSuffix" +
+                        "$revotingSuffix$votersSuffix • $actionLabel]"
                 }
                 MediaType.CHECKLIST -> {
                     ViewCompat.setStateDescription(tvMedia, null)

@@ -2008,6 +2008,10 @@ data class MessageModel(
     // voting (TDLib Poll.allowsRevoting,
     // slice 574); display only.
     val pollAllowsRevoting: Boolean = false,
+    // True when the voter list can be seen
+    // (TDLib Poll.canGetVoters, slice 575);
+    // display only, never fetches voters.
+    val pollCanGetVoters: Boolean = false,
     val checklistTitle: String = "",
     val checklistTasks: List<ChecklistTask> = emptyList(),
     val checklistOthersCanAddTasks: Boolean = false,
