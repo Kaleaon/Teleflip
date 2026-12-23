@@ -1421,6 +1421,10 @@ private class JsonObjectWriter(
                 out.append(",\"authorUserId\":")
                 out.append(option.authorUserId.toString())
             }
+            if (option.additionDate > 0) {
+                out.append(",\"additionDate\":")
+                out.append(option.additionDate.toString())
+            }
             out.append('}')
         }
         out.append(']')
@@ -1714,6 +1718,7 @@ private fun fieldPollOptions(
             isChosen = fieldBoolean(typed, "isChosen", false),
             id = fieldString(typed, "id", ""),
             authorUserId = fieldLong(typed, "authorUserId", 0L),
+            additionDate = fieldInt(typed, "additionDate", 0),
         )
     }
 }

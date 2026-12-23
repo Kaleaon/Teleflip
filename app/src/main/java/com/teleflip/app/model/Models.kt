@@ -19,6 +19,13 @@ data class PollOption(
     // again via DeletePollOption.
     val id: String = "",
     val authorUserId: Long = 0L,
+    // Slice 570: TdApi.PollOption
+    // .additionDate (Unix seconds) for
+    // options added after the poll was
+    // created. Positive-only: 0 is an
+    // original option / unknown and
+    // renders nothing. Display only.
+    val additionDate: Int = 0,
 )
 
 data class GroupMember(

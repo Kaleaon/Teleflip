@@ -55,6 +55,7 @@ import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.PaidSuggestedPostLabel
 import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.PollMembersOnlyLabel
+import com.teleflip.app.model.PollOptionAddedLabel
 import com.teleflip.app.model.PollVoteRestrictionLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.RestrictionLabel
@@ -981,7 +982,10 @@ class MessageAdapter(
                                     isCorrect && (opt.isChosen || message.pollOptions.any { it.isChosen } || message.pollIsClosed) -> "[Correct Answer]"
                                     else -> "[ ]"
                                 }
-                            appendLine("${idx + 1}. $mark ${opt.text} (${opt.votePercentage}% • ${opt.voterCount})")
+                            appendLine(
+                                "${idx + 1}. $mark ${opt.text} (${opt.votePercentage}% • ${opt.voterCount})" +
+                                    PollOptionAddedLabel.lineSuffix(opt.additionDate),
+                            )
                         }
                         if (message.pollAllowsMultipleAnswers && !message.pollIsQuiz) {
                             appendLine("Multiple answers allowed")
