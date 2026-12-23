@@ -1982,6 +1982,13 @@ data class MessageModel(
     // unless TDLib said listened. Display only;
     // never marks anything listened or read.
     val voiceNoteListened: Boolean = false,
+    // Video note already viewed (TDLib
+    // MessageVideoNote.isViewed, slice 586);
+    // false = unviewed / unknown / legacy
+    // cache, so nothing claims either way
+    // unless TDLib said viewed. Display only;
+    // never marks anything viewed or read.
+    val videoNoteViewed: Boolean = false,
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     // Pin precision in meters (TDLib Location

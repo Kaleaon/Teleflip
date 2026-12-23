@@ -44,6 +44,13 @@ class TimestampedMediaLabelTest {
     }
 
     @Test
+    fun videoRowSuffixViewedIsPositiveOnly() {
+        assertEquals(" (12s)", TimestampedMediaLabel.videoRowSuffix(12, 0, false))
+        assertEquals(" (12s) • viewed", TimestampedMediaLabel.videoRowSuffix(12, 0, true))
+        assertEquals(" • viewed", TimestampedMediaLabel.videoRowSuffix(0, 0, true))
+    }
+
+    @Test
     fun videoRowSuffixCombinesDurationAndStart() {
         assertEquals("", TimestampedMediaLabel.videoRowSuffix(0, 0))
         assertEquals(" (120s)", TimestampedMediaLabel.videoRowSuffix(120, 0))

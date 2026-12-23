@@ -39,15 +39,22 @@ object TimestampedMediaLabel {
 
     /**
      * Whole video-row suffix: duration when known,
-     * then the start point when set, e.g.
-     * " (120s) • start 1:23"; empty when neither.
+     * then the start point when set, then viewed
+     * for a video note TDLib says was already
+     * viewed (slice 586), e.g.
+     * " (12s) • viewed"; empty when none apply,
+     * so a legacy cache never claims "unviewed".
+     * Display only; nothing is marked viewed
+     * or read.
      */
     fun videoRowSuffix(
         durationSeconds: Int,
         startTimestampSeconds: Int,
+        videoNoteViewed: Boolean = false,
     ): String {
         val duration = if (durationSeconds > 0) " (${durationSeconds}s)" else ""
-        return duration + videoStartSuffix(startTimestampSeconds)?.let { " • $it" }.orEmpty()
+        val viewed = if (videoNoteViewed) " • viewed" else ""
+        return duration + videoStartSuffix(startTimestampSeconds)?.let { " • $it" }.orEmpty() + viewed
     }
 
     /**
