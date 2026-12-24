@@ -115,11 +115,9 @@ class InlineBotPolicyTest {
                 description = "Play chess",
                 hasPhoto = true,
                 hasAnimation = true,
-                photoWidth = 800,
-                photoHeight = 600,
+                photoWidth = 800, photoHeight = 600,
                 photoSizeBytes = 122_880L,
-                animationWidth = 320,
-                animationHeight = 240,
+                animationWidth = 320, animationHeight = 240,
                 animationDurationSeconds = 3,
                 animationSizeBytes = 1_048_576L,
             ),
@@ -505,6 +503,8 @@ class InlineBotPolicyTest {
         assertEquals("with album cover", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverWidth = -1, coverSizeBytes = -1L))
         assertEquals("", InlineAudioLabel.subtitle("", coverWidth = 320, coverHeight = 320, externalCoverCount = -1))
         assertEquals("Artist • downloaded", InlineAudioLabel.subtitle("Artist", isDownloaded = true))
+        assertEquals("Artist • downloading", InlineAudioLabel.subtitle("Artist", isDownloading = true))
+        assertEquals("downloaded", InlineAudioLabel.subtitle("", isDownloaded = true, isDownloading = true))
     }
 
     @Test

@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline audio result subtitle (slices 607, 616, 623, 638, 649). The
+ * Inline audio result subtitle (slices 607, 616, 623, 638, 649, 656). The
  * track duration was hidden whenever a performer existed, its
  * file name was hidden whenever a title existed, and its mime
  * type, file size, and album cover presence were dropped at
@@ -13,7 +13,8 @@ package com.teleflip.app.model
  * dimensions, format and file size were dropped too, so a
  * count alone hid whether a usable cover was among them;
  * whether the track is already downloaded was likewise
- * dropped (slice 649, like sticker/animation/video rows).
+ * dropped (slice 649, like sticker/animation/video rows),
+ * as was whether it is actively downloading (slice 656).
  * Defaults keep old rows identical; duplicate parts are
  * shown once, non-positive
  * dimensions/count and unknown/non-positive size add nothing.
@@ -38,6 +39,7 @@ object InlineAudioLabel {
         externalCoverSizeBytes: Long = 0L,
         externalCoverFormat: String = "",
         isDownloaded: Boolean = false,
+        isDownloading: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
@@ -54,7 +56,11 @@ object InlineAudioLabel {
                 ?.takeUnless { it.startsWith("with ") }
                 ?.let { parts += it }
         }
-        if (isDownloaded) parts += "downloaded"
+        // Downloaded wins if TDLib ever reports both states.
+        when {
+            isDownloaded -> parts += "downloaded"
+            isDownloading -> parts += "downloading"
+        }
         return parts.joinToString(" • ")
     }
 }
