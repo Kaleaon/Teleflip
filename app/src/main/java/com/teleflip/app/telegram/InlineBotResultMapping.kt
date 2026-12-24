@@ -483,7 +483,7 @@ private fun mapAnimation(
             hasStickers = anim?.hasStickers == true,
             hasPreview = anim?.minithumbnail != null || anim?.thumbnail != null,
             fileName = if (result.title.isNullOrBlank()) "" else anim?.fileName.orEmpty(),
-            sizeBytes = file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+            sizeBytes = fileSizeBytes(file),
             previewWidth = thumb.first,
             previewHeight = thumb.second,
             previewSizeBytes = thumb.third,
@@ -492,6 +492,7 @@ private fun mapAnimation(
             isDownloading = file?.local?.isDownloadingActive == true,
             previewIsDownloaded = anim?.thumbnail?.file?.local?.isDownloadingCompleted == true,
             previewIsDownloading = anim?.thumbnail?.file?.local?.isDownloadingActive == true,
+            downloadedBytes = file?.local?.downloadedSize ?: 0L,
         )
     return InlineBotResult(
         id = result.id.orEmpty(),

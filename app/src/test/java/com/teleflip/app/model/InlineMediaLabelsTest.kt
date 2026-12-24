@@ -374,6 +374,19 @@ class InlineMediaLabelsTest {
         assertEquals("", InlineAnimationLabel.subtitle(durationSeconds = -5, width = 0, height = 270, mimeType = " "))
         assertEquals("512 B • downloaded", InlineAnimationLabel.subtitle(sizeBytes = 512L, isDownloaded = true))
         assertEquals("512 B • downloading", InlineAnimationLabel.subtitle(sizeBytes = 512L, isDownloading = true))
+        assertEquals(
+            "1 KB • downloading 25%",
+            InlineAnimationLabel.subtitle(sizeBytes = 1024L, isDownloading = true, downloadedBytes = 256L),
+        )
+        assertEquals(
+            "1 KB • downloading 99%",
+            InlineAnimationLabel.subtitle(sizeBytes = 1024L, isDownloading = true, downloadedBytes = 4096L),
+        )
+        assertEquals("downloading", InlineAnimationLabel.subtitle(isDownloading = true, downloadedBytes = 256L))
+        assertEquals(
+            "1 KB • downloaded",
+            InlineAnimationLabel.subtitle(sizeBytes = 1024L, isDownloaded = true, downloadedBytes = 256L),
+        )
         assertEquals("downloaded", InlineAnimationLabel.subtitle(isDownloaded = true, isDownloading = true))
         assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = "cat.gif", sizeBytes = 0L))
         assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = "cat.gif", sizeBytes = -1L))
