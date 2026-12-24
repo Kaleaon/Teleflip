@@ -673,8 +673,12 @@ object StorageManager {
     }
 
     /** Preserve existing phone snapshots when SD is selected but its cache cannot be opened. */
-    internal fun canWriteChatCache(context: Context): Boolean =
-        getRequestedStorageType(context) != StorageLocationType.SD_CARD || resolveSdCacheDirectory(context) != null
+    internal fun canWriteChatCache(context: Context, actualBase: File? = null): Boolean {
+        if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return true
+        val selected = resolveSdCacheDirectory(context) ?: return false
+        if (actualBase == null) return true
+        return actualBase.absolutePath == selected.absolutePath
+    }
 
     fun getAutoDownloadConfig(context: Context): AutoDownloadConfig {
         cachedAutoDownloadConfig?.let { return it }

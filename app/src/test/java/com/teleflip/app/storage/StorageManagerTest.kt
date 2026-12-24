@@ -433,6 +433,7 @@ class StorageManagerTest {
         assertFalse(StorageManager.getDownloadDirectory(context).absolutePath.contains("Android/data"))
         assertEquals(File(sdFiles.parentFile, "cache"), StorageManager.getCacheDirectory(context))
         assertTrue(StorageManager.canWriteChatCache(context))
+        assertFalse(StorageManager.canWriteChatCache(context, context.cacheDir))
         StorageManager.rememberTdMediaDirectory(File(context.filesDir, "old-phone-media"))
         assertTrue(StorageManager.isTdMediaStorageBlocked(context))
         StorageManager.rememberTdMediaDirectory(StorageManager.getFilesDirectory(context))
