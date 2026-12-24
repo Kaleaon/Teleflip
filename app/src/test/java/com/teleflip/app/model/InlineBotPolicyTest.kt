@@ -169,6 +169,11 @@ class InlineBotPolicyTest {
         )
         assertEquals("animation chess.gif", InlineBotPolicy.gameSubtitle("Chess", "", hasAnimation = true, animationFileName = " chess.gif "))
         assertEquals("with animation", InlineBotPolicy.gameSubtitle("Chess", "", hasAnimation = true, animationMimeType = " ", animationFileName = " "))
+        assertEquals("Beat the bot • 1 text entity", InlineBotPolicy.gameSubtitle("Chess", "", text = "Beat the bot", textEntitiesCount = 1))
+        assertEquals("Beat the bot • 3 text entities", InlineBotPolicy.gameSubtitle("Chess", "", text = "Beat the bot", textEntitiesCount = 3))
+        assertEquals("Beat the bot", InlineBotPolicy.gameSubtitle("Chess", "", text = "Beat the bot", textEntitiesCount = 0))
+        assertEquals("Beat the bot", InlineBotPolicy.gameSubtitle("Chess", "", text = "Beat the bot", textEntitiesCount = -2))
+        assertEquals("", InlineBotPolicy.gameSubtitle("Chess", "", text = " ", textEntitiesCount = 2))
     }
 
     @Test
@@ -206,17 +211,7 @@ class InlineBotPolicyTest {
                 photoHasProgressiveSizes = true,
             ),
         )
-        assertEquals(
-            "photo 800×600",
-            InlineBotPolicy.gameSubtitle(
-                "Chess",
-                "",
-                hasPhoto = true,
-                photoWidth = 800,
-                photoHeight = 600,
-                photoSizesCount = 1,
-            ),
-        )
+        assertEquals("photo 800×600", InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoWidth = 800, photoHeight = 600, photoSizesCount = 1))
     }
 
     @Test

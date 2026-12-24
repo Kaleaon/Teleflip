@@ -392,6 +392,7 @@ class InlineBotEngine(
                     photoHasProgressiveSizes = largest?.progressiveSizes?.isNotEmpty() == true,
                     animationPreviewFormat = thumbnailFormatName(anim?.thumbnail),
                     photoSizeType = largest?.type.orEmpty(),
+                    textEntitiesCount = game?.text?.entities.orEmpty().filterNotNull().size,
                 ),
         )
     }

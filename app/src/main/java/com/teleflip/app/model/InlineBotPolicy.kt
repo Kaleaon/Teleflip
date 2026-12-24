@@ -149,16 +149,20 @@ object InlineBotPolicy {
     }
 
     /**
-     * Inline game result subtitle (slices 598, 621, 631, 632, 633). The game's
+     * Inline game result subtitle (slices 598, 621, 631-633, 641). The game's
      * [text], [shortName] and photo/animation presence were
      * dropped at mapping, so the drawer row showed only the
      * description — never the identifier or that artwork came
      * with it, unlike message rows since slice 597; the
      * artwork's dimensions, duration, and sizes were likewise
-     * dropped. Defaults keep old rows identical; [text]
+     * dropped; slice 641: the game text's [textEntitiesCount]
+     * was likewise dropped, so formatted game text (links,
+     * mentions, styling) read as plain text before sending.
+     * Defaults keep old rows identical; [text]
      * repeating the title or description and a [shortName]
-     * repeating the title are not shown twice. Display only;
-     * nothing is opened or fetched.
+     * repeating the title are not shown twice, and a
+     * non-positive count or blank text adds nothing. Display
+     * only; nothing is opened or fetched.
      */
     @Suppress("LongParameterList")
     fun gameSubtitle(
@@ -191,6 +195,7 @@ object InlineBotPolicy {
         photoHasProgressiveSizes: Boolean = false,
         animationPreviewFormat: String = "",
         photoSizeType: String = "",
+        textEntitiesCount: Int = 0,
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
@@ -198,6 +203,9 @@ object InlineBotPolicy {
         val parts = mutableListOf<String>()
         if (about.isNotEmpty()) parts += about
         if (body.isNotEmpty()) parts += body
+        if (textEntitiesCount > 0 && text.isNotBlank()) {
+            parts += if (textEntitiesCount == 1) "1 text entity" else "$textEntitiesCount text entities"
+        }
         val short = shortName.trim()
         if (short.isNotEmpty() && !short.equals(name, ignoreCase = true)) parts += short
         val photo =

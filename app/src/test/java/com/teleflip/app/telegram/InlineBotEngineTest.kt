@@ -188,11 +188,7 @@ class InlineBotEngineTest {
                     "Photo Title",
                     "Photo Desc",
                 ),
-                TdApi.InlineQueryResultAnimation(
-                    "3",
-                    TdApi.Animation(4, 0, 0, "cat.mp4", null, false, null, thumb160, animFile),
-                    "Cat GIF",
-                ),
+                TdApi.InlineQueryResultAnimation("3", TdApi.Animation(4, 0, 0, "cat.mp4", null, false, null, thumb160, animFile), "Cat GIF"),
                 TdApi.InlineQueryResultVideo(
                     "4",
                     TdApi.Video(
@@ -228,6 +224,7 @@ class InlineBotEngineTest {
                     TdApi.Game().apply {
                         title = "Chess"
                         description = "Play chess"
+                        text = TdApi.FormattedText("Beat the bot", arrayOf(TdApi.TextEntity(0, 4, null), TdApi.TextEntity(5, 3, null)))
                         shortName = "chess_game"
                         photo = TdApi.Photo(true, TdApi.Minithumbnail(40, 30, ByteArray(2_048)), gamePhotoSizes())
                         animation = TdApi.Animation(3, 320, 240, "chess.gif", "image/gif", true, null, thumb160, gameAnimFile())
@@ -264,8 +261,8 @@ class InlineBotEngineTest {
         assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, webp, 8 KB", mapped[9].subtitle)
         assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, jpeg, 24 KB", mapped[10].title to mapped[10].subtitle)
         val gameRow =
-            "Chess" to "Play chess • chess_game • photo 800×600, 120 KB, 2 sizes, progressive, size type x, with stickers, preview 40×30, 2 KB • " +
-                "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers, preview 160×160, webp, 8 KB"
+            "Chess" to "Play chess • Beat the bot • 2 text entities • chess_game • photo 800×600, 120 KB, 2 sizes, progressive, size type x, " +
+                "with stickers, preview 40×30, 2 KB • animation 320×240, 0:03, image/gif, 1.0 MB, with stickers, preview 160×160, webp, 8 KB"
         assertEquals(gameRow, mapped[11].title to mapped[11].subtitle)
     }
 
