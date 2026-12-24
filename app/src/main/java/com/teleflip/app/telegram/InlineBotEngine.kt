@@ -242,6 +242,7 @@ class InlineBotEngine(
                             thumbnailWidth = thumb.first,
                             thumbnailHeight = thumb.second,
                             thumbnailSizeBytes = thumb.third,
+                            thumbnailFormat = thumbnailFormatName(result.thumbnail),
                         ),
                 )
             }
@@ -278,6 +279,7 @@ class InlineBotEngine(
                             thumbnailWidth = thumb.first,
                             thumbnailHeight = thumb.second,
                             thumbnailSizeBytes = thumb.third,
+                            thumbnailFormat = thumbnailFormatName(result.thumbnail),
                         ),
                 )
             }
@@ -303,6 +305,7 @@ class InlineBotEngine(
                             thumbnailWidth = thumb.first,
                             thumbnailHeight = thumb.second,
                             thumbnailSizeBytes = thumb.third,
+                            thumbnailFormat = thumbnailFormatName(result.thumbnail),
                         ),
                 )
             }
@@ -329,6 +332,7 @@ class InlineBotEngine(
                             thumbnailWidth = thumb.first,
                             thumbnailHeight = thumb.second,
                             thumbnailSizeBytes = thumb.third,
+                            thumbnailFormat = thumbnailFormatName(result.thumbnail),
                             coordinates = venueCoords,
                             accuracyMeters = venueLoc?.horizontalAccuracy ?: 0.0,
                         ),
@@ -386,6 +390,7 @@ class InlineBotEngine(
                     animationPreviewSizeBytes = animPreview.third,
                     photoSizesCount = game?.photo?.sizes.orEmpty().filterNotNull().size,
                     photoHasProgressiveSizes = largest?.progressiveSizes?.isNotEmpty() == true,
+                    animationPreviewFormat = thumbnailFormatName(anim?.thumbnail),
                 ),
         )
     }
@@ -407,6 +412,10 @@ class InlineBotEngine(
             thumbnail?.height ?: 0,
             thumbnail?.file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
         )
+
+    // ThumbnailFormatJpeg -> "jpeg" etc.; InlineThumbnailLabel's
+    // whitelist drops any name it does not recognise.
+    private fun thumbnailFormatName(thumb: TdApi.Thumbnail?): String = thumb?.format?.javaClass?.simpleName?.drop(15)?.lowercase().orEmpty()
 
     private fun previewDetail(
         thumbnail: TdApi.Thumbnail?,
@@ -483,6 +492,7 @@ class InlineBotEngine(
                     needsRepainting = customEmoji?.needsRepainting == true,
                     maskPoint = maskPointName(mask?.maskPosition?.point),
                     hasStickerSet = (sticker?.setId ?: 0L) != 0L,
+                    thumbnailFormat = thumbnailFormatName(sticker?.thumbnail),
                 ),
         )
     }
@@ -522,6 +532,7 @@ class InlineBotEngine(
                     coverHeight = audio?.albumCoverThumbnail?.height ?: audio?.albumCoverMinithumbnail?.height ?: 0,
                     coverSizeBytes = cover.third,
                     externalCoverCount = audio?.externalAlbumCovers?.size ?: 0,
+                    coverFormat = thumbnailFormatName(audio?.albumCoverThumbnail),
                 ),
         )
     }
@@ -583,6 +594,7 @@ class InlineBotEngine(
                     previewWidth = result.video?.thumbnail?.width ?: result.video?.minithumbnail?.width ?: 0,
                     previewHeight = result.video?.thumbnail?.height ?: result.video?.minithumbnail?.height ?: 0,
                     previewSizeBytes = thumb.third,
+                    previewFormat = thumbnailFormatName(result.video?.thumbnail),
                 ),
         )
     }
@@ -607,6 +619,7 @@ class InlineBotEngine(
                     previewWidth = result.document?.thumbnail?.width ?: result.document?.minithumbnail?.width ?: 0,
                     previewHeight = result.document?.thumbnail?.height ?: result.document?.minithumbnail?.height ?: 0,
                     previewSizeBytes = thumb.third,
+                    previewFormat = thumbnailFormatName(result.document?.thumbnail),
                 ),
         )
     }
@@ -641,6 +654,7 @@ class InlineBotEngine(
                 previewWidth = thumb.first,
                 previewHeight = thumb.second,
                 previewSizeBytes = thumb.third,
+                previewFormat = thumbnailFormatName(anim?.thumbnail),
             )
         return InlineBotResult(
             id = result.id.orEmpty(),

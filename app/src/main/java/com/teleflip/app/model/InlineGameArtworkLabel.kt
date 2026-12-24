@@ -57,6 +57,7 @@ object InlineGameArtworkLabel {
         previewWidth: Int = 0,
         previewHeight: Int = 0,
         previewSizeBytes: Long = 0L,
+        previewFormat: String = "",
     ): String? {
         if (!hasAnimation) return null
         val details = mutableListOf<String>()
@@ -68,7 +69,7 @@ object InlineGameArtworkLabel {
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty()) details += size
         if (hasStickers) details += "with stickers"
-        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
+        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
             ?.let { details += it }
         if (details.isEmpty()) {
             val name = fileName.trim()

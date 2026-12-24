@@ -38,6 +38,7 @@ object InlineStickerLabel {
         needsRepainting: Boolean = false,
         maskPoint: String = "",
         hasStickerSet: Boolean = false,
+        thumbnailFormat: String = "",
     ): String {
         val parts = mutableListOf<String>()
         if (width > 0 && height > 0) parts += "$width×$height"
@@ -59,7 +60,7 @@ object InlineStickerLabel {
             parts += if (premiumSize.isEmpty()) "with premium animation" else "premium animation $premiumSize"
         }
         parts.addAll(listOfNotNull(setLabel(hasStickerSet)))
-        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, "preview")
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, "preview", thumbnailFormat)
             ?.let { parts += it }
         return parts.joinToString(" • ").ifEmpty { "Sticker" }
     }

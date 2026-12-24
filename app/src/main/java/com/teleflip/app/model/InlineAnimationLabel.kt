@@ -26,6 +26,7 @@ object InlineAnimationLabel {
         previewWidth: Int = 0,
         previewHeight: Int = 0,
         previewSizeBytes: Long = 0L,
+        previewFormat: String = "",
     ): String {
         val parts = mutableListOf<String>()
         val duration = InlineBotPolicy.formatDuration(durationSeconds)
@@ -36,7 +37,7 @@ object InlineAnimationLabel {
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty() && size !in parts) parts += size
         if (hasStickers) parts += "with stickers"
-        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
+        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
             ?.let { parts += it }
         if (parts.isEmpty()) {
             val name = fileName.trim()

@@ -30,6 +30,7 @@ object InlineVideoLabel {
         previewWidth: Int = 0,
         previewHeight: Int = 0,
         previewSizeBytes: Long = 0L,
+        previewFormat: String = "",
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -45,7 +46,7 @@ object InlineVideoLabel {
         if (size.isNotEmpty() && size !in parts) parts += size
         if (hasStickers) parts += "with stickers"
         if (supportsStreaming) parts += "streamable"
-        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
+        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
             ?.let { parts += it }
         return parts.joinToString(" • ")
     }

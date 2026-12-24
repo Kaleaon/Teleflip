@@ -175,8 +175,8 @@ class InlineBotEngineTest {
         val audioFile = TdApi.File(0, 1024L, 5_242_880L, null, null)
         val photoFile = TdApi.File(0, 1024L, 2_097_152L, null, null)
         val stickerFile = TdApi.File(0, 1024L, 131_072L, null, null)
-        val thumb320 = TdApi.Thumbnail(null, 320, 180, TdApi.File(0, 1024L, 24_576L, null, null))
-        val thumb160 = TdApi.Thumbnail(null, 160, 160, TdApi.File(0, 1024L, 8_192L, null, null))
+        val thumb320 = TdApi.Thumbnail(TdApi.ThumbnailFormatJpeg(), 320, 180, TdApi.File(0, 1024L, 24_576L, null, null))
+        val thumb160 = TdApi.Thumbnail(TdApi.ThumbnailFormatWebp(), 160, 160, TdApi.File(0, 1024L, 8_192L, null, null))
         val covers = arrayOf(thumb320, thumb160)
         val audio = TdApi.Audio(125, "Track", "Artist", "track.mp3", "audio/mpeg", TdApi.Minithumbnail(40, 40, null), thumb160, covers, audioFile)
         val rawResults =
@@ -204,7 +204,7 @@ class InlineBotEngineTest {
                 ),
                 TdApi.InlineQueryResultDocument(
                     "5",
-                    TdApi.Document("spec.pdf", "application/pdf", TdApi.Minithumbnail(), null, TdApi.File(0, 1024L, 2_621_440L, null, null)),
+                    TdApi.Document("spec.pdf", "application/pdf", TdApi.Minithumbnail(), thumb160, TdApi.File(0, 1024L, 2_621_440L, null, null)),
                     "Spec",
                     "PDF doc",
                 ),
@@ -246,25 +246,25 @@ class InlineBotEngineTest {
             mapped.map { it.type },
         )
         assertEquals(listOf(303), downloadedIds)
-        assertEquals("Desc • https://example.com • thumbnail 320×180, 24 KB", mapped[0].subtitle)
+        assertEquals("Desc • https://example.com • thumbnail 320×180, jpeg, 24 KB", mapped[0].subtitle)
         assertEquals("Photo Desc • 1280×960 • 2.0 MB • 3 sizes • progressive • with stickers • preview 40×30, 2 KB", mapped[1].subtitle)
-        assertEquals("Cat GIF" to "0:04 • 3.0 MB • preview 160×160, 8 KB", mapped[2].title to mapped[2].subtitle)
+        assertEquals("Cat GIF" to "0:04 • 3.0 MB • preview 160×160, webp, 8 KB", mapped[2].title to mapped[2].subtitle)
         assertEquals(
-            "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • preview 160×160, 8 KB",
+            "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • preview 160×160, webp, 8 KB",
             mapped[3].subtitle,
         )
-        val audioRow = "Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • album cover 160×160, 8 KB • 2 external covers"
+        val audioRow = "Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • album cover 160×160, webp, 8 KB • 2 external covers"
         assertEquals(audioRow, mapped[5].title to mapped[5].subtitle)
-        assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • with preview", mapped[4].title to mapped[4].subtitle)
+        assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • preview 160×160, webp, 8 KB", mapped[4].title to mapped[4].subtitle)
         assertEquals("Memo" to "0:12 • audio/ogg • 512 KB", mapped[6].title to mapped[6].subtitle)
-        assertEquals("🔥" to "512×512 • 128 KB • preview 160×160, 8 KB", mapped[7].title to mapped[7].subtitle)
-        assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • thumbnail 160×160, 8 KB", mapped[8].title to mapped[8].subtitle)
-        assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, 8 KB", mapped[9].subtitle)
-        assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, 24 KB", mapped[10].title to mapped[10].subtitle)
+        assertEquals("🔥" to "512×512 • 128 KB • preview 160×160, webp, 8 KB", mapped[7].title to mapped[7].subtitle)
+        assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • thumbnail 160×160, webp, 8 KB", mapped[8].title to mapped[8].subtitle)
+        assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, webp, 8 KB", mapped[9].subtitle)
+        assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, jpeg, 24 KB", mapped[10].title to mapped[10].subtitle)
         val gameRow =
             "Chess" to
                 "Play chess • chess_game • photo 800×600, 120 KB, 2 sizes, progressive, with stickers, preview 40×30, 2 KB • " +
-                "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers, preview 160×160, 8 KB"
+                "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers, preview 160×160, webp, 8 KB"
         assertEquals(gameRow, mapped[11].title to mapped[11].subtitle)
     }
 

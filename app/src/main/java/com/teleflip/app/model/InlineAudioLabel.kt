@@ -27,6 +27,7 @@ object InlineAudioLabel {
         coverHeight: Int = 0,
         coverSizeBytes: Long = 0L,
         externalCoverCount: Int = 0,
+        coverFormat: String = "",
     ): String {
         val parts = mutableListOf<String>()
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
@@ -34,7 +35,7 @@ object InlineAudioLabel {
             val trimmed = part.trim()
             if (trimmed.isNotEmpty() && trimmed !in parts) parts += trimmed
         }
-        InlineThumbnailLabel.label(hasAlbumCover, coverWidth, coverHeight, coverSizeBytes, "album cover")
+        InlineThumbnailLabel.label(hasAlbumCover, coverWidth, coverHeight, coverSizeBytes, "album cover", coverFormat)
             ?.let { parts += it }
         if (externalCoverCount > 0) {
             parts += if (externalCoverCount == 1) "1 external cover" else "$externalCoverCount external covers"

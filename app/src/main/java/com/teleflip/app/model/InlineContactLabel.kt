@@ -9,6 +9,7 @@ package com.teleflip.app.model
  * Display only; nothing is opened or fetched.
  */
 object InlineContactLabel {
+    @Suppress("LongParameterList")
     fun subtitle(
         phoneNumber: String,
         hasTelegramAccount: Boolean = false,
@@ -17,13 +18,14 @@ object InlineContactLabel {
         thumbnailWidth: Int = 0,
         thumbnailHeight: Int = 0,
         thumbnailSizeBytes: Long = 0L,
+        thumbnailFormat: String = "",
     ): String {
         val parts = mutableListOf<String>()
         val phone = phoneNumber.trim()
         if (phone.isNotEmpty()) parts += phone
         if (hasTelegramAccount) parts += "on Telegram"
         if (hasVcard) parts += "with vCard"
-        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes)
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, format = thumbnailFormat)
             ?.let { parts += it }
         return parts.joinToString(" • ")
     }

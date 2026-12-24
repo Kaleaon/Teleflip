@@ -24,6 +24,7 @@ object InlineDocumentLabel {
         previewWidth: Int = 0,
         previewHeight: Int = 0,
         previewSizeBytes: Long = 0L,
+        previewFormat: String = "",
     ): String {
         val parts = mutableListOf<String>()
         for (part in listOf(description, fileName, mimeType)) {
@@ -32,7 +33,7 @@ object InlineDocumentLabel {
         }
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty() && size !in parts) parts += size
-        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
+        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
             ?.let { parts += it }
         return parts.joinToString(" • ")
     }

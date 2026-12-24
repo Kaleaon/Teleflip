@@ -189,6 +189,7 @@ object InlineBotPolicy {
         animationPreviewSizeBytes: Long = 0L,
         photoSizesCount: Int = 0,
         photoHasProgressiveSizes: Boolean = false,
+        animationPreviewFormat: String = "",
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
@@ -226,6 +227,7 @@ object InlineBotPolicy {
                 animationPreviewWidth,
                 animationPreviewHeight,
                 animationPreviewSizeBytes,
+                animationPreviewFormat,
             )
         if (photo == "with photo" && animation == "with animation") {
             parts += "with photo and animation"
@@ -251,13 +253,14 @@ object InlineBotPolicy {
         thumbnailWidth: Int = 0,
         thumbnailHeight: Int = 0,
         thumbnailSizeBytes: Long = 0L,
+        thumbnailFormat: String = "",
     ): String {
         val about = description.trim()
         val link = url.trim().takeUnless { it == about }.orEmpty()
         val parts = mutableListOf<String>()
         if (about.isNotEmpty()) parts += about
         if (link.isNotEmpty()) parts += link
-        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes)?.let { parts += it }
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, format = thumbnailFormat)?.let { parts += it }
         return parts.joinToString(" • ")
     }
 
@@ -287,6 +290,7 @@ object InlineBotPolicy {
         thumbnailWidth: Int = 0,
         thumbnailHeight: Int = 0,
         thumbnailSizeBytes: Long = 0L,
+        thumbnailFormat: String = "",
     ): String {
         val parts = mutableListOf<String>()
         val where = address.trim()
@@ -297,7 +301,7 @@ object InlineBotPolicy {
         for (extra in listOf(provider.trim(), venueType.trim())) {
             if (extra.isNotEmpty() && parts.none { it.equals(extra, ignoreCase = true) }) parts += extra
         }
-        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes)?.let { parts += it }
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, format = thumbnailFormat)?.let { parts += it }
         return parts.joinToString(" • ")
     }
 
@@ -317,12 +321,13 @@ object InlineBotPolicy {
         thumbnailWidth: Int = 0,
         thumbnailHeight: Int = 0,
         thumbnailSizeBytes: Long = 0L,
+        thumbnailFormat: String = "",
     ): String {
         val parts = mutableListOf<String>()
         val coords = coordinates.trim()
         if (coords.isNotEmpty()) parts += coords
         LocationAccuracyLabel.suffix(accuracyMeters)?.let { parts += it }
-        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes)?.let { parts += it }
+        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, format = thumbnailFormat)?.let { parts += it }
         return parts.joinToString(" • ")
     }
 

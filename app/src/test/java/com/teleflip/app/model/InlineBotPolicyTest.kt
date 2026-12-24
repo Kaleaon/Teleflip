@@ -109,10 +109,7 @@ class InlineBotPolicyTest {
                 hasAnimation = true,
             ),
         )
-        assertEquals(
-            "chess_game • with photo",
-            InlineBotPolicy.gameSubtitle("Chess", "", shortName = "chess_game", hasPhoto = true),
-        )
+        assertEquals("chess_game • with photo", InlineBotPolicy.gameSubtitle("Chess", "", shortName = "chess_game", hasPhoto = true))
         assertEquals(
             "Chess • with animation",
             InlineBotPolicy.gameSubtitle("Chess", "Chess", text = "Chess", shortName = "chess", hasAnimation = true),
@@ -195,7 +192,7 @@ class InlineBotPolicyTest {
     fun `gameSubtitle folds artwork preview presence`() {
         assertEquals(
             "photo 800×600, with stickers, preview 40×30, 2 KB • " +
-                "animation 320×240, with preview",
+                "animation 320×240, preview mpeg4",
             InlineBotPolicy.gameSubtitle(
                 "Chess",
                 "",
@@ -210,13 +207,10 @@ class InlineBotPolicyTest {
                 photoPreviewSizeBytes = 2_048L,
                 animationWidth = 320,
                 animationHeight = 240,
-                animationHasPreview = true,
+                animationHasPreview = true, animationPreviewFormat = "mpeg4",
             ),
         )
-        assertEquals(
-            "photo with preview",
-            InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoHasPreview = true),
-        )
+        assertEquals("photo with preview", InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoHasPreview = true))
         assertEquals(
             "photo 800×600, 3 sizes, progressive",
             InlineBotPolicy.gameSubtitle(
@@ -246,24 +240,22 @@ class InlineBotPolicyTest {
     fun `articleSubtitle folds url and thumbnail presence`() {
         assertEquals("Desc", InlineBotPolicy.articleSubtitle("Desc"))
         assertEquals("https://example.com", InlineBotPolicy.articleSubtitle("", url = "https://example.com"))
-        assertEquals(
-            "Desc • https://example.com • with thumbnail",
-            InlineBotPolicy.articleSubtitle("Desc", url = "https://example.com", hasThumbnail = true),
-        )
+        assertEquals("Desc • https://example.com • with thumbnail", InlineBotPolicy.articleSubtitle("Desc", url = "https://example.com", hasThumbnail = true))
         assertEquals("Desc • with thumbnail", InlineBotPolicy.articleSubtitle("Desc", url = "Desc", hasThumbnail = true))
         assertEquals(
-            "Desc • thumbnail 320×180, 24 KB",
+            "Desc • thumbnail 320×180, jpeg, 24 KB",
             InlineBotPolicy.articleSubtitle(
                 "Desc",
                 hasThumbnail = true,
                 thumbnailWidth = 320,
                 thumbnailHeight = 180,
                 thumbnailSizeBytes = 24_576L,
+                thumbnailFormat = " JPEG ",
             ),
         )
         assertEquals(
             "Desc • thumbnail 24 KB",
-            InlineBotPolicy.articleSubtitle("Desc", hasThumbnail = true, thumbnailSizeBytes = 24_576L),
+            InlineBotPolicy.articleSubtitle("Desc", hasThumbnail = true, thumbnailSizeBytes = 24_576L, thumbnailFormat = "bmp"),
         )
         assertEquals("", InlineBotPolicy.articleSubtitle("", url = ""))
     }
@@ -275,19 +267,17 @@ class InlineBotPolicyTest {
             "123 Main St • foursquare • cafe • with thumbnail",
             InlineBotPolicy.venueSubtitle("123 Main St", provider = "foursquare", venueType = "cafe", hasThumbnail = true),
         )
-        assertEquals(
-            "Cafe • with thumbnail",
-            InlineBotPolicy.venueSubtitle("", provider = "Cafe", venueType = "cafe", hasThumbnail = true),
-        )
+        assertEquals("Cafe • with thumbnail", InlineBotPolicy.venueSubtitle("", provider = "Cafe", venueType = "cafe", hasThumbnail = true))
         assertEquals("", InlineBotPolicy.venueSubtitle("", provider = "", venueType = ""))
         assertEquals(
-            "123 Main St • thumbnail 320×180, 24 KB",
+            "123 Main St • thumbnail 320×180, png, 24 KB",
             InlineBotPolicy.venueSubtitle(
                 "123 Main St",
                 hasThumbnail = true,
                 thumbnailWidth = 320,
                 thumbnailHeight = 180,
                 thumbnailSizeBytes = 24_576L,
+                thumbnailFormat = "png",
             ),
         )
         assertEquals(
@@ -321,13 +311,14 @@ class InlineBotPolicyTest {
         assertEquals("±1.5 km", InlineBotPolicy.locationSubtitle("", accuracyMeters = 1500.0))
         assertEquals("with thumbnail", InlineBotPolicy.locationSubtitle("", accuracyMeters = Double.NaN, hasThumbnail = true))
         assertEquals(
-            "37.7749, -122.4194 • thumbnail 160×160, 8 KB",
+            "37.7749, -122.4194 • thumbnail 160×160, webp, 8 KB",
             InlineBotPolicy.locationSubtitle(
                 "37.7749, -122.4194",
                 hasThumbnail = true,
                 thumbnailWidth = 160,
                 thumbnailHeight = 160,
                 thumbnailSizeBytes = 8_192L,
+                thumbnailFormat = "webp",
             ),
         )
         assertEquals("", InlineBotPolicy.locationSubtitle("", accuracyMeters = 0.0))
@@ -347,13 +338,14 @@ class InlineBotPolicyTest {
         )
         assertEquals("on Telegram", InlineContactLabel.subtitle("", hasTelegramAccount = true))
         assertEquals(
-            "+15551234 • thumbnail 160×160, 8 KB",
+            "+15551234 • thumbnail 160×160, gif, 8 KB",
             InlineContactLabel.subtitle(
                 "+15551234",
                 hasThumbnail = true,
                 thumbnailWidth = 160,
                 thumbnailHeight = 160,
                 thumbnailSizeBytes = 8_192L,
+                thumbnailFormat = "gif",
             ),
         )
         assertEquals("", InlineContactLabel.subtitle("  "))
@@ -430,8 +422,8 @@ class InlineBotPolicyTest {
         assertEquals("Clip", InlineVideoLabel.subtitle("Clip", sizeBytes = 0L))
         assertEquals("Clip", InlineVideoLabel.subtitle("Clip", sizeBytes = -1L))
         assertEquals(
-            "Clip • preview 160×160, 8 KB",
-            InlineVideoLabel.subtitle("Clip", hasPreview = true, previewWidth = 160, previewHeight = 160, previewSizeBytes = 8_192L),
+            "Clip • preview 160×160, webm, 8 KB",
+            InlineVideoLabel.subtitle("Clip", hasPreview = true, previewWidth = 160, previewHeight = 160, previewSizeBytes = 8_192L, previewFormat = "webm"),
         )
         assertEquals("with preview", InlineVideoLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
     }
@@ -465,13 +457,14 @@ class InlineBotPolicyTest {
         assertEquals("PDF doc", InlineDocumentLabel.subtitle("PDF doc", sizeBytes = 0L))
         assertEquals("PDF doc", InlineDocumentLabel.subtitle("PDF doc", sizeBytes = -1L))
         assertEquals(
-            "PDF doc • preview 160×160, 8 KB",
+            "PDF doc • preview 160×160, tgs, 8 KB",
             InlineDocumentLabel.subtitle(
                 "PDF doc",
                 hasPreview = true,
                 previewWidth = 160,
                 previewHeight = 160,
                 previewSizeBytes = 8_192L,
+                previewFormat = "tgs",
             ),
         )
         assertEquals("with preview", InlineDocumentLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
@@ -499,7 +492,7 @@ class InlineBotPolicyTest {
         assertEquals("Artist", InlineAudioLabel.subtitle("Artist", sizeBytes = 0L))
         assertEquals("Artist", InlineAudioLabel.subtitle("Artist", sizeBytes = -1L))
         assertEquals(
-            "album cover 320×320, 24 KB • 2 external covers",
+            "album cover 320×320, jpeg, 24 KB • 2 external covers",
             InlineAudioLabel.subtitle(
                 "",
                 hasAlbumCover = true,
@@ -507,6 +500,7 @@ class InlineBotPolicyTest {
                 coverHeight = 320,
                 coverSizeBytes = 24_576L,
                 externalCoverCount = 2,
+                coverFormat = "jpeg",
             ),
         )
         assertEquals("album cover 40×40", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverWidth = 40, coverHeight = 40))
@@ -537,8 +531,14 @@ class InlineBotPolicyTest {
         assertEquals("512 B", InlineStickerLabel.subtitle(sizeBytes = 512L))
         assertEquals("Sticker", InlineStickerLabel.subtitle(sizeBytes = -1L))
         assertEquals(
-            "preview 160×160, 8 KB",
-            InlineStickerLabel.subtitle(hasThumbnail = true, thumbnailWidth = 160, thumbnailHeight = 160, thumbnailSizeBytes = 8_192L),
+            "preview 160×160, webp, 8 KB",
+            InlineStickerLabel.subtitle(
+                hasThumbnail = true,
+                thumbnailWidth = 160,
+                thumbnailHeight = 160,
+                thumbnailSizeBytes = 8_192L,
+                thumbnailFormat = "webp",
+            ),
         )
         assertEquals("with preview", InlineStickerLabel.subtitle(hasThumbnail = true, thumbnailWidth = -1, thumbnailSizeBytes = -1L))
         assertEquals("Sticker", InlineStickerLabel.subtitle(thumbnailWidth = 160, thumbnailHeight = 160, thumbnailSizeBytes = 8_192L))
@@ -591,7 +591,7 @@ class InlineBotPolicyTest {
         assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = " cat.gif "))
         assertEquals("0:03", InlineAnimationLabel.subtitle(durationSeconds = 3, fileName = "cat.gif"))
         assertEquals(
-            "0:03 • 480×270 • video/mp4 • 3.0 MB • with stickers • preview 160×160, 8 KB",
+            "0:03 • 480×270 • video/mp4 • 3.0 MB • with stickers • preview 160×160, mpeg4, 8 KB",
             InlineAnimationLabel.subtitle(
                 durationSeconds = 3,
                 width = 480,
@@ -603,7 +603,7 @@ class InlineBotPolicyTest {
                 sizeBytes = 3_145_728L,
                 previewWidth = 160,
                 previewHeight = 160,
-                previewSizeBytes = 8_192L,
+                previewSizeBytes = 8_192L, previewFormat = "mpeg4",
             ),
         )
         assertEquals("with preview", InlineAnimationLabel.subtitle(hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
