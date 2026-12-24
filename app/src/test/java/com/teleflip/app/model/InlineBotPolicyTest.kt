@@ -400,6 +400,8 @@ class InlineBotPolicyTest {
         )
         assertEquals("with preview", InlineVideoLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
         assertEquals("Clip • streamable • downloaded", InlineVideoLabel.subtitle("Clip", supportsStreaming = true, isDownloaded = true))
+        assertEquals("Clip • downloading", InlineVideoLabel.subtitle("Clip", isDownloading = true))
+        assertEquals("downloaded", InlineVideoLabel.subtitle("", isDownloaded = true, isDownloading = true))
     }
 
     @Test
