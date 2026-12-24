@@ -421,6 +421,8 @@ private fun mapVideo(
                 previewFormat = thumbnailFormatName(result.video?.thumbnail),
                 isDownloaded = result.video?.video?.local?.isDownloadingCompleted == true,
                 isDownloading = result.video?.video?.local?.isDownloadingActive == true,
+                previewIsDownloaded = result.video?.thumbnail?.file?.local?.isDownloadingCompleted == true,
+                previewIsDownloading = result.video?.thumbnail?.file?.local?.isDownloadingActive == true,
             ),
     )
 }

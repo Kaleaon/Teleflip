@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline video result subtitle (slices 605, 611, 615, 624, 648, 655). The
+ * Inline video result subtitle (slices 605, 611, 615, 624, 648, 655, 664). The
  * video's duration was hidden whenever a description existed,
  * and its dimensions, sticker overlay flag, streaming support,
  * and preview presence (now with its dimensions and file
@@ -13,7 +13,10 @@ package com.teleflip.app.model
  * or full-resolution, before sending; its file name, mime type,
  * and file size were likewise dropped, so a huge clip read
  * exactly like a tiny one before sending on a metered flip
- * phone. Defaults keep old rows identical; non-positive
+ * phone; slice 664: the preview thumbnail's own downloaded/
+ * downloading state was likewise dropped, so an already-local
+ * preview read like one still remote. Defaults keep old rows
+ * identical; non-positive
  * duration, dimensions, or size add nothing. Display only;
  * nothing is opened or fetched.
  */
@@ -36,6 +39,8 @@ object InlineVideoLabel {
         previewFormat: String = "",
         isDownloaded: Boolean = false,
         isDownloading: Boolean = false,
+        previewIsDownloaded: Boolean = false,
+        previewIsDownloading: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -51,7 +56,16 @@ object InlineVideoLabel {
         if (size.isNotEmpty() && size !in parts) parts += size
         if (hasStickers) parts += "with stickers"
         parts.addAll(flagLabels(supportsStreaming, isDownloaded, isDownloading))
-        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
+        InlineThumbnailLabel.label(
+            hasPreview,
+            previewWidth,
+            previewHeight,
+            previewSizeBytes,
+            "preview",
+            previewFormat,
+            previewIsDownloaded,
+            previewIsDownloading,
+        )
             ?.let { parts += it }
         return parts.joinToString(" • ")
     }
