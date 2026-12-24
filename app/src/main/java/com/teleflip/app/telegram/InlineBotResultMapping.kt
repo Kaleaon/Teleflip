@@ -374,6 +374,7 @@ private fun mapPhoto(
                 sizeType = largest?.type.orEmpty(),
                 progressiveSizesCount = largest?.progressiveSizes?.size ?: 0,
                 isDownloaded = largest?.photo?.local?.isDownloadingCompleted == true,
+                isDownloading = largest?.photo?.local?.isDownloadingActive == true,
             ),
     )
 }

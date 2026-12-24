@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline photo result subtitle (slices 604, 619, 625, 635, 636, 639, 645, 652). The
+ * Inline photo result subtitle (slices 604, 619, 625, 635, 636, 639, 645, 652, 659). The
  * photo's largest size dimensions and file size, how many
  * sizes it carries, whether that size loads progressively
  * and in how many steps, its
@@ -31,6 +31,7 @@ object InlinePhotoLabel {
         sizeType: String = "",
         progressiveSizesCount: Int = 0,
         isDownloaded: Boolean = false,
+        isDownloading: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -44,7 +45,10 @@ object InlinePhotoLabel {
         if (hasStickers) parts += "with stickers"
         InlineThumbnailLabel.label(hasMinithumbnail, previewWidth, previewHeight, previewSizeBytes, "preview")
             ?.let { parts += it }
-        if (isDownloaded) parts += "downloaded"
+        when {
+            isDownloaded -> parts += "downloaded"
+            isDownloading -> parts += "downloading"
+        }
         return parts.joinToString(" • ")
     }
 
