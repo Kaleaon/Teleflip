@@ -21,6 +21,7 @@ import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.RevenueStateLabel
 import java.io.BufferedWriter
 import java.io.File
+import java.io.IOException
 
 /*
  * Persistent chat cache (Joe-reported 1.0.7 bug (b), Dec 3 2026: "the
@@ -2684,10 +2685,9 @@ open class ChatCacheStore(
         try {
             tmp.bufferedWriter(Charsets.UTF_8).use(block)
             if (!tmp.renameTo(target)) {
-                target.delete()
-                if (!tmp.renameTo(target)) {
-                    tmp.delete()
-                }
+                // Never delete the last good snapshot to force a replacement.
+                // A failed rename must be visible to the caller so it can retry.
+                throw IOException("Unable to replace cache snapshot: ${target.name}")
             }
         } catch (t: Throwable) {
             tmp.delete()
