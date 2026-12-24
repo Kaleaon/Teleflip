@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline audio result subtitle (slices 607, 616, 623, 638, 649, 656). The
+ * Inline audio result subtitle (slices 607, 616, 623, 638, 649, 656, 665). The
  * track duration was hidden whenever a performer existed, its
  * file name was hidden whenever a title existed, and its mime
  * type, file size, and album cover presence were dropped at
@@ -14,7 +14,10 @@ package com.teleflip.app.model
  * count alone hid whether a usable cover was among them;
  * whether the track is already downloaded was likewise
  * dropped (slice 649, like sticker/animation/video rows),
- * as was whether it is actively downloading (slice 656).
+ * as was whether it is actively downloading (slice 656);
+ * slice 665: the album cover's and largest external cover's
+ * own downloaded/downloading state was likewise dropped, so
+ * an already-local cover read like one still remote.
  * Defaults keep old rows identical; duplicate parts are
  * shown once, non-positive
  * dimensions/count and unknown/non-positive size add nothing.
@@ -40,6 +43,10 @@ object InlineAudioLabel {
         externalCoverFormat: String = "",
         isDownloaded: Boolean = false,
         isDownloading: Boolean = false,
+        coverIsDownloaded: Boolean = false,
+        coverIsDownloading: Boolean = false,
+        externalCoverIsDownloaded: Boolean = false,
+        externalCoverIsDownloading: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
@@ -47,12 +54,30 @@ object InlineAudioLabel {
             val trimmed = part.trim()
             if (trimmed.isNotEmpty() && trimmed !in parts) parts += trimmed
         }
-        InlineThumbnailLabel.label(hasAlbumCover, coverWidth, coverHeight, coverSizeBytes, "album cover", coverFormat)
+        InlineThumbnailLabel.label(
+            hasAlbumCover,
+            coverWidth,
+            coverHeight,
+            coverSizeBytes,
+            "album cover",
+            coverFormat,
+            coverIsDownloaded,
+            coverIsDownloading,
+        )
             ?.let { parts += it }
         if (externalCoverCount > 0) {
             parts += if (externalCoverCount == 1) "1 external cover" else "$externalCoverCount external covers"
             val noun = if (externalCoverCount == 1) "external cover" else "largest external cover"
-            InlineThumbnailLabel.label(true, externalCoverWidth, externalCoverHeight, externalCoverSizeBytes, noun, externalCoverFormat)
+            InlineThumbnailLabel.label(
+                true,
+                externalCoverWidth,
+                externalCoverHeight,
+                externalCoverSizeBytes,
+                noun,
+                externalCoverFormat,
+                externalCoverIsDownloaded,
+                externalCoverIsDownloading,
+            )
                 ?.takeUnless { it.startsWith("with ") }
                 ?.let { parts += it }
         }

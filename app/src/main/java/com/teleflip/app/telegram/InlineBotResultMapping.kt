@@ -353,6 +353,10 @@ private fun mapAudio(
                 externalCoverFormat = thumbnailFormatName(externalCover),
                 isDownloaded = audio?.audio?.local?.isDownloadingCompleted == true,
                 isDownloading = audio?.audio?.local?.isDownloadingActive == true,
+                coverIsDownloaded = audio?.albumCoverThumbnail?.file?.local?.isDownloadingCompleted == true,
+                coverIsDownloading = audio?.albumCoverThumbnail?.file?.local?.isDownloadingActive == true,
+                externalCoverIsDownloaded = externalCover?.file?.local?.isDownloadingCompleted == true,
+                externalCoverIsDownloading = externalCover?.file?.local?.isDownloadingActive == true,
             ),
     )
 }
