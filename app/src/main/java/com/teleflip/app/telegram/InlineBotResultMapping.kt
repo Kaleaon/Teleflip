@@ -194,8 +194,9 @@ private fun fileSizeBytes(file: TdApi.File?): Long = file?.let { if (it.expected
 
 private fun hasAnimationPreview(anim: TdApi.Animation?): Boolean = anim?.minithumbnail != null || anim?.thumbnail != null
 
-private fun minithumbnailDetail(minithumbnail: TdApi.Minithumbnail?): Triple<Int, Int, Long> =
-    Triple(minithumbnail?.width ?: 0, minithumbnail?.height ?: 0, minithumbnail?.data?.size?.toLong() ?: 0L)
+private fun minithumbnailDetail(minithumbnail: TdApi.Minithumbnail?): Triple<Int, Int, Long> {
+    return Triple(minithumbnail?.width ?: 0, minithumbnail?.height ?: 0, minithumbnail?.data?.size?.toLong() ?: 0L)
+}
 
 private fun thumbnailDetail(thumbnail: TdApi.Thumbnail?): Triple<Int, Int, Long> =
     Triple(thumbnail?.width ?: 0, thumbnail?.height ?: 0, thumbnail?.file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L)
