@@ -326,6 +326,8 @@ object InlineBotPolicy {
         thumbnailSizeBytes: Long = 0L,
         thumbnailFormat: String = "",
         hasVenueId: Boolean = false,
+        thumbnailIsDownloaded: Boolean = false,
+        thumbnailIsDownloading: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val where = address.trim()
@@ -337,19 +339,31 @@ object InlineBotPolicy {
             if (extra.isNotEmpty() && parts.none { it.equals(extra, ignoreCase = true) }) parts += extra
         }
         if (hasVenueId) parts += "listed place"
-        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, format = thumbnailFormat)?.let { parts += it }
+        InlineThumbnailLabel.label(
+            hasThumbnail,
+            thumbnailWidth,
+            thumbnailHeight,
+            thumbnailSizeBytes,
+            format = thumbnailFormat,
+            isDownloaded = thumbnailIsDownloaded,
+            isDownloading = thumbnailIsDownloading,
+        )?.let { parts += it }
         return parts.joinToString(" • ")
     }
 
     /**
-     * Inline location result subtitle (slice 601). The location
-     * [accuracyMeters] and thumbnail presence were dropped at
-     * mapping, so a vague pin read exactly like a precise fix in
-     * the drawer row before sending, unlike message rows since
-     * slice 583. Defaults keep old rows identical; unknown,
-     * non-positive, or non-finite accuracy adds nothing.
-     * Display only; nothing is opened or fetched.
+     * Inline location result subtitle (slices 601, 662). The
+     * location [accuracyMeters] and thumbnail presence were
+     * dropped at mapping, so a vague pin read exactly like a
+     * precise fix in the drawer row before sending, unlike
+     * message rows since slice 583. Slice 662: the thumbnail
+     * file's downloaded/downloading state was also dropped,
+     * unlike article rows since slice 661. Defaults keep old
+     * rows identical; unknown, non-positive, or non-finite
+     * accuracy adds nothing. Display only; nothing is opened
+     * or fetched.
      */
+    @Suppress("LongParameterList")
     fun locationSubtitle(
         coordinates: String,
         accuracyMeters: Double = 0.0,
@@ -358,12 +372,22 @@ object InlineBotPolicy {
         thumbnailHeight: Int = 0,
         thumbnailSizeBytes: Long = 0L,
         thumbnailFormat: String = "",
+        thumbnailIsDownloaded: Boolean = false,
+        thumbnailIsDownloading: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val coords = coordinates.trim()
         if (coords.isNotEmpty()) parts += coords
         LocationAccuracyLabel.suffix(accuracyMeters)?.let { parts += it }
-        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, format = thumbnailFormat)?.let { parts += it }
+        InlineThumbnailLabel.label(
+            hasThumbnail,
+            thumbnailWidth,
+            thumbnailHeight,
+            thumbnailSizeBytes,
+            format = thumbnailFormat,
+            isDownloaded = thumbnailIsDownloaded,
+            isDownloading = thumbnailIsDownloading,
+        )?.let { parts += it }
         return parts.joinToString(" • ")
     }
 

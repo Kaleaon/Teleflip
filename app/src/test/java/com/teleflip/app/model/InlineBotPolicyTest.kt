@@ -302,6 +302,14 @@ class InlineBotPolicyTest {
         assertEquals("123 Main St • foursquare • listed place", InlineBotPolicy.venueSubtitle("123 Main St", provider = "foursquare", hasVenueId = true))
         assertEquals("listed place", InlineBotPolicy.venueSubtitle("", hasVenueId = true))
         assertEquals("123 Main St", InlineBotPolicy.venueSubtitle("123 Main St", hasVenueId = false))
+        assertEquals(
+            "123 Main St • thumbnail downloaded",
+            InlineBotPolicy.venueSubtitle("123 Main St", hasThumbnail = true, thumbnailIsDownloaded = true, thumbnailIsDownloading = true),
+        )
+        assertEquals(
+            "123 Main St • thumbnail downloading",
+            InlineBotPolicy.venueSubtitle("123 Main St", hasThumbnail = true, thumbnailIsDownloading = true),
+        )
     }
 
     @Test
@@ -325,6 +333,14 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals("", InlineBotPolicy.locationSubtitle("", accuracyMeters = 0.0))
+        assertEquals(
+            "37.7749, -122.4194 • thumbnail downloaded",
+            InlineBotPolicy.locationSubtitle("37.7749, -122.4194", hasThumbnail = true, thumbnailIsDownloaded = true, thumbnailIsDownloading = true),
+        )
+        assertEquals(
+            "37.7749, -122.4194 • thumbnail downloading",
+            InlineBotPolicy.locationSubtitle("37.7749, -122.4194", hasThumbnail = true, thumbnailIsDownloading = true),
+        )
     }
 
     @Test
@@ -352,5 +368,13 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals("", InlineContactLabel.subtitle("  "))
+        assertEquals(
+            "+15551234 • thumbnail downloaded",
+            InlineContactLabel.subtitle("+15551234", hasThumbnail = true, thumbnailIsDownloaded = true, thumbnailIsDownloading = true),
+        )
+        assertEquals(
+            "+15551234 • thumbnail downloading",
+            InlineContactLabel.subtitle("+15551234", hasThumbnail = true, thumbnailIsDownloading = true),
+        )
     }
 }

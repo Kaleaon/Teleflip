@@ -78,6 +78,8 @@ private fun mapSecondaryResult(
                         thumbnailHeight = thumb.second,
                         thumbnailSizeBytes = thumb.third,
                         thumbnailFormat = thumbnailFormatName(result.thumbnail),
+                        thumbnailIsDownloaded = result.thumbnail?.file?.local?.isDownloadingCompleted == true,
+                        thumbnailIsDownloading = result.thumbnail?.file?.local?.isDownloadingActive == true,
                     ),
             )
         }
@@ -104,6 +106,8 @@ private fun mapSecondaryResult(
                         thumbnailHeight = thumb.second,
                         thumbnailSizeBytes = thumb.third,
                         thumbnailFormat = thumbnailFormatName(result.thumbnail),
+                        thumbnailIsDownloaded = result.thumbnail?.file?.local?.isDownloadingCompleted == true,
+                        thumbnailIsDownloading = result.thumbnail?.file?.local?.isDownloadingActive == true,
                     ),
             )
         }
@@ -126,6 +130,8 @@ private fun mapSecondaryResult(
                         thumbnailHeight = thumb.second,
                         thumbnailSizeBytes = thumb.third,
                         thumbnailFormat = thumbnailFormatName(result.thumbnail),
+                        thumbnailIsDownloaded = result.thumbnail?.file?.local?.isDownloadingCompleted == true,
+                        thumbnailIsDownloading = result.thumbnail?.file?.local?.isDownloadingActive == true,
                         coordinates = venueCoords,
                         accuracyMeters = venueLoc?.horizontalAccuracy ?: 0.0,
                         hasVenueId = !result.venue?.id.isNullOrBlank(),
