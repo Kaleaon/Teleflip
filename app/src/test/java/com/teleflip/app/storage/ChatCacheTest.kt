@@ -651,7 +651,9 @@ private fun defaultCachedChat(id: Long): CachedChat =
         isMarkedUnread = false,
     )
 
-private fun sampleChat(id: Long): CachedChat =
+private fun sampleChat(id: Long): CachedChat = sampleChatBase(id).withSampleChatPermissions().withSampleChatProfile()
+
+private fun sampleChatBase(id: Long): CachedChat =
     CachedChat(
         id = id,
         title = "Family \"Group\" \n Chat ☃",
@@ -727,6 +729,10 @@ private fun sampleChat(id: Long): CachedChat =
         hasPersonalPhoto = true,
         showsGiftButton = true,
         userRatingLevel = 3,
+    )
+
+private fun CachedChat.withSampleChatPermissions(): CachedChat =
+    copy(
         hasHiddenMembers = true,
         hasAggressiveAntiSpamEnabled = true,
         hasCustomEmojiStickerSet = true,
@@ -804,6 +810,10 @@ private fun sampleChat(id: Long): CachedChat =
         hasPersonalChat = true,
         hasSharedTheme = true,
         revenueWithdrawalEnabled = true,
+    )
+
+private fun CachedChat.withSampleChatProfile(): CachedChat =
+    copy(
         hasAvailableRevenue = true,
         isDirectMessagesGroup = true,
         isBroadcastGroup = true,
