@@ -331,14 +331,14 @@ class InlineBotPolicyTest {
     fun `photoSubtitle folds dimensions size stickers and preview presence`() {
         assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc"))
         assertEquals(
-            "Photo Desc • 1280×960 • 2.0 MB • with stickers • with preview",
+            "Photo Desc • 1280×960 • 2.0 MB • with stickers • with preview • downloaded",
             InlinePhotoLabel.subtitle(
                 "Photo Desc",
                 width = 1280,
                 height = 960,
                 hasStickers = true,
                 hasMinithumbnail = true,
-                sizeBytes = 2_097_152L,
+                sizeBytes = 2_097_152L, isDownloaded = true,
             ),
         )
         assertEquals("1280×960", InlinePhotoLabel.subtitle("", width = 1280, height = 960))

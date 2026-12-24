@@ -571,6 +571,7 @@ class InlineBotEngine(
                     hasProgressiveSizes = largest?.progressiveSizes?.isNotEmpty() == true,
                     sizeType = largest?.type.orEmpty(),
                     progressiveSizesCount = largest?.progressiveSizes?.size ?: 0,
+                    isDownloaded = largest?.photo?.local?.isDownloadingCompleted == true,
                 ),
         )
     }
