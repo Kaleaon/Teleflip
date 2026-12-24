@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline document result subtitle (slices 606, 614, 626, 650). The
+ * Inline document result subtitle (slices 606, 614, 626, 650, 657). The
  * document's mime type was hidden whenever a description
  * existed, its file name was hidden whenever a title existed,
  * and its preview presence (now with its dimensions and file
@@ -10,7 +10,8 @@ package com.teleflip.app.model
  * exactly like a tiny one before sending on a metered flip
  * phone, unlike shared-media document rows; whether the
  * document is already downloaded was likewise dropped
- * (slice 650, like sticker/animation/video/audio rows).
+ * (slice 650, like sticker/animation/video/audio rows),
+ * as was whether it is actively downloading (slice 657).
  * Defaults keep old
  * rows identical; duplicate parts are shown once and unknown
  * or non-positive size adds nothing. Display only; nothing is
@@ -29,6 +30,7 @@ object InlineDocumentLabel {
         previewSizeBytes: Long = 0L,
         previewFormat: String = "",
         isDownloaded: Boolean = false,
+        isDownloading: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         for (part in listOf(description, fileName, mimeType)) {
@@ -39,7 +41,11 @@ object InlineDocumentLabel {
         if (size.isNotEmpty() && size !in parts) parts += size
         InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
             ?.let { parts += it }
-        if (isDownloaded) parts += "downloaded"
+        // Downloaded wins if TDLib ever reports both states.
+        when {
+            isDownloaded -> parts += "downloaded"
+            isDownloading -> parts += "downloading"
+        }
         return parts.joinToString(" • ")
     }
 }
