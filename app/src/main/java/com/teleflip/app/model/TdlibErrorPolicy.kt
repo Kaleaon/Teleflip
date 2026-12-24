@@ -61,6 +61,13 @@ object TdlibErrorPolicy {
             "supergroup not found",
         )
 
+    // Dec 24 2026, 1.2.3 on the Schok: code-500 "Request aborted"
+    // 0.05 s after a deliberate TDLib Close() for a storage switch
+    // filed an ERROR report. TDLib only aborts in-flight requests
+    // when the client closes, so this exact phrase on 500 is the
+    // shutdown answering, not a server fault — log only.
+    private val abortedOnClosePhrase = "request aborted"
+
     private val floodWaitRegex =
         Regex("""(?:FLOOD_WAIT_|retry after\s+)(\d+)""", RegexOption.IGNORE_CASE)
 
@@ -197,6 +204,7 @@ object TdlibErrorPolicy {
         val silentText = silentPhrases.any { text.contains(it, ignoreCase = true) }
         val expectedText = expectedPhrases.any { text.contains(it, ignoreCase = true) }
         return when {
+            code == 500 && text.contains(abortedOnClosePhrase, ignoreCase = true) -> Kind.EXPECTED_SILENT
             expectedCode && silentText -> Kind.EXPECTED_SILENT
             expectedCode && expectedText -> Kind.EXPECTED_USER
             else -> Kind.UNEXPECTED

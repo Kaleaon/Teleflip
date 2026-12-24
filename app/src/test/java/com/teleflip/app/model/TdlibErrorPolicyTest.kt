@@ -78,6 +78,27 @@ class TdlibErrorPolicyTest {
     }
 
     @Test
+    fun requestAbortedOnCloseIsSilent() {
+        // Dec 24 2026 regression: deliberate storage-switch Close()
+        // aborted an in-flight request; code-500 "Request aborted"
+        // filed an ERROR report. Log only — no report, no popup.
+        val kind = TdlibErrorPolicy.classify(500, "Request aborted")
+        assertEquals(TdlibErrorPolicy.Kind.EXPECTED_SILENT, kind)
+        assertFalse(TdlibErrorPolicy.shouldReport(kind))
+        assertFalse(TdlibErrorPolicy.shouldPopup(kind))
+        // The phrase alone does not silence other codes, and other
+        // 500s still report.
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(400, "Request aborted"),
+        )
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(500, "Request failed"),
+        )
+    }
+
+    @Test
     fun rateLimitsAreExpected() {
         assertEquals(
             TdlibErrorPolicy.Kind.EXPECTED_USER,
