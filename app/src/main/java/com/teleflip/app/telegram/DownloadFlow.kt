@@ -66,7 +66,7 @@ class DownloadFlow(
                     if (size > lastSize) {
                         lastSize = size
                     } else {
-                        recordTimedOutDownload(fileId, current, lastSize)
+                        recordDownloadTimeout(fileId, current, lastSize)
                         return@withTimeoutOrNull null
                     }
                 }
@@ -78,7 +78,7 @@ class DownloadFlow(
         }
     }
 
-    private fun recordTimedOutDownload(
+    private fun recordDownloadTimeout(
         fileId: Int,
         current: TdApi.File?,
         lastSize: Long,

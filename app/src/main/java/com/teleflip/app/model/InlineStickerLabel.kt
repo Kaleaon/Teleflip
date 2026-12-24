@@ -3,7 +3,7 @@ package com.teleflip.app.model
 import java.util.Locale
 
 /**
- * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644, 646). The
+ * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644, 646, 653). The
  * subtitle was the constant "Sticker" while the sticker's
  * dimensions and file size,
  * format (animated, video, or static), kind (custom emoji or
@@ -16,8 +16,8 @@ import java.util.Locale
  * and whether the sticker
  * belongs to a sticker set (presence only; the raw set ID
  * is never stored or shown) and whether the sticker file
- * is already downloaded on this device were likewise
- * dropped, so
+ * is already downloaded on this device (or is actively
+ * downloading, slice 653) were likewise dropped, so
  * every drawer row looked identical before sending. Defaults
  * keep the old constant row; non-positive dimensions and
  * unknown/non-positive size add nothing. Display only;
@@ -47,6 +47,7 @@ object InlineStickerLabel {
         maskYShift: Double = 0.0,
         maskScale: Double = 0.0,
         isDownloaded: Boolean = false,
+        isDownloading: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         if (width > 0 && height > 0) parts += "$width×$height"
@@ -68,7 +69,7 @@ object InlineStickerLabel {
             val premiumSize = SharedMediaPolicy.sizeLabel(premiumAnimationSizeBytes)
             parts += if (premiumSize.isEmpty()) "with premium animation" else "premium animation $premiumSize"
         }
-        parts.addAll(setLabels(hasStickerSet, isDownloaded))
+        parts.addAll(setLabels(hasStickerSet, isDownloaded, isDownloading))
         InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, "preview", thumbnailFormat)
             ?.let { parts += it }
         return parts.joinToString(" • ").ifEmpty { "Sticker" }
@@ -96,7 +97,17 @@ object InlineStickerLabel {
     private fun setLabels(
         hasStickerSet: Boolean,
         isDownloaded: Boolean,
-    ): List<String> = listOfNotNull(if (hasStickerSet) "in a sticker set" else null, if (isDownloaded) "downloaded" else null)
+        isDownloading: Boolean,
+    ): List<String> =
+        listOfNotNull(
+            if (hasStickerSet) "in a sticker set" else null,
+            // Downloaded wins if TDLib ever reports both states.
+            when {
+                isDownloaded -> "downloaded"
+                isDownloading -> "downloading"
+                else -> null
+            },
+        )
 
     private val MASK_POINTS = setOf("forehead", "eyes", "mouth", "chin")
 }

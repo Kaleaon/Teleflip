@@ -338,7 +338,8 @@ class InlineBotPolicyTest {
                 height = 960,
                 hasStickers = true,
                 hasMinithumbnail = true,
-                sizeBytes = 2_097_152L, isDownloaded = true,
+                sizeBytes = 2_097_152L,
+                isDownloaded = true,
             ),
         )
         assertEquals("1280×960", InlinePhotoLabel.subtitle("", width = 1280, height = 960))
@@ -525,10 +526,8 @@ class InlineBotPolicyTest {
         )
         assertEquals("video • mask", InlineStickerLabel.subtitle(isVideo = true, isMask = true))
         assertEquals("animated", InlineStickerLabel.subtitle(isAnimated = true, isVideo = true))
-        assertEquals("Sticker", InlineStickerLabel.subtitle(width = 0, height = 512))
-        assertEquals("Sticker", InlineStickerLabel.subtitle(width = -1, height = -1))
-        assertEquals("512 B", InlineStickerLabel.subtitle(sizeBytes = 512L))
-        assertEquals("Sticker", InlineStickerLabel.subtitle(sizeBytes = -1L))
+        with(InlineStickerLabel) { assertEquals("Sticker" to "Sticker", subtitle(width = 0, height = 512) to subtitle(width = -1, height = -1)) }
+        with(InlineStickerLabel) { assertEquals("512 B" to "Sticker", subtitle(sizeBytes = 512L) to subtitle(sizeBytes = -1L)) }
         assertEquals(
             "preview 160×160, webp, 8 KB",
             InlineStickerLabel.subtitle(
@@ -557,6 +556,8 @@ class InlineBotPolicyTest {
         assertEquals("Sticker", InlineStickerLabel.subtitle(maskXShift = 0.25, maskScale = 1.5))
         assertEquals("Sticker", InlineStickerLabel.subtitle(maskPoint = "eyes", needsRepainting = true))
         assertEquals("in a sticker set • downloaded", InlineStickerLabel.subtitle(hasStickerSet = true, isDownloaded = true))
+        assertEquals("downloading", InlineStickerLabel.subtitle(isDownloading = true))
+        assertEquals("downloaded", InlineStickerLabel.subtitle(isDownloaded = true, isDownloading = true))
         assertEquals(
             "512×512 • in a sticker set • with preview",
             InlineStickerLabel.subtitle(width = 512, height = 512, hasStickerSet = true, hasThumbnail = true),
@@ -574,7 +575,8 @@ class InlineBotPolicyTest {
                 mimeType = "audio/ogg",
                 waveformBytes = 64,
                 transcriptState = "complete",
-                sizeBytes = 524_288L, isDownloaded = true,
+                sizeBytes = 524_288L,
+                isDownloaded = true,
             ),
         )
         assertEquals("audio/ogg", InlineVoiceNoteLabel.subtitle(mimeType = " audio/ogg "))
@@ -595,10 +597,7 @@ class InlineBotPolicyTest {
         assertEquals(
             "0:03 • 480×270 • video/mp4 • 3.0 MB • with stickers • preview 160×160, mpeg4, 8 KB",
             InlineAnimationLabel.subtitle(
-                durationSeconds = 3,
-                width = 480,
-                height = 270,
-                mimeType = "video/mp4",
+                durationSeconds = 3, width = 480, height = 270, mimeType = "video/mp4",
                 hasStickers = true,
                 hasPreview = true,
                 fileName = "cat.gif",
@@ -612,6 +611,8 @@ class InlineBotPolicyTest {
         assertEquals("image/gif", InlineAnimationLabel.subtitle(mimeType = " image/gif "))
         assertEquals("", InlineAnimationLabel.subtitle(durationSeconds = -5, width = 0, height = 270, mimeType = " "))
         assertEquals("512 B • downloaded", InlineAnimationLabel.subtitle(sizeBytes = 512L, isDownloaded = true))
+        assertEquals("512 B • downloading", InlineAnimationLabel.subtitle(sizeBytes = 512L, isDownloading = true))
+        assertEquals("downloaded", InlineAnimationLabel.subtitle(isDownloaded = true, isDownloading = true))
         assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = "cat.gif", sizeBytes = 0L))
         assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = "cat.gif", sizeBytes = -1L))
     }

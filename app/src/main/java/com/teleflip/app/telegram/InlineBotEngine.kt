@@ -30,22 +30,13 @@ class InlineBotEngine(
     private val send: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit,
     private val requestFileDownload: (Int, Int) -> Unit,
 ) {
-    private data class CachedInlineBot(
-        val userId: Long,
-        val isInline: Boolean,
-    )
+    private data class CachedInlineBot(val userId: Long, val isInline: Boolean)
 
-    // Heap slice 8: were unbounded ConcurrentHashMaps retained for
-    // the process life — one entry per distinct inline bot ever
-    // resolved, never evicted (clearCache had no caller). Entries
-    // are re-resolvable from TDLib on demand, so LRU-bound both.
+    // Heap slice 8: LRU-bound both caches; entries re-resolve from TDLib on demand.
     private val botByUsername = BoundedCache<String, CachedInlineBot>(MAX_CACHED_BOTS)
     private val usernameByBotId = BoundedCache<Long, String>(MAX_CACHED_BOTS)
 
-    fun clearCache() {
-        botByUsername.clear()
-        usernameByBotId.clear()
-    }
+    fun clearCache() { botByUsername.clear(); usernameByBotId.clear() }
 
     /** Resolve a bot's active `@username` from its TDLib user ID (cached). */
     fun resolveBotUsername(
@@ -489,6 +480,7 @@ class InlineBotEngine(
                     maskYShift = mask?.maskPosition?.yShift ?: 0.0,
                     maskScale = mask?.maskPosition?.scale ?: 0.0,
                     isDownloaded = sticker?.sticker?.local?.isDownloadingCompleted == true,
+                    isDownloading = sticker?.sticker?.local?.isDownloadingActive == true,
                 ),
         )
     }
@@ -659,6 +651,7 @@ class InlineBotEngine(
                 previewSizeBytes = thumb.third,
                 previewFormat = thumbnailFormatName(anim?.thumbnail),
                 isDownloaded = file?.local?.isDownloadingCompleted == true,
+                isDownloading = file?.local?.isDownloadingActive == true,
             )
         return InlineBotResult(
             id = result.id.orEmpty(),

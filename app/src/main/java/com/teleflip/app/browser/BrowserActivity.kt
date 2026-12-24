@@ -198,16 +198,14 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
     private val fileChooserController = BrowserFileChooserController(this, ::announce, fileChooserLauncher::launch)
     private var systemFontScale: Float = 1.0f
 
-    // Font-size setting (parity B6): same wrap as MainActivity so
-    // browser chrome follows the chosen size; pages keep their zoom.
+    // Font-size setting (parity B6): chrome follows the chosen size; pages keep zoom.
     override fun attachBaseContext(newBase: Context) {
         systemFontScale = newBase.resources.configuration.fontScale
         super.attachBaseContext(FontSizeApplier.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Stored theme BEFORE super.onCreate(), or the window keeps
-        // the manifest theme (1.1.0 scope, Joe-reported 1.0.7 bug (f)).
+        // Stored theme BEFORE super.onCreate() (1.1.0 scope, Joe-reported 1.0.7 bug (f)).
         val themePaletteId = intent?.getStringExtra(EXTRA_THEME_PALETTE_ID)
         if (!themePaletteId.isNullOrBlank()) {
             ThemeApplier.applyTheme(this, themePaletteId)
@@ -337,9 +335,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         ) {
             return true
         }
-        if (addressBarFocused) {
-            return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) || super.dispatchKeyEvent(event)
-        }
+        if (addressBarFocused) return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) || super.dispatchKeyEvent(event)
         if (dispatchPageKey(event, controller.mode, nativeTextInputActive, ::modeControllers.isInitialized, { modeControllers }, ::handleBrowserKey)) {
             return true
         }
@@ -740,16 +736,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
      * via [downloadCancelled]. The partial file is kept on cancel,
      * failure and short streams alike, so the next tap resumes it.
      */
-    internal fun resolveDownloadDirectory(): File {
-        val requested = StorageManager.getRequestedStorageType(this)
-        val selected = if (intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true) {
-            com.teleflip.app.storage.StorageLocationType.SD_CARD
-        } else {
-            requested
-        }
-        // An arbitrary or stale absolute File extra can point into phone app-private storage.
-        return StorageManager.getDownloadDirectoryForType(this, selected)
-    }
+    internal fun resolveDownloadDirectory(): File = resolveBrowserDownloadDirectory(this)
 
     private fun startBrowserDownload(
         url: String,
@@ -769,27 +756,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
             }
             null
         }
-        downloadController.attach(
-            object : BrowserDownloadController.Callbacks {
-                override fun onProgress(
-                    fileName: String,
-                    progress: UpdateDownloadProgress,
-                ) {
-                    if (isDestroyed || isFinishing) return
-                    val label = DownloadProgressFormatter.formatDownloadLabel(progress.downloadedBytes, progress.totalBytes)
-                    modeControllers.onDownloadProgress(getString(R.string.browser_download_progress, fileName, label))
-                }
-
-                override fun onComplete(
-                    fileName: String,
-                    result: UpdateDownloadResult,
-                ) {
-                    modeControllers.onDownloadComplete()
-                    if (isDestroyed || isFinishing) return
-                    showBrowserDownloadResult(this@BrowserActivity, fileName, result, stagedOnSd = directory == null)
-                }
-            },
-        )
+        downloadController.attach(browserDownloadCallbacks(this, modeControllers, stagedOnSd = directory == null))
         if (directory == null) {
             downloadController.startSd(this, url, userAgent, filename, contentLength)
         } else {
@@ -1348,33 +1315,61 @@ internal fun applyReactiveDomCount(
     }
 }
 
+private fun resolveBrowserDownloadDirectory(activity: BrowserActivity): File {
+    val requested = StorageManager.getRequestedStorageType(activity)
+    val selected =
+        if (activity.intent?.getBooleanExtra(BrowserActivity.EXTRA_SD_DOWNLOADS_SELECTED, false) == true) {
+            com.teleflip.app.storage.StorageLocationType.SD_CARD
+        } else {
+            requested
+        }
+    // An arbitrary or stale absolute File extra can point into phone app-private storage.
+    return StorageManager.getDownloadDirectoryForType(activity, selected)
+}
+
+private fun browserDownloadCallbacks(
+    activity: BrowserActivity,
+    modeControllers: BrowserModeControllers,
+    stagedOnSd: Boolean,
+): BrowserDownloadController.Callbacks =
+    object : BrowserDownloadController.Callbacks {
+        override fun onProgress(
+            fileName: String,
+            progress: UpdateDownloadProgress,
+        ) {
+            if (activity.isDestroyed || activity.isFinishing) return
+            val label = DownloadProgressFormatter.formatDownloadLabel(progress.downloadedBytes, progress.totalBytes)
+            modeControllers.onDownloadProgress(activity.getString(R.string.browser_download_progress, fileName, label))
+        }
+
+        override fun onComplete(
+            fileName: String,
+            result: UpdateDownloadResult,
+        ) {
+            modeControllers.onDownloadComplete()
+            if (activity.isDestroyed || activity.isFinishing) return
+            if (stagedOnSd && result is UpdateDownloadResult.Cancelled) {
+                StatusMessageDispatcher.showStatus(activity, "SD download cancelled. Tap again to restart.")
+            } else if (stagedOnSd && result is UpdateDownloadResult.Incomplete) {
+                StatusMessageDispatcher.showStatus(activity, "SD download incomplete. Tap again to restart.", isError = true)
+            } else {
+                showBrowserDownloadResult(activity, fileName, result)
+            }
+        }
+    }
+
 private fun showBrowserDownloadResult(
     context: Context,
     fileName: String,
     result: UpdateDownloadResult,
-    stagedOnSd: Boolean = false,
 ) {
     when (result) {
         is UpdateDownloadResult.Success ->
             StatusMessageDispatcher.showStatus(context, context.getString(R.string.browser_download_done, fileName))
-        UpdateDownloadResult.Cancelled -> {
-            val message =
-                if (stagedOnSd) {
-                    "SD download cancelled. Tap again to restart."
-                } else {
-                    context.getString(R.string.browser_download_cancelled)
-                }
-            StatusMessageDispatcher.showStatus(context, message)
-        }
-        is UpdateDownloadResult.Incomplete -> {
-            val message =
-                if (stagedOnSd) {
-                    "SD download incomplete. Tap again to restart."
-                } else {
-                    context.getString(R.string.browser_download_incomplete)
-                }
-            StatusMessageDispatcher.showStatus(context, message, isError = true)
-        }
+        UpdateDownloadResult.Cancelled ->
+            StatusMessageDispatcher.showStatus(context, context.getString(R.string.browser_download_cancelled))
+        is UpdateDownloadResult.Incomplete ->
+            StatusMessageDispatcher.showStatus(context, context.getString(R.string.browser_download_incomplete), isError = true)
         is UpdateDownloadResult.Failed ->
             StatusMessageDispatcher.showStatus(context, result.reason, isError = true)
     }
