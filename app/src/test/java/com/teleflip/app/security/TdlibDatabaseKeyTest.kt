@@ -127,15 +127,27 @@ class TdlibDatabaseKeyTest {
     fun testResolveDefersWhenWrappingUnavailable() {
         assertEquals(
             TdlibDatabaseKey.Resolution.DeferUnencrypted,
-            TdlibDatabaseKey.resolve(dbExisted = true, storedKey = null, hadStoredBlob = true, wrappingAvailable = false),
-        )
-        assertEquals(
-            TdlibDatabaseKey.Resolution.DeferUnencrypted,
             TdlibDatabaseKey.resolve(dbExisted = true, storedKey = null, hadStoredBlob = false, wrappingAvailable = false),
         )
         assertEquals(
             TdlibDatabaseKey.Resolution.DeferUnencrypted,
             TdlibDatabaseKey.resolve(dbExisted = false, storedKey = null, hadStoredBlob = false, wrappingAvailable = false),
+        )
+    }
+
+    @Test
+    fun testResolveLocksEncryptedSessionWhenWrappingUnavailable() {
+        // A stored blob means an encrypted database: an empty key
+        // cannot open it, so the launch must lock instead of
+        // looking logged out — whether or not the directory is
+        // currently present (a fresh one would shadow the session).
+        assertEquals(
+            TdlibDatabaseKey.Resolution.SessionLocked,
+            TdlibDatabaseKey.resolve(dbExisted = true, storedKey = null, hadStoredBlob = true, wrappingAvailable = false),
+        )
+        assertEquals(
+            TdlibDatabaseKey.Resolution.SessionLocked,
+            TdlibDatabaseKey.resolve(dbExisted = false, storedKey = null, hadStoredBlob = true, wrappingAvailable = false),
         )
     }
 

@@ -54,6 +54,10 @@ object DatabaseKeyStore {
     /**
      * Resolve the key bytes to pass as TDLib's `databaseEncryptionKey`
      * for this launch (empty array = no encryption, legacy database).
+     * Null means the saved session is encrypted but its key cannot
+     * be obtained this launch: the caller must not start TDLib at
+     * all (an empty key cannot open the database and would look
+     * logged out; a fresh database would shadow the saved one).
      * [dbDir] is the `tdlib_<apiId>` directory after the legacy rename
      * and before `mkdirs()`; this call may quarantine it by rename
      * (key-lost reset) or leave it untouched. It never deletes it.
@@ -62,7 +66,7 @@ object DatabaseKeyStore {
         context: Context,
         dbDir: File,
         slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
-    ): ByteArray {
+    ): ByteArray? {
         // Multi-account (B12): each slot wraps its own database
         // key under the shared Keystore wrapping key; slot 1 keeps
         // the original SEC-03 pref names.
@@ -99,43 +103,64 @@ object DatabaseKeyStore {
                     ByteArray(0)
                 }
             }
-            TdlibDatabaseKey.Resolution.KeyLostReset -> {
-                // The stored blob is undecryptable, so the encrypted
-                // database it protects cannot be opened with any key
-                // we hold. Quarantine it by rename BEFORE replacing
-                // the stored blob: if the rename fails, blob and
-                // database stay exactly as they were and the next
-                // launch retries. Never delete the old session —
-                // a session-backup key restore can still reach it.
-                val quarantined =
-                    TdlibDatabaseKey.quarantineDatabaseDir(dbDir, System.currentTimeMillis())
-                if (dbDir.exists()) {
-                    Log.w(TAG, "Could not quarantine TDLib database; leaving it and the stored key untouched")
-                    AdbReporter.reportWarning(TAG, "TDLib database key lost; quarantine failed, database left untouched")
-                    ByteArray(0)
-                } else {
-                    Log.w(TAG, "Stored TDLib database key is unrecoverable; database quarantined (re-login required)")
-                    AdbReporter.reportWarning(TAG, "TDLib database key lost; database quarantined, re-login required")
-                    if (quarantined != null) {
-                        Log.w(TAG, "Quarantined database kept at ${quarantined.name}")
-                    }
-                    val fresh = TdlibDatabaseKey.generate()
-                    if (wrappingKey != null && storeKey(context, fresh, wrappingKey, keyPref)) {
-                        getPrefs(context).edit().remove(legacyPref).apply()
-                        fresh
-                    } else {
-                        // Replacement key unpersistable: the old
-                        // database is safely quarantined and the old
-                        // blob still stored, so the next launch
-                        // retries the reset from a clean path.
-                        Log.w(TAG, "Could not persist replacement TDLib database key; retry next launch")
-                        ByteArray(0)
-                    }
-                }
-            }
+            TdlibDatabaseKey.Resolution.KeyLostReset ->
+                keyLostReset(context, dbDir, wrappingKey, keyPref, legacyPref)
             TdlibDatabaseKey.Resolution.DeferUnencrypted -> {
                 Log.w(TAG, "Android Keystore unavailable; leaving TDLib database unencrypted for this launch")
                 ByteArray(0)
+            }
+            TdlibDatabaseKey.Resolution.SessionLocked -> {
+                Log.w(TAG, "Android Keystore unavailable and database is encrypted; session locked this launch")
+                AdbReporter.reportWarning(TAG, "TDLib session locked: Keystore unavailable, database untouched")
+                null
+            }
+        }
+    }
+
+    private fun keyLostReset(
+        context: Context,
+        dbDir: File,
+        wrappingKey: SecretKey?,
+        keyPref: String,
+        legacyPref: String,
+    ): ByteArray? {
+        // The stored blob is undecryptable, so the encrypted
+        // database it protects cannot be opened with any key
+        // we hold. Quarantine it by rename BEFORE replacing
+        // the stored blob: if the rename fails, blob and
+        // database stay exactly as they were and the next
+        // launch retries. Never delete the old session —
+        // a session-backup key restore can still reach it.
+        val quarantined =
+            TdlibDatabaseKey.quarantineDatabaseDir(dbDir, System.currentTimeMillis())
+        return if (dbDir.exists()) {
+            // Still the encrypted database at its path: an
+            // empty key cannot open it, so lock this
+            // launch rather than looking logged out.
+            Log.w(TAG, "Could not quarantine TDLib database; leaving it and the stored key untouched")
+            AdbReporter.reportWarning(TAG, "TDLib database key lost; quarantine failed, database left untouched")
+            null
+        } else {
+            Log.w(TAG, "Stored TDLib database key is unrecoverable; database quarantined (re-login required)")
+            AdbReporter.reportWarning(TAG, "TDLib database key lost; database quarantined, re-login required")
+            if (quarantined != null) {
+                Log.w(TAG, "Quarantined database kept at ${quarantined.name}")
+            }
+            val fresh = TdlibDatabaseKey.generate()
+            if (wrappingKey != null && storeKey(context, fresh, wrappingKey, keyPref)) {
+                getPrefs(context).edit().remove(legacyPref).apply()
+                fresh
+            } else {
+                // Replacement key unpersistable: the old
+                // database is safely quarantined and the old
+                // blob still stored, so the next launch
+                // retries the reset from a clean path. Lock
+                // this launch: starting unencrypted now
+                // would create a fresh database the next
+                // launch's reset would quarantine — possibly
+                // with a new login inside it.
+                Log.w(TAG, "Could not persist replacement TDLib database key; retry next launch")
+                null
             }
         }
     }

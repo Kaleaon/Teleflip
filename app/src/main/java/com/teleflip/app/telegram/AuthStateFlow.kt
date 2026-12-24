@@ -104,6 +104,26 @@ class AuthStateFlow(
                 // keep running unencrypted (TDLib cannot re-key in place)
                 // and are flagged for a later re-encrypt action.
                 val encryptionKey = DatabaseKeyStore.resolveDatabaseKey(context, targetDbDir, accountSlot)
+                if (encryptionKey == null) {
+                    // Saved session is encrypted but its key is
+                    // unavailable this launch. Do not hand TDLib an
+                    // empty key (cannot open the database, looks
+                    // logged out) or a fresh directory (shadows the
+                    // saved session): change nothing, say so, and
+                    // let the next launch retry.
+                    com.teleflip.app.report.AdbReporter.reportWarning(
+                        tag,
+                        "Saved session locked this launch; TDLib not started, database untouched.",
+                    )
+                    authState.value =
+                        AuthState.WaitPhoneNumber(
+                            errorMessage =
+                                "Your saved session is locked this launch and was left untouched. " +
+                                    "You are not logged out. Close and reopen TeleFlip; " +
+                                    "do not log in again or clear app data.",
+                        )
+                    return
+                }
                 if (!targetDbDir.exists()) {
                     targetDbDir.mkdirs()
                 }

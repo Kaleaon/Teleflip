@@ -65,10 +65,23 @@ object TdlibDatabaseKey {
         object KeyLostReset : Resolution
 
         /**
-         * The Keystore wrapping key is unavailable right now: pass no key,
-         * wipe nothing, change nothing. A later launch retries.
+         * The Keystore wrapping key is unavailable right now and no
+         * stored key blob exists, so the database (if any) is
+         * unencrypted: pass no key, wipe nothing, change nothing.
+         * A later launch retries.
          */
         object DeferUnencrypted : Resolution
+
+        /**
+         * A stored key blob exists — the database is encrypted —
+         * but its key cannot be obtained this launch (Keystore
+         * wrapping unavailable). Passing an empty key would make
+         * TDLib fail to open the saved session and look logged
+         * out, and creating a fresh database would shadow it.
+         * Do not start TDLib at all this launch; change nothing,
+         * surface the locked session, retry next launch.
+         */
+        object SessionLocked : Resolution
     }
 
     /** A fresh random database key. */
@@ -119,7 +132,13 @@ object TdlibDatabaseKey {
         wrappingAvailable: Boolean,
     ): Resolution {
         if (storedKey != null) return Resolution.UseKey(storedKey)
-        if (!wrappingAvailable) return Resolution.DeferUnencrypted
+        if (!wrappingAvailable) {
+            // A stored blob means an encrypted database: an empty
+            // key cannot open it, so lock this launch instead of
+            // looking logged out. No blob means unencrypted, where
+            // an empty key is correct.
+            return if (hadStoredBlob) Resolution.SessionLocked else Resolution.DeferUnencrypted
+        }
         if (hadStoredBlob) return Resolution.KeyLostReset
         return if (dbExisted) Resolution.LegacyNoKey else Resolution.GenerateNew
     }
