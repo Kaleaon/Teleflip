@@ -651,6 +651,7 @@ class InlineBotEngine(
                 previewSizeBytes = thumb.third,
                 previewFormat = thumbnailFormatName(anim?.thumbnail),
                 isDownloaded = file?.local?.isDownloadingCompleted == true,
+                isDownloading = file?.local?.isDownloadingActive == true,
             )
         return InlineBotResult(
             id = result.id.orEmpty(),
