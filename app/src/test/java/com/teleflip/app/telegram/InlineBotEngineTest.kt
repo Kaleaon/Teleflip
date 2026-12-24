@@ -253,7 +253,9 @@ class InlineBotEngineTest {
             "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • preview 160×160, webp, 8 KB",
             mapped[3].subtitle,
         )
-        val audioRow = "Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • album cover 160×160, webp, 8 KB • 2 external covers"
+        val audioRow =
+            "Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • album cover 160×160, webp, 8 KB • " +
+                "2 external covers • largest external cover 320×180, jpeg, 24 KB"
         assertEquals(audioRow, mapped[5].title to mapped[5].subtitle)
         assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • preview 160×160, webp, 8 KB", mapped[4].title to mapped[4].subtitle)
         assertEquals("Memo" to "0:12 • audio/ogg • 512 KB", mapped[6].title to mapped[6].subtitle)
@@ -262,8 +264,7 @@ class InlineBotEngineTest {
         assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, webp, 8 KB", mapped[9].subtitle)
         assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, jpeg, 24 KB", mapped[10].title to mapped[10].subtitle)
         val gameRow =
-            "Chess" to
-                "Play chess • chess_game • photo 800×600, 120 KB, 2 sizes, progressive, with stickers, preview 40×30, 2 KB • " +
+            "Chess" to "Play chess • chess_game • photo 800×600, 120 KB, 2 sizes, progressive, with stickers, preview 40×30, 2 KB • " +
                 "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers, preview 160×160, webp, 8 KB"
         assertEquals(gameRow, mapped[11].title to mapped[11].subtitle)
     }

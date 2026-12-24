@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline audio result subtitle (slices 607, 616, 623). The
+ * Inline audio result subtitle (slices 607, 616, 623, 638). The
  * track duration was hidden whenever a performer existed, its
  * file name was hidden whenever a title existed, and its mime
  * type, file size, and album cover presence were dropped at
@@ -9,8 +9,11 @@ package com.teleflip.app.model
  * was, what kind of file would be sent, or whether it was a
  * small clip or a huge download on a metered flip phone; the
  * cover's dimensions and file size and the external covers
- * count were likewise dropped. Defaults keep old rows
- * identical; duplicate parts are shown once, non-positive
+ * count were likewise dropped; the largest external cover's
+ * dimensions, format and file size were dropped too, so a
+ * count alone hid whether a usable cover was among them.
+ * Defaults keep old rows identical; duplicate parts are
+ * shown once, non-positive
  * dimensions/count and unknown/non-positive size add nothing.
  * Display only; nothing is opened, fetched, or marked read.
  */
@@ -28,6 +31,10 @@ object InlineAudioLabel {
         coverSizeBytes: Long = 0L,
         externalCoverCount: Int = 0,
         coverFormat: String = "",
+        externalCoverWidth: Int = 0,
+        externalCoverHeight: Int = 0,
+        externalCoverSizeBytes: Long = 0L,
+        externalCoverFormat: String = "",
     ): String {
         val parts = mutableListOf<String>()
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
@@ -39,6 +46,10 @@ object InlineAudioLabel {
             ?.let { parts += it }
         if (externalCoverCount > 0) {
             parts += if (externalCoverCount == 1) "1 external cover" else "$externalCoverCount external covers"
+            val noun = if (externalCoverCount == 1) "external cover" else "largest external cover"
+            InlineThumbnailLabel.label(true, externalCoverWidth, externalCoverHeight, externalCoverSizeBytes, noun, externalCoverFormat)
+                ?.takeUnless { it.startsWith("with ") }
+                ?.let { parts += it }
         }
         return parts.joinToString(" • ")
     }

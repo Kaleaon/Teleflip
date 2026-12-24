@@ -167,25 +167,8 @@ class InlineBotPolicyTest {
                 animationFileName = "chess.gif",
             ),
         )
-        assertEquals(
-            "animation chess.gif",
-            InlineBotPolicy.gameSubtitle(
-                "Chess",
-                "",
-                hasAnimation = true,
-                animationFileName = " chess.gif ",
-            ),
-        )
-        assertEquals(
-            "with animation",
-            InlineBotPolicy.gameSubtitle(
-                "Chess",
-                "",
-                hasAnimation = true,
-                animationMimeType = " ",
-                animationFileName = " ",
-            ),
-        )
+        assertEquals("animation chess.gif", InlineBotPolicy.gameSubtitle("Chess", "", hasAnimation = true, animationFileName = " chess.gif "))
+        assertEquals("with animation", InlineBotPolicy.gameSubtitle("Chess", "", hasAnimation = true, animationMimeType = " ", animationFileName = " "))
     }
 
     @Test
@@ -505,6 +488,26 @@ class InlineBotPolicyTest {
         )
         assertEquals("album cover 40×40", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverWidth = 40, coverHeight = 40))
         assertEquals("1 external cover", InlineAudioLabel.subtitle("", externalCoverCount = 1))
+        assertEquals(
+            "2 external covers • largest external cover 320×180, jpeg, 24 KB",
+            InlineAudioLabel.subtitle(
+                "",
+                externalCoverCount = 2,
+                externalCoverWidth = 320,
+                externalCoverHeight = 180,
+                externalCoverSizeBytes = 24_576L,
+                externalCoverFormat = "jpeg",
+            ),
+        )
+        assertEquals(
+            "1 external cover • external cover 320×180",
+            InlineAudioLabel.subtitle("", externalCoverCount = 1, externalCoverWidth = 320, externalCoverHeight = 180),
+        )
+        assertEquals(
+            "2 external covers",
+            InlineAudioLabel.subtitle("", externalCoverCount = 2, externalCoverWidth = -1, externalCoverSizeBytes = -1L, externalCoverFormat = "bmp"),
+        )
+        assertEquals("", InlineAudioLabel.subtitle("", externalCoverWidth = 320, externalCoverHeight = 180, externalCoverFormat = "jpeg"))
         assertEquals("with album cover", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverWidth = -1, coverSizeBytes = -1L))
         assertEquals("", InlineAudioLabel.subtitle("", coverWidth = 320, coverHeight = 320, externalCoverCount = -1))
     }
@@ -543,15 +546,9 @@ class InlineBotPolicyTest {
         assertEquals("with preview", InlineStickerLabel.subtitle(hasThumbnail = true, thumbnailWidth = -1, thumbnailSizeBytes = -1L))
         assertEquals("Sticker", InlineStickerLabel.subtitle(thumbnailWidth = 160, thumbnailHeight = 160, thumbnailSizeBytes = 8_192L))
         assertEquals("with premium animation", InlineStickerLabel.subtitle(hasPremiumAnimation = true))
-        assertEquals(
-            "premium animation 32 KB",
-            InlineStickerLabel.subtitle(hasPremiumAnimation = true, premiumAnimationSizeBytes = 32_768L),
-        )
+        assertEquals("premium animation 32 KB", InlineStickerLabel.subtitle(hasPremiumAnimation = true, premiumAnimationSizeBytes = 32_768L))
         assertEquals("Sticker", InlineStickerLabel.subtitle(premiumAnimationSizeBytes = 32_768L))
-        assertEquals(
-            "custom emoji • repaints to text color",
-            InlineStickerLabel.subtitle(isCustomEmoji = true, needsRepainting = true),
-        )
+        assertEquals("custom emoji • repaints to text color", InlineStickerLabel.subtitle(isCustomEmoji = true, needsRepainting = true))
         assertEquals("custom emoji", InlineStickerLabel.subtitle(isCustomEmoji = true, hasPremiumAnimation = true))
         assertEquals("mask for eyes", InlineStickerLabel.subtitle(isMask = true, maskPoint = "Eyes"))
         assertEquals("mask", InlineStickerLabel.subtitle(isMask = true, maskPoint = "nose"))

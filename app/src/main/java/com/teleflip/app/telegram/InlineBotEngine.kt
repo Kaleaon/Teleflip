@@ -400,18 +400,10 @@ class InlineBotEngine(
     private fun hasAnimationPreview(anim: TdApi.Animation?): Boolean = anim?.minithumbnail != null || anim?.thumbnail != null
 
     private fun minithumbnailDetail(minithumbnail: TdApi.Minithumbnail?): Triple<Int, Int, Long> =
-        Triple(
-            minithumbnail?.width ?: 0,
-            minithumbnail?.height ?: 0,
-            minithumbnail?.data?.size?.toLong() ?: 0L,
-        )
+        Triple(minithumbnail?.width ?: 0, minithumbnail?.height ?: 0, minithumbnail?.data?.size?.toLong() ?: 0L)
 
     private fun thumbnailDetail(thumbnail: TdApi.Thumbnail?): Triple<Int, Int, Long> =
-        Triple(
-            thumbnail?.width ?: 0,
-            thumbnail?.height ?: 0,
-            thumbnail?.file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
-        )
+        Triple(thumbnail?.width ?: 0, thumbnail?.height ?: 0, thumbnail?.file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L)
 
     // ThumbnailFormatJpeg -> "jpeg" etc.; InlineThumbnailLabel's
     // whitelist drops any name it does not recognise.
@@ -512,6 +504,9 @@ class InlineBotEngine(
     ): InlineBotResult {
         val audio = result.audio
         val cover = thumbnailDetail(audio?.albumCoverThumbnail)
+        val externalCover =
+            audio?.externalAlbumCovers.orEmpty().filterNotNull().maxByOrNull { it.width.toLong() * it.height.toLong() }
+        val externalDetail = thumbnailDetail(externalCover)
         return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
@@ -533,6 +528,10 @@ class InlineBotEngine(
                     coverSizeBytes = cover.third,
                     externalCoverCount = audio?.externalAlbumCovers?.size ?: 0,
                     coverFormat = thumbnailFormatName(audio?.albumCoverThumbnail),
+                    externalCoverWidth = externalDetail.first,
+                    externalCoverHeight = externalDetail.second,
+                    externalCoverSizeBytes = externalDetail.third,
+                    externalCoverFormat = thumbnailFormatName(externalCover),
                 ),
         )
     }
