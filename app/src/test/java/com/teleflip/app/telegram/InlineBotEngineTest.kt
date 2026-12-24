@@ -270,6 +270,29 @@ class InlineBotEngineTest {
     }
 
     @Test
+    fun `minithumbnail-only previews keep their inline data size`() {
+        val engine = InlineBotEngine(send = { _, _ -> }, requestFileDownload = { _, _ -> })
+        val mini = TdApi.Minithumbnail(40, 30, ByteArray(2_048))
+        val rows =
+            listOf<TdApi.InlineQueryResult>(
+                TdApi.InlineQueryResultVideo("v", TdApi.Video(9, 0, 0, null, null, false, false, mini, null, null), "V", null),
+                TdApi.InlineQueryResultDocument("d", TdApi.Document("a.pdf", null, mini, null, null), "D", null),
+                TdApi.InlineQueryResultAnimation("a", TdApi.Animation(2, 0, 0, null, null, false, mini, null, null), "A"),
+                TdApi.InlineQueryResultAudio("u", TdApi.Audio(30, "T", null, null, null, mini, null, null, null)),
+            )
+        val subtitles = rows.mapNotNull { engine.mapResult(it, queryId = 1L)?.subtitle }
+        assertEquals(
+            listOf(
+                "0:09 • preview 40×30, 2 KB",
+                "a.pdf • preview 40×30, 2 KB",
+                "0:02 • preview 40×30, 2 KB",
+                "0:30 • album cover 40×30, 2 KB",
+            ),
+            subtitles,
+        )
+    }
+
+    @Test
     fun `resolveBotUsername caches username and openSwitchPmChat sends start parameter`() {
         var sentStartParam: String? = null
         val engine =

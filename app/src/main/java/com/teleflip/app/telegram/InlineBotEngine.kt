@@ -410,6 +410,10 @@ class InlineBotEngine(
     // whitelist drops any name it does not recognise.
     private fun thumbnailFormatName(thumb: TdApi.Thumbnail?): String = thumb?.format?.javaClass?.simpleName?.drop(15)?.lowercase().orEmpty()
 
+    // Slice 640: a minithumbnail-only preview dropped its inline
+    // data size, so it read as size-unknown unlike photo rows;
+    // fall back to the data byte count when no thumbnail file
+    // size is known. Display only; nothing is fetched.
     private fun previewDetail(
         thumbnail: TdApi.Thumbnail?,
         minithumbnail: TdApi.Minithumbnail?,
@@ -417,7 +421,7 @@ class InlineBotEngine(
         Triple(
             thumbnail?.width ?: minithumbnail?.width ?: 0,
             thumbnail?.height ?: minithumbnail?.height ?: 0,
-            thumbnailDetail(thumbnail).third,
+            thumbnailDetail(thumbnail).third.takeIf { it > 0 } ?: minithumbnailDetail(minithumbnail).third,
         )
 
     private fun mapVoiceNote(
@@ -504,7 +508,7 @@ class InlineBotEngine(
         queryId: Long,
     ): InlineBotResult {
         val audio = result.audio
-        val cover = thumbnailDetail(audio?.albumCoverThumbnail)
+        val cover = previewDetail(audio?.albumCoverThumbnail, audio?.albumCoverMinithumbnail)
         val externalCover =
             audio?.externalAlbumCovers.orEmpty().filterNotNull().maxByOrNull { it.width.toLong() * it.height.toLong() }
         val externalDetail = thumbnailDetail(externalCover)
@@ -524,8 +528,8 @@ class InlineBotEngine(
                             audio?.albumCoverThumbnail != null ||
                             !audio?.externalAlbumCovers.isNullOrEmpty(),
                     sizeBytes = audio?.audio?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
-                    coverWidth = audio?.albumCoverThumbnail?.width ?: audio?.albumCoverMinithumbnail?.width ?: 0,
-                    coverHeight = audio?.albumCoverThumbnail?.height ?: audio?.albumCoverMinithumbnail?.height ?: 0,
+                    coverWidth = cover.first,
+                    coverHeight = cover.second,
                     coverSizeBytes = cover.third,
                     externalCoverCount = audio?.externalAlbumCovers?.size ?: 0,
                     coverFormat = thumbnailFormatName(audio?.albumCoverThumbnail),
@@ -574,7 +578,7 @@ class InlineBotEngine(
         result: TdApi.InlineQueryResultVideo,
         queryId: Long,
     ): InlineBotResult {
-        val thumb = thumbnailDetail(result.video?.thumbnail)
+        val thumb = previewDetail(result.video?.thumbnail, result.video?.minithumbnail)
         return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
@@ -592,8 +596,8 @@ class InlineBotEngine(
                     fileName = if (result.title.isNullOrBlank()) "" else result.video?.fileName.orEmpty(),
                     mimeType = result.video?.mimeType.orEmpty(),
                     sizeBytes = result.video?.video?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
-                    previewWidth = result.video?.thumbnail?.width ?: result.video?.minithumbnail?.width ?: 0,
-                    previewHeight = result.video?.thumbnail?.height ?: result.video?.minithumbnail?.height ?: 0,
+                    previewWidth = thumb.first,
+                    previewHeight = thumb.second,
                     previewSizeBytes = thumb.third,
                     previewFormat = thumbnailFormatName(result.video?.thumbnail),
                 ),
@@ -604,7 +608,7 @@ class InlineBotEngine(
         result: TdApi.InlineQueryResultDocument,
         queryId: Long,
     ): InlineBotResult {
-        val thumb = thumbnailDetail(result.document?.thumbnail)
+        val thumb = previewDetail(result.document?.thumbnail, result.document?.minithumbnail)
         return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
@@ -617,8 +621,8 @@ class InlineBotEngine(
                     mimeType = result.document?.mimeType.orEmpty(),
                     hasPreview = result.document?.minithumbnail != null || result.document?.thumbnail != null,
                     sizeBytes = result.document?.document?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
-                    previewWidth = result.document?.thumbnail?.width ?: result.document?.minithumbnail?.width ?: 0,
-                    previewHeight = result.document?.thumbnail?.height ?: result.document?.minithumbnail?.height ?: 0,
+                    previewWidth = thumb.first,
+                    previewHeight = thumb.second,
                     previewSizeBytes = thumb.third,
                     previewFormat = thumbnailFormatName(result.document?.thumbnail),
                 ),
