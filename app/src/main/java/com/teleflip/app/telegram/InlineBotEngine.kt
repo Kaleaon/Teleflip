@@ -213,11 +213,9 @@ class InlineBotEngine(
     private fun extractSwitchPm(button: TdApi.InlineQueryResultsButton?): InlineBotSwitchPm? {
         val label = button?.text.orEmpty().trim().ifEmpty { "Configure bot" }
         return when (val type = button?.type) {
-            is TdApi.InlineQueryResultsButtonTypeStartBot ->
-                InlineBotSwitchPm(text = label, parameter = type.parameter.orEmpty())
+            is TdApi.InlineQueryResultsButtonTypeStartBot -> InlineBotSwitchPm(text = label, parameter = type.parameter.orEmpty())
             is TdApi.InlineQueryResultsButtonTypeWebApp ->
-                type.url.orEmpty().trim().takeIf { it.isNotEmpty() }
-                    ?.let { InlineBotSwitchPm(text = label, webAppUrl = it) }
+                type.url.orEmpty().trim().takeIf { it.isNotEmpty() }?.let { InlineBotSwitchPm(text = label, webAppUrl = it) }
             else -> null
         }
     }
@@ -389,6 +387,7 @@ class InlineBotEngine(
                     animationPreviewFormat = thumbnailFormatName(anim?.thumbnail),
                     photoSizeType = largest?.type.orEmpty(),
                     textEntitiesCount = game?.text?.entities.orEmpty().filterNotNull().size,
+                    photoProgressiveSizesCount = largest?.progressiveSizes?.size ?: 0,
                 ),
         )
     }
@@ -570,6 +569,7 @@ class InlineBotEngine(
                     sizesCount = result.photo?.sizes.orEmpty().filterNotNull().size,
                     hasProgressiveSizes = largest?.progressiveSizes?.isNotEmpty() == true,
                     sizeType = largest?.type.orEmpty(),
+                    progressiveSizesCount = largest?.progressiveSizes?.size ?: 0,
                 ),
         )
     }
