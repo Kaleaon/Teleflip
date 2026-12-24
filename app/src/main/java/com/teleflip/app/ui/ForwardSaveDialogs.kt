@@ -399,7 +399,11 @@ class ForwardSaveDialogs(
                 Log.e("TeleFlip", "Failed to save file: ${e.message}", e)
                 SaveOutcome(
                     if (StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD) {
-                        "Could not save to SD Downloads. Check free space or grant access in Storage Location."
+                        if (e.message.orEmpty().contains("space", ignoreCase = true) || e.message.orEmpty().contains("ENOSPC", ignoreCase = true)) {
+                            "SD card is full. Free space on SD and try again."
+                        } else {
+                            "Could not save to SD Downloads. Check free space or grant access in Storage Location."
+                        }
                     } else {
                         com.teleflip.app.model.UserErrorFormatter.formatException(
                             e,
@@ -519,7 +523,11 @@ class ForwardSaveDialogs(
                 Log.e("TeleFlip", "Failed to save note: ${e.message}", e)
                 SaveOutcome(
                     if (StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD) {
-                        "Could not save to SD Downloads. Check free space or grant access in Storage Location."
+                        if (e.message.orEmpty().contains("space", ignoreCase = true) || e.message.orEmpty().contains("ENOSPC", ignoreCase = true)) {
+                            "SD card is full. Free space on SD and try again."
+                        } else {
+                            "Could not save to SD Downloads. Check free space or grant access in Storage Location."
+                        }
                     } else {
                         com.teleflip.app.model.UserErrorFormatter.formatException(
                             e,

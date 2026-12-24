@@ -71,31 +71,34 @@ internal fun moveFile(
     src: File,
     dest: File,
 ): Boolean {
-    // renameTo(2) replaces an existing destination on POSIX: never
-    // clobber a file that is already at the target.
     if (dest.exists()) return false
+    val parent = dest.parentFile ?: return false
+    var temp: File? = null
     return try {
-        dest.parentFile?.mkdirs()
-        // CREATE_NEW is non-replacing even if another writer raced the exists check.
-        java.nio.file.Files.copy(src.toPath(), dest.toPath())
-        // Verify exact bytes with bounded streaming buffers before removing cache source.
-        val identical = src.inputStream().buffered().use { source ->
-            dest.inputStream().buffered().use { target ->
-                val a = ByteArray(8192)
-                val b = ByteArray(8192)
-                var matches = true
-                while (matches) {
-                    val n = source.read(a)
-                    val m = target.read(b)
-                    if (n != m) { matches = false; break }
-                    if (n < 0) break
-                    for (i in 0 until n) if (a[i] != b[i]) { matches = false; break }
-                }
-                matches
-            }
-        }
-        identical && src.delete()
+        parent.mkdirs()
+        val staging = File.createTempFile(".cache-move-", ".tmp", parent)
+        temp = staging
+        src.copyTo(staging, overwrite = true)
+        if (!fileDigest(src).contentEquals(fileDigest(staging))) return false
+        // No REPLACE_EXISTING: a concurrent destination is preserved.
+        java.nio.file.Files.move(staging.toPath(), dest.toPath())
+        src.delete()
     } catch (ignored: Exception) {
         false
+    } finally {
+        temp?.delete()
     }
+}
+
+private fun fileDigest(file: File): ByteArray {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(8192)
+        var count = input.read(buffer)
+        while (count >= 0) {
+            digest.update(buffer, 0, count)
+            count = input.read(buffer)
+        }
+    }
+    return digest.digest()
 }

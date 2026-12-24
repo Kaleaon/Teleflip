@@ -18,7 +18,6 @@ object SdPublicDownloads {
     const val GRANT_HELP = "SD Downloads unavailable. Insert the card and grant its Download folder in Storage Location."
     private const val PREFS = "teleflip_sd_downloads"
     private const val TREE = "tree"
-    private const val AUTHORITY = "com.android.externalstorage.documents"
     private val accessFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     data class Saved(val displayName: String, val file: File? = null)
@@ -31,20 +30,6 @@ object SdPublicDownloads {
         val folder = documentId.substringAfter(':', "")
         if (volumeId.isBlank() || volumeId.equals("primary", true)) return false
         return volume.equals(volumeId, true) && (folder.equals("Download", true) || folder.equals("Downloads", true))
-    }
-
-    private fun volumeId(context: Context): String? =
-        StorageManager.detectSdCardDirectory(context, forceRefresh = true)
-            ?.let(DownloadDirectory::sdVolumeRootFrom)?.name
-
-    private fun matches(
-        context: Context,
-        uri: Uri,
-    ): Boolean {
-        if (uri.scheme != "content" || uri.authority != AUTHORITY) return false
-        if (uri.pathSegments.size != 2 || uri.pathSegments.first() != "tree") return false
-        val volume = volumeId(context) ?: return false
-        return runCatching { matchesDownloadTree(volume, DocumentsContract.getTreeDocumentId(uri)) }.getOrDefault(false)
     }
 
     fun pickerIntent(): Intent =
@@ -64,6 +49,8 @@ object SdPublicDownloads {
             true
         }.getOrDefault(false)
     }
+
+    fun hasGrant(context: Context): Boolean = grantedTree(context) != null
 
     private fun grantedTree(context: Context): Uri? {
         val uri =
@@ -162,16 +149,7 @@ object SdPublicDownloads {
         val resolver = context.contentResolver
         val id = DocumentsContract.getTreeDocumentId(tree)
         val folder = DocumentsContract.buildDocumentUriUsingTree(tree, id)
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
-        val existing = mutableMapOf<String, Pair<Uri, Long>>()
-        resolver.query(children, arrayOf("document_id", "_display_name", "_size"), null, null, null)?.use {
-            while (it.moveToNext()) {
-                if (!it.isNull(0) && !it.isNull(1)) {
-                    existing[it.getString(1)] = DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0)) to
-                        (if (it.isNull(2)) -1L else it.getLong(2))
-                }
-            }
-        } ?: throw IOException(GRANT_HELP)
+        val existing = existingTreeDocuments(resolver, tree, id)
         for (attempt in 0 until 100) {
             val name = candidateName(displayName, attempt)
             val child = existing[name]
@@ -179,80 +157,123 @@ object SdPublicDownloads {
                 val same = child.second == bytes && sameContents(input) {
                     resolver.openInputStream(child.first) ?: throw IOException(GRANT_HELP)
                 }
-                if (same) {
-                    return Saved(name)
-                }
+                if (same) return Saved(name)
                 continue
             }
-            val document = DocumentsContract.createDocument(resolver, folder, mimeType, name) ?: throw IOException(GRANT_HELP)
-            try {
-                copyVerified(
-                    input,
-                    { resolver.openOutputStream(document, "w") ?: throw IOException(GRANT_HELP) },
-                    { resolver.openInputStream(document) ?: throw IOException(GRANT_HELP) },
-                    bytes,
-                )
-                val actualName =
-                    resolver.query(document, arrayOf("_display_name"), null, null, null)?.use {
-                        if (it.moveToFirst()) it.getString(0) else null
-                    }
-                return Saved(actualName ?: name)
-            } catch (error: Exception) {
-                runCatching { DocumentsContract.deleteDocument(resolver, document) }
-                throw error
-            }
+            return writeTreeDocument(resolver, folder, name, mimeType, bytes, input)
         }
         throw IOException("Too many files with the same name in SD Downloads")
     }
+}
 
-    private fun validateName(name: String) {
-        require(name.isNotBlank() && name != "." && name != "..")
-        require(!name.contains('/') && !name.contains('\\'))
-    }
+private fun volumeId(context: Context): String? =
+    StorageManager.detectSdCardDirectory(context, forceRefresh = true)
+        ?.let(DownloadDirectory::sdVolumeRootFrom)?.name
 
-    private fun copyVerified(
-        input: () -> InputStream,
-        output: () -> OutputStream,
-        readback: () -> InputStream,
-        expectedBytes: Long,
-    ) {
-        val sourceHash = MessageDigest.getInstance("SHA-256")
-        val count =
-            output().use { destination ->
-                DigestInputStream(input(), sourceHash).use { source ->
-                    source.copyTo(destination)
-                }
-            }
-        if (count != expectedBytes || !sourceHash.digest().contentEquals(digest(readback))) {
-            throw IOException("Incomplete SD download")
-        }
-    }
+private fun matches(
+    context: Context,
+    uri: Uri,
+): Boolean {
+    if (uri.scheme != "content" || uri.authority != "com.android.externalstorage.documents") return false
+    if (uri.pathSegments.size != 2 || uri.pathSegments.first() != "tree") return false
+    val volume = volumeId(context) ?: return false
+    return runCatching { SdPublicDownloads.matchesDownloadTree(volume, DocumentsContract.getTreeDocumentId(uri)) }.getOrDefault(false)
+}
 
-    private fun candidateName(
-        name: String,
-        attempt: Int,
-    ): String {
-        if (attempt == 0) return name
-        val dot = name.lastIndexOf('.')
-        return if (dot > 0) "${name.substring(0, dot)} ($attempt)${name.substring(dot)}" else "$name ($attempt)"
-    }
-
-    private fun sameContents(
-        first: () -> InputStream,
-        second: () -> InputStream,
-    ): Boolean =
-        runCatching { digest(first).contentEquals(digest(second)) }.getOrDefault(false)
-
-    private fun digest(input: () -> InputStream): ByteArray {
-        val digest = MessageDigest.getInstance("SHA-256")
-        input().use {
-            val buffer = ByteArray(8192)
-            while (true) {
-                val read = it.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
+private fun existingTreeDocuments(
+    resolver: android.content.ContentResolver,
+    tree: Uri,
+    id: String,
+): Map<String, Pair<Uri, Long>> {
+    val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+    val existing = mutableMapOf<String, Pair<Uri, Long>>()
+    resolver.query(children, arrayOf("document_id", "_display_name", "_size"), null, null, null)?.use {
+        while (it.moveToNext()) {
+            if (!it.isNull(0) && !it.isNull(1)) {
+                val uri = DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
+                val size = if (it.isNull(2)) -1L else it.getLong(2)
+                existing[it.getString(1)] = uri to size
             }
         }
-        return digest.digest()
+    } ?: throw IOException(SdPublicDownloads.GRANT_HELP)
+    return existing
+}
+
+private fun writeTreeDocument(
+    resolver: android.content.ContentResolver,
+    folder: Uri,
+    name: String,
+    mimeType: String,
+    bytes: Long,
+    input: () -> InputStream,
+): SdPublicDownloads.Saved {
+    val document = DocumentsContract.createDocument(resolver, folder, mimeType, name)
+        ?: throw IOException(SdPublicDownloads.GRANT_HELP)
+    try {
+        copyVerified(
+            input,
+            { resolver.openOutputStream(document, "w") ?: throw IOException(SdPublicDownloads.GRANT_HELP) },
+            { resolver.openInputStream(document) ?: throw IOException(SdPublicDownloads.GRANT_HELP) },
+            bytes,
+        )
+        val actualName =
+            resolver.query(document, arrayOf("_display_name"), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        return SdPublicDownloads.Saved(actualName ?: name)
+    } catch (error: Exception) {
+        runCatching { DocumentsContract.deleteDocument(resolver, document) }
+        throw error
     }
+}
+
+private fun validateName(name: String) {
+    require(name.isNotBlank() && name != "." && name != "..")
+    require(!name.contains('/') && !name.contains('\\'))
+}
+
+private fun copyVerified(
+    input: () -> InputStream,
+    output: () -> OutputStream,
+    readback: () -> InputStream,
+    expectedBytes: Long,
+) {
+    val sourceHash = MessageDigest.getInstance("SHA-256")
+    val count =
+        output().use { destination ->
+            DigestInputStream(input(), sourceHash).use { source ->
+                source.copyTo(destination)
+            }
+        }
+    if (count != expectedBytes || !sourceHash.digest().contentEquals(digest(readback))) {
+        throw IOException("Incomplete SD download")
+    }
+}
+
+private fun candidateName(
+    name: String,
+    attempt: Int,
+): String {
+    if (attempt == 0) return name
+    val dot = name.lastIndexOf('.')
+    return if (dot > 0) "${name.substring(0, dot)} ($attempt)${name.substring(dot)}" else "$name ($attempt)"
+}
+
+private fun sameContents(
+    first: () -> InputStream,
+    second: () -> InputStream,
+): Boolean =
+    runCatching { digest(first).contentEquals(digest(second)) }.getOrDefault(false)
+
+private fun digest(input: () -> InputStream): ByteArray {
+    val digest = MessageDigest.getInstance("SHA-256")
+    input().use {
+        val buffer = ByteArray(8192)
+        while (true) {
+            val read = it.read(buffer)
+            if (read < 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return digest.digest()
 }
