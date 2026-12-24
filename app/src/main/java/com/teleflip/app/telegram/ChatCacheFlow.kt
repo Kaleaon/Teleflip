@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import android.content.Context
+import com.teleflip.app.model.ChatCacheSnapshotFailurePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MemoryTrimPolicy
@@ -81,12 +82,14 @@ class ChatCacheFlow(
     // dir itself; later slots use their own subdirectory
     // (AccountSlotPolicy.chatCacheDirName), so switching accounts
     // can never restore or overwrite another account's chats.
-    private val chatCacheStores = mutableMapOf<Int, ChatCacheStore>()
-
-    private fun chatCacheStore(slot: Int): ChatCacheStore =
-        synchronized(chatCacheStores) {
-            chatCacheStores.getOrPut(slot) { chatCacheStoreFactory(context, slot) }
-        }
+    // Resolved fresh on every access, never cached: the factory
+    // reads StorageManager.getCacheDirectory, so a cached store
+    // kept writing to the volume selected at first use after Joe
+    // switched storage (Dec 24 2026: SD -> internal at 01:57, the
+    // snapshot still hit the full SD at 02:15 and filed ENOSPC).
+    // The store is a stateless wrapper around its root dir, so
+    // re-resolving is cheap and follows the switch.
+    private fun chatCacheStore(slot: Int): ChatCacheStore = chatCacheStoreFactory(context, slot)
 
     fun activeChatCacheStore(): ChatCacheStore = chatCacheStore(com.teleflip.app.storage.AccountSlots.activeSlot(context))
 
@@ -143,6 +146,35 @@ class ChatCacheFlow(
 
     @Volatile
     private var lastChatSnapshotAtMs: Long = 0L
+
+    // Storage-full snapshot backoff (Dec 24 2026 ENOSPC pair): both
+    // writers share this state, so one full volume produces one
+    // report and spaced retries instead of a report per emission.
+    @Volatile
+    private var lastStorageFullFailureAtMs: Long = 0L
+
+    @Volatile
+    private var lastStorageFullReportAtMs: Long = 0L
+
+    private fun snapshotAttemptAllowed(): Boolean = ChatCacheSnapshotFailurePolicy.shouldAttempt(lastStorageFullFailureAtMs, clockMs())
+
+    private fun onSnapshotSuccess() {
+        lastStorageFullFailureAtMs = 0L
+        lastStorageFullReportAtMs = 0L
+    }
+
+    private fun onSnapshotFailure(e: Exception) {
+        if (!ChatCacheSnapshotFailurePolicy.isStorageFull(e.message)) {
+            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+            return
+        }
+        val now = clockMs()
+        lastStorageFullFailureAtMs = now
+        if (ChatCacheSnapshotFailurePolicy.shouldReport(lastStorageFullReportAtMs, now)) {
+            lastStorageFullReportAtMs = now
+            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+        }
+    }
 
     @androidx.annotation.VisibleForTesting
     internal fun restoreChatCache() {
@@ -307,6 +339,7 @@ class ChatCacheFlow(
     }
 
     internal fun snapshotChats() {
+        if (!snapshotAttemptAllowed()) return
         // B12 slice 3: snapshot into the active slot's own cache.
         // Slot and chats are captured together and the slot is
         // re-checked before writing, so a switch in between cannot
@@ -322,6 +355,7 @@ class ChatCacheFlow(
         try {
             val store = chatCacheStore(slot)
             store.saveChats(currentChats.asSequence().map { CachedChat.fromModel(it) })
+            onSnapshotSuccess()
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
                 lastSavedChatListFingerprint = fingerprint
                 lastChatSnapshotAtMs = clockMs()
@@ -337,11 +371,12 @@ class ChatCacheFlow(
                 lastSavedChatListFingerprint = fingerprint
             }
         } catch (e: Exception) {
-            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+            onSnapshotFailure(e)
         }
     }
 
     fun snapshotMessages() {
+        if (!snapshotAttemptAllowed()) return
         // Same slot-capture guard as snapshotChats (B12 slice 3).
         val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
         val current = messages.value
@@ -363,6 +398,7 @@ class ChatCacheFlow(
             if (wroteAny) {
                 store.enforceLimit()
             }
+            onSnapshotSuccess()
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
                 lastSavedMessageFingerprints = nextFingerprints
             }
@@ -372,7 +408,7 @@ class ChatCacheFlow(
                 lastSavedMessageFingerprints = nextFingerprints
             }
         } catch (e: Exception) {
-            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+            onSnapshotFailure(e)
         }
     }
 
@@ -389,6 +425,7 @@ class ChatCacheFlow(
         lastChatSnapshotAtMs = 0L
         lastSavedMessageFingerprints = emptyMap()
         chatCacheRestored = false
+        onSnapshotSuccess()
     }
 
     /** Retention pruning: drop saved fingerprints for chats no longer resident. */
