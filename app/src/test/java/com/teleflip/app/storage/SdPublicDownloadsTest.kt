@@ -39,6 +39,13 @@ class SdPublicDownloadsTest {
     }
 
     @Test
+    fun rawRejectsPathTraversal() {
+        val dir = temp.newFolder("Download")
+        assertTrue(runCatching { SdPublicDownloads.saveRaw(dir, "../outside.txt", 3) { "bad".byteInputStream() } }.isFailure)
+        assertFalse(File(dir.parentFile, "outside.txt").exists())
+    }
+
+    @Test
     fun incompleteCopyDeletesOnlyItsNewPartialFile() {
         val dir = temp.newFolder("Download")
         val original = File(dir, "photo.jpg").apply { writeText("keep") }

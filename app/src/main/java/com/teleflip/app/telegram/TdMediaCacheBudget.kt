@@ -20,13 +20,14 @@ internal object TdMediaCacheBudget {
         if (lastTrimMs != Long.MIN_VALUE && now - lastTrimMs < INTERVAL_MS) return
         lastTrimMs = now
         // Recent files remain immune so saving an incoming download can finish first.
-        client.send(TdApi.OptimizeStorage().apply {
+        val request = TdApi.OptimizeStorage().apply {
             size = if (StorageManager.isSelectedSdUnavailable(context)) FALLBACK_BYTES else NORMAL_BYTES
             ttl = -1
             count = -1
             immunityDelay = 120
             returnDeletedFileStatistics = false
-        }) { result ->
+        }
+        client.send(request) { result ->
             if (result is TdApi.Error) android.util.Log.w("TdMediaCacheBudget", "Cache optimization failed")
         }
     }

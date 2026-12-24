@@ -399,12 +399,14 @@ class ForwardSaveDialogs(
                 Log.e("TeleFlip", "Failed to save file: ${e.message}", e)
                 SaveOutcome(
                     if (StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD) {
-                        "Could not save to SD Downloads. ${SdPublicDownloads.GRANT_HELP}"
-                    } else com.teleflip.app.model.UserErrorFormatter.formatException(
-                        e,
-                        "Could not save file. Check storage and try again.",
-                        logError = false,
-                    ),
+                        "Could not save to SD Downloads. Check free space or grant access in Storage Location."
+                    } else {
+                        com.teleflip.app.model.UserErrorFormatter.formatException(
+                            e,
+                            "Could not save file. Check storage and try again.",
+                            logError = false,
+                        )
+                    },
                     isError = true,
                 )
             }
@@ -517,12 +519,14 @@ class ForwardSaveDialogs(
                 Log.e("TeleFlip", "Failed to save note: ${e.message}", e)
                 SaveOutcome(
                     if (StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD) {
-                        "Could not save to SD Downloads. ${SdPublicDownloads.GRANT_HELP}"
-                    } else com.teleflip.app.model.UserErrorFormatter.formatException(
-                        e,
-                        "Could not save note. Check storage and try again.",
-                        logError = false,
-                    ),
+                        "Could not save to SD Downloads. Check free space or grant access in Storage Location."
+                    } else {
+                        com.teleflip.app.model.UserErrorFormatter.formatException(
+                            e,
+                            "Could not save note. Check storage and try again.",
+                            logError = false,
+                        )
+                    },
                     isError = true,
                 )
             }

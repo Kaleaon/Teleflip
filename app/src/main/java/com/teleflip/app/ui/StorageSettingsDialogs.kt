@@ -15,6 +15,7 @@ import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ChatStorageUsage
 import com.teleflip.app.storage.KeepMediaDuration
 import com.teleflip.app.storage.SdPublicDownloads
+import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsagePolicy
@@ -54,6 +55,10 @@ class StorageSettingsDialogs(
      * anyway, so there is nothing to ask for there.
      */
     fun requestPublicDownloadsPermission() {
+        if (StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD) {
+            grantSdDownloads()
+            return
+        }
         if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return
         ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), storagePermissionRequestCode)

@@ -396,11 +396,14 @@ object StorageManager {
             if (sdDir != null && sdDir.isDirectory && sdDir.canWrite()) {
                 val sdBasePath = sdDir.absolutePath
                 sdFilesDirCache[slot]?.let { cached ->
-                    if (cached.baseDirPath == sdBasePath) return cached.telegramDir
+                    if (cached.baseDirPath == sdBasePath && cached.telegramDir.isDirectory && cached.telegramDir.canWrite()) return cached.telegramDir
                 }
                 val telegramDir = ensureTelegramDir(sdDir, slot)
-                sdFilesDirCache[slot] = CachedFilesDir(sdBasePath, telegramDir)
-                return telegramDir
+                if (telegramDir.isDirectory && telegramDir.canWrite()) {
+                    sdFilesDirCache[slot] = CachedFilesDir(sdBasePath, telegramDir)
+                    return telegramDir
+                }
+                warnSdFallback(context)
             }
         }
         internalFilesDirCache[slot]?.let { return it }
@@ -429,7 +432,7 @@ object StorageManager {
         return getFilesDirectoryForType(context, getSelectedStorageType(context))
     }
 
-    private fun warnSdFallback(context: Context) {
+    internal fun warnSdFallback(context: Context) {
         if (!fallbackWarningShown.compareAndSet(false, true)) return
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             android.widget.Toast.makeText(
@@ -622,16 +625,6 @@ object StorageManager {
      */
     private fun resolveSdCacheDirectory(context: Context): File? {
         if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return null
-        try {
-            val dirs = ContextCompat.getExternalCacheDirs(context)
-            for (i in 1 until dirs.size) {
-                val dir = dirs[i]
-                if (dir != null && dir.exists() && dir.canWrite()) {
-                    return dir
-                }
-            }
-        } catch (ignored: Throwable) {
-        }
         val sdFilesDir = detectSdCardDirectory(context)
         if (sdFilesDir != null) {
             val derived = cacheDirForFilesDir(sdFilesDir)
@@ -681,6 +674,7 @@ object StorageManager {
         mediaType: AutoDownloadMediaType,
         fileBytes: Long,
     ): Boolean {
+        if (isSelectedSdUnavailable(context)) return false
         val profile = getActiveNetworkType(context).toProfile() ?: return false
         return getNetworkAutoDownloadPolicy(context, profile).shouldAutoDownload(mediaType, fileBytes)
     }

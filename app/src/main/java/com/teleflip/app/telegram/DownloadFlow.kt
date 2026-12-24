@@ -34,6 +34,7 @@ class DownloadFlow(
     private val removeDownloadProgress: (Int) -> Unit,
     private val clearDownloadTracking: (Int) -> Unit,
     private val reportOperationError: (String) -> Unit,
+    private val canDownloadMedia: () -> Boolean = { true },
 ) {
     private val prefPendingDownloadsKey = "pending_download_file_ids"
     private val maxPendingDownloads = 200
@@ -51,6 +52,7 @@ class DownloadFlow(
         return withTimeoutOrNull(totalTimeoutMs) {
             val current = sendQuery(TdApi.GetFile(fileId)) as? TdApi.File
             current?.let { localFilePath(it) }?.let { return@withTimeoutOrNull it }
+            if (!canDownloadMedia()) return@withTimeoutOrNull null
             val deferred = CompletableDeferred<String?>()
             val waiters = fileDownloadWaiters.computeIfAbsent(fileId) { CopyOnWriteArrayList() }
             waiters.add(deferred)
@@ -105,6 +107,7 @@ class DownloadFlow(
         if (fileId <= 0) return
         val client = tdClient() ?: return
         if (!paused) {
+            if (!canDownloadMedia()) return
             // Resume re-issues the download as well as unpausing:
             // requestFileDownload clears the paused mark, sends
             // ToggleDownloadIsPaused(false), then DownloadFile, so
@@ -174,7 +177,7 @@ class DownloadFlow(
 
     /** Retry a retained failed download by clearing its failed state and re-issuing the transfer. */
     fun retryDownload(fileId: Int) {
-        if (fileId <= 0 || tdClient() == null) return
+        if (fileId <= 0 || tdClient() == null || !canDownloadMedia()) return
         downloadProgress.update { current ->
             val entry = current[fileId] ?: return@update current
             current + (
@@ -291,7 +294,7 @@ class DownloadFlow(
     @androidx.annotation.VisibleForTesting
     internal suspend fun resumePendingDownloads() {
         val pending = readPendingDownloadIds()
-        if (pending.isEmpty()) return
+        if (pending.isEmpty() || !canDownloadMedia()) return
         for (fileId in pending) {
             if (fileId <= 0) {
                 clearPendingDownload(fileId)
@@ -324,7 +327,7 @@ class DownloadFlow(
         fileId: Int,
         priority: Int = 1,
     ): Boolean {
-        val unavailable = fileId <= 0 || tdClient() == null
+        val unavailable = fileId <= 0 || tdClient() == null || !canDownloadMedia()
         val alreadyTracked =
             !unavailable &&
                 (downloadProgress.value[fileId]?.isActive == true || isExternallyTrackedDownload(fileId))
@@ -344,6 +347,10 @@ class DownloadFlow(
         priority: Int = 32,
         recordPending: Boolean = true,
     ) {
+        if (!canDownloadMedia()) {
+            fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
+            return
+        }
         val client = tdClient()
         if (client == null) {
             clearDownloadTracking(fileId)

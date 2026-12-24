@@ -9,6 +9,8 @@ import android.provider.DocumentsContract
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
+import java.security.DigestInputStream
 import java.security.MessageDigest
 
 /** Public removable-volume downloads. Never falls back to an app-private folder. */
@@ -17,7 +19,7 @@ object SdPublicDownloads {
     private const val PREFS = "teleflip_sd_downloads"
     private const val TREE = "tree"
     private const val AUTHORITY = "com.android.externalstorage.documents"
-    private val ACCESS Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    private val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     data class Saved(val displayName: String, val file: File? = null)
 
@@ -43,7 +45,7 @@ object SdPublicDownloads {
     )
 
     fun persistGrant(context: Context, uri: Uri, flags: Int): Boolean {
-        if (!matches(context, uri) || flags and ACCESS != ACCESS) return false
+        if (!matches(context, uri) || (flags and ACCESS) != ACCESS) return false
         return runCatching {
             context.contentResolver.takePersistableUriPermission(uri, flags and ACCESS)
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TREE, uri.toString()).apply()
@@ -81,8 +83,7 @@ object SdPublicDownloads {
         input: () -> InputStream,
     ): Saved {
         if (StorageManager.getRequestedStorageType(context) != StorageLocationType.SD_CARD) throw IOException(GRANT_HELP)
-        require(displayName.isNotBlank() && displayName != "." && displayName != ".." &&
-            !displayName.contains('/') && !displayName.contains('\\'))
+        validateName(displayName)
         val tree = grantedTree(context)
         if (tree != null) return saveThroughTree(context, tree, displayName, mimeType, bytes, input)
         // Some older devices permit direct public writes. This resolver is strict,
@@ -96,7 +97,9 @@ object SdPublicDownloads {
         return saveRaw(dir, displayName, bytes, input)
     }
 
+    @Synchronized
     internal fun saveRaw(dir: File, displayName: String, bytes: Long, input: () -> InputStream): Saved {
+        validateName(displayName)
         for (attempt in 0 until 100) {
             val name = candidateName(displayName, attempt)
             val file = File(dir, name)
@@ -106,8 +109,7 @@ object SdPublicDownloads {
             }
             if (!file.createNewFile()) continue
             try {
-                input().use { source -> file.outputStream().use { destination -> source.copyTo(destination) } }
-                if (file.length() != bytes) throw IOException("Incomplete SD download")
+                copyVerified(input, file::outputStream, file::inputStream, bytes)
                 return Saved(name, file)
             } catch (error: Exception) {
                 file.delete()
@@ -149,9 +151,12 @@ object SdPublicDownloads {
             }
             val document = DocumentsContract.createDocument(resolver, folder, mimeType, name) ?: throw IOException(GRANT_HELP)
             try {
-                val out = resolver.openOutputStream(document, "w") ?: throw IOException(GRANT_HELP)
-                val count = out.use { destination -> input().use { source -> source.copyTo(destination) } }
-                if (count != bytes) throw IOException("Incomplete SD download")
+                copyVerified(
+                    input,
+                    { resolver.openOutputStream(document, "w") ?: throw IOException(GRANT_HELP) },
+                    { resolver.openInputStream(document) ?: throw IOException(GRANT_HELP) },
+                    bytes,
+                )
                 val actualName = resolver.query(document, arrayOf("_display_name"), null, null, null)?.use {
                     if (it.moveToFirst()) it.getString(0) else null
                 }
@@ -162,6 +167,27 @@ object SdPublicDownloads {
             }
         }
         throw IOException("Too many files with the same name in SD Downloads")
+    }
+
+    private fun validateName(name: String) {
+        require(name.isNotBlank() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\'))
+    }
+
+    private fun copyVerified(
+        input: () -> InputStream,
+        output: () -> OutputStream,
+        readback: () -> InputStream,
+        expectedBytes: Long,
+    ) {
+        val sourceHash = MessageDigest.getInstance("SHA-256")
+        val count = output().use { destination ->
+            DigestInputStream(input(), sourceHash).use { source ->
+                source.copyTo(destination)
+            }
+        }
+        if (count != expectedBytes || !sourceHash.digest().contentEquals(digest(readback))) {
+            throw IOException("Incomplete SD download")
+        }
     }
 
     private fun candidateName(name: String, attempt: Int): String {
