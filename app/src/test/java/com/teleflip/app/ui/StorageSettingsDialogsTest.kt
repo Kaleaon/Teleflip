@@ -177,9 +177,10 @@ class StorageSettingsDialogsTest {
             "📊 Storage Usage (25 MB)",
             overviewDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString(),
         )
-        // Row 1: Media Types, Row 2: Clear All Cached Media, Row 3: Group Chat
+        // Row 1: Media Types, Row 2: Clear All Cached Media, Row 3: Group Chat,
+        // Row 4: App Data Breakdown
         val rvOverview = overviewDialog.findViewById<RecyclerView>(R.id.rv_menu_options)
-        assertEquals(3, rvOverview.adapter?.itemCount)
+        assertEquals(4, rvOverview.adapter?.itemCount)
 
         // Press '3' to open Group Chat submenu
         overviewDialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))

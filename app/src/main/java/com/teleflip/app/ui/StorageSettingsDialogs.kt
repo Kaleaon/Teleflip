@@ -7,6 +7,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.storage.AppDataRoot
+import com.teleflip.app.storage.AppDataRootKind
+import com.teleflip.app.storage.AppDataUsage
+import com.teleflip.app.storage.AppDataUsageFormat
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ChatStorageUsage
 import com.teleflip.app.storage.KeepMediaDuration
@@ -163,7 +167,10 @@ class StorageSettingsDialogs(
             val title = StorageUsagePolicy.formatOverviewTitle(summary.totalBytes)
             if (summary.totalBytes <= 0L && summary.byChat.isEmpty()) {
                 dialog.updateOptions(
-                    listOf(MenuOption(1, "✓ No cached media") {}),
+                    listOf(
+                        MenuOption(1, "✓ No cached media") {},
+                        appDataBreakdownOption(2, onChanged),
+                    ),
                     newTitle = title,
                 )
                 return@getStorageStatistics
@@ -204,7 +211,75 @@ class StorageSettingsDialogs(
                 },
             )
         }
+        options.add(appDataBreakdownOption(options.size + 1, onChanged))
         return options
+    }
+
+    /**
+     * Joe, Dec 24 2026: Android showed 2.67 GB of TeleFlip user data
+     * and this dialog's TDLib-media total could not explain it. The
+     * breakdown scans the app's own folders (phone + SD) and names
+     * every part; display only, nothing is deleted from here.
+     */
+    private fun appDataBreakdownOption(
+        id: Int,
+        onChanged: () -> Unit,
+    ): MenuOption =
+        MenuOption(id, "📦 App Data Breakdown (all folders)") {
+            showAppDataBreakdownDialog(onChanged)
+        }
+
+    private fun showAppDataBreakdownDialog(onChanged: () -> Unit) {
+        val dialog =
+            OptionsMenuDialog(
+                activity,
+                "📦 App Data Breakdown",
+                listOf(MenuOption(1, "⏳ Scanning app folders...") {}),
+                onCancel = { showStorageUsageDialog(onChanged) },
+                dismissOnSelect = false,
+                centerSoftkeyLabel = "Info",
+            )
+        var cancelled = false
+        dialog.setOnDismissListener { cancelled = true }
+        dialog.show()
+        activity.lifecycleScope.launch {
+            val summary =
+                withContext(ioDispatcher) {
+                    AppDataUsage.scan(appDataRoots())
+                }
+            if (!isDialogActive(dialog, cancelled)) return@launch
+            val options =
+                if (summary.buckets.isEmpty()) {
+                    listOf(MenuOption(1, "✓ No app data found") {})
+                } else {
+                    summary.buckets.mapIndexed { idx, usage ->
+                        MenuOption(idx + 1, AppDataUsageFormat.formatRow(usage)) {
+                            notify(usage.bucket.note, false)
+                        }
+                    }
+                }
+            dialog.updateOptions(options, newTitle = AppDataUsageFormat.formatTitle(summary))
+        }
+    }
+
+    private fun appDataRoots(): List<AppDataRoot> {
+        val roots = mutableListOf<AppDataRoot>()
+        roots.add(AppDataRoot(activity.filesDir, AppDataRootKind.FILES))
+        activity.cacheDir?.let { roots.add(AppDataRoot(it, AppDataRootKind.CACHE)) }
+        ContextCompat.getExternalFilesDirs(activity, null).forEach { dir ->
+            if (dir != null) roots.add(AppDataRoot(dir, AppDataRootKind.EXTERNAL_FILES))
+        }
+        ContextCompat.getExternalCacheDirs(activity).forEach { dir ->
+            if (dir != null) roots.add(AppDataRoot(dir, AppDataRootKind.EXTERNAL_CACHE))
+        }
+        // Data-dir siblings (app_webview, databases, shared_prefs);
+        // files/cache are already roots above and must not recount.
+        activity.filesDir.parentFile?.let { dataDir ->
+            roots.add(
+                AppDataRoot(dataDir, AppDataRootKind.DATA_DIR, excludeTopLevel = setOf("files", "cache")),
+            )
+        }
+        return roots
     }
 
     private fun showMediaTypesDialog(
