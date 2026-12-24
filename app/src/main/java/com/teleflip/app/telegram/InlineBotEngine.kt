@@ -391,6 +391,7 @@ class InlineBotEngine(
                     photoSizesCount = game?.photo?.sizes.orEmpty().filterNotNull().size,
                     photoHasProgressiveSizes = largest?.progressiveSizes?.isNotEmpty() == true,
                     animationPreviewFormat = thumbnailFormatName(anim?.thumbnail),
+                    photoSizeType = largest?.type.orEmpty(),
                 ),
         )
     }
@@ -564,6 +565,7 @@ class InlineBotEngine(
                     previewSizeBytes = mini?.data?.size?.toLong() ?: 0L,
                     sizesCount = result.photo?.sizes.orEmpty().filterNotNull().size,
                     hasProgressiveSizes = largest?.progressiveSizes?.isNotEmpty() == true,
+                    sizeType = largest?.type.orEmpty(),
                 ),
         )
     }

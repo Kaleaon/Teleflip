@@ -193,7 +193,7 @@ class InlineBotPolicyTest {
                 animationHasPreview = true, animationPreviewFormat = "mpeg4",
             ),
         )
-        assertEquals("photo with preview", InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoHasPreview = true))
+        assertEquals("photo size type x, with preview", InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoHasPreview = true, photoSizeType = "x"))
         assertEquals(
             "photo 800×600, 3 sizes, progressive",
             InlineBotPolicy.gameSubtitle(
@@ -364,9 +364,12 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals("with preview", InlinePhotoLabel.subtitle("", hasMinithumbnail = true, previewWidth = -1, previewSizeBytes = -1L))
-        assertEquals("1280×960 • 3 sizes • progressive", InlinePhotoLabel.subtitle("", 1280, 960, sizesCount = 3, hasProgressiveSizes = true))
-        assertEquals("1280×960", InlinePhotoLabel.subtitle("", width = 1280, height = 960, sizesCount = 1))
-        assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc", sizesCount = -1, hasProgressiveSizes = false))
+        assertEquals(
+            "1280×960 • 3 sizes • progressive • size type x",
+            InlinePhotoLabel.subtitle("", 1280, 960, sizesCount = 3, hasProgressiveSizes = true, sizeType = " x "),
+        )
+        assertEquals("1280×960", InlinePhotoLabel.subtitle("", width = 1280, height = 960, sizesCount = 1, sizeType = "xx"))
+        assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc", sizesCount = -1, hasProgressiveSizes = false, sizeType = "1"))
     }
 
     @Test

@@ -1,9 +1,10 @@
 package com.teleflip.app.model
 
 /**
- * Inline photo result subtitle (slices 604, 619, 625, 635, 636). The
+ * Inline photo result subtitle (slices 604, 619, 625, 635, 636, 639). The
  * photo's largest size dimensions and file size, how many
- * sizes it carries, whether that size loads progressively, sticker
+ * sizes it carries, whether that size loads progressively, its
+ * Telegram size type, sticker
  * overlay flag, and minithumbnail presence (now with its
  * dimensions and embedded data size) were dropped at
  * mapping, so the drawer row showed
@@ -26,6 +27,7 @@ object InlinePhotoLabel {
         previewSizeBytes: Long = 0L,
         sizesCount: Int = 0,
         hasProgressiveSizes: Boolean = false,
+        sizeType: String = "",
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -35,9 +37,17 @@ object InlinePhotoLabel {
         if (size.isNotEmpty() && size !in parts) parts += size
         if (sizesCount > 1) parts += "$sizesCount sizes"
         if (hasProgressiveSizes) parts += "progressive"
+        sizeTypePart(sizeType)?.let { parts += it }
         if (hasStickers) parts += "with stickers"
         InlineThumbnailLabel.label(hasMinithumbnail, previewWidth, previewHeight, previewSizeBytes, "preview")
             ?.let { parts += it }
         return parts.joinToString(" • ")
+    }
+
+    // Telegram photo size types are single letters (s/m/x/y/w/a/b/c/d);
+    // anything else is unknown and adds nothing.
+    fun sizeTypePart(sizeType: String): String? {
+        val type = sizeType.trim().lowercase()
+        return if (type.length == 1 && type[0] in 'a'..'z') "size type $type" else null
     }
 }

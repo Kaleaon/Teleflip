@@ -190,6 +190,7 @@ object InlineBotPolicy {
         photoSizesCount: Int = 0,
         photoHasProgressiveSizes: Boolean = false,
         animationPreviewFormat: String = "",
+        photoSizeType: String = "",
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
@@ -212,6 +213,7 @@ object InlineBotPolicy {
                 photoPreviewSizeBytes,
                 photoSizesCount,
                 photoHasProgressiveSizes,
+                photoSizeType,
             )
         val animation =
             InlineGameArtworkLabel.animationLabel(

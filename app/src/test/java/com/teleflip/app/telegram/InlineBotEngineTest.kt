@@ -247,7 +247,7 @@ class InlineBotEngineTest {
         )
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • thumbnail 320×180, jpeg, 24 KB", mapped[0].subtitle)
-        assertEquals("Photo Desc • 1280×960 • 2.0 MB • 3 sizes • progressive • with stickers • preview 40×30, 2 KB", mapped[1].subtitle)
+        assertEquals("Photo Desc • 1280×960 • 2.0 MB • 3 sizes • progressive • size type x • with stickers • preview 40×30, 2 KB", mapped[1].subtitle)
         assertEquals("Cat GIF" to "0:04 • 3.0 MB • preview 160×160, webp, 8 KB", mapped[2].title to mapped[2].subtitle)
         assertEquals(
             "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • preview 160×160, webp, 8 KB",
@@ -264,7 +264,7 @@ class InlineBotEngineTest {
         assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, webp, 8 KB", mapped[9].subtitle)
         assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, jpeg, 24 KB", mapped[10].title to mapped[10].subtitle)
         val gameRow =
-            "Chess" to "Play chess • chess_game • photo 800×600, 120 KB, 2 sizes, progressive, with stickers, preview 40×30, 2 KB • " +
+            "Chess" to "Play chess • chess_game • photo 800×600, 120 KB, 2 sizes, progressive, size type x, with stickers, preview 40×30, 2 KB • " +
                 "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers, preview 160×160, webp, 8 KB"
         assertEquals(gameRow, mapped[11].title to mapped[11].subtitle)
     }
