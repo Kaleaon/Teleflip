@@ -43,7 +43,9 @@ internal object SdBrowserStaging {
             if (isCancelled()) return fileName to UpdateDownloadResult.Cancelled
             if (target.length() != result.bytesDownloaded) throw IOException("Incomplete SD temporary download")
             val mime = MediaSaveTarget.mimeTypeFor(fileName.substringAfterLast('.', ""), "application/octet-stream")
-            val saved = SdPublicDownloads.saveFile(context, target, fileName, mime)
+            val stagedCard = target.parentFile?.parentFile ?: throw IOException("Invalid SD staging volume")
+            val expectedVolumeId = DownloadDirectory.sdVolumeRootFrom(stagedCard)?.name ?: throw IOException("Invalid SD staging volume")
+            val saved = SdPublicDownloads.saveFile(context, target, fileName, mime, expectedVolumeId)
             return saved.displayName to result
         } catch (error: Exception) {
             return fileName to UpdateDownloadResult.Failed(error.message ?: "SD download failed; check card space and folder access")
@@ -64,7 +66,7 @@ internal object SdBrowserStaging {
         if (staging.canonicalFile.parentFile != card.canonicalFile) throw IOException("Invalid SD staging directory")
         val marker = File(staging, "owner")
         if (created) marker.writeText("TeleFlip browser temporary v1")
-        if (!marker.isFile || marker.readText() != "TeleFlip browser temporary v1") throw IOException("Unrecognized SD staging directory")
+        if (!marker.isFile || marker.length() > 100 || marker.readText() != "TeleFlip browser temporary v1") throw IOException("Unrecognized SD staging directory")
         val target = File(staging, "pending")
         if (target.canonicalFile.parentFile != staging.canonicalFile) throw IOException("Invalid SD staging file")
         // A process death can leave at most this one bounded, private temporary file.

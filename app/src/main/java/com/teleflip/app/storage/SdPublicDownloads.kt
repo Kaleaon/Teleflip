@@ -69,9 +69,10 @@ object SdPublicDownloads {
         source: File,
         displayName: String,
         mimeType: String,
+        expectedVolumeId: String? = null,
     ): Saved {
         if (!source.isFile) throw IOException("Downloaded file is missing")
-        return save(context, displayName, mimeType, source.length()) { source.inputStream() }
+        return save(context, displayName, mimeType, source.length(), expectedVolumeId) { source.inputStream() }
     }
 
     fun saveText(
@@ -89,12 +90,18 @@ object SdPublicDownloads {
         displayName: String,
         mimeType: String,
         bytes: Long,
+        expectedVolumeId: String? = null,
         input: () -> InputStream,
     ): Saved {
         if (StorageManager.getRequestedStorageType(context) != StorageLocationType.SD_CARD) throw IOException(GRANT_HELP)
         validateName(displayName)
         val tree = grantedTree(context)
-        if (tree != null) return saveThroughTree(context, tree, displayName, mimeType, bytes, input)
+        if (tree != null) {
+            if (expectedVolumeId != null && !matchesDownloadTree(expectedVolumeId, DocumentsContract.getTreeDocumentId(tree))) {
+                throw IOException("Selected SD card changed. Retry the download.")
+            }
+            return saveThroughTree(context, tree, displayName, mimeType, bytes, input)
+        }
         // Some older devices permit direct public writes. This resolver is strict,
         // and must never return the old TeleFlip app-private directory.
         val dir =
@@ -103,6 +110,9 @@ object SdPublicDownloads {
         val root =
             StorageManager.detectSdCardDirectory(context, forceRefresh = true)
                 ?.let(DownloadDirectory::sdVolumeRootFrom) ?: throw IOException(GRANT_HELP)
+        if (expectedVolumeId != null && !root.name.equals(expectedVolumeId, ignoreCase = true)) {
+            throw IOException("Selected SD card changed. Retry the download.")
+        }
         if (dir.parentFile?.canonicalFile != root.canonicalFile ||
             !matchesDownloadTree(root.name, "${root.name}:${dir.name}")
         ) {
