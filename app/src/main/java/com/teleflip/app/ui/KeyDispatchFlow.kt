@@ -7,6 +7,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.CallKeyPolicy
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -62,8 +63,7 @@ class KeyDispatchActions(
     val stopRecordingFlow: (ChatModel) -> Unit,
     val sendPendingVoiceRecording: (ChatModel) -> Unit,
     val togglePendingVoicePlayback: (ChatModel) -> Unit,
-    val initiateCallFlow: (ChatModel) -> Unit,
-    val startVoiceRecordingFlow: (ChatModel) -> Unit,
+    val startDictationFlow: (ChatModel) -> Unit = {},
     val showSettingsScreen: () -> Unit,
     val openConversation: (ChatModel) -> Unit,
     val superDispatch: (KeyEvent) -> Boolean,
@@ -79,10 +79,29 @@ class KeyDispatchFlow(
     private val notify: (String, Boolean) -> Unit = { _, _ -> },
     private val handleSettingsKeypadShortcut: (Int) -> Boolean = { false },
 ) {
+    // Call-key press being classified tap-vs-hold (CallKeyPolicy):
+    // eventTime of the first DOWN, and whether the hold already
+    // fired on a repeat so the release stays silent.
+    private var callKeyDownAtMs: Long = 0L
+    private var callKeyHoldFired: Boolean = false
+
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
-        if (keyCode == KeyEvent.KEYCODE_CALL && event.action == KeyEvent.ACTION_UP) return true
-        if (keyCode == KeyEvent.KEYCODE_CALL && event.repeatCount > 0) return true
+        if (keyCode == KeyEvent.KEYCODE_CALL && event.action == KeyEvent.ACTION_UP) {
+            val press = CallKeyPolicy.onRelease(callKeyDownAtMs, event.eventTime, callKeyHoldFired)
+            callKeyDownAtMs = 0L
+            callKeyHoldFired = false
+            handleCallKeyPress(press)
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_CALL && event.repeatCount > 0) {
+            val press = CallKeyPolicy.onRepeat(callKeyDownAtMs, event.eventTime, callKeyHoldFired)
+            if (press == CallKeyPolicy.Press.HOLD) {
+                callKeyHoldFired = true
+                handleCallKeyPress(press)
+            }
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_HEADSETHOOK && flows.telegramManager().hasOngoingCall) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 val call = flows.telegramManager().activeCall.value
@@ -113,53 +132,33 @@ class KeyDispatchFlow(
             return true
         }
 
-        // Dedicated Call button: Start call in direct chat or accept if incoming call
+        // Dedicated Call button (Joe, Dec 24 2026): tap toggles
+        // voice input, hold starts a Telegram voice call. Cases
+        // where waiting for the release would be wrong act on DOWN
+        // as before: accepting/returning to a live call, stopping
+        // or sending an in-progress recording, and the login
+        // softkey. Everything else records the press and lets
+        // CallKeyPolicy classify it on repeat/release.
         if (keyCode == KeyEvent.KEYCODE_CALL && event.action == KeyEvent.ACTION_DOWN) {
-            val call = flows.telegramManager().activeCall.value
-            if (call != null && call.state != CallState.DISCARDED && call.state != CallState.ERROR) {
-                if (!call.isOutgoing && call.state == CallState.PENDING) {
-                    flows.inCallScreen().acceptAudioCall(call.callId)
-                    return true
-                } else if (state.currentScreen() != Screen.IN_CALL) {
-                    flows.inCallScreen().returnToCall()
-                    return true
-                }
+            if (handleLiveCallKey()) return true
+            if (state.currentScreen() == Screen.LOGIN && state.softkeyManager().handleKeyEvent(keyCode, event)) {
                 return true
             }
-            if (state.currentScreen() == Screen.PROFILE) {
-                state.activeChat()?.let { chat ->
-                    if (chat.chatType == ChatType.DIRECT) {
-                        val userId = flows.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
-                        flows.inCallScreen().initiateAudioCall(userId)
-                        return true
-                    }
-                }
-            } else if (state.currentScreen() == Screen.CONVERSATION) {
+            if (state.currentScreen() == Screen.CONVERSATION && state.audioCaptureMode() != AudioCaptureMode.NONE) {
                 state.activeChat()?.let { chat ->
                     when (state.audioCaptureMode()) {
                         AudioCaptureMode.VOICE_RECORDING,
                         AudioCaptureMode.DICTATION_RECORDING,
                         -> actions.stopRecordingFlow(chat)
                         AudioCaptureMode.VOICE_REVIEW -> actions.sendPendingVoiceRecording(chat)
-                        AudioCaptureMode.NONE -> {
-                            if (chat.chatType == ChatType.DIRECT) {
-                                actions.initiateCallFlow(chat)
-                            } else {
-                                actions.startVoiceRecordingFlow(chat)
-                            }
-                        }
+                        AudioCaptureMode.NONE -> Unit
                     }
                 }
                 return true
-            } else if (state.currentScreen() == Screen.CHAT_LIST) {
-                showCallsScreen(false)
-                return true
-            } else if (state.currentScreen() == Screen.CALLS) {
-                callsScreen().redialFocusedCall()
-                return true
-            } else if (state.currentScreen() == Screen.LOGIN && state.softkeyManager().handleKeyEvent(keyCode, event)) {
-                return true
             }
+            callKeyDownAtMs = event.eventTime
+            callKeyHoldFired = false
+            return true
         }
 
         // Dedicated End Call button
@@ -356,6 +355,56 @@ class KeyDispatchFlow(
         return actions.superDispatch(event)
     }
 
+    /**
+     * Call key while a call is live: accept an incoming call, or
+     * return to the call screen. True when a live call owned the
+     * key, so no tap/hold classification starts.
+     */
+    private fun handleLiveCallKey(): Boolean {
+        val call = flows.telegramManager().activeCall.value ?: return false
+        if (call.state == CallState.DISCARDED || call.state == CallState.ERROR) return false
+        if (!call.isOutgoing && call.state == CallState.PENDING) {
+            flows.inCallScreen().acceptAudioCall(call.callId)
+        } else if (state.currentScreen() != Screen.IN_CALL) {
+            flows.inCallScreen().returnToCall()
+        }
+        return true
+    }
+
+    /**
+     * A classified Call-key press: tap toggles voice input inside
+     * a conversation (starting dictation; the next tap stops it
+     * through the recording path above), hold starts a Telegram
+     * voice call. Screens with no compose box explain the gesture
+     * on tap and keep their old Call action on hold.
+     */
+    private fun handleCallKeyPress(press: CallKeyPolicy.Press) {
+        if (press == CallKeyPolicy.Press.NONE) return
+        if (handleLiveCallKey()) return
+        val tap = press == CallKeyPolicy.Press.TAP
+        when (state.currentScreen()) {
+            Screen.CONVERSATION, Screen.PROFILE -> handleChatCallKeyPress(tap)
+            Screen.CHAT_LIST -> if (tap) notify(CALL_KEY_HINT, false) else showCallsScreen(false)
+            Screen.CALLS -> if (tap) notify(CALL_KEY_HINT, false) else callsScreen().redialFocusedCall()
+            else -> Unit
+        }
+    }
+
+    /** Tap/hold inside a conversation or on its profile. */
+    private fun handleChatCallKeyPress(tap: Boolean) {
+        val chat = state.activeChat() ?: return
+        if (tap && state.currentScreen() == Screen.CONVERSATION) {
+            actions.startDictationFlow(chat)
+        } else if (tap) {
+            notify(CALL_KEY_HINT, false)
+        } else if (chat.chatType == ChatType.DIRECT) {
+            val userId = flows.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
+            flows.inCallScreen().initiateAudioCall(userId)
+        } else {
+            notify("Direct voice calling is only available for 1-on-1 chats", false)
+        }
+    }
+
     private fun jumpToNextUnreadChat() {
         val adapter = state.chatListAdapter()
         val chats = adapter?.currentList.orEmpty()
@@ -464,4 +513,8 @@ class KeyDispatchFlow(
             -> true
             else -> false
         }
+
+    private companion object {
+        const val CALL_KEY_HINT = "Tap Call inside a chat for voice input; hold Call to start a voice call"
+    }
 }
