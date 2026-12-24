@@ -277,6 +277,9 @@ class InlineBotPolicyTest {
                 accuracyMeters = Double.NaN,
             ),
         )
+        assertEquals("123 Main St • foursquare • listed place", InlineBotPolicy.venueSubtitle("123 Main St", provider = "foursquare", hasVenueId = true))
+        assertEquals("listed place", InlineBotPolicy.venueSubtitle("", hasVenueId = true))
+        assertEquals("123 Main St", InlineBotPolicy.venueSubtitle("123 Main St", hasVenueId = false))
     }
 
     @Test

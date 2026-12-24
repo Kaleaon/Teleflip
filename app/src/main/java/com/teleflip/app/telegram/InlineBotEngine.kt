@@ -312,12 +312,7 @@ class InlineBotEngine(
             is TdApi.InlineQueryResultVenue -> {
                 val thumb = thumbnailDetail(result.thumbnail)
                 val venueLoc = result.venue?.location
-                val venueCoords =
-                    if (venueLoc != null) {
-                        String.format(Locale.US, "%.4f, %.4f", venueLoc.latitude, venueLoc.longitude)
-                    } else {
-                        ""
-                    }
+                val venueCoords = venueLoc?.let { String.format(Locale.US, "%.4f, %.4f", it.latitude, it.longitude) }.orEmpty()
                 InlineBotResult(
                     id = result.id.orEmpty(),
                     queryId = queryId,
@@ -335,6 +330,7 @@ class InlineBotEngine(
                             thumbnailFormat = thumbnailFormatName(result.thumbnail),
                             coordinates = venueCoords,
                             accuracyMeters = venueLoc?.horizontalAccuracy ?: 0.0,
+                            hasVenueId = !result.venue?.id.isNullOrBlank(),
                         ),
                 )
             }

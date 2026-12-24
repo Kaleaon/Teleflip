@@ -275,7 +275,7 @@ object InlineBotPolicy {
     }
 
     /**
-     * Inline venue result subtitle (slices 600, 613). The venue
+     * Inline venue result subtitle (slices 600, 613, 643). The venue
      * [provider], [venueType] and thumbnail presence were dropped
      * at mapping, so the drawer row showed only the address —
      * never where the place listing came from or what kind of
@@ -283,7 +283,10 @@ object InlineBotPolicy {
      * and [accuracyMeters] were likewise dropped, unlike inline
      * location rows since slice 601, so a venue pin's position
      * and precision were invisible before sending. The raw
-     * provider id is never shown. Defaults keep old rows
+     * provider id is never shown; [hasVenueId] (slice 643) is
+     * presence-only, so a venue backed by a provider listing
+     * reads as a listed place unlike a bare named pin, without
+     * storing or showing the raw id. Defaults keep old rows
      * identical; a [provider], [venueType], or [coordinates]
      * repeating an earlier part is not shown twice, and unknown
      * or non-finite accuracy adds nothing. Display only; nothing
@@ -301,6 +304,7 @@ object InlineBotPolicy {
         thumbnailHeight: Int = 0,
         thumbnailSizeBytes: Long = 0L,
         thumbnailFormat: String = "",
+        hasVenueId: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val where = address.trim()
@@ -311,6 +315,7 @@ object InlineBotPolicy {
         for (extra in listOf(provider.trim(), venueType.trim())) {
             if (extra.isNotEmpty() && parts.none { it.equals(extra, ignoreCase = true) }) parts += extra
         }
+        if (hasVenueId) parts += "listed place"
         InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, format = thumbnailFormat)?.let { parts += it }
         return parts.joinToString(" • ")
     }
