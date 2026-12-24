@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.teleflip.app.update.DownloadRequest
@@ -68,15 +69,38 @@ class BrowserDownloadController(
         url: String,
         userAgent: String,
         targetFile: File,
+    ): Boolean =
+        startWork(targetFile.name) {
+            targetFile.name to downloadRunner(request(url, userAgent, targetFile, targetFile.name))
+        }
+
+    fun startSd(
+        context: Context,
+        url: String,
+        userAgent: String,
+        fileName: String,
+        contentLength: Long,
+    ): Boolean {
+        val appContext = context.applicationContext ?: context
+        return startWork(fileName) {
+            SdBrowserStaging.download(appContext, fileName, contentLength, ::isWorkerCancelled) { target, budget ->
+                downloadRunner(request(url, userAgent, target, fileName, budget))
+            }
+        }
+    }
+
+    private fun startWork(
+        fileName: String,
+        work: () -> Pair<String, UpdateDownloadResult>,
     ): Boolean {
         synchronized(lock) {
             if (activeFileName != null) return false
-            activeFileName = targetFile.name
+            activeFileName = fileName
             cancelled.set(false)
             onIdleAfterFinish = null
             val thread =
                 Thread(
-                    { runDownload(url, userAgent, targetFile) },
+                    { runDownload(work) },
                     "TeleFlip-BrowserDownload",
                 )
             workerThread = thread
@@ -116,32 +140,37 @@ class BrowserDownloadController(
         }
     }
 
-    private fun runDownload(
+    private fun isWorkerCancelled(): Boolean = cancelled.get() || Thread.currentThread().isInterrupted
+
+    private fun request(
         url: String,
         userAgent: String,
         targetFile: File,
-    ) {
-        val fileName = targetFile.name
-        val result =
+        fileName: String,
+        maxBytes: Long = Long.MAX_VALUE,
+    ): DownloadRequest =
+        DownloadRequest(
+            url = url,
+            targetFile = targetFile,
+            onProgress = { progress ->
+                val currentCallbacks = callbacks ?: return@DownloadRequest
+                uiDispatcher {
+                    if (callbacks === currentCallbacks) {
+                        currentCallbacks.onProgress(fileName, progress)
+                    }
+                }
+            },
+            isCancelled = ::isWorkerCancelled,
+            urlValidator = { BrowserDownload.isDownloadable(it) },
+            userAgent = userAgent.ifBlank { "TeleFlip" },
+            label = "Download",
+            maxBytes = maxBytes,
+        )
+
+    private fun runDownload(work: () -> Pair<String, UpdateDownloadResult>) {
+        val (fileName, result) =
             try {
-                downloadRunner(
-                    DownloadRequest(
-                        url = url,
-                        targetFile = targetFile,
-                        onProgress = { progress ->
-                            val currentCallbacks = callbacks ?: return@DownloadRequest
-                            uiDispatcher {
-                                if (callbacks === currentCallbacks) {
-                                    currentCallbacks.onProgress(fileName, progress)
-                                }
-                            }
-                        },
-                        isCancelled = { cancelled.get() || Thread.currentThread().isInterrupted },
-                        urlValidator = { BrowserDownload.isDownloadable(it) },
-                        userAgent = userAgent.ifBlank { "TeleFlip" },
-                        label = "Download",
-                    ),
-                )
+                work()
             } finally {
                 val idleCallback =
                     synchronized(lock) {

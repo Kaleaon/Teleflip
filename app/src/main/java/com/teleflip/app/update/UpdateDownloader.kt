@@ -130,6 +130,7 @@ data class DownloadRequest(
     val expected: UpdateInfo? = null,
     val userAgent: String = "TeleFlip self-update",
     val label: String = "Update download",
+    val maxBytes: Long = Long.MAX_VALUE,
 )
 
 /** Downloads an update APK over plain HTTPS, resuming partial files. */
@@ -291,7 +292,9 @@ object UpdateDownloader {
             // states, in which case the remote file changed under
             // it and the download is incomplete, not complete.
             HTTP_RANGE_NOT_SATISFIABLE ->
-                if (expected?.sizeBytes != null && existingBytes != expected.sizeBytes) {
+                if (request.maxBytes != Long.MAX_VALUE && existingBytes == 0L) {
+                    UpdateDownloadResult.Failed("${request.label} failed: unexpected HTTP 416")
+                } else if (expected?.sizeBytes != null && existingBytes != expected.sizeBytes) {
                     UpdateDownloadResult.Incomplete("${request.label} stopped short of the full file")
                 } else {
                     UpdateDownloadResult.Success(existingBytes, existingBytes)
@@ -316,12 +319,15 @@ object UpdateDownloader {
                 append -> startBytes + remaining
                 else -> remaining
             }
+        if (startBytes > request.maxBytes || totalBytes > request.maxBytes) {
+            return UpdateDownloadResult.Failed("${request.label} exceeds the available staging space")
+        }
         request.targetFile.parentFile?.mkdirs()
         val downloaded =
             try {
                 connection.inputStream.use { input ->
                     FileOutputStream(request.targetFile, append).use { output ->
-                        copyStream(input, output, startBytes, totalBytes, request.onProgress, request.isCancelled)
+                        copyStream(input, output, startBytes, totalBytes, request.onProgress, request.isCancelled, request.maxBytes)
                     }
                 }
             } catch (e: IOException) {
@@ -375,6 +381,7 @@ object UpdateDownloader {
         totalBytes: Long,
         onProgress: (UpdateDownloadProgress) -> Unit,
         isCancelled: () -> Boolean,
+        maxBytes: Long,
     ): Long? {
         var downloaded = startBytes
         var lastEmitMs: Long? = null
@@ -383,6 +390,7 @@ object UpdateDownloader {
         while (!isCancelled()) {
             val read = input.read(buffer)
             if (read == -1) break
+            if (read.toLong() > maxBytes - downloaded) throw IOException("available staging space exceeded")
             output.write(buffer, 0, read)
             downloaded += read
             val now = System.currentTimeMillis()

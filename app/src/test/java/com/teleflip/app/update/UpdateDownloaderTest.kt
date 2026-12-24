@@ -66,6 +66,50 @@ class UpdateDownloaderTest {
     }
 
     @Test
+    fun cappedDownloadRejectsAdvertisedOversizeWithoutWriting() {
+        val target = File(tempDir, "capped.bin")
+        val connection = FakeHttpURLConnection(
+            url = URL("$BASE_URL/file.bin"),
+            code = HttpURLConnection.HTTP_OK,
+            length = FILE_SIZE.toLong(),
+            body = content,
+        )
+        val result = UpdateDownloader.download(
+            DownloadRequest(
+                url = "$BASE_URL/file.bin",
+                targetFile = target,
+                urlValidator = { it.startsWith("$BASE_URL/") },
+                connectionFactory = { connection },
+                maxBytes = 100,
+            ),
+        )
+        assertTrue(result is UpdateDownloadResult.Failed)
+        assertTrue(!target.exists())
+    }
+
+    @Test
+    fun cappedUnknownLengthNeverWritesPastBudget() {
+        val target = File(tempDir, "capped.bin")
+        val connection = FakeHttpURLConnection(
+            url = URL("$BASE_URL/file.bin"),
+            code = HttpURLConnection.HTTP_OK,
+            length = -1,
+            body = content,
+        )
+        val result = UpdateDownloader.download(
+            DownloadRequest(
+                url = "$BASE_URL/file.bin",
+                targetFile = target,
+                urlValidator = { it.startsWith("$BASE_URL/") },
+                connectionFactory = { connection },
+                maxBytes = 100,
+            ),
+        )
+        assertTrue(result is UpdateDownloadResult.Failed)
+        assertTrue(target.length() <= 100)
+    }
+
+    @Test
     fun resumesPartialFile() {
         val target = File(tempDir, "update.apk")
         target.writeBytes(content.copyOfRange(0, PARTIAL_SIZE))

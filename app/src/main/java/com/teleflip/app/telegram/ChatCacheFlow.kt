@@ -156,7 +156,9 @@ class ChatCacheFlow(
     @Volatile
     private var lastStorageFullReportAtMs: Long = 0L
 
-    private fun snapshotAttemptAllowed(): Boolean = ChatCacheSnapshotFailurePolicy.shouldAttempt(lastStorageFullFailureAtMs, clockMs())
+    private fun snapshotAttemptAllowed(): Boolean =
+        com.teleflip.app.storage.StorageManager.canWriteChatCache(context) &&
+            ChatCacheSnapshotFailurePolicy.shouldAttempt(lastStorageFullFailureAtMs, clockMs())
 
     private fun onSnapshotSuccess() {
         lastStorageFullFailureAtMs = 0L

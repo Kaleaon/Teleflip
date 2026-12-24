@@ -757,14 +757,18 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         filename: String,
         contentLength: Long,
     ) {
-        if (!BrowserDownloadPermission.ensure(this)) return
+        val selectedSd = intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true ||
+            StorageManager.getRequestedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD
+        if (!selectedSd && !BrowserDownloadPermission.ensure(this)) return
         val directory = try {
             resolveDownloadDirectory()
-        } catch (e: java.io.IOException) {
-            android.widget.Toast.makeText(this, e.message ?: "Downloads unavailable", android.widget.Toast.LENGTH_LONG).show()
-            return
+        } catch (error: java.io.IOException) {
+            if (!selectedSd) {
+                StatusMessageDispatcher.showStatus(this, error.message ?: "Downloads unavailable", isError = true)
+                return
+            }
+            null
         }
-        val target = BrowserDownload.resolveTarget(directory, filename, url, contentLength)
         downloadController.attach(
             object : BrowserDownloadController.Callbacks {
                 override fun onProgress(
@@ -782,11 +786,22 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                 ) {
                     modeControllers.onDownloadComplete()
                     if (isDestroyed || isFinishing) return
-                    showBrowserDownloadResult(this@BrowserActivity, fileName, result)
+                    if (directory == null && result is UpdateDownloadResult.Cancelled) {
+                        StatusMessageDispatcher.showStatus(this@BrowserActivity, "SD download cancelled. Tap again to restart.")
+                    } else if (directory == null && result is UpdateDownloadResult.Incomplete) {
+                        StatusMessageDispatcher.showStatus(this@BrowserActivity, "SD download incomplete. Tap again to restart.", isError = true)
+                    } else {
+                        showBrowserDownloadResult(this@BrowserActivity, fileName, result)
+                    }
                 }
             },
         )
-        downloadController.start(url, userAgent, target)
+        if (directory == null) {
+            downloadController.startSd(this, url, userAgent, filename, contentLength)
+        } else {
+            val target = BrowserDownload.resolveTarget(directory, filename, url, contentLength)
+            downloadController.start(url, userAgent, target)
+        }
     }
 
     /**

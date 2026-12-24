@@ -146,7 +146,9 @@ class TelegramManager(
     private val chatCacheStoreFactory: (Context, Int) -> ChatCacheStore = { ctx, slot ->
         val base = StorageManager.getCacheDirectory(ctx)
         val subdir = com.teleflip.app.model.AccountSlotPolicy.chatCacheDirName(slot)
-        ChatCacheStore(if (subdir == null) base else java.io.File(base, subdir))
+        ChatCacheStore(if (subdir == null) base else java.io.File(base, subdir)) {
+            StorageManager.canWriteChatCache(ctx, base)
+        }
     },
     private val protocolProvider: () -> TdApi.CallProtocol = { NtgCallTransport.supportedProtocol() },
 ) : Client.ResultHandler {

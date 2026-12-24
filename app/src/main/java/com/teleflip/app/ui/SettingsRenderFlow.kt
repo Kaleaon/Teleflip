@@ -114,6 +114,7 @@ class SettingsRenderFlow(
 ) {
     private data class SettingsStorageSnapshot(
         val storageType: com.teleflip.app.storage.StorageLocationType,
+        val sdBlocked: Boolean,
         val autoDownloadSummary: String,
         val keepMedia: com.teleflip.app.storage.KeepMediaDuration,
         val chatCacheMaxBytes: Long,
@@ -225,7 +226,8 @@ class SettingsRenderFlow(
                     val snapshot =
                         withContext(Dispatchers.IO) {
                             SettingsStorageSnapshot(
-                                storageType = com.teleflip.app.storage.StorageManager.getSelectedStorageType(activity),
+                                storageType = com.teleflip.app.storage.StorageManager.getRequestedStorageType(activity),
+                                sdBlocked = com.teleflip.app.storage.StorageManager.isTdMediaStorageBlocked(activity),
                                 autoDownloadSummary =
                                     com.teleflip.app.storage.AutoDownloadPolicy.formatSettingsSummary(
                                         com.teleflip.app.storage.StorageManager.getAutoDownloadConfig(activity),
@@ -238,12 +240,12 @@ class SettingsRenderFlow(
                     if (binding.isUnbound || activity.isDestroyed) return@launch
                     val storageLabel =
                         if (snapshot.storageType == com.teleflip.app.storage.StorageLocationType.SD_CARD) {
-                            "MicroSD Card"
+                            if (snapshot.sdBlocked) "MicroSD Card (unavailable; restart)" else "MicroSD Card"
                         } else {
                             "Internal Storage"
                         }
                     btnStorageLocation?.text = "💾 Storage: $storageLabel"
-                    btnAutoDownload?.text = "📥 Auto-Download: ${snapshot.autoDownloadSummary}"
+                    btnAutoDownload?.text = if (snapshot.sdBlocked) "📥 Auto-Download: Paused (SD)" else "📥 Auto-Download: ${snapshot.autoDownloadSummary}"
                     btnKeepMedia?.text = "⏳ Keep Media: ${snapshot.keepMedia.label}"
                     btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes)}"
                     btnSaveToGallery?.text = "📁 Save to Downloads: ${if (snapshot.saveEnabled) "ON" else "OFF"}"

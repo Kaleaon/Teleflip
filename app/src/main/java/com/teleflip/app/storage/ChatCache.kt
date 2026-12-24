@@ -2401,6 +2401,7 @@ object ChatCacheCodec {
  */
 open class ChatCacheStore(
     private val rootDir: File,
+    private val canWriteSnapshot: () -> Boolean = { true },
 ) {
     private val chatsFile: File get() = File(rootDir, CHATS_FILE)
     private val messagesDir: File get() = File(rootDir, MESSAGES_DIR)
@@ -2413,6 +2414,7 @@ open class ChatCacheStore(
 
     /** Stream-snapshot the whole chat list without allocating an intermediate line list. */
     open fun saveChats(chats: Sequence<CachedChat>) {
+        if (!canWriteSnapshot()) throw IOException("Selected SD cache unavailable; snapshot left unchanged")
         writeAtomically(chatsFile) { writer ->
             for (chat in chats) {
                 ChatCacheCodec.encodeChatTo(chat, writer)
@@ -2448,6 +2450,7 @@ open class ChatCacheStore(
         chatId: Long,
         messages: Sequence<CachedMessage>,
     ) {
+        if (!canWriteSnapshot()) throw IOException("Selected SD cache unavailable; snapshot left unchanged")
         writeAtomically(messagesFile(chatId)) { writer ->
             for (message in messages) {
                 ChatCacheCodec.encodeMessageTo(message, writer)
