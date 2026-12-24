@@ -23,11 +23,14 @@ import javax.crypto.SecretKey
  *
  * Key loss is handled, not ignored: if the stored blob cannot be
  * decrypted (Keystore key invalidated or blob corrupt), the encrypted
- * database it protects can never be opened again, so
- * [resolveDatabaseKey] wipes the database directory and generates a
- * fresh key — the user re-logs in and messages re-sync. If the Keystore
- * itself is transiently unavailable, nothing is wiped and the database
- * is left unencrypted for that launch; the next launch retries.
+ * database it protects cannot be opened with any key we hold, so
+ * [resolveDatabaseKey] quarantines the database directory by rename
+ * (never deletes it — Joe, Dec 24 2026: stay signed in across
+ * restarts/updates) and generates a fresh key — the user re-logs in
+ * and messages re-sync, while the old session stays on disk for a
+ * session-backup restore. If the Keystore itself is transiently
+ * unavailable, nothing is moved and the database is left unencrypted
+ * for that launch; the next launch retries.
  */
 object DatabaseKeyStore {
     private const val PREFS_NAME = "teleflip_prefs"
@@ -52,8 +55,8 @@ object DatabaseKeyStore {
      * Resolve the key bytes to pass as TDLib's `databaseEncryptionKey`
      * for this launch (empty array = no encryption, legacy database).
      * [dbDir] is the `tdlib_<apiId>` directory after the legacy rename
-     * and before `mkdirs()`; this call may delete it (key-lost reset)
-     * or leave it untouched.
+     * and before `mkdirs()`; this call may quarantine it by rename
+     * (key-lost reset) or leave it untouched. It never deletes it.
      */
     fun resolveDatabaseKey(
         context: Context,
@@ -98,20 +101,36 @@ object DatabaseKeyStore {
             }
             TdlibDatabaseKey.Resolution.KeyLostReset -> {
                 // The stored blob is undecryptable, so the encrypted
-                // database it protects can never be opened again.
-                Log.w(TAG, "Stored TDLib database key is unrecoverable; resetting database (re-login required)")
-                AdbReporter.reportWarning(TAG, "TDLib database key lost; database reset, re-login required")
-                val fresh = TdlibDatabaseKey.generate()
-                if (wrappingKey != null && storeKey(context, fresh, wrappingKey, keyPref)) {
-                    dbDir.deleteRecursively()
-                    getPrefs(context).edit().remove(legacyPref).apply()
-                    fresh
-                } else {
-                    // Key unrecoverable AND replacement unpersistable: do
-                    // not wipe — leave the database for a later launch to
-                    // retry rather than destroying it with no way forward.
-                    Log.w(TAG, "Could not persist replacement TDLib database key; database left untouched")
+                // database it protects cannot be opened with any key
+                // we hold. Quarantine it by rename BEFORE replacing
+                // the stored blob: if the rename fails, blob and
+                // database stay exactly as they were and the next
+                // launch retries. Never delete the old session —
+                // a session-backup key restore can still reach it.
+                val quarantined =
+                    TdlibDatabaseKey.quarantineDatabaseDir(dbDir, System.currentTimeMillis())
+                if (dbDir.exists()) {
+                    Log.w(TAG, "Could not quarantine TDLib database; leaving it and the stored key untouched")
+                    AdbReporter.reportWarning(TAG, "TDLib database key lost; quarantine failed, database left untouched")
                     ByteArray(0)
+                } else {
+                    Log.w(TAG, "Stored TDLib database key is unrecoverable; database quarantined (re-login required)")
+                    AdbReporter.reportWarning(TAG, "TDLib database key lost; database quarantined, re-login required")
+                    if (quarantined != null) {
+                        Log.w(TAG, "Quarantined database kept at ${quarantined.name}")
+                    }
+                    val fresh = TdlibDatabaseKey.generate()
+                    if (wrappingKey != null && storeKey(context, fresh, wrappingKey, keyPref)) {
+                        getPrefs(context).edit().remove(legacyPref).apply()
+                        fresh
+                    } else {
+                        // Replacement key unpersistable: the old
+                        // database is safely quarantined and the old
+                        // blob still stored, so the next launch
+                        // retries the reset from a clean path.
+                        Log.w(TAG, "Could not persist replacement TDLib database key; retry next launch")
+                        ByteArray(0)
+                    }
                 }
             }
             TdlibDatabaseKey.Resolution.DeferUnencrypted -> {

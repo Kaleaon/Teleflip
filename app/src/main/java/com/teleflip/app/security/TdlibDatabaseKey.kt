@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.security
 
+import java.io.File
 import java.security.SecureRandom
 import javax.crypto.SecretKey
 
@@ -20,8 +21,12 @@ import javax.crypto.SecretKey
  * (see [DatabaseKeyStore]) and only the `v1.<iv>.<ciphertext>` blob is
  * kept in plain prefs. Losing the Keystore key therefore loses the
  * database key — the [Resolution.KeyLostReset] path covers that by
- * wiping the now-unopenable database and starting fresh (re-login;
- * messages re-sync from Telegram's servers).
+ * quarantining (renaming, never deleting) the now-unopenable
+ * database and starting fresh (re-login; messages re-sync from
+ * Telegram's servers). The quarantined copy stays on disk so a
+ * session-backup key restore or manual recovery can still reach
+ * the old session; deleting it is the user's call, not a launch
+ * side effect (Joe, Dec 24 2026: stay signed in across restarts).
  *
  * Migration: TDLib cannot re-key an existing database in place — opening
  * an unencrypted database with a key fails. So an existing database
@@ -52,8 +57,10 @@ object TdlibDatabaseKey {
 
         /**
          * A stored key blob exists but cannot be decrypted: the encrypted
-         * database it protects can never be opened again. Wipe the
-         * database, generate a fresh key, persist it, use it.
+         * database it protects cannot be opened with any key we hold.
+         * Quarantine it by rename (never delete), generate a fresh
+         * key, persist it, use it. If the rename fails, change
+         * nothing and retry next launch.
          */
         object KeyLostReset : Resolution
 
@@ -115,5 +122,30 @@ object TdlibDatabaseKey {
         if (!wrappingAvailable) return Resolution.DeferUnencrypted
         if (hadStoredBlob) return Resolution.KeyLostReset
         return if (dbExisted) Resolution.LegacyNoKey else Resolution.GenerateNew
+    }
+
+    /**
+     * Move [dbDir] aside to a sibling named
+     * `<name>.keylost-<timestampMillis>` (suffix `-2`, `-3`, ...
+     * while that name is taken) so a fresh database can start at
+     * the original path without destroying the old session.
+     * Returns the quarantine directory, or null when [dbDir] does
+     * not exist or the rename fails — the caller must treat a
+     * still-existing [dbDir] after this call as "do not proceed".
+     * Never deletes anything.
+     */
+    fun quarantineDatabaseDir(
+        dbDir: File,
+        timestampMillis: Long,
+    ): File? {
+        if (!dbDir.exists()) return null
+        val parent = dbDir.parentFile ?: return null
+        var target = File(parent, "${dbDir.name}.keylost-$timestampMillis")
+        var suffix = 2
+        while (target.exists()) {
+            target = File(parent, "${dbDir.name}.keylost-$timestampMillis-$suffix")
+            suffix++
+        }
+        return if (dbDir.renameTo(target)) target else null
     }
 }
