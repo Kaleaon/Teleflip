@@ -303,6 +303,25 @@ class InlineMediaLabelsTest {
         assertEquals("Sticker", InlineStickerLabel.subtitle(maskPoint = "eyes", needsRepainting = true))
         assertEquals("in a sticker set • downloaded", InlineStickerLabel.subtitle(hasStickerSet = true, isDownloaded = true))
         assertEquals("downloading", InlineStickerLabel.subtitle(isDownloading = true))
+        assertEquals(
+            "128 KB • downloading 25%",
+            InlineStickerLabel.subtitle(isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 32_768L),
+        )
+        assertEquals(
+            "128 KB • downloading 99%",
+            InlineStickerLabel.subtitle(isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 999_999L),
+        )
+        assertEquals("128 KB • downloading", InlineStickerLabel.subtitle(isDownloading = true, sizeBytes = 131_072L))
+        assertEquals("downloading", InlineStickerLabel.subtitle(isDownloading = true, downloadedBytes = 32_768L))
+        assertEquals(
+            "128 KB • downloaded",
+            InlineStickerLabel.subtitle(
+                isDownloaded = true,
+                isDownloading = true,
+                sizeBytes = 131_072L,
+                downloadedBytes = 32_768L,
+            ),
+        )
         assertEquals("downloaded", InlineStickerLabel.subtitle(isDownloaded = true, isDownloading = true))
         assertEquals(
             "512×512 • in a sticker set • with preview",

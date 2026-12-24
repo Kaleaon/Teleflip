@@ -288,7 +288,7 @@ private fun mapSticker(
                 isCustomEmoji = sticker?.fullType is TdApi.StickerFullTypeCustomEmoji,
                 isMask = sticker?.fullType is TdApi.StickerFullTypeMask,
                 hasThumbnail = sticker?.thumbnail != null,
-                sizeBytes = sticker?.sticker?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                sizeBytes = fileSizeBytes(sticker?.sticker),
                 thumbnailWidth = thumb.first,
                 thumbnailHeight = thumb.second,
                 thumbnailSizeBytes = thumb.third,
@@ -306,6 +306,7 @@ private fun mapSticker(
                 isDownloading = sticker?.sticker?.local?.isDownloadingActive == true,
                 thumbnailIsDownloaded = sticker?.thumbnail?.file?.local?.isDownloadingCompleted == true,
                 thumbnailIsDownloading = sticker?.thumbnail?.file?.local?.isDownloadingActive == true,
+                downloadedBytes = sticker?.sticker?.local?.downloadedSize ?: 0L,
             ),
     )
 }

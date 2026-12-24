@@ -3,7 +3,7 @@ package com.teleflip.app.model
 import java.util.Locale
 
 /**
- * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644, 646, 653, 663). The
+ * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644, 646, 653, 663, 670). The
  * subtitle was the constant "Sticker" while the sticker's
  * dimensions and file size,
  * format (animated, video, or static), kind (custom emoji or
@@ -18,7 +18,10 @@ import java.util.Locale
  * is never stored or shown) and whether the sticker file
  * is already downloaded on this device (or is actively
  * downloading, slice 653; slice 663 adds the thumbnail
- * file's own downloaded/downloading state) were likewise dropped, so
+ * file's own downloaded/downloading state; slice 670: the
+ * sticker file's downloaded byte count, so a downloading
+ * sticker showed a bare "downloading" with no progress) were
+ * likewise dropped, so
  * every drawer row looked identical before sending. Defaults
  * keep the old constant row; non-positive dimensions and
  * unknown/non-positive size add nothing. Display only;
@@ -51,6 +54,7 @@ object InlineStickerLabel {
         isDownloading: Boolean = false,
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
+        downloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         if (width > 0 && height > 0) parts += "$width×$height"
@@ -72,7 +76,7 @@ object InlineStickerLabel {
             val premiumSize = SharedMediaPolicy.sizeLabel(premiumAnimationSizeBytes)
             parts += if (premiumSize.isEmpty()) "with premium animation" else "premium animation $premiumSize"
         }
-        parts.addAll(setLabels(hasStickerSet, isDownloaded, isDownloading))
+        parts.addAll(setLabels(hasStickerSet, isDownloaded, isDownloading, sizeBytes, downloadedBytes))
         InlineThumbnailLabel.label(
             hasThumbnail,
             thumbnailWidth,
@@ -110,16 +114,29 @@ object InlineStickerLabel {
         hasStickerSet: Boolean,
         isDownloaded: Boolean,
         isDownloading: Boolean,
+        sizeBytes: Long,
+        downloadedBytes: Long,
     ): List<String> =
         listOfNotNull(
             if (hasStickerSet) "in a sticker set" else null,
             // Downloaded wins if TDLib ever reports both states.
             when {
                 isDownloaded -> "downloaded"
-                isDownloading -> "downloading"
+                isDownloading -> downloadingLabel(sizeBytes, downloadedBytes)
                 else -> null
             },
         )
+
+    // Percent only with a known total and some bytes in; capped
+    // at 99 while still downloading so it never reads complete.
+    private fun downloadingLabel(
+        sizeBytes: Long,
+        downloadedBytes: Long,
+    ): String {
+        if (sizeBytes <= 0L || downloadedBytes <= 0L) return "downloading"
+        val percent = (minOf(downloadedBytes, sizeBytes) * 100L / sizeBytes).coerceIn(0L, 99L)
+        return "downloading $percent%"
+    }
 
     private val MASK_POINTS = setOf("forehead", "eyes", "mouth", "chin")
 }
