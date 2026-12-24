@@ -186,7 +186,7 @@ class ForwardSaveDialogsTest {
     }
 
     @Test
-    @Config(sdk = [29])
+    @Config(sdk = [27])
     fun saveMessageToDevice_sdCardStorage_offloadsCopyToIoDispatcher() {
         val sdRoot = tempFolder.newFolder("AB12-CD34")
         val sdAppFiles = File(sdRoot, "Android/data/com.teleflip.app/files").apply { mkdirs() }

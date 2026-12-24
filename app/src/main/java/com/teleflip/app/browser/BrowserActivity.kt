@@ -741,6 +741,9 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
      * failure and short streams alike, so the next tap resumes it.
      */
     internal fun resolveDownloadDirectory(): File {
+        if (StorageManager.getRequestedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD) {
+            return StorageManager.getDownloadDirectory(this)
+        }
         val extraPath = intent?.getStringExtra(EXTRA_DOWNLOAD_DIR_PATH)?.takeIf { it.isNotBlank() }
         if (extraPath != null) {
             val dir = File(extraPath)

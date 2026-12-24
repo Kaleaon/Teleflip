@@ -26,10 +26,12 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 class StorageManagerTest {
     private lateinit var context: Context
+    private lateinit var originalDetector: (Context) -> File?
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        originalDetector = StorageManager.sdCardDetector
         StorageManager.invalidateCache()
         StorageManager.timeProvider = System::currentTimeMillis
         StorageManager.sdRefreshDispatcher = kotlinx.coroutines.Dispatchers.IO
@@ -37,6 +39,7 @@ class StorageManagerTest {
 
     @After
     fun tearDown() {
+        StorageManager.sdCardDetector = originalDetector
         StorageManager.timeProvider = System::currentTimeMillis
         StorageManager.sdRefreshDispatcher = kotlinx.coroutines.Dispatchers.IO
         StorageManager.invalidateCache()
@@ -423,5 +426,6 @@ class StorageManagerTest {
         assertEquals(File(root, "Download"), StorageManager.getDownloadDirectory(context))
         assertTrue(StorageManager.getFilesDirectory(context).absolutePath.startsWith(sdFiles.absolutePath + "/"))
         assertFalse(StorageManager.getDownloadDirectory(context).absolutePath.contains("Android/data"))
+        assertEquals(File(sdFiles.parentFile, "cache"), StorageManager.getCacheDirectory(context))
     }
 }

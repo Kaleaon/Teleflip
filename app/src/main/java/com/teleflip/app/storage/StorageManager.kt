@@ -115,6 +115,7 @@ object StorageManager {
 
     private val cacheMigrationScheduled = AtomicBoolean(false)
     private val fallbackWarningShown = AtomicBoolean(false)
+    private val fallbackCachePruneScheduled = AtomicBoolean(false)
 
     internal var cacheMigrator: (File, File) -> Int = ::migrateInternalCacheTo
 
@@ -555,9 +556,12 @@ object StorageManager {
      * known internal-cache contents over (once per process).
      */
     fun getCacheDirectory(context: Context): File {
-        val internalCacheDir = context.cacheDir
+        val internalCacheDir = context.cacheDir ?: File(context.filesDir, "cache")
         val target = resolveSdCacheDirectory(context) ?: internalCacheDir
-        if (target == internalCacheDir && getRequestedStorageType(context) == StorageLocationType.SD_CARD) warnSdFallback(context)
+        if (target == internalCacheDir && getRequestedStorageType(context) == StorageLocationType.SD_CARD) {
+            warnSdFallback(context)
+            scheduleFallbackCachePrune(internalCacheDir)
+        }
         if (!target.exists()) {
             target.mkdirs()
         }
@@ -565,6 +569,27 @@ object StorageManager {
             migrateCacheOnce(internalCacheDir, target)
         }
         return target
+    }
+
+    /** Only derived, re-creatable cache entries; never recordings, exports, chat DB or user files. */
+    private fun scheduleFallbackCachePrune(root: File) {
+        if (!fallbackCachePruneScheduled.compareAndSet(false, true)) return
+        sdRefreshScope.launch(sdRefreshDispatcher) {
+            try {
+                val cutoff = System.currentTimeMillis() - 120_000L
+                val files = listOf("image_cache", "tts", "vision").flatMap { name ->
+                    File(root, name).listFiles()?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }.orEmpty()
+                }
+                var total = files.sumOf { it.length() }
+                for (file in files.sortedBy { it.lastModified() }) {
+                    if (total <= 64L * BYTES_PER_MB) break
+                    val bytes = file.length()
+                    if (file.lastModified() < cutoff && file.delete()) total -= bytes
+                }
+            } finally {
+                fallbackCachePruneScheduled.set(false)
+            }
+        }
     }
 
     /** Named cache subdir (e.g. "voice_recordings", "tts", "vision"), created. */
@@ -596,7 +621,7 @@ object StorageManager {
      */
     internal fun getKnownCacheDirectories(context: Context): List<File> {
         val dirs = LinkedHashMap<String, File>()
-        val internal = context.cacheDir
+        val internal = context.cacheDir ?: File(context.filesDir, "cache")
         dirs[internal.absolutePath] = internal
         try {
             val externalDirs = ContextCompat.getExternalCacheDirs(context)
@@ -619,14 +644,13 @@ object StorageManager {
     }
 
     /**
-     * SD cache dir, first hit wins: a non-primary `getExternalCacheDirs`
-     * entry, else the `cache` sibling of the detected SD files dir.
+     * SD cache dir derived from the same selected volume as TDLib media.
      * Null when the storage type is not SD or no SD cache dir resolves.
      */
     private fun resolveSdCacheDirectory(context: Context): File? {
         if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return null
         val sdFilesDir = detectSdCardDirectory(context)
-        if (sdFilesDir != null) {
+        if (sdFilesDir != null && sdFilesDir.isDirectory && sdFilesDir.canWrite()) {
             val derived = cacheDirForFilesDir(sdFilesDir)
             if ((derived.mkdirs() || derived.exists()) && derived.canWrite()) {
                 return derived
