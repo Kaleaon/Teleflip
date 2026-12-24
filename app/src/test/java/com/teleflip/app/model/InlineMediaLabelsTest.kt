@@ -272,6 +272,8 @@ class InlineMediaLabelsTest {
         assertEquals("", InlineVoiceNoteLabel.subtitle(transcriptState = "unknown"))
         assertEquals("with waveform (1 byte)", InlineVoiceNoteLabel.subtitle(waveformBytes = 1))
         assertEquals("", InlineVoiceNoteLabel.subtitle(waveformBytes = -3))
+        assertEquals("0:09 • downloading", InlineVoiceNoteLabel.subtitle(durationSeconds = 9, isDownloading = true))
+        assertEquals("downloaded", InlineVoiceNoteLabel.subtitle(isDownloaded = true, isDownloading = true))
     }
 
     @Test

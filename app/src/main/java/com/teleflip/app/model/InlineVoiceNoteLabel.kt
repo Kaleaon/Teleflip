@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline voice-note result subtitle (slices 609, 618, 630, 642, 651). The row
+ * Inline voice-note result subtitle (slices 609, 618, 630, 642, 651, 658). The row
  * showed only the duration while the note's mime type, file
  * size, waveform, and transcript presence were dropped
  * at mapping, so a large transcribed note read exactly like a
@@ -14,7 +14,9 @@ package com.teleflip.app.model
  * error. Slice 642: the waveform was presence-only, so a coarse
  * waveform read like a detailed one; its byte count now shows
  * (the array is 5-bit packed, so bytes, not points). Display only; nothing is opened,
- * fetched, or marked read. Slice 651: whether the note is already downloaded was dropped too (like sticker/animation/video/audio/document rows).
+ * fetched, or marked read. Slice 651: whether the note is already downloaded was dropped too
+ * (like sticker/animation/video/audio/document rows), as was whether
+ * it is actively downloading (slice 658).
  */
 object InlineVoiceNoteLabel {
     fun subtitle(
@@ -25,6 +27,7 @@ object InlineVoiceNoteLabel {
         transcriptState: String = "",
         sizeBytes: Long = 0L,
         isDownloaded: Boolean = false,
+        isDownloading: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val duration = InlineBotPolicy.formatDuration(durationSeconds)
@@ -40,7 +43,11 @@ object InlineVoiceNoteLabel {
             "pending" -> parts += "transcript pending"
             "failed" -> parts += "transcript failed"
         }
-        if (isDownloaded) parts += "downloaded"
+        // Downloaded wins if TDLib ever reports both states.
+        when {
+            isDownloaded -> parts += "downloaded"
+            isDownloading -> parts += "downloading"
+        }
         return parts.joinToString(" • ")
     }
 }
