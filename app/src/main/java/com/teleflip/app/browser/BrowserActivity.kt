@@ -198,16 +198,14 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
     private val fileChooserController = BrowserFileChooserController(this, ::announce, fileChooserLauncher::launch)
     private var systemFontScale: Float = 1.0f
 
-    // Font-size setting (parity B6): same wrap as MainActivity so
-    // browser chrome follows the chosen size; pages keep their zoom.
+    // Font-size setting (parity B6): chrome follows the chosen size; pages keep zoom.
     override fun attachBaseContext(newBase: Context) {
         systemFontScale = newBase.resources.configuration.fontScale
         super.attachBaseContext(FontSizeApplier.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Stored theme BEFORE super.onCreate(), or the window keeps
-        // the manifest theme (1.1.0 scope, Joe-reported 1.0.7 bug (f)).
+        // Stored theme BEFORE super.onCreate() (1.1.0 scope, Joe-reported 1.0.7 bug (f)).
         val themePaletteId = intent?.getStringExtra(EXTRA_THEME_PALETTE_ID)
         if (!themePaletteId.isNullOrBlank()) {
             ThemeApplier.applyTheme(this, themePaletteId)
@@ -337,9 +335,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         ) {
             return true
         }
-        if (addressBarFocused) {
-            return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) || super.dispatchKeyEvent(event)
-        }
+        if (addressBarFocused) return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) || super.dispatchKeyEvent(event)
         if (dispatchPageKey(event, controller.mode, nativeTextInputActive, ::modeControllers.isInitialized, { modeControllers }, ::handleBrowserKey)) {
             return true
         }
