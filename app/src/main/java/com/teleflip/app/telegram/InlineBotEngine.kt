@@ -385,6 +385,7 @@ class InlineBotEngine(
                     animationPreviewHeight = animPreview.second,
                     animationPreviewSizeBytes = animPreview.third,
                     photoSizesCount = game?.photo?.sizes.orEmpty().filterNotNull().size,
+                    photoHasProgressiveSizes = largest?.progressiveSizes?.isNotEmpty() == true,
                 ),
         )
     }
@@ -552,6 +553,7 @@ class InlineBotEngine(
                     previewHeight = mini?.height ?: 0,
                     previewSizeBytes = mini?.data?.size?.toLong() ?: 0L,
                     sizesCount = result.photo?.sizes.orEmpty().filterNotNull().size,
+                    hasProgressiveSizes = largest?.progressiveSizes?.isNotEmpty() == true,
                 ),
         )
     }

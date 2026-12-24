@@ -15,10 +15,7 @@ class InlineBotPolicyTest {
         assertNull(InlineBotPolicy.parseComposePrefix("@123 query"))
         assertNull(InlineBotPolicy.parseComposePrefix("mention @gif cat"))
 
-        assertEquals(
-            ParsedInlineQuery(username = "gif", query = ""),
-            InlineBotPolicy.parseComposePrefix("@gif "),
-        )
+        assertEquals(ParsedInlineQuery(username = "gif", query = ""), InlineBotPolicy.parseComposePrefix("@gif "))
         assertEquals(
             ParsedInlineQuery(username = "wiki", query = "kotlin coroutines"),
             InlineBotPolicy.parseComposePrefix("@wiki kotlin coroutines"),
@@ -221,7 +218,7 @@ class InlineBotPolicyTest {
             InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoHasPreview = true),
         )
         assertEquals(
-            "photo 800×600, 3 sizes",
+            "photo 800×600, 3 sizes, progressive",
             InlineBotPolicy.gameSubtitle(
                 "Chess",
                 "",
@@ -229,6 +226,7 @@ class InlineBotPolicyTest {
                 photoWidth = 800,
                 photoHeight = 600,
                 photoSizesCount = 3,
+                photoHasProgressiveSizes = true,
             ),
         )
         assertEquals(
@@ -391,9 +389,9 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals("with preview", InlinePhotoLabel.subtitle("", hasMinithumbnail = true, previewWidth = -1, previewSizeBytes = -1L))
-        assertEquals("1280×960 • 3 sizes", InlinePhotoLabel.subtitle("", width = 1280, height = 960, sizesCount = 3))
+        assertEquals("1280×960 • 3 sizes • progressive", InlinePhotoLabel.subtitle("", 1280, 960, sizesCount = 3, hasProgressiveSizes = true))
         assertEquals("1280×960", InlinePhotoLabel.subtitle("", width = 1280, height = 960, sizesCount = 1))
-        assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc", sizesCount = -1))
+        assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc", sizesCount = -1, hasProgressiveSizes = false))
     }
 
     @Test

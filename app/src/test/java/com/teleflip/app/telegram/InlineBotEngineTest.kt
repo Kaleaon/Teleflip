@@ -247,7 +247,7 @@ class InlineBotEngineTest {
         )
         assertEquals(listOf(303), downloadedIds)
         assertEquals("Desc • https://example.com • thumbnail 320×180, 24 KB", mapped[0].subtitle)
-        assertEquals("Photo Desc • 1280×960 • 2.0 MB • 3 sizes • with stickers • preview 40×30, 2 KB", mapped[1].subtitle)
+        assertEquals("Photo Desc • 1280×960 • 2.0 MB • 3 sizes • progressive • with stickers • preview 40×30, 2 KB", mapped[1].subtitle)
         assertEquals("Cat GIF" to "0:04 • 3.0 MB • preview 160×160, 8 KB", mapped[2].title to mapped[2].subtitle)
         assertEquals(
             "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • preview 160×160, 8 KB",
@@ -263,7 +263,7 @@ class InlineBotEngineTest {
         assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, 24 KB", mapped[10].title to mapped[10].subtitle)
         val gameRow =
             "Chess" to
-                "Play chess • chess_game • photo 800×600, 120 KB, 2 sizes, with stickers, preview 40×30, 2 KB • " +
+                "Play chess • chess_game • photo 800×600, 120 KB, 2 sizes, progressive, with stickers, preview 40×30, 2 KB • " +
                 "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers, preview 160×160, 8 KB"
         assertEquals(gameRow, mapped[11].title to mapped[11].subtitle)
     }
@@ -426,14 +426,14 @@ class InlineBotEngineTest {
     private fun gamePhotoSizes(): Array<TdApi.PhotoSize> =
         arrayOf(
             TdApi.PhotoSize("s", TdApi.File(0, 1024L, 30_720L, null, null), 320, 240, null),
-            TdApi.PhotoSize("x", TdApi.File(0, 1024L, 122_880L, null, null), 800, 600, null),
+            TdApi.PhotoSize("x", TdApi.File(0, 1024L, 122_880L, null, null), 800, 600, intArrayOf(10_240, 61_440)),
         )
 
     private fun photoSizes(file: TdApi.File): Array<TdApi.PhotoSize> =
         arrayOf(
             TdApi.PhotoSize("s", file, 320, 240, null),
             TdApi.PhotoSize("m", file, 800, 600, null),
-            TdApi.PhotoSize("x", file, 1280, 960, null),
+            TdApi.PhotoSize("x", file, 1280, 960, intArrayOf(10_240, 524_288)),
         )
 
     private fun gameAnimFile(): TdApi.File = TdApi.File(0, 1024L, 1_048_576L, null, null)

@@ -1,9 +1,9 @@
 package com.teleflip.app.model
 
 /**
- * Inline photo result subtitle (slices 604, 619, 625, 635). The
+ * Inline photo result subtitle (slices 604, 619, 625, 635, 636). The
  * photo's largest size dimensions and file size, how many
- * sizes it carries, sticker
+ * sizes it carries, whether that size loads progressively, sticker
  * overlay flag, and minithumbnail presence (now with its
  * dimensions and embedded data size) were dropped at
  * mapping, so the drawer row showed
@@ -25,6 +25,7 @@ object InlinePhotoLabel {
         previewHeight: Int = 0,
         previewSizeBytes: Long = 0L,
         sizesCount: Int = 0,
+        hasProgressiveSizes: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -33,6 +34,7 @@ object InlinePhotoLabel {
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty() && size !in parts) parts += size
         if (sizesCount > 1) parts += "$sizesCount sizes"
+        if (hasProgressiveSizes) parts += "progressive"
         if (hasStickers) parts += "with stickers"
         InlineThumbnailLabel.label(hasMinithumbnail, previewWidth, previewHeight, previewSizeBytes, "preview")
             ?.let { parts += it }
