@@ -7,6 +7,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class AccountSlotPolicyTest {
     @Test
@@ -190,5 +192,106 @@ class AccountSlotPolicyTest {
         // Junk slots normalize to primary, like every other name.
         assertEquals(null, AccountSlotPolicy.chatCacheDirName(0))
         assertEquals(null, AccountSlotPolicy.chatCacheDirName(99))
+    }
+
+    @Test
+    fun orphanedDatabaseDirIsTheSingleOtherApiIdDirForTheSlot() {
+        assertEquals(
+            "tdlib_111",
+            AccountSlotPolicy.orphanedDatabaseDirName(
+                "tdlib_222",
+                1,
+                listOf("tdlib_111", "Telegram", "settings"),
+            ),
+        )
+        assertEquals(
+            "tdlib_111_acct2",
+            AccountSlotPolicy.orphanedDatabaseDirName(
+                "tdlib_222_acct2",
+                2,
+                listOf("tdlib_111", "tdlib_111_acct2", "tdlib_111_acct3"),
+            ),
+        )
+    }
+
+    @Test
+    fun orphanedDatabaseDirRefusesAmbiguousOrForeignDirs() {
+        // Two candidates: never guess between real sessions.
+        assertNull(
+            AccountSlotPolicy.orphanedDatabaseDirName(
+                "tdlib_222",
+                1,
+                listOf("tdlib_111", "tdlib_333"),
+            ),
+        )
+        // Another slot's dir, the legacy dir, and a quarantined
+        // key-lost dir are not orphans for this slot.
+        assertNull(
+            AccountSlotPolicy.orphanedDatabaseDirName(
+                "tdlib_222",
+                1,
+                listOf("tdlib_111_acct2", "tdlib", "tdlib_111.keylost-20261224"),
+            ),
+        )
+        // The target itself is not its own orphan.
+        assertNull(
+            AccountSlotPolicy.orphanedDatabaseDirName("tdlib_222", 1, listOf("tdlib_222")),
+        )
+    }
+
+    @Test
+    fun adoptOrphanedDatabaseDirRenamesSessionOntoMissingTarget() {
+        val filesDir = Files.createTempDirectory("teleflip-adopt").toFile()
+        try {
+            val orphan = File(filesDir, "tdlib_111").apply { mkdirs() }
+            File(orphan, "db.sqlite").writeText("session")
+            assertEquals(
+                "tdlib_111",
+                AccountSlotPolicy.adoptOrphanedDatabaseDir(filesDir, "tdlib_222", 1),
+            )
+            assertEquals("session", File(filesDir, "tdlib_222/db.sqlite").readText())
+            assertFalse(orphan.exists())
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun adoptOrphanedDatabaseDirReplacesOnlyAnEmptyTarget() {
+        val filesDir = Files.createTempDirectory("teleflip-adopt").toFile()
+        try {
+            val orphan = File(filesDir, "tdlib_111").apply { mkdirs() }
+            File(orphan, "db.sqlite").writeText("session")
+            File(filesDir, "tdlib_222").mkdirs()
+            assertEquals(
+                "tdlib_111",
+                AccountSlotPolicy.adoptOrphanedDatabaseDir(filesDir, "tdlib_222", 1),
+            )
+            assertEquals("session", File(filesDir, "tdlib_222/db.sqlite").readText())
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun adoptOrphanedDatabaseDirLeavesNonEmptyTargetAndEmptyOrphansAlone() {
+        val filesDir = Files.createTempDirectory("teleflip-adopt").toFile()
+        try {
+            val orphan = File(filesDir, "tdlib_111").apply { mkdirs() }
+            File(orphan, "db.sqlite").writeText("old session")
+            val target = File(filesDir, "tdlib_222").apply { mkdirs() }
+            File(target, "db.sqlite").writeText("current session")
+            assertNull(AccountSlotPolicy.adoptOrphanedDatabaseDir(filesDir, "tdlib_222", 1))
+            assertEquals("current session", File(target, "db.sqlite").readText())
+            assertEquals("old session", File(orphan, "db.sqlite").readText())
+            // An empty orphan holds no session; nothing to adopt.
+            target.deleteRecursively()
+            orphan.deleteRecursively()
+            orphan.mkdirs()
+            assertNull(AccountSlotPolicy.adoptOrphanedDatabaseDir(filesDir, "tdlib_222", 1))
+            assertTrue(orphan.exists())
+        } finally {
+            filesDir.deleteRecursively()
+        }
     }
 }

@@ -81,6 +81,24 @@ class AuthStateFlow(
                 if (shouldRenameLegacy) {
                     legacyDbDir.renameTo(targetDbDir)
                 }
+                // Stay signed in (Joe, Dec 24 2026): if the configured
+                // apiId changed, the target dir is new/empty while the
+                // real session sits in the old apiId's dir — adopt that
+                // single orphan instead of starting logged out. Runs
+                // before the encryption key resolves so the adopted
+                // dir counts as the existing database.
+                val adoptedDbDir =
+                    com.teleflip.app.model.AccountSlotPolicy.adoptOrphanedDatabaseDir(
+                        context.filesDir,
+                        targetDbDir.name,
+                        accountSlot,
+                    )
+                if (adoptedDbDir != null) {
+                    com.teleflip.app.report.AdbReporter.reportInfo(
+                        tag,
+                        "Adopted existing session database from a previous API ID configuration; staying signed in.",
+                    )
+                }
                 // SEC-03: encrypt the TDLib database. Fresh installs get a
                 // Keystore-wrapped random key; existing unencrypted databases
                 // keep running unencrypted (TDLib cannot re-key in place)
