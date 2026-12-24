@@ -266,6 +266,7 @@ object InlineBotPolicy {
      * identical; a [url] repeating the description is not shown
      * twice. Display only; nothing is opened or fetched.
      */
+    @Suppress("LongParameterList")
     fun articleSubtitle(
         description: String,
         url: String = "",
@@ -274,13 +275,23 @@ object InlineBotPolicy {
         thumbnailHeight: Int = 0,
         thumbnailSizeBytes: Long = 0L,
         thumbnailFormat: String = "",
+        thumbnailIsDownloaded: Boolean = false,
+        thumbnailIsDownloading: Boolean = false,
     ): String {
         val about = description.trim()
         val link = url.trim().takeUnless { it == about }.orEmpty()
         val parts = mutableListOf<String>()
         if (about.isNotEmpty()) parts += about
         if (link.isNotEmpty()) parts += link
-        InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, format = thumbnailFormat)?.let { parts += it }
+        InlineThumbnailLabel.label(
+            hasThumbnail,
+            thumbnailWidth,
+            thumbnailHeight,
+            thumbnailSizeBytes,
+            format = thumbnailFormat,
+            isDownloaded = thumbnailIsDownloaded,
+            isDownloading = thumbnailIsDownloading,
+        )?.let { parts += it }
         return parts.joinToString(" • ")
     }
 

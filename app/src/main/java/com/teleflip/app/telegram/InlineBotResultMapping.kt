@@ -39,6 +39,8 @@ internal fun mapInlineBotResult(
                         thumbnailHeight = thumb.second,
                         thumbnailSizeBytes = thumb.third,
                         thumbnailFormat = thumbnailFormatName(result.thumbnail),
+                        thumbnailIsDownloaded = result.thumbnail?.file?.local?.isDownloadingCompleted == true,
+                        thumbnailIsDownloading = result.thumbnail?.file?.local?.isDownloadingActive == true,
                     ),
             )
         }

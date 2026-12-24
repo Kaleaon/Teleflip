@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline result thumbnail detail (slices 620, 622, 623, 624, 625, 626, 637).
+ * Inline result thumbnail detail (slices 620, 622, 623, 624, 625, 626, 637, 661).
  * Article, contact, location, venue, sticker, audio
  * album-cover, video, photo, document, animation and game
  * preview thumbnails carry dimensions, a file size and a
@@ -9,10 +9,14 @@ package com.teleflip.app.model
  * dropped at mapping, so every thumbnail read as a bare
  * "with thumbnail" before sending. Defaults keep old rows
  * identical; non-positive dimensions, an unknown format and
- * unknown or non-positive size add nothing. Display only; the
- * thumbnail is never fetched.
+ * unknown or non-positive size add nothing. Slice 661: the
+ * thumbnail file's own downloaded/downloading state was also
+ * dropped, so an already-local thumbnail read like one still
+ * remote; downloaded wins when both are set. Display only;
+ * the thumbnail is never fetched.
  */
 object InlineThumbnailLabel {
+    @Suppress("LongParameterList")
     fun label(
         hasThumbnail: Boolean,
         width: Int = 0,
@@ -20,6 +24,8 @@ object InlineThumbnailLabel {
         sizeBytes: Long = 0L,
         noun: String = "thumbnail",
         format: String = "",
+        isDownloaded: Boolean = false,
+        isDownloading: Boolean = false,
     ): String? {
         if (!hasThumbnail) return null
         val details = mutableListOf<String>()
@@ -28,6 +34,10 @@ object InlineThumbnailLabel {
         if (kind in FORMATS) details += kind
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty()) details += size
+        when {
+            isDownloaded -> details += "downloaded"
+            isDownloading -> details += "downloading"
+        }
         return if (details.isEmpty()) "with $noun" else "$noun " + details.joinToString(", ")
     }
 

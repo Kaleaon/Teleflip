@@ -250,6 +250,14 @@ class InlineBotPolicyTest {
             InlineBotPolicy.articleSubtitle("Desc", hasThumbnail = true, thumbnailSizeBytes = 24_576L, thumbnailFormat = "bmp"),
         )
         assertEquals("", InlineBotPolicy.articleSubtitle("", url = ""))
+        assertEquals(
+            "Desc • thumbnail downloaded",
+            InlineBotPolicy.articleSubtitle("Desc", hasThumbnail = true, thumbnailIsDownloaded = true, thumbnailIsDownloading = true),
+        )
+        assertEquals(
+            "Desc • thumbnail 320×180, downloading",
+            InlineBotPolicy.articleSubtitle("Desc", hasThumbnail = true, thumbnailWidth = 320, thumbnailHeight = 180, thumbnailIsDownloading = true),
+        )
     }
 
     @Test
