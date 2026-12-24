@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -8,6 +9,11 @@ import android.widget.Toast
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.storage.MediaSaveDestination
+import com.teleflip.app.storage.MediaSaveTarget
+import com.teleflip.app.storage.MediaStoreSaver
+import com.teleflip.app.storage.SdPublicDownloads
+import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +61,7 @@ class FileUpdateFlow(
     private val localFilePath: (TdApi.File) -> String?,
     private val clearPendingDownload: (Int) -> Unit,
     private val updateWallpaperFilePath: (Int, String?) -> Unit = { _, _ -> },
+    private val trimTdMediaCache: () -> Unit = {},
 ) {
     // Auto-save bookkeeping (Joe, Dec 24 2026): each file id is
     // attempted once per process, and failure notices coalesce
@@ -118,7 +125,7 @@ class FileUpdateFlow(
         updateWallpaperFilePath(file.id, path)
         updateIndexedChatAvatars(file.id, path)
         updateIndexedMessages(file.id, path)
-        if (path != null) maybeAutoSaveToDownloads(file.id, path)
+        if (path != null && !maybeAutoSaveToDownloads(file.id, path)) trimTdMediaCache()
     }
 
     /**
@@ -132,57 +139,53 @@ class FileUpdateFlow(
     private fun maybeAutoSaveToDownloads(
         fileId: Int,
         path: String,
-    ) {
+    ): Boolean {
         val shouldSave =
             AutoSaveDownloadsPolicy.shouldAutoSave(
                 enabled = StorageManager.isSaveToDownloadsEnabled(context),
                 isMessageMedia = fileReferenceIndex.chatIdsForMessageFile(fileId).isNotEmpty(),
                 isAvatar = fileReferenceIndex.chatIdsForAvatar(fileId).isNotEmpty(),
             )
-        if (!shouldSave || !autoSaveAttemptedFileIds.add(fileId)) return
-        scope.launch(Dispatchers.IO) { autoSaveToDownloads(path) }
+        if (!shouldSave) return false
+        if (!autoSaveAttemptedFileIds.add(fileId)) return true
+        scope.launch(Dispatchers.IO) {
+            try {
+                autoSaveToDownloads(path)
+            } finally {
+                trimTdMediaCache()
+            }
+        }
+        return true
     }
 
     private fun autoSaveToDownloads(path: String) {
-        var partial: File? = null
         try {
             val source = File(path)
             if (!source.isFile) return
-            val directory = StorageManager.getDownloadDirectory(context)
-            if (!AutoSaveDownloadsPolicy.hasRoomFor(directory.usableSpace, source.length())) {
-                notifyAutoSaveFailure(storageFull = true)
-                return
+            val mime = MediaSaveTarget.mimeTypeFor(source.extension, "application/octet-stream")
+            when {
+                StorageManager.getRequestedStorageType(context) == StorageLocationType.SD_CARD ->
+                    SdPublicDownloads.saveFile(context, source, source.name, mime)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                    val target = MediaSaveDestination(MediaSaveTarget.COLLECTION_DOWNLOADS, "Download", mime)
+                    if (MediaStoreSaver.saveFile(context, source, source.name, target) == null) {
+                        throw java.io.IOException("Public Downloads write failed")
+                    }
+                }
+                else -> {
+                    val directory = StorageManager.getDownloadDirectory(context)
+                    if (!AutoSaveDownloadsPolicy.hasRoomFor(directory.usableSpace, source.length())) {
+                        notifyAutoSaveFailure(storageFull = true)
+                        return
+                    }
+                    SdPublicDownloads.saveRaw(directory, source.name, source.length()) { source.inputStream() }
+                }
             }
-            val destination = autoSaveDestination(directory, source) ?: return
-            partial = destination
-            source.copyTo(destination)
             autoSaveFailureGate.reset()
         } catch (e: Exception) {
-            // Never leave a truncated copy behind to be mistaken
-            // for the saved file (or to block a later retry).
-            partial?.let { runCatching { it.delete() } }
             Log.w(tag, "Could not save downloaded media: ${e.message}")
             notifyAutoSaveFailure(storageFull = isNoSpaceFailure(e))
         }
-    }
-
-    /**
-     * First free destination for [source]: the plain name when
-     * free or already holding an identical-size copy (null =
-     * nothing to do), else "name (n).ext" — a same-name file is
-     * never clobbered and a partial copy never blocks the save.
-     */
-    private fun autoSaveDestination(
-        directory: File,
-        source: File,
-    ): File? {
-        for (attempt in 0 until AutoSaveDownloadsPolicy.MAX_NAME_ATTEMPTS) {
-            val candidate = File(directory, AutoSaveDownloadsPolicy.candidateName(source.name, attempt))
-            if (!candidate.exists()) return candidate
-            if (candidate.length() == source.length()) return null
-        }
-        notifyAutoSaveFailure(storageFull = false)
-        return null
     }
 
     private fun isNoSpaceFailure(error: Exception): Boolean {
@@ -193,7 +196,9 @@ class FileUpdateFlow(
 
     private fun notifyAutoSaveFailure(storageFull: Boolean) {
         if (!autoSaveFailureGate.tryAcquire(System.currentTimeMillis())) return
-        val message = AutoSaveDownloadsPolicy.failureMessage(storageFull)
+        val message = if (StorageManager.getRequestedStorageType(context) == StorageLocationType.SD_CARD && !storageFull) {
+            SdPublicDownloads.GRANT_HELP
+        } else AutoSaveDownloadsPolicy.failureMessage(storageFull)
         Log.w(tag, message)
         runCatching {
             Handler(Looper.getMainLooper()).post {

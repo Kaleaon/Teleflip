@@ -106,29 +106,14 @@ class ChatOpsFlow(
         scope.launch(Dispatchers.IO) {
             var localFreedBytes = 0L
             try {
-                val cacheDir = context.cacheDir
-                cacheDir?.listFiles()?.forEach { file ->
-                    // The persistent chat cache lives in this dir too
-                    // (bug (b)) and survives a media-cache clear: only
-                    // the size cap (or a future explicit clear) drops
-                    // it — Settings "Clear cache" must not silently
-                    // wipe the chats Joe asked to keep.
-                    if (ChatCacheStore.ownsEntry(file.name)) return@forEach
-                    localFreedBytes += file.length()
-                    file.deleteRecursively()
-                }
-                val sdCacheDir = StorageManager.getCacheDirectory(context)
-                if (sdCacheDir != cacheDir) {
-                    sdCacheDir.listFiles()?.forEach { file ->
-                        if (ChatCacheStore.ownsEntry(file.name)) return@forEach
-                        localFreedBytes += file.length()
-                        file.deleteRecursively()
+                for (root in StorageManager.getKnownCacheDirectories(context)) {
+                    // Sweep only actual cache roots; never filesDir, TDLib session DB or exports.
+                    root.listFiles()?.forEach { file ->
+                        if (!ChatCacheStore.ownsEntry(file.name)) {
+                            localFreedBytes += file.length()
+                            file.deleteRecursively()
+                        }
                     }
-                }
-                val extCache = context.externalCacheDir
-                extCache?.listFiles()?.forEach { file ->
-                    localFreedBytes += file.length()
-                    file.deleteRecursively()
                 }
                 val client = tdClient()
                 if (client == null) {

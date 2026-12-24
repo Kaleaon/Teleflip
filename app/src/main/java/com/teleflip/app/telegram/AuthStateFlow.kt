@@ -128,7 +128,9 @@ class AuthStateFlow(
                     targetDbDir.mkdirs()
                 }
                 val dbDir = targetDbDir.absolutePath
-                val filesDir = com.teleflip.app.storage.StorageManager.getFilesDirectory(context).absolutePath
+                val mediaDir = com.teleflip.app.storage.StorageManager.getFilesDirectory(context)
+                com.teleflip.app.storage.StorageManager.rememberTdMediaDirectory(mediaDir)
+                val filesDir = mediaDir.absolutePath
                 val params =
                     TdApi.SetTdlibParameters().apply {
                         databaseDirectory = dbDir
@@ -183,6 +185,7 @@ class AuthStateFlow(
                 fetchAutoDownloadPresets()
                 scheduleAutoContactSync()
                 scope.launch { resumePendingDownloads() }
+                tdClient()?.let { TdMediaCacheBudget.trim(context, it) }
             }
             TdApi.AuthorizationStateClosing.CONSTRUCTOR -> {
                 com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib is closing gracefully...")

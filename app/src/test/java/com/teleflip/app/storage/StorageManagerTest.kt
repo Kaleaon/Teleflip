@@ -26,10 +26,12 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 class StorageManagerTest {
     private lateinit var context: Context
+    private lateinit var originalDetector: (Context) -> File?
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        originalDetector = StorageManager.sdCardDetector
         StorageManager.invalidateCache()
         StorageManager.timeProvider = System::currentTimeMillis
         StorageManager.sdRefreshDispatcher = kotlinx.coroutines.Dispatchers.IO
@@ -37,6 +39,7 @@ class StorageManagerTest {
 
     @After
     fun tearDown() {
+        StorageManager.sdCardDetector = originalDetector
         StorageManager.timeProvider = System::currentTimeMillis
         StorageManager.sdRefreshDispatcher = kotlinx.coroutines.Dispatchers.IO
         StorageManager.invalidateCache()
@@ -398,5 +401,35 @@ class StorageManagerTest {
         val dir3 = StorageManager.getFilesDirectoryForType(context, StorageLocationType.INTERNAL)
         assertEquals(dir1, dir3)
         assertTrue(dir3.exists())
+    }
+    @Test
+    fun explicitSdSelectionSurvivesUnavailableCardWithoutPrivateDownloadFallback() {
+        context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE).edit()
+            .putString("pref_storage_location", "sd_card").commit()
+        StorageManager.sdCardDetector = { null }
+        StorageManager.invalidateCache()
+        assertEquals(StorageLocationType.SD_CARD, StorageManager.getRequestedStorageType(context))
+        assertEquals(StorageLocationType.INTERNAL, StorageManager.getSelectedStorageType(context))
+        assertTrue(StorageManager.isSelectedSdUnavailable(context))
+        assertTrue(runCatching { StorageManager.getDownloadDirectory(context) }.exceptionOrNull() is java.io.IOException)
+        StorageManager.invalidateCache()
+        assertEquals(StorageLocationType.SD_CARD, StorageManager.getRequestedStorageType(context))
+    }
+
+    @Test
+    fun selectedSdPublicDirectoryAndTdlibFilesResolveToSameVolume() {
+        val root = File(context.cacheDir, "test-removable").apply { mkdirs() }
+        val sdFiles = File(root, "Android/data/com.teleflip.app/files").apply { mkdirs() }
+        StorageManager.sdCardDetector = { sdFiles }
+        StorageManager.invalidateCache()
+        assertTrue(StorageManager.setSelectedStorageType(context, StorageLocationType.SD_CARD))
+        assertEquals(File(root, "Download"), StorageManager.getDownloadDirectory(context))
+        assertTrue(StorageManager.getFilesDirectory(context).absolutePath.startsWith(sdFiles.absolutePath + "/"))
+        assertFalse(StorageManager.getDownloadDirectory(context).absolutePath.contains("Android/data"))
+        assertEquals(File(sdFiles.parentFile, "cache"), StorageManager.getCacheDirectory(context))
+        StorageManager.rememberTdMediaDirectory(File(context.filesDir, "old-phone-media"))
+        assertTrue(StorageManager.isTdMediaStorageBlocked(context))
+        StorageManager.rememberTdMediaDirectory(StorageManager.getFilesDirectory(context))
+        assertFalse(StorageManager.isTdMediaStorageBlocked(context))
     }
 }

@@ -741,12 +741,14 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
      * failure and short streams alike, so the next tap resumes it.
      */
     internal fun resolveDownloadDirectory(): File {
-        val extraPath = intent?.getStringExtra(EXTRA_DOWNLOAD_DIR_PATH)?.takeIf { it.isNotBlank() }
-        if (extraPath != null) {
-            val dir = File(extraPath)
-            if (dir.exists() || dir.mkdirs()) return dir
+        val requested = StorageManager.getRequestedStorageType(this)
+        val selected = if (intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true) {
+            com.teleflip.app.storage.StorageLocationType.SD_CARD
+        } else {
+            requested
         }
-        return StorageManager.getDownloadDirectory(this)
+        // An arbitrary or stale absolute File extra can point into phone app-private storage.
+        return StorageManager.getDownloadDirectoryForType(this, selected)
     }
 
     private fun startBrowserDownload(
@@ -756,7 +758,13 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         contentLength: Long,
     ) {
         if (!BrowserDownloadPermission.ensure(this)) return
-        val target = BrowserDownload.resolveTarget(resolveDownloadDirectory(), filename, url, contentLength)
+        val directory = try {
+            resolveDownloadDirectory()
+        } catch (e: java.io.IOException) {
+            android.widget.Toast.makeText(this, e.message ?: "Downloads unavailable", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val target = BrowserDownload.resolveTarget(directory, filename, url, contentLength)
         downloadController.attach(
             object : BrowserDownloadController.Callbacks {
                 override fun onProgress(
@@ -1123,6 +1131,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         const val EXTRA_THEME_PALETTE_ID = "com.teleflip.app.browser.EXTRA_THEME_PALETTE_ID"
         const val EXTRA_FONT_SIZE_OPTION_ID = "com.teleflip.app.browser.EXTRA_FONT_SIZE_OPTION_ID"
         const val EXTRA_DOWNLOAD_DIR_PATH = "com.teleflip.app.browser.EXTRA_DOWNLOAD_DIR_PATH"
+        const val EXTRA_SD_DOWNLOADS_SELECTED = "sd_downloads_selected"
 
         /**
          * Device capability check: is there a System WebView package to host?

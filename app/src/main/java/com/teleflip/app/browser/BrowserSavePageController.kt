@@ -38,7 +38,12 @@ class BrowserSavePageController(
         }
         val activity = context as? AppCompatActivity
         if (activity != null && !BrowserDownloadPermission.ensure(activity)) return
-        val directory = StorageManager.getDownloadDirectory(context)
+        val directory = try {
+            StorageManager.getDownloadDirectory(context)
+        } catch (e: java.io.IOException) {
+            announce(e.message ?: "Downloads unavailable")
+            return
+        }
         if (!directory.exists() && !directory.mkdirs()) {
             announce("Page could not be saved")
             return

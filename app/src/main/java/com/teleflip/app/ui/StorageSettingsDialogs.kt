@@ -14,6 +14,8 @@ import com.teleflip.app.storage.AppDataUsageFormat
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ChatStorageUsage
 import com.teleflip.app.storage.KeepMediaDuration
+import com.teleflip.app.storage.SdPublicDownloads
+import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsagePolicy
@@ -42,6 +44,7 @@ class StorageSettingsDialogs(
     private val notify: (String, Boolean) -> Unit,
     private val storagePermissionRequestCode: Int,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val grantSdDownloads: () -> Unit = { notify(SdPublicDownloads.GRANT_HELP, true) },
 ) {
     /**
      * Joe-reported 1.0.7 bug (j): the public Downloads folder needs
@@ -52,6 +55,10 @@ class StorageSettingsDialogs(
      * anyway, so there is nothing to ask for there.
      */
     fun requestPublicDownloadsPermission() {
+        if (StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD) {
+            grantSdDownloads()
+            return
+        }
         if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return
         ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), storagePermissionRequestCode)
@@ -70,7 +77,7 @@ class StorageSettingsDialogs(
                 val storageOptions = StorageManager.getStorageOptions(activity, ioDispatcher)
                 val currentType =
                     withContext(ioDispatcher) {
-                        StorageManager.getSelectedStorageType(activity)
+                        StorageManager.getRequestedStorageType(activity)
                     }
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
                 val menuOptions =
@@ -88,7 +95,9 @@ class StorageSettingsDialogs(
                             }
                         }
                     }
-                dialog.updateOptions(menuOptions)
+                dialog.updateOptions(menuOptions + MenuOption(menuOptions.size + 1, "Grant SD Downloads folder") {
+                    grantSdDownloads()
+                })
             }
         dialog.setOnDismissListener { loadJob.cancel() }
     }

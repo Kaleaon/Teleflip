@@ -56,9 +56,6 @@ private fun resolveInFallbackDirectories(
                 else -> null
             }
         if (fallbackCandidate != null && fallbackCandidate.isNonEmptyFile()) {
-            if (relativeSubPath != null) {
-                FallbackMediaResolver.triggerLazyMigration(fallbackCandidate, File(activeTelegramDir, relativeSubPath))
-            }
             return fallbackCandidate.absolutePath
         }
     }
@@ -82,7 +79,7 @@ object FileTransferLocks {
 /**
  * Resolves media file paths using a dual-path fallback strategy.
  * Checks the active storage directory first; if the file is not yet migrated,
- * gracefully falls back to the prior/internal storage directory and lazily migrates the file.
+ * gracefully reads from the prior storage directory without copying it.
  */
 object FallbackMediaResolver {
     private const val TAG = "FallbackMediaResolver"

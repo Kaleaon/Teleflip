@@ -417,7 +417,7 @@ class ImageBrowserDialog(
 
         private fun sdCardRoots(context: Context): List<File> {
             val roots = mutableListOf<File>()
-            StorageManager.getDownloadDirectory(context).takeIf { it.exists() }?.let { roots += it }
+            runCatching { StorageManager.getDownloadDirectory(context) }.getOrNull()?.takeIf { it.exists() }?.let { roots += it }
             val sdRoot =
                 StorageManager.detectSdCardDirectory(context)?.let { DownloadDirectory.sdVolumeRootFrom(it) }
             if (sdRoot != null) {
