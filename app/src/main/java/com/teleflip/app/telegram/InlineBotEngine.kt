@@ -445,6 +445,7 @@ class InlineBotEngine(
                             else -> ""
                         },
                     sizeBytes = note?.voice?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    isDownloaded = note?.voice?.local?.isDownloadingCompleted == true,
                 ),
         )
     }

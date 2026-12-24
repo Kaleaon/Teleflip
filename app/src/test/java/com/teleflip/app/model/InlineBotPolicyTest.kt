@@ -568,13 +568,13 @@ class InlineBotPolicyTest {
         assertEquals("", InlineVoiceNoteLabel.subtitle())
         assertEquals("0:09", InlineVoiceNoteLabel.subtitle(durationSeconds = 9))
         assertEquals(
-            "0:09 • audio/ogg • 512 KB • with waveform (64 bytes) • with transcript",
+            "0:09 • audio/ogg • 512 KB • with waveform (64 bytes) • with transcript • downloaded",
             InlineVoiceNoteLabel.subtitle(
                 durationSeconds = 9,
                 mimeType = "audio/ogg",
                 waveformBytes = 64,
                 transcriptState = "complete",
-                sizeBytes = 524_288L,
+                sizeBytes = 524_288L, isDownloaded = true,
             ),
         )
         assertEquals("audio/ogg", InlineVoiceNoteLabel.subtitle(mimeType = " audio/ogg "))
