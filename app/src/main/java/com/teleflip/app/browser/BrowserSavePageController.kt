@@ -42,7 +42,12 @@ class BrowserSavePageController(
         val directory = try {
             StorageManager.getDownloadDirectory(context)
         } catch (e: java.io.IOException) {
-            announce(if (useSd) "SD page archives need direct Downloads access. File downloads support the granted SD folder." else e.message ?: "Downloads unavailable")
+            val message = if (useSd) {
+                "SD page archives need direct Downloads access. File downloads support the granted SD folder."
+            } else {
+                e.message ?: "Downloads unavailable"
+            }
+            announce(message)
             return
         }
         if (!directory.exists() && !directory.mkdirs()) {

@@ -64,9 +64,7 @@ internal object SdBrowserStaging {
         val created = staging.mkdir()
         if (!created && !staging.isDirectory) throw IOException("Cannot create SD-only download staging")
         if (staging.canonicalFile.parentFile != card.canonicalFile) throw IOException("Invalid SD staging directory")
-        val marker = File(staging, "owner")
-        if (created) marker.writeText("TeleFlip browser temporary v1")
-        if (!marker.isFile || marker.length() > 100 || marker.readText() != "TeleFlip browser temporary v1") throw IOException("Unrecognized SD staging directory")
+        requireOwnerMarker(staging, created)
         val target = File(staging, "pending")
         if (target.canonicalFile.parentFile != staging.canonicalFile) throw IOException("Invalid SD staging file")
         // A process death can leave at most this one bounded, private temporary file.
@@ -75,5 +73,14 @@ internal object SdBrowserStaging {
         if (!target.createNewFile()) throw IOException("Cannot create SD temporary download")
 
         return target
+    }
+
+    private fun requireOwnerMarker(
+        staging: File,
+        created: Boolean,
+    ) {
+        val marker = File(staging, "owner")
+        if (created) marker.writeText("TeleFlip browser temporary v1")
+        if (!marker.isFile || marker.length() > 100 || marker.readText() != "TeleFlip browser temporary v1") throw IOException("Unrecognized SD staging directory")
     }
 }
