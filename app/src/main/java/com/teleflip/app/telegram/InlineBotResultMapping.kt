@@ -302,6 +302,8 @@ private fun mapSticker(
                 maskScale = mask?.maskPosition?.scale ?: 0.0,
                 isDownloaded = sticker?.sticker?.local?.isDownloadingCompleted == true,
                 isDownloading = sticker?.sticker?.local?.isDownloadingActive == true,
+                thumbnailIsDownloaded = sticker?.thumbnail?.file?.local?.isDownloadingCompleted == true,
+                thumbnailIsDownloading = sticker?.thumbnail?.file?.local?.isDownloadingActive == true,
             ),
     )
 }

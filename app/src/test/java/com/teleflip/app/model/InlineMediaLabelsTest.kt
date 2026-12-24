@@ -249,6 +249,20 @@ class InlineMediaLabelsTest {
             "512×512 • in a sticker set • with preview",
             InlineStickerLabel.subtitle(width = 512, height = 512, hasStickerSet = true, hasThumbnail = true),
         )
+        assertEquals(
+            "preview 160×160, webp, 8 KB, downloaded",
+            InlineStickerLabel.subtitle(
+                hasThumbnail = true,
+                thumbnailWidth = 160,
+                thumbnailHeight = 160,
+                thumbnailSizeBytes = 8_192L,
+                thumbnailFormat = "webp",
+                thumbnailIsDownloaded = true,
+                thumbnailIsDownloading = true,
+            ),
+        )
+        assertEquals("preview downloading", InlineStickerLabel.subtitle(hasThumbnail = true, thumbnailIsDownloading = true))
+        assertEquals("Sticker", InlineStickerLabel.subtitle(thumbnailIsDownloaded = true))
     }
 
     @Test
