@@ -714,7 +714,7 @@ private fun buildTestKeyFlow(
                 overlaySoftkeySync = { mock(OverlaySoftkeySync::class.java) },
                 chatListTabFilter = { mock(ChatListTabFilter::class.java) },
             ),
-        actions = KeyDispatchActions({ _, _ -> false }, {}, {}, {}, {}, {}, {}, {}, { false }),
+        actions = KeyDispatchActions({ _, _ -> false }, {}, {}, {}, {}, {}, {}, { false }),
         callsScreen = { mock(CallsScreen::class.java) },
         showCallsScreen = {},
     )
