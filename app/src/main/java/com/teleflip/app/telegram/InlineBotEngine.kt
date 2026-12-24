@@ -535,6 +535,7 @@ class InlineBotEngine(
                     externalCoverHeight = externalDetail.second,
                     externalCoverSizeBytes = externalDetail.third,
                     externalCoverFormat = thumbnailFormatName(externalCover),
+                    isDownloaded = audio?.audio?.local?.isDownloadingCompleted == true,
                 ),
         )
     }

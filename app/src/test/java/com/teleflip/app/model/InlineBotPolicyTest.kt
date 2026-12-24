@@ -504,6 +504,7 @@ class InlineBotPolicyTest {
         assertEquals("", InlineAudioLabel.subtitle("", externalCoverWidth = 320, externalCoverHeight = 180, externalCoverFormat = "jpeg"))
         assertEquals("with album cover", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverWidth = -1, coverSizeBytes = -1L))
         assertEquals("", InlineAudioLabel.subtitle("", coverWidth = 320, coverHeight = 320, externalCoverCount = -1))
+        assertEquals("Artist • downloaded", InlineAudioLabel.subtitle("Artist", isDownloaded = true))
     }
 
     @Test
