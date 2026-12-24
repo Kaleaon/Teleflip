@@ -384,6 +384,7 @@ class InlineBotEngine(
                     animationPreviewWidth = animPreview.first,
                     animationPreviewHeight = animPreview.second,
                     animationPreviewSizeBytes = animPreview.third,
+                    photoSizesCount = game?.photo?.sizes.orEmpty().filterNotNull().size,
                 ),
         )
     }
@@ -550,6 +551,7 @@ class InlineBotEngine(
                     previewWidth = mini?.width ?: 0,
                     previewHeight = mini?.height ?: 0,
                     previewSizeBytes = mini?.data?.size?.toLong() ?: 0L,
+                    sizesCount = result.photo?.sizes.orEmpty().filterNotNull().size,
                 ),
         )
     }

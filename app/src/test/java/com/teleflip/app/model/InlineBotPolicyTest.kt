@@ -220,6 +220,28 @@ class InlineBotPolicyTest {
             "photo with preview",
             InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoHasPreview = true),
         )
+        assertEquals(
+            "photo 800×600, 3 sizes",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasPhoto = true,
+                photoWidth = 800,
+                photoHeight = 600,
+                photoSizesCount = 3,
+            ),
+        )
+        assertEquals(
+            "photo 800×600",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasPhoto = true,
+                photoWidth = 800,
+                photoHeight = 600,
+                photoSizesCount = 1,
+            ),
+        )
     }
 
     @Test
@@ -369,6 +391,9 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals("with preview", InlinePhotoLabel.subtitle("", hasMinithumbnail = true, previewWidth = -1, previewSizeBytes = -1L))
+        assertEquals("1280×960 • 3 sizes", InlinePhotoLabel.subtitle("", width = 1280, height = 960, sizesCount = 3))
+        assertEquals("1280×960", InlinePhotoLabel.subtitle("", width = 1280, height = 960, sizesCount = 1))
+        assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc", sizesCount = -1))
     }
 
     @Test

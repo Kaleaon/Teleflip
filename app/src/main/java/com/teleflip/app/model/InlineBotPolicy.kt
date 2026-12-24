@@ -187,6 +187,7 @@ object InlineBotPolicy {
         animationPreviewWidth: Int = 0,
         animationPreviewHeight: Int = 0,
         animationPreviewSizeBytes: Long = 0L,
+        photoSizesCount: Int = 0,
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
@@ -207,6 +208,7 @@ object InlineBotPolicy {
                 photoPreviewWidth,
                 photoPreviewHeight,
                 photoPreviewSizeBytes,
+                photoSizesCount,
             )
         val animation =
             InlineGameArtworkLabel.animationLabel(

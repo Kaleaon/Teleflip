@@ -1,8 +1,9 @@
 package com.teleflip.app.model
 
 /**
- * Inline game artwork detail (slices 621, 631, 632, 633). A game's
- * photo and animation carried dimensions, duration, file sizes,
+ * Inline game artwork detail (slices 621, 631, 632, 633, 635).
+ * A game's photo and animation carried dimensions, duration,
+ * file sizes, how many sizes the photo carries,
  * sticker presence, preview presence (the photo's minithumbnail
  * and the animation's thumbnail or minithumbnail, with preview
  * dimensions and size), and the animation's mime type and file name
@@ -25,12 +26,14 @@ object InlineGameArtworkLabel {
         previewWidth: Int = 0,
         previewHeight: Int = 0,
         previewSizeBytes: Long = 0L,
+        sizesCount: Int = 0,
     ): String? {
         if (!hasPhoto) return null
         val details = mutableListOf<String>()
         if (width > 0 && height > 0) details += "$width×$height"
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty()) details += size
+        if (sizesCount > 1) details += "$sizesCount sizes"
         if (hasStickers) details += "with stickers"
         InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
             ?.let { details += it }
