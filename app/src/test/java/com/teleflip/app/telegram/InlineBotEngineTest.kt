@@ -380,6 +380,15 @@ class InlineBotEngineTest {
         val mask =
             TdApi.StickerFullTypeMask(TdApi.MaskPosition(TdApi.MaskPointEyes(), 0.0, 0.0, 1.0))
         assertEquals("mask for eyes", engine.mapResult(sticker(mask), 1L)?.subtitle)
+        val inSet =
+            TdApi.InlineQueryResultSticker(
+                "s",
+                TdApi.Sticker().apply {
+                    emoji = "x"
+                    setId = 987_654L
+                },
+            )
+        assertEquals("in a sticker set", engine.mapResult(inSet, 1L)?.subtitle)
     }
 
     @Test

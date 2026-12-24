@@ -480,6 +480,7 @@ class InlineBotEngine(
                         premiumFile?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
                     needsRepainting = customEmoji?.needsRepainting == true,
                     maskPoint = maskPointName(mask?.maskPosition?.point),
+                    hasStickerSet = (sticker?.setId ?: 0L) != 0L,
                 ),
         )
     }

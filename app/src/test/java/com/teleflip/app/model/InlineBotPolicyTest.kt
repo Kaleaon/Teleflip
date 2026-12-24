@@ -533,6 +533,11 @@ class InlineBotPolicyTest {
         assertEquals("mask for eyes", InlineStickerLabel.subtitle(isMask = true, maskPoint = "Eyes"))
         assertEquals("mask", InlineStickerLabel.subtitle(isMask = true, maskPoint = "nose"))
         assertEquals("Sticker", InlineStickerLabel.subtitle(maskPoint = "eyes", needsRepainting = true))
+        assertEquals("in a sticker set", InlineStickerLabel.subtitle(hasStickerSet = true))
+        assertEquals(
+            "512×512 • in a sticker set • with preview",
+            InlineStickerLabel.subtitle(width = 512, height = 512, hasStickerSet = true, hasThumbnail = true),
+        )
     }
 
     @Test

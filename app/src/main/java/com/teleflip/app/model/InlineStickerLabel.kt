@@ -3,7 +3,7 @@ package com.teleflip.app.model
 import java.util.Locale
 
 /**
- * Inline sticker result subtitle (slices 608, 619, 622, 629). The
+ * Inline sticker result subtitle (slices 608, 619, 622, 629, 634). The
  * subtitle was the constant "Sticker" while the sticker's
  * dimensions and file size,
  * format (animated, video, or static), kind (custom emoji or
@@ -11,7 +11,9 @@ import java.util.Locale
  * file size) were dropped at mapping; the full-type detail
  * (a regular sticker's premium animation and its file size, a
  * custom emoji that repaints to the text color, and which face
- * point a mask sticker sits on) was likewise dropped, so
+ * point a mask sticker sits on) and whether the sticker
+ * belongs to a sticker set (presence only; the raw set ID
+ * is never stored or shown) were likewise dropped, so
  * every drawer row looked identical before sending. Defaults
  * keep the old constant row; non-positive dimensions and
  * unknown/non-positive size add nothing. Display only;
@@ -35,6 +37,7 @@ object InlineStickerLabel {
         premiumAnimationSizeBytes: Long = 0L,
         needsRepainting: Boolean = false,
         maskPoint: String = "",
+        hasStickerSet: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         if (width > 0 && height > 0) parts += "$width×$height"
@@ -55,10 +58,13 @@ object InlineStickerLabel {
             val premiumSize = SharedMediaPolicy.sizeLabel(premiumAnimationSizeBytes)
             parts += if (premiumSize.isEmpty()) "with premium animation" else "premium animation $premiumSize"
         }
+        parts.addAll(listOfNotNull(setLabel(hasStickerSet)))
         InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, "preview")
             ?.let { parts += it }
         return parts.joinToString(" • ").ifEmpty { "Sticker" }
     }
+
+    private fun setLabel(hasStickerSet: Boolean): String? = if (hasStickerSet) "in a sticker set" else null
 
     private val MASK_POINTS = setOf("forehead", "eyes", "mouth", "chin")
 }
