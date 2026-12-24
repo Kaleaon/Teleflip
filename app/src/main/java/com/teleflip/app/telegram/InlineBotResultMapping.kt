@@ -454,6 +454,8 @@ private fun mapDocument(
                 previewFormat = thumbnailFormatName(result.document?.thumbnail),
                 isDownloaded = result.document?.document?.local?.isDownloadingCompleted == true,
                 isDownloading = result.document?.document?.local?.isDownloadingActive == true,
+                previewIsDownloaded = result.document?.thumbnail?.file?.local?.isDownloadingCompleted == true,
+                previewIsDownloading = result.document?.thumbnail?.file?.local?.isDownloadingActive == true,
             ),
     )
 }
