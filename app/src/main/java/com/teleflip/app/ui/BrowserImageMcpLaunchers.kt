@@ -46,10 +46,9 @@ class BrowserImageMcpLaunchers(
             if (miniApp) intent.putExtra(BrowserActivity.EXTRA_MINI_APP, true)
             intent.putExtra(BrowserActivity.EXTRA_THEME_PALETTE_ID, ThemeApplier.effectivePaletteId(context))
             intent.putExtra(BrowserActivity.EXTRA_FONT_SIZE_OPTION_ID, FontSizeApplier.currentOptionId(context))
-            intent.putExtra(
-                BrowserActivity.EXTRA_DOWNLOAD_DIR_PATH,
-                StorageManager.getDownloadDirectory(context).absolutePath,
-            )
+            runCatching { StorageManager.getDownloadDirectory(context) }.getOrNull()?.let {
+                intent.putExtra(BrowserActivity.EXTRA_DOWNLOAD_DIR_PATH, it.absolutePath)
+            }
             return intent
         }
 

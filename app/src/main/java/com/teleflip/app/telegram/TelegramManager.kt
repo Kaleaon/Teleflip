@@ -4543,6 +4543,7 @@ class TelegramManager(
             messages = _messages,
             localFilePath = { file -> localFilePath(file) },
             clearPendingDownload = { fileId -> clearPendingDownload(fileId) },
+            trimTdMediaCache = { tdClient?.let { TdMediaCacheBudget.trim(context, it) } },
             updateWallpaperFilePath = { fileId, path ->
                 if (wallpaperThemeFlowDelegate.isInitialized()) {
                     wallpaperThemeFlow.onWallpaperFileUpdated(fileId, path)

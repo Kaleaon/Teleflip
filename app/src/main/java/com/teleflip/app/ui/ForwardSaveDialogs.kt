@@ -17,6 +17,7 @@ import com.teleflip.app.model.MessageSelectPolicy
 import com.teleflip.app.storage.DownloadDirectory
 import com.teleflip.app.storage.MediaSaveTarget
 import com.teleflip.app.storage.MediaStoreSaver
+import com.teleflip.app.storage.SdPublicDownloads
 import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.TelegramManager
@@ -365,6 +366,7 @@ class ForwardSaveDialogs(
      * outcome.
      */
     private fun ensurePublicDownloadsPermission(): Boolean {
+        if (StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD) return true
         val granted =
             ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_GRANTED
@@ -396,7 +398,9 @@ class ForwardSaveDialogs(
             } catch (e: Exception) {
                 Log.e("TeleFlip", "Failed to save file: ${e.message}", e)
                 SaveOutcome(
-                    com.teleflip.app.model.UserErrorFormatter.formatException(
+                    if (StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD) {
+                        "Could not save to SD Downloads. ${SdPublicDownloads.GRANT_HELP}"
+                    } else com.teleflip.app.model.UserErrorFormatter.formatException(
                         e,
                         "Could not save file. Check storage and try again.",
                         logError = false,
@@ -412,8 +416,13 @@ class ForwardSaveDialogs(
         sourceFile: File,
     ): SaveOutcome {
         val displayName = mediaSaveDisplayName(msg, sourceFile)
-        val useSdCard = StorageManager.getSelectedStorageType(activity) == StorageLocationType.SD_CARD
-        return if (!useSdCard && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val useSdCard = StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD
+        if (useSdCard) {
+            val mime = MediaSaveTarget.mimeTypeFor(sourceFile.extension, "application/octet-stream")
+            val saved = SdPublicDownloads.saveFile(activity, sourceFile, displayName, mime)
+            return SaveOutcome("Saved to SD Downloads/${saved.displayName}", false, saved.file?.absolutePath)
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // MAN-02: on Android 10+ the raw File write to a public
             // folder is scoped-storage blocked, so save through
             // MediaStore instead — same folders as the legacy path
@@ -440,8 +449,8 @@ class ForwardSaveDialogs(
             if (!publicDir.exists()) {
                 publicDir.mkdirs()
             }
-            val destFile = File(publicDir, displayName)
-            sourceFile.copyTo(destFile, overwrite = true)
+            val saved = SdPublicDownloads.saveRaw(publicDir, displayName, sourceFile.length()) { sourceFile.inputStream() }
+            val destFile = requireNotNull(saved.file)
             SaveOutcome(
                 message = "Saved to ${publicDir.name}/${destFile.name}",
                 isError = false,
@@ -507,7 +516,9 @@ class ForwardSaveDialogs(
             } catch (e: Exception) {
                 Log.e("TeleFlip", "Failed to save note: ${e.message}", e)
                 SaveOutcome(
-                    com.teleflip.app.model.UserErrorFormatter.formatException(
+                    if (StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD) {
+                        "Could not save to SD Downloads. ${SdPublicDownloads.GRANT_HELP}"
+                    } else com.teleflip.app.model.UserErrorFormatter.formatException(
                         e,
                         "Could not save note. Check storage and try again.",
                         logError = false,
@@ -524,8 +535,12 @@ class ForwardSaveDialogs(
     ): SaveOutcome {
         val noteName = "TeleFlip_Note_${msg.id}.txt"
         val noteContent = "Chat: $chatTitle\nSender: ${msg.senderName}\nTime: ${msg.time}\n\n${msg.text}\n"
-        val useSdCard = StorageManager.getSelectedStorageType(activity) == StorageLocationType.SD_CARD
-        return if (!useSdCard && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val useSdCard = StorageManager.getRequestedStorageType(activity) == StorageLocationType.SD_CARD
+        if (useSdCard) {
+            val saved = SdPublicDownloads.saveText(activity, noteName, noteContent)
+            return SaveOutcome("Saved note to SD Downloads/${saved.displayName}", false, saved.file?.absolutePath)
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // MAN-02: same MediaStore route as the media branch
             // above — the note lands in the public Downloads folder
             // on Android 10+, where the File path is blocked.
@@ -544,8 +559,9 @@ class ForwardSaveDialogs(
             if (!publicDir.exists()) {
                 publicDir.mkdirs()
             }
-            val destFile = File(publicDir, noteName)
-            destFile.writeText(noteContent)
+            val bytes = noteContent.toByteArray(Charsets.UTF_8)
+            val saved = SdPublicDownloads.saveRaw(publicDir, noteName, bytes.size.toLong()) { bytes.inputStream() }
+            val destFile = requireNotNull(saved.file)
             SaveOutcome(
                 message = "Saved note to ${publicDir.name}/${destFile.name}",
                 isError = false,

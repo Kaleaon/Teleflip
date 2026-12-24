@@ -14,6 +14,7 @@ import com.teleflip.app.storage.AppDataUsageFormat
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ChatStorageUsage
 import com.teleflip.app.storage.KeepMediaDuration
+import com.teleflip.app.storage.SdPublicDownloads
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsagePolicy
@@ -42,6 +43,7 @@ class StorageSettingsDialogs(
     private val notify: (String, Boolean) -> Unit,
     private val storagePermissionRequestCode: Int,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val grantSdDownloads: () -> Unit = { notify(SdPublicDownloads.GRANT_HELP, true) },
 ) {
     /**
      * Joe-reported 1.0.7 bug (j): the public Downloads folder needs
@@ -70,7 +72,7 @@ class StorageSettingsDialogs(
                 val storageOptions = StorageManager.getStorageOptions(activity, ioDispatcher)
                 val currentType =
                     withContext(ioDispatcher) {
-                        StorageManager.getSelectedStorageType(activity)
+                        StorageManager.getRequestedStorageType(activity)
                     }
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
                 val menuOptions =
@@ -88,7 +90,9 @@ class StorageSettingsDialogs(
                             }
                         }
                     }
-                dialog.updateOptions(menuOptions)
+                dialog.updateOptions(menuOptions + MenuOption(menuOptions.size + 1, "Grant SD Downloads folder") {
+                    grantSdDownloads()
+                })
             }
         dialog.setOnDismissListener { loadJob.cancel() }
     }

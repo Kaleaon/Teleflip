@@ -533,7 +533,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 text,
                 error,
             )
-        }, REQ_STORAGE_PERM)
+        }, REQ_STORAGE_PERM, grantSdDownloads = ::launchSdDownloadsPicker)
     }
 
     // CODE-01 slice 42: Settings "Ask a Question" dialog, extracted
@@ -3647,6 +3647,28 @@ class MainActivity : AppCompatActivity(), DialogHost {
             locationPermissionRequestCode = REQ_LOC_PERM,
             paidMessageSendCoordinator = { paidMessageSendCoordinator },
         )
+    }
+
+    private val sdDownloadsPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val uri = data?.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) {
+            lifecycleScope.launch {
+                val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.teleflip.app.storage.SdPublicDownloads.persistGrant(this@MainActivity, uri, data?.flags ?: 0)
+                }
+                showToast(
+                    if (saved) "SD Downloads folder granted" else "Select the Download folder on your MicroSD card. No files moved.",
+                    !saved,
+                )
+            }
+        }
+    }
+
+    private fun launchSdDownloadsPicker() {
+        showToast("Choose MicroSD card, then Download folder, and allow access", false)
+        runCatching { sdDownloadsPicker.launch(com.teleflip.app.storage.SdPublicDownloads.pickerIntent()) }
+            .onFailure { showToast("Cannot open SD folder picker. Check system Files app.", true) }
     }
 
     private val photoPickerLauncher: ActivityResultLauncher<Intent> =

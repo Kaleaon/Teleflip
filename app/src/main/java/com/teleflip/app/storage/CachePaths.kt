@@ -75,11 +75,26 @@ internal fun moveFile(
     // clobber a file that is already at the target.
     if (dest.exists()) return false
     return try {
-        if (src.renameTo(dest)) return true
         dest.parentFile?.mkdirs()
-        src.copyTo(dest, overwrite = false)
-        src.delete()
-        true
+        // CREATE_NEW is non-replacing even if another writer raced the exists check.
+        java.nio.file.Files.copy(src.toPath(), dest.toPath())
+        // Verify exact bytes with bounded streaming buffers before removing cache source.
+        val identical = src.inputStream().buffered().use { source ->
+            dest.inputStream().buffered().use { target ->
+                val a = ByteArray(8192)
+                val b = ByteArray(8192)
+                var matches = true
+                while (matches) {
+                    val n = source.read(a)
+                    val m = target.read(b)
+                    if (n != m) { matches = false; break }
+                    if (n < 0) break
+                    for (i in 0 until n) if (a[i] != b[i]) { matches = false; break }
+                }
+                matches
+            }
+        }
+        identical && src.delete()
     } catch (ignored: Exception) {
         false
     }

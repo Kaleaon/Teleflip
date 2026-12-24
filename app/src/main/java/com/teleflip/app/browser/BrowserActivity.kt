@@ -744,7 +744,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         val extraPath = intent?.getStringExtra(EXTRA_DOWNLOAD_DIR_PATH)?.takeIf { it.isNotBlank() }
         if (extraPath != null) {
             val dir = File(extraPath)
-            if (dir.exists() || dir.mkdirs()) return dir
+            if ((dir.isDirectory || dir.mkdirs()) && dir.canWrite()) return dir
         }
         return StorageManager.getDownloadDirectory(this)
     }
@@ -756,7 +756,13 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         contentLength: Long,
     ) {
         if (!BrowserDownloadPermission.ensure(this)) return
-        val target = BrowserDownload.resolveTarget(resolveDownloadDirectory(), filename, url, contentLength)
+        val directory = try {
+            resolveDownloadDirectory()
+        } catch (e: java.io.IOException) {
+            android.widget.Toast.makeText(this, e.message ?: "Downloads unavailable", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val target = BrowserDownload.resolveTarget(directory, filename, url, contentLength)
         downloadController.attach(
             object : BrowserDownloadController.Callbacks {
                 override fun onProgress(

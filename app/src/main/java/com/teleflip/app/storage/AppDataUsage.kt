@@ -180,6 +180,9 @@ object AppDataUsage {
             name.startsWith("tdlib") -> AppDataBucket.TELEGRAM_DATABASE
             name == "vosk" -> AppDataBucket.VOICE_MODEL
             name == "update" -> AppDataBucket.UPDATE_DOWNLOAD
+            name.startsWith("telegram") -> AppDataBucket.TELEGRAM_MEDIA
+            name == "teleflip_exports" -> AppDataBucket.EXPORTS
+            name == "teleflip_downloads" || name == "download" -> AppDataBucket.APP_DOWNLOADS
             isReportName(name) -> AppDataBucket.REPORTS
             else -> AppDataBucket.OTHER
         }

@@ -183,6 +183,7 @@ class AuthStateFlow(
                 fetchAutoDownloadPresets()
                 scheduleAutoContactSync()
                 scope.launch { resumePendingDownloads() }
+                tdClient()?.let { TdMediaCacheBudget.trim(context, it) }
             }
             TdApi.AuthorizationStateClosing.CONSTRUCTOR -> {
                 com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib is closing gracefully...")

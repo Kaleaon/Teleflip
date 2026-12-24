@@ -114,10 +114,10 @@ object StorageManager {
     private val sdFilesDirCache = ConcurrentHashMap<Int, CachedFilesDir>()
 
     private val cacheMigrationScheduled = AtomicBoolean(false)
+    private val fallbackWarningShown = AtomicBoolean(false)
 
     internal var cacheMigrator: (File, File) -> Int = ::migrateInternalCacheTo
 
-    private val migratedDownloadSources = mutableSetOf<String>()
 
     internal var timeProvider: () -> Long = System::currentTimeMillis
 
@@ -132,7 +132,7 @@ object StorageManager {
         internalFilesDirCache.clear()
         sdFilesDirCache.clear()
         cacheMigrationScheduled.set(false)
-        migratedDownloadSources.clear()
+        fallbackWarningShown.set(false)
     }
 
     /**
@@ -346,17 +346,27 @@ object StorageManager {
     fun isSdCardAvailable(
         context: Context,
         forceRefresh: Boolean = false,
-    ): Boolean = getSdCardCacheEntry(context, forceRefresh, allowStaleAsync = true).isAvailable
+    ): Boolean = getSdCardCacheEntry(context, forceRefresh, allowStaleAsync = true).let {
+        it.isAvailable && it.directory?.let { dir -> dir.isDirectory && dir.canWrite() } == true
+    }
 
-    fun getSelectedStorageType(context: Context): StorageLocationType {
+    /** Stored selection is independent of removable-volume availability. Fresh installs auto-detect. */
+    fun getRequestedStorageType(context: Context): StorageLocationType {
         val prefs = getPrefs(context)
-        val value = prefs.getString(PREF_STORAGE_LOCATION, "sd_card")
-        return if (value == "sd_card" && isSdCardAvailable(context)) {
+        val value = prefs.getString(PREF_STORAGE_LOCATION, null)
+        if (value != null) return if (value == "sd_card") StorageLocationType.SD_CARD else StorageLocationType.INTERNAL
+        return if (isSdCardAvailable(context)) StorageLocationType.SD_CARD else StorageLocationType.INTERNAL
+    }
+
+    fun getSelectedStorageType(context: Context): StorageLocationType =
+        if (getRequestedStorageType(context) == StorageLocationType.SD_CARD && isSdCardAvailable(context)) {
             StorageLocationType.SD_CARD
         } else {
             StorageLocationType.INTERNAL
         }
-    }
+
+    fun isSelectedSdUnavailable(context: Context): Boolean =
+        getRequestedStorageType(context) == StorageLocationType.SD_CARD && !isSdCardAvailable(context)
 
     fun setSelectedStorageType(
         context: Context,
@@ -383,7 +393,7 @@ object StorageManager {
         val slot = AccountSlots.activeSlot(context)
         if (type == StorageLocationType.SD_CARD) {
             val sdDir = detectSdCardDirectory(context)
-            if (sdDir != null) {
+            if (sdDir != null && sdDir.isDirectory && sdDir.canWrite()) {
                 val sdBasePath = sdDir.absolutePath
                 sdFilesDirCache[slot]?.let { cached ->
                     if (cached.baseDirPath == sdBasePath) return cached.telegramDir
@@ -415,34 +425,36 @@ object StorageManager {
     }
 
     fun getFilesDirectory(context: Context): File {
+        if (isSelectedSdUnavailable(context)) warnSdFallback(context)
         return getFilesDirectoryForType(context, getSelectedStorageType(context))
     }
 
-    /**
-     * Joe-reported 1.0.7 bug (j): downloads go to the phone's real
-     * public Downloads folder (or the SD card's public Download folder
-     * when SD storage is selected), so files survive the app being
-     * erased. Falls back to the old app-private folder when the public
-     * one cannot be created or written (no storage grant on Android
-     * 8.1 Go, card gone, scoped storage on newer Android) — downloads
-     * keep working, they just do not survive the app until then. The
-     * first call that lands on the public folder moves the legacy
-     * folder's contents over once per process, so what Joe already
-     * downloaded survives too.
-     */
-    fun getDownloadDirectory(context: Context): File {
-        val legacy = legacyDownloadDirectory(context)
-        val resolved = DownloadDirectory.resolveDownloadDirectory(publicDownloadDirectory(context), legacy)
-        if (resolved != legacy) {
-            migrateLegacyDownloadsOnce(legacy, resolved)
-            // Dec 12, 2026: downloads used to land in a
-            // TeleFlip_Downloads subfolder inside public Downloads;
-            // move those files up into Downloads itself too.
-            legacyPublicDownloadDirectory(context)?.let { oldPublic ->
-                if (oldPublic != resolved) migrateLegacyDownloadsOnce(oldPublic, resolved)
-            }
+    private fun warnSdFallback(context: Context) {
+        if (!fallbackWarningShown.compareAndSet(false, true)) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(
+                context.applicationContext ?: context,
+                "SD card unavailable: using limited phone cache. Automatic media downloads paused; insert SD or change Storage settings.",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
-        return resolved
+    }
+
+    /** Public path only. Never create or migrate to the old app-private download folder. */
+    fun getDownloadDirectory(context: Context): File {
+        val directory = publicDownloadDirectory(context)
+        if (directory != null && runCatching {
+                (directory.isDirectory || directory.mkdirs()) && directory.canWrite()
+            }.getOrDefault(false)) {
+            return directory
+        }
+        throw java.io.IOException(
+            if (getRequestedStorageType(context) == StorageLocationType.SD_CARD) {
+                "SD card Downloads unavailable. Insert the card or grant access to its Download folder in Storage settings."
+            } else {
+                "Public Downloads unavailable. Grant storage access or free space, then retry."
+            },
+        )
     }
 
     /**
@@ -458,7 +470,7 @@ object StorageManager {
         context: Context,
         slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
     ): File? {
-        val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
+        val useSdCard = getRequestedStorageType(context) == StorageLocationType.SD_CARD
         val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
         return DownloadDirectory.sessionBackupDirectory(useSdCard, phonePublic, sdRoot, slot)
     }
@@ -480,19 +492,12 @@ object StorageManager {
     /**
      * The public download folder for the selected storage, or null
      * when it cannot be resolved (no SD volume root, public Downloads
-     * unavailable). The caller falls back to the legacy folder.
+     * unavailable). A write caller refuses this instead of falling back.
      */
     private fun publicDownloadDirectory(context: Context): File? {
-        val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
+        val useSdCard = getRequestedStorageType(context) == StorageLocationType.SD_CARD
         val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
         return DownloadDirectory.publicDownloadDirectory(useSdCard, phonePublic, sdRoot)
-    }
-
-    /** The old `TeleFlip_Downloads` subfolder inside public Downloads (migration source only). */
-    private fun legacyPublicDownloadDirectory(context: Context): File? {
-        val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
-        val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
-        return DownloadDirectory.legacyPublicDownloadDirectory(useSdCard, phonePublic, sdRoot)
     }
 
     /**
@@ -511,7 +516,7 @@ object StorageManager {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) ?: return null
             val sdRoot =
                 if (needSdRoot) {
-                    detectSdCardDirectory(context)?.let { DownloadDirectory.sdVolumeRootFrom(it) }
+                    detectSdCardDirectory(context)?.takeIf { it.isDirectory && it.canWrite() }?.let { DownloadDirectory.sdVolumeRootFrom(it) }
                 } else {
                     null
                 }
@@ -521,47 +526,15 @@ object StorageManager {
         }
     }
 
-    /**
-     * The pre-fix download folder: `TeleFlip_Downloads` under the
-     * app-private external files dir (internal storage or the SD card's
-     * app dir). Kept as the fallback and as the migration source.
-     */
-    private fun legacyDownloadDirectory(context: Context): File {
-        val currentType = getSelectedStorageType(context)
-        val baseDir =
-            if (currentType == StorageLocationType.SD_CARD) {
-                detectSdCardDirectory(context) ?: context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
-            } else {
-                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
-            }
-        val target = File(baseDir, DOWNLOAD_FOLDER_NAME)
-        if (!target.exists()) {
-            target.mkdirs()
-        }
-        return target
-    }
-
-    private fun migrateLegacyDownloadsOnce(
-        legacyDir: File,
-        targetDir: File,
-    ) {
-        synchronized(this) {
-            if (!migratedDownloadSources.add(legacyDir.absolutePath)) return
-            try {
-                DownloadDirectory.migrateLegacyDownloads(legacyDir, targetDir)
-            } catch (ignored: Throwable) {
-            }
-        }
-    }
-
     fun getExportDirectory(
         context: Context,
         type: StorageLocationType? = null,
     ): File {
-        val targetType = type ?: getSelectedStorageType(context)
+        val targetType = type ?: getRequestedStorageType(context)
         val baseDir =
             if (targetType == StorageLocationType.SD_CARD) {
-                detectSdCardDirectory(context) ?: context.getExternalFilesDir(null) ?: context.filesDir
+                detectSdCardDirectory(context)?.takeIf { it.isDirectory && it.canWrite() }
+                    ?: throw java.io.IOException("SD card unavailable for export. Insert the card or change Storage settings.")
             } else {
                 context.getExternalFilesDir(null) ?: context.filesDir
             }
@@ -579,8 +552,9 @@ object StorageManager {
      * known internal-cache contents over (once per process).
      */
     fun getCacheDirectory(context: Context): File {
-        val internalCacheDir = context.cacheDir ?: context.filesDir
+        val internalCacheDir = context.cacheDir
         val target = resolveSdCacheDirectory(context) ?: internalCacheDir
+        if (target == internalCacheDir && getRequestedStorageType(context) == StorageLocationType.SD_CARD) warnSdFallback(context)
         if (!target.exists()) {
             target.mkdirs()
         }
@@ -619,7 +593,7 @@ object StorageManager {
      */
     internal fun getKnownCacheDirectories(context: Context): List<File> {
         val dirs = LinkedHashMap<String, File>()
-        val internal = context.cacheDir ?: context.filesDir
+        val internal = context.cacheDir
         dirs[internal.absolutePath] = internal
         try {
             val externalDirs = ContextCompat.getExternalCacheDirs(context)
@@ -647,7 +621,7 @@ object StorageManager {
      * Null when the storage type is not SD or no SD cache dir resolves.
      */
     private fun resolveSdCacheDirectory(context: Context): File? {
-        if (getSelectedStorageType(context) != StorageLocationType.SD_CARD) return null
+        if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return null
         try {
             val dirs = ContextCompat.getExternalCacheDirs(context)
             for (i in 1 until dirs.size) {
@@ -697,6 +671,7 @@ object StorageManager {
     }
 
     fun shouldAutoDownloadMedia(context: Context): Boolean {
+        if (isSelectedSdUnavailable(context)) return false
         val profile = getActiveNetworkType(context).toProfile() ?: return false
         return getNetworkAutoDownloadPolicy(context, profile).isAnyEnabled()
     }
