@@ -337,6 +337,7 @@ private fun mapAudio(
                 externalCoverSizeBytes = externalDetail.third,
                 externalCoverFormat = thumbnailFormatName(externalCover),
                 isDownloaded = audio?.audio?.local?.isDownloadingCompleted == true,
+                isDownloading = audio?.audio?.local?.isDownloadingActive == true,
             ),
     )
 }
@@ -403,6 +404,7 @@ private fun mapVideo(
                 previewSizeBytes = thumb.third,
                 previewFormat = thumbnailFormatName(result.video?.thumbnail),
                 isDownloaded = result.video?.video?.local?.isDownloadingCompleted == true,
+                isDownloading = result.video?.video?.local?.isDownloadingActive == true,
             ),
     )
 }

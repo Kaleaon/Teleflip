@@ -78,6 +78,7 @@ class StorageSettingsDialogsTest {
         activity.setTheme(R.style.Theme_TeleFlip)
         val telegramManager = mock(TelegramManager::class.java)
         val ioDispatcher = StandardTestDispatcher()
+        var sdDownloadsGrantCalls = 0
 
         val dialogs =
             StorageSettingsDialogs(
@@ -86,6 +87,7 @@ class StorageSettingsDialogsTest {
                 notify = { _, _ -> },
                 storagePermissionRequestCode = 1001,
                 ioDispatcher = ioDispatcher,
+                grantSdDownloads = { sdDownloadsGrantCalls++ },
             )
 
         dialogs.showStorageLocationDialog {}
@@ -102,7 +104,11 @@ class StorageSettingsDialogsTest {
         ioDispatcher.scheduler.advanceUntilIdle()
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(2, rv.adapter?.itemCount)
+        // The phone and SD choices remain, with a third keypad-accessible SD permission action.
+        assertEquals(3, rv.adapter?.itemCount)
+        assertEquals(0, sdDownloadsGrantCalls)
+        shown.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        assertEquals(1, sdDownloadsGrantCalls)
         shown.dismiss()
     }
 

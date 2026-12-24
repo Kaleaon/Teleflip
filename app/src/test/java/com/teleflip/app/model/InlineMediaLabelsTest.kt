@@ -83,6 +83,8 @@ class InlineMediaLabelsTest {
         )
         assertEquals("with preview", InlineVideoLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
         assertEquals("Clip • streamable • downloaded", InlineVideoLabel.subtitle("Clip", supportsStreaming = true, isDownloaded = true))
+        assertEquals("Clip • downloading", InlineVideoLabel.subtitle("Clip", isDownloading = true))
+        assertEquals("downloaded", InlineVideoLabel.subtitle("", isDownloaded = true, isDownloading = true))
     }
 
     @Test
@@ -186,6 +188,8 @@ class InlineMediaLabelsTest {
         assertEquals("with album cover", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverWidth = -1, coverSizeBytes = -1L))
         assertEquals("", InlineAudioLabel.subtitle("", coverWidth = 320, coverHeight = 320, externalCoverCount = -1))
         assertEquals("Artist • downloaded", InlineAudioLabel.subtitle("Artist", isDownloaded = true))
+        assertEquals("Artist • downloading", InlineAudioLabel.subtitle("Artist", isDownloading = true))
+        assertEquals("downloaded", InlineAudioLabel.subtitle("", isDownloaded = true, isDownloading = true))
     }
 
     @Test
