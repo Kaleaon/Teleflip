@@ -366,8 +366,31 @@ object StorageManager {
             StorageLocationType.INTERNAL
         }
 
-    fun isSelectedSdUnavailable(context: Context): Boolean =
-        getRequestedStorageType(context) == StorageLocationType.SD_CARD && !isSdCardAvailable(context)
+    fun isSelectedSdUnavailable(context: Context): Boolean {
+        if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return false
+        val sd = detectSdCardDirectory(context) ?: return true
+        if (!sd.isDirectory || !sd.canWrite()) return true
+        val media = File(sd, AccountSlotPolicy.filesDirName(AccountSlots.activeSlot(context)))
+        return media.exists() && (!media.isDirectory || !media.canWrite())
+    }
+
+    // A TDLib client retains its initial filesDirectory even if a card is reinserted.
+    // Do not reopen downloads into the old phone path until TDLib is restarted.
+    @Volatile
+    private var tdMediaDirectory: File? = null
+
+    internal fun rememberTdMediaDirectory(directory: File) {
+        tdMediaDirectory = directory
+    }
+
+    internal fun isTdMediaStorageBlocked(context: Context): Boolean {
+        if (isSelectedSdUnavailable(context)) return true
+        if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return false
+        val selected = detectSdCardDirectory(context) ?: return true
+        val active = tdMediaDirectory ?: return false
+        val expected = File(selected, AccountSlotPolicy.filesDirName(AccountSlots.activeSlot(context)))
+        return active.absolutePath != expected.absolutePath
+    }
 
     fun setSelectedStorageType(
         context: Context,
@@ -438,22 +461,24 @@ object StorageManager {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             android.widget.Toast.makeText(
                 context.applicationContext ?: context,
-                "SD card unavailable: using limited phone cache. Automatic media downloads paused; insert SD or change Storage settings.",
+                "SD storage unavailable for media. Downloads paused. Insert SD and restart TeleFlip, or change Storage settings.",
                 android.widget.Toast.LENGTH_LONG,
             ).show()
         }
     }
 
     /** Public path only. Never create or migrate to the old app-private download folder. */
-    fun getDownloadDirectory(context: Context): File {
-        val directory = publicDownloadDirectory(context)
+    fun getDownloadDirectory(context: Context): File = getDownloadDirectoryForType(context, getRequestedStorageType(context))
+
+    fun getDownloadDirectoryForType(context: Context, type: StorageLocationType): File {
+        val directory = publicDownloadDirectory(context, type)
         if (directory != null && runCatching {
                 (directory.isDirectory || directory.mkdirs()) && directory.canWrite()
             }.getOrDefault(false)) {
             return directory
         }
         throw java.io.IOException(
-            if (getRequestedStorageType(context) == StorageLocationType.SD_CARD) {
+            if (type == StorageLocationType.SD_CARD) {
                 "SD card Downloads unavailable. Insert the card or grant access to its Download folder in Storage settings."
             } else {
                 "Public Downloads unavailable. Grant storage access or free space, then retry."
@@ -498,8 +523,8 @@ object StorageManager {
      * when it cannot be resolved (no SD volume root, public Downloads
      * unavailable). A write caller refuses this instead of falling back.
      */
-    private fun publicDownloadDirectory(context: Context): File? {
-        val useSdCard = getRequestedStorageType(context) == StorageLocationType.SD_CARD
+    private fun publicDownloadDirectory(context: Context, type: StorageLocationType): File? {
+        val useSdCard = type == StorageLocationType.SD_CARD
         val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
         return DownloadDirectory.publicDownloadDirectory(useSdCard, phonePublic, sdRoot)
     }
@@ -688,7 +713,7 @@ object StorageManager {
     }
 
     fun shouldAutoDownloadMedia(context: Context): Boolean {
-        if (isSelectedSdUnavailable(context)) return false
+        if (isTdMediaStorageBlocked(context)) return false
         val profile = getActiveNetworkType(context).toProfile() ?: return false
         return getNetworkAutoDownloadPolicy(context, profile).isAnyEnabled()
     }
@@ -698,7 +723,7 @@ object StorageManager {
         mediaType: AutoDownloadMediaType,
         fileBytes: Long,
     ): Boolean {
-        if (isSelectedSdUnavailable(context)) return false
+        if (isTdMediaStorageBlocked(context)) return false
         val profile = getActiveNetworkType(context).toProfile() ?: return false
         return getNetworkAutoDownloadPolicy(context, profile).shouldAutoDownload(mediaType, fileBytes)
     }

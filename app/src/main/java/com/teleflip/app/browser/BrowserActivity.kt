@@ -741,15 +741,14 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
      * failure and short streams alike, so the next tap resumes it.
      */
     internal fun resolveDownloadDirectory(): File {
-        if (StorageManager.getRequestedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD) {
-            return StorageManager.getDownloadDirectory(this)
+        val requested = StorageManager.getRequestedStorageType(this)
+        val selected = if (intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true) {
+            com.teleflip.app.storage.StorageLocationType.SD_CARD
+        } else {
+            requested
         }
-        val extraPath = intent?.getStringExtra(EXTRA_DOWNLOAD_DIR_PATH)?.takeIf { it.isNotBlank() }
-        if (extraPath != null) {
-            val dir = File(extraPath)
-            if ((dir.isDirectory || dir.mkdirs()) && dir.canWrite()) return dir
-        }
-        return StorageManager.getDownloadDirectory(this)
+        // An arbitrary or stale absolute File extra can point into phone app-private storage.
+        return StorageManager.getDownloadDirectoryForType(this, selected)
     }
 
     private fun startBrowserDownload(
@@ -1132,6 +1131,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         const val EXTRA_THEME_PALETTE_ID = "com.teleflip.app.browser.EXTRA_THEME_PALETTE_ID"
         const val EXTRA_FONT_SIZE_OPTION_ID = "com.teleflip.app.browser.EXTRA_FONT_SIZE_OPTION_ID"
         const val EXTRA_DOWNLOAD_DIR_PATH = "com.teleflip.app.browser.EXTRA_DOWNLOAD_DIR_PATH"
+        const val EXTRA_SD_DOWNLOADS_SELECTED = "sd_downloads_selected"
 
         /**
          * Device capability check: is there a System WebView package to host?

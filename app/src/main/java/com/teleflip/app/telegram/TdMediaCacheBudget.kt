@@ -21,7 +21,7 @@ internal object TdMediaCacheBudget {
         lastTrimMs = now
         // Recent files remain immune so saving an incoming download can finish first.
         val request = TdApi.OptimizeStorage().apply {
-            size = if (StorageManager.isSelectedSdUnavailable(context)) FALLBACK_BYTES else NORMAL_BYTES
+            size = if (StorageManager.isTdMediaStorageBlocked(context)) FALLBACK_BYTES else NORMAL_BYTES
             ttl = -1
             count = -1
             immunityDelay = 120

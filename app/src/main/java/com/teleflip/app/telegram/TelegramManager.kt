@@ -4877,7 +4877,7 @@ class TelegramManager(
             clearDownloadTracking = { fileId -> clearDownloadTracking(fileId) },
             reportOperationError = { message -> reportOperationError(message) },
             canDownloadMedia = {
-                val unavailable = StorageManager.isSelectedSdUnavailable(context)
+                val unavailable = StorageManager.isTdMediaStorageBlocked(context)
                 if (unavailable) StorageManager.warnSdFallback(context)
                 !unavailable
             },

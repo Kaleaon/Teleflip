@@ -78,7 +78,8 @@ class BrowserIntentHandoffTest {
             activity.resources.configuration.fontScale,
             0.001f,
         )
-        assertEquals(customDownloadDir.absolutePath, activity.resolveDownloadDirectory().absolutePath)
+        assertEquals(StorageManager.getDownloadDirectory(context).absolutePath, activity.resolveDownloadDirectory().absolutePath)
+        assertTrue(activity.resolveDownloadDirectory().absolutePath != customDownloadDir.absolutePath)
 
         controller.pause().stop().destroy()
         customDownloadDir.deleteRecursively()
