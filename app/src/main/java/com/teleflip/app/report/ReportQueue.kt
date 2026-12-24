@@ -31,8 +31,14 @@ import java.io.File
  * dropped first, so a crash loop can never fill the phone. A
  * repeat of a crash already queued (same non-empty fingerprint,
  * crash-report port P-03) bumps that report's occurrence count
- * and timestamp in place instead of appending a duplicate line,
- * so a crash loop costs one queue slot per distinct crash.
+ * in place instead of appending a duplicate line, so a crash
+ * loop costs one queue slot per distinct crash. The first
+ * occurrence's id and timestamp never move: the endpoint dedups
+ * a resend by epochMs+id, so rewriting the timestamp on a bump
+ * would turn an at-least-once resend (send stored server-side
+ * but the ack or the queue drop lost — Dec 24, 2026, same
+ * capture filed at occurrenceCount 1 then 2, 17 s apart) into
+ * a second filing instead of a duplicate-200.
  *
  * Every method never throws: this code runs on the crash path, and
  * a queue failure must never become a second crash — including
@@ -69,7 +75,8 @@ class ReportQueue(
      * pass while enforcing [MAX_REPORTS] and [MAX_QUEUE_BYTES] — unless
      * a report with the same non-empty fingerprint is already queued
      * (crash-report port P-03, spec §5.5), in which case that line's
-     * occurrence count and timestamp are bumped in place and nothing is
+     * occurrence count is bumped in place (id and timestamp stay at
+     * the first occurrence — see the class KDoc) and nothing is
      * appended. Returns false when the report could not be queued.
      */
     fun enqueue(report: BugReport): Boolean =
@@ -151,7 +158,7 @@ class ReportQueue(
         val fingerprint = redacted.fingerprint
         file.bufferedReader(Charsets.UTF_8).useLines { seq ->
             for (line in seq) {
-                val bumped = if (!matchedDuplicate) bumpLineIfMatch(line, fingerprint, redacted.epochMs) else null
+                val bumped = if (!matchedDuplicate) bumpLineIfMatch(line, fingerprint) else null
                 if (bumped != null) {
                     matchedDuplicate = true
                 }
@@ -166,16 +173,14 @@ class ReportQueue(
     private fun bumpLineIfMatch(
         line: String,
         fingerprint: String,
-        epochMs: Long,
     ): String? {
         if (fingerprint.isEmpty()) return null
         val decoded = BugReportJson.decode(line) ?: return null
         if (decoded.fingerprint != fingerprint) return null
+        // Count only: id + epochMs are the endpoint's dedup key,
+        // so they stay at the first occurrence (class KDoc).
         return BugReportJson.encode(
-            decoded.copy(
-                occurrenceCount = decoded.occurrenceCount + 1,
-                epochMs = epochMs,
-            ),
+            decoded.copy(occurrenceCount = decoded.occurrenceCount + 1),
         )
     }
 

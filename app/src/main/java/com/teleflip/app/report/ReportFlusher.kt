@@ -17,7 +17,12 @@ package com.teleflip.app.report
  * The walk is oldest-first and stops at the first report that
  * stays queued (401 / 422 / 5xx / network), so one bad report
  * never burns the rest of the queue; a dropped report advances
- * to the next. A blank key or endpoint is a silent no-op — the
+ * to the next. A sent report whose queue drop fails also stops
+ * the walk (logged): it stays queued and the next flush resends
+ * it, which the endpoint dedups by epochMs+id — but walking on
+ * past it would send newer reports while a sent one still sits
+ * at the head, and silently ignoring the failed drop hid the
+ * Dec 24, 2026 duplicate filing's other half. A blank key or endpoint is a silent no-op — the
  * sender returns [SendResult.KeepQueued] without opening a
  * connection, so the walk stops on the first report and nothing
  * is sent or dropped (the rollback valve, WIRING §9).
@@ -59,18 +64,33 @@ object ReportFlusher {
                 } catch (_: OutOfMemoryError) {
                     return
                 }
-            when (result) {
-                SendResult.Sent -> drop(report.id)
-                SendResult.DropTooLarge -> {
-                    drop(report.id)
-                    log("Dropped oversized report ${report.id} after a 413 retry")
+            val advance =
+                when (result) {
+                    SendResult.Sent ->
+                        dropOrLog(report, drop, log, "sent but queue drop failed: kept queued, resend dedups server-side")
+                    SendResult.DropTooLarge ->
+                        dropOrLog(report, drop, log, "could not be dropped from the queue").also { dropped ->
+                            if (dropped) log("Dropped oversized report ${report.id} after a 413 retry")
+                        }
+                    SendResult.KeepQueuedRejected -> {
+                        log("Report ${report.id} rejected (422): kept queued for a redactor fix")
+                        false
+                    }
+                    SendResult.KeepQueued -> false
                 }
-                SendResult.KeepQueuedRejected -> {
-                    log("Report ${report.id} rejected (422): kept queued for a redactor fix")
-                    break
-                }
-                SendResult.KeepQueued -> break
-            }
+            if (!advance) break
         }
+    }
+
+    /** Drops [report] after a terminal send outcome; false (walk stops) when the drop fails. */
+    private fun dropOrLog(
+        report: BugReport,
+        drop: (String) -> Boolean,
+        log: (String) -> Unit,
+        failureSuffix: String,
+    ): Boolean {
+        if (drop(report.id)) return true
+        log("Report ${report.id} $failureSuffix")
+        return false
     }
 }

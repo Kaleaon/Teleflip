@@ -196,4 +196,27 @@ class ReportFlusherTest {
         assertTrue(queue.dropped.isEmpty())
         assertEquals(2, queue.remaining.size)
     }
+
+    @Test
+    fun testFlushSentButDropFailsLogsAndStops() {
+        // Dec 24, 2026 duplicate filing: a sent report whose queue
+        // drop failed stayed queued and was resent; the walk must
+        // surface that and stop instead of walking past it.
+        val logs = mutableListOf<String>()
+        var calls = 0
+        ReportFlusher.flush(
+            pending = { listOf(report("r1"), report("r2")) },
+            drop = { false },
+            appKey = "test-key",
+            send = { _, _, _ ->
+                calls++
+                SendResult.Sent
+            },
+            log = { logs.add(it) },
+        )
+        assertEquals(1, calls)
+        assertEquals(1, logs.size)
+        assertTrue(logs[0].contains("r1"))
+        assertTrue(logs[0].contains("drop failed"))
+    }
 }
