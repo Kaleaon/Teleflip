@@ -198,6 +198,8 @@ private fun mapGame(
                 photoIsDownloading = largest?.photo?.local?.isDownloadingActive == true,
                 animationIsDownloaded = anim?.animation?.local?.isDownloadingCompleted == true,
                 animationIsDownloading = anim?.animation?.local?.isDownloadingActive == true,
+                animationPreviewIsDownloaded = anim?.thumbnail?.file?.local?.isDownloadingCompleted == true,
+                animationPreviewIsDownloading = anim?.thumbnail?.file?.local?.isDownloadingActive == true,
             ),
     )
 }

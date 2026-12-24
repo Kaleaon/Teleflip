@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline game artwork detail (slices 621, 631, 632, 633, 635, 636, 639, 645, 660).
+ * Inline game artwork detail (slices 621, 631, 632, 633, 635, 636, 639, 645, 660, 668).
  * A game's photo and animation carried dimensions, duration,
  * file sizes, how many sizes the photo carries and whether its
  * largest size loads progressively (and in how many steps)
@@ -69,6 +69,8 @@ object InlineGameArtworkLabel {
         previewFormat: String = "",
         isDownloaded: Boolean = false,
         isDownloading: Boolean = false,
+        previewIsDownloaded: Boolean = false,
+        previewIsDownloading: Boolean = false,
     ): String? {
         if (!hasAnimation) return null
         val details = mutableListOf<String>()
@@ -80,8 +82,16 @@ object InlineGameArtworkLabel {
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty()) details += size
         if (hasStickers) details += "with stickers"
-        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
-            ?.let { details += it }
+        InlineThumbnailLabel.label(
+            hasPreview,
+            previewWidth,
+            previewHeight,
+            previewSizeBytes,
+            "preview",
+            previewFormat,
+            previewIsDownloaded,
+            previewIsDownloading,
+        )?.let { details += it }
         downloadState(isDownloaded, isDownloading)?.let { details += it }
         if (details.isEmpty()) {
             val name = fileName.trim()

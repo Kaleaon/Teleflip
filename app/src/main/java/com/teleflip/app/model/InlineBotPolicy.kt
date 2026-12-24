@@ -201,6 +201,8 @@ object InlineBotPolicy {
         photoIsDownloading: Boolean = false,
         animationIsDownloaded: Boolean = false,
         animationIsDownloading: Boolean = false,
+        animationPreviewIsDownloaded: Boolean = false,
+        animationPreviewIsDownloading: Boolean = false,
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
@@ -248,6 +250,8 @@ object InlineBotPolicy {
                 animationPreviewFormat,
                 animationIsDownloaded,
                 animationIsDownloading,
+                animationPreviewIsDownloaded,
+                animationPreviewIsDownloading,
             )
         if (photo == "with photo" && animation == "with animation") {
             parts += "with photo and animation"

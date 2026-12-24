@@ -194,6 +194,36 @@ class InlineBotPolicyTest {
         )
         assertEquals("photo size type x, with preview", InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoHasPreview = true, photoSizeType = "x"))
         assertEquals(
+            "animation preview mpeg4, downloaded",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasAnimation = true,
+                animationHasPreview = true,
+                animationPreviewFormat = "mpeg4",
+                animationPreviewIsDownloaded = true,
+            ),
+        )
+        assertEquals(
+            "animation preview downloading",
+            InlineBotPolicy.gameSubtitle("Chess", "", hasAnimation = true, animationHasPreview = true, animationPreviewIsDownloading = true),
+        )
+        assertEquals(
+            "animation preview downloaded",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasAnimation = true,
+                animationHasPreview = true,
+                animationPreviewIsDownloaded = true,
+                animationPreviewIsDownloading = true,
+            ),
+        )
+        assertEquals(
+            "with animation",
+            InlineBotPolicy.gameSubtitle("Chess", "", hasAnimation = true, animationPreviewIsDownloaded = true),
+        )
+        assertEquals(
             "photo 800×600, 3 sizes, progressive (4 steps)",
             InlineBotPolicy.gameSubtitle(
                 "Chess",
