@@ -102,7 +102,8 @@ class StorageSettingsDialogsTest {
         ioDispatcher.scheduler.advanceUntilIdle()
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(2, rv.adapter?.itemCount)
+        // Internal Storage, MicroSD Card, plus the Grant SD Downloads row
+        assertEquals(3, rv.adapter?.itemCount)
         shown.dismiss()
     }
 
