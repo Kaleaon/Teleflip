@@ -621,6 +621,7 @@ class InlineBotEngine(
                     previewSizeBytes = thumb.third,
                     previewFormat = thumbnailFormatName(result.document?.thumbnail),
                     isDownloaded = result.document?.document?.local?.isDownloadingCompleted == true,
+                    isDownloading = result.document?.document?.local?.isDownloadingActive == true,
                 ),
         )
     }

@@ -443,6 +443,8 @@ class InlineBotPolicyTest {
         )
         assertEquals("with preview", InlineDocumentLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
         assertEquals("PDF doc • downloaded", InlineDocumentLabel.subtitle("PDF doc", isDownloaded = true))
+        assertEquals("PDF doc • downloading", InlineDocumentLabel.subtitle("PDF doc", isDownloading = true))
+        assertEquals("downloaded", InlineDocumentLabel.subtitle("", isDownloaded = true, isDownloading = true))
     }
 
     @Test
@@ -596,12 +598,9 @@ class InlineBotPolicyTest {
             "0:03 • 480×270 • video/mp4 • 3.0 MB • with stickers • preview 160×160, mpeg4, 8 KB",
             InlineAnimationLabel.subtitle(
                 durationSeconds = 3, width = 480, height = 270, mimeType = "video/mp4",
-                hasStickers = true,
-                hasPreview = true,
-                fileName = "cat.gif",
-                sizeBytes = 3_145_728L,
-                previewWidth = 160,
-                previewHeight = 160,
+                hasStickers = true, hasPreview = true,
+                fileName = "cat.gif", sizeBytes = 3_145_728L,
+                previewWidth = 160, previewHeight = 160,
                 previewSizeBytes = 8_192L, previewFormat = "mpeg4",
             ),
         )
