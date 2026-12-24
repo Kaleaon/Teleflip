@@ -452,7 +452,7 @@ private fun mapDocument(
                 fileName = if (result.title.isNullOrBlank()) "" else result.document?.fileName.orEmpty(),
                 mimeType = result.document?.mimeType.orEmpty(),
                 hasPreview = result.document?.minithumbnail != null || result.document?.thumbnail != null,
-                sizeBytes = result.document?.document?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                sizeBytes = fileSizeBytes(result.document?.document),
                 previewWidth = thumb.first,
                 previewHeight = thumb.second,
                 previewSizeBytes = thumb.third,
@@ -461,6 +461,7 @@ private fun mapDocument(
                 isDownloading = result.document?.document?.local?.isDownloadingActive == true,
                 previewIsDownloaded = result.document?.thumbnail?.file?.local?.isDownloadingCompleted == true,
                 previewIsDownloading = result.document?.thumbnail?.file?.local?.isDownloadingActive == true,
+                downloadedBytes = result.document?.document?.local?.downloadedSize ?: 0L,
             ),
     )
 }

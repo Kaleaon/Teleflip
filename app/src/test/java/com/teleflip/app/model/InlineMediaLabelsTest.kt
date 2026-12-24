@@ -154,6 +154,16 @@ class InlineMediaLabelsTest {
         assertEquals("with preview", InlineDocumentLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
         assertEquals("PDF doc • downloaded", InlineDocumentLabel.subtitle("PDF doc", isDownloaded = true))
         assertEquals("PDF doc • downloading", InlineDocumentLabel.subtitle("PDF doc", isDownloading = true))
+        assertEquals(
+            "PDF doc • 128 KB • downloading 25%",
+            InlineDocumentLabel.subtitle("PDF doc", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 32_768L),
+        )
+        assertEquals(
+            "PDF doc • 128 KB • downloading 99%",
+            InlineDocumentLabel.subtitle("PDF doc", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 999_999L),
+        )
+        assertEquals("PDF doc • 128 KB • downloading", InlineDocumentLabel.subtitle("PDF doc", isDownloading = true, sizeBytes = 131_072L))
+        assertEquals("downloading", InlineDocumentLabel.subtitle("", isDownloading = true, downloadedBytes = 32_768L))
         assertEquals("downloaded", InlineDocumentLabel.subtitle("", isDownloaded = true, isDownloading = true))
         assertEquals(
             "PDF doc • preview 160×160, jpeg, 8 KB, downloaded",
