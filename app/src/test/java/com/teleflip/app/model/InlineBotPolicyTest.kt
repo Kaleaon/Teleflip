@@ -16,10 +16,7 @@ class InlineBotPolicyTest {
         assertNull(InlineBotPolicy.parseComposePrefix("mention @gif cat"))
 
         assertEquals(ParsedInlineQuery(username = "gif", query = ""), InlineBotPolicy.parseComposePrefix("@gif "))
-        assertEquals(
-            ParsedInlineQuery(username = "wiki", query = "kotlin coroutines"),
-            InlineBotPolicy.parseComposePrefix("@wiki kotlin coroutines"),
-        )
+        assertEquals(ParsedInlineQuery(username = "wiki", query = "kotlin coroutines"), InlineBotPolicy.parseComposePrefix("@wiki kotlin coroutines"))
     }
 
     @Test
@@ -110,10 +107,7 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals("chess_game • with photo", InlineBotPolicy.gameSubtitle("Chess", "", shortName = "chess_game", hasPhoto = true))
-        assertEquals(
-            "Chess • with animation",
-            InlineBotPolicy.gameSubtitle("Chess", "Chess", text = "Chess", shortName = "chess", hasAnimation = true),
-        )
+        assertEquals("Chess • with animation", InlineBotPolicy.gameSubtitle("Chess", "Chess", text = "Chess", shortName = "chess", hasAnimation = true))
         assertEquals(
             "Play chess • photo 800×600, 120 KB • animation 320×240, 0:03, 1.0 MB",
             InlineBotPolicy.gameSubtitle(
@@ -553,6 +547,13 @@ class InlineBotPolicyTest {
         assertEquals("custom emoji", InlineStickerLabel.subtitle(isCustomEmoji = true, hasPremiumAnimation = true))
         assertEquals("mask for eyes", InlineStickerLabel.subtitle(isMask = true, maskPoint = "Eyes"))
         assertEquals("mask", InlineStickerLabel.subtitle(isMask = true, maskPoint = "nose"))
+        assertEquals(
+            "mask for eyes • shift 0.25, -0.10 • scale 1.50×",
+            InlineStickerLabel.subtitle(isMask = true, maskPoint = "eyes", maskXShift = 0.25, maskYShift = -0.1, maskScale = 1.5),
+        )
+        assertEquals("mask for eyes", InlineStickerLabel.subtitle(isMask = true, maskPoint = "eyes", maskScale = 1.0))
+        assertEquals("mask", InlineStickerLabel.subtitle(isMask = true, maskXShift = Double.NaN, maskScale = -2.0))
+        assertEquals("Sticker", InlineStickerLabel.subtitle(maskXShift = 0.25, maskScale = 1.5))
         assertEquals("Sticker", InlineStickerLabel.subtitle(maskPoint = "eyes", needsRepainting = true))
         assertEquals("in a sticker set", InlineStickerLabel.subtitle(hasStickerSet = true))
         assertEquals(

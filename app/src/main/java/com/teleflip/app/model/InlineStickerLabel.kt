@@ -3,7 +3,7 @@ package com.teleflip.app.model
 import java.util.Locale
 
 /**
- * Inline sticker result subtitle (slices 608, 619, 622, 629, 634). The
+ * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644). The
  * subtitle was the constant "Sticker" while the sticker's
  * dimensions and file size,
  * format (animated, video, or static), kind (custom emoji or
@@ -11,7 +11,9 @@ import java.util.Locale
  * file size) were dropped at mapping; the full-type detail
  * (a regular sticker's premium animation and its file size, a
  * custom emoji that repaints to the text color, and which face
- * point a mask sticker sits on) and whether the sticker
+ * point a mask sticker sits on, now with its placement
+ * shift/scale when they differ from the unshifted 1x default)
+ * and whether the sticker
  * belongs to a sticker set (presence only; the raw set ID
  * is never stored or shown) were likewise dropped, so
  * every drawer row looked identical before sending. Defaults
@@ -39,6 +41,9 @@ object InlineStickerLabel {
         maskPoint: String = "",
         hasStickerSet: Boolean = false,
         thumbnailFormat: String = "",
+        maskXShift: Double = 0.0,
+        maskYShift: Double = 0.0,
+        maskScale: Double = 0.0,
     ): String {
         val parts = mutableListOf<String>()
         if (width > 0 && height > 0) parts += "$width×$height"
@@ -55,6 +60,7 @@ object InlineStickerLabel {
         } else if (isMask) {
             val point = maskPoint.trim().lowercase(Locale.US)
             parts += if (point in MASK_POINTS) "mask for $point" else "mask"
+            parts.addAll(maskPlacementParts(maskXShift, maskYShift, maskScale))
         } else if (hasPremiumAnimation) {
             val premiumSize = SharedMediaPolicy.sizeLabel(premiumAnimationSizeBytes)
             parts += if (premiumSize.isEmpty()) "with premium animation" else "premium animation $premiumSize"
@@ -63,6 +69,25 @@ object InlineStickerLabel {
         InlineThumbnailLabel.label(hasThumbnail, thumbnailWidth, thumbnailHeight, thumbnailSizeBytes, "preview", thumbnailFormat)
             ?.let { parts += it }
         return parts.joinToString(" • ").ifEmpty { "Sticker" }
+    }
+
+    // Slice 644: MaskPosition shift/scale were dropped, so a
+    // shifted or scaled mask read like a default one. Only a
+    // finite non-zero shift and a finite positive non-1x scale
+    // add detail; defaults keep old rows identical.
+    private fun maskPlacementParts(
+        xShift: Double,
+        yShift: Double,
+        scale: Double,
+    ): List<String> {
+        val parts = mutableListOf<String>()
+        val shifted = xShift.isFinite() && yShift.isFinite() && (xShift != 0.0 || yShift != 0.0)
+        if (shifted) parts += String.format(Locale.US, "shift %.2f, %.2f", xShift, yShift)
+        val scaled = scale.isFinite() && scale > 0.0 && scale != 1.0
+        if (scaled) {
+            parts += String.format(Locale.US, "scale %.2f×", scale)
+        }
+        return parts
     }
 
     private fun setLabel(hasStickerSet: Boolean): String? = if (hasStickerSet) "in a sticker set" else null

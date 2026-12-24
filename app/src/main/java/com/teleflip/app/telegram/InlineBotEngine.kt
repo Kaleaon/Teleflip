@@ -487,6 +487,9 @@ class InlineBotEngine(
                     maskPoint = maskPointName(mask?.maskPosition?.point),
                     hasStickerSet = (sticker?.setId ?: 0L) != 0L,
                     thumbnailFormat = thumbnailFormatName(sticker?.thumbnail),
+                    maskXShift = mask?.maskPosition?.xShift ?: 0.0,
+                    maskYShift = mask?.maskPosition?.yShift ?: 0.0,
+                    maskScale = mask?.maskPosition?.scale ?: 0.0,
                 ),
         )
     }
