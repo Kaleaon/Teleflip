@@ -406,10 +406,8 @@ class InlineBotEngine(
     // whitelist drops any name it does not recognise.
     private fun thumbnailFormatName(thumb: TdApi.Thumbnail?): String = thumb?.format?.javaClass?.simpleName?.drop(15)?.lowercase().orEmpty()
 
-    // Slice 640: a minithumbnail-only preview dropped its inline
-    // data size, so it read as size-unknown unlike photo rows;
-    // fall back to the data byte count when no thumbnail file
-    // size is known. Display only; nothing is fetched.
+    // Slice 640: minithumbnail-only previews fall back to the
+    // inline data byte count. Display only; nothing is fetched.
     private fun previewDetail(
         thumbnail: TdApi.Thumbnail?,
         minithumbnail: TdApi.Minithumbnail?,
@@ -636,14 +634,8 @@ class InlineBotEngine(
     ): InlineBotResult {
         val anim = result.animation
         val file = anim?.animation
-        var localPath: String? = null
-        if (file != null) {
-            if (file.local?.isDownloadingCompleted == true && !file.local.path.isNullOrBlank()) {
-                localPath = file.local.path
-            } else if (file.local?.isDownloadingActive != true) {
-                requestFileDownload(file.id, 1)
-            }
-        }
+        val localPath = file?.local?.takeIf { it.isDownloadingCompleted && !it.path.isNullOrBlank() }?.path
+        if (file != null && localPath == null && file.local?.isDownloadingActive != true) requestFileDownload(file.id, 1)
         val thumb = previewDetail(anim?.thumbnail, anim?.minithumbnail)
         val title = result.title.orEmpty().ifBlank { anim?.fileName.orEmpty().ifBlank { "GIF" } }
         val duration = anim?.duration ?: 0
@@ -661,6 +653,7 @@ class InlineBotEngine(
                 previewHeight = thumb.second,
                 previewSizeBytes = thumb.third,
                 previewFormat = thumbnailFormatName(anim?.thumbnail),
+                isDownloaded = file?.local?.isDownloadingCompleted == true,
             )
         return InlineBotResult(
             id = result.id.orEmpty(),

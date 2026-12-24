@@ -1,11 +1,11 @@
 package com.teleflip.app.model
 
 /**
- * Inline animation result subtitle (slices 610, 617, 627). The row
+ * Inline animation result subtitle (slices 610, 617, 627, 647). The row
  * showed only the duration (or the file name) while the
  * animation's dimensions, mime type, file size, sticker
- * presence, and preview presence (now with its dimensions
- * and file size) were dropped at mapping, so a
+ * presence, preview presence (now with its dimensions
+ * and file size), and downloaded state were dropped at mapping, so a
  * large stickered GIF read exactly like a small bare one before
  * sending on a metered flip phone. Defaults keep the old
  * duration-or-filename row; unknown/non-positive size adds
@@ -27,6 +27,7 @@ object InlineAnimationLabel {
         previewHeight: Int = 0,
         previewSizeBytes: Long = 0L,
         previewFormat: String = "",
+        isDownloaded: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val duration = InlineBotPolicy.formatDuration(durationSeconds)
@@ -39,6 +40,7 @@ object InlineAnimationLabel {
         if (hasStickers) parts += "with stickers"
         InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
             ?.let { parts += it }
+        if (isDownloaded) parts += "downloaded"
         if (parts.isEmpty()) {
             val name = fileName.trim()
             if (name.isNotEmpty()) parts += name
