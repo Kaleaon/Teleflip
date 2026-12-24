@@ -488,6 +488,8 @@ private fun mapAnimation(
             previewFormat = thumbnailFormatName(anim?.thumbnail),
             isDownloaded = file?.local?.isDownloadingCompleted == true,
             isDownloading = file?.local?.isDownloadingActive == true,
+            previewIsDownloaded = anim?.thumbnail?.file?.local?.isDownloadingCompleted == true,
+            previewIsDownloading = anim?.thumbnail?.file?.local?.isDownloadingActive == true,
         )
     return InlineBotResult(
         id = result.id.orEmpty(),

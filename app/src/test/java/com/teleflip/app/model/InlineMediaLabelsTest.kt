@@ -377,6 +377,26 @@ class InlineMediaLabelsTest {
         assertEquals("downloaded", InlineAnimationLabel.subtitle(isDownloaded = true, isDownloading = true))
         assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = "cat.gif", sizeBytes = 0L))
         assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = "cat.gif", sizeBytes = -1L))
+        assertEquals(
+            "preview 160×160, mpeg4, 8 KB, downloaded",
+            InlineAnimationLabel.subtitle(
+                hasPreview = true,
+                previewWidth = 160,
+                previewHeight = 160,
+                previewSizeBytes = 8_192L,
+                previewFormat = "mpeg4",
+                previewIsDownloaded = true,
+            ),
+        )
+        assertEquals(
+            "preview downloading",
+            InlineAnimationLabel.subtitle(hasPreview = true, previewIsDownloading = true),
+        )
+        assertEquals(
+            "preview downloaded",
+            InlineAnimationLabel.subtitle(hasPreview = true, previewIsDownloaded = true, previewIsDownloading = true),
+        )
+        assertEquals("cat.gif", InlineAnimationLabel.subtitle(fileName = "cat.gif", previewIsDownloaded = true))
     }
 
     @Test
