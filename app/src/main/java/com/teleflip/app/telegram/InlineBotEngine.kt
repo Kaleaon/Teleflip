@@ -442,7 +442,7 @@ class InlineBotEngine(
                 InlineVoiceNoteLabel.subtitle(
                     durationSeconds = note?.duration ?: 0,
                     mimeType = note?.mimeType.orEmpty(),
-                    hasWaveform = note?.waveform?.isNotEmpty() == true,
+                    waveformBytes = note?.waveform?.size ?: 0,
                     transcriptState =
                         when {
                             !transcript?.text.isNullOrBlank() -> "complete"

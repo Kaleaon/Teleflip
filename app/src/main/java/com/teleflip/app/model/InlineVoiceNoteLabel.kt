@@ -1,9 +1,9 @@
 package com.teleflip.app.model
 
 /**
- * Inline voice-note result subtitle (slices 609, 618, 630). The row
+ * Inline voice-note result subtitle (slices 609, 618, 630, 642). The row
  * showed only the duration while the note's mime type, file
- * size, waveform presence, and transcript presence were dropped
+ * size, waveform, and transcript presence were dropped
  * at mapping, so a large transcribed note read exactly like a
  * small bare one before sending. Defaults keep old rows
  * identical; unknown/non-positive size adds nothing; the transcript
@@ -11,14 +11,16 @@ package com.teleflip.app.model
  * speech-recognition states were dropped too, so a note still being
  * transcribed (or whose transcription failed) read like one with no
  * transcript at all; only the state shows, never partial text or the
- * error. Display only; nothing is opened,
+ * error. Slice 642: the waveform was presence-only, so a coarse
+ * waveform read like a detailed one; its byte count now shows
+ * (the array is 5-bit packed, so bytes, not points). Display only; nothing is opened,
  * fetched, or marked read.
  */
 object InlineVoiceNoteLabel {
     fun subtitle(
         durationSeconds: Int = 0,
         mimeType: String = "",
-        hasWaveform: Boolean = false,
+        waveformBytes: Int = 0,
         // "", "complete", "partial", "pending", or "failed".
         transcriptState: String = "",
         sizeBytes: Long = 0L,
@@ -30,7 +32,7 @@ object InlineVoiceNoteLabel {
         if (mime.isNotEmpty() && mime !in parts) parts += mime
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty() && size !in parts) parts += size
-        if (hasWaveform) parts += "with waveform"
+        if (waveformBytes > 0) parts += "with waveform ($waveformBytes ${if (waveformBytes == 1) "byte" else "bytes"})"
         when (transcriptState) {
             "complete" -> parts += "with transcript"
             "partial" -> parts += "partial transcript"
