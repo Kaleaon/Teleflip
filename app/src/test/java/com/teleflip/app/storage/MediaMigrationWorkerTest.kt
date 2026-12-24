@@ -44,24 +44,28 @@ class MediaMigrationWorkerTest {
     }
 
     @Test
-    fun queuedLegacyMigrationRetainsEverySourceAndDestination() = runBlocking {
-        val src = File(context.cacheDir, "legacy_source").apply { mkdirs() }
-        val dest = File(context.cacheDir, "legacy_target").apply { mkdirs() }
-        val source = File(src, "same-name.jpg").apply { writeText("source") }
-        val collision = File(dest, "same-name.jpg").apply { writeText("target") }
-        val onlySource = File(src, "download.zip").apply { writeText("keep") }
-        val worker = TestListenableWorkerBuilder<MediaMigrationWorker>(context)
-            .setInputData(workDataOf(
-                MediaMigrationWorker.KEY_SOURCE_DIR to src.absolutePath,
-                MediaMigrationWorker.KEY_TARGET_DIR to dest.absolutePath,
-                MediaMigrationWorker.KEY_TARGET_TYPE to StorageLocationType.SD_CARD.name,
-            )).build()
-        assertEquals(ListenableWorker.Result.success(), worker.doWork())
-        assertEquals("source", source.readText())
-        assertEquals("target", collision.readText())
-        assertEquals("keep", onlySource.readText())
-        assertFalse(File(dest, "download.zip").exists())
-        assertFalse(MediaMigrationWorker.enqueue(context, src, dest, StorageLocationType.SD_CARD))
-        assertFalse(MediaMigrationWorker.isMigrationRunning)
-    }
+    fun queuedLegacyMigrationRetainsEverySourceAndDestination() =
+        runBlocking {
+            val src = File(context.cacheDir, "legacy_source").apply { mkdirs() }
+            val dest = File(context.cacheDir, "legacy_target").apply { mkdirs() }
+            val source = File(src, "same-name.jpg").apply { writeText("source") }
+            val collision = File(dest, "same-name.jpg").apply { writeText("target") }
+            val onlySource = File(src, "download.zip").apply { writeText("keep") }
+            val worker =
+                TestListenableWorkerBuilder<MediaMigrationWorker>(context)
+                    .setInputData(
+                        workDataOf(
+                            MediaMigrationWorker.KEY_SOURCE_DIR to src.absolutePath,
+                            MediaMigrationWorker.KEY_TARGET_DIR to dest.absolutePath,
+                            MediaMigrationWorker.KEY_TARGET_TYPE to StorageLocationType.SD_CARD.name,
+                        ),
+                    ).build()
+            assertEquals(ListenableWorker.Result.success(), worker.doWork())
+            assertEquals("source", source.readText())
+            assertEquals("target", collision.readText())
+            assertEquals("keep", onlySource.readText())
+            assertFalse(File(dest, "download.zip").exists())
+            assertFalse(MediaMigrationWorker.enqueue(context, src, dest, StorageLocationType.SD_CARD))
+            assertFalse(MediaMigrationWorker.isMigrationRunning)
+        }
 }

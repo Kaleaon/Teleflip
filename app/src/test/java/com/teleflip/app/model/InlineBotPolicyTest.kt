@@ -266,11 +266,7 @@ class InlineBotPolicyTest {
         )
         assertEquals(
             "37.7749, -122.4194",
-            InlineBotPolicy.venueSubtitle(
-                "37.7749, -122.4194",
-                coordinates = "37.7749, -122.4194",
-                accuracyMeters = Double.NaN,
-            ),
+            InlineBotPolicy.venueSubtitle("37.7749, -122.4194", coordinates = "37.7749, -122.4194", accuracyMeters = Double.NaN),
         )
         assertEquals("123 Main St • foursquare • listed place", InlineBotPolicy.venueSubtitle("123 Main St", provider = "foursquare", hasVenueId = true))
         assertEquals("listed place", InlineBotPolicy.venueSubtitle("", hasVenueId = true))
@@ -338,7 +334,8 @@ class InlineBotPolicyTest {
                 height = 960,
                 hasStickers = true,
                 hasMinithumbnail = true,
-                sizeBytes = 2_097_152L, isDownloaded = true,
+                sizeBytes = 2_097_152L,
+                isDownloaded = true,
             ),
         )
         assertEquals("1280×960", InlinePhotoLabel.subtitle("", width = 1280, height = 960))
@@ -574,7 +571,8 @@ class InlineBotPolicyTest {
                 mimeType = "audio/ogg",
                 waveformBytes = 64,
                 transcriptState = "complete",
-                sizeBytes = 524_288L, isDownloaded = true,
+                sizeBytes = 524_288L,
+                isDownloaded = true,
             ),
         )
         assertEquals("audio/ogg", InlineVoiceNoteLabel.subtitle(mimeType = " audio/ogg "))

@@ -402,6 +402,7 @@ class StorageManagerTest {
         assertEquals(dir1, dir3)
         assertTrue(dir3.exists())
     }
+
     @Test
     fun explicitSdSelectionSurvivesUnavailableCardWithoutPrivateDownloadFallback() {
         context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE).edit()
@@ -421,10 +422,11 @@ class StorageManagerTest {
     fun selectedSdPublicDirectoryAndTdlibFilesResolveToSameVolume() {
         val root = File(context.cacheDir, "test-removable").apply { mkdirs() }
         val sdFiles = File(root, "Android/data/com.teleflip.app/files").apply { mkdirs() }
-        val db = File(context.filesDir, "tdlib_storage_test/session.db").apply {
-            parentFile?.mkdirs()
-            writeText("test-session-sentinel")
-        }
+        val db =
+            File(context.filesDir, "tdlib_storage_test/session.db").apply {
+                parentFile?.mkdirs()
+                writeText("test-session-sentinel")
+            }
         StorageManager.sdCardDetector = { sdFiles }
         StorageManager.invalidateCache()
         assertTrue(StorageManager.setSelectedStorageType(context, StorageLocationType.SD_CARD))

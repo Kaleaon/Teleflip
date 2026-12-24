@@ -618,6 +618,7 @@ class ChatCacheTest {
         ChatCacheCodec.encodeChatTo(sampleChat(77L), streamed)
         assertEquals(encodedPopulated, streamed.toString())
     }
+
     @Test
     fun unavailableSelectedCacheDoesNotReplaceExistingSnapshot() {
         store.saveMessages(10L, listOf(sampleMessage(1L, 10L)))
