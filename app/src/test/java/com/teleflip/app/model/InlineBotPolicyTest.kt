@@ -158,6 +158,40 @@ class InlineBotPolicyTest {
                 animationHeight = 240,
             ),
         )
+        assertEquals(
+            "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasAnimation = true,
+                animationWidth = 320,
+                animationHeight = 240,
+                animationDurationSeconds = 3,
+                animationSizeBytes = 1_048_576L,
+                animationHasStickers = true,
+                animationMimeType = " image/gif ",
+                animationFileName = "chess.gif",
+            ),
+        )
+        assertEquals(
+            "animation chess.gif",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasAnimation = true,
+                animationFileName = " chess.gif ",
+            ),
+        )
+        assertEquals(
+            "with animation",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasAnimation = true,
+                animationMimeType = " ",
+                animationFileName = " ",
+            ),
+        )
     }
 
     @Test

@@ -261,7 +261,10 @@ class InlineBotEngineTest {
         assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • thumbnail 160×160, 8 KB", mapped[8].title to mapped[8].subtitle)
         assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, 8 KB", mapped[9].subtitle)
         assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, 24 KB", mapped[10].title to mapped[10].subtitle)
-        val gameRow = "Chess" to "Play chess • chess_game • photo 800×600, 120 KB, with stickers • animation 320×240, 0:03, 1.0 MB, with stickers"
+        val gameRow =
+            "Chess" to
+                "Play chess • chess_game • photo 800×600, 120 KB, with stickers • " +
+                "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers"
         assertEquals(gameRow, mapped[11].title to mapped[11].subtitle)
     }
 
