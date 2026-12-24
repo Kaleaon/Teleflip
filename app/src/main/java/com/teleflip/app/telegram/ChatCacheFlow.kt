@@ -384,18 +384,7 @@ class ChatCacheFlow(
         val nextFingerprints = HashMap<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint>(current.size)
         try {
             val store = chatCacheStore(slot)
-            var wroteAny = false
-            for ((chatId, chatMessages) in current) {
-                val priorFingerprint = lastSavedMessageFingerprints[chatId]
-                if (chatMessages.isEmpty() && priorFingerprint == null) continue
-                val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(chatMessages)
-                nextFingerprints[chatId] = fingerprint
-                if (fingerprint == priorFingerprint) continue
-                store.saveMessages(chatId, chatMessages.asSequence().map { CachedMessage.fromModel(it) })
-                if (chatMessages.isNotEmpty()) store.touchChat(chatId)
-                wroteAny = true
-            }
-            if (wroteAny) {
+            if (writeChangedMessageSnapshots(store, current, nextFingerprints)) {
                 store.enforceLimit()
             }
             onSnapshotSuccess()
@@ -410,6 +399,32 @@ class ChatCacheFlow(
         } catch (e: Exception) {
             onSnapshotFailure(e)
         }
+    }
+
+    /**
+     * Write each chat whose message fingerprint changed since the
+     * last snapshot, recording every current fingerprint into
+     * [nextFingerprints] as it goes (so an OOM mid-loop still
+     * drops the chats already seen). Returns true when anything
+     * was written, so the caller enforces the size limit once.
+     */
+    private fun writeChangedMessageSnapshots(
+        store: ChatCacheStore,
+        current: Map<Long, List<MessageModel>>,
+        nextFingerprints: MutableMap<Long, LiveMessageRetentionPolicy.MessageSnapshotFingerprint>,
+    ): Boolean {
+        var wroteAny = false
+        for ((chatId, chatMessages) in current) {
+            val priorFingerprint = lastSavedMessageFingerprints[chatId]
+            if (chatMessages.isEmpty() && priorFingerprint == null) continue
+            val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(chatMessages)
+            nextFingerprints[chatId] = fingerprint
+            if (fingerprint == priorFingerprint) continue
+            store.saveMessages(chatId, chatMessages.asSequence().map { CachedMessage.fromModel(it) })
+            if (chatMessages.isNotEmpty()) store.touchChat(chatId)
+            wroteAny = true
+        }
+        return wroteAny
     }
 
     /** Memory trim: drop any pending scheduled chat snapshot without retaining model lists. */
