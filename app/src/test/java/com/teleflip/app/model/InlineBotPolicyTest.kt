@@ -445,6 +445,7 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals("with preview", InlineDocumentLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
+        assertEquals("PDF doc • downloaded", InlineDocumentLabel.subtitle("PDF doc", isDownloaded = true))
     }
 
     @Test
