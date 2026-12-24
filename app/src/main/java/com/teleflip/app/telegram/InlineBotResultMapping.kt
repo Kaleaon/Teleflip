@@ -421,7 +421,7 @@ private fun mapVideo(
                 hasPreview = result.video?.minithumbnail != null || result.video?.thumbnail != null,
                 fileName = if (result.title.isNullOrBlank()) "" else result.video?.fileName.orEmpty(),
                 mimeType = result.video?.mimeType.orEmpty(),
-                sizeBytes = result.video?.video?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                sizeBytes = fileSizeBytes(result.video?.video),
                 previewWidth = thumb.first,
                 previewHeight = thumb.second,
                 previewSizeBytes = thumb.third,
@@ -430,6 +430,7 @@ private fun mapVideo(
                 isDownloading = result.video?.video?.local?.isDownloadingActive == true,
                 previewIsDownloaded = result.video?.thumbnail?.file?.local?.isDownloadingCompleted == true,
                 previewIsDownloading = result.video?.thumbnail?.file?.local?.isDownloadingActive == true,
+                downloadedBytes = result.video?.video?.local?.downloadedSize ?: 0L,
             ),
     )
 }

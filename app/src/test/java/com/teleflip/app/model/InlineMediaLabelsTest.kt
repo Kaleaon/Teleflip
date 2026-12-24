@@ -86,6 +86,19 @@ class InlineMediaLabelsTest {
         assertEquals("with preview", InlineVideoLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
         assertEquals("Clip • streamable • downloaded", InlineVideoLabel.subtitle("Clip", supportsStreaming = true, isDownloaded = true))
         assertEquals("Clip • downloading", InlineVideoLabel.subtitle("Clip", isDownloading = true))
+        assertEquals(
+            "Clip • 128 KB • downloading 25%",
+            InlineVideoLabel.subtitle("Clip", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 32_768L),
+        )
+        assertEquals(
+            "Clip • 128 KB • downloading 99%",
+            InlineVideoLabel.subtitle("Clip", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 999_999L),
+        )
+        assertEquals(
+            "Clip • 128 KB • downloading",
+            InlineVideoLabel.subtitle("Clip", isDownloading = true, sizeBytes = 131_072L),
+        )
+        assertEquals("downloading", InlineVideoLabel.subtitle("", isDownloading = true, downloadedBytes = 32_768L))
         assertEquals("downloaded", InlineVideoLabel.subtitle("", isDownloaded = true, isDownloading = true))
         assertEquals(
             "Clip • preview 160×160, downloaded",

@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline video result subtitle (slices 605, 611, 615, 624, 648, 655, 664). The
+ * Inline video result subtitle (slices 605, 611, 615, 624, 648, 655, 664, 671). The
  * video's duration was hidden whenever a description existed,
  * and its dimensions, sticker overlay flag, streaming support,
  * and preview presence (now with its dimensions and file
@@ -15,7 +15,9 @@ package com.teleflip.app.model
  * exactly like a tiny one before sending on a metered flip
  * phone; slice 664: the preview thumbnail's own downloaded/
  * downloading state was likewise dropped, so an already-local
- * preview read like one still remote. Defaults keep old rows
+ * preview read like one still remote; slice 671: the video
+ * file's downloaded byte count, so a downloading clip showed
+ * a bare "downloading" with no progress. Defaults keep old rows
  * identical; non-positive
  * duration, dimensions, or size add nothing. Display only;
  * nothing is opened or fetched.
@@ -41,6 +43,7 @@ object InlineVideoLabel {
         isDownloading: Boolean = false,
         previewIsDownloaded: Boolean = false,
         previewIsDownloading: Boolean = false,
+        downloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -55,7 +58,7 @@ object InlineVideoLabel {
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty() && size !in parts) parts += size
         if (hasStickers) parts += "with stickers"
-        parts.addAll(flagLabels(supportsStreaming, isDownloaded, isDownloading))
+        parts.addAll(flagLabels(supportsStreaming, isDownloaded, isDownloading, sizeBytes, downloadedBytes))
         InlineThumbnailLabel.label(
             hasPreview,
             previewWidth,
@@ -74,14 +77,27 @@ object InlineVideoLabel {
         supportsStreaming: Boolean,
         isDownloaded: Boolean,
         isDownloading: Boolean,
+        sizeBytes: Long,
+        downloadedBytes: Long,
     ): List<String> {
         // Downloaded wins if TDLib ever reports both states.
         val state =
             when {
                 isDownloaded -> "downloaded"
-                isDownloading -> "downloading"
+                isDownloading -> downloadingLabel(sizeBytes, downloadedBytes)
                 else -> null
             }
         return listOfNotNull(if (supportsStreaming) "streamable" else null, state)
+    }
+
+    // Percent only with a known total and some bytes in; capped
+    // at 99 while still downloading so it never reads complete.
+    private fun downloadingLabel(
+        sizeBytes: Long,
+        downloadedBytes: Long,
+    ): String {
+        if (sizeBytes <= 0L || downloadedBytes <= 0L) return "downloading"
+        val percent = (minOf(downloadedBytes, sizeBytes) * 100L / sizeBytes).coerceIn(0L, 99L)
+        return "downloading $percent%"
     }
 }
