@@ -344,7 +344,7 @@ private fun mapAudio(
                     audio?.albumCoverMinithumbnail != null ||
                         audio?.albumCoverThumbnail != null ||
                         !audio?.externalAlbumCovers.isNullOrEmpty(),
-                sizeBytes = audio?.audio?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                sizeBytes = fileSizeBytes(audio?.audio),
                 coverWidth = cover.first,
                 coverHeight = cover.second,
                 coverSizeBytes = cover.third,
@@ -360,6 +360,7 @@ private fun mapAudio(
                 coverIsDownloading = audio?.albumCoverThumbnail?.file?.local?.isDownloadingActive == true,
                 externalCoverIsDownloaded = externalCover?.file?.local?.isDownloadingCompleted == true,
                 externalCoverIsDownloading = externalCover?.file?.local?.isDownloadingActive == true,
+                downloadedBytes = audio?.audio?.local?.downloadedSize ?: 0L,
             ),
     )
 }

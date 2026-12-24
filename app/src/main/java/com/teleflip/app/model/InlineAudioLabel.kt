@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline audio result subtitle (slices 607, 616, 623, 638, 649, 656, 665). The
+ * Inline audio result subtitle (slices 607, 616, 623, 638, 649, 656, 665, 672). The
  * track duration was hidden whenever a performer existed, its
  * file name was hidden whenever a title existed, and its mime
  * type, file size, and album cover presence were dropped at
@@ -17,7 +17,10 @@ package com.teleflip.app.model
  * as was whether it is actively downloading (slice 656);
  * slice 665: the album cover's and largest external cover's
  * own downloaded/downloading state was likewise dropped, so
- * an already-local cover read like one still remote.
+ * an already-local cover read like one still remote;
+ * slice 672: the audio file's downloaded byte count, so a
+ * downloading track showed a bare "downloading" with no
+ * progress (video rows since slice 671).
  * Defaults keep old rows identical; duplicate parts are
  * shown once, non-positive
  * dimensions/count and unknown/non-positive size add nothing.
@@ -47,6 +50,7 @@ object InlineAudioLabel {
         coverIsDownloading: Boolean = false,
         externalCoverIsDownloaded: Boolean = false,
         externalCoverIsDownloading: Boolean = false,
+        downloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
@@ -84,8 +88,19 @@ object InlineAudioLabel {
         // Downloaded wins if TDLib ever reports both states.
         when {
             isDownloaded -> parts += "downloaded"
-            isDownloading -> parts += "downloading"
+            isDownloading -> parts += downloadingLabel(sizeBytes, downloadedBytes)
         }
         return parts.joinToString(" • ")
+    }
+
+    // Percent only with a known total and some bytes in; capped
+    // at 99 while still downloading so it never reads complete.
+    private fun downloadingLabel(
+        sizeBytes: Long,
+        downloadedBytes: Long,
+    ): String {
+        if (sizeBytes <= 0L || downloadedBytes <= 0L) return "downloading"
+        val percent = (minOf(downloadedBytes, sizeBytes) * 100L / sizeBytes).coerceIn(0L, 99L)
+        return "downloading $percent%"
     }
 }

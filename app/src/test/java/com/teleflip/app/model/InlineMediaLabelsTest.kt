@@ -237,6 +237,16 @@ class InlineMediaLabelsTest {
         assertEquals("", InlineAudioLabel.subtitle("", coverWidth = 320, coverHeight = 320, externalCoverCount = -1))
         assertEquals("Artist • downloaded", InlineAudioLabel.subtitle("Artist", isDownloaded = true))
         assertEquals("Artist • downloading", InlineAudioLabel.subtitle("Artist", isDownloading = true))
+        assertEquals(
+            "Artist • 128 KB • downloading 25%",
+            InlineAudioLabel.subtitle("Artist", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 32_768L),
+        )
+        assertEquals(
+            "Artist • 128 KB • downloading 99%",
+            InlineAudioLabel.subtitle("Artist", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 999_999L),
+        )
+        assertEquals("Artist • 128 KB • downloading", InlineAudioLabel.subtitle("Artist", isDownloading = true, sizeBytes = 131_072L))
+        assertEquals("downloading", InlineAudioLabel.subtitle("", isDownloading = true, downloadedBytes = 32_768L))
         assertEquals("downloaded", InlineAudioLabel.subtitle("", isDownloaded = true, isDownloading = true))
         assertEquals(
             "album cover 320×320, downloaded",
@@ -248,10 +258,7 @@ class InlineMediaLabelsTest {
             InlineAudioLabel.subtitle("", hasAlbumCover = true, coverIsDownloaded = true, coverIsDownloading = true),
         )
         assertEquals("Artist", InlineAudioLabel.subtitle("Artist", coverIsDownloaded = true))
-        assertEquals(
-            "1 external cover • external cover downloaded",
-            InlineAudioLabel.subtitle("", externalCoverCount = 1, externalCoverIsDownloaded = true),
-        )
+        assertEquals("1 external cover • external cover downloaded", InlineAudioLabel.subtitle("", externalCoverCount = 1, externalCoverIsDownloaded = true))
         assertEquals(
             "2 external covers • largest external cover 320×180, downloading",
             InlineAudioLabel.subtitle(
