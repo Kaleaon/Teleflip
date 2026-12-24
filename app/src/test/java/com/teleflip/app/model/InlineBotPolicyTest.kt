@@ -207,6 +207,25 @@ class InlineBotPolicyTest {
             ),
         )
         assertEquals("photo 800×600", InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoWidth = 800, photoHeight = 600, photoSizesCount = 1))
+        assertEquals(
+            "photo downloaded • animation downloading",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasPhoto = true,
+                hasAnimation = true,
+                photoIsDownloaded = true,
+                animationIsDownloading = true,
+            ),
+        )
+        assertEquals(
+            "photo downloaded",
+            InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoIsDownloaded = true, photoIsDownloading = true),
+        )
+        assertEquals(
+            "animation downloaded",
+            InlineBotPolicy.gameSubtitle("Chess", "", hasAnimation = true, animationIsDownloaded = true, animationIsDownloading = true),
+        )
     }
 
     @Test

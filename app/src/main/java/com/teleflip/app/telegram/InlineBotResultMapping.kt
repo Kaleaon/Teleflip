@@ -186,6 +186,10 @@ private fun mapGame(
                 photoSizeType = largest?.type.orEmpty(),
                 textEntitiesCount = game?.text?.entities.orEmpty().filterNotNull().size,
                 photoProgressiveSizesCount = largest?.progressiveSizes?.size ?: 0,
+                photoIsDownloaded = largest?.photo?.local?.isDownloadingCompleted == true,
+                photoIsDownloading = largest?.photo?.local?.isDownloadingActive == true,
+                animationIsDownloaded = anim?.animation?.local?.isDownloadingCompleted == true,
+                animationIsDownloading = anim?.animation?.local?.isDownloadingActive == true,
             ),
     )
 }

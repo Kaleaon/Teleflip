@@ -1,12 +1,14 @@
 package com.teleflip.app.model
 
 /**
- * Inline game artwork detail (slices 621, 631, 632, 633, 635, 636, 639, 645).
+ * Inline game artwork detail (slices 621, 631, 632, 633, 635, 636, 639, 645, 660).
  * A game's photo and animation carried dimensions, duration,
  * file sizes, how many sizes the photo carries and whether its
  * largest size loads progressively (and in how many steps)
  * and its size type,
- * sticker presence, preview presence (the photo's minithumbnail
+ * sticker presence, downloaded/downloading state (slice 660;
+ * inline photo/animation rows show it since slices 647/652/654/659),
+ * preview presence (the photo's minithumbnail
  * and the animation's thumbnail or minithumbnail, with preview
  * dimensions and size), and the animation's mime type and file name
  * that were dropped at mapping, so every game
@@ -32,6 +34,8 @@ object InlineGameArtworkLabel {
         hasProgressiveSizes: Boolean = false,
         sizeType: String = "",
         progressiveSizesCount: Int = 0,
+        isDownloaded: Boolean = false,
+        isDownloading: Boolean = false,
     ): String? {
         if (!hasPhoto) return null
         val details = mutableListOf<String>()
@@ -44,6 +48,7 @@ object InlineGameArtworkLabel {
         if (hasStickers) details += "with stickers"
         InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
             ?.let { details += it }
+        downloadState(isDownloaded, isDownloading)?.let { details += it }
         return if (details.isEmpty()) "with photo" else "photo " + details.joinToString(", ")
     }
 
@@ -62,6 +67,8 @@ object InlineGameArtworkLabel {
         previewHeight: Int = 0,
         previewSizeBytes: Long = 0L,
         previewFormat: String = "",
+        isDownloaded: Boolean = false,
+        isDownloading: Boolean = false,
     ): String? {
         if (!hasAnimation) return null
         val details = mutableListOf<String>()
@@ -75,10 +82,21 @@ object InlineGameArtworkLabel {
         if (hasStickers) details += "with stickers"
         InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
             ?.let { details += it }
+        downloadState(isDownloaded, isDownloading)?.let { details += it }
         if (details.isEmpty()) {
             val name = fileName.trim()
             if (name.isNotEmpty()) details += name
         }
         return if (details.isEmpty()) "with animation" else "animation " + details.joinToString(", ")
     }
+
+    private fun downloadState(
+        isDownloaded: Boolean,
+        isDownloading: Boolean,
+    ): String? =
+        when {
+            isDownloaded -> "downloaded"
+            isDownloading -> "downloading"
+            else -> null
+        }
 }
