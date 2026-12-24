@@ -36,7 +36,10 @@ class InlineBotEngine(
     private val botByUsername = BoundedCache<String, CachedInlineBot>(MAX_CACHED_BOTS)
     private val usernameByBotId = BoundedCache<Long, String>(MAX_CACHED_BOTS)
 
-    fun clearCache() { botByUsername.clear(); usernameByBotId.clear() }
+    fun clearCache() {
+        botByUsername.clear()
+        usernameByBotId.clear()
+    }
 
     /** Resolve a bot's active `@username` from its TDLib user ID (cached). */
     fun resolveBotUsername(

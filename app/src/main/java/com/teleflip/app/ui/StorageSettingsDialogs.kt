@@ -95,9 +95,12 @@ class StorageSettingsDialogs(
                             }
                         }
                     }
-                dialog.updateOptions(menuOptions + MenuOption(menuOptions.size + 1, "Grant SD Downloads folder") {
-                    grantSdDownloads()
-                })
+                dialog.updateOptions(
+                    menuOptions +
+                        MenuOption(menuOptions.size + 1, "Grant SD Downloads folder") {
+                            grantSdDownloads()
+                        },
+                )
             }
         dialog.setOnDismissListener { loadJob.cancel() }
     }

@@ -116,8 +116,6 @@ object StorageManager {
     private val fallbackWarningShown = AtomicBoolean(false)
     private val fallbackCachePruneScheduled = AtomicBoolean(false)
 
-
-
     internal var timeProvider: () -> Long = System::currentTimeMillis
 
     @Synchronized
@@ -354,9 +352,10 @@ object StorageManager {
     fun isSdCardAvailable(
         context: Context,
         forceRefresh: Boolean = false,
-    ): Boolean = getSdCardCacheEntry(context, forceRefresh, allowStaleAsync = true).let {
-        it.isAvailable && it.directory?.let { dir -> dir.isDirectory && dir.canWrite() } == true
-    }
+    ): Boolean =
+        getSdCardCacheEntry(context, forceRefresh, allowStaleAsync = true).let {
+            it.isAvailable && it.directory?.let { dir -> dir.isDirectory && dir.canWrite() } == true
+        }
 
     /** Stored selection is independent of removable-volume availability. Fresh installs auto-detect. */
     fun getRequestedStorageType(context: Context): StorageLocationType {
@@ -477,7 +476,10 @@ object StorageManager {
     /** Public path only. Never create or migrate to the old app-private download folder. */
     fun getDownloadDirectory(context: Context): File = getDownloadDirectoryForType(context, getRequestedStorageType(context))
 
-    fun getDownloadDirectoryForType(context: Context, type: StorageLocationType): File {
+    fun getDownloadDirectoryForType(
+        context: Context,
+        type: StorageLocationType,
+    ): File {
         val directory = DownloadDirectory.resolveDownloadDirectory(publicDownloadDirectory(context, type))
         if (directory != null) return directory
         throw java.io.IOException(
@@ -526,7 +528,10 @@ object StorageManager {
      * when it cannot be resolved (no SD volume root, public Downloads
      * unavailable). A write caller refuses this instead of falling back.
      */
-    private fun publicDownloadDirectory(context: Context, type: StorageLocationType): File? {
+    private fun publicDownloadDirectory(
+        context: Context,
+        type: StorageLocationType,
+    ): File? {
         val useSdCard = type == StorageLocationType.SD_CARD
         val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
         return DownloadDirectory.publicDownloadDirectory(useSdCard, phonePublic, sdRoot)
@@ -601,9 +606,10 @@ object StorageManager {
         sdRefreshScope.launch(sdRefreshDispatcher) {
             try {
                 val cutoff = System.currentTimeMillis() - 120_000L
-                val files = listOf("image_cache", "tts", "vision").flatMap { name ->
-                    File(root, name).listFiles()?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }.orEmpty()
-                }
+                val files =
+                    listOf("image_cache", "tts", "vision").flatMap { name ->
+                        File(root, name).listFiles()?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }.orEmpty()
+                    }
                 var total = files.sumOf { it.length() }
                 for (file in files.sortedBy { it.lastModified() }) {
                     if (total <= 64L * BYTES_PER_MB) break
@@ -674,7 +680,10 @@ object StorageManager {
     }
 
     /** Preserve existing phone snapshots when SD is selected but its cache cannot be opened. */
-    internal fun canWriteChatCache(context: Context, actualBase: File? = null): Boolean {
+    internal fun canWriteChatCache(
+        context: Context,
+        actualBase: File? = null,
+    ): Boolean {
         if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return true
         val selected = resolveSdCacheDirectory(context) ?: return false
         if (actualBase == null) return true

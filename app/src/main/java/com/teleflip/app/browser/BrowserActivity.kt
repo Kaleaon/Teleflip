@@ -744,18 +744,20 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         filename: String,
         contentLength: Long,
     ) {
-        val selectedSd = intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true ||
-            StorageManager.getRequestedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD
+        val selectedSd =
+            intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true ||
+                StorageManager.getRequestedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD
         if (!selectedSd && !BrowserDownloadPermission.ensure(this)) return
-        val directory = try {
-            resolveDownloadDirectory()
-        } catch (error: java.io.IOException) {
-            if (!selectedSd) {
-                StatusMessageDispatcher.showStatus(this, error.message ?: "Downloads unavailable", isError = true)
-                return
+        val directory =
+            try {
+                resolveDownloadDirectory()
+            } catch (error: java.io.IOException) {
+                if (!selectedSd) {
+                    StatusMessageDispatcher.showStatus(this, error.message ?: "Downloads unavailable", isError = true)
+                    return
+                }
+                null
             }
-            null
-        }
         downloadController.attach(browserDownloadCallbacks(this, modeControllers, stagedOnSd = directory == null))
         if (directory == null) {
             downloadController.startSd(this, url, userAgent, filename, contentLength)

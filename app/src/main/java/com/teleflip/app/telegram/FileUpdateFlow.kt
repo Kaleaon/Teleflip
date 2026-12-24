@@ -196,9 +196,12 @@ class FileUpdateFlow(
 
     private fun notifyAutoSaveFailure(storageFull: Boolean) {
         if (!autoSaveFailureGate.tryAcquire(System.currentTimeMillis())) return
-        val message = if (StorageManager.getRequestedStorageType(context) == StorageLocationType.SD_CARD && !storageFull) {
-            SdPublicDownloads.GRANT_HELP
-        } else AutoSaveDownloadsPolicy.failureMessage(storageFull)
+        val message =
+            if (StorageManager.getRequestedStorageType(context) == StorageLocationType.SD_CARD && !storageFull) {
+                SdPublicDownloads.GRANT_HELP
+            } else {
+                AutoSaveDownloadsPolicy.failureMessage(storageFull)
+            }
         Log.w(tag, message)
         runCatching {
             Handler(Looper.getMainLooper()).post {

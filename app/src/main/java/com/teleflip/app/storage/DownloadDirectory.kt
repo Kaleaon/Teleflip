@@ -156,8 +156,7 @@ object DownloadDirectory {
     ): Boolean = sdkInt <= 28 && !permissionGranted
 
     /** Resolve only a usable public directory; never substitute app-private storage. */
-    fun resolveDownloadDirectory(publicDir: File?): File? =
-        publicDir?.takeIf { isPublicDirUsable(it) }
+    fun resolveDownloadDirectory(publicDir: File?): File? = publicDir?.takeIf { isPublicDirUsable(it) }
 
     /** The public folder is usable when it exists (or can be created) and is writable. */
     private fun isPublicDirUsable(dir: File): Boolean {

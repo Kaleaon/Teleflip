@@ -3649,21 +3649,23 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
-    private val sdDownloadsPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val data = result.data
-        val uri = data?.data
-        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) {
-            lifecycleScope.launch {
-                val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    com.teleflip.app.storage.SdPublicDownloads.persistGrant(this@MainActivity, uri, data?.flags ?: 0)
+    private val sdDownloadsPicker =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val data = result.data
+            val uri = data?.data
+            if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) {
+                lifecycleScope.launch {
+                    val saved =
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.teleflip.app.storage.SdPublicDownloads.persistGrant(this@MainActivity, uri, data?.flags ?: 0)
+                        }
+                    showToast(
+                        if (saved) "SD Downloads folder granted" else "Select the Download folder on your MicroSD card. No files moved.",
+                        !saved,
+                    )
                 }
-                showToast(
-                    if (saved) "SD Downloads folder granted" else "Select the Download folder on your MicroSD card. No files moved.",
-                    !saved,
-                )
             }
         }
-    }
 
     private fun launchSdDownloadsPicker() {
         showToast("Choose MicroSD card, then Download folder, and allow access", false)

@@ -164,9 +164,11 @@ object SdPublicDownloads {
             val name = candidateName(displayName, attempt)
             val child = existing[name]
             if (child != null) {
-                val same = child.second == bytes && sameContents(input) {
-                    resolver.openInputStream(child.first) ?: throw IOException(GRANT_HELP)
-                }
+                val same =
+                    child.second == bytes &&
+                        sameContents(input) {
+                            resolver.openInputStream(child.first) ?: throw IOException(GRANT_HELP)
+                        }
                 if (same) return Saved(name)
                 continue
             }
@@ -217,8 +219,9 @@ private fun writeTreeDocument(
     bytes: Long,
     input: () -> InputStream,
 ): SdPublicDownloads.Saved {
-    val document = DocumentsContract.createDocument(resolver, folder, mimeType, name)
-        ?: throw IOException(SdPublicDownloads.GRANT_HELP)
+    val document =
+        DocumentsContract.createDocument(resolver, folder, mimeType, name)
+            ?: throw IOException(SdPublicDownloads.GRANT_HELP)
     try {
         copyVerified(
             input,
@@ -272,8 +275,7 @@ private fun candidateName(
 private fun sameContents(
     first: () -> InputStream,
     second: () -> InputStream,
-): Boolean =
-    runCatching { digest(first).contentEquals(digest(second)) }.getOrDefault(false)
+): Boolean = runCatching { digest(first).contentEquals(digest(second)) }.getOrDefault(false)
 
 private fun digest(input: () -> InputStream): ByteArray {
     val digest = MessageDigest.getInstance("SHA-256")
