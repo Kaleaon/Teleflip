@@ -66,18 +66,7 @@ class DownloadFlow(
                     if (size > lastSize) {
                         lastSize = size
                     } else {
-                        clearPendingDownload(fileId)
-                        val total =
-                            current?.expectedSize?.takeIf { it > 0L }
-                                ?: current?.size
-                                ?: 0L
-                        recordFailedDownload(
-                            fileId = fileId,
-                            errorMessage = "Download timed out",
-                            fallbackDownloadedBytes = lastSize,
-                            fallbackTotalBytes = total,
-                        )
-                        clearDownloadTracking(fileId)
+                        recordTimedOutDownload(fileId, current, lastSize)
                         return@withTimeoutOrNull null
                     }
                 }
@@ -87,6 +76,22 @@ class DownloadFlow(
                 if (waiters.isEmpty()) fileDownloadWaiters.remove(fileId, waiters)
             }
         }
+    }
+
+    private fun recordTimedOutDownload(
+        fileId: Int,
+        current: TdApi.File?,
+        lastSize: Long,
+    ) {
+        clearPendingDownload(fileId)
+        val total = current?.expectedSize?.takeIf { it > 0L } ?: current?.size ?: 0L
+        recordFailedDownload(
+            fileId = fileId,
+            errorMessage = "Download timed out",
+            fallbackDownloadedBytes = lastSize,
+            fallbackTotalBytes = total,
+        )
+        clearDownloadTracking(fileId)
     }
 
     fun downloadFilePriority(fileId: Int) {

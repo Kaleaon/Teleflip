@@ -328,7 +328,8 @@ object StorageManager {
                         val name = sub.name.lowercase(Locale.ROOT)
                         if (name != "emulated" && name != "self" && name != "knox-emulated") {
                             val appDir = File(sub, "Android/data/${context.packageName}/files")
-                            if (isMountedRemovable(sub) && (appDir.mkdirs() || appDir.exists()) && appDir.canWrite()) {
+                            if (!isMountedRemovable(sub)) continue
+                            if ((appDir.mkdirs() || appDir.exists()) && appDir.canWrite()) {
                                 resultDir = appDir
                                 break
                             }

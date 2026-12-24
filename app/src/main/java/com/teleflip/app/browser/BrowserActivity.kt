@@ -786,13 +786,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                 ) {
                     modeControllers.onDownloadComplete()
                     if (isDestroyed || isFinishing) return
-                    if (directory == null && result is UpdateDownloadResult.Cancelled) {
-                        StatusMessageDispatcher.showStatus(this@BrowserActivity, "SD download cancelled. Tap again to restart.")
-                    } else if (directory == null && result is UpdateDownloadResult.Incomplete) {
-                        StatusMessageDispatcher.showStatus(this@BrowserActivity, "SD download incomplete. Tap again to restart.", isError = true)
-                    } else {
-                        showBrowserDownloadResult(this@BrowserActivity, fileName, result)
-                    }
+                    showBrowserDownloadResult(this@BrowserActivity, fileName, result, stagedOnSd = directory == null)
                 }
             },
         )
@@ -1358,14 +1352,29 @@ private fun showBrowserDownloadResult(
     context: Context,
     fileName: String,
     result: UpdateDownloadResult,
+    stagedOnSd: Boolean = false,
 ) {
     when (result) {
         is UpdateDownloadResult.Success ->
             StatusMessageDispatcher.showStatus(context, context.getString(R.string.browser_download_done, fileName))
-        UpdateDownloadResult.Cancelled ->
-            StatusMessageDispatcher.showStatus(context, context.getString(R.string.browser_download_cancelled))
-        is UpdateDownloadResult.Incomplete ->
-            StatusMessageDispatcher.showStatus(context, context.getString(R.string.browser_download_incomplete), isError = true)
+        UpdateDownloadResult.Cancelled -> {
+            val message =
+                if (stagedOnSd) {
+                    "SD download cancelled. Tap again to restart."
+                } else {
+                    context.getString(R.string.browser_download_cancelled)
+                }
+            StatusMessageDispatcher.showStatus(context, message)
+        }
+        is UpdateDownloadResult.Incomplete -> {
+            val message =
+                if (stagedOnSd) {
+                    "SD download incomplete. Tap again to restart."
+                } else {
+                    context.getString(R.string.browser_download_incomplete)
+                }
+            StatusMessageDispatcher.showStatus(context, message, isError = true)
+        }
         is UpdateDownloadResult.Failed ->
             StatusMessageDispatcher.showStatus(context, result.reason, isError = true)
     }

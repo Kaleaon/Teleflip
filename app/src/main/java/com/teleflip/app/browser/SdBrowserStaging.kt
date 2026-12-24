@@ -81,6 +81,8 @@ internal object SdBrowserStaging {
     ) {
         val marker = File(staging, "owner")
         if (created) marker.writeText("TeleFlip browser temporary v1")
-        if (!marker.isFile || marker.length() > 100 || marker.readText() != "TeleFlip browser temporary v1") throw IOException("Unrecognized SD staging directory")
+        if (!marker.isFile || marker.length() > 100 || marker.readText() != "TeleFlip browser temporary v1") {
+            throw IOException("Unrecognized SD staging directory")
+        }
     }
 }
