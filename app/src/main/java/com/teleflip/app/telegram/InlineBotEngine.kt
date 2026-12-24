@@ -349,6 +349,9 @@ class InlineBotEngine(
                 .filter { it.width > 0 && it.height > 0 }
                 .maxByOrNull { it.width.toLong() * it.height.toLong() }
         val anim = game?.animation
+        val photoMini = game?.photo?.minithumbnail
+        val photoPreview = minithumbnailDetail(photoMini)
+        val animPreview = previewDetail(anim?.thumbnail, anim?.minithumbnail)
         return InlineBotResult(
             id = result.id.orEmpty(),
             queryId = queryId,
@@ -364,18 +367,37 @@ class InlineBotEngine(
                     hasAnimation = anim != null,
                     photoWidth = largest?.width ?: 0,
                     photoHeight = largest?.height ?: 0,
-                    photoSizeBytes = largest?.photo?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    photoSizeBytes = fileSizeBytes(largest?.photo),
                     animationWidth = anim?.width ?: 0,
                     animationHeight = anim?.height ?: 0,
                     animationDurationSeconds = anim?.duration ?: 0,
-                    animationSizeBytes = anim?.animation?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L,
+                    animationSizeBytes = fileSizeBytes(anim?.animation),
                     photoHasStickers = game?.photo?.hasStickers == true,
                     animationHasStickers = anim?.hasStickers == true,
                     animationMimeType = anim?.mimeType.orEmpty(),
                     animationFileName = anim?.fileName.orEmpty(),
+                    photoHasPreview = photoMini != null,
+                    photoPreviewWidth = photoPreview.first,
+                    photoPreviewHeight = photoPreview.second,
+                    photoPreviewSizeBytes = photoPreview.third,
+                    animationHasPreview = hasAnimationPreview(anim),
+                    animationPreviewWidth = animPreview.first,
+                    animationPreviewHeight = animPreview.second,
+                    animationPreviewSizeBytes = animPreview.third,
                 ),
         )
     }
+
+    private fun fileSizeBytes(file: TdApi.File?): Long = file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L
+
+    private fun hasAnimationPreview(anim: TdApi.Animation?): Boolean = anim?.minithumbnail != null || anim?.thumbnail != null
+
+    private fun minithumbnailDetail(minithumbnail: TdApi.Minithumbnail?): Triple<Int, Int, Long> =
+        Triple(
+            minithumbnail?.width ?: 0,
+            minithumbnail?.height ?: 0,
+            minithumbnail?.data?.size?.toLong() ?: 0L,
+        )
 
     private fun thumbnailDetail(thumbnail: TdApi.Thumbnail?): Triple<Int, Int, Long> =
         Triple(

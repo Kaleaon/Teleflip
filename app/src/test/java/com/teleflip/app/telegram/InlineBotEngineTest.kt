@@ -229,8 +229,8 @@ class InlineBotEngineTest {
                         title = "Chess"
                         description = "Play chess"
                         shortName = "chess_game"
-                        photo = TdApi.Photo(true, null, arrayOf(TdApi.PhotoSize("x", TdApi.File(0, 1024L, 122_880L, null, null), 800, 600, null)))
-                        animation = TdApi.Animation(3, 320, 240, "chess.gif", "image/gif", true, null, null, TdApi.File(0, 1024L, 1_048_576L, null, null))
+                        photo = TdApi.Photo(true, TdApi.Minithumbnail(40, 30, ByteArray(2_048)), gamePhotoSizes())
+                        animation = TdApi.Animation(3, 320, 240, "chess.gif", "image/gif", true, null, thumb160, gameAnimFile())
                     },
                 ),
             )
@@ -263,8 +263,8 @@ class InlineBotEngineTest {
         assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, 24 KB", mapped[10].title to mapped[10].subtitle)
         val gameRow =
             "Chess" to
-                "Play chess • chess_game • photo 800×600, 120 KB, with stickers • " +
-                "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers"
+                "Play chess • chess_game • photo 800×600, 120 KB, with stickers, preview 40×30, 2 KB • " +
+                "animation 320×240, 0:03, image/gif, 1.0 MB, with stickers, preview 160×160, 8 KB"
         assertEquals(gameRow, mapped[11].title to mapped[11].subtitle)
     }
 
@@ -413,4 +413,8 @@ class InlineBotEngineTest {
             )?.subtitle,
         )
     }
+
+    private fun gamePhotoSizes(): Array<TdApi.PhotoSize> = arrayOf(TdApi.PhotoSize("x", TdApi.File(0, 1024L, 122_880L, null, null), 800, 600, null))
+
+    private fun gameAnimFile(): TdApi.File = TdApi.File(0, 1024L, 1_048_576L, null, null)
 }

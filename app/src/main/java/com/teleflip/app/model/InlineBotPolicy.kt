@@ -149,7 +149,7 @@ object InlineBotPolicy {
     }
 
     /**
-     * Inline game result subtitle (slices 598, 621, 631, 632). The game's
+     * Inline game result subtitle (slices 598, 621, 631, 632, 633). The game's
      * [text], [shortName] and photo/animation presence were
      * dropped at mapping, so the drawer row showed only the
      * description — never the identifier or that artwork came
@@ -179,6 +179,14 @@ object InlineBotPolicy {
         animationHasStickers: Boolean = false,
         animationMimeType: String = "",
         animationFileName: String = "",
+        photoHasPreview: Boolean = false,
+        photoPreviewWidth: Int = 0,
+        photoPreviewHeight: Int = 0,
+        photoPreviewSizeBytes: Long = 0L,
+        animationHasPreview: Boolean = false,
+        animationPreviewWidth: Int = 0,
+        animationPreviewHeight: Int = 0,
+        animationPreviewSizeBytes: Long = 0L,
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
@@ -188,7 +196,18 @@ object InlineBotPolicy {
         if (body.isNotEmpty()) parts += body
         val short = shortName.trim()
         if (short.isNotEmpty() && !short.equals(name, ignoreCase = true)) parts += short
-        val photo = InlineGameArtworkLabel.photoLabel(hasPhoto, photoWidth, photoHeight, photoSizeBytes, photoHasStickers)
+        val photo =
+            InlineGameArtworkLabel.photoLabel(
+                hasPhoto,
+                photoWidth,
+                photoHeight,
+                photoSizeBytes,
+                photoHasStickers,
+                photoHasPreview,
+                photoPreviewWidth,
+                photoPreviewHeight,
+                photoPreviewSizeBytes,
+            )
         val animation =
             InlineGameArtworkLabel.animationLabel(
                 hasAnimation,
@@ -199,6 +218,10 @@ object InlineBotPolicy {
                 animationHasStickers,
                 animationMimeType,
                 animationFileName,
+                animationHasPreview,
+                animationPreviewWidth,
+                animationPreviewHeight,
+                animationPreviewSizeBytes,
             )
         if (photo == "with photo" && animation == "with animation") {
             parts += "with photo and animation"

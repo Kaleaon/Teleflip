@@ -195,6 +195,34 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `gameSubtitle folds artwork preview presence`() {
+        assertEquals(
+            "photo 800×600, with stickers, preview 40×30, 2 KB • " +
+                "animation 320×240, with preview",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasPhoto = true,
+                hasAnimation = true,
+                photoWidth = 800,
+                photoHeight = 600,
+                photoHasStickers = true,
+                photoHasPreview = true,
+                photoPreviewWidth = 40,
+                photoPreviewHeight = 30,
+                photoPreviewSizeBytes = 2_048L,
+                animationWidth = 320,
+                animationHeight = 240,
+                animationHasPreview = true,
+            ),
+        )
+        assertEquals(
+            "photo with preview",
+            InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoHasPreview = true),
+        )
+    }
+
+    @Test
     fun `articleSubtitle folds url and thumbnail presence`() {
         assertEquals("Desc", InlineBotPolicy.articleSubtitle("Desc"))
         assertEquals("https://example.com", InlineBotPolicy.articleSubtitle("", url = "https://example.com"))

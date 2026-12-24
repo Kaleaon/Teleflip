@@ -1,9 +1,11 @@
 package com.teleflip.app.model
 
 /**
- * Inline game artwork detail (slices 621, 631, 632). A game's
+ * Inline game artwork detail (slices 621, 631, 632, 633). A game's
  * photo and animation carried dimensions, duration, file sizes,
- * sticker presence, and the animation's mime type and file name
+ * sticker presence, preview presence (the photo's minithumbnail
+ * and the animation's thumbnail or minithumbnail, with preview
+ * dimensions and size), and the animation's mime type and file name
  * that were dropped at mapping, so every game
  * read as a bare
  * "with photo" / "with animation" before sending on a metered
@@ -12,12 +14,17 @@ package com.teleflip.app.model
  * nothing. Display only; artwork is never fetched.
  */
 object InlineGameArtworkLabel {
+    @Suppress("LongParameterList")
     fun photoLabel(
         hasPhoto: Boolean,
         width: Int = 0,
         height: Int = 0,
         sizeBytes: Long = 0L,
         hasStickers: Boolean = false,
+        hasPreview: Boolean = false,
+        previewWidth: Int = 0,
+        previewHeight: Int = 0,
+        previewSizeBytes: Long = 0L,
     ): String? {
         if (!hasPhoto) return null
         val details = mutableListOf<String>()
@@ -25,6 +32,8 @@ object InlineGameArtworkLabel {
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty()) details += size
         if (hasStickers) details += "with stickers"
+        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
+            ?.let { details += it }
         return if (details.isEmpty()) "with photo" else "photo " + details.joinToString(", ")
     }
 
@@ -38,6 +47,10 @@ object InlineGameArtworkLabel {
         hasStickers: Boolean = false,
         mimeType: String = "",
         fileName: String = "",
+        hasPreview: Boolean = false,
+        previewWidth: Int = 0,
+        previewHeight: Int = 0,
+        previewSizeBytes: Long = 0L,
     ): String? {
         if (!hasAnimation) return null
         val details = mutableListOf<String>()
@@ -49,6 +62,8 @@ object InlineGameArtworkLabel {
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty()) details += size
         if (hasStickers) details += "with stickers"
+        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
+            ?.let { details += it }
         if (details.isEmpty()) {
             val name = fileName.trim()
             if (name.isNotEmpty()) details += name
