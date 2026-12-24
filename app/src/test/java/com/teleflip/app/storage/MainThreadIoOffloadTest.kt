@@ -45,7 +45,6 @@ import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
@@ -59,7 +58,6 @@ class MainThreadIoOffloadTest {
         context.setTheme(R.style.Theme_TeleFlip)
         StorageManager.invalidateCache()
         StorageManager.sdRefreshDispatcher = Dispatchers.IO
-        StorageManager.cacheMigrator = ::migrateInternalCacheTo
         FallbackMediaResolver.clearResolvedPathCache()
         FallbackMediaResolver.ioDispatcher = Dispatchers.IO
         FallbackMediaResolver.onResolvePathInvoked = null
@@ -70,7 +68,6 @@ class MainThreadIoOffloadTest {
     @After
     fun tearDown() {
         StorageManager.sdRefreshDispatcher = Dispatchers.IO
-        StorageManager.cacheMigrator = ::migrateInternalCacheTo
         StorageManager.invalidateCache()
         FallbackMediaResolver.ioDispatcher = Dispatchers.IO
         FallbackMediaResolver.onResolvePathInvoked = null
@@ -96,53 +93,24 @@ class MainThreadIoOffloadTest {
     }
 
     @Test
-    fun storageManagerGetCacheDirectoryReturnsImmediatelyAndMigratesOnceOnSdRefreshDispatcher() {
+    fun storageManagerGetCacheDirectoryLeavesExistingCacheAndUsesSelectedSdDirectory() {
         val fakeSdRoot = Files.createTempDirectory("fake-sd-cache").toFile()
         val fakeSdFiles = File(fakeSdRoot, "files").apply { mkdirs() }
         val originalDetector = StorageManager.sdCardDetector
-        val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "test-cache-migrate-io") }
-        val dispatcher = executor.asCoroutineDispatcher()
-        val migrationStarted = CountDownLatch(1)
-        val allowMigrationFinish = CountDownLatch(1)
-        val migrationFinished = CountDownLatch(1)
-        val migrationCount = AtomicInteger(0)
-        val migrationThread = AtomicReference<String?>()
-        val callingThread = Thread.currentThread().name
-
-        StorageManager.sdRefreshDispatcher = dispatcher
+        val seed = File(context.cacheDir, "old-cache-seed").apply { writeText("retain") }
         StorageManager.sdCardDetector = { fakeSdFiles }
         StorageManager.invalidateCache()
-        StorageManager.detectSdCardDirectory(context, forceRefresh = true)
-        StorageManager.cacheMigrator = { _, _ ->
-            migrationCount.incrementAndGet()
-            migrationThread.set(Thread.currentThread().name)
-            migrationStarted.countDown()
-            allowMigrationFinish.await(5, TimeUnit.SECONDS)
-            migrationFinished.countDown()
-            0
-        }
-
         try {
+            assertTrue(StorageManager.setSelectedStorageType(context, StorageLocationType.SD_CARD))
             val expectedSdCache = File(fakeSdRoot, "cache")
-            val first = StorageManager.getCacheDirectory(context)
-            val second = StorageManager.getCacheDirectory(context)
-
-            assertEquals(expectedSdCache, first)
-            assertEquals(expectedSdCache, second)
-            assertEquals("getCacheDirectory must return before migration completes", 1L, migrationFinished.count)
-
-            assertTrue("Async cache migration did not start", migrationStarted.await(5, TimeUnit.SECONDS))
-            assertTrue(migrationThread.get()?.startsWith("test-cache-migrate-io") == true)
-            assertNotEquals(callingThread, migrationThread.get())
-            assertEquals("Cache migration must run at most once per process", 1, migrationCount.get())
-
-            allowMigrationFinish.countDown()
-            assertTrue("Async cache migration did not finish", migrationFinished.await(5, TimeUnit.SECONDS))
+            assertEquals(expectedSdCache, StorageManager.getCacheDirectory(context))
+            assertEquals(expectedSdCache, StorageManager.getCacheDirectory(context))
+            assertEquals("retain", seed.readText())
+            assertTrue(!File(expectedSdCache, seed.name).exists())
         } finally {
-            allowMigrationFinish.countDown()
             StorageManager.sdCardDetector = originalDetector
-            dispatcher.close()
-            executor.shutdownNow()
+            StorageManager.setSelectedStorageType(context, StorageLocationType.INTERNAL)
+            seed.delete()
             fakeSdRoot.deleteRecursively()
         }
     }

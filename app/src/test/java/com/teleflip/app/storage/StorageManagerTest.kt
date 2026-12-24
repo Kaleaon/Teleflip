@@ -411,6 +411,7 @@ class StorageManagerTest {
         assertEquals(StorageLocationType.SD_CARD, StorageManager.getRequestedStorageType(context))
         assertEquals(StorageLocationType.INTERNAL, StorageManager.getSelectedStorageType(context))
         assertTrue(StorageManager.isSelectedSdUnavailable(context))
+        assertFalse(StorageManager.canWriteChatCache(context))
         assertTrue(runCatching { StorageManager.getDownloadDirectory(context) }.exceptionOrNull() is java.io.IOException)
         StorageManager.invalidateCache()
         assertEquals(StorageLocationType.SD_CARD, StorageManager.getRequestedStorageType(context))
@@ -420,6 +421,10 @@ class StorageManagerTest {
     fun selectedSdPublicDirectoryAndTdlibFilesResolveToSameVolume() {
         val root = File(context.cacheDir, "test-removable").apply { mkdirs() }
         val sdFiles = File(root, "Android/data/com.teleflip.app/files").apply { mkdirs() }
+        val db = File(context.filesDir, "tdlib_storage_test/session.db").apply {
+            parentFile?.mkdirs()
+            writeText("test-session-sentinel")
+        }
         StorageManager.sdCardDetector = { sdFiles }
         StorageManager.invalidateCache()
         assertTrue(StorageManager.setSelectedStorageType(context, StorageLocationType.SD_CARD))
@@ -427,9 +432,13 @@ class StorageManagerTest {
         assertTrue(StorageManager.getFilesDirectory(context).absolutePath.startsWith(sdFiles.absolutePath + "/"))
         assertFalse(StorageManager.getDownloadDirectory(context).absolutePath.contains("Android/data"))
         assertEquals(File(sdFiles.parentFile, "cache"), StorageManager.getCacheDirectory(context))
+        assertTrue(StorageManager.canWriteChatCache(context))
         StorageManager.rememberTdMediaDirectory(File(context.filesDir, "old-phone-media"))
         assertTrue(StorageManager.isTdMediaStorageBlocked(context))
         StorageManager.rememberTdMediaDirectory(StorageManager.getFilesDirectory(context))
         assertFalse(StorageManager.isTdMediaStorageBlocked(context))
+        assertEquals("test-session-sentinel", db.readText())
+        assertTrue(db.absolutePath.startsWith(context.filesDir.absolutePath + "/"))
+        db.parentFile?.deleteRecursively()
     }
 }

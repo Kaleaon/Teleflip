@@ -113,11 +113,9 @@ object StorageManager {
     private val internalFilesDirCache = ConcurrentHashMap<Int, File>()
     private val sdFilesDirCache = ConcurrentHashMap<Int, CachedFilesDir>()
 
-    private val cacheMigrationScheduled = AtomicBoolean(false)
     private val fallbackWarningShown = AtomicBoolean(false)
     private val fallbackCachePruneScheduled = AtomicBoolean(false)
 
-    internal var cacheMigrator: (File, File) -> Int = ::migrateInternalCacheTo
 
 
     internal var timeProvider: () -> Long = System::currentTimeMillis
@@ -132,7 +130,6 @@ object StorageManager {
         sdRefreshInFlight.set(false)
         internalFilesDirCache.clear()
         sdFilesDirCache.clear()
-        cacheMigrationScheduled.set(false)
         fallbackWarningShown.set(false)
     }
 
@@ -315,7 +312,7 @@ object StorageManager {
             val externalDirs = ContextCompat.getExternalFilesDirs(context, null)
             for (i in 1 until externalDirs.size) {
                 val dir = externalDirs[i]
-                if (dir != null && dir.exists() && dir.canWrite()) {
+                if (dir != null && dir.canWrite() && isMountedRemovable(dir)) {
                     resultDir = dir
                     break
                 }
@@ -331,7 +328,7 @@ object StorageManager {
                         val name = sub.name.lowercase(Locale.ROOT)
                         if (name != "emulated" && name != "self" && name != "knox-emulated") {
                             val appDir = File(sub, "Android/data/${context.packageName}/files")
-                            if ((appDir.mkdirs() || appDir.exists()) && appDir.canWrite()) {
+                            if (isMountedRemovable(sub) && (appDir.mkdirs() || appDir.exists()) && appDir.canWrite()) {
                                 resultDir = appDir
                                 break
                             }
@@ -343,6 +340,15 @@ object StorageManager {
         }
         return resultDir
     }
+
+    private fun isMountedRemovable(dir: File): Boolean =
+        runCatching {
+            val mounted = Environment.getExternalStorageState(dir) == Environment.MEDIA_MOUNTED
+            val removable = Environment.isExternalStorageRemovable(dir)
+            val primary = Environment.getExternalStorageDirectory().canonicalPath
+            val distinct = dir.canonicalPath != primary && !dir.canonicalPath.startsWith("$primary/")
+            dir.isDirectory && mounted && removable && distinct
+        }.getOrDefault(false)
 
     fun isSdCardAvailable(
         context: Context,
@@ -471,12 +477,8 @@ object StorageManager {
     fun getDownloadDirectory(context: Context): File = getDownloadDirectoryForType(context, getRequestedStorageType(context))
 
     fun getDownloadDirectoryForType(context: Context, type: StorageLocationType): File {
-        val directory = publicDownloadDirectory(context, type)
-        if (directory != null && runCatching {
-                (directory.isDirectory || directory.mkdirs()) && directory.canWrite()
-            }.getOrDefault(false)) {
-            return directory
-        }
+        val directory = DownloadDirectory.resolveDownloadDirectory(publicDownloadDirectory(context, type))
+        if (directory != null) return directory
         throw java.io.IOException(
             if (type == StorageLocationType.SD_CARD) {
                 "SD card Downloads unavailable. Insert the card or grant access to its Download folder in Storage settings."
@@ -577,8 +579,7 @@ object StorageManager {
     /**
      * App cache dir: the SD external-cache dir when the selected storage
      * type is SD and one is present, else the internal cacheDir. Never
-     * null; the dir is created. The first SD-targeted call migrates the
-     * known internal-cache contents over (once per process).
+     * null; the dir is created. Existing cache contents are not moved or deleted on switch.
      */
     fun getCacheDirectory(context: Context): File {
         val internalCacheDir = context.cacheDir ?: File(context.filesDir, "cache")
@@ -589,9 +590,6 @@ object StorageManager {
         }
         if (!target.exists()) {
             target.mkdirs()
-        }
-        if (target != internalCacheDir) {
-            migrateCacheOnce(internalCacheDir, target)
         }
         return target
     }
@@ -627,16 +625,6 @@ object StorageManager {
             dir.mkdirs()
         }
         return dir
-    }
-
-    private fun migrateCacheOnce(
-        internalCacheDir: File,
-        target: File,
-    ) {
-        if (!cacheMigrationScheduled.compareAndSet(false, true)) return
-        sdRefreshScope.launch(sdRefreshDispatcher) {
-            cacheMigrator(internalCacheDir, target)
-        }
     }
 
     /**
@@ -683,6 +671,10 @@ object StorageManager {
         }
         return null
     }
+
+    /** Preserve existing phone snapshots when SD is selected but its cache cannot be opened. */
+    internal fun canWriteChatCache(context: Context): Boolean =
+        getRequestedStorageType(context) != StorageLocationType.SD_CARD || resolveSdCacheDirectory(context) != null
 
     fun getAutoDownloadConfig(context: Context): AutoDownloadConfig {
         cachedAutoDownloadConfig?.let { return it }

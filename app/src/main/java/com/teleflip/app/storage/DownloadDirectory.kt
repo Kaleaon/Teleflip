@@ -155,21 +155,9 @@ object DownloadDirectory {
         permissionGranted: Boolean,
     ): Boolean = sdkInt <= 28 && !permissionGranted
 
-    /**
-     * The folder downloads actually go to: the public one when it can
-     * be created and written, the legacy app-private one otherwise.
-     * The mkdirs/canWrite probe is the permission check — on Android
-     * 8.1 Go it fails without the WRITE_EXTERNAL_STORAGE grant.
-     */
-    fun resolveDownloadDirectory(
-        publicDir: File?,
-        legacyDir: File,
-    ): File {
-        if (publicDir != null && isPublicDirUsable(publicDir)) {
-            return publicDir
-        }
-        return legacyDir
-    }
+    /** Resolve only a usable public directory; never substitute app-private storage. */
+    fun resolveDownloadDirectory(publicDir: File?): File? =
+        publicDir?.takeIf { isPublicDirUsable(it) }
 
     /** The public folder is usable when it exists (or can be created) and is writable. */
     private fun isPublicDirUsable(dir: File): Boolean {
