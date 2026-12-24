@@ -1,11 +1,13 @@
 package com.teleflip.app.model
 
 /**
- * Inline video result subtitle (slices 605, 611, 615, 624). The
+ * Inline video result subtitle (slices 605, 611, 615, 624, 648). The
  * video's duration was hidden whenever a description existed,
  * and its dimensions, sticker overlay flag, streaming support,
  * and preview presence (now with its dimensions and file
- * size) were dropped at mapping, so the drawer
+ * size) were dropped at mapping, as was whether the clip is
+ * already downloaded (slice 648, like sticker/animation rows),
+ * so the drawer
  * row gave no hint whether a clip was seconds or an hour, tiny
  * or full-resolution, before sending; its file name, mime type,
  * and file size were likewise dropped, so a huge clip read
@@ -31,6 +33,7 @@ object InlineVideoLabel {
         previewHeight: Int = 0,
         previewSizeBytes: Long = 0L,
         previewFormat: String = "",
+        isDownloaded: Boolean = false,
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -45,9 +48,14 @@ object InlineVideoLabel {
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
         if (size.isNotEmpty() && size !in parts) parts += size
         if (hasStickers) parts += "with stickers"
-        if (supportsStreaming) parts += "streamable"
+        parts.addAll(flagLabels(supportsStreaming, isDownloaded))
         InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview", previewFormat)
             ?.let { parts += it }
         return parts.joinToString(" • ")
     }
+
+    private fun flagLabels(
+        supportsStreaming: Boolean,
+        isDownloaded: Boolean,
+    ): List<String> = listOfNotNull(if (supportsStreaming) "streamable" else null, if (isDownloaded) "downloaded" else null)
 }

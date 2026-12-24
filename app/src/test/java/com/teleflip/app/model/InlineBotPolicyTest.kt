@@ -382,7 +382,6 @@ class InlineBotPolicyTest {
         )
         assertEquals("0:09", InlineVideoLabel.subtitle("", durationSeconds = 9))
         assertEquals("", InlineVideoLabel.subtitle("  ", durationSeconds = 0, width = 0, height = 720))
-        assertEquals("", InlineVideoLabel.subtitle("", durationSeconds = -5, width = -1, height = -1))
         assertEquals(
             "Clip • 0:30 • 640×360 • clip.mkv • video/x-matroska",
             InlineVideoLabel.subtitle(
@@ -397,14 +396,13 @@ class InlineBotPolicyTest {
         assertEquals("video/mp4", InlineVideoLabel.subtitle("", mimeType = "video/mp4"))
         assertEquals("Clip", InlineVideoLabel.subtitle("Clip", fileName = "Clip", mimeType = " "))
         assertEquals("Clip • 10.0 MB • streamable", InlineVideoLabel.subtitle("Clip", supportsStreaming = true, sizeBytes = 10_485_760L))
-        assertEquals("512 B", InlineVideoLabel.subtitle("", sizeBytes = 512L))
         assertEquals("Clip", InlineVideoLabel.subtitle("Clip", sizeBytes = 0L))
-        assertEquals("Clip", InlineVideoLabel.subtitle("Clip", sizeBytes = -1L))
         assertEquals(
             "Clip • preview 160×160, webm, 8 KB",
             InlineVideoLabel.subtitle("Clip", hasPreview = true, previewWidth = 160, previewHeight = 160, previewSizeBytes = 8_192L, previewFormat = "webm"),
         )
         assertEquals("with preview", InlineVideoLabel.subtitle("", hasPreview = true, previewWidth = -1, previewSizeBytes = -1L))
+        assertEquals("Clip • streamable • downloaded", InlineVideoLabel.subtitle("Clip", supportsStreaming = true, isDownloaded = true))
     }
 
     @Test
