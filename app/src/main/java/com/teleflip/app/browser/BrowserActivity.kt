@@ -218,11 +218,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
             FontSizeApplier.applyToResources(resources, systemFontScale, optionId)
         }
         if (!isWebViewAvailable()) {
-            StatusMessageDispatcher.showStatus(
-                this,
-                getString(R.string.browser_unavailable),
-                isError = true,
-            )
+            StatusMessageDispatcher.showStatus(this, getString(R.string.browser_unavailable), isError = true)
             finish()
             return
         }
@@ -738,11 +734,12 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
      */
     internal fun resolveDownloadDirectory(): File {
         val requested = StorageManager.getRequestedStorageType(this)
-        val selected = if (intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true) {
-            com.teleflip.app.storage.StorageLocationType.SD_CARD
-        } else {
-            requested
-        }
+        val selected =
+            if (intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true) {
+                com.teleflip.app.storage.StorageLocationType.SD_CARD
+            } else {
+                requested
+            }
         // An arbitrary or stale absolute File extra can point into phone app-private storage.
         return StorageManager.getDownloadDirectoryForType(this, selected)
     }
@@ -753,18 +750,20 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         filename: String,
         contentLength: Long,
     ) {
-        val selectedSd = intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true ||
-            StorageManager.getRequestedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD
+        val selectedSd =
+            intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true ||
+                StorageManager.getRequestedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD
         if (!selectedSd && !BrowserDownloadPermission.ensure(this)) return
-        val directory = try {
-            resolveDownloadDirectory()
-        } catch (error: java.io.IOException) {
-            if (!selectedSd) {
-                StatusMessageDispatcher.showStatus(this, error.message ?: "Downloads unavailable", isError = true)
-                return
+        val directory =
+            try {
+                resolveDownloadDirectory()
+            } catch (error: java.io.IOException) {
+                if (!selectedSd) {
+                    StatusMessageDispatcher.showStatus(this, error.message ?: "Downloads unavailable", isError = true)
+                    return
+                }
+                null
             }
-            null
-        }
         downloadController.attach(
             object : BrowserDownloadController.Callbacks {
                 override fun onProgress(

@@ -15,18 +15,22 @@ internal object TdMediaCacheBudget {
     private var lastTrimMs = Long.MIN_VALUE
 
     @Synchronized
-    fun trim(context: Context, client: Client) {
+    fun trim(
+        context: Context,
+        client: Client,
+    ) {
         val now = android.os.SystemClock.elapsedRealtime()
         if (lastTrimMs != Long.MIN_VALUE && now - lastTrimMs < INTERVAL_MS) return
         lastTrimMs = now
         // Recent files remain immune so saving an incoming download can finish first.
-        val request = TdApi.OptimizeStorage().apply {
-            size = if (StorageManager.isTdMediaStorageBlocked(context)) FALLBACK_BYTES else NORMAL_BYTES
-            ttl = -1
-            count = -1
-            immunityDelay = 120
-            returnDeletedFileStatistics = false
-        }
+        val request =
+            TdApi.OptimizeStorage().apply {
+                size = if (StorageManager.isTdMediaStorageBlocked(context)) FALLBACK_BYTES else NORMAL_BYTES
+                ttl = -1
+                count = -1
+                immunityDelay = 120
+                returnDeletedFileStatistics = false
+            }
         client.send(request) { result ->
             if (result is TdApi.Error) android.util.Log.w("TdMediaCacheBudget", "Cache optimization failed")
         }

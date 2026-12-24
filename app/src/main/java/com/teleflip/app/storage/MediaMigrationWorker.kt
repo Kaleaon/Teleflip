@@ -40,7 +40,12 @@ class MediaMigrationWorker(
         val migrationStatusFlow: StateFlow<Boolean> = _migrationStatusFlow.asStateFlow()
 
         @Suppress("UNUSED_PARAMETER")
-        fun enqueue(context: Context, sourceDir: File, targetDir: File, targetType: StorageLocationType): Boolean = false
+        fun enqueue(
+            context: Context,
+            sourceDir: File,
+            targetDir: File,
+            targetType: StorageLocationType,
+        ): Boolean = false
 
         fun resetStateForTests() {
             _isMigrationRunning.set(false)

@@ -18,8 +18,7 @@ internal object SdBrowserStaging {
     private const val RESERVE_BYTES = 4L * 1024L * 1024L
     private val inUse = AtomicBoolean(false)
 
-    internal fun availableBudget(freeBytes: Long): Long =
-        ((freeBytes - RESERVE_BYTES).coerceAtLeast(0L) / 2L).coerceAtMost(MAX_BYTES)
+    internal fun availableBudget(freeBytes: Long): Long = ((freeBytes - RESERVE_BYTES).coerceAtLeast(0L) / 2L).coerceAtMost(MAX_BYTES)
 
     fun download(
         context: Context,
@@ -56,8 +55,9 @@ internal object SdBrowserStaging {
     }
 
     private fun prepareTarget(context: Context): File {
-        val card = StorageManager.detectSdCardDirectory(context, forceRefresh = true)
-            ?: throw IOException(SdPublicDownloads.GRANT_HELP)
+        val card =
+            StorageManager.detectSdCardDirectory(context, forceRefresh = true)
+                ?: throw IOException(SdPublicDownloads.GRANT_HELP)
         val root = DownloadDirectory.sdVolumeRootFrom(card) ?: throw IOException(SdPublicDownloads.GRANT_HELP)
         if (!card.isDirectory || !card.canWrite() || root.name.equals("primary", true)) throw IOException(SdPublicDownloads.GRANT_HELP)
         val staging = File(card, "teleflip_browser_pending_v1")

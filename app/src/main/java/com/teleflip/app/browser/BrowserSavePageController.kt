@@ -39,17 +39,19 @@ class BrowserSavePageController(
         val activity = context as? AppCompatActivity
         val useSd = StorageManager.getRequestedStorageType(context) == com.teleflip.app.storage.StorageLocationType.SD_CARD
         if (!useSd && activity != null && !BrowserDownloadPermission.ensure(activity)) return
-        val directory = try {
-            StorageManager.getDownloadDirectory(context)
-        } catch (e: java.io.IOException) {
-            val message = if (useSd) {
-                "SD page archives need direct Downloads access. File downloads support the granted SD folder."
-            } else {
-                e.message ?: "Downloads unavailable"
+        val directory =
+            try {
+                StorageManager.getDownloadDirectory(context)
+            } catch (e: java.io.IOException) {
+                val message =
+                    if (useSd) {
+                        "SD page archives need direct Downloads access. File downloads support the granted SD folder."
+                    } else {
+                        e.message ?: "Downloads unavailable"
+                    }
+                announce(message)
+                return
             }
-            announce(message)
-            return
-        }
         if (!directory.exists() && !directory.mkdirs()) {
             announce("Page could not be saved")
             return

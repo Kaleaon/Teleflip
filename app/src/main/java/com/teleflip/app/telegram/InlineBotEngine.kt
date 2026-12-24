@@ -36,7 +36,10 @@ class InlineBotEngine(
     private val botByUsername = BoundedCache<String, CachedInlineBot>(MAX_CACHED_BOTS)
     private val usernameByBotId = BoundedCache<Long, String>(MAX_CACHED_BOTS)
 
-    fun clearCache() { botByUsername.clear(); usernameByBotId.clear() }
+    fun clearCache() {
+        botByUsername.clear()
+        usernameByBotId.clear()
+    }
 
     /** Resolve a bot's active `@username` from its TDLib user ID (cached). */
     fun resolveBotUsername(
@@ -60,8 +63,7 @@ class InlineBotEngine(
                         usernameByBotId[botUserId] = username
                         val isInline = (obj.type as? TdApi.UserTypeBot)?.isInline == true
                         if (isInline) {
-                            botByUsername[InlineBotPolicy.normalizeUsername(username)] =
-                                CachedInlineBot(botUserId, isInline = true)
+                            botByUsername[InlineBotPolicy.normalizeUsername(username)] = CachedInlineBot(botUserId, isInline = true)
                         }
                         done(Result.success(username))
                     } else {
@@ -332,11 +334,7 @@ class InlineBotEngine(
         queryId: Long,
     ): InlineBotResult {
         val game = result.game
-        val largest =
-            game?.photo?.sizes.orEmpty()
-                .filterNotNull()
-                .filter { it.width > 0 && it.height > 0 }
-                .maxByOrNull { it.width.toLong() * it.height.toLong() }
+        val best = game?.photo?.sizes.orEmpty().filterNotNull().filter { it.width > 0 && it.height > 0 }.maxByOrNull { it.width.toLong() * it.height.toLong() }
         val anim = game?.animation
         val photoMini = game?.photo?.minithumbnail
         val photoPreview = minithumbnailDetail(photoMini)
@@ -354,9 +352,9 @@ class InlineBotEngine(
                     shortName = game?.shortName.orEmpty(),
                     hasPhoto = game?.photo != null,
                     hasAnimation = anim != null,
-                    photoWidth = largest?.width ?: 0,
-                    photoHeight = largest?.height ?: 0,
-                    photoSizeBytes = fileSizeBytes(largest?.photo),
+                    photoWidth = best?.width ?: 0,
+                    photoHeight = best?.height ?: 0,
+                    photoSizeBytes = fileSizeBytes(best?.photo),
                     animationWidth = anim?.width ?: 0,
                     animationHeight = anim?.height ?: 0,
                     animationDurationSeconds = anim?.duration ?: 0,
@@ -374,11 +372,11 @@ class InlineBotEngine(
                     animationPreviewHeight = animPreview.second,
                     animationPreviewSizeBytes = animPreview.third,
                     photoSizesCount = game?.photo?.sizes.orEmpty().filterNotNull().size,
-                    photoHasProgressiveSizes = largest?.progressiveSizes?.isNotEmpty() == true,
+                    photoHasProgressiveSizes = best?.progressiveSizes?.isNotEmpty() == true,
                     animationPreviewFormat = thumbnailFormatName(anim?.thumbnail),
-                    photoSizeType = largest?.type.orEmpty(),
+                    photoSizeType = best?.type.orEmpty(),
                     textEntitiesCount = game?.text?.entities.orEmpty().filterNotNull().size,
-                    photoProgressiveSizesCount = largest?.progressiveSizes?.size ?: 0,
+                    photoProgressiveSizesCount = best?.progressiveSizes?.size ?: 0,
                 ),
         )
     }
