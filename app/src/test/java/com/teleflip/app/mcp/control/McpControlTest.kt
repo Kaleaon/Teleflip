@@ -214,15 +214,23 @@ class McpControlTest {
         // so on a quiet relay the blocking read never woke to send
         // it and the session died at the socket timeout instead.
         val captured = ByteArrayOutputStream()
+        val connectCount = AtomicInteger(0)
         McpControl.initialBackoffMs = 50L
         McpControl.relayReadTickMs = 10
         McpControl.keepalivePingMs = 50L
         McpControl.deadAfterMs = 60_000L
         McpControl.socketConnector = { _, _, _ ->
+            connectCount.incrementAndGet()
             object : Socket() {
                 private val closedFlag = AtomicBoolean(false)
 
                 override fun isClosed(): Boolean = closedFlag.get()
+
+                // The fake input stream drives its own idle ticks;
+                // never let the real Socket impl's timeout option
+                // into the session (same as the immediate-close
+                // fake below).
+                override fun setSoTimeout(timeout: Int) = Unit
 
                 override fun close() {
                     closedFlag.set(true)
@@ -287,8 +295,14 @@ class McpControlTest {
         // stream afterwards races whatever the relay thread
         // appends next (another ping, a reconnect handshake).
         var frames: List<String> = emptyList()
-        waitUntil(10_000L) {
+        var lastDecoded: List<String> = emptyList()
+        // 30s, not 10s: CI #2411 expired the 10s wait with no
+        // clean decode at all (1/5227) on a loaded runner. The
+        // healthy path finishes in ~100ms, so the longer bound
+        // only ever extends a starved run, never a passing one.
+        waitUntil(30_000L) {
             val decoded = decodedTextFrames(captured)
+            lastDecoded = decoded
             val clean =
                 decoded.firstOrNull()?.contains("app_ready") == true &&
                     decoded.any { it.contains("\"ping\"") }
@@ -296,8 +310,17 @@ class McpControlTest {
             clean
         }
         McpControl.disable()
-        assertTrue("Expected app_ready first, got $frames", frames.firstOrNull()?.contains("app_ready") == true)
-        assertTrue("Expected a keepalive ping on an idle relay, got $frames", frames.any { it.contains("\"ping\"") })
+        // Diagnostics, not a bare []: connects > 1 means the
+        // session died and reconnected, capturedBytes stuck at
+        // the handshake request means it never got past the
+        // upgrade, and lastDecoded shows what actually arrived.
+        val capturedBytes = synchronized(captured) { captured.size() }
+        val diag = "connects=${connectCount.get()} capturedBytes=$capturedBytes lastDecoded=$lastDecoded"
+        assertTrue("Expected app_ready first, got $frames ($diag)", frames.firstOrNull()?.contains("app_ready") == true)
+        assertTrue(
+            "Expected a keepalive ping on an idle relay, got $frames ($diag)",
+            frames.any { it.contains("\"ping\"") },
+        )
     }
 
     @Test
