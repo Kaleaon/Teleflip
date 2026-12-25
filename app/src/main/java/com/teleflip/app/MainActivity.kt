@@ -2867,6 +2867,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     collectLoginFocusControls = { collectLoginFocusControls() },
                     isLoginControlVisible = { isLoginControlVisible(it) },
+                    updateLoginFocusChain = { updateLoginFocusChain() },
                 ),
         )
     }

@@ -131,6 +131,7 @@ class LoginFocusSoftkeys(
             } else {
                 control.nextFocusUpId = View.NO_ID
                 control.nextFocusDownId = View.NO_ID
+                control.nextFocusForwardId = View.NO_ID
             }
         }
         for (i in visibleControls.indices) {
@@ -139,6 +140,15 @@ class LoginFocusSoftkeys(
             val next = visibleControls.getOrNull(i + 1)
             curr.nextFocusUpId = prev?.id ?: curr.id
             curr.nextFocusDownId = next?.id ?: curr.id
+            // TAB (a vendor soft-right code on flip phones) runs
+            // TextView's forward focus search, which throws when
+            // its target cannot take focus. Point forward only at
+            // the next visible, enabled control (or self), never
+            // at a disabled submit/resend mid-auth-advance. D-pad
+            // up/down keep disabled controls reachable so their
+            // state stays inspectable.
+            val nextEnabled = visibleControls.drop(i + 1).firstOrNull { it.isEnabled }
+            curr.nextFocusForwardId = nextEnabled?.id ?: curr.id
         }
     }
 }

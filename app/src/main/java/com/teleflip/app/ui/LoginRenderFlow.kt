@@ -80,6 +80,7 @@ class LoginRenderActionsB(
     val loginCenterSoftkeyForView: (View?, AuthState, () -> Unit) -> Pair<String, () -> Unit>,
     val collectLoginFocusControls: () -> List<View>,
     val isLoginControlVisible: (View) -> Boolean,
+    val updateLoginFocusChain: () -> Unit = {},
 )
 
 /**
@@ -580,6 +581,11 @@ class LoginRenderFlow(
                 state is AuthState.WaitOtherDeviceConfirmation -> btnPhoneLogin
                 else -> actionsB.collectLoginFocusControls().firstOrNull { actionsB.isLoginControlVisible(it) }
             }
+        // Every auth-state render rebuilds visibility; refresh
+        // the focus chain now so no next-focus id still points
+        // at a control this state hid (stale targets are what
+        // TAB focus search throws on).
+        actionsB.updateLoginFocusChain()
         updateLoginSoftkeysForView(initialFocus)
         initialFocus?.requestFocus()
     }

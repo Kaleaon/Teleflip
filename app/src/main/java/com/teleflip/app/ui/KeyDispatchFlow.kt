@@ -352,8 +352,30 @@ class KeyDispatchFlow(
             return true
         }
 
-        return actions.superDispatch(event)
+        return dispatchToFocusedView(event)
     }
+
+    /**
+     * Final fall-through to the focused view. A TAB key-up on an
+     * EditText runs Android's focus search, which throws
+     * IllegalStateException when the view it finds can no longer
+     * take focus (auth-state advance hid/disabled the target
+     * between key-down and key-up; 4058G login crash x3,
+     * Dec 24 2026). That must never crash the app: log it
+     * non-fatally and consume the key. Any other
+     * IllegalStateException is a real bug and still propagates.
+     */
+    private fun dispatchToFocusedView(event: KeyEvent): Boolean =
+        try {
+            actions.superDispatch(event)
+        } catch (e: IllegalStateException) {
+            if (e.message?.contains("focus search") != true) throw e
+            com.teleflip.app.report.AdbReporter.reportWarning(
+                "KeyDispatch",
+                "Swallowed focus-search failure on key ${event.keyCode}: ${e.message}",
+            )
+            true
+        }
 
     /**
      * Call key while a call is live: accept an incoming call, or

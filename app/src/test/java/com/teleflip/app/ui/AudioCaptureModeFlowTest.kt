@@ -660,6 +660,31 @@ class AudioCaptureModeFlowTest {
         assertFalse(recordingBar.isFocusableInTouchMode)
     }
 
+    @Test
+    fun keyDispatchFlow_focusSearchFailureFromFocusedViewIsConsumedNotCrash() {
+        // Dec 24 2026 login crash x3 (4058G): TAB key-up on the
+        // login EditText threw IllegalStateException from
+        // TextView's focus search after the auth state advanced
+        // and its target could no longer take focus.
+        val telegramManager = mock(TelegramManager::class.java)
+        `when`(telegramManager.activeCall).thenReturn(MutableStateFlow<ActiveCall?>(null))
+        val flow =
+            buildKeyDispatchFlow(
+                activeChat = { directChat },
+                audioCaptureMode = { AudioCaptureMode.NONE },
+                telegramManager = telegramManager,
+                focusNavigationFlow = mock(FocusNavigationFlow::class.java),
+                conversationDpadFlow = mock(ConversationDpadFlow::class.java),
+                conversationKeypadSoftkeyFlow = mock(ConversationKeypadSoftkeyFlow::class.java),
+                conversationFocusFlow = mock(ConversationFocusFlow::class.java),
+                onSuperDispatch = {
+                    throw IllegalStateException("focus search returned a view that wasn't able to take focus!")
+                },
+            )
+
+        assertTrue(flow.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN)))
+    }
+
     @Suppress("LongParameterList")
     private fun buildKeyDispatchFlow(
         activeChat: () -> ChatModel?,
