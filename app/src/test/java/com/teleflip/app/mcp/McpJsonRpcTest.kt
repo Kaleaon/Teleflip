@@ -117,7 +117,7 @@ class McpJsonRpcTest {
     }
 
     @Test
-    fun testParseResponseNumberGrammar() {
+    fun testParseResponseStrictJsonGrammar() {
         for (valid in listOf("0", "-0", "10", "-32601", "1.5", "-2.5e-3", "1E+2")) {
             val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$valid,"result":{}}""")
             assertEquals(JsonValue.JsonNumber(valid), (parsed as McpResponse.Success).id)
@@ -130,6 +130,28 @@ class McpJsonRpcTest {
                 // Strict number grammar rejects it.
             }
         }
+        val duplicates =
+            listOf(
+                """{"jsonrpc":"2.0","id":1,"id":2,"result":{}}""",
+                """{"jsonrpc":"2.0","id":1,"result":{},"result":{"x":1}}""",
+                """{"jsonrpc":"2.0","id":1,"result":{"a":1,"a":2}}""",
+                // Escape-decoded names collide with their plain spelling.
+                """{"jsonrpc":"2.0","id":1,"\u0069d":2,"result":{}}""",
+            )
+        for (body in duplicates) {
+            try {
+                McpJsonRpc.parseResponse(body)
+                throw AssertionError("accepted duplicate member: $body")
+            } catch (expected: McpProtocolException) {
+                // Duplicate member names are rejected, never last-wins.
+            }
+        }
+        // Sibling objects may reuse the same member names.
+        val parsed =
+            McpJsonRpc.parseResponse(
+                """{"jsonrpc":"2.0","id":1,"result":{"a":{"x":1},"b":{"x":2}}}""",
+            )
+        assertTrue(parsed is McpResponse.Success)
     }
 
     @Test

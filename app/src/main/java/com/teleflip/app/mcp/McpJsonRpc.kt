@@ -622,6 +622,12 @@ private class JsonParser(
             skipWhitespace()
             if (!consume(':')) throw McpProtocolException("Expected ':' in JSON object")
             skipWhitespace()
+            // A repeated member name (compared after escape decoding, so
+            // "id" and "\u0069d" collide) previously overwrote the first
+            // value silently: a reply carrying two "result" or "error"
+            // members was read as whichever came last. Reject instead;
+            // sibling objects may still reuse names.
+            if (entries.containsKey(key)) throw McpProtocolException("Duplicate member in JSON object")
             entries[key] = parseValue(depth + 1)
             skipWhitespace()
             if (consume('}')) return JsonValue.JsonObject(entries)
