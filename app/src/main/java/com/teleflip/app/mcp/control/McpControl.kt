@@ -260,15 +260,11 @@ object McpControl {
                 try {
                     runRelaySession(sessionGen, currentRoom, currentToken)
                 } catch (e: Exception) {
-                    if (isCurrentGeneration(sessionGen)) {
-                        log("relay connection lost: ${e.javaClass.simpleName}")
-                    }
+                    if (isCurrentGeneration(sessionGen)) log("relay connection lost: ${e.javaClass.simpleName}")
                 }
                 // Only a session that stayed up earns a backoff
                 // reset; immediate closes keep doubling it.
-                if (System.currentTimeMillis() - sessionStartedAt >= stableSessionMs) {
-                    backoffMs = initialBackoffMs
-                }
+                if (System.currentTimeMillis() - sessionStartedAt >= stableSessionMs) backoffMs = initialBackoffMs
                 if (!isCurrentGeneration(sessionGen)) break
                 try {
                     Thread.sleep(backoffMs)
@@ -578,20 +574,20 @@ object McpControl {
         sessionGen: Long,
         text: String,
     ) {
-        // Depth pre-scan: org.json recursion on a deeply nested
-        // frame overflows the stack (an Error the parse guard
-        // below cannot catch) and kills the relay thread.
+        // Depth pre-scan: org.json recursion on a deeply nested frame overflows the stack
+        // (an Error the parse guard below cannot catch) and kills the relay thread.
         if (mcpJsonNestingTooDeep(text)) {
             log("ignored over-nested JSON frame")
             return
         }
         val frame =
             try {
-                // JSONObject ignores trailing content: reject it (mcpHasTrailingFrameContent).
-                JSONObject(text).also { if (mcpHasTrailingFrameContent(text)) throw IllegalArgumentException("trailing") }
+                // JSONObject ignores trailing content / keeps last duplicate: reject both.
+                JSONObject(text).also {
+                    if (mcpHasTrailingFrameContent(text) || mcpDuplicateJsonMember(text) != null) throw IllegalArgumentException("frame shape")
+                }
             } catch (_: Exception) {
-                // Not a JSON object: answer id-null, never
-                // drop silently (mcpUnparseableFrameError).
+                // Not a JSON object: answer id-null, never drop silently (mcpUnparseableFrameError).
                 val parseError = mcpUnparseableFrameError(text)
                 log("rejected frame with ${parseError.second}")
                 sendText(output, mcpErrorReply(JSONObject.NULL, parseError.first, parseError.second))

@@ -418,7 +418,9 @@ internal fun mcpJsonRpcReplyId(
  */
 internal fun mcpUnparseableFrameError(text: String): Pair<Int, String> {
     val frame = text.trim()
+    val duplicate = mcpDuplicateJsonMember(frame)
     return when {
+        duplicate != null -> -32700 to "parse error: duplicate member: ${mcpBoundedEcho(duplicate)}"
         mcpHasTrailingFrameContent(frame) -> -32700 to "parse error: trailing content"
         frame.startsWith("[") && frame.endsWith("]") -> -32600 to "invalid request: batch not supported"
         mcpIsBareJsonValue(frame) -> -32600 to "invalid request: frame must be a JSON object"
@@ -476,6 +478,138 @@ internal fun mcpHasTrailingFrameContent(text: String): Boolean {
         }
     }
     return false
+}
+
+/**
+ * The first duplicated member name in any object in [text],
+ * or null when every object's names are unique. org.json
+ * keeps the last value for a repeated name, so a frame like
+ * `{"id":1,"method":"status","method":"command",...}` ran
+ * the second method while the agent believed it sent the
+ * first, and a duplicated nested "action" silently replaced
+ * the one the agent chose. Names are compared decoded, so
+ * an escaped spelling of a name is the same member. Malformed JSON
+ * yields null and stays the object parse's rejection; the
+ * caller has already bounded nesting depth.
+ */
+internal fun mcpDuplicateJsonMember(text: String): String? = McpDuplicateMemberScanner(text).scan()
+
+/** Lexical JSON walk reporting a repeated object member. */
+private class McpDuplicateMemberScanner(
+    private val text: String,
+) {
+    private var index = 0
+    private var duplicate: String? = null
+
+    fun scan(): String? {
+        value(0)
+        return duplicate
+    }
+
+    private fun value(depth: Int) {
+        skipWhitespace()
+        if (duplicate != null || depth > MAX_DEPTH) return
+        when (peek()) {
+            '{' -> obj(depth)
+            '[' -> array(depth)
+            '"' -> string()
+            else -> primitive()
+        }
+    }
+
+    private fun obj(depth: Int) {
+        index += 1
+        val seen = mutableSetOf<String>()
+        skipWhitespace()
+        if (peek() == '}') {
+            index += 1
+            return
+        }
+        while (duplicate == null) {
+            skipWhitespace()
+            val name = string() ?: return
+            if (!seen.add(name)) {
+                duplicate = name
+                return
+            }
+            skipWhitespace()
+            if (peek() == ':') index += 1
+            value(depth + 1)
+            skipWhitespace()
+            if (peek() != ',') break
+            index += 1
+        }
+        if (peek() == '}') index += 1
+    }
+
+    private fun array(depth: Int) {
+        index += 1
+        skipWhitespace()
+        if (peek() == ']') {
+            index += 1
+            return
+        }
+        while (duplicate == null) {
+            value(depth + 1)
+            skipWhitespace()
+            if (peek() != ',') break
+            index += 1
+        }
+        if (peek() == ']') index += 1
+    }
+
+    /** The decoded string at the cursor, or null if malformed. */
+    private fun string(): String? {
+        if (peek() != '"') return null
+        index += 1
+        val decoded = StringBuilder()
+        while (index < text.length) {
+            val ch = text[index]
+            index += 1
+            when (ch) {
+                '"' -> return decoded.toString()
+                '\\' -> if (!escape(decoded)) return null
+                else -> decoded.append(ch)
+            }
+        }
+        return null
+    }
+
+    private fun escape(decoded: StringBuilder): Boolean {
+        if (index >= text.length) return false
+        val esc = text[index]
+        index += 1
+        if (esc == 'u') return unicodeEscape(decoded)
+        val simple = SIMPLE_ESCAPES[esc] ?: return false
+        decoded.append(simple)
+        return true
+    }
+
+    private fun unicodeEscape(decoded: StringBuilder): Boolean {
+        if (index + HEX_DIGITS > text.length) return false
+        val code = text.substring(index, index + HEX_DIGITS).toIntOrNull(HEX_RADIX) ?: return false
+        index += HEX_DIGITS
+        decoded.append(code.toChar())
+        return true
+    }
+
+    private fun primitive() {
+        while (index < text.length && text[index] !in ",}]" && !text[index].isWhitespace()) index += 1
+    }
+
+    private fun skipWhitespace() {
+        while (index < text.length && text[index].isWhitespace()) index += 1
+    }
+
+    private fun peek(): Char? = text.getOrNull(index)
+
+    private companion object {
+        const val MAX_DEPTH = 64
+        const val HEX_DIGITS = 4
+        const val HEX_RADIX = 16
+        val SIMPLE_ESCAPES =
+            mapOf('"' to '"', '\\' to '\\', '/' to '/', 'b' to '\b', 'f' to '\u000C', 'n' to '\n', 'r' to '\r', 't' to '\t')
+    }
 }
 
 /**

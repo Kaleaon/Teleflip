@@ -485,25 +485,25 @@ class McpFrameReassemblerTest {
         assertEquals(notObject, mcpUnparseableFrameError("true"))
         assertEquals(notObject, mcpUnparseableFrameError("null"))
         val parseError = -32700 to "parse error"
-        assertEquals(parseError, mcpUnparseableFrameError(""))
-        assertEquals(parseError, mcpUnparseableFrameError("hello"))
-        assertEquals(parseError, mcpUnparseableFrameError("{bad json"))
-        assertEquals(parseError, mcpUnparseableFrameError("[{\"id\":1}"))
-        assertEquals(parseError, mcpUnparseableFrameError("NaN"))
-        assertEquals(parseError, mcpUnparseableFrameError("12x"))
+        listOf("", "hello", "{bad json", "[{\"id\":1}", "NaN", "12x").forEach { assertEquals(parseError, mcpUnparseableFrameError(it)) }
         // JSONObject ignores everything after the first
         // closing brace, so trailing garbage dispatched and
         // a second concatenated frame vanished silently.
         assertTrue(mcpHasTrailingFrameContent("""{"id":1,"method":"ping"} garbage"""))
         assertTrue(mcpHasTrailingFrameContent("""{"id":1}{"id":2}"""))
         assertTrue(mcpHasTrailingFrameContent(""" {"a":{"b":[1,2]}} x"""))
-        assertFalse(mcpHasTrailingFrameContent("""{"id":1,"method":"ping"}"""))
-        assertFalse(mcpHasTrailingFrameContent(" {\"id\":1} \n\t"))
-        assertFalse(mcpHasTrailingFrameContent("""{"method":"a}b\"}c"}"""))
-        assertFalse(mcpHasTrailingFrameContent("""{"id":1"""))
-        assertFalse(mcpHasTrailingFrameContent("[{\"id\":1}] x"))
-        assertFalse(mcpHasTrailingFrameContent(""))
+        listOf("""{"id":1,"method":"ping"}""", " {\"id\":1} \n\t", """{"method":"a}b\"}c"}""", """{"id":1""", "[{\"id\":1}] x", "")
+            .forEach { assertFalse(mcpHasTrailingFrameContent(it)) }
         assertEquals(-32700 to "parse error: trailing content", mcpUnparseableFrameError("""{"id":1} x"""))
+        // org.json keeps the last duplicated member: a repeated method/action silently replaced the first.
+        // Names compare decoded; sibling objects may reuse a name; malformed JSON is no duplicate report.
+        assertEquals("method", mcpDuplicateJsonMember("""{"id":1,"method":"status","method":"command"}"""))
+        assertEquals("action", mcpDuplicateJsonMember("""{"params":{"arguments":{"action":"back","action":"home"}}}"""))
+        assertEquals("id", mcpDuplicateJsonMember("{\"id\":1,\"\\u0069d\":2}"))
+        assertEquals("a", mcpDuplicateJsonMember("""[{"a":1},{"a":2,"a":3}]"""))
+        listOf("""{"id":1,"method":"ping","params":{}}""", """{"a":{"x":1},"b":{"x":2}}""", """{"method":"a\",\"method\":\"b"}""", """{"id":1""", "")
+            .forEach { assertEquals(null, mcpDuplicateJsonMember(it)) }
+        assertEquals(-32700 to "parse error: duplicate member: method", mcpUnparseableFrameError("""{"method":"status","method":"command"}"""))
     }
 
     @Test
