@@ -259,6 +259,40 @@ class InlineBotPolicyTest {
     }
 
     @Test
+    fun `gameSubtitle folds artwork downloading progress`() {
+        assertEquals(
+            "photo 128 KB, downloading 25% • animation 256 KB, downloading 99%",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasPhoto = true,
+                hasAnimation = true,
+                photoSizeBytes = 131_072L,
+                photoIsDownloading = true,
+                photoDownloadedBytes = 32_768L,
+                animationSizeBytes = 262_144L,
+                animationIsDownloading = true,
+                animationDownloadedBytes = 262_144L,
+            ),
+        )
+        assertEquals(
+            "photo downloading",
+            InlineBotPolicy.gameSubtitle("Chess", "", hasPhoto = true, photoIsDownloading = true, photoDownloadedBytes = 32_768L),
+        )
+        assertEquals(
+            "animation 256 KB, downloading",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasAnimation = true,
+                animationSizeBytes = 262_144L,
+                animationIsDownloading = true,
+                animationDownloadedBytes = 0L,
+            ),
+        )
+    }
+
+    @Test
     fun `articleSubtitle folds url and thumbnail presence`() {
         assertEquals("Desc", InlineBotPolicy.articleSubtitle("Desc"))
         assertEquals("https://example.com", InlineBotPolicy.articleSubtitle("", url = "https://example.com"))
