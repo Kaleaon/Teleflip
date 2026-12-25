@@ -49,6 +49,7 @@ object McpControl {
     private const val DEFAULT_DEAD_AFTER_MS = 90_000L
     private const val DEFAULT_INITIAL_BACKOFF_MS = 2_000L
     private const val DEFAULT_STABLE_SESSION_MS = 60_000L
+    private const val DEFAULT_COMMAND_TIMEOUT_MS = 5_000L
     private const val MAX_BACKOFF_MS = 60_000L
 
     private val stateLock = Any()
@@ -66,6 +67,7 @@ object McpControl {
     internal var keepalivePingMs: Long = DEFAULT_KEEPALIVE_PING_MS
     internal var deadAfterMs: Long = DEFAULT_DEAD_AFTER_MS
     internal var stableSessionMs: Long = DEFAULT_STABLE_SESSION_MS
+    internal var commandTimeoutMs: Long = DEFAULT_COMMAND_TIMEOUT_MS
     internal var logFlushDelayMs: Long
         get() = eventLogCache.flushDelayMs
         set(value) {
@@ -254,6 +256,7 @@ object McpControl {
         keepalivePingMs = DEFAULT_KEEPALIVE_PING_MS
         deadAfterMs = DEFAULT_DEAD_AFTER_MS
         stableSessionMs = DEFAULT_STABLE_SESSION_MS
+        commandTimeoutMs = DEFAULT_COMMAND_TIMEOUT_MS
     }
 
     // ---- Relay connection (hand-rolled WebSocket client over TLS) ----
@@ -645,26 +648,30 @@ object McpControl {
         }
 
     private fun statusJson(): JSONObject =
-        JSONObject()
-            .put("app", "TeleFlip")
-            .put("version", BuildConfig.VERSION_NAME)
-            .put("screen", screenName())
-            .put("mcpEnabled", enabled)
-            .put("relayConnected", connected)
-            .put("agentConnected", peerOnline)
+        JSONObject().put("app", "TeleFlip").put("version", BuildConfig.VERSION_NAME)
+            .put("screen", screenName()).put("mcpEnabled", enabled)
+            .put("relayConnected", connected).put("agentConnected", peerOnline)
 
     private fun commandJson(action: String): JSONObject {
         if (!McpControlBlock.isAllowedAction(action)) error("action not allowed: $action")
         log("agent command: $action")
-        var done = false
-        val latch = java.util.concurrent.CountDownLatch(1)
-        mainHandler.post {
-            done = host?.navigate(action) ?: false
-            latch.countDown()
-        }
-        latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
-        log("command $action -> ${if (done) "done" else "no host"} (screen ${screenName()})")
-        return JSONObject().put("action", action).put("done", done).put("screen", screenName())
+        // A busy main thread must cancel the command, not just
+        // report it undone: the posted runnable used to run
+        // whenever the UI freed up, moving the screen after the
+        // agent was told done=false.
+        val pending = McpPendingCommand()
+        mainHandler.post { pending.run { host?.navigate(action) ?: false } }
+        val outcome = pending.awaitResult(commandTimeoutMs)
+        val done = outcome ?: false
+        val verdict =
+            when {
+                outcome == null -> "timed out, cancelled"
+                done -> "done"
+                else -> "no host"
+            }
+        log("command $action -> $verdict (screen ${screenName()})")
+        return JSONObject().put("action", action).put("done", done)
+            .put("timedOut", outcome == null).put("screen", screenName())
     }
 
     private fun toolsListJson(): JSONObject {
