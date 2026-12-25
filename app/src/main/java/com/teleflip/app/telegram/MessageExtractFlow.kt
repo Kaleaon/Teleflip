@@ -35,7 +35,14 @@ class MessageExtractFlow {
             val sticker = (content as TdApi.MessageSticker).sticker
             if (sticker != null) {
                 val emoji = sticker.emoji ?: ""
-                val isPremium = sticker.fullType?.javaClass?.simpleName?.contains("Premium") == true
+                // Slice 684: TDLib has no StickerFullTypePremium;
+                // a premium sticker is a regular sticker carrying
+                // a premiumAnimation file (same signal the inline
+                // mapping uses). The old class-name check could
+                // never match, so isPremiumSticker was always
+                // false and the premium effect never fired.
+                val isPremium =
+                    (sticker.fullType as? TdApi.StickerFullTypeRegular)?.premiumAnimation != null
                 return Triple(emoji, isPremium, sticker.setId)
             }
         }
