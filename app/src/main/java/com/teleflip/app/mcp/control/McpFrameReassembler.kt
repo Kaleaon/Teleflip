@@ -1075,10 +1075,30 @@ internal fun mcpIsResponseFrame(
  * frame); a missing, empty, or non-string method is a
  * malformed frame, logged as such. A cancelled notification's
  * params are never echoed: this server sends no requests, so
- * there is no request id of its own to match.
+ * there is no request id of its own to match. The frame shape
+ * is judged before the method is named, mirroring
+ * [mcpJsonRpcRequestError]: a present "jsonrpc" that is not
+ * exactly "2.0", params present but not an object, or a
+ * top-level member outside jsonrpc/method/params (a stray
+ * "type", "result", or "error" riding along) is malformed,
+ * never logged as a clean "agent initialized" -- the log is
+ * the only trace a notification leaves, so it must not
+ * certify a frame no well-formed sender produced. Missing
+ * version/params stay tolerated, as on requests.
  */
-internal fun mcpNotificationLog(method: Any?): String =
-    when (method) {
+internal fun mcpNotificationLog(
+    method: Any?,
+    version: Any? = null,
+    paramsPresent: Boolean = false,
+    paramsIsObject: Boolean = false,
+    frameKeys: Collection<String> = emptyList(),
+): String {
+    val malformedShape =
+        (version != null && version != "2.0") ||
+            (paramsPresent && !paramsIsObject) ||
+            frameKeys.any { it !in setOf("jsonrpc", "method", "params") }
+    if (malformedShape) return "ignored malformed notification frame"
+    return when (method) {
         "notifications/initialized" -> "agent initialized"
         "notifications/cancelled" -> "agent cancelled a request"
         is String ->
@@ -1089,6 +1109,7 @@ internal fun mcpNotificationLog(method: Any?): String =
             }
         else -> "ignored malformed notification frame"
     }
+}
 
 /**
  * The JSON-RPC error for a malformed "_meta" member, or null

@@ -612,7 +612,7 @@ object McpControl {
         // No id: a JSON-RPC notification. Never answered or
         // dispatched (a command sent as one must not
         // navigate), but logged (see mcpNotificationLog).
-        if (!frame.has("id")) return log(mcpNotificationLog(frame.opt("method")))
+        if (!frame.has("id")) return log(mcpNotificationFrameLog(frame))
         val rawId = frame.get("id")
         // Only a well-formed request may dispatch: a legal id
         // (string/number/null), a "2.0" version when present, a
@@ -880,6 +880,19 @@ private fun mcpErrorReply(
 ): String =
     JSONObject().put("jsonrpc", "2.0").put("id", id)
         .put("error", JSONObject().put("code", code).put("message", message)).toString()
+
+// The log line for a no-id notification frame, shape judged
+// before the method is named (see mcpNotificationLog).
+// Top-level so McpControl's LargeClass budget is spent on the
+// relay, not shape plumbing.
+private fun mcpNotificationFrameLog(frame: JSONObject): String =
+    mcpNotificationLog(
+        frame.opt("method"),
+        frame.opt("jsonrpc"),
+        frame.has("params"),
+        frame.optJSONObject("params") != null,
+        mcpJsonKeys(frame),
+    )
 
 // The request-shape verdict for one frame (see
 // mcpJsonRpcRequestError). Top-level so McpControl's
