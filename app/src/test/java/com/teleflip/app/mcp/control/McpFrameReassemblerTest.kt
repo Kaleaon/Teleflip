@@ -502,9 +502,15 @@ class McpFrameReassemblerTest {
         assertEquals(invalidArguments, mcpInnerParamsError("tools/call", "teleflip_status", true, false, null))
         assertEquals(invalidArguments, mcpInnerParamsError("tools/call", "teleflip_command", true, false, "up"))
         // Invalid params maps to -32602, other dispatch
-        // failures stay internal-error -32603.
+        // failures stay internal-error -32603. Unknown
+        // method/tool/action carry their own codes (-32601
+        // method not found, -32602 invalid params) instead
+        // of masquerading as a server fault.
         assertEquals(-32602, mcpDispatchErrorCode(IllegalArgumentException("invalid action")))
-        assertEquals(-32603, mcpDispatchErrorCode(IllegalStateException("unknown tool: nope")))
+        assertEquals(-32601, mcpDispatchErrorCode(McpDispatchException(-32601, "unknown method: nope")))
+        assertEquals(-32602, mcpDispatchErrorCode(McpDispatchException(-32602, "unknown tool: nope")))
+        assertEquals(-32602, mcpDispatchErrorCode(McpDispatchException(-32602, "action not allowed: nope")))
+        assertEquals(-32603, mcpDispatchErrorCode(IllegalStateException("boom")))
         mcpRequireInnerParams("command", null, false, false, "up")
         assertThrows(IllegalArgumentException::class.java) { mcpRequireInnerParams("command", null, false, false, 123) }
         assertThrows(IllegalArgumentException::class.java) {

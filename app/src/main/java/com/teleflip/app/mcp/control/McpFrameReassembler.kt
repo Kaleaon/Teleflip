@@ -775,11 +775,31 @@ internal fun mcpUnknownKeysError(
         -32602 to "unknown parameter: ${mcpBoundedEcho(it)}"
     }
 
-/** The JSON-RPC error code for a dispatch failure: invalid
- * params ([mcpInnerParamsError], thrown as
+/**
+ * A dispatch failure carrying its own JSON-RPC error
+ * [code]. Unknown method/tool/action used to go through
+ * error(), so all three answered internal-error -32603 --
+ * the code for a server bug -- and an agent could not tell
+ * "that method does not exist" (JSON-RPC -32601) or "that
+ * tool/action value is not one this server takes" (invalid
+ * params -32602) from a genuine fault worth retrying.
+ */
+internal class McpDispatchException(
+    val code: Int,
+    message: String,
+) : Exception(message)
+
+/** The JSON-RPC error code for a dispatch failure: a
+ * [McpDispatchException] carries its own, invalid params
+ * ([mcpInnerParamsError], thrown as
  * [IllegalArgumentException]) is -32602, anything else the
  * internal-error -32603. */
-internal fun mcpDispatchErrorCode(failure: Exception): Int = if (failure is IllegalArgumentException) -32602 else -32603
+internal fun mcpDispatchErrorCode(failure: Exception): Int =
+    when (failure) {
+        is McpDispatchException -> failure.code
+        is IllegalArgumentException -> -32602
+        else -> -32603
+    }
 
 /**
  * The peer-presence value of a relay "relay_peer" control

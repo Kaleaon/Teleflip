@@ -681,7 +681,7 @@ object McpControl {
             "command" -> commandJson(sessionGen, params.opt("action"))
             "tools/list" -> toolsListJson(params)
             "tools/call" -> toolCallJson(sessionGen, params)
-            else -> error("unknown method: ${mcpBoundedEcho(method)}")
+            else -> throw McpDispatchException(-32601, "unknown method: ${mcpBoundedEcho(method)}")
         }
     }
 
@@ -725,7 +725,7 @@ object McpControl {
         // mcpRequireInnerParams).
         mcpRequireInnerParams("command", null, false, false, rawAction)
         val action = rawAction as String
-        if (!McpControlBlock.isAllowedAction(action)) error("action not allowed: ${mcpBoundedEcho(action)}")
+        if (!McpControlBlock.isAllowedAction(action)) throw McpDispatchException(-32602, "action not allowed: ${mcpBoundedEcho(action)}")
         log("agent command: $action")
         // A busy main thread must cancel the command, not just
         // report it undone and then run it late anyway.
@@ -778,7 +778,7 @@ object McpControl {
                 "teleflip_status" -> statusJson()
                 "teleflip_events" -> dispatch(sessionGen, "events", args ?: JSONObject())
                 "teleflip_command" -> commandJson(sessionGen, args?.opt("action"))
-                else -> error("unknown tool: ${mcpBoundedEcho(name)}")
+                else -> throw McpDispatchException(-32602, "unknown tool: ${mcpBoundedEcho(name)}")
             }
         return JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", inner.toString())))
     }
