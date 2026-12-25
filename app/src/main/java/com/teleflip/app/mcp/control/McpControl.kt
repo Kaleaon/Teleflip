@@ -599,7 +599,8 @@ object McpControl {
         if (!frame.has("id")) return
         val rawId = frame.get("id")
         // Only a well-formed request may dispatch: a legal id
-        // (string/number/null), a string method, and object
+        // (string/number/null), a "2.0" version when present, a
+        // string method, and object
         // params when present. Anything else is answered as an
         // invalid request (id null when the id itself is bad,
         // per spec) and never runs a command -- optString /
@@ -607,7 +608,7 @@ object McpControl {
         // substitute empty params (see mcpJsonRpcRequestError).
         val id = if (rawId == JSONObject.NULL) rawId else mcpEchoableJsonRpcId(rawId)
         val requestError =
-            mcpJsonRpcRequestError(id != null, frame.opt("method"), frame.has("params"), frame.optJSONObject("params") != null)
+            mcpJsonRpcRequestError(frame.opt("jsonrpc"), id != null, frame.opt("method"), frame.has("params"), frame.optJSONObject("params") != null)
         if (requestError != null) {
             log("ignored frame with ${requestError.second}")
             val error = JSONObject().put("code", requestError.first).put("message", requestError.second)

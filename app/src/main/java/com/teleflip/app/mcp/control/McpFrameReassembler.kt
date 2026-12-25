@@ -362,8 +362,16 @@ internal fun mcpEchoableJsonRpcId(
  * instead of failing as the invalid request it is. A missing
  * method is invalid too; an empty-string method stays a
  * well-formed unknown method for the dispatcher to reject.
+ * The "jsonrpc" member, when present, must be exactly the
+ * string "2.0": a numeric, boolean, null, or other-version
+ * value (a 1.0-era or hand-rolled frame) previously dispatched
+ * as if it were a 2.0 request, navigation included. A missing
+ * member ([version] null from JSONObject.opt, as opposed to
+ * the explicit JSON null sentinel) stays tolerated for the
+ * simple clients the connection block invites.
  */
 internal fun mcpJsonRpcRequestError(
+    version: Any?,
     idValid: Boolean,
     method: Any?,
     paramsPresent: Boolean,
@@ -371,6 +379,7 @@ internal fun mcpJsonRpcRequestError(
 ): Pair<Int, String>? =
     when {
         !idValid -> -32600 to "invalid id"
+        version != null && version != "2.0" -> -32600 to "invalid jsonrpc version"
         method !is String -> -32600 to "invalid method"
         paramsPresent && !paramsIsObject -> -32602 to "invalid params"
         else -> null

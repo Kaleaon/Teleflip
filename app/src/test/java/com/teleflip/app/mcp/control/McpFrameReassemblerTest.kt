@@ -394,22 +394,30 @@ class McpFrameReassemblerTest {
         // string method with absent-or-object params may run;
         // an empty-string method is well-formed (unknown
         // method is the dispatcher's rejection, not this one).
-        assertNull(mcpJsonRpcRequestError(idValid = true, "status", paramsPresent = false, paramsIsObject = false))
-        assertNull(mcpJsonRpcRequestError(idValid = true, "tools/call", paramsPresent = true, paramsIsObject = true))
-        assertNull(mcpJsonRpcRequestError(idValid = true, "", paramsPresent = false, paramsIsObject = false))
+        assertNull(mcpJsonRpcRequestError(null, idValid = true, "status", paramsPresent = false, paramsIsObject = false))
+        assertNull(mcpJsonRpcRequestError(null, idValid = true, "tools/call", paramsPresent = true, paramsIsObject = true))
+        assertNull(mcpJsonRpcRequestError(null, idValid = true, "", paramsPresent = false, paramsIsObject = false))
+        // A present "jsonrpc" member must be exactly "2.0"; a
+        // missing one (null here) stays tolerated above.
+        assertNull(mcpJsonRpcRequestError("2.0", idValid = true, "status", paramsPresent = false, paramsIsObject = false))
+        val invalidVersion = -32600 to "invalid jsonrpc version"
+        assertEquals(invalidVersion, mcpJsonRpcRequestError("1.0", idValid = true, "status", paramsPresent = false, paramsIsObject = false))
+        assertEquals(invalidVersion, mcpJsonRpcRequestError(2.0, idValid = true, "status", paramsPresent = false, paramsIsObject = false))
+        assertEquals(invalidVersion, mcpJsonRpcRequestError(true, idValid = true, "status", paramsPresent = false, paramsIsObject = false))
+        assertEquals(invalidVersion, mcpJsonRpcRequestError("null-sentinel", idValid = true, "status", paramsPresent = false, paramsIsObject = false))
         val invalidMethod = -32600 to "invalid method"
-        assertEquals(invalidMethod, mcpJsonRpcRequestError(idValid = true, null, paramsPresent = false, paramsIsObject = false))
-        assertEquals(invalidMethod, mcpJsonRpcRequestError(idValid = true, 123, paramsPresent = false, paramsIsObject = false))
-        assertEquals(invalidMethod, mcpJsonRpcRequestError(idValid = true, true, paramsPresent = true, paramsIsObject = true))
-        assertEquals(invalidMethod, mcpJsonRpcRequestError(idValid = true, listOf("status"), paramsPresent = false, paramsIsObject = false))
-        assertEquals(invalidMethod, mcpJsonRpcRequestError(idValid = true, mapOf("m" to "status"), paramsPresent = false, paramsIsObject = false))
+        assertEquals(invalidMethod, mcpJsonRpcRequestError(null, idValid = true, null, paramsPresent = false, paramsIsObject = false))
+        assertEquals(invalidMethod, mcpJsonRpcRequestError(null, idValid = true, 123, paramsPresent = false, paramsIsObject = false))
+        assertEquals(invalidMethod, mcpJsonRpcRequestError(null, idValid = true, true, paramsPresent = true, paramsIsObject = true))
+        assertEquals(invalidMethod, mcpJsonRpcRequestError(null, idValid = true, listOf("status"), paramsPresent = false, paramsIsObject = false))
+        assertEquals(invalidMethod, mcpJsonRpcRequestError(null, idValid = true, mapOf("m" to "status"), paramsPresent = false, paramsIsObject = false))
         val invalidParams = -32602 to "invalid params"
-        assertEquals(invalidParams, mcpJsonRpcRequestError(idValid = true, "status", paramsPresent = true, paramsIsObject = false))
+        assertEquals(invalidParams, mcpJsonRpcRequestError(null, idValid = true, "status", paramsPresent = true, paramsIsObject = false))
         // An invalid id is judged first, then method shape
         // before params shape; the error reply echoes a legal
         // id and falls back to the null sentinel without one.
-        assertEquals(-32600 to "invalid id", mcpJsonRpcRequestError(idValid = false, 123, paramsPresent = true, paramsIsObject = false))
-        assertEquals(invalidMethod, mcpJsonRpcRequestError(idValid = true, 123, paramsPresent = true, paramsIsObject = false))
+        assertEquals(-32600 to "invalid id", mcpJsonRpcRequestError(null, idValid = false, 123, paramsPresent = true, paramsIsObject = false))
+        assertEquals(invalidMethod, mcpJsonRpcRequestError(null, idValid = true, 123, paramsPresent = true, paramsIsObject = false))
         assertEquals(7, mcpJsonRpcReplyId(7, "null-sentinel"))
         assertEquals("null-sentinel", mcpJsonRpcReplyId(null, "null-sentinel"))
     }
