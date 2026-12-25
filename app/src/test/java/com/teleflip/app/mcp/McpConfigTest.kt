@@ -61,6 +61,29 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsHttpOnPrivatePrefixHostnames() {
+        // Public hostnames that merely start with a private-range
+        // prefix must not qualify for plaintext HTTP.
+        assertNull(McpConfig.normalizeServerUrl("http://10.evil.example"))
+        assertNull(McpConfig.normalizeServerUrl("http://192.168.evil.example"))
+        assertNull(McpConfig.normalizeServerUrl("http://10.0.0.5.evil.example"))
+    }
+
+    @Test
+    fun testNormalizeRejectsHttpOnMalformedPrivateAddresses() {
+        assertNull(McpConfig.normalizeServerUrl("http://10.0.0.256"))
+        assertNull(McpConfig.normalizeServerUrl("http://10.0.0"))
+        assertNull(McpConfig.normalizeServerUrl("http://010.0.0.1"))
+        assertNull(McpConfig.normalizeServerUrl("http://192.168.1"))
+        assertNull(McpConfig.normalizeServerUrl("http://172.16.0.5"))
+    }
+
+    @Test
+    fun testNormalizeAllowsHttpsOnPrivatePrefixHostnames() {
+        assertEquals("https://10.evil.example", McpConfig.normalizeServerUrl("https://10.evil.example"))
+    }
+
+    @Test
     fun testIsConfiguredNeedsEnabledAndValidUrl() {
         assertTrue(McpConfig.isConfigured(McpConfig("example.com", "", true)))
         assertFalse(McpConfig.isConfigured(McpConfig("example.com", "", false)))

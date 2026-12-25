@@ -23,7 +23,8 @@ data class McpConfig(
          * - blank → null
          * - no scheme → `https://` is prepended (never silently `http://`)
          * - `http://` is allowed only for a local host (`localhost`,
-         *   `10.*`, `192.168.*`) — the dev-server case
+         *   `10.0.0.0/8`, `192.168.0.0/16` as literal IPv4) — the
+         *   dev-server case
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -66,6 +67,29 @@ data class McpConfig(
         /** Configured means enabled AND holding a usable server URL. */
         fun isConfigured(config: McpConfig): Boolean = config.enabled && normalizeServerUrl(config.serverUrl) != null
 
-        private fun isLocalHost(host: String): Boolean = host == "localhost" || host.startsWith("10.") || host.startsWith("192.168.")
+        // Literal private IPv4 only: a prefix check would also
+        // match public hostnames such as 10.evil.example or
+        // 192.168.evil.example, sending the bearer token over
+        // plaintext HTTP to whoever registers that name.
+        private fun isLocalHost(host: String): Boolean {
+            if (host == "localhost") return true
+            val octets = parseIpv4Octets(host) ?: return false
+            return octets[0] == 10 || (octets[0] == 192 && octets[1] == 168)
+        }
+
+        private fun parseIpv4Octets(host: String): List<Int>? {
+            val parts = host.split('.')
+            if (parts.size != 4) return null
+            val octets =
+                parts.map { part ->
+                    // No leading zeros: some resolvers read them
+                    // as octal, so 010.0.0.1 is not 10.0.0.1.
+                    if (part.isEmpty() || part.length > 3) return null
+                    if (part.length > 1 && part[0] == '0') return null
+                    if (!part.all { it.isDigit() }) return null
+                    part.toInt().takeIf { it <= 255 } ?: return null
+                }
+            return octets
+        }
     }
 }
