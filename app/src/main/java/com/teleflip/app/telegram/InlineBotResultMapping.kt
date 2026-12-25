@@ -379,6 +379,12 @@ private fun mapAudio(
                 externalCoverIsDownloaded = externalCover?.file?.local?.isDownloadingCompleted == true,
                 externalCoverIsDownloading = externalCover?.file?.local?.isDownloadingActive == true,
                 downloadedBytes = audio?.audio?.local?.downloadedSize ?: 0L,
+                // Slice 680: album-cover size may fall back to the
+                // minithumbnail data size, so reuse the slice 679
+                // known-file-size guard; external covers are pure
+                // thumbnailDetail, percent is honest there directly.
+                coverDownloadedBytes = previewDownloadedBytes(audio?.albumCoverThumbnail),
+                externalCoverDownloadedBytes = thumbnailDownloadedBytes(externalCover),
             ),
     )
 }

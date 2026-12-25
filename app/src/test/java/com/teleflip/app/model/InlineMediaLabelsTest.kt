@@ -337,6 +337,29 @@ class InlineMediaLabelsTest {
     }
 
     @Test
+    fun `audioCoverSubtitle shows downloading progress percent`() {
+        with(InlineAudioLabel) {
+            assertEquals(
+                "album cover 8 KB, downloading 25%" to "album cover downloading",
+                subtitle("", hasAlbumCover = true, coverSizeBytes = 8_192L, coverIsDownloading = true, coverDownloadedBytes = 2_048L) to
+                    subtitle("", hasAlbumCover = true, coverIsDownloading = true, coverDownloadedBytes = 2_048L),
+            )
+            assertEquals(
+                "album cover downloaded",
+                subtitle("", hasAlbumCover = true, coverIsDownloaded = true, coverIsDownloading = true, coverDownloadedBytes = 2_048L),
+            )
+            assertEquals(
+                "1 external cover • external cover 8 KB, downloading 25%",
+                subtitle("", externalCoverCount = 1, externalCoverSizeBytes = 8_192L, externalCoverIsDownloading = true, externalCoverDownloadedBytes = 2_048L),
+            )
+            assertEquals(
+                "1 external cover • external cover downloading",
+                subtitle("", externalCoverCount = 1, externalCoverIsDownloading = true, externalCoverDownloadedBytes = 2_048L),
+            )
+        }
+    }
+
+    @Test
     fun `stickerSubtitle folds dimensions size format kind and preview presence`() {
         assertEquals("Sticker", InlineStickerLabel.subtitle())
         assertEquals("512×512", InlineStickerLabel.subtitle(width = 512, height = 512))

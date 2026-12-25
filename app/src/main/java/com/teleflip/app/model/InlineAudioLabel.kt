@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline audio result subtitle (slices 607, 616, 623, 638, 649, 656, 665, 672). The
+ * Inline audio result subtitle (slices 607, 616, 623, 638, 649, 656, 665, 672, 680). The
  * track duration was hidden whenever a performer existed, its
  * file name was hidden whenever a title existed, and its mime
  * type, file size, and album cover presence were dropped at
@@ -20,7 +20,10 @@ package com.teleflip.app.model
  * an already-local cover read like one still remote;
  * slice 672: the audio file's downloaded byte count, so a
  * downloading track showed a bare "downloading" with no
- * progress (video rows since slice 671).
+ * progress (video rows since slice 671); slice 680: the
+ * album cover's and largest external cover's downloaded
+ * byte counts, so a downloading cover likewise showed a
+ * bare "downloading" (preview rows since slices 677-679).
  * Defaults keep old rows identical; duplicate parts are
  * shown once, non-positive
  * dimensions/count and unknown/non-positive size add nothing.
@@ -51,6 +54,8 @@ object InlineAudioLabel {
         externalCoverIsDownloaded: Boolean = false,
         externalCoverIsDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
+        coverDownloadedBytes: Long = 0L,
+        externalCoverDownloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
@@ -67,6 +72,7 @@ object InlineAudioLabel {
             coverFormat,
             coverIsDownloaded,
             coverIsDownloading,
+            coverDownloadedBytes,
         )
             ?.let { parts += it }
         if (externalCoverCount > 0) {
@@ -81,6 +87,7 @@ object InlineAudioLabel {
                 externalCoverFormat,
                 externalCoverIsDownloaded,
                 externalCoverIsDownloading,
+                externalCoverDownloadedBytes,
             )
                 ?.takeUnless { it.startsWith("with ") }
                 ?.let { parts += it }
