@@ -318,6 +318,7 @@ private fun mapSticker(
                 thumbnailIsDownloaded = sticker?.thumbnail?.file?.local?.isDownloadingCompleted == true,
                 thumbnailIsDownloading = sticker?.thumbnail?.file?.local?.isDownloadingActive == true,
                 downloadedBytes = sticker?.sticker?.local?.downloadedSize ?: 0L,
+                thumbnailDownloadedBytes = thumbnailDownloadedBytes(sticker?.thumbnail),
             ),
     )
 }

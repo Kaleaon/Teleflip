@@ -376,6 +376,10 @@ class InlineMediaLabelsTest {
             ),
         )
         assertEquals("downloaded", InlineStickerLabel.subtitle(isDownloaded = true, isDownloading = true))
+        stickerPreviewAsserts()
+    }
+
+    private fun stickerPreviewAsserts() {
         assertEquals(
             "512×512 • in a sticker set • with preview",
             InlineStickerLabel.subtitle(width = 512, height = 512, hasStickerSet = true, hasThumbnail = true),
@@ -393,6 +397,28 @@ class InlineMediaLabelsTest {
             ),
         )
         assertEquals("preview downloading", InlineStickerLabel.subtitle(hasThumbnail = true, thumbnailIsDownloading = true))
+        with(InlineStickerLabel) {
+            assertEquals(
+                "preview 8 KB, downloading 25%" to "preview 8 KB, downloading 99%",
+                subtitle(hasThumbnail = true, thumbnailSizeBytes = 8_192L, thumbnailIsDownloading = true, thumbnailDownloadedBytes = 2_048L) to
+                    subtitle(hasThumbnail = true, thumbnailSizeBytes = 8_192L, thumbnailIsDownloading = true, thumbnailDownloadedBytes = 99_999L),
+            )
+            assertEquals(
+                "preview 8 KB, downloading" to "preview downloading",
+                subtitle(hasThumbnail = true, thumbnailSizeBytes = 8_192L, thumbnailIsDownloading = true) to
+                    subtitle(hasThumbnail = true, thumbnailIsDownloading = true, thumbnailDownloadedBytes = 2_048L),
+            )
+            assertEquals(
+                "preview 8 KB, downloaded",
+                subtitle(
+                    hasThumbnail = true,
+                    thumbnailSizeBytes = 8_192L,
+                    thumbnailIsDownloaded = true,
+                    thumbnailIsDownloading = true,
+                    thumbnailDownloadedBytes = 2_048L,
+                ),
+            )
+        }
         assertEquals("Sticker", InlineStickerLabel.subtitle(thumbnailIsDownloaded = true))
     }
 

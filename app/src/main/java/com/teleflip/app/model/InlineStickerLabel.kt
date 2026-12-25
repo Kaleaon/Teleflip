@@ -3,7 +3,7 @@ package com.teleflip.app.model
 import java.util.Locale
 
 /**
- * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644, 646, 653, 663, 670). The
+ * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644, 646, 653, 663, 670, 678). The
  * subtitle was the constant "Sticker" while the sticker's
  * dimensions and file size,
  * format (animated, video, or static), kind (custom emoji or
@@ -20,7 +20,9 @@ import java.util.Locale
  * downloading, slice 653; slice 663 adds the thumbnail
  * file's own downloaded/downloading state; slice 670: the
  * sticker file's downloaded byte count, so a downloading
- * sticker showed a bare "downloading" with no progress) were
+ * sticker showed a bare "downloading" with no progress; slice
+ * 678: the thumbnail file's downloaded byte count likewise,
+ * so a downloading preview showed a bare "downloading") were
  * likewise dropped, so
  * every drawer row looked identical before sending. Defaults
  * keep the old constant row; non-positive dimensions and
@@ -55,6 +57,7 @@ object InlineStickerLabel {
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
+        thumbnailDownloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         if (width > 0 && height > 0) parts += "$width×$height"
@@ -86,6 +89,7 @@ object InlineStickerLabel {
             thumbnailFormat,
             thumbnailIsDownloaded,
             thumbnailIsDownloading,
+            thumbnailDownloadedBytes,
         )
             ?.let { parts += it }
         return parts.joinToString(" • ").ifEmpty { "Sticker" }
