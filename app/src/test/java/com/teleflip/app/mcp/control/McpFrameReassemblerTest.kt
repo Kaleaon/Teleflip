@@ -491,6 +491,19 @@ class McpFrameReassemblerTest {
         assertEquals(parseError, mcpUnparseableFrameError("[{\"id\":1}"))
         assertEquals(parseError, mcpUnparseableFrameError("NaN"))
         assertEquals(parseError, mcpUnparseableFrameError("12x"))
+        // JSONObject ignores everything after the first
+        // closing brace, so trailing garbage dispatched and
+        // a second concatenated frame vanished silently.
+        assertTrue(mcpHasTrailingFrameContent("""{"id":1,"method":"ping"} garbage"""))
+        assertTrue(mcpHasTrailingFrameContent("""{"id":1}{"id":2}"""))
+        assertTrue(mcpHasTrailingFrameContent(""" {"a":{"b":[1,2]}} x"""))
+        assertFalse(mcpHasTrailingFrameContent("""{"id":1,"method":"ping"}"""))
+        assertFalse(mcpHasTrailingFrameContent(" {\"id\":1} \n\t"))
+        assertFalse(mcpHasTrailingFrameContent("""{"method":"a}b\"}c"}"""))
+        assertFalse(mcpHasTrailingFrameContent("""{"id":1"""))
+        assertFalse(mcpHasTrailingFrameContent("[{\"id\":1}] x"))
+        assertFalse(mcpHasTrailingFrameContent(""))
+        assertEquals(-32700 to "parse error: trailing content", mcpUnparseableFrameError("""{"id":1} x"""))
     }
 
     @Test

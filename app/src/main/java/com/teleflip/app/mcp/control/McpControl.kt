@@ -587,7 +587,8 @@ object McpControl {
         }
         val frame =
             try {
-                JSONObject(text)
+                // JSONObject ignores trailing content: reject it (mcpHasTrailingFrameContent).
+                JSONObject(text).also { if (mcpHasTrailingFrameContent(text)) throw IllegalArgumentException("trailing") }
             } catch (_: Exception) {
                 // Not a JSON object: answer id-null, never
                 // drop silently (mcpUnparseableFrameError).

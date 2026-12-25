@@ -419,6 +419,7 @@ internal fun mcpJsonRpcReplyId(
 internal fun mcpUnparseableFrameError(text: String): Pair<Int, String> {
     val frame = text.trim()
     return when {
+        mcpHasTrailingFrameContent(frame) -> -32700 to "parse error: trailing content"
         frame.startsWith("[") && frame.endsWith("]") -> -32600 to "invalid request: batch not supported"
         mcpIsBareJsonValue(frame) -> -32600 to "invalid request: frame must be a JSON object"
         else -> -32700 to "parse error"
@@ -435,6 +436,46 @@ private fun mcpIsBareJsonValue(frame: String): Boolean {
         first != null && (first.isDigit() || first == '-') && frame.all { it in "0123456789+-.eE" } -> frame.toDoubleOrNull() != null
         else -> false
     }
+}
+
+/**
+ * True when a JSON object at the start of [text] is followed
+ * by non-whitespace content. JSONObject(String) stops at the
+ * object's closing brace and ignores the rest, so a frame
+ * like `{"id":1,"method":"ping"} garbage` dispatched the
+ * ping as if well-formed, and two concatenated frames in one
+ * message ran the first while the second vanished with no
+ * reply. The scan is string/escape-aware so braces inside
+ * strings never close the object early; a frame with no
+ * leading object, or one that never closes, is left for the
+ * object parse (and mcpUnparseableFrameError) to reject.
+ */
+internal fun mcpHasTrailingFrameContent(text: String): Boolean {
+    val start = text.indexOfFirst { !it.isWhitespace() }
+    if (start < 0 || text[start] != '{') return false
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (index in start until text.length) {
+        val ch = text[index]
+        if (escaped) {
+            escaped = false
+        } else if (inString) {
+            if (ch == '\\') {
+                escaped = true
+            } else if (ch == '"') {
+                inString = false
+            }
+        } else if (ch == '"') {
+            inString = true
+        } else if (ch == '{' || ch == '[') {
+            depth += 1
+        } else if (ch == '}' || ch == ']') {
+            depth -= 1
+            if (depth == 0) return text.substring(index + 1).any { !it.isWhitespace() }
+        }
+    }
+    return false
 }
 
 /**
