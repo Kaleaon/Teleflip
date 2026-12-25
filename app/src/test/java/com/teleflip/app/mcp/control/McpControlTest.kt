@@ -352,6 +352,49 @@ class McpControlTest {
         )
     }
 
+    @Test
+    fun commandFromRevokedSessionDoesNotNavigate() {
+        // Regression: a navigation command already posted to the
+        // main thread ran even after MCP controls were toggled
+        // off, so revoking the connection block did not revoke
+        // the queued command. The generation check inside the
+        // posted runnable must refuse it -- after disable, and
+        // after a re-enable mints a fresh room/token.
+        val navigations = AtomicInteger(0)
+        McpControl.registerHost(
+            object : McpControl.Host {
+                override fun screenName(): String = "CHAT_LIST"
+
+                override fun navigate(action: String): Boolean {
+                    navigations.incrementAndGet()
+                    return true
+                }
+            },
+        )
+        McpControl.initialBackoffMs = 50L
+        McpControl.socketConnector = { _, _, _ -> BlockingFakeSocket(onOpen = {}, onClose = {}) }
+
+        McpControl.enable(mockContext)
+        val sessionGen = McpControl.currentGenerationForTesting()
+        assertEquals(true, McpControl.navigateIfCurrent(sessionGen, "open_chats"))
+        assertEquals(1, navigations.get())
+
+        McpControl.disable()
+        assertNull(
+            "Revoked session must not navigate",
+            McpControl.navigateIfCurrent(sessionGen, "open_settings"),
+        )
+        assertEquals(1, navigations.get())
+
+        McpControl.enable(mockContext)
+        assertNull(
+            "Stale session must not navigate under a fresh room",
+            McpControl.navigateIfCurrent(sessionGen, "open_calls"),
+        )
+        assertEquals(1, navigations.get())
+        McpControl.disable()
+    }
+
     private fun decodedTextFrames(captured: ByteArrayOutputStream): List<String> {
         val wire = synchronized(captured) { captured.toByteArray() }
         val frames = mutableListOf<String>()

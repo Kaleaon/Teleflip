@@ -15,6 +15,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLSocketFactory
 
 /**
@@ -75,30 +76,22 @@ object McpControl {
         }
 
     private val closeExecutor: ExecutorService =
-        Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "mcp-control-close").apply { isDaemon = true }
-        }
+        Executors.newSingleThreadExecutor { Thread(it, "mcp-control-close").apply { isDaemon = true } }
 
-    @Volatile
-    var enabled: Boolean = false
+    @Volatile var enabled: Boolean = false
         private set
 
-    @Volatile
-    var connected: Boolean = false
+    @Volatile var connected: Boolean = false
         private set
 
-    @Volatile
-    var peerOnline: Boolean = false
+    @Volatile var peerOnline: Boolean = false
         private set
 
-    @Volatile
-    private var room: String = ""
+    @Volatile private var room: String = ""
 
-    @Volatile
-    private var token: String = ""
+    @Volatile private var token: String = ""
 
-    @Volatile
-    private var host: Host? = null
+    @Volatile private var host: Host? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -110,12 +103,7 @@ object McpControl {
         if (host === oldHost) host = null
     }
 
-    fun connectionBlock(): String? =
-        if (enabled && room.isNotEmpty()) {
-            McpControlBlock.format("TeleFlip", BuildConfig.VERSION_NAME, room, token)
-        } else {
-            null
-        }
+    fun connectionBlock(): String? = if (enabled && room.isNotEmpty()) McpControlBlock.format("TeleFlip", BuildConfig.VERSION_NAME, room, token) else null
 
     fun statusLine(): String =
         when {
@@ -143,10 +131,7 @@ object McpControl {
             enabled = true
             connected = false
             peerOnline = false
-            nextThread =
-                Thread({ relayLoop(sessionGen, newRoom, newToken) }, "mcp-control-relay").apply {
-                    isDaemon = true
-                }
+            nextThread = Thread({ relayLoop(sessionGen, newRoom, newToken) }, "mcp-control-relay").apply { isDaemon = true }
             relayThread = nextThread
         }
         previousThread?.interrupt()
@@ -189,10 +174,7 @@ object McpControl {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(raw)
     }
 
-    private fun isCurrentGeneration(sessionGen: Long): Boolean =
-        synchronized(stateLock) {
-            enabled && generation == sessionGen
-        }
+    private fun isCurrentGeneration(sessionGen: Long): Boolean = synchronized(stateLock) { enabled && generation == sessionGen }
 
     private fun defaultConnectSocket(
         host: String,
@@ -210,8 +192,7 @@ object McpControl {
     }
 
     private fun closeSocketAsync(toClose: Socket?) {
-        if (toClose == null) return
-        closeExecutor.execute { closeQuietly(toClose) }
+        if (toClose != null) closeExecutor.execute { closeQuietly(toClose) }
     }
 
     private fun closeQuietly(toClose: Socket?) {
@@ -224,6 +205,8 @@ object McpControl {
     }
 
     internal fun activeRelayThreadForTesting(): Thread? = synchronized(stateLock) { relayThread }
+
+    internal fun currentGenerationForTesting(): Long = synchronized(stateLock) { generation }
 
     internal fun resetForTesting() {
         val previousThread: Thread?
@@ -278,11 +261,7 @@ object McpControl {
                     }
                 }
                 // Only a session that stayed up earns a backoff
-                // reset. A relay that accepts then immediately
-                // closes (clean EOF/close frame, no exception)
-                // used to reset the backoff every time, so the
-                // phone redialed every initial-backoff interval
-                // forever instead of backing off.
+                // reset; immediate closes keep doubling it.
                 if (System.currentTimeMillis() - sessionStartedAt >= stableSessionMs) {
                     backoffMs = initialBackoffMs
                 }
@@ -322,11 +301,8 @@ object McpControl {
             val input = BufferedInputStream(ssl.getInputStream())
             val output = ssl.getOutputStream()
             handshake(input, output, currentRoom, currentToken)
-            // Short read tick from here: an idle relay must wake the
-            // frame loop so the keepalive ping can actually fire.
-            // With one long timeout the ping check (which ran only
-            // after a frame arrived) never ran on a quiet relay and
-            // every idle session died at the timeout instead.
+            // Short read tick: an idle relay must wake the frame
+            // loop so the keepalive ping can actually fire.
             ssl.soTimeout = relayReadTickMs
             if (!markConnectedIfCurrent(sessionGen)) return
             log("relay connected (room ${currentRoom.take(4)}...)")
@@ -341,34 +317,18 @@ object McpControl {
     private fun attachSocketIfCurrent(
         sessionGen: Long,
         ssl: Socket,
-    ): Boolean =
-        synchronized(stateLock) {
-            if (enabled && generation == sessionGen) {
-                socket = ssl
-                true
-            } else {
-                false
-            }
-        }
+    ): Boolean = synchronized(stateLock) { (enabled && generation == sessionGen).also { if (it) socket = ssl } }
 
-    private fun markConnectedIfCurrent(sessionGen: Long): Boolean =
-        synchronized(stateLock) {
-            if (enabled && generation == sessionGen) {
-                connected = true
-                true
-            } else {
-                false
-            }
-        }
+    private fun markConnectedIfCurrent(sessionGen: Long): Boolean {
+        return synchronized(stateLock) { (enabled && generation == sessionGen).also { if (it) connected = true } }
+    }
 
     private fun detachSocketAndDisconnect(
         sessionGen: Long,
         ssl: Socket,
     ) {
         synchronized(stateLock) {
-            if (socket == ssl) {
-                socket = null
-            }
+            if (socket == ssl) socket = null
             if (generation == sessionGen) {
                 connected = false
                 peerOnline = false
@@ -377,14 +337,8 @@ object McpControl {
     }
 
     private fun sendAppReady(output: OutputStream) {
-        sendText(
-            output,
-            JSONObject()
-                .put("type", "app_ready")
-                .put("app", "teleflip")
-                .put("version", BuildConfig.VERSION_NAME)
-                .toString(),
-        )
+        val ready = JSONObject().put("type", "app_ready").put("app", "teleflip").put("version", BuildConfig.VERSION_NAME)
+        sendText(output, ready.toString())
     }
 
     private fun processRelayFrames(
@@ -400,10 +354,8 @@ object McpControl {
                 try {
                     readFrame(input)
                 } catch (ignored: SocketTimeoutException) {
-                    // Idle tick (readFrame only lets the timeout out
-                    // before a frame's first byte): ping if due, and
-                    // give up on a relay silent past the dead window
-                    // so the loop reconnects instead of hanging.
+                    // Idle tick: ping if due; give up on a relay
+                    // silent past the dead window and reconnect.
                     if (System.currentTimeMillis() - lastFrameAt > deadAfterMs) error("relay silent too long")
                     lastPing = pingIfDue(output, lastPing)
                     continue
@@ -415,7 +367,7 @@ object McpControl {
                 OP_CLOSE -> return
                 else ->
                     reassembler.accept(frame.fin, frame.opcode, frame.payload)?.let { complete ->
-                        handleText(output, String(complete, Charsets.UTF_8))
+                        handleText(output, sessionGen, String(complete, Charsets.UTF_8))
                     }
             }
             lastPing = pingIfDue(output, lastPing)
@@ -442,14 +394,9 @@ object McpControl {
         secureRandom.nextBytes(keyRaw)
         val key = Base64.getEncoder().encodeToString(keyRaw)
         val request =
-            "GET /relay/$currentRoom?role=app HTTP/1.1\r\n" +
-                "Host: ${McpControlBlock.RELAY_HOST}\r\n" +
-                "Upgrade: websocket\r\n" +
-                "Connection: Upgrade\r\n" +
-                "Sec-WebSocket-Key: $key\r\n" +
-                "Sec-WebSocket-Version: 13\r\n" +
-                "Authorization: Bearer $currentToken\r\n" +
-                "\r\n"
+            "GET /relay/$currentRoom?role=app HTTP/1.1\r\nHost: ${McpControlBlock.RELAY_HOST}\r\n" +
+                "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\n" +
+                "Sec-WebSocket-Version: 13\r\nAuthorization: Bearer $currentToken\r\n\r\n"
         output.write(request.toByteArray(Charsets.UTF_8))
         output.flush()
         val head = StringBuilder()
@@ -469,10 +416,8 @@ object McpControl {
     )
 
     private fun readFrame(input: BufferedInputStream): Frame? {
-        // A timeout before the first byte is the idle tick and
-        // propagates; a timeout after it means a frame stalled
-        // mid-stream, and resuming would misalign every later
-        // frame, so that fails the session into reconnect instead.
+        // Timeout before the first byte is the idle tick; after
+        // it, a stalled frame fails the session into reconnect.
         val first = input.read()
         if (first == -1) return null
         return try {
@@ -498,8 +443,7 @@ object McpControl {
             length = 0
             repeat(8) { length = (length shl 8) or readByte(input).toLong() }
         }
-        // A 64-bit length with the high bit set reads back negative;
-        // it must hit the same cap, not ByteArray's negative size.
+        // Negative 64-bit lengths hit the same cap.
         if (length < 0 || length > MAX_FRAME_BYTES) error("frame too large")
         val mask = if (masked) ByteArray(4) { readByte(input).toByte() } else null
         val payload = ByteArray(length.toInt())
@@ -509,9 +453,7 @@ object McpControl {
             if (chunk == -1) return null
             read += chunk
         }
-        if (mask != null) {
-            for (i in payload.indices) payload[i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
-        }
+        if (mask != null) for (i in payload.indices) payload[i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
         return Frame(fin, opcode, payload)
     }
 
@@ -580,6 +522,7 @@ object McpControl {
 
     private fun handleText(
         output: OutputStream,
+        sessionGen: Long,
         text: String,
     ) {
         val frame =
@@ -591,6 +534,7 @@ object McpControl {
             }
         when (frame.optString("type")) {
             "relay_peer" -> {
+                if (!isCurrentGeneration(sessionGen)) return
                 peerOnline = frame.optBoolean("online")
                 log(if (peerOnline) "agent connected" else "agent disconnected")
                 return
@@ -607,17 +551,11 @@ object McpControl {
         val params = frame.optJSONObject("params") ?: JSONObject()
         val result =
             try {
-                dispatch(method, params)
+                dispatch(sessionGen, method, params)
             } catch (e: Exception) {
                 log("command failed ($method): ${e.message}")
-                sendText(
-                    output,
-                    JSONObject()
-                        .put("jsonrpc", "2.0")
-                        .put("id", id)
-                        .put("error", JSONObject().put("code", -32603).put("message", e.message ?: "failed"))
-                        .toString(),
-                )
+                val error = JSONObject().put("code", -32603).put("message", e.message ?: "failed")
+                sendText(output, JSONObject().put("jsonrpc", "2.0").put("id", id).put("error", error).toString())
                 return
             }
         sendText(
@@ -627,23 +565,20 @@ object McpControl {
     }
 
     private fun dispatch(
+        sessionGen: Long,
         method: String,
         params: JSONObject,
     ): Any =
         when (method) {
             "initialize" ->
-                JSONObject()
-                    .put("protocolVersion", "2025-03-26")
+                JSONObject().put("protocolVersion", "2025-03-26")
                     .put("capabilities", JSONObject().put("tools", JSONObject()))
-                    .put(
-                        "serverInfo",
-                        JSONObject().put("name", "teleflip-mcp-control").put("version", BuildConfig.VERSION_NAME),
-                    )
+                    .put("serverInfo", JSONObject().put("name", "teleflip-mcp-control").put("version", BuildConfig.VERSION_NAME))
             "status" -> statusJson()
             "events" -> JSONObject().put("events", JSONArray(eventLogCache.snapshot()))
-            "command" -> commandJson(params.optString("action"))
+            "command" -> commandJson(sessionGen, params.optString("action"))
             "tools/list" -> toolsListJson()
-            "tools/call" -> toolCallJson(params)
+            "tools/call" -> toolCallJson(sessionGen, params)
             else -> error("unknown method: $method")
         }
 
@@ -652,28 +587,47 @@ object McpControl {
             .put("screen", screenName()).put("mcpEnabled", enabled)
             .put("relayConnected", connected).put("agentConnected", peerOnline)
 
-    private fun commandJson(action: String): JSONObject {
+    // Null when the issuing session is no longer current:
+    // revocation (toggle off / fresh room) must cover commands
+    // already posted to the main thread, not just future ones.
+    internal fun navigateIfCurrent(
+        sessionGen: Long,
+        action: String,
+    ): Boolean? {
+        if (!isCurrentGeneration(sessionGen)) return null
+        return host?.navigate(action) ?: false
+    }
+
+    private fun commandJson(
+        sessionGen: Long,
+        action: String,
+    ): JSONObject {
         if (!McpControlBlock.isAllowedAction(action)) error("action not allowed: $action")
         log("agent command: $action")
         // A busy main thread must cancel the command, not just
-        // report it undone: the posted runnable used to run
-        // whenever the UI freed up, moving the screen after the
-        // agent was told done=false.
+        // report it undone and then run it late anyway.
         val pending = McpPendingCommand()
-        mainHandler.post { pending.run { host?.navigate(action) ?: false } }
+        val revoked = AtomicBoolean(false)
+        mainHandler.post {
+            pending.run {
+                navigateIfCurrent(sessionGen, action).also { if (it == null) revoked.set(true) } ?: false
+            }
+        }
         val outcome = pending.awaitResult(commandTimeoutMs)
         val done = outcome ?: false
         val failure = pending.failure
         val verdict =
             when {
                 outcome == null -> "timed out, cancelled"
+                revoked.get() -> "revoked"
                 failure != null -> "failed: $failure"
                 done -> "done"
-                else -> "no host"
+                else -> "not done"
             }
         log("command $action -> $verdict (screen ${screenName()})")
         return JSONObject().put("action", action).put("done", done)
-            .put("timedOut", outcome == null).put("screen", screenName())
+            .put("timedOut", outcome == null).put("revoked", revoked.get())
+            .put("screen", screenName())
             .apply { failure?.let { put("error", it) } }
     }
 
@@ -681,38 +635,30 @@ object McpControl {
         fun tool(
             name: String,
             description: String,
-        ): JSONObject =
-            JSONObject()
-                .put("name", name)
-                .put("description", description)
-                .put("inputSchema", JSONObject().put("type", "object"))
-        return JSONObject().put(
-            "tools",
-            JSONArray()
-                .put(tool("teleflip_status", "TeleFlip version, current screen, relay state"))
-                .put(tool("teleflip_events", "Recent MCP-control diagnostic events"))
-                .put(
-                    tool(
-                        "teleflip_command",
-                        "In-app navigation only; arguments {action: ${McpControlBlock.ACTIONS.joinToString("|")}}",
-                    ),
-                ),
-        )
+        ): JSONObject {
+            return JSONObject().put("name", name).put("description", description).put("inputSchema", JSONObject().put("type", "object"))
+        }
+        val command = tool("teleflip_command", "Navigation; {action: ${McpControlBlock.ACTIONS.joinToString("|")}}")
+        val tools =
+            JSONArray().put(tool("teleflip_status", "TeleFlip version, current screen, relay state"))
+                .put(tool("teleflip_events", "Recent MCP-control diagnostic events")).put(command)
+        return JSONObject().put("tools", tools)
     }
 
-    private fun toolCallJson(params: JSONObject): JSONObject {
+    private fun toolCallJson(
+        sessionGen: Long,
+        params: JSONObject,
+    ): JSONObject {
         val args = params.optJSONObject("arguments") ?: JSONObject()
         val inner =
             when (params.optString("name")) {
                 "teleflip_status" -> statusJson()
-                "teleflip_events" -> dispatch("events", args)
-                "teleflip_command" -> commandJson(args.optString("action"))
+                "teleflip_events" -> dispatch(sessionGen, "events", args)
+                "teleflip_command" -> commandJson(sessionGen, args.optString("action"))
                 else -> error("unknown tool: ${params.optString("name")}")
             }
-        return JSONObject().put(
-            "content",
-            JSONArray().put(JSONObject().put("type", "text").put("text", inner.toString())),
-        )
+        val content = JSONArray().put(JSONObject().put("type", "text").put("text", inner.toString()))
+        return JSONObject().put("content", content)
     }
 
     private const val OP_TEXT = 1
