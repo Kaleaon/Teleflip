@@ -397,6 +397,29 @@ class InlineMediaLabelsTest {
         assertEquals("with waveform (1 byte)", InlineVoiceNoteLabel.subtitle(waveformBytes = 1))
         assertEquals("", InlineVoiceNoteLabel.subtitle(waveformBytes = -3))
         assertEquals("0:09 • downloading", InlineVoiceNoteLabel.subtitle(durationSeconds = 9, isDownloading = true))
+        assertEquals(
+            "0:09 • 128 KB • downloading 25%",
+            InlineVoiceNoteLabel.subtitle(
+                durationSeconds = 9,
+                isDownloading = true,
+                sizeBytes = 131_072L,
+                downloadedBytes = 32_768L,
+            ),
+        )
+        assertEquals(
+            "0:09 • 128 KB • downloading 99%",
+            InlineVoiceNoteLabel.subtitle(
+                durationSeconds = 9,
+                isDownloading = true,
+                sizeBytes = 131_072L,
+                downloadedBytes = 999_999L,
+            ),
+        )
+        assertEquals("downloading", InlineVoiceNoteLabel.subtitle(isDownloading = true, downloadedBytes = 32_768L))
+        assertEquals(
+            "128 KB • downloading",
+            InlineVoiceNoteLabel.subtitle(isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 0L),
+        )
         assertEquals("downloaded", InlineVoiceNoteLabel.subtitle(isDownloaded = true, isDownloading = true))
     }
 

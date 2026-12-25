@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline voice-note result subtitle (slices 609, 618, 630, 642, 651, 658). The row
+ * Inline voice-note result subtitle (slices 609, 618, 630, 642, 651, 658, 674). The row
  * showed only the duration while the note's mime type, file
  * size, waveform, and transcript presence were dropped
  * at mapping, so a large transcribed note read exactly like a
@@ -16,9 +16,13 @@ package com.teleflip.app.model
  * (the array is 5-bit packed, so bytes, not points). Display only; nothing is opened,
  * fetched, or marked read. Slice 651: whether the note is already downloaded was dropped too
  * (like sticker/animation/video/audio/document rows), as was whether
- * it is actively downloading (slice 658).
+ * it is actively downloading (slice 658); slice 674: the
+ * voice file's downloaded byte count, so a downloading note
+ * showed a bare "downloading" with no progress (document
+ * rows since slice 673).
  */
 object InlineVoiceNoteLabel {
+    @Suppress("LongParameterList")
     fun subtitle(
         durationSeconds: Int = 0,
         mimeType: String = "",
@@ -28,6 +32,7 @@ object InlineVoiceNoteLabel {
         sizeBytes: Long = 0L,
         isDownloaded: Boolean = false,
         isDownloading: Boolean = false,
+        downloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val duration = InlineBotPolicy.formatDuration(durationSeconds)
@@ -46,8 +51,19 @@ object InlineVoiceNoteLabel {
         // Downloaded wins if TDLib ever reports both states.
         when {
             isDownloaded -> parts += "downloaded"
-            isDownloading -> parts += "downloading"
+            isDownloading -> parts += downloadingLabel(sizeBytes, downloadedBytes)
         }
         return parts.joinToString(" • ")
+    }
+
+    // Percent only with a known total and some bytes in; capped
+    // at 99 while still downloading so it never reads complete.
+    private fun downloadingLabel(
+        sizeBytes: Long,
+        downloadedBytes: Long,
+    ): String {
+        if (sizeBytes <= 0L || downloadedBytes <= 0L) return "downloading"
+        val percent = (minOf(downloadedBytes, sizeBytes) * 100L / sizeBytes).coerceIn(0L, 99L)
+        return "downloading $percent%"
     }
 }
