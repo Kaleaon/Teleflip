@@ -596,6 +596,13 @@ object McpControl {
         // optString/optBoolean coercion (see mcpRelayControl).
         val control = mcpRelayControl(frame.opt("type"), frame.opt("online"))
         if (control != McpRelayControl.NONE) return handleRelayControl(output, sessionGen, control)
+        // A response (result/error, no method) is never
+        // answered: this server sends no requests, and an
+        // "invalid method" reply to one could ping-pong
+        // (see mcpIsResponseFrame).
+        if (mcpIsResponseFrame(frame.has("method"), frame.has("result"), frame.has("error"))) {
+            return log("ignored JSON-RPC response frame")
+        }
         if (!frame.has("id")) return
         val rawId = frame.get("id")
         // Only a well-formed request may dispatch: a legal id
@@ -734,12 +741,10 @@ object McpControl {
         // (see mcpRequireToolsListParams).
         mcpRequireToolsListParams(params.opt("cursor"))
 
-        fun tool(name: String, description: String): JSONObject =
-            JSONObject().put("name", name).put("description", description).put("inputSchema", JSONObject().put("type", "object"))
-        val command = tool("teleflip_command", "Navigation; {action: ${McpControlBlock.ACTIONS.joinToString("|")}}")
+        val command = mcpToolListEntry("teleflip_command", "Navigation; {action: ${McpControlBlock.ACTIONS.joinToString("|")}}")
         val tools =
-            JSONArray().put(tool("teleflip_status", "TeleFlip version, current screen, relay state"))
-                .put(tool("teleflip_events", "Recent MCP-control diagnostic events")).put(command)
+            JSONArray().put(mcpToolListEntry("teleflip_status", "TeleFlip version, current screen, relay state"))
+                .put(mcpToolListEntry("teleflip_events", "Recent MCP-control diagnostic events")).put(command)
         return JSONObject().put("tools", tools)
     }
 
@@ -769,6 +774,16 @@ object McpControl {
     private const val OP_PING = 9
     private const val OP_PONG = 10
 }
+
+// One tools/list entry. Top-level so McpControl's LargeClass
+// budget is spent on the relay, not list plumbing (the local
+// folded form also failed CI ktlint's parameter wrapping).
+private fun mcpToolListEntry(
+    name: String,
+    description: String,
+): JSONObject =
+    JSONObject().put("name", name).put("description", description)
+        .put("inputSchema", JSONObject().put("type", "object"))
 
 // Capabilities' inner members get the same present-but-wrong
 // treatment as clientInfo's, judged after capabilities itself

@@ -600,6 +600,23 @@ class McpFrameReassemblerTest {
         }
     }
 
+    @Test
+    fun responseFramesAreNotAnswered() {
+        // Result/error with no method: a response, ignored
+        // outright instead of an "invalid method" reply that
+        // could ping-pong error responses over the relay.
+        assertEquals(true, mcpIsResponseFrame(false, true, false))
+        assertEquals(true, mcpIsResponseFrame(false, false, true))
+        assertEquals(true, mcpIsResponseFrame(false, true, true))
+        // A method makes it a request, whatever else rides
+        // along; neither method nor result/error stays the
+        // invalid request the request guard rejects.
+        assertEquals(false, mcpIsResponseFrame(true, true, false))
+        assertEquals(false, mcpIsResponseFrame(true, false, true))
+        assertEquals(false, mcpIsResponseFrame(true, false, false))
+        assertEquals(false, mcpIsResponseFrame(false, false, false))
+    }
+
     private fun handshakeHead(
         status: String = "HTTP/1.1 101 Switching Protocols",
         connection: String = "Upgrade",

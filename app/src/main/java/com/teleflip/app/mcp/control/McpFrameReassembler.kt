@@ -585,6 +585,26 @@ internal fun mcpRequireToolsListParams(cursor: Any?) {
     }
 }
 
+/**
+ * True when a frame is a JSON-RPC response (an id with a
+ * result or error and no method) rather than a request.
+ * This server never sends requests of its own, so a response
+ * can only be a relay echo or a peer answering something it
+ * invented; answering it with -32600 "invalid method" (the
+ * old path, since a response has no method) would itself be
+ * a response the peer could answer in turn, ping-ponging
+ * error replies over the relay. Responses are ignored
+ * outright. A frame with a method is a request even if it
+ * also carries result/error members, and a frame with
+ * neither method nor result/error stays the invalid request
+ * [mcpJsonRpcRequestError] rejects.
+ */
+internal fun mcpIsResponseFrame(
+    hasMethod: Boolean,
+    hasResult: Boolean,
+    hasError: Boolean,
+): Boolean = !hasMethod && (hasResult || hasError)
+
 /** The JSON-RPC error code for a dispatch failure: invalid
  * params ([mcpInnerParamsError], thrown as
  * [IllegalArgumentException]) is -32602, anything else the
