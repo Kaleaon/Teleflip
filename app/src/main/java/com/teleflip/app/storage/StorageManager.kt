@@ -246,7 +246,15 @@ object StorageManager {
                 if (age in 0 until DEFAULT_CACHE_TTL_MS) {
                     return cache
                 }
-                if (allowStaleAsync) {
+                // A negative age means the entry was stamped
+                // ahead of the current clock (clock moved
+                // backwards, or a refresh landed under a
+                // different time source): its freshness is
+                // unknowable, so re-detect synchronously
+                // instead of serving it as stale -- serving a
+                // stale null hid a present card until the
+                // background refresh landed (CI #2417 flake).
+                if (allowStaleAsync && age >= 0) {
                     scheduleBackgroundSdRefresh(context)
                     return cache
                 }

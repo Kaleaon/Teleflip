@@ -386,6 +386,31 @@ class StorageManagerTest {
     }
 
     @Test
+    fun testFutureStampedSdCardCacheRedetectsSynchronously() {
+        // Regression (CI #2417): a cache entry stamped ahead of
+        // the current clock has negative age and was served as
+        // stale, so a stale null hid a present card until the
+        // background refresh landed. It must re-detect now.
+        var nowMs = 500_000L
+        StorageManager.timeProvider = { nowMs }
+        val fakeSdDir = File(context.cacheDir, "fake_sd_future_${System.nanoTime()}").apply { mkdirs() }
+        val detectCalls = AtomicInteger(0)
+        StorageManager.sdCardDetector = {
+            if (detectCalls.incrementAndGet() == 1) null else fakeSdDir
+        }
+        try {
+            StorageManager.invalidateCache()
+            assertEquals(null, StorageManager.detectSdCardDirectory(context, forceRefresh = false))
+            // Clock moves backwards past the entry's stamp.
+            nowMs = 50_000L
+            assertEquals(fakeSdDir, StorageManager.detectSdCardDirectory(context, forceRefresh = false))
+            assertEquals(2, detectCalls.get())
+        } finally {
+            fakeSdDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun testGetFilesDirectoryForTypeCachesVerifiedDirectory() {
         val dir1 = StorageManager.getFilesDirectoryForType(context, StorageLocationType.INTERNAL)
         assertTrue(dir1.exists())
