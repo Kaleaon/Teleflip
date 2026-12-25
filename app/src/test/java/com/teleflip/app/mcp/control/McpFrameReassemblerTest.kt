@@ -475,8 +475,7 @@ class McpFrameReassemblerTest {
         // JSONObject ignores everything after the first
         // closing brace, so trailing garbage dispatched and
         // a second concatenated frame vanished silently.
-        listOf("""{"id":1,"method":"ping"} garbage""", """{"id":1}{"id":2}""", """ {"a":{"b":[1,2]}} x""")
-            .forEach { assertTrue(mcpHasTrailingFrameContent(it)) }
+        listOf("""{"id":1,"method":"ping"} x""", """{"id":1}{"id":2}""", """ {"a":{"b":[1,2]}} x""").forEach { assertTrue(mcpHasTrailingFrameContent(it)) }
         listOf("""{"id":1,"method":"ping"}""", " {\"id\":1} \n\t", """{"method":"a}b\"}c"}""", """{"id":1""", "[{\"id\":1}] x", "")
             .forEach { assertFalse(mcpHasTrailingFrameContent(it)) }
         assertEquals(-32700 to "parse error: trailing content", mcpUnparseableFrameError("""{"id":1} x"""))
@@ -495,7 +494,7 @@ class McpFrameReassemblerTest {
             .forEach { assertFalse(mcpHasNonStrictJsonSyntax(it)) }
         listOf("{'id':1,'method':'ping'}", "{id:1}", """{"method":ping}""", """{"id":1,}""", "[1,2,]").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
         listOf("""{"id"=1}""", """{"id"=>1}""", """{"id":1;"method":"ping"}""", """{/*x*/"id":1}""").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
-        listOf("""{"id":+1}""", """{"id":01}""", """{"id":.5}""", """{"id":1.}""", """{"id":0x10}""", """{"m":"\ud800"}""")
+        listOf("""{"id":+1}""", """{"id":01}""", """{"id":.5}""", """{"id":1.}""", """{"id":0x10}""", """{"m":"\ud800"}""", """{"id":${DIGITS_64}1}""")
             .forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
         listOf("""{"id":NaN}""", """{"id":Infinity}""", """{"method":"a\xb"}""", """{"m":"\udc00"}""", """{"m":"\ud800x"}""")
             .forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
@@ -506,7 +505,12 @@ class McpFrameReassemblerTest {
             """{"m":"\ud800\ud800"}""",
             """{"m":"\ud800\n"}""",
             """{"\udfff":1}""",
+            """{"id":1e$DIGITS_64}""",
+            """{"id":-$DIGITS_64}""",
         ).forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
+        // Oversized (>64-char) numbers above; 64-char boundary stays strict. ~256 KB of digits would echo as id.
+        assertFalse(mcpHasNonStrictJsonSyntax("""{"id":$DIGITS_64}"""))
+        assertEquals(parseError, mcpUnparseableFrameError("""{"id":${"1".repeat(100)},"method":"ping"}"""))
         assertEquals(parseError, mcpUnparseableFrameError("{'method':'ping'}"))
         assertEquals(parseError, mcpUnparseableFrameError("""{"m":"\ud800"}"""))
     }
@@ -828,6 +832,7 @@ class McpFrameReassemblerTest {
             "Sec-WebSocket-Accept: $accept\r\n$extra\r\n"
 
     private companion object {
+        val DIGITS_64 = "1".repeat(64)
         const val EXAMPLE_NONCE = "dGhlIHNhbXBsZSBub25jZQ=="
         const val MAX = 256 * 1024
         const val CONTINUATION = 0

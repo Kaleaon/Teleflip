@@ -624,6 +624,15 @@ private class McpDuplicateMemberScanner(
  * An unpaired `\uXXXX` surrogate escape is rejected too:
  * org.json decodes it to a lone surrogate no UTF-8 reply can
  * carry, so it dispatched and echoed as replacement text.
+ * A number token longer than 64 chars is rejected as well:
+ * a frame may hold ~256 KB of digits, which org.json
+ * materializes as a BigInteger/BigDecimal -- as an id it
+ * passed the echoable-id check as a Number and echoed the
+ * whole token back, defeating the string-id cap, and no
+ * number this surface takes (id, limit, progressToken)
+ * needs anywhere near 64 chars. The caller runs this walk
+ * before the object parse, so the oversized token is never
+ * materialized at all.
  * The walk is the strict grammar only (double-quoted strings
  * with JSON escapes, no unescaped control characters, strict
  * numbers and literals, JSON whitespace); the caller has
@@ -740,6 +749,7 @@ private class McpStrictJsonScanner(
     }
 
     private fun number(): Boolean {
+        val start = index
         consume('-')
         if (!integerPart()) return false
         if (consume('.') && !digits()) return false
@@ -748,7 +758,7 @@ private class McpStrictJsonScanner(
             if (peek() == '+' || peek() == '-') index += 1
             if (!digits()) return false
         }
-        return true
+        return index - start <= MAX_NUMBER_LENGTH
     }
 
     private fun integerPart(): Boolean {
@@ -786,6 +796,7 @@ private class McpStrictJsonScanner(
 
     private companion object {
         const val MAX_DEPTH = 64
+        const val MAX_NUMBER_LENGTH = 64
         const val HEX_DIGITS = 4
         const val HEX_RADIX = 16
         val HIGH_SURROGATES = 0xD800..0xDBFF
