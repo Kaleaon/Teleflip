@@ -427,16 +427,27 @@ internal fun mcpInnerParamsError(
 
 /** Throw [mcpInnerParamsError] as [IllegalArgumentException]
  * (invalid params, -32602 via [mcpDispatchErrorCode]) when
- * the inner params are malformed; return when they may run. */
+ * the inner params are malformed; return when they may run.
+ * A known tool's argument keys are judged too (see
+ * [mcpUnknownKeysError]): an argument the tool does not take
+ * is invalid params, never silently ignored. */
 internal fun mcpRequireInnerParams(
     method: String,
     toolName: Any?,
     argumentsPresent: Boolean,
     argumentsIsObject: Boolean,
     action: Any?,
+    argumentKeys: Collection<String> = emptyList(),
 ) {
     mcpInnerParamsError(method, toolName, argumentsPresent, argumentsIsObject, action)?.let {
         throw IllegalArgumentException(it.second)
+    }
+    if (method == "tools/call" && toolName is String) {
+        mcpAllowedKeys(toolName)?.let { allowed ->
+            mcpUnknownKeysError(argumentKeys, allowed)?.let {
+                throw IllegalArgumentException(it.second)
+            }
+        }
     }
 }
 
@@ -709,6 +720,49 @@ internal fun mcpRequireMetaParams(
         throw IllegalArgumentException(it.second)
     }
 }
+
+/**
+ * The parameter/argument keys a method or tool actually
+ * takes, or null when its keys are not judged here. No
+ * branch ever read past the keys it knew, so an unknown key
+ * was silently ignored: a typo'd "limt" on events returned
+ * the whole log, a "screen" param on status/ping was told
+ * the call was fine, and a tools/call "argument" (singular)
+ * dropped the real arguments on the floor while
+ * teleflip_status still answered. "initialize" stays
+ * unjudged (null): its params are the extensible handshake a
+ * newer client may extend, like capabilities and "_meta".
+ * An unknown method/tool is null too, staying the
+ * dispatcher's unknown-method/tool rejection.
+ */
+internal fun mcpAllowedKeys(name: String): Set<String>? =
+    when (name) {
+        "ping", "status" -> setOf("_meta")
+        "events" -> setOf("_meta", "limit")
+        "command" -> setOf("_meta", "action")
+        "tools/list" -> setOf("_meta", "cursor")
+        "tools/call" -> setOf("_meta", "name", "arguments")
+        "teleflip_status" -> emptySet()
+        "teleflip_events" -> setOf("limit")
+        "teleflip_command" -> setOf("action")
+        else -> null
+    }
+
+/**
+ * The JSON-RPC error for the first of [keys] outside
+ * [allowed], or null when every key is taken. The offending
+ * key is echoed bounded ([mcpBoundedEcho], since it comes
+ * straight from the peer's frame) so the agent can see and
+ * fix its typo; invalid params (-32602), never a silent
+ * ignore.
+ */
+internal fun mcpUnknownKeysError(
+    keys: Collection<String>,
+    allowed: Set<String>,
+): Pair<Int, String>? =
+    keys.firstOrNull { it !in allowed }?.let {
+        -32602 to "unknown parameter: ${mcpBoundedEcho(it)}"
+    }
 
 /** The JSON-RPC error code for a dispatch failure: invalid
  * params ([mcpInnerParamsError], thrown as

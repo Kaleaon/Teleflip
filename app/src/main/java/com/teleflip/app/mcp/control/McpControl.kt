@@ -667,9 +667,10 @@ object McpControl {
         params: JSONObject,
     ): Any {
         // "_meta" rides on any method's params and no branch
-        // read it: a malformed one is invalid params, never a
-        // silent success (see mcpRequireMetaParams).
-        requireMetaShape(params)
+        // read it, and unknown param keys were silently
+        // ignored: either is invalid params, never a silent
+        // success (see mcpRequireMetaParams/mcpAllowedKeys).
+        requireDispatchShape(method, params)
         return when (method) {
             "initialize" -> initializeJson(params)
             // MCP liveness: ping answers an empty result, never
@@ -765,11 +766,12 @@ object McpControl {
         params: JSONObject,
     ): JSONObject {
         // Raw name/arguments, not optString/optJSONObject: a
-        // non-string name or non-object arguments is invalid
-        // params (-32602), never coerced or emptied into a
-        // well-formed call (see mcpRequireInnerParams).
+        // non-string name, non-object arguments, or an
+        // argument key the tool does not take is invalid
+        // params (-32602), never coerced, emptied, or ignored
+        // into a well-formed call (see mcpRequireInnerParams).
         val args = params.optJSONObject("arguments")
-        mcpRequireInnerParams("tools/call", params.opt("name"), params.has("arguments"), args != null, args?.opt("action"))
+        mcpRequireInnerParams("tools/call", params.opt("name"), params.has("arguments"), args != null, args?.opt("action"), mcpJsonKeys(args))
         val name = params.opt("name") as String
         val inner =
             when (name) {
@@ -807,7 +809,28 @@ private fun mcpToolListEntry(
     description: String,
 ): JSONObject =
     JSONObject().put("name", name).put("description", description)
-        .put("inputSchema", JSONObject().put("type", "object"))
+        .put("inputSchema", mcpToolInputSchema(name))
+
+// The argument schema a tool actually takes. Every entry
+// used to advertise a bare {"type":"object"}, so an agent
+// could not see that teleflip_command needs an action from
+// the allowed set, that teleflip_events takes a positive
+// integer limit, or that teleflip_status takes nothing --
+// and unknown argument keys were then silently ignored
+// server-side. The schema now names the properties (action
+// as an enum of the allowed actions, required) and closes
+// the object, matching the unknown-key guard dispatch and
+// tools/call enforce (see mcpAllowedKeys).
+private fun mcpToolInputSchema(name: String): JSONObject {
+    val properties =
+        when (name) {
+            "teleflip_events" -> JSONObject().put("limit", JSONObject().put("type", "integer").put("minimum", 1))
+            "teleflip_command" -> JSONObject().put("action", JSONObject().put("type", "string").put("enum", JSONArray(McpControlBlock.ACTIONS)))
+            else -> JSONObject()
+        }
+    return JSONObject().put("type", "object").put("properties", properties).put("additionalProperties", false)
+        .apply { if (name == "teleflip_command") put("required", JSONArray(listOf("action"))) }
+}
 
 // Capabilities' inner members get the same present-but-wrong
 // treatment as clientInfo's, judged after capabilities itself
@@ -826,9 +849,23 @@ private fun requireCapabilitiesShape(params: JSONObject) {
 
 // "_meta" and its progressToken get the same present-but-wrong
 // treatment, judged for every method before dispatch (see
-// mcpRequireMetaParams). Top-level so McpControl's LargeClass
+// mcpRequireMetaParams), and a param key the method does not
+// take is invalid params rather than silently ignored (see
+// mcpAllowedKeys). Top-level so McpControl's LargeClass
 // budget is spent on the relay, not shape plumbing.
-private fun requireMetaShape(params: JSONObject) {
+private fun requireDispatchShape(
+    method: String,
+    params: JSONObject,
+) {
     val meta = params.optJSONObject("_meta")
     mcpRequireMetaParams(params.has("_meta"), meta != null, meta?.opt("progressToken"))
+    mcpAllowedKeys(method)?.let { allowed ->
+        mcpUnknownKeysError(mcpJsonKeys(params), allowed)?.let {
+            throw IllegalArgumentException(it.second)
+        }
+    }
 }
+
+// A params/arguments object's keys as a list, for the
+// unknown-key guard (see mcpUnknownKeysError).
+private fun mcpJsonKeys(obj: JSONObject?): List<String> = obj?.keys()?.asSequence()?.toList().orEmpty()

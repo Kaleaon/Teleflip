@@ -580,7 +580,7 @@ class McpFrameReassemblerTest {
     }
 
     @Test
-    fun toolsListCursorAndMetaShapeAreJudged() {
+    fun toolsListCursorMetaAndUnknownKeysAreJudged() {
         // Missing/empty cursor: the single page answers.
         assertNull(mcpToolsListParamsError(null))
         assertNull(mcpToolsListParamsError(""))
@@ -626,6 +626,36 @@ class McpFrameReassemblerTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             mcpRequireMetaParams(true, true, true)
+        }
+        // Unknown param/argument keys were silently ignored:
+        // a typo'd "limt" returned the whole event log and a
+        // tools/call "argument" dropped the real arguments.
+        // Known keys (incl. "_meta" on any method) pass;
+        // anything else is invalid params naming the key,
+        // echoed bounded like every peer name.
+        assertNull(mcpUnknownKeysError(listOf("_meta"), mcpAllowedKeys("ping")!!))
+        assertNull(mcpUnknownKeysError(listOf("_meta", "limit"), mcpAllowedKeys("events")!!))
+        assertNull(mcpUnknownKeysError(listOf("action"), mcpAllowedKeys("teleflip_command")!!))
+        assertNull(mcpUnknownKeysError(emptyList(), mcpAllowedKeys("teleflip_status")!!))
+        assertEquals(-32602 to "unknown parameter: screen", mcpUnknownKeysError(listOf("screen"), mcpAllowedKeys("status")!!))
+        assertEquals(-32602 to "unknown parameter: limt", mcpUnknownKeysError(listOf("limt"), mcpAllowedKeys("teleflip_events")!!))
+        assertEquals(-32602 to "unknown parameter: argument", mcpUnknownKeysError(listOf("name", "argument"), mcpAllowedKeys("tools/call")!!))
+        assertEquals(
+            -32602 to "unknown parameter: " + "x".repeat(61) + "...",
+            mcpUnknownKeysError(listOf("x".repeat(200)), mcpAllowedKeys("ping")!!),
+        )
+        // Initialize stays extensible and unknown methods/tools
+        // stay the dispatcher's rejection: no key judging.
+        assertNull(mcpAllowedKeys("initialize"))
+        assertNull(mcpAllowedKeys("nope"))
+        // The tools/call path enforces it: an argument the tool
+        // does not take never reaches a silent success.
+        mcpRequireInnerParams("tools/call", "teleflip_events", true, true, null, listOf("limit"))
+        assertThrows(IllegalArgumentException::class.java) {
+            mcpRequireInnerParams("tools/call", "teleflip_status", true, true, null, listOf("limit"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            mcpRequireInnerParams("tools/call", "teleflip_command", true, true, "back", listOf("action", "screen"))
         }
     }
 
