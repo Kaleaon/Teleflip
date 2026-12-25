@@ -440,6 +440,53 @@ internal fun mcpRequireInnerParams(
     }
 }
 
+/**
+ * The JSON-RPC error for malformed "initialize" params, or
+ * null when the handshake may answer. The initialize branch
+ * never read its params, so a numeric/object
+ * protocolVersion or a non-object capabilities/clientInfo
+ * still got a success reply -- a hand-rolled or wrong-era
+ * client was told the handshake worked and only failed
+ * later, opaquely, on its first real call. A present
+ * protocolVersion must be a string (any string: version
+ * negotiation answers with the server's supported version,
+ * per MCP), and capabilities/clientInfo, when present, must
+ * be objects (the explicit JSON null sentinel counts as
+ * present-and-wrong, since the caller judges by has()).
+ * Missing members stay tolerated for the simple clients the
+ * connection block invites, matching the missing-"jsonrpc"
+ * tolerance in [mcpJsonRpcRequestError].
+ */
+internal fun mcpInitializeParamsError(
+    protocolVersion: Any?,
+    capabilitiesPresent: Boolean,
+    capabilitiesIsObject: Boolean,
+    clientInfoPresent: Boolean,
+    clientInfoIsObject: Boolean,
+): Pair<Int, String>? =
+    when {
+        protocolVersion != null && protocolVersion !is String -> -32602 to "invalid protocolVersion"
+        capabilitiesPresent && !capabilitiesIsObject -> -32602 to "invalid capabilities"
+        clientInfoPresent && !clientInfoIsObject -> -32602 to "invalid clientInfo"
+        else -> null
+    }
+
+/** Throw [mcpInitializeParamsError] as
+ * [IllegalArgumentException] (invalid params, -32602 via
+ * [mcpDispatchErrorCode]) when the initialize params are
+ * malformed; return when they may answer. */
+internal fun mcpRequireInitializeParams(
+    protocolVersion: Any?,
+    capabilitiesPresent: Boolean,
+    capabilitiesIsObject: Boolean,
+    clientInfoPresent: Boolean,
+    clientInfoIsObject: Boolean,
+) {
+    mcpInitializeParamsError(protocolVersion, capabilitiesPresent, capabilitiesIsObject, clientInfoPresent, clientInfoIsObject)?.let {
+        throw IllegalArgumentException(it.second)
+    }
+}
+
 /** The JSON-RPC error code for a dispatch failure: invalid
  * params ([mcpInnerParamsError], thrown as
  * [IllegalArgumentException]) is -32602, anything else the

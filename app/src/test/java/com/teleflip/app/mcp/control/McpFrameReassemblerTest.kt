@@ -464,6 +464,39 @@ class McpFrameReassemblerTest {
     }
 
     @Test
+    fun initializeParamsShape() {
+        // The initialize branch never read its params, so a
+        // malformed handshake still got a success reply. A
+        // present protocolVersion must be a string (any
+        // string negotiates to the server's version) and
+        // capabilities/clientInfo, when present, objects;
+        // missing members stay tolerated for simple clients.
+        assertNull(mcpInitializeParamsError(null, false, false, false, false))
+        assertNull(mcpInitializeParamsError("2025-03-26", true, true, true, true))
+        assertNull(mcpInitializeParamsError("2024-11-05", false, false, false, false))
+        assertNull(mcpInitializeParamsError("", true, true, false, false))
+        val invalidVersion = -32602 to "invalid protocolVersion"
+        assertEquals(invalidVersion, mcpInitializeParamsError(20250326, false, false, false, false))
+        assertEquals(invalidVersion, mcpInitializeParamsError(true, true, true, true, true))
+        assertEquals(invalidVersion, mcpInitializeParamsError(mapOf("v" to "2025-03-26"), false, false, false, false))
+        // The explicit JSON null sentinel is a non-string
+        // object here, so it is present-and-wrong too.
+        assertEquals(invalidVersion, mcpInitializeParamsError(Any(), false, false, false, false))
+        val invalidCapabilities = -32602 to "invalid capabilities"
+        assertEquals(invalidCapabilities, mcpInitializeParamsError("2025-03-26", true, false, false, false))
+        assertEquals(invalidCapabilities, mcpInitializeParamsError(null, true, false, true, false))
+        val invalidClientInfo = -32602 to "invalid clientInfo"
+        assertEquals(invalidClientInfo, mcpInitializeParamsError("2025-03-26", true, true, true, false))
+        // protocolVersion is judged before the object members.
+        assertEquals(invalidVersion, mcpInitializeParamsError(123, true, false, true, false))
+        mcpRequireInitializeParams("2025-03-26", true, true, true, true)
+        assertThrows(IllegalArgumentException::class.java) { mcpRequireInitializeParams(123, false, false, false, false) }
+        assertThrows(IllegalArgumentException::class.java) {
+            mcpRequireInitializeParams(null, false, false, true, false)
+        }
+    }
+
+    @Test
     fun relayPeerOnlineShape() {
         // Only a real JSON boolean moves peer presence; every
         // shape optBoolean coerced or defaulted is malformed.

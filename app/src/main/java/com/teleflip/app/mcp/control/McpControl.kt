@@ -653,10 +653,7 @@ object McpControl {
         params: JSONObject,
     ): Any =
         when (method) {
-            "initialize" ->
-                JSONObject().put("protocolVersion", "2025-03-26")
-                    .put("capabilities", JSONObject().put("tools", JSONObject()))
-                    .put("serverInfo", JSONObject().put("name", "teleflip-mcp-control").put("version", BuildConfig.VERSION_NAME))
+            "initialize" -> initializeJson(params)
             "status" -> statusJson()
             "events" -> JSONObject().put("events", JSONArray(eventLogCache.snapshot()))
             "command" -> commandJson(sessionGen, params.opt("action"))
@@ -665,10 +662,25 @@ object McpControl {
             else -> error("unknown method: ${mcpBoundedEcho(method)}")
         }
 
+    // Raw shapes, judged before answering: a malformed
+    // handshake is invalid params (-32602), never a success
+    // reply (see mcpRequireInitializeParams).
+    private fun initializeJson(params: JSONObject): JSONObject =
+        JSONObject().put("protocolVersion", "2025-03-26").put("capabilities", JSONObject().put("tools", JSONObject()))
+            .put("serverInfo", JSONObject().put("name", "teleflip-mcp-control").put("version", BuildConfig.VERSION_NAME))
+            .also {
+                mcpRequireInitializeParams(
+                    params.opt("protocolVersion"),
+                    params.has("capabilities"),
+                    params.optJSONObject("capabilities") != null,
+                    params.has("clientInfo"),
+                    params.optJSONObject("clientInfo") != null,
+                )
+            }
+
     private fun statusJson(): JSONObject =
-        JSONObject().put("app", "TeleFlip").put("version", BuildConfig.VERSION_NAME)
-            .put("screen", screenName()).put("mcpEnabled", enabled)
-            .put("relayConnected", connected).put("agentConnected", peerOnline)
+        JSONObject().put("app", "TeleFlip").put("version", BuildConfig.VERSION_NAME).put("screen", screenName())
+            .put("mcpEnabled", enabled).put("relayConnected", connected).put("agentConnected", peerOnline)
 
     // Null when the issuing session is no longer current:
     // revocation (toggle off / fresh room) must cover commands
@@ -676,10 +688,7 @@ object McpControl {
     internal fun navigateIfCurrent(
         sessionGen: Long,
         action: String,
-    ): Boolean? {
-        if (!isCurrentGeneration(sessionGen)) return null
-        return host?.navigate(action) ?: false
-    }
+    ): Boolean? = if (!isCurrentGeneration(sessionGen)) null else host?.navigate(action) ?: false
 
     private fun commandJson(
         sessionGen: Long,
@@ -696,11 +705,7 @@ object McpControl {
         // report it undone and then run it late anyway.
         val pending = McpPendingCommand()
         val revoked = AtomicBoolean(false)
-        mainHandler.post {
-            pending.run {
-                navigateIfCurrent(sessionGen, action).also { if (it == null) revoked.set(true) } ?: false
-            }
-        }
+        mainHandler.post { pending.run { navigateIfCurrent(sessionGen, action).also { if (it == null) revoked.set(true) } ?: false } }
         val outcome = pending.awaitResult(commandTimeoutMs)
         val done = outcome ?: false
         val failure = pending.failure
