@@ -652,13 +652,9 @@ class McpFrameReassemblerTest {
         // shape optBoolean coerced or defaulted is malformed.
         assertEquals(true, mcpRelayPeerOnline(true))
         assertEquals(false, mcpRelayPeerOnline(false))
-        assertNull(mcpRelayPeerOnline("true"))
-        assertNull(mcpRelayPeerOnline("false"))
-        assertNull(mcpRelayPeerOnline(1))
-        assertNull(mcpRelayPeerOnline(0))
-        assertNull(mcpRelayPeerOnline(null))
-        assertNull(mcpRelayPeerOnline(listOf(true)))
-        assertNull(mcpRelayPeerOnline(mapOf("online" to true)))
+        listOf<Any?>("true", "false", 1, 0, null, listOf(true), mapOf("online" to true)).forEach {
+            assertNull(mcpRelayPeerOnline(it))
+        }
         // Control classification: string type only, boolean
         // online only; JSON-RPC shapes fall through as NONE.
         assertEquals(McpRelayControl.PEER_ON, mcpRelayControl("relay_peer", true))
@@ -670,6 +666,12 @@ class McpFrameReassemblerTest {
         assertEquals(McpRelayControl.NONE, mcpRelayControl(null, true))
         assertEquals(McpRelayControl.NONE, mcpRelayControl(123, true))
         assertEquals(McpRelayControl.NONE, mcpRelayControl("status", true))
+        // Request-shaped (id or method present): never control,
+        // whatever "type" says; pure control is unchanged.
+        listOf("ping" to null, "pong" to null, "relay_peer" to true, "relay_peer" to false).forEach { (type, online) ->
+            assertEquals(McpRelayControl.NONE, mcpRelayControl(type, online, requestShaped = true))
+        }
+        assertEquals(McpRelayControl.PING, mcpRelayControl("ping", null, requestShaped = false))
     }
 
     @Test

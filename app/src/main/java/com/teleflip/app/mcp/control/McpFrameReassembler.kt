@@ -1188,9 +1188,29 @@ internal enum class McpRelayControl { PEER_ON, PEER_OFF, PEER_MALFORMED, PING, P
  * boolean "online" ([mcpRelayPeerOnline]); anything else
  * with that type is [McpRelayControl.PEER_MALFORMED].
  * JSON-RPC frames (no string type, or an unknown one) are
- * [McpRelayControl.NONE] and fall through to dispatch.
+ * [McpRelayControl.NONE] and fall through to dispatch. A
+ * request-shaped frame ([requestShaped]: it carries an id
+ * or a method) is never a control frame either, whatever
+ * its "type" says: control was judged first, so a request
+ * that also carried "type":"ping" got a pong while the
+ * request itself vanished with no reply under its id, and
+ * one carrying "type":"relay_peer" flipped reported agent
+ * presence instead of being answered. Falling through as
+ * NONE lets the request guard reject the stray "type" as
+ * an unknown member, id echoed; the relay's own control
+ * frames carry neither id nor method and are unchanged.
  */
 internal fun mcpRelayControl(
+    type: Any?,
+    online: Any?,
+    requestShaped: Boolean = false,
+): McpRelayControl =
+    when {
+        requestShaped -> McpRelayControl.NONE
+        else -> mcpRelayControlType(type, online)
+    }
+
+private fun mcpRelayControlType(
     type: Any?,
     online: Any?,
 ): McpRelayControl =
