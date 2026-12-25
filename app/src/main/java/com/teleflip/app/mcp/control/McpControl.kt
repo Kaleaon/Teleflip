@@ -675,6 +675,8 @@ object McpControl {
                     params.optJSONObject("capabilities") != null,
                     params.has("clientInfo"),
                     params.optJSONObject("clientInfo") != null,
+                    params.optJSONObject("clientInfo")?.opt("name"),
+                    params.optJSONObject("clientInfo")?.opt("version"),
                 )
             }
 

@@ -489,6 +489,21 @@ class McpFrameReassemblerTest {
         assertEquals(invalidClientInfo, mcpInitializeParamsError("2025-03-26", true, true, true, false))
         // protocolVersion is judged before the object members.
         assertEquals(invalidVersion, mcpInitializeParamsError(123, true, false, true, false))
+        // clientInfo inner name/version: present-but-wrong is
+        // invalid, missing or string is tolerated.
+        assertNull(mcpInitializeParamsError("2025-03-26", true, true, true, true, "agent", "1.0"))
+        assertNull(mcpInitializeParamsError("2025-03-26", true, true, true, true, null, null))
+        val invalidName = -32602 to "invalid clientInfo.name"
+        assertEquals(invalidName, mcpInitializeParamsError("2025-03-26", true, true, true, true, 42, "1.0"))
+        assertEquals(invalidName, mcpInitializeParamsError(null, false, false, true, true, Any(), null))
+        val invalidClientVersion = -32602 to "invalid clientInfo.version"
+        assertEquals(invalidClientVersion, mcpInitializeParamsError("2025-03-26", true, true, true, true, "agent", 1.0))
+        // clientInfo itself is judged before its inner members.
+        assertEquals(invalidClientInfo, mcpInitializeParamsError("2025-03-26", true, true, true, false, 42, 1.0))
+        mcpRequireInitializeParams("2025-03-26", true, true, true, true, "agent", "1.0")
+        assertThrows(IllegalArgumentException::class.java) {
+            mcpRequireInitializeParams("2025-03-26", true, true, true, true, true, "1.0")
+        }
         mcpRequireInitializeParams("2025-03-26", true, true, true, true)
         assertThrows(IllegalArgumentException::class.java) { mcpRequireInitializeParams(123, false, false, false, false) }
         assertThrows(IllegalArgumentException::class.java) {

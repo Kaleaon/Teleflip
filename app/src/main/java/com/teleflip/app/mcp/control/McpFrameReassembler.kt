@@ -455,7 +455,11 @@ internal fun mcpRequireInnerParams(
  * present-and-wrong, since the caller judges by has()).
  * Missing members stay tolerated for the simple clients the
  * connection block invites, matching the missing-"jsonrpc"
- * tolerance in [mcpJsonRpcRequestError].
+ * tolerance in [mcpJsonRpcRequestError]. One level down,
+ * clientInfo's name/version (strings in MCP's Implementation
+ * shape) get the same present-but-wrong treatment: a numeric
+ * or object name/version inside an otherwise-object
+ * clientInfo previously passed the handshake untouched.
  */
 internal fun mcpInitializeParamsError(
     protocolVersion: Any?,
@@ -463,11 +467,15 @@ internal fun mcpInitializeParamsError(
     capabilitiesIsObject: Boolean,
     clientInfoPresent: Boolean,
     clientInfoIsObject: Boolean,
+    clientName: Any? = null,
+    clientVersion: Any? = null,
 ): Pair<Int, String>? =
     when {
         protocolVersion != null && protocolVersion !is String -> -32602 to "invalid protocolVersion"
         capabilitiesPresent && !capabilitiesIsObject -> -32602 to "invalid capabilities"
         clientInfoPresent && !clientInfoIsObject -> -32602 to "invalid clientInfo"
+        clientName != null && clientName !is String -> -32602 to "invalid clientInfo.name"
+        clientVersion != null && clientVersion !is String -> -32602 to "invalid clientInfo.version"
         else -> null
     }
 
@@ -481,8 +489,20 @@ internal fun mcpRequireInitializeParams(
     capabilitiesIsObject: Boolean,
     clientInfoPresent: Boolean,
     clientInfoIsObject: Boolean,
+    clientName: Any? = null,
+    clientVersion: Any? = null,
 ) {
-    mcpInitializeParamsError(protocolVersion, capabilitiesPresent, capabilitiesIsObject, clientInfoPresent, clientInfoIsObject)?.let {
+    val error =
+        mcpInitializeParamsError(
+            protocolVersion,
+            capabilitiesPresent,
+            capabilitiesIsObject,
+            clientInfoPresent,
+            clientInfoIsObject,
+            clientName,
+            clientVersion,
+        )
+    error?.let {
         throw IllegalArgumentException(it.second)
     }
 }
