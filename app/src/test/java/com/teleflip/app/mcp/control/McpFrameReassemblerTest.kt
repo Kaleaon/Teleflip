@@ -120,8 +120,8 @@ class McpFrameReassemblerTest {
     @Test
     fun validHandshakePasses() {
         // RFC 6455 section 1.3 worked example key/accept pair.
-        assertEquals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", mcpWebSocketAccept(EXAMPLE_KEY))
-        validateMcpHandshake(handshakeHead(), EXAMPLE_KEY)
+        assertEquals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", mcpWebSocketAccept(EXAMPLE_NONCE))
+        validateMcpHandshake(handshakeHead(), EXAMPLE_NONCE)
     }
 
     @Test
@@ -132,17 +132,17 @@ class McpFrameReassemblerTest {
         assertThrows(IllegalStateException::class.java) {
             validateMcpHandshake(
                 handshakeHead(status = "HTTP/1.1 401 Unauthorized", extra = "X-Trace: node 101\r\n"),
-                EXAMPLE_KEY,
+                EXAMPLE_NONCE,
             )
         }
         assertThrows(IllegalStateException::class.java) {
-            validateMcpHandshake(handshakeHead(accept = "AAAAAAAAAAAAAAAAAAAAAAAAAAA="), EXAMPLE_KEY)
+            validateMcpHandshake(handshakeHead(accept = "AAAAAAAAAAAAAAAAAAAAAAAAAAA="), EXAMPLE_NONCE)
         }
         assertThrows(IllegalStateException::class.java) {
-            validateMcpHandshake(handshakeHead(connection = "keep-alive"), EXAMPLE_KEY)
+            validateMcpHandshake(handshakeHead(connection = "keep-alive"), EXAMPLE_NONCE)
         }
         assertThrows(IllegalStateException::class.java) {
-            validateMcpHandshake(handshakeHead(extra = "Sec-WebSocket-Extensions: permessage-deflate\r\n"), EXAMPLE_KEY)
+            validateMcpHandshake(handshakeHead(extra = "Sec-WebSocket-Extensions: permessage-deflate\r\n"), EXAMPLE_NONCE)
         }
     }
 
@@ -156,7 +156,7 @@ class McpFrameReassemblerTest {
             "Sec-WebSocket-Accept: $accept\r\n$extra\r\n"
 
     private companion object {
-        const val EXAMPLE_KEY = "dGhlIHNhbXBsZSBub25jZQ=="
+        const val EXAMPLE_NONCE = "dGhlIHNhbXBsZSBub25jZQ=="
         const val MAX = 256 * 1024
         const val CONTINUATION = 0
         const val TEXT = 1
