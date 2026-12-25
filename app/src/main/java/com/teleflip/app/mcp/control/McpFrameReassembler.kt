@@ -507,6 +507,58 @@ internal fun mcpRequireInitializeParams(
     }
 }
 
+/**
+ * The JSON-RPC error for malformed "initialize" capabilities
+ * inner members, or null when they may answer. Capabilities
+ * itself was judged object-or-not, but its known members
+ * (experimental/sampling/elicitation/roots, objects in MCP's
+ * ClientCapabilities shape, and roots.listChanged, a boolean)
+ * were never read, so a numeric sampling or a string
+ * listChanged passed the handshake untouched -- the same
+ * present-but-wrong class [mcpInitializeParamsError] closes
+ * for clientInfo's name/version. Each member arrives as
+ * name to shape: null when missing (tolerated, matching the
+ * missing-member tolerance above), true when present as an
+ * object, false when present as anything else (the explicit
+ * JSON null sentinel included, since the caller judges by
+ * has()). Unknown members stay tolerated: capabilities is
+ * the extensible member by design.
+ */
+internal fun mcpCapabilitiesError(
+    rootsListChanged: Any?,
+    vararg members: Pair<String, Boolean?>,
+): Pair<Int, String>? {
+    for ((name, isObject) in members) {
+        if (isObject == false) return -32602 to "invalid capabilities.$name"
+    }
+    if (rootsListChanged != null && rootsListChanged !is Boolean) {
+        return -32602 to "invalid capabilities.roots.listChanged"
+    }
+    return null
+}
+
+/** One capabilities member's shape for [mcpCapabilitiesError]:
+ * null when missing, else whether it arrived as an object. */
+internal fun mcpCapabilityMember(
+    name: String,
+    present: Boolean,
+    isObject: Boolean,
+): Pair<String, Boolean?> = name to if (present) isObject else null
+
+/** Throw [mcpCapabilitiesError] as [IllegalArgumentException]
+ * (invalid params, -32602 via [mcpDispatchErrorCode]) when
+ * the capabilities inner members are malformed; return when
+ * they may answer. */
+internal fun mcpRequireCapabilities(
+    rootsListChanged: Any?,
+    vararg members: Pair<String, Boolean?>,
+) {
+    val error = mcpCapabilitiesError(rootsListChanged, *members)
+    error?.let {
+        throw IllegalArgumentException(it.second)
+    }
+}
+
 /** The JSON-RPC error code for a dispatch failure: invalid
  * params ([mcpInnerParamsError], thrown as
  * [IllegalArgumentException]) is -32602, anything else the

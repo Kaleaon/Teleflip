@@ -512,6 +512,48 @@ class McpFrameReassemblerTest {
     }
 
     @Test
+    fun capabilitiesInnerShape() {
+        // Capabilities was judged object-or-not, but its known
+        // inner members were never read: a numeric sampling or
+        // a string roots.listChanged passed the handshake.
+        // Missing members stay tolerated.
+        assertNull(mcpCapabilitiesError(null))
+        assertNull(
+            mcpCapabilitiesError(
+                true,
+                "experimental" to true,
+                "sampling" to true,
+                "elicitation" to null,
+                "roots" to true,
+            ),
+        )
+        assertNull(mcpCapabilitiesError(false, "roots" to true))
+        assertEquals(
+            -32602 to "invalid capabilities.sampling",
+            mcpCapabilitiesError(null, "experimental" to true, "sampling" to false),
+        )
+        assertEquals(
+            -32602 to "invalid capabilities.roots",
+            mcpCapabilitiesError(null, "roots" to false),
+        )
+        // Members are judged in order, before listChanged.
+        assertEquals(
+            -32602 to "invalid capabilities.experimental",
+            mcpCapabilitiesError("yes", "experimental" to false, "sampling" to false),
+        )
+        val invalidListChanged = -32602 to "invalid capabilities.roots.listChanged"
+        assertEquals(invalidListChanged, mcpCapabilitiesError("true", "roots" to true))
+        assertEquals(invalidListChanged, mcpCapabilitiesError(1, "roots" to true))
+        // The explicit JSON null sentinel is a non-boolean
+        // object here, so it is present-and-wrong too.
+        assertEquals(invalidListChanged, mcpCapabilitiesError(Any(), "roots" to true))
+        mcpRequireCapabilities(true, "sampling" to true, "roots" to true)
+        assertThrows(IllegalArgumentException::class.java) {
+            mcpRequireCapabilities(null, "elicitation" to false)
+        }
+    }
+
+    @Test
     fun relayPeerOnlineShape() {
         // Only a real JSON boolean moves peer presence; every
         // shape optBoolean coerced or defaulted is malformed.

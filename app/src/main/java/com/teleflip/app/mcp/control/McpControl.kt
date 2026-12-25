@@ -678,6 +678,7 @@ object McpControl {
                     params.optJSONObject("clientInfo")?.opt("name"),
                     params.optJSONObject("clientInfo")?.opt("version"),
                 )
+                requireCapabilitiesShape(params)
             }
 
     private fun statusJson(): JSONObject =
@@ -756,12 +757,26 @@ object McpControl {
                 "teleflip_command" -> commandJson(sessionGen, args?.opt("action"))
                 else -> error("unknown tool: ${mcpBoundedEcho(name)}")
             }
-        val content = JSONArray().put(JSONObject().put("type", "text").put("text", inner.toString()))
-        return JSONObject().put("content", content)
+        return JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", inner.toString())))
     }
 
     private const val OP_TEXT = 1
     private const val OP_CLOSE = 8
     private const val OP_PING = 9
     private const val OP_PONG = 10
+}
+
+// Capabilities' inner members get the same present-but-wrong
+// treatment as clientInfo's, judged after capabilities itself
+// (see mcpRequireCapabilities). Top-level so McpControl's
+// LargeClass budget is spent on the relay, not shape plumbing.
+private fun requireCapabilitiesShape(params: JSONObject) {
+    val capabilities = params.optJSONObject("capabilities")
+    mcpRequireCapabilities(
+        capabilities?.optJSONObject("roots")?.opt("listChanged"),
+        mcpCapabilityMember("experimental", capabilities?.has("experimental") == true, capabilities?.optJSONObject("experimental") != null),
+        mcpCapabilityMember("sampling", capabilities?.has("sampling") == true, capabilities?.optJSONObject("sampling") != null),
+        mcpCapabilityMember("elicitation", capabilities?.has("elicitation") == true, capabilities?.optJSONObject("elicitation") != null),
+        mcpCapabilityMember("roots", capabilities?.has("roots") == true, capabilities?.optJSONObject("roots") != null),
+    )
 }
