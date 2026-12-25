@@ -361,14 +361,17 @@ object McpControl {
         output: OutputStream,
     ) {
         var lastPing = System.currentTimeMillis()
+        val reassembler = McpFrameReassembler(MAX_FRAME_BYTES)
         while (isCurrentGeneration(sessionGen)) {
             val frame = readFrame(input) ?: break
             if (!isCurrentGeneration(sessionGen)) break
             when (frame.opcode) {
-                OP_TEXT -> handleText(output, String(frame.payload, Charsets.UTF_8))
                 OP_PING -> sendFrame(output, OP_PONG, frame.payload)
                 OP_CLOSE -> return
-                else -> Unit
+                else ->
+                    reassembler.accept(frame.fin, frame.opcode, frame.payload)?.let { complete ->
+                        handleText(output, String(complete, Charsets.UTF_8))
+                    }
             }
             if (System.currentTimeMillis() - lastPing > 30_000) {
                 sendText(output, JSONObject().put("type", "ping").toString())
@@ -408,6 +411,7 @@ object McpControl {
     }
 
     private class Frame(
+        val fin: Boolean,
         val opcode: Int,
         val payload: ByteArray,
     )
@@ -417,6 +421,7 @@ object McpControl {
         if (first == -1) return null
         val second = input.read()
         if (second == -1) return null
+        val fin = first and 0x80 != 0
         val opcode = first and 0x0F
         val masked = second and 0x80 != 0
         var length = (second and 0x7F).toLong()
@@ -426,7 +431,9 @@ object McpControl {
             length = 0
             repeat(8) { length = (length shl 8) or readByte(input).toLong() }
         }
-        if (length > MAX_FRAME_BYTES) error("frame too large")
+        // A 64-bit length with the high bit set reads back negative;
+        // it must hit the same cap, not ByteArray's negative size.
+        if (length < 0 || length > MAX_FRAME_BYTES) error("frame too large")
         val mask = if (masked) ByteArray(4) { readByte(input).toByte() } else null
         val payload = ByteArray(length.toInt())
         var read = 0
@@ -438,7 +445,7 @@ object McpControl {
         if (mask != null) {
             for (i in payload.indices) payload[i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
         }
-        return Frame(opcode, payload)
+        return Frame(fin, opcode, payload)
     }
 
     private fun readByte(input: BufferedInputStream): Int {
