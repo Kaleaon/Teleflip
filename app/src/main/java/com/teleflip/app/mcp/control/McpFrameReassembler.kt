@@ -22,17 +22,25 @@ import javax.net.ssl.SSLParameters
  * Fragmented binary messages are buffered and discarded: the
  * relay protocol is text-only, but a binary message must not
  * corrupt the fragment state of a later text message. The
- * aggregate size is capped at [maxBytes]; a protocol violation
+ * aggregate size is capped at [maxBytes] and its total age at
+ * [maxPendingMs]: each frame is already deadline-bounded, but
+ * fragments (or interleaved pings) arriving just inside the
+ * dead-relay window would otherwise keep one unfinished
+ * message -- and with it the whole session, since no new data
+ * frame may start -- alive indefinitely. A protocol violation
  * (continuation with nothing pending, a new data frame while
- * one is pending, or an over-cap message) throws
- * [IllegalStateException], which the relay loop already treats
- * as a lost connection and reconnects from.
+ * one is pending, an over-cap message, or a pending message
+ * past its age budget) throws [IllegalStateException], which
+ * the relay loop already treats as a lost connection and
+ * reconnects from.
  */
 internal class McpFrameReassembler(
     private val maxBytes: Int,
+    private val maxPendingMs: Long = DEFAULT_MAX_PENDING_MS,
 ) {
     private var pendingOpcode: Int = NO_PENDING
     private var pending: ByteArrayOutputStream? = null
+    private var pendingDeadline: McpReadDeadline? = null
 
     /**
      * Feed one frame. Returns the complete text payload when a
@@ -42,32 +50,50 @@ internal class McpFrameReassembler(
         fin: Boolean,
         opcode: Int,
         payload: ByteArray,
+        nowMs: Long = System.currentTimeMillis(),
     ): ByteArray? =
         when (opcode) {
-            OP_CONTINUATION -> acceptContinuation(fin, payload)
-            OP_TEXT, OP_BINARY -> acceptData(fin, opcode, payload)
-            OP_CLOSE, OP_PING, OP_PONG -> null
+            OP_CONTINUATION -> acceptContinuation(fin, payload, nowMs)
+            OP_TEXT, OP_BINARY -> acceptData(fin, opcode, payload, nowMs)
+            OP_CLOSE, OP_PING, OP_PONG -> {
+                checkPendingAge(nowMs)
+                null
+            }
             else -> error("unknown opcode: $opcode")
         }
+
+    /**
+     * Throw if a fragmented message has been pending past its
+     * age budget at [nowMs]. The relay loop calls this on its
+     * idle tick and for frames it handles itself (ping/close),
+     * so the bound holds even when no continuation ever arrives.
+     */
+    fun checkPendingAge(nowMs: Long) {
+        pendingDeadline?.check(nowMs)
+    }
 
     private fun acceptData(
         fin: Boolean,
         opcode: Int,
         payload: ByteArray,
+        nowMs: Long,
     ): ByteArray? {
         check(pending == null) { "data frame while fragmented message pending" }
         if (payload.size > maxBytes) error("frame too large")
         if (fin) return payload.takeIf { opcode == OP_TEXT }
         pendingOpcode = opcode
         pending = ByteArrayOutputStream().apply { write(payload) }
+        pendingDeadline = McpReadDeadline(nowMs, maxPendingMs, "fragmented relay message")
         return null
     }
 
     private fun acceptContinuation(
         fin: Boolean,
         payload: ByteArray,
+        nowMs: Long,
     ): ByteArray? {
         val buffer = pending ?: error("continuation frame with no pending message")
+        checkPendingAge(nowMs)
         if (buffer.size() + payload.size > maxBytes) error("frame too large")
         buffer.write(payload)
         if (!fin) return null
@@ -75,10 +101,12 @@ internal class McpFrameReassembler(
         val wasText = pendingOpcode == OP_TEXT
         pending = null
         pendingOpcode = NO_PENDING
+        pendingDeadline = null
         return complete.takeIf { wasText }
     }
 
     private companion object {
+        const val DEFAULT_MAX_PENDING_MS = 90_000L
         const val NO_PENDING = -1
         const val OP_CONTINUATION = 0
         const val OP_TEXT = 1

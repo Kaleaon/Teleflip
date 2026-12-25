@@ -352,7 +352,11 @@ object McpControl {
     ) {
         var lastPing = System.currentTimeMillis()
         var lastFrameAt = lastPing
-        val reassembler = McpFrameReassembler(MAX_FRAME_BYTES)
+        // A fragmented message gets the dead window as its
+        // total age budget: fragments or pings trickling in
+        // just inside that window must not hold one unfinished
+        // message (and the session) open indefinitely.
+        val reassembler = McpFrameReassembler(MAX_FRAME_BYTES, deadAfterMs)
         while (isCurrentGeneration(sessionGen)) {
             val frame =
                 try {
@@ -360,12 +364,17 @@ object McpControl {
                 } catch (ignored: SocketTimeoutException) {
                     // Idle tick: ping if due; give up on a relay
                     // silent past the dead window and reconnect.
+                    // A pending fragmented message past its age
+                    // budget fails here too, even if pings kept
+                    // the relay looking alive.
+                    reassembler.checkPendingAge(System.currentTimeMillis())
                     if (System.currentTimeMillis() - lastFrameAt > deadAfterMs) error("relay silent too long")
                     lastPing = pingIfDue(output, lastPing)
                     continue
                 } ?: break
             if (!isCurrentGeneration(sessionGen)) break
             lastFrameAt = System.currentTimeMillis()
+            reassembler.checkPendingAge(lastFrameAt)
             when (frame.opcode) {
                 OP_PING -> sendFrame(output, OP_PONG, frame.payload)
                 OP_CLOSE -> {
@@ -384,7 +393,7 @@ object McpControl {
                     return
                 }
                 else ->
-                    reassembler.accept(frame.fin, frame.opcode, frame.payload)?.let { complete ->
+                    reassembler.accept(frame.fin, frame.opcode, frame.payload, lastFrameAt)?.let { complete ->
                         // Strict UTF-8 (RFC 6455 8.1): invalid bytes
                         // fail the session instead of decoding with
                         // replacement characters into the JSON parser.

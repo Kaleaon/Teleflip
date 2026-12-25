@@ -78,6 +78,58 @@ class McpFrameReassemblerTest {
     }
 
     @Test
+    fun fragmentedMessageAgeBudgetBoundsFragmentTrickle() {
+        // Each frame is deadline-bounded on its own, but
+        // continuations spaced just inside the dead-relay
+        // window would keep one unfinished message (and the
+        // session) alive indefinitely; total age is bounded
+        // from the first fragment however they are spaced.
+        val reassembler = McpFrameReassembler(MAX, maxPendingMs = 90_000L)
+        assertNull(reassembler.accept(fin = false, opcode = TEXT, payload = bytes("ab"), nowMs = 1_000L))
+        assertNull(reassembler.accept(fin = false, opcode = CONTINUATION, payload = bytes("cd"), nowMs = 46_000L))
+        assertNull(reassembler.accept(fin = false, opcode = CONTINUATION, payload = bytes("ef"), nowMs = 90_999L))
+        assertThrows(IllegalStateException::class.java) {
+            reassembler.accept(fin = true, opcode = CONTINUATION, payload = bytes("gh"), nowMs = 91_000L)
+        }
+    }
+
+    @Test
+    fun pendingMessageExpiresWithoutContinuation() {
+        // Interleaved pings keep the relay looking alive, so
+        // expiry must also fire on control frames and on the
+        // relay loop's idle check, not only on continuations.
+        val pinged = McpFrameReassembler(MAX, maxPendingMs = 90_000L)
+        assertNull(pinged.accept(fin = false, opcode = TEXT, payload = bytes("ab"), nowMs = 0L))
+        assertNull(pinged.accept(fin = true, opcode = PING, payload = bytes("x"), nowMs = 89_999L))
+        assertThrows(IllegalStateException::class.java) {
+            pinged.accept(fin = true, opcode = PING, payload = bytes("x"), nowMs = 90_000L)
+        }
+        val idle = McpFrameReassembler(MAX, maxPendingMs = 90_000L)
+        assertNull(idle.accept(fin = false, opcode = TEXT, payload = bytes("ab"), nowMs = 0L))
+        idle.checkPendingAge(89_999L)
+        assertThrows(IllegalStateException::class.java) { idle.checkPendingAge(90_000L) }
+    }
+
+    @Test
+    fun completedMessageClearsPendingAgeBudget() {
+        // Finishing inside the budget clears the deadline: a
+        // later idle check must not fail a healthy session, and
+        // the next fragmented message gets a fresh budget.
+        val reassembler = McpFrameReassembler(MAX, maxPendingMs = 90_000L)
+        assertNull(reassembler.accept(fin = false, opcode = TEXT, payload = bytes("ab"), nowMs = 0L))
+        assertArrayEquals(
+            bytes("abcd"),
+            reassembler.accept(fin = true, opcode = CONTINUATION, payload = bytes("cd"), nowMs = 89_999L),
+        )
+        reassembler.checkPendingAge(1_000_000L)
+        assertNull(reassembler.accept(fin = false, opcode = TEXT, payload = bytes("xy"), nowMs = 1_000_000L))
+        assertArrayEquals(
+            bytes("xyz"),
+            reassembler.accept(fin = true, opcode = CONTINUATION, payload = bytes("z"), nowMs = 1_089_999L),
+        )
+    }
+
+    @Test
     fun validServerFrameHeadersPass() {
         // FIN+text, FIN+ping at the 125-byte control cap, and an
         // unfragmented continuation header are all legal.
