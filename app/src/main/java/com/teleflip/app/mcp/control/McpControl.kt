@@ -665,7 +665,7 @@ object McpControl {
             // "unknown method" (distinct from relay type-ping).
             "ping" -> JSONObject()
             "status" -> statusJson()
-            "events" -> JSONObject().put("events", JSONArray(eventLogCache.snapshot()))
+            "events" -> mcpEventsJson(params, eventLogCache.snapshot(), MAX_EVENTS)
             "command" -> commandJson(sessionGen, params.opt("action"))
             "tools/list" -> toolsListJson(params)
             "tools/call" -> toolCallJson(sessionGen, params)
@@ -744,7 +744,7 @@ object McpControl {
         val command = mcpToolListEntry("teleflip_command", "Navigation; {action: ${McpControlBlock.ACTIONS.joinToString("|")}}")
         val tools =
             JSONArray().put(mcpToolListEntry("teleflip_status", "TeleFlip version, current screen, relay state"))
-                .put(mcpToolListEntry("teleflip_events", "Recent MCP-control diagnostic events")).put(command)
+                .put(mcpToolListEntry("teleflip_events", "Recent MCP-control diagnostic events; {limit?: positive int}")).put(command)
         return JSONObject().put("tools", tools)
     }
 
@@ -774,6 +774,18 @@ object McpControl {
     private const val OP_PING = 9
     private const val OP_PONG = 10
 }
+
+// The events answer. The raw "limit" param is judged before
+// answering: a present-but-wrong limit is invalid params,
+// never a silent whole log (see mcpEventsLimit).
+// teleflip_events arguments arrive here too, via dispatch.
+// Top-level so McpControl's LargeClass budget is spent on the
+// relay, not answer plumbing.
+private fun mcpEventsJson(
+    params: JSONObject,
+    events: List<String>,
+    maxEvents: Int,
+): JSONObject = JSONObject().put("events", JSONArray(events.takeLast(mcpEventsLimit(params.opt("limit"), maxEvents))))
 
 // One tools/list entry. Top-level so McpControl's LargeClass
 // budget is spent on the relay, not list plumbing (the local

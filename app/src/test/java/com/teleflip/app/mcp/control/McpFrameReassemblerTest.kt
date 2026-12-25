@@ -617,6 +617,26 @@ class McpFrameReassemblerTest {
         assertEquals(false, mcpIsResponseFrame(false, false, false))
     }
 
+    @Test
+    fun eventsLimitShapeIsJudged() {
+        // Missing limit: the whole retained log, as before.
+        assertEquals(200, mcpEventsLimit(null, 200))
+        // Positive whole numbers cap the answer; asking for
+        // more than is retained caps at the maximum.
+        assertEquals(1, mcpEventsLimit(1, 200))
+        assertEquals(5, mcpEventsLimit(5L, 200))
+        assertEquals(5, mcpEventsLimit(5.0, 200))
+        assertEquals(200, mcpEventsLimit(10_000, 200))
+        // Present-but-wrong: invalid params, never a silent
+        // whole log. The explicit JSON null sentinel arrives
+        // as a non-null object from JSONObject.opt.
+        for (bad in listOf<Any>(0, -1, 2.5, Double.NaN, "5", true, listOf(5), mapOf("limit" to 5))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                mcpEventsLimit(bad, 200)
+            }
+        }
+    }
+
     private fun handshakeHead(
         status: String = "HTTP/1.1 101 Switching Protocols",
         connection: String = "Upgrade",

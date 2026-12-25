@@ -586,6 +586,37 @@ internal fun mcpRequireToolsListParams(cursor: Any?) {
 }
 
 /**
+ * How many recent events an "events" call may return, judged
+ * from the raw "limit" param. The events branch never read its
+ * params, so a client asking for the last few entries silently
+ * got the whole log (up to the retained maximum) and a
+ * malformed limit was told the call was well-formed. A missing
+ * limit ([limit] null from JSONObject.opt) keeps the old
+ * whole-log answer; a present one must be a positive whole
+ * number (org.json may hand back Int, Long, or an integral
+ * Double), capped at [maxEvents] so asking for more than is
+ * retained is not an error. Anything else -- zero, negative,
+ * fractional, string, boolean, object, the explicit JSON null
+ * sentinel -- is invalid params (-32602 via
+ * [mcpDispatchErrorCode]), never a silent whole log.
+ */
+internal fun mcpEventsLimit(
+    limit: Any?,
+    maxEvents: Int,
+): Int {
+    if (limit == null) return maxEvents
+    val value =
+        when (limit) {
+            is Int -> limit.toLong()
+            is Long -> limit
+            is Double -> if (limit.isFinite() && limit % 1.0 == 0.0) limit.toLong() else -1L
+            else -> -1L
+        }
+    if (value < 1) throw IllegalArgumentException("invalid limit")
+    return value.coerceAtMost(maxEvents.toLong()).toInt()
+}
+
+/**
  * True when a frame is a JSON-RPC response (an id with a
  * result or error and no method) rather than a request.
  * This server never sends requests of its own, so a response
