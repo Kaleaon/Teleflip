@@ -350,6 +350,40 @@ internal fun mcpEchoableJsonRpcId(
     }
 
 /**
+ * The JSON-RPC error (code to message) for a malformed
+ * request, or null when it may dispatch: the id must be legal
+ * ([mcpEchoableJsonRpcId]), the method a string, and params,
+ * when present, an object (every method here takes named
+ * params). Before the method/params checks org.json's
+ * optString coerced a numeric/boolean/object method to text
+ * and optJSONObject silently replaced non-object params with
+ * an empty object, so a malformed frame still dispatched --
+ * status/initialize/tools-list answered as if well-formed --
+ * instead of failing as the invalid request it is. A missing
+ * method is invalid too; an empty-string method stays a
+ * well-formed unknown method for the dispatcher to reject.
+ */
+internal fun mcpJsonRpcRequestError(
+    idValid: Boolean,
+    method: Any?,
+    paramsPresent: Boolean,
+    paramsIsObject: Boolean,
+): Pair<Int, String>? =
+    when {
+        !idValid -> -32600 to "invalid id"
+        method !is String -> -32600 to "invalid method"
+        paramsPresent && !paramsIsObject -> -32602 to "invalid params"
+        else -> null
+    }
+
+/** The id to put on an error reply: the legal [id], else the
+ * caller's JSON null sentinel for an invalid-id request. */
+internal fun mcpJsonRpcReplyId(
+    id: Any?,
+    nullSentinel: Any,
+): Any = id ?: nullSentinel
+
+/**
  * [value] capped at [maxLength] chars for echoing back to the
  * relay peer in an error message or event log line. Method,
  * tool, and action names come straight from the peer's frame,
