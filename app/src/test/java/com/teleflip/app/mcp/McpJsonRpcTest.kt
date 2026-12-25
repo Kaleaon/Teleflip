@@ -117,6 +117,22 @@ class McpJsonRpcTest {
     }
 
     @Test
+    fun testParseResponseNumberGrammar() {
+        for (valid in listOf("0", "-0", "10", "-32601", "1.5", "-2.5e-3", "1E+2")) {
+            val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$valid,"result":{}}""")
+            assertEquals(JsonValue.JsonNumber(valid), (parsed as McpResponse.Success).id)
+        }
+        for (invalid in listOf("01", "1.", "1e", "1e+", "-.5", "1+2", "--1", "-", ".5", "1..2", "1e1.5")) {
+            try {
+                McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$invalid,"result":{}}""")
+                throw AssertionError("accepted malformed number: $invalid")
+            } catch (expected: McpProtocolException) {
+                // Strict number grammar rejects it.
+            }
+        }
+    }
+
+    @Test
     fun testParseToolsCallResultJsonText() {
         val result =
             JsonValue.JsonObject(

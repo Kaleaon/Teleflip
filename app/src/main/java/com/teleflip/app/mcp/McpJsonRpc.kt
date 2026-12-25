@@ -726,13 +726,48 @@ private class JsonParser(
         }
     }
 
+    /**
+     * Strict JSON number grammar (RFC 8259 §6): an optional minus, an int
+     * part with no leading zeros, and optional fraction/exponent parts that
+     * each require at least one digit. The previous scan accepted any run
+     * of digits and `.eE+-`, so a malformed reply carrying `01`, `1.`,
+     * `1e`, `-.5`, or `1+2` parsed as if well-formed.
+     */
     private fun parseNumber(): JsonValue.JsonNumber {
         val start = pos
-        if (pos < text.length && text[pos] == '-') pos++
-        while (pos < text.length && (text[pos].isDigit() || text[pos] in ".eE+-")) pos++
-        val raw = text.substring(start, pos)
-        if (raw.isEmpty() || raw == "-") throw McpProtocolException("Bad number in JSON")
-        return JsonValue.JsonNumber(raw)
+        consume('-')
+        parseNumberIntPart()
+        if (consume('.')) requireDigits()
+        parseNumberExponent()
+        return JsonValue.JsonNumber(text.substring(start, pos))
+    }
+
+    private fun parseNumberIntPart() {
+        when {
+            pos < text.length && text[pos] == '0' -> {
+                pos++
+                if (pos < text.length && text[pos].isDigit()) throw McpProtocolException("Bad number in JSON")
+            }
+            pos < text.length && text[pos] in '1'..'9' -> skipDigits()
+            else -> throw McpProtocolException("Bad number in JSON")
+        }
+    }
+
+    private fun parseNumberExponent() {
+        if (pos >= text.length || (text[pos] != 'e' && text[pos] != 'E')) return
+        pos++
+        if (pos < text.length && (text[pos] == '+' || text[pos] == '-')) pos++
+        requireDigits()
+    }
+
+    private fun skipDigits() {
+        while (pos < text.length && text[pos].isDigit()) pos++
+    }
+
+    private fun requireDigits() {
+        val digitsStart = pos
+        skipDigits()
+        if (pos == digitsStart) throw McpProtocolException("Bad number in JSON")
     }
 
     private fun parseLiteral(
