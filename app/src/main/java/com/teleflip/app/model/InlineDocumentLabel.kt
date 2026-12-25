@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline document result subtitle (slices 606, 614, 626, 650, 657, 666, 673). The
+ * Inline document result subtitle (slices 606, 614, 626, 650, 657, 666, 673, 679). The
  * document's mime type was hidden whenever a description
  * existed, its file name was hidden whenever a title existed,
  * and its preview presence (now with its dimensions and file
@@ -17,7 +17,10 @@ package com.teleflip.app.model
  * already-local preview read like one still remote;
  * slice 673: the document file's downloaded byte count, so a
  * downloading document showed a bare "downloading" with no
- * progress (audio rows since slice 672).
+ * progress (audio rows since slice 672); slice 679: the
+ * preview thumbnail's downloaded byte count likewise, with
+ * percent only when mapping knows the thumbnail file size
+ * (never against the minithumbnail-size fallback).
  * Defaults keep old
  * rows identical; duplicate parts are shown once and unknown
  * or non-positive size adds nothing. Display only; nothing is
@@ -40,6 +43,7 @@ object InlineDocumentLabel {
         previewIsDownloaded: Boolean = false,
         previewIsDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
+        previewDownloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         for (part in listOf(description, fileName, mimeType)) {
@@ -57,6 +61,7 @@ object InlineDocumentLabel {
             previewFormat,
             previewIsDownloaded,
             previewIsDownloading,
+            previewDownloadedBytes,
         )
             ?.let { parts += it }
         // Downloaded wins if TDLib ever reports both states.

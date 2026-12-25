@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline animation result subtitle (slices 610, 617, 627, 647, 654, 667, 669). The row
+ * Inline animation result subtitle (slices 610, 617, 627, 647, 654, 667, 669, 679). The row
  * showed only the duration (or the file name) while the
  * animation's dimensions, mime type, file size, sticker
  * presence, preview presence (now with its dimensions
@@ -14,7 +14,11 @@ downloading, slice 654) were dropped at mapping, so a
  * remote; slice 669: the animation file's downloaded byte
  * count was likewise dropped, so the one inline type TeleFlip
  * actively downloads showed a bare "downloading" with no
- * progress on a metered flip phone. Defaults keep the old
+ * progress on a metered flip phone; slice 679: the preview
+ * thumbnail's downloaded byte count likewise, with percent
+ * only when mapping knows the thumbnail file size (never
+ * against the minithumbnail-size fallback). Defaults keep
+ * the old
  * duration-or-filename row; unknown/non-positive size adds
  * nothing. Display only; nothing is opened, fetched, or marked
  * read.
@@ -39,6 +43,7 @@ object InlineAnimationLabel {
         previewIsDownloaded: Boolean = false,
         previewIsDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
+        previewDownloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val duration = InlineBotPolicy.formatDuration(durationSeconds)
@@ -58,6 +63,7 @@ object InlineAnimationLabel {
             previewFormat,
             previewIsDownloaded,
             previewIsDownloading,
+            previewDownloadedBytes,
         )
             ?.let { parts += it }
         // Downloaded wins if TDLib ever reports both states.

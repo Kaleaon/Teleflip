@@ -129,6 +129,20 @@ class InlineMediaLabelsTest {
         )
         assertEquals("preview downloading", InlineVideoLabel.subtitle("", hasPreview = true, previewIsDownloading = true))
         assertEquals(
+            "preview 8 KB, downloading 25%",
+            InlineVideoLabel.subtitle(
+                "",
+                hasPreview = true,
+                previewSizeBytes = 8_192L,
+                previewIsDownloading = true,
+                previewDownloadedBytes = 2_048L,
+            ),
+        )
+        assertEquals(
+            "preview downloading",
+            InlineVideoLabel.subtitle("", hasPreview = true, previewIsDownloading = true, previewDownloadedBytes = 2_048L),
+        )
+        assertEquals(
             "preview downloaded",
             InlineVideoLabel.subtitle("", hasPreview = true, previewIsDownloaded = true, previewIsDownloading = true),
         )
@@ -203,6 +217,20 @@ class InlineMediaLabelsTest {
         assertEquals(
             "preview downloading",
             InlineDocumentLabel.subtitle("", hasPreview = true, previewIsDownloading = true),
+        )
+        assertEquals(
+            "preview 8 KB, downloading 25%",
+            InlineDocumentLabel.subtitle(
+                "",
+                hasPreview = true,
+                previewSizeBytes = 8_192L,
+                previewIsDownloading = true,
+                previewDownloadedBytes = 2_048L,
+            ),
+        )
+        assertEquals(
+            "preview downloading",
+            InlineDocumentLabel.subtitle("", hasPreview = true, previewIsDownloading = true, previewDownloadedBytes = 2_048L),
         )
         assertEquals(
             "preview downloaded",
@@ -525,6 +553,19 @@ class InlineMediaLabelsTest {
         assertEquals(
             "preview downloading",
             InlineAnimationLabel.subtitle(hasPreview = true, previewIsDownloading = true),
+        )
+        assertEquals(
+            "preview 8 KB, downloading 25%",
+            InlineAnimationLabel.subtitle(
+                hasPreview = true,
+                previewSizeBytes = 8_192L,
+                previewIsDownloading = true,
+                previewDownloadedBytes = 2_048L,
+            ),
+        )
+        assertEquals(
+            "preview downloading",
+            InlineAnimationLabel.subtitle(hasPreview = true, previewIsDownloading = true, previewDownloadedBytes = 2_048L),
         )
         assertEquals(
             "preview downloaded",

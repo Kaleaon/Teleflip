@@ -225,6 +225,12 @@ private fun thumbnailDetail(thumbnail: TdApi.Thumbnail?): Triple<Int, Int, Long>
 // downloading-progress percent; 0 when unknown.
 private fun thumbnailDownloadedBytes(thumbnail: TdApi.Thumbnail?): Long = thumbnail?.file?.local?.downloadedSize ?: 0L
 
+// Slice 679: preview percent only against a known thumbnail
+// file size. previewDetail may fall back to the minithumbnail
+// data size, which downloaded thumbnail bytes must not be
+// divided by, so an unknown file size reports 0 (bare label).
+private fun previewDownloadedBytes(thumbnail: TdApi.Thumbnail?): Long = if (thumbnailDetail(thumbnail).third > 0L) thumbnailDownloadedBytes(thumbnail) else 0L
+
 // ThumbnailFormatJpeg -> "jpeg" etc.; InlineThumbnailLabel's
 // whitelist drops any name it does not recognise.
 private fun thumbnailFormatName(thumb: TdApi.Thumbnail?): String = thumb?.format?.javaClass?.simpleName?.drop(15)?.lowercase().orEmpty()
@@ -445,6 +451,7 @@ private fun mapVideo(
                 previewIsDownloaded = result.video?.thumbnail?.file?.local?.isDownloadingCompleted == true,
                 previewIsDownloading = result.video?.thumbnail?.file?.local?.isDownloadingActive == true,
                 downloadedBytes = result.video?.video?.local?.downloadedSize ?: 0L,
+                previewDownloadedBytes = previewDownloadedBytes(result.video?.thumbnail),
             ),
     )
 }
@@ -475,6 +482,7 @@ private fun mapDocument(
                 previewIsDownloaded = result.document?.thumbnail?.file?.local?.isDownloadingCompleted == true,
                 previewIsDownloading = result.document?.thumbnail?.file?.local?.isDownloadingActive == true,
                 downloadedBytes = result.document?.document?.local?.downloadedSize ?: 0L,
+                previewDownloadedBytes = previewDownloadedBytes(result.document?.thumbnail),
             ),
     )
 }
@@ -510,6 +518,7 @@ private fun mapAnimation(
             previewIsDownloaded = anim?.thumbnail?.file?.local?.isDownloadingCompleted == true,
             previewIsDownloading = anim?.thumbnail?.file?.local?.isDownloadingActive == true,
             downloadedBytes = file?.local?.downloadedSize ?: 0L,
+            previewDownloadedBytes = previewDownloadedBytes(anim?.thumbnail),
         )
     return InlineBotResult(
         id = result.id.orEmpty(),

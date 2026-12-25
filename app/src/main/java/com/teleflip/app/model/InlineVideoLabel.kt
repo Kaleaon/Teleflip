@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline video result subtitle (slices 605, 611, 615, 624, 648, 655, 664, 671). The
+ * Inline video result subtitle (slices 605, 611, 615, 624, 648, 655, 664, 671, 679). The
  * video's duration was hidden whenever a description existed,
  * and its dimensions, sticker overlay flag, streaming support,
  * and preview presence (now with its dimensions and file
@@ -17,7 +17,11 @@ package com.teleflip.app.model
  * downloading state was likewise dropped, so an already-local
  * preview read like one still remote; slice 671: the video
  * file's downloaded byte count, so a downloading clip showed
- * a bare "downloading" with no progress. Defaults keep old rows
+ * a bare "downloading" with no progress; slice 679: the
+ * preview thumbnail's downloaded byte count likewise, with
+ * percent only when mapping knows the thumbnail file size
+ * (never against the minithumbnail-size fallback). Defaults
+ * keep old rows
  * identical; non-positive
  * duration, dimensions, or size add nothing. Display only;
  * nothing is opened or fetched.
@@ -44,6 +48,7 @@ object InlineVideoLabel {
         previewIsDownloaded: Boolean = false,
         previewIsDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
+        previewDownloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -68,6 +73,7 @@ object InlineVideoLabel {
             previewFormat,
             previewIsDownloaded,
             previewIsDownloading,
+            previewDownloadedBytes,
         )
             ?.let { parts += it }
         return parts.joinToString(" • ")
