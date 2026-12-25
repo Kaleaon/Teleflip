@@ -282,6 +282,76 @@ class McpControlTest {
         McpControl.disable()
     }
 
+    @Test
+    fun relayThatClosesImmediatelyBacksOffInsteadOfRedialingAtInitialInterval() {
+        // Regression: a clean close (EOF right after the handshake,
+        // no exception) reset the backoff to the initial interval
+        // every time, so a relay that accepts then drops the app
+        // was redialed at that interval forever. Backoff must keep
+        // doubling until a session actually stays up.
+        val handshake = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n".toByteArray(Charsets.UTF_8)
+        val connectCount = AtomicInteger(0)
+        McpControl.initialBackoffMs = 40L
+        McpControl.stableSessionMs = 60_000L
+        McpControl.socketConnector = { _, _, _ ->
+            connectCount.incrementAndGet()
+            object : Socket() {
+                private val closedFlag = AtomicBoolean(false)
+
+                override fun isClosed(): Boolean = closedFlag.get()
+
+                override fun close() {
+                    closedFlag.set(true)
+                }
+
+                override fun setSoTimeout(timeout: Int) = Unit
+
+                override fun getInputStream(): InputStream =
+                    object : InputStream() {
+                        private var pos = 0
+
+                        override fun read(): Int = if (pos < handshake.size) handshake[pos++].toInt() and 0xFF else -1
+
+                        override fun read(
+                            b: ByteArray,
+                            off: Int,
+                            len: Int,
+                        ): Int {
+                            if (pos >= handshake.size) return -1
+                            val count = minOf(len, handshake.size - pos)
+                            System.arraycopy(handshake, pos, b, off, count)
+                            pos += count
+                            return count
+                        }
+                    }
+
+                override fun getOutputStream(): OutputStream =
+                    object : OutputStream() {
+                        override fun write(b: Int) = Unit
+
+                        override fun write(
+                            b: ByteArray,
+                            off: Int,
+                            len: Int,
+                        ) = Unit
+                    }
+            }
+        }
+
+        McpControl.enable(mockContext)
+        waitUntil(3_000L) { connectCount.get() >= 1 }
+        assertTrue("Expected a first relay connect", connectCount.get() >= 1)
+        // Sleeps double 40/80/160/320/640: ~5 connects in this
+        // window. The old reset-on-clean-close redialed every 40ms,
+        // which would be well over a dozen.
+        Thread.sleep(650L)
+        McpControl.disable()
+        assertTrue(
+            "Immediate-close relay must back off, saw ${connectCount.get()} connects in 650ms",
+            connectCount.get() <= 8,
+        )
+    }
+
     private fun decodedTextFrames(captured: ByteArrayOutputStream): List<String> {
         val wire = synchronized(captured) { captured.toByteArray() }
         val frames = mutableListOf<String>()

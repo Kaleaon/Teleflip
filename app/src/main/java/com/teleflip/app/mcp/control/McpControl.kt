@@ -48,6 +48,7 @@ object McpControl {
     private const val DEFAULT_KEEPALIVE_PING_MS = 30_000L
     private const val DEFAULT_DEAD_AFTER_MS = 90_000L
     private const val DEFAULT_INITIAL_BACKOFF_MS = 2_000L
+    private const val DEFAULT_STABLE_SESSION_MS = 60_000L
     private const val MAX_BACKOFF_MS = 60_000L
 
     private val stateLock = Any()
@@ -64,6 +65,7 @@ object McpControl {
     internal var relayReadTickMs: Int = DEFAULT_READ_TICK_MS
     internal var keepalivePingMs: Long = DEFAULT_KEEPALIVE_PING_MS
     internal var deadAfterMs: Long = DEFAULT_DEAD_AFTER_MS
+    internal var stableSessionMs: Long = DEFAULT_STABLE_SESSION_MS
     internal var logFlushDelayMs: Long
         get() = eventLogCache.flushDelayMs
         set(value) {
@@ -251,6 +253,7 @@ object McpControl {
         relayReadTickMs = DEFAULT_READ_TICK_MS
         keepalivePingMs = DEFAULT_KEEPALIVE_PING_MS
         deadAfterMs = DEFAULT_DEAD_AFTER_MS
+        stableSessionMs = DEFAULT_STABLE_SESSION_MS
     }
 
     // ---- Relay connection (hand-rolled WebSocket client over TLS) ----
@@ -263,13 +266,22 @@ object McpControl {
         var backoffMs = initialBackoffMs
         try {
             while (isCurrentGeneration(sessionGen)) {
+                val sessionStartedAt = System.currentTimeMillis()
                 try {
                     runRelaySession(sessionGen, currentRoom, currentToken)
-                    backoffMs = initialBackoffMs
                 } catch (e: Exception) {
                     if (isCurrentGeneration(sessionGen)) {
                         log("relay connection lost: ${e.javaClass.simpleName}")
                     }
+                }
+                // Only a session that stayed up earns a backoff
+                // reset. A relay that accepts then immediately
+                // closes (clean EOF/close frame, no exception)
+                // used to reset the backoff every time, so the
+                // phone redialed every initial-backoff interval
+                // forever instead of backing off.
+                if (System.currentTimeMillis() - sessionStartedAt >= stableSessionMs) {
+                    backoffMs = initialBackoffMs
                 }
                 if (!isCurrentGeneration(sessionGen)) break
                 try {
