@@ -3,7 +3,7 @@ package com.teleflip.app.model
 import java.util.Locale
 
 /**
- * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644, 646, 653, 663, 670, 678). The
+ * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644, 646, 653, 663, 670, 678, 683). The
  * subtitle was the constant "Sticker" while the sticker's
  * dimensions and file size,
  * format (animated, video, or static), kind (custom emoji or
@@ -22,7 +22,10 @@ import java.util.Locale
  * sticker file's downloaded byte count, so a downloading
  * sticker showed a bare "downloading" with no progress; slice
  * 678: the thumbnail file's downloaded byte count likewise,
- * so a downloading preview showed a bare "downloading") were
+ * so a downloading preview showed a bare "downloading";
+ * slice 683: the premium animation file's own downloaded/
+ * downloading state and downloaded byte count, so its size
+ * showed with no sign whether it was on the device) were
  * likewise dropped, so
  * every drawer row looked identical before sending. Defaults
  * keep the old constant row; non-positive dimensions and
@@ -58,6 +61,9 @@ object InlineStickerLabel {
         thumbnailIsDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
         thumbnailDownloadedBytes: Long = 0L,
+        premiumAnimationIsDownloaded: Boolean = false,
+        premiumAnimationIsDownloading: Boolean = false,
+        premiumAnimationDownloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         if (width > 0 && height > 0) parts += "$width×$height"
@@ -76,8 +82,13 @@ object InlineStickerLabel {
             parts += if (point in MASK_POINTS) "mask for $point" else "mask"
             parts.addAll(maskPlacementParts(maskXShift, maskYShift, maskScale))
         } else if (hasPremiumAnimation) {
-            val premiumSize = SharedMediaPolicy.sizeLabel(premiumAnimationSizeBytes)
-            parts += if (premiumSize.isEmpty()) "with premium animation" else "premium animation $premiumSize"
+            parts +=
+                premiumAnimationPart(
+                    premiumAnimationSizeBytes,
+                    premiumAnimationIsDownloaded,
+                    premiumAnimationIsDownloading,
+                    premiumAnimationDownloadedBytes,
+                )
         }
         parts.addAll(setLabels(hasStickerSet, isDownloaded, isDownloading, sizeBytes, downloadedBytes))
         InlineThumbnailLabel.label(
@@ -93,6 +104,26 @@ object InlineStickerLabel {
         )
             ?.let { parts += it }
         return parts.joinToString(" • ").ifEmpty { "Sticker" }
+    }
+
+    // Slice 683: premium animation download state rides its
+    // size part; downloaded wins, percent capped like the
+    // sticker file's own downloading label.
+    private fun premiumAnimationPart(
+        sizeBytes: Long,
+        isDownloaded: Boolean,
+        isDownloading: Boolean,
+        downloadedBytes: Long,
+    ): String {
+        val size = SharedMediaPolicy.sizeLabel(sizeBytes)
+        val base = if (size.isEmpty()) "with premium animation" else "premium animation $size"
+        val state =
+            when {
+                isDownloaded -> "downloaded"
+                isDownloading -> downloadingLabel(sizeBytes, downloadedBytes)
+                else -> null
+            }
+        return if (state == null) base else "$base, $state"
     }
 
     // Slice 644: MaskPosition shift/scale were dropped, so a

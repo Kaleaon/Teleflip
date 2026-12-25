@@ -63,10 +63,7 @@ class InlineMediaLabelsTest {
             ),
         )
         assertEquals("downloading", InlinePhotoLabel.subtitle("", isDownloading = true, downloadedBytes = 32_768L))
-        assertEquals(
-            "128 KB • downloading",
-            InlinePhotoLabel.subtitle("", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 0L),
-        )
+        assertEquals("128 KB • downloading", InlinePhotoLabel.subtitle("", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 0L))
         assertEquals("downloaded", InlinePhotoLabel.subtitle("", isDownloaded = true, isDownloading = true))
     }
 
@@ -117,10 +114,7 @@ class InlineMediaLabelsTest {
             "Clip • 128 KB • downloading 99%",
             InlineVideoLabel.subtitle("Clip", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 999_999L),
         )
-        assertEquals(
-            "Clip • 128 KB • downloading",
-            InlineVideoLabel.subtitle("Clip", isDownloading = true, sizeBytes = 131_072L),
-        )
+        assertEquals("Clip • 128 KB • downloading", InlineVideoLabel.subtitle("Clip", isDownloading = true, sizeBytes = 131_072L))
         assertEquals("downloading", InlineVideoLabel.subtitle("", isDownloading = true, downloadedBytes = 32_768L))
         assertEquals("downloaded", InlineVideoLabel.subtitle("", isDownloaded = true, isDownloading = true))
         assertEquals(
@@ -138,14 +132,8 @@ class InlineMediaLabelsTest {
                 previewDownloadedBytes = 2_048L,
             ),
         )
-        assertEquals(
-            "preview downloading",
-            InlineVideoLabel.subtitle("", hasPreview = true, previewIsDownloading = true, previewDownloadedBytes = 2_048L),
-        )
-        assertEquals(
-            "preview downloaded",
-            InlineVideoLabel.subtitle("", hasPreview = true, previewIsDownloaded = true, previewIsDownloading = true),
-        )
+        assertEquals("preview downloading", InlineVideoLabel.subtitle("", hasPreview = true, previewIsDownloading = true, previewDownloadedBytes = 2_048L))
+        assertEquals("preview downloaded", InlineVideoLabel.subtitle("", hasPreview = true, previewIsDownloaded = true, previewIsDownloading = true))
         assertEquals("Clip", InlineVideoLabel.subtitle("Clip", previewIsDownloaded = true))
     }
 
@@ -214,10 +202,7 @@ class InlineMediaLabelsTest {
                 previewIsDownloaded = true,
             ),
         )
-        assertEquals(
-            "preview downloading",
-            InlineDocumentLabel.subtitle("", hasPreview = true, previewIsDownloading = true),
-        )
+        assertEquals("preview downloading", InlineDocumentLabel.subtitle("", hasPreview = true, previewIsDownloading = true))
         assertEquals(
             "preview 8 KB, downloading 25%",
             InlineDocumentLabel.subtitle(
@@ -232,10 +217,7 @@ class InlineMediaLabelsTest {
             "preview downloading",
             InlineDocumentLabel.subtitle("", hasPreview = true, previewIsDownloading = true, previewDownloadedBytes = 2_048L),
         )
-        assertEquals(
-            "preview downloaded",
-            InlineDocumentLabel.subtitle("", hasPreview = true, previewIsDownloaded = true, previewIsDownloading = true),
-        )
+        assertEquals("preview downloaded", InlineDocumentLabel.subtitle("", hasPreview = true, previewIsDownloaded = true, previewIsDownloading = true))
         assertEquals("PDF doc", InlineDocumentLabel.subtitle("PDF doc", previewIsDownloaded = true))
     }
 
@@ -314,10 +296,7 @@ class InlineMediaLabelsTest {
             InlineAudioLabel.subtitle("", hasAlbumCover = true, coverWidth = 320, coverHeight = 320, coverIsDownloaded = true),
         )
         assertEquals("album cover downloading", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverIsDownloading = true))
-        assertEquals(
-            "album cover downloaded",
-            InlineAudioLabel.subtitle("", hasAlbumCover = true, coverIsDownloaded = true, coverIsDownloading = true),
-        )
+        assertEquals("album cover downloaded", InlineAudioLabel.subtitle("", hasAlbumCover = true, coverIsDownloaded = true, coverIsDownloading = true))
         assertEquals("Artist", InlineAudioLabel.subtitle("Artist", coverIsDownloaded = true))
         assertEquals("1 external cover • external cover downloaded", InlineAudioLabel.subtitle("", externalCoverCount = 1, externalCoverIsDownloaded = true))
         assertEquals(
@@ -393,6 +372,26 @@ class InlineMediaLabelsTest {
         assertEquals("with premium animation", InlineStickerLabel.subtitle(hasPremiumAnimation = true))
         assertEquals("premium animation 32 KB", InlineStickerLabel.subtitle(hasPremiumAnimation = true, premiumAnimationSizeBytes = 32_768L))
         assertEquals("Sticker", InlineStickerLabel.subtitle(premiumAnimationSizeBytes = 32_768L))
+        with(InlineStickerLabel) {
+            assertEquals(
+                "premium animation 1 KB, downloaded",
+                subtitle(hasPremiumAnimation = true, premiumAnimationSizeBytes = 1_024L, premiumAnimationIsDownloaded = true),
+            )
+            assertEquals(
+                "premium animation 1 KB, downloading 25%",
+                subtitle(
+                    hasPremiumAnimation = true,
+                    premiumAnimationSizeBytes = 1_024L,
+                    premiumAnimationIsDownloading = true,
+                    premiumAnimationDownloadedBytes = 256L,
+                ),
+            )
+            assertEquals(
+                "with premium animation, downloading" to "Sticker",
+                subtitle(hasPremiumAnimation = true, premiumAnimationIsDownloading = true, premiumAnimationDownloadedBytes = 256L) to
+                    subtitle(premiumAnimationIsDownloaded = true),
+            )
+        }
         assertEquals("custom emoji • repaints to text color", InlineStickerLabel.subtitle(isCustomEmoji = true, needsRepainting = true))
         assertEquals("custom emoji", InlineStickerLabel.subtitle(isCustomEmoji = true, hasPremiumAnimation = true))
         assertEquals("mask for eyes", InlineStickerLabel.subtitle(isMask = true, maskPoint = "Eyes"))
