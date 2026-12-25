@@ -349,6 +349,27 @@ class McpFrameReassemblerTest {
         assertFalse(mcpJsonNestingTooDeep("]]]]]]]]]]" + "[".repeat(64)))
     }
 
+    @Test
+    fun jsonRpcIdEchoShape() {
+        // Only string/number ids may dispatch or be echoed: an
+        // object/array/boolean id is an invalid request, an
+        // overlong string id echoes ~256 KB back, and a
+        // non-finite number id throws inside org.json while
+        // serializing the reply, dropping the relay session.
+        assertEquals(1, mcpEchoableJsonRpcId(1))
+        assertEquals(1L, mcpEchoableJsonRpcId(1L))
+        assertEquals(1.5, mcpEchoableJsonRpcId(1.5))
+        assertEquals("req-1", mcpEchoableJsonRpcId("req-1"))
+        assertEquals("x".repeat(128), mcpEchoableJsonRpcId("x".repeat(128)))
+        assertNull(mcpEchoableJsonRpcId("x".repeat(129)))
+        assertNull(mcpEchoableJsonRpcId(true))
+        assertNull(mcpEchoableJsonRpcId(listOf(1, 2)))
+        assertNull(mcpEchoableJsonRpcId(mapOf("a" to 1)))
+        assertNull(mcpEchoableJsonRpcId(Double.POSITIVE_INFINITY))
+        assertNull(mcpEchoableJsonRpcId(Double.NaN))
+        assertNull(mcpEchoableJsonRpcId(null))
+    }
+
     private fun handshakeHead(
         status: String = "HTTP/1.1 101 Switching Protocols",
         connection: String = "Upgrade",

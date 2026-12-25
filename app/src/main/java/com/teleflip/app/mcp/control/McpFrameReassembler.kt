@@ -324,6 +324,32 @@ internal class McpReadDeadline(
 }
 
 /**
+ * The JSON-RPC id to echo back, or null when [id] is not a
+ * legal request id. JSON-RPC 2.0 ids are a string, a number,
+ * or null; before this check any id was echoed verbatim, so an
+ * object/array/boolean id (invalid request) still dispatched --
+ * including navigation commands -- and a string id could be
+ * ~256 KB of the frame echoed straight back. A non-finite
+ * number id (1e999 parses to Double infinity) is worse: org.json
+ * throws serializing it, outside handleText's dispatch guard,
+ * dropping the relay session into reconnect. Legal ids are a
+ * string of at most [maxStringLength] chars (real clients send
+ * small ints or UUIDs) or a finite number; the caller handles
+ * the JSON null sentinel itself.
+ */
+internal fun mcpEchoableJsonRpcId(
+    id: Any?,
+    maxStringLength: Int = 128,
+): Any? =
+    when (id) {
+        is String -> id.takeIf { it.length <= maxStringLength }
+        is Double -> id.takeIf { it.isFinite() }
+        is Float -> id.takeIf { it.isFinite() }
+        is Number -> id
+        else -> null
+    }
+
+/**
  * True when [text] nests JSON objects/arrays deeper than
  * [maxDepth]. org.json parses by recursive descent, so a frame
  * nested tens of thousands deep (a 256 KB frame holds ~128k

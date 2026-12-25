@@ -606,7 +606,18 @@ object McpControl {
             "pong" -> return
         }
         if (!frame.has("id")) return
-        val id = frame.get("id")
+        val rawId = frame.get("id")
+        // Only a legal JSON-RPC id (string/number/null) may
+        // dispatch or be echoed; an object/array/boolean or
+        // overlong/non-finite id is an invalid request, answered
+        // with id null per spec, and never runs a command.
+        val id = if (rawId == JSONObject.NULL) rawId else mcpEchoableJsonRpcId(rawId)
+        if (id == null) {
+            log("ignored frame with invalid JSON-RPC id")
+            val error = JSONObject().put("code", -32600).put("message", "invalid id")
+            sendText(output, JSONObject().put("jsonrpc", "2.0").put("id", JSONObject.NULL).put("error", error).toString())
+            return
+        }
         val method = frame.optString("method")
         val params = frame.optJSONObject("params") ?: JSONObject()
         val result =
