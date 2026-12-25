@@ -285,6 +285,7 @@ object InlineBotPolicy {
         thumbnailFormat: String = "",
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
+        thumbnailDownloadedBytes: Long = 0L,
     ): String {
         val about = description.trim()
         val link = url.trim().takeUnless { it == about }.orEmpty()
@@ -299,6 +300,7 @@ object InlineBotPolicy {
             format = thumbnailFormat,
             isDownloaded = thumbnailIsDownloaded,
             isDownloading = thumbnailIsDownloading,
+            downloadedBytes = thumbnailDownloadedBytes,
         )?.let { parts += it }
         return parts.joinToString(" • ")
     }
@@ -336,6 +338,7 @@ object InlineBotPolicy {
         hasVenueId: Boolean = false,
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
+        thumbnailDownloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val where = address.trim()
@@ -355,6 +358,7 @@ object InlineBotPolicy {
             format = thumbnailFormat,
             isDownloaded = thumbnailIsDownloaded,
             isDownloading = thumbnailIsDownloading,
+            downloadedBytes = thumbnailDownloadedBytes,
         )?.let { parts += it }
         return parts.joinToString(" • ")
     }
@@ -382,6 +386,7 @@ object InlineBotPolicy {
         thumbnailFormat: String = "",
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
+        thumbnailDownloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val coords = coordinates.trim()
@@ -395,6 +400,7 @@ object InlineBotPolicy {
             format = thumbnailFormat,
             isDownloaded = thumbnailIsDownloaded,
             isDownloading = thumbnailIsDownloading,
+            downloadedBytes = thumbnailDownloadedBytes,
         )?.let { parts += it }
         return parts.joinToString(" • ")
     }

@@ -322,6 +322,26 @@ class InlineBotPolicyTest {
             "Desc • thumbnail 320×180, downloading",
             InlineBotPolicy.articleSubtitle("Desc", hasThumbnail = true, thumbnailWidth = 320, thumbnailHeight = 180, thumbnailIsDownloading = true),
         )
+        assertEquals(
+            "Desc • thumbnail 24 KB, downloading 50%",
+            InlineBotPolicy.articleSubtitle(
+                "Desc",
+                hasThumbnail = true,
+                thumbnailSizeBytes = 24_576L,
+                thumbnailIsDownloading = true,
+                thumbnailDownloadedBytes = 12_288L,
+            ),
+        )
+        assertEquals(
+            "Desc • thumbnail 24 KB, downloading 99%",
+            InlineBotPolicy.articleSubtitle(
+                "Desc",
+                hasThumbnail = true,
+                thumbnailSizeBytes = 24_576L,
+                thumbnailIsDownloading = true,
+                thumbnailDownloadedBytes = 24_576L,
+            ),
+        )
     }
 
     @Test
@@ -374,6 +394,16 @@ class InlineBotPolicyTest {
             "123 Main St • thumbnail downloading",
             InlineBotPolicy.venueSubtitle("123 Main St", hasThumbnail = true, thumbnailIsDownloading = true),
         )
+        assertEquals(
+            "123 Main St • thumbnail 24 KB, downloading 25%",
+            InlineBotPolicy.venueSubtitle(
+                "123 Main St",
+                hasThumbnail = true,
+                thumbnailSizeBytes = 24_576L,
+                thumbnailIsDownloading = true,
+                thumbnailDownloadedBytes = 6_144L,
+            ),
+        )
     }
 
     @Test
@@ -404,6 +434,16 @@ class InlineBotPolicyTest {
         assertEquals(
             "37.7749, -122.4194 • thumbnail downloading",
             InlineBotPolicy.locationSubtitle("37.7749, -122.4194", hasThumbnail = true, thumbnailIsDownloading = true),
+        )
+        assertEquals(
+            "37.7749, -122.4194 • thumbnail 8 KB, downloading 50%",
+            InlineBotPolicy.locationSubtitle(
+                "37.7749, -122.4194",
+                hasThumbnail = true,
+                thumbnailSizeBytes = 8_192L,
+                thumbnailIsDownloading = true,
+                thumbnailDownloadedBytes = 4_096L,
+            ),
         )
     }
 
@@ -439,6 +479,16 @@ class InlineBotPolicyTest {
         assertEquals(
             "+15551234 • thumbnail downloading",
             InlineContactLabel.subtitle("+15551234", hasThumbnail = true, thumbnailIsDownloading = true),
+        )
+        assertEquals(
+            "+15551234 • thumbnail 8 KB, downloading 75%",
+            InlineContactLabel.subtitle(
+                "+15551234",
+                hasThumbnail = true,
+                thumbnailSizeBytes = 8_192L,
+                thumbnailIsDownloading = true,
+                thumbnailDownloadedBytes = 6_144L,
+            ),
         )
     }
 }

@@ -41,6 +41,7 @@ internal fun mapInlineBotResult(
                         thumbnailFormat = thumbnailFormatName(result.thumbnail),
                         thumbnailIsDownloaded = result.thumbnail?.file?.local?.isDownloadingCompleted == true,
                         thumbnailIsDownloading = result.thumbnail?.file?.local?.isDownloadingActive == true,
+                        thumbnailDownloadedBytes = thumbnailDownloadedBytes(result.thumbnail),
                     ),
             )
         }
@@ -80,6 +81,7 @@ private fun mapSecondaryResult(
                         thumbnailFormat = thumbnailFormatName(result.thumbnail),
                         thumbnailIsDownloaded = result.thumbnail?.file?.local?.isDownloadingCompleted == true,
                         thumbnailIsDownloading = result.thumbnail?.file?.local?.isDownloadingActive == true,
+                        thumbnailDownloadedBytes = thumbnailDownloadedBytes(result.thumbnail),
                     ),
             )
         }
@@ -108,6 +110,7 @@ private fun mapSecondaryResult(
                         thumbnailFormat = thumbnailFormatName(result.thumbnail),
                         thumbnailIsDownloaded = result.thumbnail?.file?.local?.isDownloadingCompleted == true,
                         thumbnailIsDownloading = result.thumbnail?.file?.local?.isDownloadingActive == true,
+                        thumbnailDownloadedBytes = thumbnailDownloadedBytes(result.thumbnail),
                     ),
             )
         }
@@ -132,6 +135,7 @@ private fun mapSecondaryResult(
                         thumbnailFormat = thumbnailFormatName(result.thumbnail),
                         thumbnailIsDownloaded = result.thumbnail?.file?.local?.isDownloadingCompleted == true,
                         thumbnailIsDownloading = result.thumbnail?.file?.local?.isDownloadingActive == true,
+                        thumbnailDownloadedBytes = thumbnailDownloadedBytes(result.thumbnail),
                         coordinates = venueCoords,
                         accuracyMeters = venueLoc?.horizontalAccuracy ?: 0.0,
                         hasVenueId = !result.venue?.id.isNullOrBlank(),
@@ -216,6 +220,10 @@ private fun minithumbnailDetail(minithumbnail: TdApi.Minithumbnail?): Triple<Int
 
 private fun thumbnailDetail(thumbnail: TdApi.Thumbnail?): Triple<Int, Int, Long> =
     Triple(thumbnail?.width ?: 0, thumbnail?.height ?: 0, thumbnail?.file?.let { if (it.expectedSize > 0) it.expectedSize else it.size } ?: 0L)
+
+// Slice 677: thumbnail file's downloaded byte count for the
+// downloading-progress percent; 0 when unknown.
+private fun thumbnailDownloadedBytes(thumbnail: TdApi.Thumbnail?): Long = thumbnail?.file?.local?.downloadedSize ?: 0L
 
 // ThumbnailFormatJpeg -> "jpeg" etc.; InlineThumbnailLabel's
 // whitelist drops any name it does not recognise.

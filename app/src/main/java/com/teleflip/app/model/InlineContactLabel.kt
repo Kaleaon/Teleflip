@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline contact result subtitle (slices 602, 662). Whether the
+ * Inline contact result subtitle (slices 602, 662, 677). Whether the
  * contact is on Telegram, carries a vCard, or has a thumbnail
  * was dropped at mapping, so the drawer row showed only the
  * phone number before sending. The raw user id and vCard
@@ -23,6 +23,7 @@ object InlineContactLabel {
         thumbnailFormat: String = "",
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
+        thumbnailDownloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val phone = phoneNumber.trim()
@@ -37,6 +38,7 @@ object InlineContactLabel {
             format = thumbnailFormat,
             isDownloaded = thumbnailIsDownloaded,
             isDownloading = thumbnailIsDownloading,
+            downloadedBytes = thumbnailDownloadedBytes,
         )?.let { parts += it }
         return parts.joinToString(" • ")
     }
