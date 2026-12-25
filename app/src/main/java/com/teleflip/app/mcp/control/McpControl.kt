@@ -578,6 +578,13 @@ object McpControl {
         sessionGen: Long,
         text: String,
     ) {
+        // Depth pre-scan: org.json recursion on a deeply nested
+        // frame overflows the stack (an Error the parse guard
+        // below cannot catch) and kills the relay thread.
+        if (mcpJsonNestingTooDeep(text)) {
+            log("ignored over-nested JSON frame")
+            return
+        }
         val frame =
             try {
                 JSONObject(text)

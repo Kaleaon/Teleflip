@@ -322,3 +322,38 @@ internal class McpReadDeadline(
         remainingMs(nowMs)
     }
 }
+
+/**
+ * True when [text] nests JSON objects/arrays deeper than
+ * [maxDepth]. org.json parses by recursive descent, so a frame
+ * nested tens of thousands deep (a 256 KB frame holds ~128k
+ * open brackets) overflows the relay thread's stack -- and
+ * StackOverflowError is an Error, not an Exception, so it
+ * escapes both handleText's parse guard and the relay loop's
+ * reconnect catch, killing MCP controls silently while the
+ * toggle still reads on. Real MCP frames nest a handful of
+ * levels. The scan respects string literals and backslash
+ * escapes so brackets inside strings never count; unbalanced
+ * closers clamp at zero and are left for the parser to reject.
+ */
+internal fun mcpJsonNestingTooDeep(
+    text: String,
+    maxDepth: Int = 64,
+): Boolean {
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (ch in text) {
+        when {
+            escaped -> escaped = false
+            inString && ch == '\\' -> escaped = true
+            ch == '"' -> inString = !inString
+            !inString && (ch == '{' || ch == '[') -> {
+                depth += 1
+                if (depth > maxDepth) return true
+            }
+            !inString && (ch == '}' || ch == ']') -> if (depth > 0) depth -= 1
+        }
+    }
+    return false
+}

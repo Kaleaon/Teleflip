@@ -2,8 +2,10 @@ package com.teleflip.app.mcp.control
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import javax.net.ssl.SNIHostName
 
@@ -330,6 +332,21 @@ class McpFrameReassemblerTest {
             deadline.check(now)
         }
         assertThrows(IllegalStateException::class.java) { deadline.check(now + 9_000L) }
+    }
+
+    @Test
+    fun jsonNestingDepthGuard() {
+        // org.json recurses per nesting level; a deeply nested
+        // frame overflows the relay thread stack with an Error
+        // no parse guard catches. Ordinary frames pass, brackets
+        // inside strings never count, depth at the cap passes.
+        assertFalse(mcpJsonNestingTooDeep("{\"id\":1,\"params\":{\"arguments\":{\"action\":\"back\"}}}"))
+        assertFalse(mcpJsonNestingTooDeep("[".repeat(64) + "]".repeat(64)))
+        assertTrue(mcpJsonNestingTooDeep("[".repeat(65)))
+        assertTrue(mcpJsonNestingTooDeep("{\"a\":" + "[".repeat(100_000)))
+        assertFalse(mcpJsonNestingTooDeep("{\"a\":\"" + "[".repeat(100_000) + "\"}"))
+        assertFalse(mcpJsonNestingTooDeep("{\"a\":\"\\\"[[[[\"}"))
+        assertFalse(mcpJsonNestingTooDeep("]]]]]]]]]]" + "[".repeat(64)))
     }
 
     private fun handshakeHead(
