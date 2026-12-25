@@ -445,7 +445,9 @@ object McpControl {
         }
         // Negative 64-bit lengths hit the same cap.
         if (length < 0 || length > MAX_FRAME_BYTES) error("frame too large")
-        val mask = if (masked) ByteArray(4) { readByte(input).toByte() } else null
+        // RSV/masked/control-frame/opcode rules; a masked
+        // server frame is rejected here, never unmasked.
+        validateMcpServerFrame(first, masked, length)
         val payload = ByteArray(length.toInt())
         var read = 0
         while (read < payload.size) {
@@ -453,7 +455,6 @@ object McpControl {
             if (chunk == -1) return null
             read += chunk
         }
-        if (mask != null) for (i in payload.indices) payload[i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
         return Frame(fin, opcode, payload)
     }
 

@@ -75,11 +75,53 @@ class McpFrameReassemblerTest {
         }
     }
 
+    @Test
+    fun validServerFrameHeadersPass() {
+        // FIN+text, FIN+ping at the 125-byte control cap, and an
+        // unfragmented continuation header are all legal.
+        validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 5)
+        validateMcpServerFrame(firstByte = 0x89, masked = false, payloadLength = 125)
+        validateMcpServerFrame(firstByte = 0x00, masked = false, payloadLength = 5)
+    }
+
+    @Test
+    fun invalidServerFrameHeadersThrow() {
+        // Fragmented ping, oversized ping, masked server frame,
+        // RSV bit without a negotiated extension, and a reserved
+        // opcode each fail the session instead of being answered
+        // or silently ignored.
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpServerFrame(firstByte = 0x09, masked = false, payloadLength = 1)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpServerFrame(firstByte = 0x89, masked = false, payloadLength = 126)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpServerFrame(firstByte = 0x81, masked = true, payloadLength = 5)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpServerFrame(firstByte = 0xC1, masked = false, payloadLength = 5)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpServerFrame(firstByte = 0x83, masked = false, payloadLength = 5)
+        }
+    }
+
+    @Test
+    fun unknownOpcodeThrowsInsteadOfBeingIgnored() {
+        val reassembler = McpFrameReassembler(MAX)
+        assertThrows(IllegalStateException::class.java) {
+            reassembler.accept(fin = true, opcode = 3, payload = bytes("x"))
+        }
+        assertNull(reassembler.accept(fin = true, opcode = PONG, payload = bytes("x")))
+    }
+
     private companion object {
         const val MAX = 256 * 1024
         const val CONTINUATION = 0
         const val TEXT = 1
         const val BINARY = 2
         const val PING = 9
+        const val PONG = 10
     }
 }

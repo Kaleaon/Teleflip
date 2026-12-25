@@ -39,7 +39,8 @@ internal class McpFrameReassembler(
         when (opcode) {
             OP_CONTINUATION -> acceptContinuation(fin, payload)
             OP_TEXT, OP_BINARY -> acceptData(fin, opcode, payload)
-            else -> null
+            OP_CLOSE, OP_PING, OP_PONG -> null
+            else -> error("unknown opcode: $opcode")
         }
 
     private fun acceptData(
@@ -75,5 +76,40 @@ internal class McpFrameReassembler(
         const val OP_CONTINUATION = 0
         const val OP_TEXT = 1
         const val OP_BINARY = 2
+        const val OP_CLOSE = 8
+        const val OP_PING = 9
+        const val OP_PONG = 10
+    }
+}
+
+/**
+ * Validate one server-to-client frame header (RFC 6455 sections
+ * 5.1, 5.2 and 5.5). No extensions were negotiated, so the RSV
+ * bits must be clear; a server must never mask its frames;
+ * control frames (close/ping/pong) must not be fragmented and
+ * carry at most 125 payload bytes; reserved opcodes are a
+ * protocol error. Before this check a fragmented or oversized
+ * ping was answered with an equally invalid oversized pong,
+ * masked server frames were silently unmasked, and unknown
+ * opcodes were ignored -- each leaves the stream in a state
+ * the relay can legitimately drop, with no local trace of why.
+ * Throws [IllegalStateException], which the relay loop already
+ * treats as a lost connection and reconnects from.
+ */
+internal fun validateMcpServerFrame(
+    firstByte: Int,
+    masked: Boolean,
+    payloadLength: Long,
+) {
+    check(firstByte and 0x70 == 0) { "reserved bits set" }
+    check(!masked) { "masked server frame" }
+    check(payloadLength >= 0) { "negative frame length" }
+    when (val opcode = firstByte and 0x0F) {
+        0, 1, 2 -> Unit
+        8, 9, 10 -> {
+            check(firstByte and 0x80 != 0) { "fragmented control frame" }
+            check(payloadLength <= 125) { "oversized control frame" }
+        }
+        else -> error("unknown opcode: $opcode")
     }
 }
