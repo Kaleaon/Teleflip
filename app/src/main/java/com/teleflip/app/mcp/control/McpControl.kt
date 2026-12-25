@@ -10,6 +10,7 @@ import java.io.BufferedInputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ExecutorService
@@ -42,6 +43,10 @@ object McpControl {
     private const val MAX_EVENTS = 200
     private const val MAX_FRAME_BYTES = 256 * 1024
     private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val HANDSHAKE_TIMEOUT_MS = 90_000
+    private const val DEFAULT_READ_TICK_MS = 10_000
+    private const val DEFAULT_KEEPALIVE_PING_MS = 30_000L
+    private const val DEFAULT_DEAD_AFTER_MS = 90_000L
     private const val DEFAULT_INITIAL_BACKOFF_MS = 2_000L
     private const val MAX_BACKOFF_MS = 60_000L
 
@@ -56,6 +61,9 @@ object McpControl {
     internal var secureRandom: SecureRandom = defaultSecureRandom
     internal var socketConnector: (String, Int, Int) -> Socket = ::defaultConnectSocket
     internal var initialBackoffMs: Long = DEFAULT_INITIAL_BACKOFF_MS
+    internal var relayReadTickMs: Int = DEFAULT_READ_TICK_MS
+    internal var keepalivePingMs: Long = DEFAULT_KEEPALIVE_PING_MS
+    internal var deadAfterMs: Long = DEFAULT_DEAD_AFTER_MS
     internal var logFlushDelayMs: Long
         get() = eventLogCache.flushDelayMs
         set(value) {
@@ -240,6 +248,9 @@ object McpControl {
         socketConnector = ::defaultConnectSocket
         secureRandom = defaultSecureRandom
         initialBackoffMs = DEFAULT_INITIAL_BACKOFF_MS
+        relayReadTickMs = DEFAULT_READ_TICK_MS
+        keepalivePingMs = DEFAULT_KEEPALIVE_PING_MS
+        deadAfterMs = DEFAULT_DEAD_AFTER_MS
     }
 
     // ---- Relay connection (hand-rolled WebSocket client over TLS) ----
@@ -292,10 +303,16 @@ object McpControl {
             return
         }
         try {
-            ssl.soTimeout = 90_000
+            ssl.soTimeout = HANDSHAKE_TIMEOUT_MS
             val input = BufferedInputStream(ssl.getInputStream())
             val output = ssl.getOutputStream()
             handshake(input, output, currentRoom, currentToken)
+            // Short read tick from here: an idle relay must wake the
+            // frame loop so the keepalive ping can actually fire.
+            // With one long timeout the ping check (which ran only
+            // after a frame arrived) never ran on a quiet relay and
+            // every idle session died at the timeout instead.
+            ssl.soTimeout = relayReadTickMs
             if (!markConnectedIfCurrent(sessionGen)) return
             log("relay connected (room ${currentRoom.take(4)}...)")
             sendAppReady(output)
@@ -361,10 +378,23 @@ object McpControl {
         output: OutputStream,
     ) {
         var lastPing = System.currentTimeMillis()
+        var lastFrameAt = lastPing
         val reassembler = McpFrameReassembler(MAX_FRAME_BYTES)
         while (isCurrentGeneration(sessionGen)) {
-            val frame = readFrame(input) ?: break
+            val frame =
+                try {
+                    readFrame(input)
+                } catch (ignored: SocketTimeoutException) {
+                    // Idle tick (readFrame only lets the timeout out
+                    // before a frame's first byte): ping if due, and
+                    // give up on a relay silent past the dead window
+                    // so the loop reconnects instead of hanging.
+                    if (System.currentTimeMillis() - lastFrameAt > deadAfterMs) error("relay silent too long")
+                    lastPing = pingIfDue(output, lastPing)
+                    continue
+                } ?: break
             if (!isCurrentGeneration(sessionGen)) break
+            lastFrameAt = System.currentTimeMillis()
             when (frame.opcode) {
                 OP_PING -> sendFrame(output, OP_PONG, frame.payload)
                 OP_CLOSE -> return
@@ -373,11 +403,18 @@ object McpControl {
                         handleText(output, String(complete, Charsets.UTF_8))
                     }
             }
-            if (System.currentTimeMillis() - lastPing > 30_000) {
-                sendText(output, JSONObject().put("type", "ping").toString())
-                lastPing = System.currentTimeMillis()
-            }
+            lastPing = pingIfDue(output, lastPing)
         }
+    }
+
+    private fun pingIfDue(
+        output: OutputStream,
+        lastPing: Long,
+    ): Long {
+        val now = System.currentTimeMillis()
+        if (now - lastPing <= keepalivePingMs) return lastPing
+        sendText(output, JSONObject().put("type", "ping").toString())
+        return now
     }
 
     private fun handshake(
@@ -417,8 +454,23 @@ object McpControl {
     )
 
     private fun readFrame(input: BufferedInputStream): Frame? {
+        // A timeout before the first byte is the idle tick and
+        // propagates; a timeout after it means a frame stalled
+        // mid-stream, and resuming would misalign every later
+        // frame, so that fails the session into reconnect instead.
         val first = input.read()
         if (first == -1) return null
+        return try {
+            readFrameRest(input, first)
+        } catch (ignored: SocketTimeoutException) {
+            error("relay stalled mid-frame")
+        }
+    }
+
+    private fun readFrameRest(
+        input: BufferedInputStream,
+        first: Int,
+    ): Frame? {
         val second = input.read()
         if (second == -1) return null
         val fin = first and 0x80 != 0

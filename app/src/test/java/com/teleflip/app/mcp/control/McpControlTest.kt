@@ -209,6 +209,105 @@ class McpControlTest {
     }
 
     @Test
+    fun idleRelayStillGetsKeepalivePingOnReadTick() {
+        // Regression: the ping check ran only after a frame arrived,
+        // so on a quiet relay the blocking read never woke to send
+        // it and the session died at the socket timeout instead.
+        val captured = ByteArrayOutputStream()
+        val handshake = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n".toByteArray(Charsets.UTF_8)
+        McpControl.initialBackoffMs = 50L
+        McpControl.relayReadTickMs = 10
+        McpControl.keepalivePingMs = 50L
+        McpControl.deadAfterMs = 60_000L
+        McpControl.socketConnector = { _, _, _ ->
+            object : Socket() {
+                private val closedFlag = AtomicBoolean(false)
+
+                override fun isClosed(): Boolean = closedFlag.get()
+
+                override fun close() {
+                    closedFlag.set(true)
+                }
+
+                override fun getInputStream(): InputStream =
+                    object : InputStream() {
+                        private var pos = 0
+
+                        override fun read(): Int {
+                            if (pos < handshake.size) return handshake[pos++].toInt() and 0xFF
+                            Thread.sleep(5L)
+                            throw java.net.SocketTimeoutException("idle tick")
+                        }
+
+                        override fun read(
+                            b: ByteArray,
+                            off: Int,
+                            len: Int,
+                        ): Int {
+                            // Recv semantics: hand back the handshake
+                            // bytes that are there, then idle-timeout.
+                            if (pos >= handshake.size) {
+                                Thread.sleep(5L)
+                                throw java.net.SocketTimeoutException("idle tick")
+                            }
+                            val count = minOf(len, handshake.size - pos)
+                            System.arraycopy(handshake, pos, b, off, count)
+                            pos += count
+                            return count
+                        }
+                    }
+
+                override fun getOutputStream(): OutputStream =
+                    object : OutputStream() {
+                        override fun write(b: Int) {
+                            synchronized(captured) { captured.write(b) }
+                        }
+
+                        override fun write(
+                            b: ByteArray,
+                            off: Int,
+                            len: Int,
+                        ) {
+                            synchronized(captured) { captured.write(b, off, len) }
+                        }
+                    }
+            }
+        }
+
+        McpControl.enable(mockContext)
+        waitUntil(3_000L) { decodedTextFrames(captured).any { it.contains("\"ping\"") } }
+        val frames = decodedTextFrames(captured)
+        assertTrue("Expected app_ready first, got $frames", frames.firstOrNull()?.contains("app_ready") == true)
+        assertTrue("Expected a keepalive ping on an idle relay, got $frames", frames.any { it.contains("\"ping\"") })
+        McpControl.disable()
+    }
+
+    private fun decodedTextFrames(captured: ByteArrayOutputStream): List<String> {
+        val wire = synchronized(captured) { captured.toByteArray() }
+        val frames = mutableListOf<String>()
+        var pos = 0
+        while (pos + 2 <= wire.size) {
+            val lenCode = wire[pos + 1].toInt() and 0x7F
+            val (len, maskOffset) =
+                when {
+                    lenCode < 126 -> lenCode to pos + 2
+                    lenCode == 126 && pos + 4 <= wire.size ->
+                        (((wire[pos + 2].toInt() and 0xFF) shl 8) or (wire[pos + 3].toInt() and 0xFF)) to pos + 4
+                    else -> return frames
+                }
+            val payloadOffset = maskOffset + 4
+            if (payloadOffset + len > wire.size) return frames
+            val payload = ByteArray(len)
+            for (i in 0 until len) {
+                payload[i] = (wire[payloadOffset + i].toInt() xor wire[maskOffset + (i and 3)].toInt()).toByte()
+            }
+            frames.add(String(payload, Charsets.UTF_8))
+            pos = payloadOffset + len
+        }
+        return frames
+    }
+
+    @Test
     fun sendFrameProducesValidRfc6455MaskedFramesReusingSharedSecureRandom() {
         val nextBytesCalls = AtomicInteger(0)
         val fixedMask = byteArrayOf(0x12, 0x34, 0x56, 0x78)
