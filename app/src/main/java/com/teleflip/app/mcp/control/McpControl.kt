@@ -381,7 +381,10 @@ object McpControl {
                 }
                 else ->
                     reassembler.accept(frame.fin, frame.opcode, frame.payload)?.let { complete ->
-                        handleText(output, sessionGen, String(complete, Charsets.UTF_8))
+                        // Strict UTF-8 (RFC 6455 8.1): invalid bytes
+                        // fail the session instead of decoding with
+                        // replacement characters into the JSON parser.
+                        handleText(output, sessionGen, decodeMcpTextMessage(complete))
                     }
             }
             lastPing = pingIfDue(output, lastPing)

@@ -148,6 +148,41 @@ class McpFrameReassemblerTest {
         }
     }
 
+    @Test
+    fun validTextMessagesDecodeStrictly() {
+        // Plain ASCII, multi-byte text, and a codepoint split
+        // across a fragment boundary (legal: validation runs on
+        // the assembled message, not per fragment) all decode.
+        assertEquals("hello", decodeMcpTextMessage(bytes("hello")))
+        assertEquals("héllo 🦝", decodeMcpTextMessage(bytes("héllo 🦝")))
+        val reassembler = McpFrameReassembler(MAX)
+        val split = bytes("héllo")
+        assertNull(reassembler.accept(fin = false, opcode = TEXT, payload = split.copyOfRange(0, 2)))
+        val complete = reassembler.accept(fin = true, opcode = CONTINUATION, payload = split.copyOfRange(2, split.size))
+        assertEquals("héllo", decodeMcpTextMessage(complete!!))
+    }
+
+    @Test
+    fun invalidUtf8TextMessagesThrow() {
+        // A lone 0xFF, a truncated two-byte sequence, an overlong
+        // encoding, and a UTF-8-encoded surrogate each fail the
+        // session instead of decoding with replacement chars.
+        for (
+        payload in
+        listOf(
+            byteArrayOf(0xFF.toByte()),
+            byteArrayOf(0xC3.toByte()),
+            byteArrayOf(0xC0.toByte(), 0x80.toByte()),
+            byteArrayOf(0xED.toByte(), 0xA0.toByte(), 0x80.toByte()),
+            bytes("{\"type\":") + byteArrayOf(0xFF.toByte()),
+        )
+        ) {
+            assertThrows(IllegalStateException::class.java) {
+                decodeMcpTextMessage(payload)
+            }
+        }
+    }
+
     private fun closePayload(
         code: Int,
         reason: String = "",

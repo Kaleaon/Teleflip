@@ -2,6 +2,7 @@ package com.teleflip.app.mcp.control
 
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.Base64
@@ -137,15 +138,39 @@ internal fun validateMcpClosePayload(payload: ByteArray) {
     val defined = code in 1000..1014 && code != 1004 && code != 1005 && code != 1006
     check(defined || code in 3000..4999) { "reserved close code: $code" }
     if (payload.size == 2) return
+    decodeStrictUtf8(ByteBuffer.wrap(payload, 2, payload.size - 2), "close reason is not valid UTF-8")
+}
+
+/**
+ * Decode one complete relay text message (RFC 6455 sections
+ * 5.6 and 8.1). The payload must be valid UTF-8; an endpoint
+ * that receives invalid UTF-8 in a text message must fail the
+ * connection. Before this check the assembled bytes went
+ * through String(bytes, UTF_8), which silently substitutes
+ * U+FFFD for malformed sequences -- a corrupted command could
+ * parse as different JSON (or fail parsing with no trace of
+ * the real cause) instead of failing the session into the
+ * relay loop's reconnect. Validation runs on the assembled
+ * message, never per fragment: a multi-byte codepoint may
+ * legally straddle a fragment boundary. Throws
+ * [IllegalStateException], which the relay loop already treats
+ * as a lost connection and reconnects from.
+ */
+internal fun decodeMcpTextMessage(payload: ByteArray): String = decodeStrictUtf8(ByteBuffer.wrap(payload), "text message is not valid UTF-8")
+
+private fun decodeStrictUtf8(
+    buffer: ByteBuffer,
+    errorMessage: String,
+): String {
     val decoder =
         Charsets.UTF_8
             .newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
     try {
-        decoder.decode(ByteBuffer.wrap(payload, 2, payload.size - 2))
-    } catch (e: Exception) {
-        throw IllegalStateException("close reason is not valid UTF-8", e)
+        return decoder.decode(buffer).toString()
+    } catch (e: CharacterCodingException) {
+        throw IllegalStateException(errorMessage, e)
     }
 }
 
