@@ -654,10 +654,13 @@ object McpControl {
     ): Any =
         when (method) {
             "initialize" -> initializeJson(params)
+            // MCP liveness: ping answers an empty result, never
+            // "unknown method" (distinct from relay type-ping).
+            "ping" -> JSONObject()
             "status" -> statusJson()
             "events" -> JSONObject().put("events", JSONArray(eventLogCache.snapshot()))
             "command" -> commandJson(sessionGen, params.opt("action"))
-            "tools/list" -> toolsListJson()
+            "tools/list" -> toolsListJson(params)
             "tools/call" -> toolCallJson(sessionGen, params)
             else -> error("unknown method: ${mcpBoundedEcho(method)}")
         }
@@ -725,13 +728,14 @@ object McpControl {
             .put("screen", screenName()).apply { failure?.let { put("error", mcpBoundedEcho(it, 256)) } }
     }
 
-    private fun toolsListJson(): JSONObject {
-        fun tool(
-            name: String,
-            description: String,
-        ): JSONObject {
-            return JSONObject().put("name", name).put("description", description).put("inputSchema", JSONObject().put("type", "object"))
-        }
+    private fun toolsListJson(params: JSONObject): JSONObject {
+        // One page, no nextCursor ever issued: a present cursor
+        // is invalid params, never a silent first page again
+        // (see mcpRequireToolsListParams).
+        mcpRequireToolsListParams(params.opt("cursor"))
+
+        fun tool(name: String, description: String): JSONObject =
+            JSONObject().put("name", name).put("description", description).put("inputSchema", JSONObject().put("type", "object"))
         val command = tool("teleflip_command", "Navigation; {action: ${McpControlBlock.ACTIONS.joinToString("|")}}")
         val tools =
             JSONArray().put(tool("teleflip_status", "TeleFlip version, current screen, relay state"))

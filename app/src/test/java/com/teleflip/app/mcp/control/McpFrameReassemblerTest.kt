@@ -579,6 +579,27 @@ class McpFrameReassemblerTest {
         assertEquals(McpRelayControl.NONE, mcpRelayControl("status", true))
     }
 
+    @Test
+    fun toolsListCursorShapeIsJudged() {
+        // Missing/empty cursor: the single page answers.
+        assertNull(mcpToolsListParamsError(null))
+        assertNull(mcpToolsListParamsError(""))
+        mcpRequireToolsListParams(null)
+        // Present-but-wrong or never-issued cursor: invalid
+        // params, never the first page silently again. The
+        // explicit JSON null sentinel arrives as a non-null
+        // object from JSONObject.opt, judged like any other
+        // non-string here.
+        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError("page-2"))
+        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(2))
+        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(true))
+        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(listOf("x")))
+        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(mapOf("cursor" to "x")))
+        assertThrows(IllegalArgumentException::class.java) {
+            mcpRequireToolsListParams("page-2")
+        }
+    }
+
     private fun handshakeHead(
         status: String = "HTTP/1.1 101 Switching Protocols",
         connection: String = "Upgrade",

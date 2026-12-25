@@ -559,6 +559,32 @@ internal fun mcpRequireCapabilities(
     }
 }
 
+/**
+ * The JSON-RPC error for a malformed "tools/list" cursor, or
+ * null when the single page may answer. tools/list params were
+ * never read, so a present cursor -- numeric, object, the
+ * explicit JSON null sentinel, or any string -- silently got
+ * the first (only) page again: a client following pagination
+ * could loop on the same page forever, and a malformed cursor
+ * was told the call was well-formed. This server issues no
+ * nextCursor, so every non-empty cursor is one it never
+ * issued: invalid params (-32602), per MCP's pagination
+ * invalid-cursor example. A missing cursor ([cursor] null
+ * from JSONObject.opt) and an empty string stay tolerated,
+ * matching the missing-member tolerance above.
+ */
+internal fun mcpToolsListParamsError(cursor: Any?): Pair<Int, String>? = if (cursor == null || cursor == "") null else -32602 to "invalid cursor"
+
+/** Throw [mcpToolsListParamsError] as
+ * [IllegalArgumentException] (invalid params, -32602 via
+ * [mcpDispatchErrorCode]) when the cursor is malformed;
+ * return when the page may answer. */
+internal fun mcpRequireToolsListParams(cursor: Any?) {
+    mcpToolsListParamsError(cursor)?.let {
+        throw IllegalArgumentException(it.second)
+    }
+}
+
 /** The JSON-RPC error code for a dispatch failure: invalid
  * params ([mcpInnerParamsError], thrown as
  * [IllegalArgumentException]) is -32602, anything else the
