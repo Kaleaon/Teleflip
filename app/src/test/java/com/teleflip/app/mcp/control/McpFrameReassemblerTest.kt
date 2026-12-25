@@ -469,6 +469,28 @@ class McpFrameReassemblerTest {
                 frameKeys = listOf("id", "method", "x".repeat(200)),
             ),
         )
+        // A frame that is not a JSON object used to be
+        // silently dropped: a batch array (MCP removed
+        // batching), a bare value, or malformed JSON left
+        // the agent waiting forever. Well-formed non-objects
+        // are invalid requests, the rest parse errors, both
+        // answered with id null.
+        val batch = -32600 to "invalid request: batch not supported"
+        assertEquals(batch, mcpUnparseableFrameError("[{\"id\":1,\"method\":\"status\"}]"))
+        assertEquals(batch, mcpUnparseableFrameError(" [] "))
+        val notObject = -32600 to "invalid request: frame must be a JSON object"
+        assertEquals(notObject, mcpUnparseableFrameError("\"status\""))
+        assertEquals(notObject, mcpUnparseableFrameError("42"))
+        assertEquals(notObject, mcpUnparseableFrameError("-1.5e3"))
+        assertEquals(notObject, mcpUnparseableFrameError("true"))
+        assertEquals(notObject, mcpUnparseableFrameError("null"))
+        val parseError = -32700 to "parse error"
+        assertEquals(parseError, mcpUnparseableFrameError(""))
+        assertEquals(parseError, mcpUnparseableFrameError("hello"))
+        assertEquals(parseError, mcpUnparseableFrameError("{bad json"))
+        assertEquals(parseError, mcpUnparseableFrameError("[{\"id\":1}"))
+        assertEquals(parseError, mcpUnparseableFrameError("NaN"))
+        assertEquals(parseError, mcpUnparseableFrameError("12x"))
     }
 
     @Test

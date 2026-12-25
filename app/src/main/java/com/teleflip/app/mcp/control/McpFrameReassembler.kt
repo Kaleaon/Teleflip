@@ -403,6 +403,41 @@ internal fun mcpJsonRpcReplyId(
 ): Any = id ?: nullSentinel
 
 /**
+ * The JSON-RPC error for a text frame that is not a JSON
+ * object, answered with id null. Such frames used to be
+ * logged as "non-JSON" and silently dropped, so an agent
+ * that sent a batch array (MCP removed batching in
+ * 2025-03-26), a bare string/number/boolean/null, or
+ * malformed JSON waited forever for a reply that could
+ * never come and could not tell a rejected frame from a
+ * dead relay. A well-formed non-object value is an invalid
+ * request (-32600; a batch array names itself), anything
+ * else is a parse error (-32700). Classification is lexical
+ * on the trimmed frame, matching what the caller's object
+ * parse already rejected.
+ */
+internal fun mcpUnparseableFrameError(text: String): Pair<Int, String> {
+    val frame = text.trim()
+    return when {
+        frame.startsWith("[") && frame.endsWith("]") -> -32600 to "invalid request: batch not supported"
+        mcpIsBareJsonValue(frame) -> -32600 to "invalid request: frame must be a JSON object"
+        else -> -32700 to "parse error"
+    }
+}
+
+/** A well-formed JSON string/number/boolean/null value,
+ * judged lexically on the trimmed frame. */
+private fun mcpIsBareJsonValue(frame: String): Boolean {
+    val first = frame.firstOrNull()
+    return when {
+        frame.length >= 2 && first == '"' && frame.endsWith("\"") -> true
+        frame == "true" || frame == "false" || frame == "null" -> true
+        first != null && (first.isDigit() || first == '-') && frame.all { it in "0123456789+-.eE" } -> frame.toDoubleOrNull() != null
+        else -> false
+    }
+}
+
+/**
  * The JSON-RPC error for malformed inner params of the two
  * methods that take a command, or null when they may run:
  * "command" needs a string action, "tools/call" a string tool

@@ -589,7 +589,11 @@ object McpControl {
             try {
                 JSONObject(text)
             } catch (_: Exception) {
-                log("ignored non-JSON frame")
+                // Not a JSON object: answer id-null, never
+                // drop silently (mcpUnparseableFrameError).
+                val parseError = mcpUnparseableFrameError(text)
+                log("rejected frame with ${parseError.second}")
+                sendText(output, mcpErrorReply(JSONObject.NULL, parseError.first, parseError.second))
                 return
             }
         // Control frames are judged by raw shape, never
@@ -597,19 +601,14 @@ object McpControl {
         val control = mcpRelayControl(frame.opt("type"), frame.opt("online"))
         if (control != McpRelayControl.NONE) return handleRelayControl(output, sessionGen, control)
         // A response (result/error, no method) is never
-        // answered: this server sends no requests, and an
-        // "invalid method" reply to one could ping-pong
+        // answered: a reply to one could ping-pong
         // (see mcpIsResponseFrame).
         if (mcpIsResponseFrame(frame.has("method"), frame.has("result"), frame.has("error"))) {
             return log("ignored JSON-RPC response frame")
         }
-        // No id: a JSON-RPC notification. Never answered and
-        // never dispatched -- a command sent as a notification
-        // must not navigate -- but no longer silently dropped
-        // either: notifications/initialized is the standard MCP
-        // handshake step, and an unexplained vanish made a
-        // mis-sent command undebuggable (see
-        // mcpNotificationLog).
+        // No id: a JSON-RPC notification. Never answered or
+        // dispatched (a command sent as one must not
+        // navigate), but logged (see mcpNotificationLog).
         if (!frame.has("id")) return log(mcpNotificationLog(frame.opt("method")))
         val rawId = frame.get("id")
         // Only a well-formed request may dispatch: a legal id
@@ -625,9 +624,8 @@ object McpControl {
         val requestError = mcpFrameRequestError(frame, id)
         if (requestError != null) {
             log("ignored frame with ${requestError.second}")
-            val error = JSONObject().put("code", requestError.first).put("message", requestError.second)
             val replyId = mcpJsonRpcReplyId(id, JSONObject.NULL)
-            sendText(output, JSONObject().put("jsonrpc", "2.0").put("id", replyId).put("error", error).toString())
+            sendText(output, mcpErrorReply(replyId, requestError.first, requestError.second))
             return
         }
         val method = frame.optString("method")
@@ -869,6 +867,16 @@ private fun requireDispatchShape(
 // A params/arguments object's keys as a list, for the
 // unknown-key guard (see mcpUnknownKeysError).
 private fun mcpJsonKeys(obj: JSONObject?): List<String> = obj?.keys()?.asSequence()?.toList().orEmpty()
+
+// One JSON-RPC error reply. Top-level so McpControl's
+// LargeClass budget is spent on the relay, not plumbing.
+private fun mcpErrorReply(
+    id: Any,
+    code: Int,
+    message: String,
+): String =
+    JSONObject().put("jsonrpc", "2.0").put("id", id)
+        .put("error", JSONObject().put("code", code).put("message", message)).toString()
 
 // The request-shape verdict for one frame (see
 // mcpJsonRpcRequestError). Top-level so McpControl's
