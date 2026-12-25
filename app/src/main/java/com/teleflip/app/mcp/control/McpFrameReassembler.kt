@@ -1,6 +1,8 @@
 package com.teleflip.app.mcp.control
 
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -113,6 +115,37 @@ internal fun validateMcpServerFrame(
             check(payloadLength <= 125) { "oversized control frame" }
         }
         else -> error("unknown opcode: $opcode")
+    }
+}
+
+/**
+ * Validate a relay close frame's payload (RFC 6455 sections
+ * 5.5.1 and 7.4). The payload is either empty or a two-byte
+ * status code plus an optional UTF-8 reason; a one-byte
+ * payload, a reserved code (1004/1005/1006/1015, anything
+ * below 1000, 1016-2999, or 5000+), or a non-UTF-8 reason is
+ * a protocol error. Before this check the close payload was
+ * dropped unread, so there was nothing safe to echo back --
+ * echoing a reserved code such as 1005 would itself violate
+ * the protocol. Throws [IllegalStateException], which the
+ * relay loop already treats as a lost connection.
+ */
+internal fun validateMcpClosePayload(payload: ByteArray) {
+    check(payload.size != 1) { "one-byte close payload" }
+    if (payload.isEmpty()) return
+    val code = ((payload[0].toInt() and 0xFF) shl 8) or (payload[1].toInt() and 0xFF)
+    val defined = code in 1000..1014 && code != 1004 && code != 1005 && code != 1006
+    check(defined || code in 3000..4999) { "reserved close code: $code" }
+    if (payload.size == 2) return
+    val decoder =
+        Charsets.UTF_8
+            .newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+    try {
+        decoder.decode(ByteBuffer.wrap(payload, 2, payload.size - 2))
+    } catch (e: Exception) {
+        throw IllegalStateException("close reason is not valid UTF-8", e)
     }
 }
 

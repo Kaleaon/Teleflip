@@ -118,6 +118,42 @@ class McpFrameReassemblerTest {
     }
 
     @Test
+    fun validClosePayloadsPass() {
+        // Empty, bare defined code, code plus UTF-8 reason, and
+        // the library/private ranges are all safe to echo.
+        validateMcpClosePayload(ByteArray(0))
+        validateMcpClosePayload(closePayload(1000))
+        validateMcpClosePayload(closePayload(1001, "going away"))
+        validateMcpClosePayload(closePayload(1012))
+        validateMcpClosePayload(closePayload(3000))
+        validateMcpClosePayload(closePayload(4999, "private"))
+    }
+
+    @Test
+    fun invalidClosePayloadsThrow() {
+        // One-byte payload, reserved codes that must never be
+        // sent (1005/1006/1015 among them), out-of-range codes,
+        // and a non-UTF-8 reason each fail instead of being
+        // echoed back to the relay.
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpClosePayload(byteArrayOf(0x03))
+        }
+        for (code in listOf(999, 1004, 1005, 1006, 1015, 1016, 2999, 5000)) {
+            assertThrows(IllegalStateException::class.java) {
+                validateMcpClosePayload(closePayload(code))
+            }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpClosePayload(closePayload(1000) + byteArrayOf(0xFF.toByte()))
+        }
+    }
+
+    private fun closePayload(
+        code: Int,
+        reason: String = "",
+    ): ByteArray = byteArrayOf((code ushr 8).toByte(), code.toByte()) + reason.toByteArray(Charsets.UTF_8)
+
+    @Test
     fun validHandshakePasses() {
         // RFC 6455 section 1.3 worked example key/accept pair.
         assertEquals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", mcpWebSocketAccept(EXAMPLE_NONCE))

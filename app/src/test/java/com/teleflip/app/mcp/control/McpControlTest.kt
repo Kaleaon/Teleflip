@@ -281,16 +281,23 @@ class McpControlTest {
         McpControl.enable(mockContext)
         // Wait for a clean decode, not just a ping: a snapshot
         // taken mid-frame/reconnect can decode garbage first
-        // (CI #2407 flake, 1/5221 on slice 693).
-        waitUntil(3_000L) {
+        // (CI #2407 flake, 1/5221 on slice 693; recurred on
+        // CI #2409, 1/5223). Assert on the exact snapshot that
+        // satisfied the wait -- re-decoding the still-growing
+        // stream afterwards races whatever the relay thread
+        // appends next (another ping, a reconnect handshake).
+        var frames: List<String> = emptyList()
+        waitUntil(10_000L) {
             val decoded = decodedTextFrames(captured)
-            decoded.firstOrNull()?.contains("app_ready") == true &&
-                decoded.any { it.contains("\"ping\"") }
+            val clean =
+                decoded.firstOrNull()?.contains("app_ready") == true &&
+                    decoded.any { it.contains("\"ping\"") }
+            if (clean) frames = decoded
+            clean
         }
-        val frames = decodedTextFrames(captured)
+        McpControl.disable()
         assertTrue("Expected app_ready first, got $frames", frames.firstOrNull()?.contains("app_ready") == true)
         assertTrue("Expected a keepalive ping on an idle relay, got $frames", frames.any { it.contains("\"ping\"") })
-        McpControl.disable()
     }
 
     @Test
@@ -432,6 +439,19 @@ class McpControlTest {
         ).toByteArray(Charsets.UTF_8)
     }
 
+    // Byte search for the HTTP head terminator, not
+    // String(wire).indexOf: decoding the masked binary frames
+    // as UTF-8 replaces invalid sequences and shifts char
+    // indices away from byte offsets, so a char index is not a
+    // safe frame offset.
+    private fun httpHeadEnd(wire: ByteArray): Int {
+        val terminator = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte(), '\r'.code.toByte(), '\n'.code.toByte())
+        for (i in 0..wire.size - terminator.size) {
+            if (terminator.indices.all { wire[i + it] == terminator[it] }) return i
+        }
+        return -1
+    }
+
     private fun decodedTextFrames(captured: ByteArrayOutputStream): List<String> {
         val wire = synchronized(captured) { captured.toByteArray() }
         val frames = mutableListOf<String>()
@@ -441,7 +461,7 @@ class McpControlTest {
         // failed CI #2404. Skip to the first real frame.
         var pos = 0
         if (wire.size >= 4 && String(wire, 0, 4, Charsets.UTF_8) == "GET ") {
-            val headEnd = String(wire, Charsets.UTF_8).indexOf("\r\n\r\n")
+            val headEnd = httpHeadEnd(wire)
             if (headEnd < 0) return frames
             pos = headEnd + 4
         }

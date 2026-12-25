@@ -364,7 +364,21 @@ object McpControl {
             lastFrameAt = System.currentTimeMillis()
             when (frame.opcode) {
                 OP_PING -> sendFrame(output, OP_PONG, frame.payload)
-                OP_CLOSE -> return
+                OP_CLOSE -> {
+                    // Closing handshake (RFC 6455 7.1.2): echo a
+                    // valid close back before ending the session
+                    // so the relay sees a clean close instead of
+                    // a dropped TCP connection. An invalid payload
+                    // throws and is never echoed; a failed echo is
+                    // ignored because the peer is already closing.
+                    validateMcpClosePayload(frame.payload)
+                    try {
+                        sendFrame(output, OP_CLOSE, frame.payload)
+                    } catch (ignored: Exception) {
+                        // Peer already gone; session ends either way.
+                    }
+                    return
+                }
                 else ->
                     reassembler.accept(frame.fin, frame.opcode, frame.payload)?.let { complete ->
                         handleText(output, sessionGen, String(complete, Charsets.UTF_8))
