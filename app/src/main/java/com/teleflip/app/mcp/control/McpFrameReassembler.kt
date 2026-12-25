@@ -422,6 +422,7 @@ internal fun mcpUnparseableFrameError(text: String): Pair<Int, String> {
     return when {
         duplicate != null -> -32700 to "parse error: duplicate member: ${mcpBoundedEcho(duplicate)}"
         mcpHasTrailingFrameContent(frame) -> -32700 to "parse error: trailing content"
+        mcpHasNonStrictJsonSyntax(frame) -> -32700 to "parse error: invalid JSON syntax"
         frame.startsWith("[") && frame.endsWith("]") -> -32600 to "invalid request: batch not supported"
         mcpIsBareJsonValue(frame) -> -32600 to "invalid request: frame must be a JSON object"
         else -> -32700 to "parse error"
@@ -609,6 +610,158 @@ private class McpDuplicateMemberScanner(
         const val HEX_RADIX = 16
         val SIMPLE_ESCAPES =
             mapOf('"' to '"', '\\' to '\\', '/' to '/', 'b' to '\b', 'f' to '\u000C', 'n' to '\n', 'r' to '\r', 't' to '\t')
+    }
+}
+
+/**
+ * True when [text] is not strict JSON. org.json's tokener is
+ * lenient where the JSON grammar is not: it accepts
+ * single-quoted and unquoted names/values, `=` or `=>`
+ * instead of `:`, `;` separators, trailing commas, comments,
+ * and numbers like `+1`, `01`, `.5`, `1.` or `0x10`, so a
+ * frame no strict JSON-RPC sender could have produced still
+ * dispatched -- navigation included -- as if well-formed.
+ * The walk is the strict grammar only (double-quoted strings
+ * with JSON escapes, no unescaped control characters, strict
+ * numbers and literals, JSON whitespace); the caller has
+ * already bounded nesting depth, and duplicate members and
+ * trailing content keep their own classifications.
+ */
+internal fun mcpHasNonStrictJsonSyntax(text: String): Boolean = !McpStrictJsonScanner(text).isStrict()
+
+/** Any frame shape JSONObject would silently misread: trailing
+ * content, a duplicated member, or non-strict JSON syntax. */
+internal fun mcpFrameShapeRejected(text: String): Boolean {
+    return mcpHasTrailingFrameContent(text) || mcpDuplicateJsonMember(text) != null || mcpHasNonStrictJsonSyntax(text)
+}
+
+/** Lexical strict-JSON walk; see [mcpHasNonStrictJsonSyntax]. */
+private class McpStrictJsonScanner(
+    private val text: String,
+) {
+    private var index = 0
+
+    fun isStrict(): Boolean {
+        if (!value(0)) return false
+        skipWhitespace()
+        return index == text.length
+    }
+
+    private fun value(depth: Int): Boolean {
+        skipWhitespace()
+        if (depth > MAX_DEPTH) return false
+        return when (peek()) {
+            '{' -> obj(depth)
+            '[' -> array(depth)
+            '"' -> string()
+            't' -> literal("true")
+            'f' -> literal("false")
+            'n' -> literal("null")
+            else -> number()
+        }
+    }
+
+    private fun obj(depth: Int): Boolean {
+        index += 1
+        skipWhitespace()
+        if (consume('}')) return true
+        while (true) {
+            skipWhitespace()
+            if (!string()) return false
+            skipWhitespace()
+            if (!consume(':')) return false
+            if (!value(depth + 1)) return false
+            skipWhitespace()
+            if (consume('}')) return true
+            if (!consume(',')) return false
+        }
+    }
+
+    private fun array(depth: Int): Boolean {
+        index += 1
+        skipWhitespace()
+        if (consume(']')) return true
+        while (true) {
+            if (!value(depth + 1)) return false
+            skipWhitespace()
+            if (consume(']')) return true
+            if (!consume(',')) return false
+        }
+    }
+
+    private fun string(): Boolean {
+        if (!consume('"')) return false
+        while (index < text.length) {
+            val ch = text[index]
+            index += 1
+            when {
+                ch == '"' -> return true
+                ch == '\\' -> if (!escape()) return false
+                ch < ' ' -> return false
+            }
+        }
+        return false
+    }
+
+    private fun escape(): Boolean {
+        if (index >= text.length) return false
+        val esc = text[index]
+        index += 1
+        if (esc != 'u') return esc in "\"\\/bfnrt"
+        if (index + HEX_DIGITS > text.length) return false
+        val hex = text.substring(index, index + HEX_DIGITS)
+        index += HEX_DIGITS
+        return hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    }
+
+    private fun number(): Boolean {
+        consume('-')
+        if (!integerPart()) return false
+        if (consume('.') && !digits()) return false
+        if (peek() == 'e' || peek() == 'E') {
+            index += 1
+            if (peek() == '+' || peek() == '-') index += 1
+            if (!digits()) return false
+        }
+        return true
+    }
+
+    private fun integerPart(): Boolean {
+        val first = peek() ?: return false
+        if (first == '0') {
+            index += 1
+            return true
+        }
+        return first in '1'..'9' && digits()
+    }
+
+    private fun digits(): Boolean {
+        val start = index
+        while (index < text.length && text[index] in '0'..'9') index += 1
+        return index > start
+    }
+
+    private fun literal(word: String): Boolean {
+        if (!text.startsWith(word, index)) return false
+        index += word.length
+        return true
+    }
+
+    private fun consume(ch: Char): Boolean {
+        if (peek() != ch) return false
+        index += 1
+        return true
+    }
+
+    private fun skipWhitespace() {
+        while (index < text.length && text[index] in " \t\n\r") index += 1
+    }
+
+    private fun peek(): Char? = text.getOrNull(index)
+
+    private companion object {
+        const val MAX_DEPTH = 64
+        const val HEX_DIGITS = 4
     }
 }
 

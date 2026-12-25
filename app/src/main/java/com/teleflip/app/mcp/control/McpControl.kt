@@ -582,10 +582,9 @@ object McpControl {
         }
         val frame =
             try {
-                // JSONObject ignores trailing content / keeps last duplicate: reject both.
-                JSONObject(text).also {
-                    if (mcpHasTrailingFrameContent(text) || mcpDuplicateJsonMember(text) != null) throw IllegalArgumentException("frame shape")
-                }
+                // JSONObject ignores trailing content, keeps the last
+                // duplicate, and accepts non-JSON syntax: reject all.
+                JSONObject(text).also { if (mcpFrameShapeRejected(text)) throw IllegalArgumentException("frame shape") }
             } catch (_: Exception) {
                 // Not a JSON object: answer id-null, never drop silently (mcpUnparseableFrameError).
                 val parseError = mcpUnparseableFrameError(text)

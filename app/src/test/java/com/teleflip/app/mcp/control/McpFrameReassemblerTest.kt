@@ -476,22 +476,16 @@ class McpFrameReassemblerTest {
         // are invalid requests, the rest parse errors, both
         // answered with id null.
         val batch = -32600 to "invalid request: batch not supported"
-        assertEquals(batch, mcpUnparseableFrameError("[{\"id\":1,\"method\":\"status\"}]"))
-        assertEquals(batch, mcpUnparseableFrameError(" [] "))
+        listOf("[{\"id\":1,\"method\":\"status\"}]", " [] ").forEach { assertEquals(batch, mcpUnparseableFrameError(it)) }
         val notObject = -32600 to "invalid request: frame must be a JSON object"
-        assertEquals(notObject, mcpUnparseableFrameError("\"status\""))
-        assertEquals(notObject, mcpUnparseableFrameError("42"))
-        assertEquals(notObject, mcpUnparseableFrameError("-1.5e3"))
-        assertEquals(notObject, mcpUnparseableFrameError("true"))
-        assertEquals(notObject, mcpUnparseableFrameError("null"))
-        val parseError = -32700 to "parse error"
+        listOf("\"status\"", "42", "-1.5e3", "true", "null").forEach { assertEquals(notObject, mcpUnparseableFrameError(it)) }
+        val parseError = -32700 to "parse error: invalid JSON syntax"
         listOf("", "hello", "{bad json", "[{\"id\":1}", "NaN", "12x").forEach { assertEquals(parseError, mcpUnparseableFrameError(it)) }
         // JSONObject ignores everything after the first
         // closing brace, so trailing garbage dispatched and
         // a second concatenated frame vanished silently.
-        assertTrue(mcpHasTrailingFrameContent("""{"id":1,"method":"ping"} garbage"""))
-        assertTrue(mcpHasTrailingFrameContent("""{"id":1}{"id":2}"""))
-        assertTrue(mcpHasTrailingFrameContent(""" {"a":{"b":[1,2]}} x"""))
+        listOf("""{"id":1,"method":"ping"} garbage""", """{"id":1}{"id":2}""", """ {"a":{"b":[1,2]}} x""")
+            .forEach { assertTrue(mcpHasTrailingFrameContent(it)) }
         listOf("""{"id":1,"method":"ping"}""", " {\"id\":1} \n\t", """{"method":"a}b\"}c"}""", """{"id":1""", "[{\"id\":1}] x", "")
             .forEach { assertFalse(mcpHasTrailingFrameContent(it)) }
         assertEquals(-32700 to "parse error: trailing content", mcpUnparseableFrameError("""{"id":1} x"""))
@@ -504,6 +498,15 @@ class McpFrameReassemblerTest {
         listOf("""{"id":1,"method":"ping","params":{}}""", """{"a":{"x":1},"b":{"x":2}}""", """{"method":"a\",\"method\":\"b"}""", """{"id":1""", "")
             .forEach { assertEquals(null, mcpDuplicateJsonMember(it)) }
         assertEquals(-32700 to "parse error: duplicate member: method", mcpUnparseableFrameError("""{"method":"status","method":"command"}"""))
+        // org.json accepts non-JSON syntax (single quotes, unquoted names, trailing commas, comments, +1/01/.5/hex) and dispatched it; strict frames pass.
+        listOf("""{"id":1,"method":"ping","params":{}}""", " \t\r\n{\"a\":[1,-2.5E-3,\"x\"]} ", "{}").forEach { assertFalse(mcpHasNonStrictJsonSyntax(it)) }
+        listOf("""{"params":{"arguments":{"action":"back"}},"limit":-0}""", "{\"\\u0069d\":1}", "[]").forEach { assertFalse(mcpHasNonStrictJsonSyntax(it)) }
+        listOf("{'id':1,'method':'ping'}", "{id:1}", """{"method":ping}""", """{"id":1,}""", "[1,2,]").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
+        listOf("""{"id"=1}""", """{"id"=>1}""", """{"id":1;"method":"ping"}""", """{/*x*/"id":1}""").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
+        listOf("""{"id":+1}""", """{"id":01}""", """{"id":.5}""", """{"id":1.}""", """{"id":0x10}""").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
+        listOf("""{"id":NaN}""", """{"id":Infinity}""", """{"method":"a\xb"}""").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
+        listOf("{\"method\":\"a\\u12\"}", "{\"method\":\"a\nb\"}", "{\"id\":\u000C1}", "", "hello").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
+        assertEquals(parseError, mcpUnparseableFrameError("{'method':'ping'}"))
     }
 
     @Test
