@@ -315,7 +315,12 @@ class McpControlTest {
         // the handshake request means it never got past the
         // upgrade, and lastDecoded shows what actually arrived.
         val capturedBytes = synchronized(captured) { captured.size() }
-        val diag = "connects=${connectCount.get()} capturedBytes=$capturedBytes lastDecoded=$lastDecoded"
+        // The relay loop logs why each session died; without the
+        // event tail a reconnect loop is indistinguishable from
+        // starvation (CI #2411-#2413).
+        val diag =
+            "connects=${connectCount.get()} capturedBytes=$capturedBytes lastDecoded=$lastDecoded " +
+                "events=${McpControl.events(mockContext).takeLast(3)}"
         assertTrue("Expected app_ready first, got $frames ($diag)", frames.firstOrNull()?.contains("app_ready") == true)
         assertTrue(
             "Expected a keepalive ping on an idle relay, got $frames ($diag)",

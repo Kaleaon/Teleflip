@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import javax.net.ssl.SNIHostName
 
 class McpFrameReassemblerTest {
     private fun bytes(text: String): ByteArray = text.toByteArray(Charsets.UTF_8)
@@ -239,6 +240,17 @@ class McpFrameReassemblerTest {
         assertThrows(IllegalStateException::class.java) {
             validateMcpHandshake(handshakeHead(extra = "Sec-WebSocket-Extensions: permessage-deflate\r\n"), EXAMPLE_NONCE)
         }
+    }
+
+    @Test
+    fun relaySslParametersVerifyHostnameAndSendSni() {
+        // A raw SSLSocket does not verify the certificate
+        // against the host; without HTTPS endpoint identification
+        // any valid certificate could impersonate the relay and
+        // collect the room bearer token.
+        val params = mcpRelaySslParameters("relay.example.com")
+        assertEquals("HTTPS", params.endpointIdentificationAlgorithm)
+        assertEquals(listOf(SNIHostName("relay.example.com")), params.serverNames)
     }
 
     private fun handshakeHead(

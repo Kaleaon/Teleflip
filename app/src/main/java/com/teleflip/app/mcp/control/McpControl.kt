@@ -16,6 +16,7 @@ import java.util.Base64
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 /**
@@ -181,8 +182,11 @@ object McpControl {
         port: Int,
         connectTimeoutMs: Int,
     ): Socket {
-        val ssl = SSLSocketFactory.getDefault().createSocket()
+        val ssl = SSLSocketFactory.getDefault().createSocket() as SSLSocket
         try {
+            // Hostname verification + SNI: a raw SSLSocket does
+            // not check the certificate against the host itself.
+            ssl.sslParameters = mcpRelaySslParameters(host)
             ssl.connect(InetSocketAddress(host, port), connectTimeoutMs)
             return ssl
         } catch (e: Exception) {

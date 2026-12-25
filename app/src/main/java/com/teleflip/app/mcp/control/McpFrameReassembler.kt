@@ -6,6 +6,8 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.Base64
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLParameters
 
 /**
  * Reassembles fragmented WebSocket data messages for the MCP
@@ -240,3 +242,21 @@ internal fun validateMcpHandshake(
     check("sec-websocket-extensions" !in headers) { "relay selected an unoffered extension" }
     check("sec-websocket-protocol" !in headers) { "relay selected an unoffered subprotocol" }
 }
+
+/**
+ * TLS parameters for the relay socket. A raw SSLSocket verifies
+ * the certificate chain but NOT the hostname (that check is
+ * HttpsURLConnection's, or the app's when it sets endpoint
+ * identification), so without this any host holding any valid
+ * certificate could impersonate the relay -- and the first
+ * thing the app sends it is the room's bearer token, after
+ * which the impostor can issue navigation commands. HTTPS
+ * endpoint identification makes the handshake fail unless the
+ * certificate is valid for [host]; the explicit SNI name keeps
+ * virtual-hosted relays routing to the right certificate.
+ */
+internal fun mcpRelaySslParameters(host: String): SSLParameters =
+    SSLParameters().apply {
+        endpointIdentificationAlgorithm = "HTTPS"
+        serverNames = listOf(SNIHostName(host))
+    }
