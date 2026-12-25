@@ -593,11 +593,12 @@ object McpControl {
                 return
             }
         // Control frames are judged by raw shape, never
-        // optString/optBoolean coercion, and a frame carrying
-        // an id or method is a request, never control -- its
-        // stray "type" is the request guard's unknown member,
-        // answered under its id (see mcpRelayControl).
-        val control = mcpRelayControl(frame.opt("type"), frame.opt("online"), frame.has("id") || frame.has("method"))
+        // optString/optBoolean coercion, and a JSON-RPC-shaped
+        // frame is never control -- its stray "type" is the
+        // request guard's unknown member, answered under its
+        // id, or the response guard's ignore (see
+        // mcpRelayControl/mcpIsJsonRpcShaped).
+        val control = mcpRelayControl(frame.opt("type"), frame.opt("online"), mcpIsJsonRpcShaped(frame.keys().asSequence().toList()))
         if (control != McpRelayControl.NONE) return handleRelayControl(output, sessionGen, control)
         // A response (result/error, no method) is never
         // answered: a reply to one could ping-pong

@@ -661,12 +661,22 @@ class McpFrameReassemblerTest {
         listOf<Any?>("true", null).forEach { assertEquals(McpRelayControl.PEER_MALFORMED, mcpRelayControl("relay_peer", it)) }
         listOf("ping" to McpRelayControl.PING, "pong" to McpRelayControl.PONG).forEach { assertEquals(it.second, mcpRelayControl(it.first, null)) }
         listOf<Any?>(null, 123, "status").forEach { assertEquals(McpRelayControl.NONE, mcpRelayControl(it, true)) }
-        // Request-shaped (id or method present): never control,
-        // whatever "type" says; pure control is unchanged.
+        // JSON-RPC-shaped (any of jsonrpc/id/method/params/
+        // result/error present): never control, whatever
+        // "type" says -- a response-shaped ping must not pong
+        // and a response-shaped relay_peer must not flip
+        // presence. Pure control, extra relay fields included,
+        // is unchanged.
         listOf("ping" to null, "pong" to null, "relay_peer" to true, "relay_peer" to false).forEach { (type, online) ->
-            assertEquals(McpRelayControl.NONE, mcpRelayControl(type, online, requestShaped = true))
+            assertEquals(McpRelayControl.NONE, mcpRelayControl(type, online, jsonRpcShaped = true))
         }
-        assertEquals(McpRelayControl.PING, mcpRelayControl("ping", null, requestShaped = false))
+        assertEquals(McpRelayControl.PING, mcpRelayControl("ping", null, jsonRpcShaped = false))
+        listOf("jsonrpc", "id", "method", "params", "result", "error").forEach {
+            assertEquals(true, mcpIsJsonRpcShaped(listOf("type", it)))
+        }
+        listOf(listOf("type"), listOf("type", "online"), listOf("type", "peer"), emptyList()).forEach {
+            assertEquals(false, mcpIsJsonRpcShaped(it))
+        }
     }
 
     @Test

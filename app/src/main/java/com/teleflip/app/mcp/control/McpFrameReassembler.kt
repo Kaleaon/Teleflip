@@ -1217,26 +1217,39 @@ internal enum class McpRelayControl { PEER_ON, PEER_OFF, PEER_MALFORMED, PING, P
  * with that type is [McpRelayControl.PEER_MALFORMED].
  * JSON-RPC frames (no string type, or an unknown one) are
  * [McpRelayControl.NONE] and fall through to dispatch. A
- * request-shaped frame ([requestShaped]: it carries an id
- * or a method) is never a control frame either, whatever
- * its "type" says: control was judged first, so a request
- * that also carried "type":"ping" got a pong while the
- * request itself vanished with no reply under its id, and
+ * JSON-RPC-shaped frame ([jsonRpcShaped]: it carries any
+ * of jsonrpc/id/method/params/result/error, see
+ * [mcpIsJsonRpcShaped]) is never a control frame either,
+ * whatever its "type" says: control was judged first, so a
+ * request that also carried "type":"ping" got a pong while
+ * the request itself vanished with no reply under its id,
  * one carrying "type":"relay_peer" flipped reported agent
- * presence instead of being answered. Falling through as
+ * presence instead of being answered, and a response-shaped
+ * frame ("result"/"error", no id or method) carrying either
+ * type likewise ponged or flipped presence instead of
+ * reaching the response-frame ignore. Falling through as
  * NONE lets the request guard reject the stray "type" as
- * an unknown member, id echoed; the relay's own control
- * frames carry neither id nor method and are unchanged.
+ * an unknown member, id echoed, and the response guard
+ * ignore responses; the relay's own control frames carry
+ * no JSON-RPC member and are unchanged, extra relay fields
+ * included.
  */
 internal fun mcpRelayControl(
     type: Any?,
     online: Any?,
-    requestShaped: Boolean = false,
+    jsonRpcShaped: Boolean = false,
 ): McpRelayControl =
     when {
-        requestShaped -> McpRelayControl.NONE
+        jsonRpcShaped -> McpRelayControl.NONE
         else -> mcpRelayControlType(type, online)
     }
+
+/** Whether [keys] name a JSON-RPC frame: any of the six
+ * request/response members. Relay control frames carry
+ * none of them. */
+internal fun mcpIsJsonRpcShaped(keys: Collection<String>): Boolean = keys.any { it in MCP_JSON_RPC_MEMBERS }
+
+private val MCP_JSON_RPC_MEMBERS = setOf("jsonrpc", "id", "method", "params", "result", "error")
 
 private fun mcpRelayControlType(
     type: Any?,
