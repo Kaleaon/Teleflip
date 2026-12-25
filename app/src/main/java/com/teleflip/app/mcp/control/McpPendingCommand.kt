@@ -26,11 +26,28 @@ internal class McpPendingCommand {
     @Volatile
     private var result: Boolean = false
 
-    /** Main-thread side. Returns false when already cancelled. */
+    /**
+     * Why the block failed, when it threw instead of returning.
+     * Read only after [awaitResult] returns non-null.
+     */
+    @Volatile
+    var failure: String? = null
+        private set
+
+    /**
+     * Main-thread side. Returns false when already cancelled.
+     * A throwing block is captured into [failure], never
+     * rethrown: this runs inside a Handler.post on the UI
+     * thread, where an uncaught exception crashes the whole
+     * app over one agent navigation command.
+     */
     fun run(block: () -> Boolean): Boolean {
         if (!state.compareAndSet(PENDING, RUNNING)) return false
         try {
             result = block()
+        } catch (e: Exception) {
+            failure = e.message ?: e.javaClass.simpleName
+            result = false
         } finally {
             state.set(FINISHED)
             finished.countDown()

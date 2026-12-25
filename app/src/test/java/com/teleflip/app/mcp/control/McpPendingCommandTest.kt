@@ -72,14 +72,14 @@ class McpPendingCommandTest {
     }
 
     @Test
-    fun exceptionInBlockStillReleasesWaiter() {
+    fun exceptionInBlockIsCapturedNotThrownOnMainThread() {
+        // Regression: run() rethrew into the Handler.post lambda
+        // on the UI thread, where an uncaught exception crashes
+        // the whole app over one agent navigation command. The
+        // failure must come back as data for the relay reply.
         val pending = McpPendingCommand()
-        try {
-            pending.run { error("navigate blew up") }
-        } catch (ignored: IllegalStateException) {
-            // Expected: the main-thread caller sees it; the relay
-            // waiter must not hang on the latch.
-        }
+        assertTrue(pending.run { error("navigate blew up") })
         assertEquals(false, pending.awaitResult(1_000L))
+        assertEquals("navigate blew up", pending.failure)
     }
 }

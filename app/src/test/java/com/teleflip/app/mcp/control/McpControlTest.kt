@@ -355,7 +355,16 @@ class McpControlTest {
     private fun decodedTextFrames(captured: ByteArrayOutputStream): List<String> {
         val wire = synchronized(captured) { captured.toByteArray() }
         val frames = mutableListOf<String>()
+        // The captured stream starts with the plain-HTTP upgrade
+        // request; decoding it as WebSocket frames produced a
+        // garbage first frame (and only resynced by luck), which
+        // failed CI #2404. Skip to the first real frame.
         var pos = 0
+        if (wire.size >= 4 && String(wire, 0, 4, Charsets.UTF_8) == "GET ") {
+            val headEnd = String(wire, Charsets.UTF_8).indexOf("\r\n\r\n")
+            if (headEnd < 0) return frames
+            pos = headEnd + 4
+        }
         while (pos + 2 <= wire.size) {
             val lenCode = wire[pos + 1].toInt() and 0x7F
             val (len, maskOffset) =

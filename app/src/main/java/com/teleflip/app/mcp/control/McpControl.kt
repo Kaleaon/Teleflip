@@ -663,15 +663,18 @@ object McpControl {
         mainHandler.post { pending.run { host?.navigate(action) ?: false } }
         val outcome = pending.awaitResult(commandTimeoutMs)
         val done = outcome ?: false
+        val failure = pending.failure
         val verdict =
             when {
                 outcome == null -> "timed out, cancelled"
+                failure != null -> "failed: $failure"
                 done -> "done"
                 else -> "no host"
             }
         log("command $action -> $verdict (screen ${screenName()})")
         return JSONObject().put("action", action).put("done", done)
             .put("timedOut", outcome == null).put("screen", screenName())
+            .apply { failure?.let { put("error", it) } }
     }
 
     private fun toolsListJson(): JSONObject {
