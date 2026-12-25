@@ -1,6 +1,7 @@
 package com.teleflip.app.mcp.control
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -116,7 +117,46 @@ class McpFrameReassemblerTest {
         assertNull(reassembler.accept(fin = true, opcode = PONG, payload = bytes("x")))
     }
 
+    @Test
+    fun validHandshakePasses() {
+        // RFC 6455 section 1.3 worked example key/accept pair.
+        assertEquals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", mcpWebSocketAccept(EXAMPLE_KEY))
+        validateMcpHandshake(handshakeHead(), EXAMPLE_KEY)
+    }
+
+    @Test
+    fun invalidHandshakesThrow() {
+        // A 401 whose head merely contains " 101" passed the old
+        // substring check; so did a 101 with a wrong accept, a
+        // missing Connection token, or an unoffered extension.
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpHandshake(
+                handshakeHead(status = "HTTP/1.1 401 Unauthorized", extra = "X-Trace: node 101\r\n"),
+                EXAMPLE_KEY,
+            )
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpHandshake(handshakeHead(accept = "AAAAAAAAAAAAAAAAAAAAAAAAAAA="), EXAMPLE_KEY)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpHandshake(handshakeHead(connection = "keep-alive"), EXAMPLE_KEY)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpHandshake(handshakeHead(extra = "Sec-WebSocket-Extensions: permessage-deflate\r\n"), EXAMPLE_KEY)
+        }
+    }
+
+    private fun handshakeHead(
+        status: String = "HTTP/1.1 101 Switching Protocols",
+        connection: String = "Upgrade",
+        accept: String = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=",
+        extra: String = "",
+    ): String =
+        "$status\r\nUpgrade: websocket\r\nConnection: $connection\r\n" +
+            "Sec-WebSocket-Accept: $accept\r\n$extra\r\n"
+
     private companion object {
+        const val EXAMPLE_KEY = "dGhlIHNhbXBsZSBub25jZQ=="
         const val MAX = 256 * 1024
         const val CONTINUATION = 0
         const val TEXT = 1

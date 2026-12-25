@@ -214,7 +214,6 @@ class McpControlTest {
         // so on a quiet relay the blocking read never woke to send
         // it and the session died at the socket timeout instead.
         val captured = ByteArrayOutputStream()
-        val handshake = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n".toByteArray(Charsets.UTF_8)
         McpControl.initialBackoffMs = 50L
         McpControl.relayReadTickMs = 10
         McpControl.keepalivePingMs = 50L
@@ -232,8 +231,12 @@ class McpControlTest {
                 override fun getInputStream(): InputStream =
                     object : InputStream() {
                         private var pos = 0
+                        private var handshake: ByteArray? = null
+
+                        private fun handshakeBytes(): ByteArray = handshake ?: handshakeResponse(captured).also { handshake = it }
 
                         override fun read(): Int {
+                            val handshake = handshakeBytes()
                             if (pos < handshake.size) return handshake[pos++].toInt() and 0xFF
                             Thread.sleep(5L)
                             throw java.net.SocketTimeoutException("idle tick")
@@ -246,6 +249,7 @@ class McpControlTest {
                         ): Int {
                             // Recv semantics: hand back the handshake
                             // bytes that are there, then idle-timeout.
+                            val handshake = handshakeBytes()
                             if (pos >= handshake.size) {
                                 Thread.sleep(5L)
                                 throw java.net.SocketTimeoutException("idle tick")
@@ -275,7 +279,14 @@ class McpControlTest {
         }
 
         McpControl.enable(mockContext)
-        waitUntil(3_000L) { decodedTextFrames(captured).any { it.contains("\"ping\"") } }
+        // Wait for a clean decode, not just a ping: a snapshot
+        // taken mid-frame/reconnect can decode garbage first
+        // (CI #2407 flake, 1/5221 on slice 693).
+        waitUntil(3_000L) {
+            val decoded = decodedTextFrames(captured)
+            decoded.firstOrNull()?.contains("app_ready") == true &&
+                decoded.any { it.contains("\"ping\"") }
+        }
         val frames = decodedTextFrames(captured)
         assertTrue("Expected app_ready first, got $frames", frames.firstOrNull()?.contains("app_ready") == true)
         assertTrue("Expected a keepalive ping on an idle relay, got $frames", frames.any { it.contains("\"ping\"") })
@@ -289,7 +300,7 @@ class McpControlTest {
         // every time, so a relay that accepts then drops the app
         // was redialed at that interval forever. Backoff must keep
         // doubling until a session actually stays up.
-        val handshake = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n".toByteArray(Charsets.UTF_8)
+        val captured = ByteArrayOutputStream()
         val connectCount = AtomicInteger(0)
         McpControl.initialBackoffMs = 40L
         McpControl.stableSessionMs = 60_000L
@@ -309,14 +320,21 @@ class McpControlTest {
                 override fun getInputStream(): InputStream =
                     object : InputStream() {
                         private var pos = 0
+                        private var handshake: ByteArray? = null
 
-                        override fun read(): Int = if (pos < handshake.size) handshake[pos++].toInt() and 0xFF else -1
+                        private fun handshakeBytes(): ByteArray = handshake ?: handshakeResponse(captured).also { handshake = it }
+
+                        override fun read(): Int {
+                            val handshake = handshakeBytes()
+                            return if (pos < handshake.size) handshake[pos++].toInt() and 0xFF else -1
+                        }
 
                         override fun read(
                             b: ByteArray,
                             off: Int,
                             len: Int,
                         ): Int {
+                            val handshake = handshakeBytes()
                             if (pos >= handshake.size) return -1
                             val count = minOf(len, handshake.size - pos)
                             System.arraycopy(handshake, pos, b, off, count)
@@ -327,13 +345,17 @@ class McpControlTest {
 
                 override fun getOutputStream(): OutputStream =
                     object : OutputStream() {
-                        override fun write(b: Int) = Unit
+                        override fun write(b: Int) {
+                            synchronized(captured) { captured.write(b) }
+                        }
 
                         override fun write(
                             b: ByteArray,
                             off: Int,
                             len: Int,
-                        ) = Unit
+                        ) {
+                            synchronized(captured) { captured.write(b, off, len) }
+                        }
                     }
             }
         }
@@ -393,6 +415,21 @@ class McpControlTest {
         )
         assertEquals(1, navigations.get())
         McpControl.disable()
+    }
+
+    // A real relay answers the upgrade with Sec-WebSocket-Accept
+    // derived from the key in the captured request; the client
+    // now validates it, so the fakes must do the same.
+    private fun handshakeResponse(captured: ByteArrayOutputStream): ByteArray {
+        val request = synchronized(captured) { String(captured.toByteArray(), Charsets.UTF_8) }
+        val key =
+            request.lineSequence()
+                .firstOrNull { it.startsWith("Sec-WebSocket-Key:") }
+                ?.substringAfter(':')?.trim().orEmpty()
+        return (
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n" +
+                "Connection: Upgrade\r\nSec-WebSocket-Accept: ${mcpWebSocketAccept(key)}\r\n\r\n"
+        ).toByteArray(Charsets.UTF_8)
     }
 
     private fun decodedTextFrames(captured: ByteArrayOutputStream): List<String> {

@@ -1,6 +1,8 @@
 package com.teleflip.app.mcp.control
 
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.Base64
 
 /**
  * Reassembles fragmented WebSocket data messages for the MCP
@@ -112,4 +114,59 @@ internal fun validateMcpServerFrame(
         }
         else -> error("unknown opcode: $opcode")
     }
+}
+
+/** Sec-WebSocket-Accept value for [key] (RFC 6455 section 4.2.2). */
+internal fun mcpWebSocketAccept(key: String): String {
+    val digest = MessageDigest.getInstance("SHA-1")
+    val hashed = digest.digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray(Charsets.UTF_8))
+    return Base64.getEncoder().encodeToString(hashed)
+}
+
+/**
+ * Validate the relay's opening handshake response (RFC 6455
+ * section 4.2.2). Before this check any response head containing
+ * " 101" anywhere -- an error page, a proxy notice, a header
+ * value -- was treated as a successful upgrade, so the app sent
+ * its app_ready frame into a plain HTTP stream and then parsed
+ * whatever came back as WebSocket frames. The status line must
+ * be exactly HTTP/1.1 101, Upgrade/Connection must carry the
+ * websocket/Upgrade tokens, Sec-WebSocket-Accept must match the
+ * key this session sent (proving the peer actually performed
+ * the WebSocket handshake), and the server must not select an
+ * extension or subprotocol that was never offered. Throws
+ * [IllegalStateException], which the relay loop already treats
+ * as a lost connection and reconnects from.
+ */
+internal fun validateMcpHandshake(
+    head: String,
+    key: String,
+) {
+    val lines = head.split("\r\n")
+    val status = lines.firstOrNull().orEmpty().split(" ")
+    check(status.size >= 2 && status[0] == "HTTP/1.1" && status[1] == "101") {
+        "relay refused upgrade: ${lines.firstOrNull()}"
+    }
+    val headers = mutableMapOf<String, MutableList<String>>()
+    for (line in lines.drop(1)) {
+        val colon = line.indexOf(':')
+        if (colon <= 0) continue
+        val name = line.substring(0, colon).trim().lowercase()
+        headers.getOrPut(name) { mutableListOf() }.add(line.substring(colon + 1).trim())
+    }
+
+    fun hasToken(
+        name: String,
+        token: String,
+    ): Boolean =
+        headers[name].orEmpty().any { value ->
+            value.split(',').any { it.trim().equals(token, ignoreCase = true) }
+        }
+    check(hasToken("upgrade", "websocket")) { "relay handshake missing Upgrade: websocket" }
+    check(hasToken("connection", "upgrade")) { "relay handshake missing Connection: Upgrade" }
+    check(headers["sec-websocket-accept"].orEmpty().any { it == mcpWebSocketAccept(key) }) {
+        "relay handshake Sec-WebSocket-Accept mismatch"
+    }
+    check("sec-websocket-extensions" !in headers) { "relay selected an unoffered extension" }
+    check("sec-websocket-protocol" !in headers) { "relay selected an unoffered subprotocol" }
 }

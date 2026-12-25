@@ -406,7 +406,7 @@ object McpControl {
             head.append(next.toChar())
             if (head.length > 8192) error("relay handshake too large")
         }
-        if (!head.contains(" 101")) error("relay refused upgrade: ${head.lineSequence().firstOrNull()}")
+        validateMcpHandshake(head.toString(), key)
     }
 
     private class Frame(
