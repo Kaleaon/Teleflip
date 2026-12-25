@@ -636,6 +636,36 @@ internal fun mcpIsResponseFrame(
     hasError: Boolean,
 ): Boolean = !hasMethod && (hasResult || hasError)
 
+/**
+ * The event-log line for a frame with no id: a JSON-RPC
+ * notification, judged by its raw [method]. Notifications are
+ * never answered and never dispatched -- a "command" or
+ * "tools/call" sent without an id must not navigate -- but
+ * dropping them silently (the old path) hid both the standard
+ * MCP handshake step, notifications/initialized, and any
+ * mis-sent command, leaving nothing in the diagnostic log to
+ * explain why nothing happened. The two notifications this
+ * server understands by name are logged as themselves; any
+ * other string method is logged ignored with the name bounded
+ * ([mcpBoundedEcho], since it comes straight from the peer's
+ * frame); a missing, empty, or non-string method is a
+ * malformed frame, logged as such. A cancelled notification's
+ * params are never echoed: this server sends no requests, so
+ * there is no request id of its own to match.
+ */
+internal fun mcpNotificationLog(method: Any?): String =
+    when (method) {
+        "notifications/initialized" -> "agent initialized"
+        "notifications/cancelled" -> "agent cancelled a request"
+        is String ->
+            if (method.isEmpty()) {
+                "ignored malformed notification frame"
+            } else {
+                "ignored notification: ${mcpBoundedEcho(method)}"
+            }
+        else -> "ignored malformed notification frame"
+    }
+
 /** The JSON-RPC error code for a dispatch failure: invalid
  * params ([mcpInnerParamsError], thrown as
  * [IllegalArgumentException]) is -32602, anything else the

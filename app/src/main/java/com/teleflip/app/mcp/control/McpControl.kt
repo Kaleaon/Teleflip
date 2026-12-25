@@ -603,7 +603,14 @@ object McpControl {
         if (mcpIsResponseFrame(frame.has("method"), frame.has("result"), frame.has("error"))) {
             return log("ignored JSON-RPC response frame")
         }
-        if (!frame.has("id")) return
+        // No id: a JSON-RPC notification. Never answered and
+        // never dispatched -- a command sent as a notification
+        // must not navigate -- but no longer silently dropped
+        // either: notifications/initialized is the standard MCP
+        // handshake step, and an unexplained vanish made a
+        // mis-sent command undebuggable (see
+        // mcpNotificationLog).
+        if (!frame.has("id")) return log(mcpNotificationLog(frame.opt("method")))
         val rawId = frame.get("id")
         // Only a well-formed request may dispatch: a legal id
         // (string/number/null), a "2.0" version when present, a

@@ -637,6 +637,29 @@ class McpFrameReassemblerTest {
         }
     }
 
+    @Test
+    fun notificationFramesAreLoggedNotDispatched() {
+        // The standard MCP handshake step and cancellation are
+        // named; neither is answered or dispatched.
+        assertEquals("agent initialized", mcpNotificationLog("notifications/initialized"))
+        assertEquals("agent cancelled a request", mcpNotificationLog("notifications/cancelled"))
+        // Any other string method -- including a command sent
+        // without an id, which must never navigate -- is logged
+        // ignored, name bounded like every peer echo.
+        assertEquals("ignored notification: command", mcpNotificationLog("command"))
+        assertEquals("ignored notification: notifications/progress", mcpNotificationLog("notifications/progress"))
+        assertEquals("ignored notification: " + "x".repeat(61) + "...", mcpNotificationLog("x".repeat(200)))
+        // Missing, empty, or non-string method: malformed. The
+        // explicit JSON null sentinel arrives as a non-null
+        // object from JSONObject.opt, judged like any other
+        // non-string here.
+        assertEquals("ignored malformed notification frame", mcpNotificationLog(null))
+        assertEquals("ignored malformed notification frame", mcpNotificationLog(""))
+        assertEquals("ignored malformed notification frame", mcpNotificationLog(2))
+        assertEquals("ignored malformed notification frame", mcpNotificationLog(true))
+        assertEquals("ignored malformed notification frame", mcpNotificationLog(mapOf("method" to "command")))
+    }
+
     private fun handshakeHead(
         status: String = "HTTP/1.1 101 Switching Protocols",
         connection: String = "Upgrade",
