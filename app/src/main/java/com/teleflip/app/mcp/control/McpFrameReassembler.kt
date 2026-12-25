@@ -368,7 +368,13 @@ internal fun mcpEchoableJsonRpcId(
  * as if it were a 2.0 request, navigation included. A missing
  * member ([version] null from JSONObject.opt, as opposed to
  * the explicit JSON null sentinel) stays tolerated for the
- * simple clients the connection block invites.
+ * simple clients the connection block invites. A top-level
+ * member outside jsonrpc/id/method/params is likewise an
+ * invalid request, never silently ignored: a typo'd "param"
+ * dropped the real params on the floor while status still
+ * answered, and a request carrying result/error members is
+ * not a request at all. The offending member is named,
+ * echoed bounded ([mcpBoundedEcho]).
  */
 internal fun mcpJsonRpcRequestError(
     version: Any?,
@@ -376,14 +382,18 @@ internal fun mcpJsonRpcRequestError(
     method: Any?,
     paramsPresent: Boolean,
     paramsIsObject: Boolean,
-): Pair<Int, String>? =
-    when {
+    frameKeys: Collection<String> = emptyList(),
+): Pair<Int, String>? {
+    val unknownMember = frameKeys.firstOrNull { it !in setOf("jsonrpc", "id", "method", "params") }
+    return when {
         !idValid -> -32600 to "invalid id"
         version != null && version != "2.0" -> -32600 to "invalid jsonrpc version"
         method !is String -> -32600 to "invalid method"
         paramsPresent && !paramsIsObject -> -32602 to "invalid params"
+        unknownMember != null -> -32600 to "unknown member: ${mcpBoundedEcho(unknownMember)}"
         else -> null
     }
+}
 
 /** The id to put on an error reply: the legal [id], else the
  * caller's JSON null sentinel for an invalid-id request. */
@@ -636,8 +646,9 @@ internal fun mcpEventsLimit(
  * old path, since a response has no method) would itself be
  * a response the peer could answer in turn, ping-ponging
  * error replies over the relay. Responses are ignored
- * outright. A frame with a method is a request even if it
- * also carries result/error members, and a frame with
+ * outright. A frame with a method is request-shaped even if
+ * it also carries result/error members (the request guard
+ * then rejects those as unknown members), and a frame with
  * neither method nor result/error stays the invalid request
  * [mcpJsonRpcRequestError] rejects.
  */

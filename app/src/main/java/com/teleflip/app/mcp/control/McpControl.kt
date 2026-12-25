@@ -614,15 +614,15 @@ object McpControl {
         val rawId = frame.get("id")
         // Only a well-formed request may dispatch: a legal id
         // (string/number/null), a "2.0" version when present, a
-        // string method, and object
-        // params when present. Anything else is answered as an
+        // string method, object params when present, and no
+        // top-level member outside jsonrpc/id/method/params.
+        // Anything else is answered as an
         // invalid request (id null when the id itself is bad,
         // per spec) and never runs a command -- optString /
         // optJSONObject would otherwise coerce or silently
         // substitute empty params (see mcpJsonRpcRequestError).
         val id = if (rawId == JSONObject.NULL) rawId else mcpEchoableJsonRpcId(rawId)
-        val requestError =
-            mcpJsonRpcRequestError(frame.opt("jsonrpc"), id != null, frame.opt("method"), frame.has("params"), frame.optJSONObject("params") != null)
+        val requestError = mcpFrameRequestError(frame, id)
         if (requestError != null) {
             log("ignored frame with ${requestError.second}")
             val error = JSONObject().put("code", requestError.first).put("message", requestError.second)
@@ -869,3 +869,19 @@ private fun requireDispatchShape(
 // A params/arguments object's keys as a list, for the
 // unknown-key guard (see mcpUnknownKeysError).
 private fun mcpJsonKeys(obj: JSONObject?): List<String> = obj?.keys()?.asSequence()?.toList().orEmpty()
+
+// The request-shape verdict for one frame (see
+// mcpJsonRpcRequestError). Top-level so McpControl's
+// LargeClass budget is spent on the relay, not shape plumbing.
+private fun mcpFrameRequestError(
+    frame: JSONObject,
+    id: Any?,
+): Pair<Int, String>? =
+    mcpJsonRpcRequestError(
+        frame.opt("jsonrpc"),
+        id != null,
+        frame.opt("method"),
+        frame.has("params"),
+        frame.optJSONObject("params") != null,
+        mcpJsonKeys(frame),
+    )

@@ -420,6 +420,55 @@ class McpFrameReassemblerTest {
         assertEquals(invalidMethod, mcpJsonRpcRequestError(null, idValid = true, 123, paramsPresent = true, paramsIsObject = false))
         assertEquals(7, mcpJsonRpcReplyId(7, "null-sentinel"))
         assertEquals("null-sentinel", mcpJsonRpcReplyId(null, "null-sentinel"))
+        // A top-level member outside jsonrpc/id/method/params
+        // was silently ignored: a typo'd "param" dropped the
+        // real params while status still answered, and a
+        // request carrying result/error dispatched as a
+        // command. Known members pass; anything else is an
+        // invalid request naming the member, echoed bounded.
+        assertNull(
+            mcpJsonRpcRequestError(
+                "2.0",
+                idValid = true,
+                "status",
+                paramsPresent = true,
+                paramsIsObject = true,
+                frameKeys = listOf("jsonrpc", "id", "method", "params"),
+            ),
+        )
+        assertEquals(
+            -32600 to "unknown member: param",
+            mcpJsonRpcRequestError(
+                null,
+                idValid = true,
+                "status",
+                paramsPresent = false,
+                paramsIsObject = false,
+                frameKeys = listOf("id", "method", "param"),
+            ),
+        )
+        assertEquals(
+            -32600 to "unknown member: result",
+            mcpJsonRpcRequestError(
+                null,
+                idValid = true,
+                "command",
+                paramsPresent = true,
+                paramsIsObject = true,
+                frameKeys = listOf("id", "method", "params", "result"),
+            ),
+        )
+        assertEquals(
+            -32600 to "unknown member: " + "x".repeat(61) + "...",
+            mcpJsonRpcRequestError(
+                null,
+                idValid = true,
+                "status",
+                paramsPresent = false,
+                paramsIsObject = false,
+                frameKeys = listOf("id", "method", "x".repeat(200)),
+            ),
+        )
     }
 
     @Test
@@ -667,8 +716,10 @@ class McpFrameReassemblerTest {
         assertEquals(true, mcpIsResponseFrame(false, true, false))
         assertEquals(true, mcpIsResponseFrame(false, false, true))
         assertEquals(true, mcpIsResponseFrame(false, true, true))
-        // A method makes it a request, whatever else rides
-        // along; neither method nor result/error stays the
+        // A method makes it request-shaped, whatever else
+        // rides along (the request guard rejects result/error
+        // as unknown members); neither method nor
+        // result/error stays the
         // invalid request the request guard rejects.
         assertEquals(false, mcpIsResponseFrame(true, true, false))
         assertEquals(false, mcpIsResponseFrame(true, false, true))
