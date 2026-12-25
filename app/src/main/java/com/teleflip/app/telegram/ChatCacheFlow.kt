@@ -166,15 +166,20 @@ class ChatCacheFlow(
     }
 
     private fun onSnapshotFailure(e: Exception) {
-        if (!ChatCacheSnapshotFailurePolicy.isStorageFull(e.message)) {
-            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+        // Classify on the whole cause chain and report the chain:
+        // the errno text can ride on a wrapped cause, and a bare
+        // "(I/O error)" top message hid the full-volume condition
+        // from both the backoff and triage (Dec 24 2026, 20:19 CST).
+        val detail = ChatCacheSnapshotFailurePolicy.failureDetail(e)
+        if (!ChatCacheSnapshotFailurePolicy.isStorageFull(e)) {
+            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: $detail")
             return
         }
         val now = clockMs()
         lastStorageFullFailureAtMs = now
         if (ChatCacheSnapshotFailurePolicy.shouldReport(lastStorageFullReportAtMs, now)) {
             lastStorageFullReportAtMs = now
-            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: ${e.message}")
+            com.teleflip.app.report.AdbReporter.reportError(tag, "Chat cache snapshot failed: $detail")
         }
     }
 

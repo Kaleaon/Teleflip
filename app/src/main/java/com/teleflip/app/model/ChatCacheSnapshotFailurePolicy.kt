@@ -12,6 +12,16 @@ import java.util.Locale
  * the write at most every [RETRY_INTERVAL_MS] and file at most one
  * report per [REPORT_INTERVAL_MS]. Non-storage failures are not
  * this policy's business and keep reporting as before.
+ *
+ * Dec 24 2026, 20:19 CST follow-up: the same full SD volume then
+ * failed both writers five times in 34 s with only a generic
+ * "(I/O error)" suffix — the errno rendering Android gives a
+ * tmp-file create on that card — so the message-only ENOSPC check
+ * never engaged and every emission reported again. Classification
+ * therefore walks the cause chain and also treats that generic
+ * I/O rendering as a storage condition: whatever the card's exact
+ * errno, retrying and re-reporting on every emission is never the
+ * right response to a snapshot write the volume keeps refusing.
  */
 object ChatCacheSnapshotFailurePolicy {
     /** Minimum gap between snapshot attempts after a storage-full failure. */
@@ -23,8 +33,47 @@ object ChatCacheSnapshotFailurePolicy {
     /** True when [message] is the OS refusing a write for lack of space. */
     fun isStorageFull(message: String?): Boolean {
         val text = message?.lowercase(Locale.ROOT) ?: return false
-        return "enospc" in text || "no space left on device" in text
+        return "enospc" in text ||
+            "no space left on device" in text ||
+            "(i/o error)" in text
     }
+
+    /**
+     * True when [error] or any cause under it is a storage-full
+     * refusal. The errno text often rides on the wrapped cause
+     * (ErrnoException under an IOException), not the top message,
+     * so the whole chain is checked. Bounded and cycle-safe: a
+     * malformed cause loop must not hang the snapshot writer.
+     */
+    fun isStorageFull(error: Throwable?): Boolean {
+        var current = error
+        var depth = 0
+        while (current != null && depth < MAX_CAUSE_DEPTH) {
+            if (isStorageFull(current.message)) return true
+            current = current.cause?.takeIf { it !== current }
+            depth++
+        }
+        return false
+    }
+
+    /**
+     * One-line "ClassName: message <- caused by ..." rendering of
+     * [error] for the error report, so triage sees the errno the
+     * top-level message dropped instead of a bare "(I/O error)".
+     */
+    fun failureDetail(error: Throwable): String {
+        val parts = mutableListOf<String>()
+        var current: Throwable? = error
+        while (current != null && parts.size < MAX_CAUSE_DEPTH) {
+            val name = current.javaClass.simpleName
+            val message = current.message
+            parts += if (message.isNullOrBlank()) name else "$name: $message"
+            current = current.cause?.takeIf { it !== current }
+        }
+        return parts.joinToString(" <- caused by ")
+    }
+
+    private const val MAX_CAUSE_DEPTH = 8
 
     /**
      * True when a snapshot attempt may run: never failed storage-full
