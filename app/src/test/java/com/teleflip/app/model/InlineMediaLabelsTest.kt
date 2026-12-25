@@ -44,6 +44,29 @@ class InlineMediaLabelsTest {
         assertEquals("1280×960 • progressive", InlinePhotoLabel.subtitle("", width = 1280, height = 960, sizeType = "xx", progressiveSizesCount = 1))
         assertEquals("Photo Desc", InlinePhotoLabel.subtitle("Photo Desc", sizesCount = -1, sizeType = "1", progressiveSizesCount = -2))
         assertEquals("Photo Desc • downloading", InlinePhotoLabel.subtitle("Photo Desc", isDownloading = true))
+        assertEquals(
+            "Photo Desc • 128 KB • downloading 25%",
+            InlinePhotoLabel.subtitle(
+                "Photo Desc",
+                isDownloading = true,
+                sizeBytes = 131_072L,
+                downloadedBytes = 32_768L,
+            ),
+        )
+        assertEquals(
+            "Photo Desc • 128 KB • downloading 99%",
+            InlinePhotoLabel.subtitle(
+                "Photo Desc",
+                isDownloading = true,
+                sizeBytes = 131_072L,
+                downloadedBytes = 999_999L,
+            ),
+        )
+        assertEquals("downloading", InlinePhotoLabel.subtitle("", isDownloading = true, downloadedBytes = 32_768L))
+        assertEquals(
+            "128 KB • downloading",
+            InlinePhotoLabel.subtitle("", isDownloading = true, sizeBytes = 131_072L, downloadedBytes = 0L),
+        )
         assertEquals("downloaded", InlinePhotoLabel.subtitle("", isDownloaded = true, isDownloading = true))
     }
 

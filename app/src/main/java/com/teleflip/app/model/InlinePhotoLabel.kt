@@ -1,7 +1,7 @@
 package com.teleflip.app.model
 
 /**
- * Inline photo result subtitle (slices 604, 619, 625, 635, 636, 639, 645, 652, 659). The
+ * Inline photo result subtitle (slices 604, 619, 625, 635, 636, 639, 645, 652, 659, 675). The
  * photo's largest size dimensions and file size, how many
  * sizes it carries, whether that size loads progressively
  * and in how many steps, its
@@ -13,6 +13,10 @@ package com.teleflip.app.model
  * full-resolution image before sending. Defaults keep old rows
  * identical; non-positive dimensions and unknown/non-positive
  * size add nothing. Display only; nothing is opened or fetched.
+ * Slice 675: the largest size's downloaded byte count was
+ * dropped too, so a downloading photo showed a bare
+ * "downloading" with no progress (voice-note rows since
+ * slice 674).
  */
 object InlinePhotoLabel {
     @Suppress("LongParameterList")
@@ -32,6 +36,7 @@ object InlinePhotoLabel {
         progressiveSizesCount: Int = 0,
         isDownloaded: Boolean = false,
         isDownloading: Boolean = false,
+        downloadedBytes: Long = 0L,
     ): String {
         val parts = mutableListOf<String>()
         val about = description.trim()
@@ -45,11 +50,23 @@ object InlinePhotoLabel {
         if (hasStickers) parts += "with stickers"
         InlineThumbnailLabel.label(hasMinithumbnail, previewWidth, previewHeight, previewSizeBytes, "preview")
             ?.let { parts += it }
+        // Downloaded wins if TDLib ever reports both states.
         when {
             isDownloaded -> parts += "downloaded"
-            isDownloading -> parts += "downloading"
+            isDownloading -> parts += downloadingLabel(sizeBytes, downloadedBytes)
         }
         return parts.joinToString(" • ")
+    }
+
+    // Percent only with a known total and some bytes in; capped
+    // at 99 while still downloading so it never reads complete.
+    private fun downloadingLabel(
+        sizeBytes: Long,
+        downloadedBytes: Long,
+    ): String {
+        if (sizeBytes <= 0L || downloadedBytes <= 0L) return "downloading"
+        val percent = (minOf(downloadedBytes, sizeBytes) * 100L / sizeBytes).coerceIn(0L, 99L)
+        return "downloading $percent%"
     }
 
     // Slice 645: progressiveSizes is the int[] of progressive

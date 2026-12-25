@@ -398,6 +398,7 @@ private fun mapPhoto(
                 progressiveSizesCount = largest?.progressiveSizes?.size ?: 0,
                 isDownloaded = largest?.photo?.local?.isDownloadingCompleted == true,
                 isDownloading = largest?.photo?.local?.isDownloadingActive == true,
+                downloadedBytes = largest?.photo?.local?.downloadedSize ?: 0L,
             ),
     )
 }
