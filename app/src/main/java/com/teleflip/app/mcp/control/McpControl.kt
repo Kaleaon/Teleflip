@@ -631,7 +631,7 @@ object McpControl {
                 dispatch(sessionGen, method, params)
             } catch (e: Exception) {
                 log("command failed (${mcpBoundedEcho(method)}): ${mcpBoundedEcho(e.message.orEmpty(), 256)}")
-                val error = JSONObject().put("code", -32603).put("message", mcpBoundedEcho(e.message ?: "failed", 256))
+                val error = JSONObject().put("code", mcpDispatchErrorCode(e)).put("message", mcpBoundedEcho(e.message ?: "failed", 256))
                 sendText(output, JSONObject().put("jsonrpc", "2.0").put("id", id).put("error", error).toString())
                 return
             }
@@ -653,7 +653,7 @@ object McpControl {
                     .put("serverInfo", JSONObject().put("name", "teleflip-mcp-control").put("version", BuildConfig.VERSION_NAME))
             "status" -> statusJson()
             "events" -> JSONObject().put("events", JSONArray(eventLogCache.snapshot()))
-            "command" -> commandJson(sessionGen, params.optString("action"))
+            "command" -> commandJson(sessionGen, params.opt("action"))
             "tools/list" -> toolsListJson()
             "tools/call" -> toolCallJson(sessionGen, params)
             else -> error("unknown method: ${mcpBoundedEcho(method)}")
@@ -677,8 +677,13 @@ object McpControl {
 
     private fun commandJson(
         sessionGen: Long,
-        action: String,
+        rawAction: Any?,
     ): JSONObject {
+        // Raw, not optString: a non-string action is invalid
+        // params (-32602), never coerced text (see
+        // mcpRequireInnerParams).
+        mcpRequireInnerParams("command", null, false, false, rawAction)
+        val action = rawAction as String
         if (!McpControlBlock.isAllowedAction(action)) error("action not allowed: ${mcpBoundedEcho(action)}")
         log("agent command: $action")
         // A busy main thread must cancel the command, not just
@@ -726,13 +731,19 @@ object McpControl {
         sessionGen: Long,
         params: JSONObject,
     ): JSONObject {
-        val args = params.optJSONObject("arguments") ?: JSONObject()
+        // Raw name/arguments, not optString/optJSONObject: a
+        // non-string name or non-object arguments is invalid
+        // params (-32602), never coerced or emptied into a
+        // well-formed call (see mcpRequireInnerParams).
+        val args = params.optJSONObject("arguments")
+        mcpRequireInnerParams("tools/call", params.opt("name"), params.has("arguments"), args != null, args?.opt("action"))
+        val name = params.opt("name") as String
         val inner =
-            when (params.optString("name")) {
+            when (name) {
                 "teleflip_status" -> statusJson()
-                "teleflip_events" -> dispatch(sessionGen, "events", args)
-                "teleflip_command" -> commandJson(sessionGen, args.optString("action"))
-                else -> error("unknown tool: ${mcpBoundedEcho(params.optString("name"))}")
+                "teleflip_events" -> dispatch(sessionGen, "events", args ?: JSONObject())
+                "teleflip_command" -> commandJson(sessionGen, args?.opt("action"))
+                else -> error("unknown tool: ${mcpBoundedEcho(name)}")
             }
         val content = JSONArray().put(JSONObject().put("type", "text").put("text", inner.toString()))
         return JSONObject().put("content", content)

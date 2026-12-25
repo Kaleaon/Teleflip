@@ -414,6 +414,47 @@ class McpFrameReassemblerTest {
         assertEquals("null-sentinel", mcpJsonRpcReplyId(null, "null-sentinel"))
     }
 
+    @Test
+    fun innerParamsShape() {
+        // One level down from the request guard, optString
+        // coerced a non-string action/tool name to text and
+        // optJSONObject emptied non-object arguments, so a
+        // malformed teleflip_status call still answered and a
+        // bad action failed as an internal error. Only a
+        // string action/name with absent-or-object arguments
+        // may run; empty/unknown strings stay the
+        // dispatcher's rejection, and the action is judged
+        // only for the command method/tool.
+        assertNull(mcpInnerParamsError("command", null, false, false, "up"))
+        assertNull(mcpInnerParamsError("command", null, false, false, ""))
+        assertNull(mcpInnerParamsError("status", 123, true, false, null))
+        assertNull(mcpInnerParamsError("tools/call", "teleflip_status", false, false, null))
+        assertNull(mcpInnerParamsError("tools/call", "teleflip_events", true, true, 123))
+        assertNull(mcpInnerParamsError("tools/call", "nope", false, false, null))
+        assertNull(mcpInnerParamsError("tools/call", "teleflip_command", true, true, "back"))
+        val invalidAction = -32602 to "invalid action"
+        assertEquals(invalidAction, mcpInnerParamsError("command", null, false, false, null))
+        assertEquals(invalidAction, mcpInnerParamsError("command", null, false, false, 123))
+        assertEquals(invalidAction, mcpInnerParamsError("command", null, false, false, true))
+        assertEquals(invalidAction, mcpInnerParamsError("tools/call", "teleflip_command", false, false, null))
+        assertEquals(invalidAction, mcpInnerParamsError("tools/call", "teleflip_command", true, true, listOf("up")))
+        val invalidName = -32602 to "invalid tool name"
+        assertEquals(invalidName, mcpInnerParamsError("tools/call", null, false, false, null))
+        assertEquals(invalidName, mcpInnerParamsError("tools/call", 123, true, false, null))
+        val invalidArguments = -32602 to "invalid arguments"
+        assertEquals(invalidArguments, mcpInnerParamsError("tools/call", "teleflip_status", true, false, null))
+        assertEquals(invalidArguments, mcpInnerParamsError("tools/call", "teleflip_command", true, false, "up"))
+        // Invalid params maps to -32602, other dispatch
+        // failures stay internal-error -32603.
+        assertEquals(-32602, mcpDispatchErrorCode(IllegalArgumentException("invalid action")))
+        assertEquals(-32603, mcpDispatchErrorCode(IllegalStateException("unknown tool: nope")))
+        mcpRequireInnerParams("command", null, false, false, "up")
+        assertThrows(IllegalArgumentException::class.java) { mcpRequireInnerParams("command", null, false, false, 123) }
+        assertThrows(IllegalArgumentException::class.java) {
+            mcpRequireInnerParams("tools/call", "teleflip_status", true, false, null)
+        }
+    }
+
     private fun handshakeHead(
         status: String = "HTTP/1.1 101 Switching Protocols",
         connection: String = "Upgrade",

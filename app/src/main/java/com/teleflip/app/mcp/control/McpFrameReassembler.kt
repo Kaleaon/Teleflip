@@ -384,6 +384,60 @@ internal fun mcpJsonRpcReplyId(
 ): Any = id ?: nullSentinel
 
 /**
+ * The JSON-RPC error for malformed inner params of the two
+ * methods that take a command, or null when they may run:
+ * "command" needs a string action, "tools/call" a string tool
+ * name, object arguments when present, and a string action
+ * inside them for teleflip_command. One level down from
+ * [mcpJsonRpcRequestError] the same coercion applied --
+ * optString turned a numeric/boolean/object action or tool
+ * name into text (failing later as an internal error instead
+ * of invalid params) and optJSONObject silently replaced
+ * non-object arguments with an empty object, so a malformed
+ * teleflip_status call still answered as if well-formed. A
+ * missing action/name is invalid too; an empty or unknown
+ * string stays the dispatcher's rejection, not this one.
+ * [action] is only judged for the command method/tool, so
+ * callers may pass whatever was (or was not) there.
+ */
+internal fun mcpInnerParamsError(
+    method: String,
+    toolName: Any?,
+    argumentsPresent: Boolean,
+    argumentsIsObject: Boolean,
+    action: Any?,
+): Pair<Int, String>? =
+    when {
+        method == "command" && action !is String -> -32602 to "invalid action"
+        method != "tools/call" -> null
+        toolName !is String -> -32602 to "invalid tool name"
+        argumentsPresent && !argumentsIsObject -> -32602 to "invalid arguments"
+        toolName == "teleflip_command" && action !is String -> -32602 to "invalid action"
+        else -> null
+    }
+
+/** Throw [mcpInnerParamsError] as [IllegalArgumentException]
+ * (invalid params, -32602 via [mcpDispatchErrorCode]) when
+ * the inner params are malformed; return when they may run. */
+internal fun mcpRequireInnerParams(
+    method: String,
+    toolName: Any?,
+    argumentsPresent: Boolean,
+    argumentsIsObject: Boolean,
+    action: Any?,
+) {
+    mcpInnerParamsError(method, toolName, argumentsPresent, argumentsIsObject, action)?.let {
+        throw IllegalArgumentException(it.second)
+    }
+}
+
+/** The JSON-RPC error code for a dispatch failure: invalid
+ * params ([mcpInnerParamsError], thrown as
+ * [IllegalArgumentException]) is -32602, anything else the
+ * internal-error -32603. */
+internal fun mcpDispatchErrorCode(failure: Exception): Int = if (failure is IllegalArgumentException) -32602 else -32603
+
+/**
  * [value] capped at [maxLength] chars for echoing back to the
  * relay peer in an error message or event log line. Method,
  * tool, and action names come straight from the peer's frame,
