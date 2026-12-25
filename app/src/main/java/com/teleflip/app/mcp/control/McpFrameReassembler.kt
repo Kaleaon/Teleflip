@@ -260,3 +260,37 @@ internal fun mcpRelaySslParameters(host: String): SSLParameters =
         endpointIdentificationAlgorithm = "HTTPS"
         serverNames = listOf(SNIHostName(host))
     }
+
+/**
+ * Absolute deadline for one relay read phase (the opening
+ * handshake, or one frame after its first byte). The socket
+ * timeout alone is per-read: it resets on every byte, so a
+ * relay trickling one byte just inside each timeout could hold
+ * the handshake open for days (90 s per byte over an 8 KB head)
+ * or stretch one frame past every silence check, because the
+ * dead-relay test only runs when a read actually times out.
+ * The caller shrinks the socket timeout to [remainingMs] before
+ * each read and [check]s after it, so the whole phase is bounded
+ * by [budgetMs] no matter how the bytes are spaced. Throws
+ * [IllegalStateException], which the relay loop already treats
+ * as a lost connection and reconnects from.
+ */
+internal class McpReadDeadline(
+    startedAtMs: Long,
+    private val budgetMs: Long,
+    private val what: String,
+) {
+    private val expiresAtMs: Long = startedAtMs + budgetMs
+
+    /** Milliseconds left; throws once the budget is spent. */
+    fun remainingMs(nowMs: Long): Long {
+        val remaining = expiresAtMs - nowMs
+        check(remaining > 0) { "$what exceeded ${budgetMs}ms" }
+        return remaining
+    }
+
+    /** Throw if the budget is spent at [nowMs]. */
+    fun check(nowMs: Long) {
+        remainingMs(nowMs)
+    }
+}

@@ -253,6 +253,33 @@ class McpFrameReassemblerTest {
         assertEquals(listOf(SNIHostName("relay.example.com")), params.serverNames)
     }
 
+    @Test
+    fun readDeadlineBoundsWholePhaseNotEachByte() {
+        // Per-read socket timeouts reset on every byte, so a
+        // trickling relay could hold the handshake or one frame
+        // open indefinitely; the deadline is absolute from the
+        // phase start however the bytes are spaced.
+        val deadline = McpReadDeadline(startedAtMs = 1_000L, budgetMs = 90_000L, what = "relay handshake")
+        assertEquals(90_000L, deadline.remainingMs(1_000L))
+        assertEquals(1L, deadline.remainingMs(90_999L))
+        deadline.check(90_999L)
+        assertThrows(IllegalStateException::class.java) { deadline.check(91_000L) }
+        assertThrows(IllegalStateException::class.java) { deadline.remainingMs(200_000L) }
+    }
+
+    @Test
+    fun readDeadlineTrickleStillExpires() {
+        // One byte every 9 s inside a 10 s read tick never trips
+        // a per-read timeout; cumulative time still expires.
+        val deadline = McpReadDeadline(startedAtMs = 0L, budgetMs = 90_000L, what = "relay frame")
+        var now = 0L
+        repeat(9) {
+            now += 9_000L
+            deadline.check(now)
+        }
+        assertThrows(IllegalStateException::class.java) { deadline.check(now + 9_000L) }
+    }
+
     private fun handshakeHead(
         status: String = "HTTP/1.1 101 Switching Protocols",
         connection: String = "Upgrade",

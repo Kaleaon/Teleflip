@@ -304,7 +304,7 @@ object McpControl {
             ssl.soTimeout = HANDSHAKE_TIMEOUT_MS
             val input = BufferedInputStream(ssl.getInputStream())
             val output = ssl.getOutputStream()
-            handshake(input, output, currentRoom, currentToken)
+            handshake(ssl, input, output, currentRoom, currentToken)
             // Short read tick: an idle relay must wake the frame
             // loop so the keepalive ping can actually fire.
             ssl.soTimeout = relayReadTickMs
@@ -356,7 +356,7 @@ object McpControl {
         while (isCurrentGeneration(sessionGen)) {
             val frame =
                 try {
-                    readFrame(input)
+                    readFrame(input, deadAfterMs)
                 } catch (ignored: SocketTimeoutException) {
                     // Idle tick: ping if due; give up on a relay
                     // silent past the dead window and reconnect.
@@ -406,6 +406,7 @@ object McpControl {
     }
 
     private fun handshake(
+        ssl: Socket,
         input: BufferedInputStream,
         output: OutputStream,
         currentRoom: String,
@@ -420,8 +421,13 @@ object McpControl {
                 "Sec-WebSocket-Version: 13\r\nAuthorization: Bearer $currentToken\r\n\r\n"
         output.write(request.toByteArray(Charsets.UTF_8))
         output.flush()
+        // Absolute deadline, not per-byte: the socket timeout
+        // resets on every byte, so a trickling relay could hold
+        // the handshake (and the whole session) open for days.
+        val deadline = McpReadDeadline(System.currentTimeMillis(), HANDSHAKE_TIMEOUT_MS.toLong(), "relay handshake")
         val head = StringBuilder()
         while (!head.endsWith("\r\n\r\n")) {
+            ssl.soTimeout = deadline.remainingMs(System.currentTimeMillis()).toInt()
             val next = input.read()
             if (next == -1) error("relay closed during handshake")
             head.append(next.toChar())
@@ -436,13 +442,21 @@ object McpControl {
         val payload: ByteArray,
     )
 
-    private fun readFrame(input: BufferedInputStream): Frame? {
+    private fun readFrame(
+        input: BufferedInputStream,
+        frameBudgetMs: Long,
+    ): Frame? {
         // Timeout before the first byte is the idle tick; after
         // it, a stalled frame fails the session into reconnect.
+        // The whole frame also gets an absolute deadline: bytes
+        // trickling in just inside each read tick would otherwise
+        // stretch one frame forever, and the dead-relay check
+        // only runs when a read actually times out.
         val first = input.read()
         if (first == -1) return null
+        val deadline = McpReadDeadline(System.currentTimeMillis(), frameBudgetMs, "relay frame")
         return try {
-            readFrameRest(input, first)
+            readFrameRest(input, first, deadline)
         } catch (ignored: SocketTimeoutException) {
             error("relay stalled mid-frame")
         }
@@ -451,8 +465,10 @@ object McpControl {
     private fun readFrameRest(
         input: BufferedInputStream,
         first: Int,
+        deadline: McpReadDeadline,
     ): Frame? {
         val second = input.read()
+        deadline.check(System.currentTimeMillis())
         if (second == -1) return null
         val fin = first and 0x80 != 0
         val opcode = first and 0x0F
@@ -460,10 +476,10 @@ object McpControl {
         val lengthForm = second and 0x7F
         var length = lengthForm.toLong()
         if (length == 126L) {
-            length = (readByte(input).toLong() shl 8) or readByte(input).toLong()
+            length = (readByte(input, deadline).toLong() shl 8) or readByte(input, deadline).toLong()
         } else if (length == 127L) {
             length = 0
-            repeat(8) { length = (length shl 8) or readByte(input).toLong() }
+            repeat(8) { length = (length shl 8) or readByte(input, deadline).toLong() }
         }
         // Negative 64-bit lengths hit the same cap.
         if (length < 0 || length > MAX_FRAME_BYTES) error("frame too large")
@@ -475,13 +491,18 @@ object McpControl {
         while (read < payload.size) {
             val chunk = input.read(payload, read, payload.size - read)
             if (chunk == -1) return null
+            deadline.check(System.currentTimeMillis())
             read += chunk
         }
         return Frame(fin, opcode, payload)
     }
 
-    private fun readByte(input: BufferedInputStream): Int {
+    private fun readByte(
+        input: BufferedInputStream,
+        deadline: McpReadDeadline,
+    ): Int {
         val value = input.read()
+        deadline.check(System.currentTimeMillis())
         if (value == -1) error("relay stream ended")
         return value
     }
