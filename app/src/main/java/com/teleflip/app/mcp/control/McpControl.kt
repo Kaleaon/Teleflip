@@ -453,7 +453,8 @@ object McpControl {
         val fin = first and 0x80 != 0
         val opcode = first and 0x0F
         val masked = second and 0x80 != 0
-        var length = (second and 0x7F).toLong()
+        val lengthForm = second and 0x7F
+        var length = lengthForm.toLong()
         if (length == 126L) {
             length = (readByte(input).toLong() shl 8) or readByte(input).toLong()
         } else if (length == 127L) {
@@ -464,7 +465,7 @@ object McpControl {
         if (length < 0 || length > MAX_FRAME_BYTES) error("frame too large")
         // RSV/masked/control-frame/opcode rules; a masked
         // server frame is rejected here, never unmasked.
-        validateMcpServerFrame(first, masked, length)
+        validateMcpServerFrame(first, masked, length, lengthForm)
         val payload = ByteArray(length.toInt())
         var read = 0
         while (read < payload.size) {

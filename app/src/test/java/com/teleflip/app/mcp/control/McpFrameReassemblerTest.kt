@@ -80,9 +80,33 @@ class McpFrameReassemblerTest {
     fun validServerFrameHeadersPass() {
         // FIN+text, FIN+ping at the 125-byte control cap, and an
         // unfragmented continuation header are all legal.
-        validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 5)
-        validateMcpServerFrame(firstByte = 0x89, masked = false, payloadLength = 125)
-        validateMcpServerFrame(firstByte = 0x00, masked = false, payloadLength = 5)
+        validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 5, lengthForm = 5)
+        validateMcpServerFrame(firstByte = 0x89, masked = false, payloadLength = 125, lengthForm = 125)
+        validateMcpServerFrame(firstByte = 0x00, masked = false, payloadLength = 5, lengthForm = 5)
+        // Minimal extended forms: 126 form at its floor and
+        // ceiling, 127 form just past the 16-bit ceiling.
+        validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 126, lengthForm = 126)
+        validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 0xFFFF, lengthForm = 126)
+        validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 0x10000, lengthForm = 127)
+    }
+
+    @Test
+    fun nonMinimalFrameLengthsThrow() {
+        // RFC 6455 5.2: the minimal number of length bytes
+        // must be used. A small length in an extended form
+        // fails the session instead of being accepted.
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 5, lengthForm = 126)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 125, lengthForm = 126)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 5, lengthForm = 127)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            validateMcpServerFrame(firstByte = 0x81, masked = false, payloadLength = 0xFFFF, lengthForm = 127)
+        }
     }
 
     @Test
@@ -92,19 +116,19 @@ class McpFrameReassemblerTest {
         // opcode each fail the session instead of being answered
         // or silently ignored.
         assertThrows(IllegalStateException::class.java) {
-            validateMcpServerFrame(firstByte = 0x09, masked = false, payloadLength = 1)
+            validateMcpServerFrame(firstByte = 0x09, masked = false, payloadLength = 1, lengthForm = 1)
         }
         assertThrows(IllegalStateException::class.java) {
-            validateMcpServerFrame(firstByte = 0x89, masked = false, payloadLength = 126)
+            validateMcpServerFrame(firstByte = 0x89, masked = false, payloadLength = 126, lengthForm = 126)
         }
         assertThrows(IllegalStateException::class.java) {
-            validateMcpServerFrame(firstByte = 0x81, masked = true, payloadLength = 5)
+            validateMcpServerFrame(firstByte = 0x81, masked = true, payloadLength = 5, lengthForm = 5)
         }
         assertThrows(IllegalStateException::class.java) {
-            validateMcpServerFrame(firstByte = 0xC1, masked = false, payloadLength = 5)
+            validateMcpServerFrame(firstByte = 0xC1, masked = false, payloadLength = 5, lengthForm = 5)
         }
         assertThrows(IllegalStateException::class.java) {
-            validateMcpServerFrame(firstByte = 0x83, masked = false, payloadLength = 5)
+            validateMcpServerFrame(firstByte = 0x83, masked = false, payloadLength = 5, lengthForm = 5)
         }
     }
 

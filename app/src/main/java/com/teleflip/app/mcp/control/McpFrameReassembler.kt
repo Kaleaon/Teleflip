@@ -93,11 +93,16 @@ internal class McpFrameReassembler(
  * bits must be clear; a server must never mask its frames;
  * control frames (close/ping/pong) must not be fragmented and
  * carry at most 125 payload bytes; reserved opcodes are a
- * protocol error. Before this check a fragmented or oversized
+ * protocol error; and the payload length must use the minimal
+ * encoding (a length under 126 in the 126/127 extended forms,
+ * or under 65536 in the 127 form, is a protocol error -- the
+ * 64-bit form's top bit is already rejected as a negative
+ * length). Before this check a fragmented or oversized
  * ping was answered with an equally invalid oversized pong,
- * masked server frames were silently unmasked, and unknown
- * opcodes were ignored -- each leaves the stream in a state
- * the relay can legitimately drop, with no local trace of why.
+ * masked server frames were silently unmasked, unknown
+ * opcodes were ignored, and non-minimal lengths were accepted
+ * -- each leaves the stream in a state the relay can
+ * legitimately drop, with no local trace of why.
  * Throws [IllegalStateException], which the relay loop already
  * treats as a lost connection and reconnects from.
  */
@@ -105,10 +110,17 @@ internal fun validateMcpServerFrame(
     firstByte: Int,
     masked: Boolean,
     payloadLength: Long,
+    lengthForm: Int,
 ) {
     check(firstByte and 0x70 == 0) { "reserved bits set" }
     check(!masked) { "masked server frame" }
     check(payloadLength >= 0) { "negative frame length" }
+    when (lengthForm) {
+        in 0..125 -> check(payloadLength == lengthForm.toLong()) { "length form mismatch" }
+        126 -> check(payloadLength in 126..0xFFFF) { "non-minimal frame length" }
+        127 -> check(payloadLength > 0xFFFF) { "non-minimal frame length" }
+        else -> error("unknown length form: $lengthForm")
+    }
     when (val opcode = firstByte and 0x0F) {
         0, 1, 2 -> Unit
         8, 9, 10 -> {

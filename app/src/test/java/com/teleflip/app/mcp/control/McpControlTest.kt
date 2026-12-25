@@ -449,12 +449,17 @@ class McpControlTest {
 
     // A real relay answers the upgrade with Sec-WebSocket-Accept
     // derived from the key in the captured request; the client
-    // now validates it, so the fakes must do the same.
+    // now validates it, so the fakes must do the same. The LAST
+    // key in the capture, not the first: captured accumulates
+    // every reconnect's request, each with a fresh key, so
+    // answering for the first key makes every reconnect fail
+    // validation forever (CI #2412: 10 connects, 10 requests,
+    // no frames ever sent).
     private fun handshakeResponse(captured: ByteArrayOutputStream): ByteArray {
         val request = synchronized(captured) { String(captured.toByteArray(), Charsets.UTF_8) }
         val key =
             request.lineSequence()
-                .firstOrNull { it.startsWith("Sec-WebSocket-Key:") }
+                .lastOrNull { it.startsWith("Sec-WebSocket-Key:") }
                 ?.substringAfter(':')?.trim().orEmpty()
         return (
             "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n" +
@@ -467,9 +472,12 @@ class McpControlTest {
     // as UTF-8 replaces invalid sequences and shifts char
     // indices away from byte offsets, so a char index is not a
     // safe frame offset.
-    private fun httpHeadEnd(wire: ByteArray): Int {
+    private fun httpHeadEnd(
+        wire: ByteArray,
+        from: Int,
+    ): Int {
         val terminator = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte(), '\r'.code.toByte(), '\n'.code.toByte())
-        for (i in 0..wire.size - terminator.size) {
+        for (i in from..wire.size - terminator.size) {
             if (terminator.indices.all { wire[i + it] == terminator[it] }) return i
         }
         return -1
@@ -481,14 +489,17 @@ class McpControlTest {
         // The captured stream starts with the plain-HTTP upgrade
         // request; decoding it as WebSocket frames produced a
         // garbage first frame (and only resynced by luck), which
-        // failed CI #2404. Skip to the first real frame.
+        // failed CI #2404. Skip request heads wherever they
+        // appear: a reconnect writes another one mid-stream,
+        // between the previous session's frames and its own.
         var pos = 0
-        if (wire.size >= 4 && String(wire, 0, 4, Charsets.UTF_8) == "GET ") {
-            val headEnd = httpHeadEnd(wire)
-            if (headEnd < 0) return frames
-            pos = headEnd + 4
-        }
         while (pos + 2 <= wire.size) {
+            if (pos + 4 <= wire.size && String(wire, pos, 4, Charsets.UTF_8) == "GET ") {
+                val headEnd = httpHeadEnd(wire, pos)
+                if (headEnd < 0) return frames
+                pos = headEnd + 4
+                continue
+            }
             val lenCode = wire[pos + 1].toInt() and 0x7F
             val (len, maskOffset) =
                 when {
