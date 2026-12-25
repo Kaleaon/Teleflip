@@ -209,6 +209,31 @@ class McpControlTest {
     }
 
     @Test
+    fun eventEntriesAreCappedAndSingleLine() {
+        // An oversized entry persisted by an older build must not
+        // hydrate back at full size.
+        fakePrefs.edit().putString("events", "x".repeat(5_000)).apply()
+        val hydrated = McpControl.events(mockContext)
+        assertEquals(1, hydrated.size)
+        assertEquals(MAX_MCP_EVENT_ENTRY_CHARS, hydrated.single().length)
+        assertTrue(hydrated.single().endsWith("..."))
+
+        // Agent-controlled text (unknown method/tool names) can be
+        // frame-sized and carry newlines: one log call stays one
+        // capped entry, never extra forged entries.
+        McpControl.log("command failed (${"m".repeat(5_000)}):\nforged entry")
+        val events = McpControl.events(mockContext)
+        assertEquals(2, events.size)
+        assertEquals(MAX_MCP_EVENT_ENTRY_CHARS, events.last().length)
+        assertTrue(events.none { it.contains('\n') || it.contains('\r') })
+        assertTrue(events.last().endsWith("..."))
+
+        // Ordinary entries pass through untouched.
+        McpControl.log("agent connected")
+        assertTrue(McpControl.events(mockContext).last().endsWith(" agent connected"))
+    }
+
+    @Test
     fun idleRelayStillGetsKeepalivePingOnReadTick() {
         // Regression: the ping check ran only after a frame arrived,
         // so on a quiet relay the blocking read never woke to send

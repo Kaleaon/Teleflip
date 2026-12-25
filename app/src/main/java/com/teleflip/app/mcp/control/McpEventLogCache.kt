@@ -9,6 +9,26 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
+/**
+ * One persisted MCP event entry, bounded and single-line. Log
+ * messages carry agent-controlled text (an unknown method or
+ * tool name is echoed into the failure entry, and a relay frame
+ * may be 256 KB), so an uncapped entry could bloat the
+ * SharedPreferences copy and the events response without limit,
+ * and an embedded newline would hydrate back as extra forged
+ * entries. Entries are flattened to one line and capped at
+ * [MAX_MCP_EVENT_ENTRY_CHARS]; the same cap is applied on
+ * hydrate so an oversized entry persisted by an older build
+ * cannot come back at full size.
+ */
+internal const val MAX_MCP_EVENT_ENTRY_CHARS = 512
+
+internal fun sanitizeMcpEventEntry(entry: String): String {
+    val flat = entry.replace('\n', ' ').replace('\r', ' ')
+    if (flat.length <= MAX_MCP_EVENT_ENTRY_CHARS) return flat
+    return flat.take(MAX_MCP_EVENT_ENTRY_CHARS - 3) + "..."
+}
+
 internal class McpEventLogCache(
     private val prefsName: String,
     private val keyEvents: String,
@@ -61,7 +81,7 @@ internal class McpEventLogCache(
     fun append(message: String) {
         val store = prefs ?: return
         val stamp = LocalTime.now().format(TIME_FORMATTER)
-        val entry = "$stamp $message"
+        val entry = sanitizeMcpEventEntry("$stamp $message")
         val shouldScheduleFlush: Boolean
         synchronized(lock) {
             if (!hydrated) hydrateLocked(store)
@@ -93,7 +113,13 @@ internal class McpEventLogCache(
         entries.clear()
         val saved = store.getString(keyEvents, "") ?: ""
         if (saved.isNotEmpty()) {
-            entries.addAll(saved.lines().filter { it.isNotEmpty() }.takeLast(maxEvents))
+            entries.addAll(
+                saved
+                    .lines()
+                    .filter { it.isNotEmpty() }
+                    .takeLast(maxEvents)
+                    .map { sanitizeMcpEventEntry(it) },
+            )
         }
         hydrated = true
     }
