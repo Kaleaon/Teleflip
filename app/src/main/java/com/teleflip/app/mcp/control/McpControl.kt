@@ -624,8 +624,8 @@ object McpControl {
             try {
                 dispatch(sessionGen, method, params)
             } catch (e: Exception) {
-                log("command failed ($method): ${e.message}")
-                val error = JSONObject().put("code", -32603).put("message", e.message ?: "failed")
+                log("command failed (${mcpBoundedEcho(method)}): ${mcpBoundedEcho(e.message.orEmpty(), 256)}")
+                val error = JSONObject().put("code", -32603).put("message", mcpBoundedEcho(e.message ?: "failed", 256))
                 sendText(output, JSONObject().put("jsonrpc", "2.0").put("id", id).put("error", error).toString())
                 return
             }
@@ -650,7 +650,7 @@ object McpControl {
             "command" -> commandJson(sessionGen, params.optString("action"))
             "tools/list" -> toolsListJson()
             "tools/call" -> toolCallJson(sessionGen, params)
-            else -> error("unknown method: $method")
+            else -> error("unknown method: ${mcpBoundedEcho(method)}")
         }
 
     private fun statusJson(): JSONObject =
@@ -673,7 +673,7 @@ object McpControl {
         sessionGen: Long,
         action: String,
     ): JSONObject {
-        if (!McpControlBlock.isAllowedAction(action)) error("action not allowed: $action")
+        if (!McpControlBlock.isAllowedAction(action)) error("action not allowed: ${mcpBoundedEcho(action)}")
         log("agent command: $action")
         // A busy main thread must cancel the command, not just
         // report it undone and then run it late anyway.
@@ -699,7 +699,7 @@ object McpControl {
         return JSONObject().put("action", action).put("done", done)
             .put("timedOut", outcome == null).put("revoked", revoked.get())
             .put("screen", screenName())
-            .apply { failure?.let { put("error", it) } }
+            .apply { failure?.let { put("error", mcpBoundedEcho(it, 256)) } }
     }
 
     private fun toolsListJson(): JSONObject {
@@ -726,7 +726,7 @@ object McpControl {
                 "teleflip_status" -> statusJson()
                 "teleflip_events" -> dispatch(sessionGen, "events", args)
                 "teleflip_command" -> commandJson(sessionGen, args.optString("action"))
-                else -> error("unknown tool: ${params.optString("name")}")
+                else -> error("unknown tool: ${mcpBoundedEcho(params.optString("name"))}")
             }
         val content = JSONArray().put(JSONObject().put("type", "text").put("text", inner.toString()))
         return JSONObject().put("content", content)

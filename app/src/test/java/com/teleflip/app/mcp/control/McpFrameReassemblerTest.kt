@@ -370,6 +370,22 @@ class McpFrameReassemblerTest {
         assertNull(mcpEchoableJsonRpcId(null))
     }
 
+    @Test
+    fun boundedEchoCapsReflectedNames() {
+        // Unknown method/tool/action names come from the peer's
+        // frame and were reflected verbatim into the error
+        // reply: a ~256 KB name echoed ~256 KB back. Short
+        // names pass through untouched, the cap boundary is
+        // exact, and anything longer truncates with "...".
+        assertEquals("tools/call", mcpBoundedEcho("tools/call"))
+        assertEquals("", mcpBoundedEcho(""))
+        assertEquals("x".repeat(64), mcpBoundedEcho("x".repeat(64)))
+        assertEquals("x".repeat(61) + "...", mcpBoundedEcho("x".repeat(65)))
+        assertEquals(64, mcpBoundedEcho("x".repeat(256 * 1024)).length)
+        assertEquals("y".repeat(256), mcpBoundedEcho("y".repeat(256), 256))
+        assertEquals("y".repeat(253) + "...", mcpBoundedEcho("y".repeat(257), 256))
+    }
+
     private fun handshakeHead(
         status: String = "HTTP/1.1 101 Switching Protocols",
         connection: String = "Upgrade",

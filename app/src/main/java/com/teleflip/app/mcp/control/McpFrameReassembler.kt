@@ -350,6 +350,27 @@ internal fun mcpEchoableJsonRpcId(
     }
 
 /**
+ * [value] capped at [maxLength] chars for echoing back to the
+ * relay peer in an error message or event log line. Method,
+ * tool, and action names come straight from the peer's frame,
+ * so an unknown one could be ~256 KB reflected verbatim into
+ * the JSON-RPC error reply (and the failure log line) -- the
+ * same unbounded-echo class the id guard above closes for
+ * ids. Real names are a handful of chars; anything longer is
+ * truncated with a trailing ellipsis so the reply stays small
+ * and still shows what was rejected.
+ */
+internal fun mcpBoundedEcho(
+    value: String,
+    maxLength: Int = 64,
+): String =
+    if (value.length <= maxLength) {
+        value
+    } else {
+        value.take(maxLength - 3) + "..."
+    }
+
+/**
  * True when [text] nests JSON objects/arrays deeper than
  * [maxDepth]. org.json parses by recursive descent, so a frame
  * nested tens of thousands deep (a 256 KB frame holds ~128k
