@@ -666,6 +666,50 @@ internal fun mcpNotificationLog(method: Any?): String =
         else -> "ignored malformed notification frame"
     }
 
+/**
+ * The JSON-RPC error for a malformed "_meta" member, or null
+ * when the call may dispatch. Every method's params may carry
+ * MCP's "_meta" object, and no branch ever read it, so a
+ * string/number/array "_meta" -- or a progressToken that is a
+ * boolean, object, array, or fraction -- was silently accepted
+ * as if well-formed: a client asking for progress updates with
+ * a token this server could never echo was told the call was
+ * fine and then heard nothing. A present "_meta" must be an
+ * object (the explicit JSON null sentinel counts as
+ * present-and-wrong, since the caller judges by has()), and a
+ * present progressToken must be a string or a whole number
+ * (org.json may hand back Int, Long, or an integral Double),
+ * matching MCP's ProgressToken shape. A missing "_meta" or
+ * token stays tolerated, and unknown "_meta" members stay
+ * tolerated too: "_meta" is the extensible member by design.
+ */
+internal fun mcpMetaParamsError(
+    metaPresent: Boolean,
+    metaIsObject: Boolean,
+    progressToken: Any?,
+): Pair<Int, String>? =
+    when {
+        metaPresent && !metaIsObject -> -32602 to "invalid _meta"
+        progressToken == null || progressToken is String -> null
+        progressToken is Int || progressToken is Long -> null
+        progressToken is Double && progressToken.isFinite() && progressToken % 1.0 == 0.0 -> null
+        else -> -32602 to "invalid _meta.progressToken"
+    }
+
+/** Throw [mcpMetaParamsError] as [IllegalArgumentException]
+ * (invalid params, -32602 via [mcpDispatchErrorCode]) when
+ * the "_meta" member is malformed; return when it may
+ * dispatch. */
+internal fun mcpRequireMetaParams(
+    metaPresent: Boolean,
+    metaIsObject: Boolean,
+    progressToken: Any?,
+) {
+    mcpMetaParamsError(metaPresent, metaIsObject, progressToken)?.let {
+        throw IllegalArgumentException(it.second)
+    }
+}
+
 /** The JSON-RPC error code for a dispatch failure: invalid
  * params ([mcpInnerParamsError], thrown as
  * [IllegalArgumentException]) is -32602, anything else the

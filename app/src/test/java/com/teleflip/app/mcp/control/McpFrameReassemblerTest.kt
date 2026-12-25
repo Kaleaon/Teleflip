@@ -580,7 +580,7 @@ class McpFrameReassemblerTest {
     }
 
     @Test
-    fun toolsListCursorShapeIsJudged() {
+    fun toolsListCursorAndMetaShapeAreJudged() {
         // Missing/empty cursor: the single page answers.
         assertNull(mcpToolsListParamsError(null))
         assertNull(mcpToolsListParamsError(""))
@@ -597,6 +597,35 @@ class McpFrameReassemblerTest {
         assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(mapOf("cursor" to "x")))
         assertThrows(IllegalArgumentException::class.java) {
             mcpRequireToolsListParams("page-2")
+        }
+        // "_meta" rides on any method's params: missing "_meta"
+        // or missing progressToken is tolerated, and a string or
+        // whole-number token (Int/Long/integral Double from
+        // org.json) is the MCP ProgressToken shape.
+        assertNull(mcpMetaParamsError(false, false, null))
+        assertNull(mcpMetaParamsError(true, true, null))
+        assertNull(mcpMetaParamsError(true, true, "tok-1"))
+        assertNull(mcpMetaParamsError(true, true, 7))
+        assertNull(mcpMetaParamsError(true, true, 7L))
+        assertNull(mcpMetaParamsError(true, true, 7.0))
+        mcpRequireMetaParams(true, true, "tok-1")
+        // Present-but-wrong "_meta": invalid params, never a
+        // silent success. The explicit JSON null sentinel arrives
+        // as present-but-not-an-object from the caller's has() /
+        // optJSONObject() judging.
+        assertEquals(-32602 to "invalid _meta", mcpMetaParamsError(true, false, null))
+        // Present-but-wrong progressToken: boolean, fraction,
+        // non-finite, array, object, and the JSON null sentinel
+        // (a non-null object from JSONObject.opt).
+        val invalidToken = -32602 to "invalid _meta.progressToken"
+        for (bad in listOf<Any>(true, 2.5, Double.NaN, Double.POSITIVE_INFINITY, listOf("tok"), mapOf("token" to "tok"), Any())) {
+            assertEquals(invalidToken, mcpMetaParamsError(true, true, bad))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            mcpRequireMetaParams(true, false, null)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            mcpRequireMetaParams(true, true, true)
         }
     }
 

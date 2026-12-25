@@ -665,8 +665,12 @@ object McpControl {
         sessionGen: Long,
         method: String,
         params: JSONObject,
-    ): Any =
-        when (method) {
+    ): Any {
+        // "_meta" rides on any method's params and no branch
+        // read it: a malformed one is invalid params, never a
+        // silent success (see mcpRequireMetaParams).
+        requireMetaShape(params)
+        return when (method) {
             "initialize" -> initializeJson(params)
             // MCP liveness: ping answers an empty result, never
             // "unknown method" (distinct from relay type-ping).
@@ -678,6 +682,7 @@ object McpControl {
             "tools/call" -> toolCallJson(sessionGen, params)
             else -> error("unknown method: ${mcpBoundedEcho(method)}")
         }
+    }
 
     // Raw shapes, judged before answering: a malformed
     // handshake is invalid params (-32602), never a success
@@ -817,4 +822,13 @@ private fun requireCapabilitiesShape(params: JSONObject) {
         mcpCapabilityMember("elicitation", capabilities?.has("elicitation") == true, capabilities?.optJSONObject("elicitation") != null),
         mcpCapabilityMember("roots", capabilities?.has("roots") == true, capabilities?.optJSONObject("roots") != null),
     )
+}
+
+// "_meta" and its progressToken get the same present-but-wrong
+// treatment, judged for every method before dispatch (see
+// mcpRequireMetaParams). Top-level so McpControl's LargeClass
+// budget is spent on the relay, not shape plumbing.
+private fun requireMetaShape(params: JSONObject) {
+    val meta = params.optJSONObject("_meta")
+    mcpRequireMetaParams(params.has("_meta"), meta != null, meta?.opt("progressToken"))
 }
