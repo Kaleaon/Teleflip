@@ -37,6 +37,8 @@ class PollDiceFlowTest {
         val content = dispatched.single().inputMessageContent as TdApi.InputMessagePoll
         val type = content.type as TdApi.InputPollTypeRegular
         assertTrue(type.allowAddingOptions)
+        assertEquals("Lunch?", content.question.text)
+        assertEquals(listOf("Soup", "Salad"), content.options.map { it.text.text })
     }
 
     @Test

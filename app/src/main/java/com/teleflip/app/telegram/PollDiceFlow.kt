@@ -57,7 +57,7 @@ class PollDiceFlow(
                         this.type = TdApi.InputPollTypeRegular(allowAddingOptions)
                     }
                 }
-            setPollQuestionAndOptionsCompat(pollContent, trimmedQuestion, cleanOptions)
+            setPollQuestionAndOptions(pollContent, trimmedQuestion, cleanOptions)
             val sendReq =
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
@@ -100,31 +100,21 @@ class PollDiceFlow(
         }
     }
 
-    private fun setPollQuestionAndOptionsCompat(
+    private fun setPollQuestionAndOptions(
         pollContent: TdApi.InputMessagePoll,
         question: String,
         options: List<String>,
     ) {
-        try {
-            val qField = pollContent.javaClass.getField("question")
-            if (qField.type == String::class.java) {
-                qField.set(pollContent, question)
-            } else {
-                qField.set(pollContent, TdApi.FormattedText(question, emptyArray()))
-            }
-            val optField = pollContent.javaClass.getField("options")
-            if (optField.type == Array<String>::class.java) {
-                optField.set(pollContent, options.toTypedArray())
-            } else if (optField.type == Array<TdApi.InputPollOption>::class.java) {
-                val inputPollOptions =
-                    options.map { TdApi.InputPollOption(TdApi.FormattedText(it, emptyArray()), null) }.toTypedArray()
-                optField.set(pollContent, inputPollOptions)
-            } else {
-                val ftArray = options.map { TdApi.FormattedText(it, emptyArray()) }.toTypedArray()
-                optField.set(pollContent, ftArray)
-            }
-        } catch (ignore: Throwable) {
-        }
+        // Typed assignment (slice 685): the previous reflection
+        // compat shim probed field types by name and swallowed
+        // every failure, so a TDLib shape change would dispatch
+        // a poll with no question or options and no error. The
+        // pinned TDLib carries FormattedText question and
+        // InputPollOption[] options; a failure now surfaces
+        // through sendPoll's catch as a reported error.
+        pollContent.question = TdApi.FormattedText(question, emptyArray())
+        pollContent.options =
+            options.map { TdApi.InputPollOption(TdApi.FormattedText(it, emptyArray()), null) }.toTypedArray()
     }
 
     fun votePoll(
