@@ -592,19 +592,10 @@ object McpControl {
                 log("ignored non-JSON frame")
                 return
             }
-        when (frame.optString("type")) {
-            "relay_peer" -> {
-                if (!isCurrentGeneration(sessionGen)) return
-                peerOnline = frame.optBoolean("online")
-                log(if (peerOnline) "agent connected" else "agent disconnected")
-                return
-            }
-            "ping" -> {
-                sendText(output, JSONObject().put("type", "pong").toString())
-                return
-            }
-            "pong" -> return
-        }
+        // Control frames are judged by raw shape, never
+        // optString/optBoolean coercion (see mcpRelayControl).
+        val control = mcpRelayControl(frame.opt("type"), frame.opt("online"))
+        if (control != McpRelayControl.NONE) return handleRelayControl(output, sessionGen, control)
         if (!frame.has("id")) return
         val rawId = frame.get("id")
         // Only a well-formed request may dispatch: a legal id
@@ -635,10 +626,24 @@ object McpControl {
                 sendText(output, JSONObject().put("jsonrpc", "2.0").put("id", id).put("error", error).toString())
                 return
             }
-        sendText(
-            output,
-            JSONObject().put("jsonrpc", "2.0").put("id", id).put("result", result).toString(),
-        )
+        sendText(output, JSONObject().put("jsonrpc", "2.0").put("id", id).put("result", result).toString())
+    }
+
+    private fun handleRelayControl(
+        output: OutputStream,
+        sessionGen: Long,
+        control: McpRelayControl,
+    ) {
+        when (control) {
+            McpRelayControl.PEER_ON, McpRelayControl.PEER_OFF, McpRelayControl.PEER_MALFORMED -> {
+                if (!isCurrentGeneration(sessionGen)) return
+                if (control == McpRelayControl.PEER_MALFORMED) return log("ignored malformed relay_peer frame")
+                peerOnline = control == McpRelayControl.PEER_ON
+                log(if (peerOnline) "agent connected" else "agent disconnected")
+            }
+            McpRelayControl.PING -> sendText(output, JSONObject().put("type", "pong").toString())
+            McpRelayControl.PONG, McpRelayControl.NONE -> Unit
+        }
     }
 
     private fun dispatch(
@@ -707,10 +712,8 @@ object McpControl {
                 else -> "not done"
             }
         log("command $action -> $verdict (screen ${screenName()})")
-        return JSONObject().put("action", action).put("done", done)
-            .put("timedOut", outcome == null).put("revoked", revoked.get())
-            .put("screen", screenName())
-            .apply { failure?.let { put("error", mcpBoundedEcho(it, 256)) } }
+        return JSONObject().put("action", action).put("done", done).put("timedOut", outcome == null).put("revoked", revoked.get())
+            .put("screen", screenName()).apply { failure?.let { put("error", mcpBoundedEcho(it, 256)) } }
     }
 
     private fun toolsListJson(): JSONObject {

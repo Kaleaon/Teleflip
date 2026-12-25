@@ -438,6 +438,48 @@ internal fun mcpRequireInnerParams(
 internal fun mcpDispatchErrorCode(failure: Exception): Int = if (failure is IllegalArgumentException) -32602 else -32603
 
 /**
+ * The peer-presence value of a relay "relay_peer" control
+ * frame, or null when the frame is malformed and must be
+ * ignored. Only a real JSON boolean counts: org.json's
+ * optBoolean coerces the string "true" to true and defaults
+ * every other shape -- a number, an object, a missing field --
+ * to false, so a malformed control frame could flip the
+ * reported agent presence either way and log a connect or
+ * disconnect that never happened. The caller keeps the last
+ * well-formed state instead.
+ */
+internal fun mcpRelayPeerOnline(online: Any?): Boolean? = online as? Boolean
+
+/** What a relay control frame asks for, judged by shape. */
+internal enum class McpRelayControl { PEER_ON, PEER_OFF, PEER_MALFORMED, PING, PONG, NONE }
+
+/**
+ * Classify a frame's raw "type"/"online" values. Only a
+ * string type names a control frame -- optString would
+ * stringify a nested object/array type just to fail the
+ * match -- and relay_peer only moves presence on a real
+ * boolean "online" ([mcpRelayPeerOnline]); anything else
+ * with that type is [McpRelayControl.PEER_MALFORMED].
+ * JSON-RPC frames (no string type, or an unknown one) are
+ * [McpRelayControl.NONE] and fall through to dispatch.
+ */
+internal fun mcpRelayControl(
+    type: Any?,
+    online: Any?,
+): McpRelayControl =
+    when (type as? String) {
+        "relay_peer" ->
+            when (mcpRelayPeerOnline(online)) {
+                true -> McpRelayControl.PEER_ON
+                false -> McpRelayControl.PEER_OFF
+                null -> McpRelayControl.PEER_MALFORMED
+            }
+        "ping" -> McpRelayControl.PING
+        "pong" -> McpRelayControl.PONG
+        else -> McpRelayControl.NONE
+    }
+
+/**
  * [value] capped at [maxLength] chars for echoing back to the
  * relay peer in an error message or event log line. Method,
  * tool, and action names come straight from the peer's frame,

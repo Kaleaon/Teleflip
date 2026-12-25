@@ -455,6 +455,32 @@ class McpFrameReassemblerTest {
         }
     }
 
+    @Test
+    fun relayPeerOnlineShape() {
+        // Only a real JSON boolean moves peer presence; every
+        // shape optBoolean coerced or defaulted is malformed.
+        assertEquals(true, mcpRelayPeerOnline(true))
+        assertEquals(false, mcpRelayPeerOnline(false))
+        assertNull(mcpRelayPeerOnline("true"))
+        assertNull(mcpRelayPeerOnline("false"))
+        assertNull(mcpRelayPeerOnline(1))
+        assertNull(mcpRelayPeerOnline(0))
+        assertNull(mcpRelayPeerOnline(null))
+        assertNull(mcpRelayPeerOnline(listOf(true)))
+        assertNull(mcpRelayPeerOnline(mapOf("online" to true)))
+        // Control classification: string type only, boolean
+        // online only; JSON-RPC shapes fall through as NONE.
+        assertEquals(McpRelayControl.PEER_ON, mcpRelayControl("relay_peer", true))
+        assertEquals(McpRelayControl.PEER_OFF, mcpRelayControl("relay_peer", false))
+        assertEquals(McpRelayControl.PEER_MALFORMED, mcpRelayControl("relay_peer", "true"))
+        assertEquals(McpRelayControl.PEER_MALFORMED, mcpRelayControl("relay_peer", null))
+        assertEquals(McpRelayControl.PING, mcpRelayControl("ping", null))
+        assertEquals(McpRelayControl.PONG, mcpRelayControl("pong", null))
+        assertEquals(McpRelayControl.NONE, mcpRelayControl(null, true))
+        assertEquals(McpRelayControl.NONE, mcpRelayControl(123, true))
+        assertEquals(McpRelayControl.NONE, mcpRelayControl("status", true))
+    }
+
     private fun handshakeHead(
         status: String = "HTTP/1.1 101 Switching Protocols",
         connection: String = "Upgrade",
