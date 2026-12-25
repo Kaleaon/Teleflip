@@ -621,6 +621,9 @@ private class McpDuplicateMemberScanner(
  * and numbers like `+1`, `01`, `.5`, `1.` or `0x10`, so a
  * frame no strict JSON-RPC sender could have produced still
  * dispatched -- navigation included -- as if well-formed.
+ * An unpaired `\uXXXX` surrogate escape is rejected too:
+ * org.json decodes it to a lone surrogate no UTF-8 reply can
+ * carry, so it dispatched and echoed as replacement text.
  * The walk is the strict grammar only (double-quoted strings
  * with JSON escapes, no unescaped control characters, strict
  * numbers and literals, JSON whitespace); the caller has
@@ -708,10 +711,32 @@ private class McpStrictJsonScanner(
         val esc = text[index]
         index += 1
         if (esc != 'u') return esc in "\"\\/bfnrt"
-        if (index + HEX_DIGITS > text.length) return false
+        val unit = unicodeEscape() ?: return false
+        return when (unit) {
+            in HIGH_SURROGATES -> pairedLowSurrogate()
+            in LOW_SURROGATES -> false
+            else -> true
+        }
+    }
+
+    /** The code unit of the `\uXXXX` escape whose hex digits
+     * start at [index], advancing past them, or null when the
+     * digits are missing or not hex. */
+    private fun unicodeEscape(): Int? {
+        if (index + HEX_DIGITS > text.length) return null
         val hex = text.substring(index, index + HEX_DIGITS)
+        if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
         index += HEX_DIGITS
-        return hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+        return hex.toInt(HEX_RADIX)
+    }
+
+    /** Consume the `\uXXXX` low surrogate that must directly
+     * follow a high surrogate; anything else leaves the high
+     * surrogate unpaired. */
+    private fun pairedLowSurrogate(): Boolean {
+        if (!text.startsWith("\\u", index)) return false
+        index += 2
+        return unicodeEscape() in LOW_SURROGATES
     }
 
     private fun number(): Boolean {
@@ -762,6 +787,9 @@ private class McpStrictJsonScanner(
     private companion object {
         const val MAX_DEPTH = 64
         const val HEX_DIGITS = 4
+        const val HEX_RADIX = 16
+        val HIGH_SURROGATES = 0xD800..0xDBFF
+        val LOW_SURROGATES = 0xDC00..0xDFFF
     }
 }
 

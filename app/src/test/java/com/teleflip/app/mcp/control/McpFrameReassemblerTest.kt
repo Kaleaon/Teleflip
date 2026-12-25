@@ -426,16 +426,7 @@ class McpFrameReassemblerTest {
         // request carrying result/error dispatched as a
         // command. Known members pass; anything else is an
         // invalid request naming the member, echoed bounded.
-        assertNull(
-            mcpJsonRpcRequestError(
-                "2.0",
-                idValid = true,
-                "status",
-                paramsPresent = true,
-                paramsIsObject = true,
-                frameKeys = listOf("jsonrpc", "id", "method", "params"),
-            ),
-        )
+        assertNull(mcpJsonRpcRequestError("2.0", true, "status", true, true, listOf("jsonrpc", "params")))
         assertEquals(
             -32600 to "unknown member: param",
             mcpJsonRpcRequestError(
@@ -498,15 +489,26 @@ class McpFrameReassemblerTest {
         listOf("""{"id":1,"method":"ping","params":{}}""", """{"a":{"x":1},"b":{"x":2}}""", """{"method":"a\",\"method\":\"b"}""", """{"id":1""", "")
             .forEach { assertEquals(null, mcpDuplicateJsonMember(it)) }
         assertEquals(-32700 to "parse error: duplicate member: method", mcpUnparseableFrameError("""{"method":"status","method":"command"}"""))
-        // org.json accepts non-JSON syntax (single quotes, unquoted names, trailing commas, comments, +1/01/.5/hex) and dispatched it; strict frames pass.
+        // org.json accepts non-JSON (single quotes, unquoted names, trailing commas, comments, +1/01/.5/hex, unpaired surrogates) dispatched; strict pass.
         listOf("""{"id":1,"method":"ping","params":{}}""", " \t\r\n{\"a\":[1,-2.5E-3,\"x\"]} ", "{}").forEach { assertFalse(mcpHasNonStrictJsonSyntax(it)) }
-        listOf("""{"params":{"arguments":{"action":"back"}},"limit":-0}""", "{\"\\u0069d\":1}", "[]").forEach { assertFalse(mcpHasNonStrictJsonSyntax(it)) }
+        listOf("""{"params":{"arguments":{"action":"back"}},"limit":-0}""", "{\"\\u0069d\":1}", "[]", """{"method":"\ud83d\ude00"}""", """{"\ud83d\ude00":1}""")
+            .forEach { assertFalse(mcpHasNonStrictJsonSyntax(it)) }
         listOf("{'id':1,'method':'ping'}", "{id:1}", """{"method":ping}""", """{"id":1,}""", "[1,2,]").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
         listOf("""{"id"=1}""", """{"id"=>1}""", """{"id":1;"method":"ping"}""", """{/*x*/"id":1}""").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
-        listOf("""{"id":+1}""", """{"id":01}""", """{"id":.5}""", """{"id":1.}""", """{"id":0x10}""").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
-        listOf("""{"id":NaN}""", """{"id":Infinity}""", """{"method":"a\xb"}""").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
-        listOf("{\"method\":\"a\\u12\"}", "{\"method\":\"a\nb\"}", "{\"id\":\u000C1}", "", "hello").forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
+        listOf("""{"id":+1}""", """{"id":01}""", """{"id":.5}""", """{"id":1.}""", """{"id":0x10}""", """{"m":"\ud800"}""")
+            .forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
+        listOf("""{"id":NaN}""", """{"id":Infinity}""", """{"method":"a\xb"}""", """{"m":"\udc00"}""", """{"m":"\ud800x"}""")
+            .forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
+        listOf(
+            "{\"method\":\"a\\u12\"}",
+            "{\"method\":\"a\nb\"}",
+            "{\"id\":\u000C1}",
+            """{"m":"\ud800\ud800"}""",
+            """{"m":"\ud800\n"}""",
+            """{"\udfff":1}""",
+        ).forEach { assertTrue(mcpHasNonStrictJsonSyntax(it)) }
         assertEquals(parseError, mcpUnparseableFrameError("{'method':'ping'}"))
+        assertEquals(parseError, mcpUnparseableFrameError("""{"m":"\ud800"}"""))
     }
 
     @Test
@@ -635,11 +637,9 @@ class McpFrameReassemblerTest {
             mcpCapabilitiesError("yes", "experimental" to false, "sampling" to false),
         )
         val invalidListChanged = -32602 to "invalid capabilities.roots.listChanged"
-        assertEquals(invalidListChanged, mcpCapabilitiesError("true", "roots" to true))
-        assertEquals(invalidListChanged, mcpCapabilitiesError(1, "roots" to true))
-        // The explicit JSON null sentinel is a non-boolean
-        // object here, so it is present-and-wrong too.
-        assertEquals(invalidListChanged, mcpCapabilitiesError(Any(), "roots" to true))
+        // The explicit JSON null sentinel (Any) is a
+        // non-boolean object here, present-and-wrong too.
+        listOf<Any?>("true", 1, Any()).forEach { assertEquals(invalidListChanged, mcpCapabilitiesError(it, "roots" to true)) }
         mcpRequireCapabilities(true, "sampling" to true, "roots" to true)
         assertThrows(IllegalArgumentException::class.java) {
             mcpRequireCapabilities(null, "elicitation" to false)
@@ -650,8 +650,7 @@ class McpFrameReassemblerTest {
     fun relayPeerOnlineShape() {
         // Only a real JSON boolean moves peer presence; every
         // shape optBoolean coerced or defaulted is malformed.
-        assertEquals(true, mcpRelayPeerOnline(true))
-        assertEquals(false, mcpRelayPeerOnline(false))
+        listOf(true, false).forEach { assertEquals(it, mcpRelayPeerOnline(it)) }
         listOf<Any?>("true", "false", 1, 0, null, listOf(true), mapOf("online" to true)).forEach {
             assertNull(mcpRelayPeerOnline(it))
         }
@@ -659,13 +658,9 @@ class McpFrameReassemblerTest {
         // online only; JSON-RPC shapes fall through as NONE.
         assertEquals(McpRelayControl.PEER_ON, mcpRelayControl("relay_peer", true))
         assertEquals(McpRelayControl.PEER_OFF, mcpRelayControl("relay_peer", false))
-        assertEquals(McpRelayControl.PEER_MALFORMED, mcpRelayControl("relay_peer", "true"))
-        assertEquals(McpRelayControl.PEER_MALFORMED, mcpRelayControl("relay_peer", null))
-        assertEquals(McpRelayControl.PING, mcpRelayControl("ping", null))
-        assertEquals(McpRelayControl.PONG, mcpRelayControl("pong", null))
-        assertEquals(McpRelayControl.NONE, mcpRelayControl(null, true))
-        assertEquals(McpRelayControl.NONE, mcpRelayControl(123, true))
-        assertEquals(McpRelayControl.NONE, mcpRelayControl("status", true))
+        listOf<Any?>("true", null).forEach { assertEquals(McpRelayControl.PEER_MALFORMED, mcpRelayControl("relay_peer", it)) }
+        listOf("ping" to McpRelayControl.PING, "pong" to McpRelayControl.PONG).forEach { assertEquals(it.second, mcpRelayControl(it.first, null)) }
+        listOf<Any?>(null, 123, "status").forEach { assertEquals(McpRelayControl.NONE, mcpRelayControl(it, true)) }
         // Request-shaped (id or method present): never control,
         // whatever "type" says; pure control is unchanged.
         listOf("ping" to null, "pong" to null, "relay_peer" to true, "relay_peer" to false).forEach { (type, online) ->
@@ -677,19 +672,16 @@ class McpFrameReassemblerTest {
     @Test
     fun toolsListCursorMetaAndUnknownKeysAreJudged() {
         // Missing/empty cursor: the single page answers.
-        assertNull(mcpToolsListParamsError(null))
-        assertNull(mcpToolsListParamsError(""))
+        listOf<Any?>(null, "").forEach { assertNull(mcpToolsListParamsError(it)) }
         mcpRequireToolsListParams(null)
         // Present-but-wrong or never-issued cursor: invalid
         // params, never the first page silently again. The
         // explicit JSON null sentinel arrives as a non-null
         // object from JSONObject.opt, judged like any other
         // non-string here.
-        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError("page-2"))
-        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(2))
-        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(true))
-        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(listOf("x")))
-        assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(mapOf("cursor" to "x")))
+        listOf<Any?>("page-2", 2, true, listOf("x"), mapOf("cursor" to "x")).forEach {
+            assertEquals(-32602 to "invalid cursor", mcpToolsListParamsError(it))
+        }
         assertThrows(IllegalArgumentException::class.java) {
             mcpRequireToolsListParams("page-2")
         }
