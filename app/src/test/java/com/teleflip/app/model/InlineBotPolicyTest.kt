@@ -290,6 +290,42 @@ class InlineBotPolicyTest {
                 animationDownloadedBytes = 0L,
             ),
         )
+        assertEquals(
+            "animation preview 8 KB, downloading 25%",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasAnimation = true,
+                animationHasPreview = true,
+                animationPreviewSizeBytes = 8_192L,
+                animationPreviewIsDownloading = true,
+                animationPreviewDownloadedBytes = 2_048L,
+            ),
+        )
+        assertEquals(
+            "animation preview downloading",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasAnimation = true,
+                animationHasPreview = true,
+                animationPreviewIsDownloading = true,
+                animationPreviewDownloadedBytes = 2_048L,
+            ),
+        )
+        assertEquals(
+            "animation preview 8 KB, downloaded",
+            InlineBotPolicy.gameSubtitle(
+                "Chess",
+                "",
+                hasAnimation = true,
+                animationHasPreview = true,
+                animationPreviewSizeBytes = 8_192L,
+                animationPreviewIsDownloaded = true,
+                animationPreviewIsDownloading = true,
+                animationPreviewDownloadedBytes = 2_048L,
+            ),
+        )
     }
 
     @Test

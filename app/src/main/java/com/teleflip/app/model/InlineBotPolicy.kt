@@ -205,6 +205,7 @@ object InlineBotPolicy {
         animationPreviewIsDownloading: Boolean = false,
         photoDownloadedBytes: Long = 0L,
         animationDownloadedBytes: Long = 0L,
+        animationPreviewDownloadedBytes: Long = 0L,
     ): String {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
@@ -256,6 +257,7 @@ object InlineBotPolicy {
                 animationPreviewIsDownloaded,
                 animationPreviewIsDownloading,
                 animationDownloadedBytes,
+                animationPreviewDownloadedBytes,
             )
         if (photo == "with photo" && animation == "with animation") {
             parts += "with photo and animation"

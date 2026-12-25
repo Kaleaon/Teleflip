@@ -206,6 +206,7 @@ private fun mapGame(
                 animationPreviewIsDownloading = anim?.thumbnail?.file?.local?.isDownloadingActive == true,
                 photoDownloadedBytes = largest?.photo?.local?.downloadedSize ?: 0L,
                 animationDownloadedBytes = anim?.animation?.local?.downloadedSize ?: 0L,
+                animationPreviewDownloadedBytes = previewDownloadedBytes(anim?.thumbnail),
             ),
     )
 }
