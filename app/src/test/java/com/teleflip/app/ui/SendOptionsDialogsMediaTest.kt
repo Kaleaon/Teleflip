@@ -139,15 +139,117 @@ class SendOptionsDialogsMediaTest {
         val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         val labels = visibleMenuLabels(dialog)
         assertEquals(
-            listOf("📷 Send Photo", "🙈 Send as Spoiler", "🔕 Send Silently", "📅 Schedule Send"),
+            listOf("📷 Send Photo", "Hide with Spoiler", "Send Silently", "Schedule Send..."),
             labels,
         )
+        assertEquals("Send", dialog.findViewById<TextView>(R.id.tv_softkey_left)?.text?.toString())
 
+        // Toggling Send Silently keeps the dialog open until LSK Send is pressed
         clickMenuOption(dialog, 2)
+        assertTrue(dialog.isShowing)
+        assertNull(selected)
+
+        dialog.findViewById<TextView>(R.id.tv_softkey_left)?.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
         assertNotNull(selected)
         assertTrue(selected!!.disableNotification)
         assertFalse(selected!!.hasSpoiler)
+        assertFalse(selected!!.showCaptionAboveMedia)
         assertNull(selected!!.schedulingState)
+    }
+
+    @Test
+    fun deliveryMenuCombinesSpoilerCaptionAboveSilentAndLeftSoftkeySend() {
+        var selected: MediaDeliverySelection? = null
+        dialogs.showMediaDeliveryMenu(
+            chat = chat(ChatType.DIRECT),
+            title = "Send Album (3 photos, 2 videos)",
+            normalLabel = "Send Album Now",
+            allowSpoiler = true,
+            allowViewOnce = false,
+            allowCaptionAbove = true,
+            captionPreview = "Weekend trip clips",
+        ) { selected = it }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals(
+            "Caption: \"Weekend trip clips\"",
+            dialog.findViewById<TextView>(R.id.tv_menu_banner)?.text?.toString(),
+        )
+        assertEquals(
+            listOf(
+                "Send Album Now",
+                "Hide with Spoiler",
+                "Caption Above Media",
+                "Send Silently",
+                "Schedule Send...",
+            ),
+            visibleMenuLabels(dialog),
+        )
+
+        // Toggle Spoiler ON, Caption Above Media ON, Send Silently ON
+        clickMenuOption(dialog, 1)
+        clickMenuOption(dialog, 2)
+        clickMenuOption(dialog, 3)
+        assertNull(selected)
+
+        dialog.findViewById<TextView>(R.id.tv_softkey_left)?.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNotNull(selected)
+        assertTrue(selected!!.hasSpoiler)
+        assertTrue(selected!!.showCaptionAboveMedia)
+        assertTrue(selected!!.disableNotification)
+        assertFalse(selected!!.isViewOnce)
+        assertNull(selected!!.schedulingState)
+    }
+
+    @Test
+    fun deliveryMenuPreservesActiveTogglesWhenSchedulingSend() {
+        var selected: MediaDeliverySelection? = null
+        dialogs.showMediaDeliveryMenu(
+            chat = chat(ChatType.DIRECT),
+            title = "Send Album (1 photo, 1 video)",
+            normalLabel = "Send Album Now",
+            allowSpoiler = true,
+            allowCaptionAbove = true,
+            captionPreview = "Later",
+        ) { selected = it }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val deliveryDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        clickMenuOption(deliveryDialog, 1) // Spoiler ON
+        clickMenuOption(deliveryDialog, 2) // Caption Above Media ON
+        clickMenuOption(deliveryDialog, 3) // Send Silently ON
+        clickMenuOption(deliveryDialog, 4) // Schedule Send...
+
+        val scheduleDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        clickMenuOption(scheduleDialog, 0) // In 10 minutes
+
+        assertNotNull(selected)
+        assertTrue(selected!!.hasSpoiler)
+        assertTrue(selected!!.showCaptionAboveMedia)
+        assertTrue(selected!!.disableNotification)
+        assertTrue(selected!!.schedulingState is TdApi.MessageSchedulingStateSendAtDate)
+    }
+
+    @Test
+    fun deliveryMenuHidesViewOnceForSecretChatAndHidesCaptionAboveWhenEmpty() {
+        dialogs.showMediaDeliveryMenu(
+            chat = chat(ChatType.DIRECT, isSecret = true),
+            title = "Send Photo",
+            normalLabel = "📷 Send Photo",
+            allowSpoiler = true,
+            allowViewOnce = true,
+            allowCaptionAbove = false,
+        ) {}
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val labels = visibleMenuLabels(dialog)
+        assertFalse(labels.contains("View Once"))
+        assertFalse(labels.contains("Caption Above Media"))
     }
 
     @Test

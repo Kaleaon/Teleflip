@@ -1387,6 +1387,7 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendPhoto(
         chatId,
         filePath,
@@ -1397,6 +1398,7 @@ class TelegramManager(
         replyToMessageId,
         isViewOnce,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     fun sendDocument(
@@ -1685,6 +1687,7 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendVideo(
         chatId,
         filePath,
@@ -1696,6 +1699,7 @@ class TelegramManager(
         replyToMessageId,
         isViewOnce,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     @Suppress("LongParameterList")
@@ -1708,6 +1712,7 @@ class TelegramManager(
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendAnimation(
         chatId,
         filePath,
@@ -1717,6 +1722,7 @@ class TelegramManager(
         hasSpoiler,
         replyToMessageId,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     @Suppress("LongParameterList")

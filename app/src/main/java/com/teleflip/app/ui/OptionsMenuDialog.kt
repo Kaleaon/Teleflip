@@ -17,6 +17,8 @@ data class MenuOption(
     val isDestructive: Boolean = false,
     val subtitle: String = "",
     val centerSoftkeyLabel: String? = null,
+    val trailingLabel: String = "",
+    val trailingActive: Boolean = false,
     val action: () -> Unit,
 ) {
     constructor(
@@ -29,6 +31,8 @@ data class MenuOption(
         isDestructive = false,
         subtitle = "",
         centerSoftkeyLabel = null,
+        trailingLabel = "",
+        trailingActive = false,
         action = action,
     )
 }
@@ -281,12 +285,29 @@ class OptionsMenuDialog(
             if (opt.subtitle.isNotBlank()) {
                 holder.tvSubtitle?.text = opt.subtitle
                 holder.tvSubtitle?.visibility = View.VISIBLE
-                holder.itemView.contentDescription = "${position + 1}. ${opt.title}, ${opt.subtitle}"
             } else {
                 holder.tvSubtitle?.text = ""
                 holder.tvSubtitle?.visibility = View.GONE
-                holder.itemView.contentDescription = "${position + 1}. ${opt.title}"
             }
+            if (opt.trailingLabel.isNotBlank()) {
+                holder.tvTrailing?.text = opt.trailingLabel
+                holder.tvTrailing?.setTextColor(
+                    ThemeApplier.resolveColor(
+                        context,
+                        if (opt.trailingActive) R.attr.tfFocus else R.attr.tfTextSecondary,
+                    ),
+                )
+                holder.tvTrailing?.visibility = View.VISIBLE
+            } else {
+                holder.tvTrailing?.text = ""
+                holder.tvTrailing?.visibility = View.GONE
+            }
+            holder.itemView.contentDescription =
+                buildList {
+                    add("${position + 1}. ${opt.title}")
+                    if (opt.subtitle.isNotBlank()) add(opt.subtitle)
+                    if (opt.trailingLabel.isNotBlank()) add(opt.trailingLabel)
+                }.joinToString(", ")
             holder.itemView.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
                     val focusedOpt = visibleOptions.getOrNull(holder.adapterPosition) ?: opt
@@ -314,6 +335,7 @@ class OptionsMenuDialog(
             val tvShortcut: TextView = view.findViewById(R.id.tv_option_shortcut)
             val tvLabel: TextView = view.findViewById(R.id.tv_option_label)
             val tvSubtitle: TextView? = view.findViewById(R.id.tv_option_subtitle)
+            val tvTrailing: TextView? = view.findViewById(R.id.tv_option_trailing)
         }
     }
 }
