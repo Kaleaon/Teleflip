@@ -1127,15 +1127,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     startDictationFlow = { chat -> dictationFlow.startDictationFlow(chat) },
                     showSettingsScreen = { showSettingsScreen() },
                     openConversation = { chat -> openConversation(chat) },
-                    previewFocusedChat = {
-                        val focused = getFocusedOrTopChat()
-                        if (focused != null) {
-                            chatListOptionsDialogs.showChatPreviewDialog(focused)
-                        } else {
-                            showToast("No chat to preview", false)
-                        }
-                    },
                     superDispatch = { event -> super.dispatchKeyEvent(event) },
+                    openGlobalSearchDialog = { chatListOptionsDialogs.showSearchDialog() },
                 ),
             callsScreen = { callsScreen },
             showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed) },
@@ -3596,6 +3589,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         showReactionPickerDialog(msg)
                     }
 
+                    override fun deleteMessageWithUndo(msg: MessageModel) {
+                        undoFlow.deleteMessageWithUndo(msg)
+                    }
+
                     override fun transcribeVoice(msg: MessageModel) {
                         handleTranscribeVoiceMessage(msg)
                     }
@@ -4499,6 +4496,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_account_ttl to "Select",
                 R.id.btn_two_step to "Open",
                 R.id.btn_active_sessions to "Open",
+                R.id.btn_connected_websites to "Open",
                 R.id.btn_blocked_users to "Open",
                 R.id.btn_passcode_lock to "Open",
                 R.id.btn_proxy_settings to "Open",
@@ -5124,6 +5122,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // itself lives in ui/ContactsProfileDialogs (CODE-01 slice 9).
     private fun showActiveSessionsMenu() {
         contactsProfileDialogs.showActiveSessionsMenu()
+    }
+
+    private fun showConnectedWebsitesMenu() {
+        contactsProfileDialogs.showConnectedWebsitesMenu()
     }
 
     // =========================================================================

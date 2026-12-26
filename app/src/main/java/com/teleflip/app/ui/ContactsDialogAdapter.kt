@@ -8,7 +8,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.model.ContactModel
@@ -86,9 +85,9 @@ internal class ContactsDialogAdapter(
             }
 
             val dotColor =
-                ContextCompat.getColor(
+                ThemeApplier.resolveColor(
                     ctx,
-                    if (contact.isOnline) R.color.online_indicator else R.color.offline_indicator,
+                    if (contact.isOnline) R.attr.tfOnline else R.attr.tfOffline,
                 )
             statusDot.backgroundTintList = ColorStateList.valueOf(dotColor)
 

@@ -9,6 +9,7 @@ import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ProfilePhotoPolicy
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.QrLoginLinkValidator
 import com.teleflip.app.telegram.TelegramManager
@@ -234,7 +235,7 @@ class ContactsProfileDialogs(
                     notify("Contact updated: $updatedName", false)
                     showContactsMenu()
                 } else {
-                    notify("Error updating contact: ${err ?: "Unknown"}", true)
+                    notify(UserErrorFormatter.formatCallbackError(err, "Could not update contact."), true)
                 }
             }
         }.show()
@@ -257,7 +258,7 @@ class ContactsProfileDialogs(
                                 notify("Contact deleted: $displayName", false)
                                 showContactsMenu()
                             } else {
-                                notify("Error deleting contact: ${err ?: "Unknown"}", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Could not delete contact."), true)
                             }
                         }
                     },
@@ -277,7 +278,7 @@ class ContactsProfileDialogs(
                         if (directChat != null) host.openConversation(directChat)
                     }
                 } else {
-                    notify("Error adding contact: ${err ?: "Unknown"}", true)
+                    notify(UserErrorFormatter.formatCallbackError(err, "Could not add contact."), true)
                 }
             }
         }.show()
@@ -313,7 +314,10 @@ class ContactsProfileDialogs(
                                             notify("Profile photo removed", false)
                                         } else {
                                             notify(
-                                                err ?: "Could not remove the profile photo",
+                                                UserErrorFormatter.formatCallbackError(
+                                                    err,
+                                                    "Could not remove the profile photo",
+                                                ),
                                                 true,
                                             )
                                         }
@@ -395,7 +399,13 @@ class ContactsProfileDialogs(
                             if (ok) {
                                 promptChangePhoneCode(newNumber)
                             } else {
-                                notify(err ?: "Telegram could not send a code.", true)
+                                notify(
+                                    UserErrorFormatter.formatCallbackError(
+                                        err,
+                                        "Telegram could not send a code.",
+                                    ),
+                                    true,
+                                )
                             }
                         }
                     },
@@ -444,7 +454,13 @@ class ContactsProfileDialogs(
                             notify("A new code is on its way to the new number.", false)
                             promptChangePhoneCode(newNumber)
                         } else {
-                            notify(err ?: "Telegram could not send a new code.", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(
+                                    err,
+                                    "Telegram could not send a new code.",
+                                ),
+                                true,
+                            )
                         }
                     }
                 },
@@ -452,7 +468,7 @@ class ContactsProfileDialogs(
             )
         OptionsMenuDialog(
             activity,
-            error ?: "That code did not work.",
+            UserErrorFormatter.formatCallbackError(error, "That code did not work."),
             options,
         ).show()
     }
@@ -464,6 +480,19 @@ class ContactsProfileDialogs(
             telegramManager = telegramManager,
             timeoutMs = telegramManager.keypadTimeoutMs,
         ).show()
+    }
+
+    private val connectedWebsitesDialogs: ConnectedWebsitesDialogs by lazy {
+        ConnectedWebsitesDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+        )
+    }
+
+    fun showConnectedWebsitesMenu() {
+        connectedWebsitesDialogs.showConnectedWebsitesMenu()
     }
 
     fun showActiveSessionsMenu() {
@@ -485,13 +514,27 @@ class ContactsProfileDialogs(
                 },
             )
             options.add(
-                MenuOption(3, "🚫 Terminate All Other Sessions") {
+                MenuOption(
+                    id = 3,
+                    title = "🚫 Terminate All Other Sessions",
+                    isDestructive = true,
+                    requiresConfirmation = true,
+                    confirmTitle = "Terminate All Other Sessions?",
+                    confirmMessage = "This logs out every other device signed into your account. Only this device will stay logged in.",
+                    confirmLabel = "Terminate All",
+                ) {
                     telegramManager.terminateAllOtherSessions { ok, err ->
                         if (ok) {
                             notify("All other sessions terminated", false)
                             showActiveSessionsMenu()
                         } else {
-                            notify("Error: ${err ?: "Failed"}", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(
+                                    err,
+                                    "Could not terminate other sessions.",
+                                ),
+                                true,
+                            )
                         }
                     }
                 },
@@ -530,7 +573,13 @@ class ContactsProfileDialogs(
                                 notify("Session terminated", false)
                                 showActiveSessionsMenu()
                             } else {
-                                notify("Error: ${err ?: "Failed"}", true)
+                                notify(
+                                    UserErrorFormatter.formatCallbackError(
+                                        err,
+                                        "Could not terminate session.",
+                                    ),
+                                    true,
+                                )
                             }
                         }
                     },
@@ -552,7 +601,10 @@ class ContactsProfileDialogs(
                             notify("Auto-terminate set to $label", false)
                             showActiveSessionsMenu()
                         } else {
-                            notify("Error: ${err ?: "Failed to update timeout"}", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(err, "Failed to update timeout"),
+                                true,
+                            )
                         }
                     }
                 }
@@ -575,31 +627,21 @@ class ContactsProfileDialogs(
             host.requestQrCameraPermission()
             return
         }
-        openQrScannerDialog()
+        openQrScannerDialog(activity, telegramManager, ::showManualQrLinkDialog, ::showActiveSessionsMenu, notify)
     }
 
     fun onQrCameraPermissionResult(granted: Boolean) {
         if (granted && QrCodeScanner.hasCameraHardware(activity)) {
-            openQrScannerDialog()
+            openQrScannerDialog(activity, telegramManager, ::showManualQrLinkDialog, ::showActiveSessionsMenu, notify)
         } else {
             notify("Camera permission denied — paste a tg://login link instead", false)
             showManualQrLinkDialog()
         }
     }
 
-    private fun openQrScannerDialog() {
-        QrScannerDialog(
-            context = activity,
-            onQrDecoded = { link -> confirmQrLoginLink(link) },
-            onPasteLink = { showManualQrLinkDialog() },
-            onCameraUnavailable = { showManualQrLinkDialog() },
-            onStatus = { message, isError -> notify(message, isError) },
-        ).show()
-    }
-
     fun showManualQrLinkDialog() {
         commitInputEngines()
-        val initialLink = readClipboardQrLoginLink()
+        val initialLink = readClipboardQrLoginLink(activity)
         KeypadTextDialog(
             context = activity,
             title = "Link Desktop Device",
@@ -613,28 +655,49 @@ class ContactsProfileDialogs(
             if (normalized == null) {
                 notify("Invalid login link. Expected a tg://login?token=... link.", true)
             } else {
-                confirmQrLoginLink(normalized)
+                confirmQrLoginLink(telegramManager, normalized, notify, ::showActiveSessionsMenu)
             }
         }.show()
     }
+}
 
-    private fun readClipboardQrLoginLink(): String {
-        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
-        val clip = clipboard.primaryClip ?: return ""
-        if (clip.itemCount <= 0) return ""
-        val candidate = clip.getItemAt(0)?.coerceToText(activity)?.toString()
-        return QrLoginLinkValidator.normalize(candidate).orEmpty()
-    }
-
-    private fun confirmQrLoginLink(link: String) {
-        telegramManager.confirmQrCodeAuthentication(link) { session, err ->
-            if (session != null) {
-                val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
-                notify("Linked $summary", false)
-                showActiveSessionsMenu()
-            } else {
-                notify("Error: ${err ?: "Failed to link device"}", true)
-            }
+private fun confirmQrLoginLink(
+    telegramManager: TelegramManager,
+    link: String,
+    notify: (String, Boolean) -> Unit,
+    onLinked: () -> Unit,
+) {
+    telegramManager.confirmQrCodeAuthentication(link) { session, err ->
+        if (session != null) {
+            val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
+            notify("Linked $summary", false)
+            onLinked()
+        } else {
+            notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
         }
     }
+}
+
+private fun openQrScannerDialog(
+    activity: Context,
+    telegramManager: TelegramManager,
+    onManualFallback: () -> Unit,
+    onLinked: () -> Unit,
+    notify: (String, Boolean) -> Unit,
+) {
+    QrScannerDialog(
+        context = activity,
+        onQrDecoded = { link -> confirmQrLoginLink(telegramManager, link, notify, onLinked) },
+        onPasteLink = onManualFallback,
+        onCameraUnavailable = onManualFallback,
+        onStatus = notify,
+    ).show()
+}
+
+private fun readClipboardQrLoginLink(context: Context): String {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+    val clip = clipboard.primaryClip ?: return ""
+    if (clip.itemCount <= 0) return ""
+    val candidate = clip.getItemAt(0)?.coerceToText(context)?.toString()
+    return QrLoginLinkValidator.normalize(candidate).orEmpty()
 }

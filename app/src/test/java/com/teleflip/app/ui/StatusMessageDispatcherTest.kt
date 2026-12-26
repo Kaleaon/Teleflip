@@ -294,4 +294,43 @@ class StatusMessageDispatcherTest {
             StatusMessageDispatcher.latestDispatchedStatusForTesting(),
         )
     }
+
+    @Test
+    fun testShowStatusSanitizesRawTdlibAndProtocolTokensWhenIsErrorTrue() {
+        val controller = Robolectric.buildActivity(RecordingContentActivity::class.java).setup()
+        val hostActivity = controller.get()
+
+        StatusMessageDispatcher.showStatus(hostActivity, "TDLib is not connected", isError = true)
+        ShadowLooper.idleMainLooper()
+
+        val firstText = AccessibilityAnnouncer.findAnnouncerView(hostActivity.recordingRoot)?.text?.toString()
+        assertEquals("Connecting to Telegram. Try again in a moment.", firstText)
+        assertFalse(firstText.orEmpty().contains("TDLib"))
+
+        StatusMessageDispatcher.showStatus(hostActivity, "UNKNOWN_PROTOCOL_TOKEN", isError = true)
+        ShadowLooper.idleMainLooper()
+
+        val secondText = AccessibilityAnnouncer.findAnnouncerView(hostActivity.recordingRoot)?.text?.toString()
+        assertEquals("Something went wrong. Please try again.", secondText)
+        assertFalse(secondText.orEmpty().contains("UNKNOWN_PROTOCOL_TOKEN"))
+
+        controller.destroy()
+    }
+
+    @Test
+    fun testShowStatusPreservesNonErrorAndPlainErrorMessages() {
+        StatusMessageDispatcher.showStatus(
+            activity.applicationContext,
+            "Failed to update timeout",
+            isError = true,
+        )
+        assertEquals("Failed to update timeout", ShadowToast.getTextOfLatestToast())
+
+        StatusMessageDispatcher.showStatus(
+            activity.applicationContext,
+            "TDLib info message",
+            isError = false,
+        )
+        assertEquals("TDLib info message", ShadowToast.getTextOfLatestToast())
+    }
 }

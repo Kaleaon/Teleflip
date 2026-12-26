@@ -705,4 +705,38 @@ class KeypadInputEngineTest {
         assertFalse(engine.hasPendingInput)
         org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.atLeast(2)).visibility = View.GONE
     }
+
+    @Test
+    fun testPasswordEmailAndUriInputTypesDefaultToLowerAndAllowModeSwitching() {
+        val lowercaseTypes =
+            listOf(
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            )
+        for (inputType in lowercaseTypes) {
+            editable.clear()
+            selectionStart = 0
+            selectionEnd = 0
+            `when`(editText.inputType).thenReturn(inputType)
+            val modeIndicator = mock(android.widget.TextView::class.java)
+            val engine = KeypadInputEngine(editText, modeIndicator = modeIndicator)
+
+            assertEquals(InputMode.LOWER, engine.currentMode)
+            assertTrue(engine.isModeSwitchingEnabled)
+            org.mockito.Mockito.verify(modeIndicator).visibility = View.VISIBLE
+            org.mockito.Mockito.verify(modeIndicator).text = "[#] abc"
+
+            // First tap produces lowercase letter
+            engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))
+            assertEquals("a", editable.toString())
+
+            // Pressing '#' cycles LOWER -> UPPER
+            engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, createDownEvent(KeyEvent.KEYCODE_POUND))
+            assertEquals(InputMode.UPPER, engine.currentMode)
+            org.mockito.Mockito.verify(modeIndicator).text = "[#] ABC"
+        }
+    }
 }

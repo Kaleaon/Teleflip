@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -11,6 +12,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 
+@Suppress("LongParameterList")
 data class MenuOption(
     val id: Int,
     val title: String,
@@ -19,6 +21,11 @@ data class MenuOption(
     val centerSoftkeyLabel: String? = null,
     val trailingLabel: String = "",
     val trailingActive: Boolean = false,
+    val singleLineTitle: Boolean = false,
+    val requiresConfirmation: Boolean = false,
+    val confirmTitle: String? = null,
+    val confirmMessage: String? = null,
+    val confirmLabel: String? = null,
     val action: () -> Unit,
 ) {
     constructor(
@@ -33,6 +40,11 @@ data class MenuOption(
         centerSoftkeyLabel = null,
         trailingLabel = "",
         trailingActive = false,
+        singleLineTitle = false,
+        requiresConfirmation = false,
+        confirmTitle = null,
+        confirmMessage = null,
+        confirmLabel = null,
         action = action,
     )
 }
@@ -174,8 +186,7 @@ class OptionsMenuDialog(
                 if (vh != null) {
                     val pos = vh.adapterPosition
                     if (pos in visibleOptions.indices) {
-                        if (dismissOnSelect) dismiss()
-                        visibleOptions[pos].action.invoke()
+                        triggerOption(visibleOptions[pos], pos)
                     }
                 }
             },
@@ -222,14 +233,48 @@ class OptionsMenuDialog(
             val index = keyCode - KeyEvent.KEYCODE_1
             if (event.repeatCount > 0) return true
             if (index in visibleOptions.indices) {
-                val option = visibleOptions[index]
-                if (dismissOnSelect) dismiss()
-                option.action.invoke()
+                triggerOption(visibleOptions[index], index)
                 return true
             }
         }
 
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun triggerOption(
+        option: MenuOption,
+        optionIndex: Int,
+    ) {
+        if (!option.requiresConfirmation) {
+            if (dismissOnSelect) dismiss()
+            option.action.invoke()
+            return
+        }
+        showDestructiveConfirmation(
+            context = context,
+            title = option.confirmTitle ?: "${option.title}?",
+            message = option.confirmMessage ?: "Are you sure you want to continue?",
+            confirmLabel = option.confirmLabel ?: "Confirm",
+            onConfirm = {
+                if (dismissOnSelect) dismiss()
+                option.action.invoke()
+            },
+            onCancel = {
+                restoreOptionFocus(optionIndex)
+            },
+        )
+    }
+
+    private fun restoreOptionFocus(optionIndex: Int) {
+        if (!isShowing) return
+        val rv = recyclerView ?: return
+        val targetPos = optionIndex.coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
+        rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+        rv.post {
+            if (isShowing) {
+                rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+            }
+        }
     }
 
     private fun applyHeaderMaxHeight(containerHeightPx: Int) {
@@ -302,6 +347,13 @@ class OptionsMenuDialog(
             holder.tvShortcut.text = "${position + 1}."
             holder.tvLabel.text = opt.title
             holder.tvLabel.setTextColor(resolveOptionTextColor(opt.isDestructive))
+            if (opt.singleLineTitle) {
+                holder.tvLabel.maxLines = 1
+                holder.tvLabel.ellipsize = TextUtils.TruncateAt.END
+            } else {
+                holder.tvLabel.maxLines = Int.MAX_VALUE
+                holder.tvLabel.ellipsize = null
+            }
             if (opt.subtitle.isNotBlank()) {
                 holder.tvSubtitle?.text = opt.subtitle
                 holder.tvSubtitle?.visibility = View.VISIBLE
@@ -338,8 +390,8 @@ class OptionsMenuDialog(
                 updateCenterSoftkeyForOption(opt)
             }
             holder.itemView.setOnClickListener {
-                if (dismissOnSelect) dismiss()
-                opt.action.invoke()
+                val pos = holder.adapterPosition.takeIf { it in visibleOptions.indices } ?: position
+                triggerOption(visibleOptions[pos], pos)
             }
         }
 

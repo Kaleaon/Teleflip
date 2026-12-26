@@ -12,6 +12,7 @@ import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MessageModel
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -129,6 +130,16 @@ class UndoFlow(
         }
     }
 
+    fun deleteMessageWithUndo(msg: MessageModel) {
+        controller.schedule(
+            PendingUndoAction.DeleteMessage(
+                chatId = msg.chatId,
+                messageId = msg.id,
+            ),
+        )
+        host.refreshVisibleConversationMessages(msg.chatId)
+    }
+
     fun archiveOrUnarchiveChatsWithUndo(chats: List<ChatModel>) {
         if (chats.isEmpty()) return
         val shouldArchive = ChatListSelectionPolicy.shouldArchive(chats)
@@ -206,6 +217,9 @@ class UndoFlow(
                     }
                 }
             }
+            is PendingUndoAction.DeleteMessage -> {
+                telegramManager.deleteMessage(action.chatId, action.messageId)
+            }
         }
     }
 
@@ -227,35 +241,44 @@ class UndoFlow(
                 }
             }
             is PendingUndoAction.ArchiveChats -> {
-                val targets = action.chats
-                if (targets.isNotEmpty()) {
-                    val remaining = java.util.concurrent.atomic.AtomicInteger(targets.size)
-                    val restored = java.util.concurrent.atomic.AtomicInteger(0)
-                    targets.forEach { item ->
-                        telegramManager.toggleChatArchived(item.chatId, currentArchived = true) { isStillArchived ->
-                            if (!isStillArchived) {
-                                restored.incrementAndGet()
-                            }
-                            if (remaining.decrementAndGet() == 0) {
-                                val count = restored.get()
-                                if (count > 0) {
-                                    val chatWord = if (count == 1) "chat" else "chats"
-                                    host.showToast("Unarchived $count $chatWord")
-                                }
-                            }
-                        }
-                    }
-                }
+                cancelArchiveChats(action.chats)
             }
             is PendingUndoAction.DeleteFolder -> {
                 host.refreshVisibleFolders()
-                val msg = "Deletion of folder ${action.folderTitle} cancelled"
-                host.showToast(msg)
-                val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
-                AccessibilityAnnouncer.announce(announceTarget, msg)
+                announceUndoCancellation("Deletion of folder ${action.folderTitle} cancelled")
+            }
+            is PendingUndoAction.DeleteMessage -> {
+                host.refreshVisibleConversationMessages(action.chatId)
+                announceUndoCancellation("Message deletion cancelled")
             }
         }
         restoreFocusAfterUndoIfNeeded()
+    }
+
+    private fun cancelArchiveChats(targets: List<PendingUndoAction.ArchiveChat>) {
+        if (targets.isEmpty()) return
+        val remaining = java.util.concurrent.atomic.AtomicInteger(targets.size)
+        val restored = java.util.concurrent.atomic.AtomicInteger(0)
+        targets.forEach { item ->
+            telegramManager.toggleChatArchived(item.chatId, currentArchived = true) { isStillArchived ->
+                if (!isStillArchived) {
+                    restored.incrementAndGet()
+                }
+                if (remaining.decrementAndGet() == 0) {
+                    val count = restored.get()
+                    if (count > 0) {
+                        val chatWord = if (count == 1) "chat" else "chats"
+                        host.showToast("Unarchived $count $chatWord")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun announceUndoCancellation(msg: String) {
+        host.showToast(msg)
+        val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
+        AccessibilityAnnouncer.announce(announceTarget, msg)
     }
 
     fun updateUndoBannerAndSoftkey(state: PendingUndoState? = controller.state.value) {

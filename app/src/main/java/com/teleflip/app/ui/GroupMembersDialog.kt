@@ -446,6 +446,7 @@ class GroupMembersDialog(
 
     override fun onBackPressed() {
         cancelAndDismiss()
+        super.onBackPressed()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
