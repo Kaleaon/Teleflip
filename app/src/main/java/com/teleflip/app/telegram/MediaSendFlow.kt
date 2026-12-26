@@ -48,6 +48,7 @@ class MediaSendFlow(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) {
         try {
             val inputPhoto =
@@ -59,6 +60,7 @@ class MediaSendFlow(
                     this.photo = inputPhoto
                     this.caption = parseFormattedText(caption)
                     this.hasSpoiler = hasSpoiler
+                    this.showCaptionAboveMedia = showCaptionAboveMedia
                     if (isViewOnce) {
                         this.selfDestructType = TdApi.MessageSelfDestructTypeImmediately()
                     }
@@ -249,6 +251,7 @@ class MediaSendFlow(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) {
         try {
             val inputVideo =
@@ -261,6 +264,7 @@ class MediaSendFlow(
                     this.video = inputVideo
                     this.caption = parseFormattedText(caption)
                     this.hasSpoiler = hasSpoiler
+                    this.showCaptionAboveMedia = showCaptionAboveMedia
                     if (isViewOnce) {
                         this.selfDestructType = TdApi.MessageSelfDestructTypeImmediately()
                     }
@@ -289,6 +293,7 @@ class MediaSendFlow(
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) {
         try {
             val inputAnim =
@@ -300,6 +305,7 @@ class MediaSendFlow(
                     this.animation = inputAnim
                     this.caption = parseFormattedText(caption)
                     this.hasSpoiler = hasSpoiler
+                    this.showCaptionAboveMedia = showCaptionAboveMedia
                 }
             val sendReq =
                 TdApi.SendMessage().apply {

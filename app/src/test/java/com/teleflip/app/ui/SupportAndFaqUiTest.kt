@@ -64,6 +64,9 @@ class SupportAndFaqUiTest {
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0))
         ShadowLooper.idleMainLooper()
         assertEquals(Screen.SETTINGS, activity.currentScreen)
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_6))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_6))
+        ShadowLooper.idleMainLooper()
         if (authState !is AuthState.Ready) {
             activity.telegramManager.setAuthStateForTesting(authState)
         }

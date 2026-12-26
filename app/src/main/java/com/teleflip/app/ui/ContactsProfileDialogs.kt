@@ -51,6 +51,7 @@ class ContactsProfileDialogs(
     fun showContactsMenu() {
         commitInputEngines()
         telegramManager.loadContacts { contacts ->
+            if (activity.isFinishing || activity.isDestroyed) return@loadContacts
             val options = mutableListOf<MenuOption>()
             options.add(
                 MenuOption(1, "➕ Add New Contact") {
@@ -97,7 +98,12 @@ class ContactsProfileDialogs(
                     confirmDeleteContact(contact, displayName)
                 },
             )
-        OptionsMenuDialog(activity, "👤 $displayName", actions).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "👤 $displayName",
+            options = actions,
+            onCancel = { showContactsMenu() },
+        ).show()
     }
 
     private fun showEditContactDialog(contact: com.teleflip.app.model.ContactModel) {
@@ -354,6 +360,7 @@ class ContactsProfileDialogs(
     fun showActiveSessionsMenu() {
         commitInputEngines()
         telegramManager.loadActiveSessionsWithTtl { result ->
+            if (activity.isFinishing || activity.isDestroyed) return@loadActiveSessionsWithTtl
             val sessions = result.sessions
             val ttlDays = result.inactiveSessionTtlDays
             val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
@@ -431,6 +438,7 @@ class ContactsProfileDialogs(
                 val prefix = if (days == currentTtlDays) "✓ " else ""
                 MenuOption(idx + 1, "$prefix$label") {
                     telegramManager.setInactiveSessionTtl(days) { ok, err ->
+                        if (activity.isFinishing || activity.isDestroyed) return@setInactiveSessionTtl
                         if (ok) {
                             notify("Auto-terminate set to $label", false)
                             showActiveSessionsMenu()
@@ -440,7 +448,12 @@ class ContactsProfileDialogs(
                     }
                 }
             }
-        OptionsMenuDialog(activity, "⏳ Auto-Terminate Inactive", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "⏳ Auto-Terminate Inactive",
+            options = options,
+            onCancel = { showActiveSessionsMenu() },
+        ).show()
     }
 
     fun startLinkDesktopDeviceFlow() {

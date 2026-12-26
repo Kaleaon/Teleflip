@@ -302,7 +302,7 @@ class AttachMenuDialogs(
                 composeHost.showSendMediaPicker(chat, isPhoto = false)
             },
         )
-        options.add(MenuOption(options.size + 1, "Send photo album (2–10 photos)") { historyHost.pickPhotoAlbum(chat) })
+        options.add(MenuOption(options.size + 1, "Send media album (2-10 items)") { historyHost.pickPhotoAlbum(chat) })
         options.add(MenuOption(options.size + 1, "Share a contact") { menus.featureMenus.contactPicker(chat.id) })
         options.add(MenuOption(options.size + 1, "Insert formatting") { historyHost.showFormattingMenu() })
         options.add(
