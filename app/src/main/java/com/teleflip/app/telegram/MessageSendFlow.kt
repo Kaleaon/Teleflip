@@ -124,9 +124,10 @@ class MessageSendFlow(
             reportOperationError(it)
             return
         }
-        val topicId = chatMap[request.chatId]?.activeTopicId ?: 0L
+        val chat = chatMap[request.chatId]
+        val topicId = chat?.activeTopicId ?: 0L
         if (topicId != 0L) {
-            request.topicId = TdApi.MessageTopicForum(topicId.toInt())
+            request.topicId = messageTopicFor(chat, topicId)
         }
         client.send(request) { result ->
             if (result is TdApi.Error) {

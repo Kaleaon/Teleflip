@@ -294,7 +294,8 @@ class McpConfigTest {
         // java.net.IDN is IDNA2003: beside the transitional
         // mappings, it silently drops the ignored characters
         // (soft hyphen, Mongolian hyphen, zero-width space,
-        // word joiner, BOM, the variation selectors, and the
+        // word joiner, BOM, the variation selectors, the
+        // Mongolian free variation selectors, and the
         // combining grapheme joiner) wherever they sit in a
         // label, so a host typed with one stored as a
         // different host than the one typed — bearer token
@@ -315,6 +316,19 @@ class McpConfigTest {
         assertNull(McpConfig.normalizeServerUrl("https://example\u034F.com"))
         assertNull(McpConfig.normalizeServerUrl("http://localhost\uFE0F:8000"))
         assertNull(McpConfig.normalizeServerUrl("http://localhos\u034Ft:8000"))
+        // The Mongolian free variation selectors are dropped
+        // the same way: a typed name carrying one collapsed
+        // onto the plain name, localhost included. Their
+        // punycode spelling names the selector itself, so
+        // that form still works.
+        assertNull(McpConfig.normalizeServerUrl("https://example\u180B.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://exa\u180Cmple.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://münchen\u180D.example"))
+        assertNull(McpConfig.normalizeServerUrl("http://localhost\u180B:8000"))
+        assertEquals(
+            "https://xn--ab-w0o.example",
+            McpConfig.normalizeServerUrl("https://xn--ab-w0o.example"),
+        )
         assertEquals("https://example.com", McpConfig.normalizeServerUrl("https://example.com"))
     }
 
