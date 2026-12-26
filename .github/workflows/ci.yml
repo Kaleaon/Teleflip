@@ -65,3 +65,14 @@ jobs:
 
       - name: Assemble debug APK
         run: ./gradlew assembleDebug
+
+      - name: Upload test and lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-test-and-lint-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/testDebugUnitTest/
+          retention-days: 14
+          if-no-files-found: ignore
