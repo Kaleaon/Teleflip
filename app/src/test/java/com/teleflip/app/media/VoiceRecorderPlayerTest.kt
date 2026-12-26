@@ -42,6 +42,7 @@ import org.robolectric.shadows.util.DataSource
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
 
 @Suppress("LargeClass")
@@ -107,11 +108,12 @@ class VoiceRecorderPlayerTest {
 
     @Test
     fun testVoiceRecorderInitialStateAndSafeStop() {
-        val recorder = VoiceRecorder(dummyContext())
+        val recorder = createDirectVoiceRecorder(dummyContext())
         assertFalse("VoiceRecorder should not be recording initially", recorder.isRecording())
 
         // Ensure stopRecording returns null when not active
-        val recording = recorder.stopRecording()
+        var recording: VoiceRecording? = VoiceRecording(File("placeholder"), 1)
+        recorder.stopRecording { recording = it }
         assertNull("stopRecording should return null when not recording", recording)
 
         // Ensure cancelRecording on idle recorder executes without errors
@@ -121,7 +123,7 @@ class VoiceRecorderPlayerTest {
 
     @Test
     fun testVoiceRecorderCancelRecordingHaltsActiveSessionAndResetsState() {
-        val recorder = VoiceRecorder(dummyContext())
+        val recorder = createDirectVoiceRecorder(dummyContext())
         val mockMediaRecorder = mock(MediaRecorder::class.java)
         val tempFile = File.createTempFile("test_voice_recording", ".m4a")
 
@@ -146,7 +148,7 @@ class VoiceRecorderPlayerTest {
     @Test
     fun testVoiceRecorderStopRecordingYieldsFilePlayableByVoicePlayer() {
         val appContext = RuntimeEnvironment.getApplication()
-        val recorder = VoiceRecorder(appContext)
+        val recorder = createDirectVoiceRecorder(appContext)
         val mockMediaRecorder = mock(MediaRecorder::class.java)
         val tempFile = createNonEmptyAudioFile("recorder_to_player")
 
@@ -155,23 +157,24 @@ class VoiceRecorderPlayerTest {
             recorder.currentFile = tempFile
             recorder.isRecording = true
 
-            val recording = recorder.stopRecording()
+            var recording: VoiceRecording? = null
+            recorder.stopRecording { recording = it }
             assertNotNull("stopRecording should return a VoiceRecording for non-empty file", recording)
             assertEquals(tempFile.absolutePath, recording!!.file.absolutePath)
-            assertTrue("Duration should be at least 1 second", recording.durationSeconds >= 1)
+            assertTrue("Duration should be at least 1 second", recording!!.durationSeconds >= 1)
 
             ShadowMediaPlayer.addMediaInfo(
-                DataSource.toDataSource(appContext, Uri.fromFile(recording.file)),
+                DataSource.toDataSource(appContext, Uri.fromFile(recording!!.file)),
                 ShadowMediaPlayer.MediaInfo(3000, 0),
             )
             val player = VoicePlayer(appContext)
             val playStarted =
                 player.play(
-                    path = recording.file.absolutePath,
+                    path = recording!!.file.absolutePath,
                     onCompletion = {},
                 )
             assertTrue("VoicePlayer should accept file produced by VoiceRecorder", playStarted)
-            assertTrue("VoicePlayer should track the recorded path as active", player.isActivePath(recording.file.absolutePath))
+            assertTrue("VoicePlayer should track the recorded path as active", player.isActivePath(recording!!.file.absolutePath))
             player.stop()
         } finally {
             tempFile.delete()
@@ -192,7 +195,7 @@ class VoiceRecorderPlayerTest {
         for ((exception, expectedError) in cases) {
             val tempDir = Files.createTempDirectory("voice_init_err").toFile()
             try {
-                val recorder = VoiceRecorder(dummyContext())
+                val recorder = createDirectVoiceRecorder(dummyContext())
                 val mockMediaRecorder = mock(MediaRecorder::class.java)
                 doThrow(exception).`when`(mockMediaRecorder).prepare()
 
@@ -201,14 +204,15 @@ class VoiceRecorderPlayerTest {
 
                 var capturedError: VoiceRecorderError? = null
                 var capturedMessage: String? = null
-                val started =
-                    recorder.startRecording(
-                        onTick = {},
-                        onError = { error, message ->
-                            capturedError = error
-                            capturedMessage = message
-                        },
-                    )
+                var started = true
+                recorder.startRecording(
+                    onTick = {},
+                    onError = { error, message ->
+                        capturedError = error
+                        capturedMessage = message
+                    },
+                    onStarted = { started = it },
+                )
 
                 assertFalse("startRecording should return false on $expectedError", started)
                 assertEquals("Expected $expectedError for ${exception.javaClass.simpleName}", expectedError, capturedError)
@@ -227,17 +231,18 @@ class VoiceRecorderPlayerTest {
     fun testVoiceRecorderRuntimeErrorListenerTriggersCleanupAndCallback() {
         val tempDir = Files.createTempDirectory("voice_runtime_err").toFile()
         try {
-            val recorder = VoiceRecorder(dummyContext())
+            val recorder = createDirectVoiceRecorder(dummyContext())
             val mockMediaRecorder = mock(MediaRecorder::class.java)
             recorder.mediaRecorderFactory = { mockMediaRecorder }
             recorder.outputDirProvider = { tempDir }
 
             var capturedError: VoiceRecorderError? = null
-            val started =
-                recorder.startRecording(
-                    onTick = {},
-                    onError = { error, _ -> capturedError = error },
-                )
+            var started = false
+            recorder.startRecording(
+                onTick = {},
+                onError = { error, _ -> capturedError = error },
+                onStarted = { started = it },
+            )
             assertTrue("startRecording should succeed", started)
             assertTrue("VoiceRecorder should be recording", recorder.isRecording())
 
@@ -400,18 +405,19 @@ class VoiceRecorderPlayerTest {
     fun testVoiceRecorderRuntimeUnknownErrorMapsToRuntimeError() {
         val tempDir = Files.createTempDirectory("voice_unknown_err").toFile()
         try {
-            val recorder = VoiceRecorder(dummyContext())
+            val recorder = createDirectVoiceRecorder(dummyContext())
             val mockMediaRecorder = mock(MediaRecorder::class.java)
             recorder.mediaRecorderFactory = { mockMediaRecorder }
             recorder.outputDirProvider = { tempDir }
 
             var capturedError: VoiceRecorderError? = null
-            assertTrue(
-                recorder.startRecording(
-                    onTick = {},
-                    onError = { error, _ -> capturedError = error },
-                ),
+            var started = false
+            recorder.startRecording(
+                onTick = {},
+                onError = { error, _ -> capturedError = error },
+                onStarted = { started = it },
             )
+            assertTrue(started)
 
             val errorCaptor = ArgumentCaptor.forClass(MediaRecorder.OnErrorListener::class.java)
             verify(mockMediaRecorder).setOnErrorListener(errorCaptor.capture())
@@ -463,18 +469,19 @@ class VoiceRecorderPlayerTest {
     fun testVoiceRecorderInfoListenerHandlesStorageLimitAndIgnoresNonFatalInfo() {
         val tempDir = Files.createTempDirectory("voice_info_err").toFile()
         try {
-            val recorder = VoiceRecorder(dummyContext())
+            val recorder = createDirectVoiceRecorder(dummyContext())
             val mockMediaRecorder = mock(MediaRecorder::class.java)
             recorder.mediaRecorderFactory = { mockMediaRecorder }
             recorder.outputDirProvider = { tempDir }
 
             var capturedError: VoiceRecorderError? = null
-            assertTrue(
-                recorder.startRecording(
-                    onTick = {},
-                    onError = { error, _ -> capturedError = error },
-                ),
+            var started = false
+            recorder.startRecording(
+                onTick = {},
+                onError = { error, _ -> capturedError = error },
+                onStarted = { started = it },
             )
+            assertTrue(started)
 
             val infoCaptor = ArgumentCaptor.forClass(MediaRecorder.OnInfoListener::class.java)
             verify(mockMediaRecorder).setOnInfoListener(infoCaptor.capture())
@@ -498,7 +505,7 @@ class VoiceRecorderPlayerTest {
     fun testVoiceRecorderStaleErrorCallbackAfterStopOrRestartIsIgnored() {
         val tempDir = Files.createTempDirectory("voice_stale_err").toFile()
         try {
-            val recorder = VoiceRecorder(dummyContext())
+            val recorder = createDirectVoiceRecorder(dummyContext())
             val firstMock = mock(MediaRecorder::class.java)
             val secondMock = mock(MediaRecorder::class.java)
             var callCount = 0
@@ -509,24 +516,26 @@ class VoiceRecorderPlayerTest {
             recorder.outputDirProvider = { tempDir }
 
             var firstErrorCount = 0
-            assertTrue(
-                recorder.startRecording(
-                    onTick = {},
-                    onError = { _, _ -> firstErrorCount++ },
-                ),
+            var firstStarted = false
+            recorder.startRecording(
+                onTick = {},
+                onError = { _, _ -> firstErrorCount++ },
+                onStarted = { firstStarted = it },
             )
+            assertTrue(firstStarted)
             val firstErrorCaptor = ArgumentCaptor.forClass(MediaRecorder.OnErrorListener::class.java)
             verify(firstMock).setOnErrorListener(firstErrorCaptor.capture())
 
             // Stop first session and immediately start a second session
-            recorder.stopRecording()
+            recorder.stopRecording {}
             var secondErrorCount = 0
-            assertTrue(
-                recorder.startRecording(
-                    onTick = {},
-                    onError = { _, _ -> secondErrorCount++ },
-                ),
+            var secondStarted = false
+            recorder.startRecording(
+                onTick = {},
+                onError = { _, _ -> secondErrorCount++ },
+                onStarted = { secondStarted = it },
             )
+            assertTrue(secondStarted)
 
             // Late media server disconnect from the first session must not disrupt the second session
             firstErrorCaptor.value.onError(firstMock, MediaRecorder.MEDIA_ERROR_SERVER_DIED, 0)
@@ -698,14 +707,16 @@ class VoiceRecorderPlayerTest {
         val tempDir = Files.createTempDirectory("voice_pause_resume").toFile()
         try {
             var nowMs = 10_000L
-            val recorder = VoiceRecorder(dummyContext())
+            val recorder = createDirectVoiceRecorder(dummyContext())
             val mockMediaRecorder = mock(MediaRecorder::class.java)
             recorder.mediaRecorderFactory = { mockMediaRecorder }
             recorder.outputDirProvider = { tempDir }
             recorder.clockMillis = { nowMs }
 
             val ticks = mutableListOf<Int>()
-            assertTrue(recorder.startRecording(onTick = { ticks.add(it) }))
+            var started = false
+            recorder.startRecording(onTick = { ticks.add(it) }, onStarted = { started = it })
+            assertTrue(started)
             ShadowLooper.idleMainLooper()
             assertEquals(listOf(0), ticks)
             assertFalse(recorder.isPaused())
@@ -715,10 +726,14 @@ class VoiceRecorderPlayerTest {
             ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
             assertEquals(4, ticks.last())
 
-            assertTrue("pauseRecording should succeed while active", recorder.pauseRecording())
+            var pausedFirst = false
+            recorder.pauseRecording { pausedFirst = it }
+            assertTrue("pauseRecording should succeed while active", pausedFirst)
             assertTrue("isRecording should stay true while paused", recorder.isRecording())
             assertTrue("isPaused should be true while paused", recorder.isPaused())
-            assertFalse("Second pauseRecording should be a no-op", recorder.pauseRecording())
+            var pausedSecond = true
+            recorder.pauseRecording { pausedSecond = it }
+            assertFalse("Second pauseRecording should be a no-op", pausedSecond)
             verify(mockMediaRecorder).pause()
 
             // Advance time by 20s while paused: ticker must stay stopped
@@ -728,7 +743,9 @@ class VoiceRecorderPlayerTest {
             assertEquals("Ticker should not fire while paused", tickCountAtPause, ticks.size)
 
             // Resume and record 3 more seconds
-            assertTrue("resumeRecording should succeed while paused", recorder.resumeRecording())
+            var resumed = false
+            recorder.resumeRecording { resumed = it }
+            assertTrue("resumeRecording should succeed while paused", resumed)
             assertFalse("isPaused should be false after resume", recorder.isPaused())
             verify(mockMediaRecorder).resume()
             ShadowLooper.idleMainLooper()
@@ -738,7 +755,8 @@ class VoiceRecorderPlayerTest {
             val activeFile = recorder.currentFile!!
             activeFile.writeBytes(byteArrayOf(1, 2, 3, 4))
 
-            val recording = recorder.stopRecording()
+            var recording: VoiceRecording? = null
+            recorder.stopRecording { recording = it }
             assertNotNull("stopRecording should return recording", recording)
             assertEquals("Final duration should exclude paused gap (4s + 3s)", 7, recording!!.durationSeconds)
             assertFalse(recorder.isRecording())
@@ -753,21 +771,26 @@ class VoiceRecorderPlayerTest {
         val tempDir = Files.createTempDirectory("voice_stop_paused").toFile()
         try {
             var nowMs = 5_000L
-            val recorder = VoiceRecorder(dummyContext())
+            val recorder = createDirectVoiceRecorder(dummyContext())
             val firstMock = mock(MediaRecorder::class.java)
             recorder.mediaRecorderFactory = { firstMock }
             recorder.outputDirProvider = { tempDir }
             recorder.clockMillis = { nowMs }
 
             // 1. Stop directly from paused state
-            assertTrue(recorder.startRecording(onTick = {}))
+            var started1 = false
+            recorder.startRecording(onTick = {}, onStarted = { started1 = it })
+            assertTrue(started1)
             nowMs += 6_000L
-            assertTrue(recorder.pauseRecording())
+            var paused1 = false
+            recorder.pauseRecording { paused1 = it }
+            assertTrue(paused1)
             nowMs += 15_000L
             val stoppedFile = recorder.currentFile!!
             stoppedFile.writeBytes(byteArrayOf(9, 8, 7, 6))
 
-            val recording = recorder.stopRecording()
+            var recording: VoiceRecording? = null
+            recorder.stopRecording { recording = it }
             assertNotNull("Stopping from paused state should return VoiceRecording", recording)
             assertEquals("Duration should reflect active time before pause", 6, recording!!.durationSeconds)
             assertFalse(recorder.isRecording())
@@ -780,10 +803,14 @@ class VoiceRecorderPlayerTest {
             // 2. Cancel directly from paused state deletes temp file
             val secondMock = mock(MediaRecorder::class.java)
             recorder.mediaRecorderFactory = { secondMock }
-            assertTrue(recorder.startRecording(onTick = {}))
+            var started2 = false
+            recorder.startRecording(onTick = {}, onStarted = { started2 = it })
+            assertTrue(started2)
             val cancelledFile = recorder.currentFile!!
             cancelledFile.writeBytes(byteArrayOf(1, 2, 3))
-            assertTrue(recorder.pauseRecording())
+            var paused2 = false
+            recorder.pauseRecording { paused2 = it }
+            assertTrue(paused2)
 
             recorder.cancelRecording()
             assertFalse(recorder.isRecording())
@@ -804,18 +831,22 @@ class VoiceRecorderPlayerTest {
         val tempDir = Files.createTempDirectory("voice_pause_err").toFile()
         try {
             // Pause throws IllegalStateException
-            val pauseRecorder = VoiceRecorder(dummyContext())
+            val pauseRecorder = createDirectVoiceRecorder(dummyContext())
             val mockPauseFail = mock(MediaRecorder::class.java)
             doThrow(IllegalStateException("pause not supported")).`when`(mockPauseFail).pause()
             pauseRecorder.mediaRecorderFactory = { mockPauseFail }
             pauseRecorder.outputDirProvider = { tempDir }
 
             var pauseError: VoiceRecorderError? = null
-            assertTrue(pauseRecorder.startRecording(onTick = {}, onError = { err, _ -> pauseError = err }))
+            var pauseStarted = false
+            pauseRecorder.startRecording(onTick = {}, onError = { err, _ -> pauseError = err }, onStarted = { pauseStarted = it })
+            assertTrue(pauseStarted)
             val pauseFile = pauseRecorder.currentFile!!
             pauseFile.writeBytes(byteArrayOf(1, 2))
 
-            assertFalse(pauseRecorder.pauseRecording())
+            var pausedResult = true
+            pauseRecorder.pauseRecording { pausedResult = it }
+            assertFalse(pausedResult)
             assertEquals(VoiceRecorderError.HARDWARE_UNAVAILABLE, pauseError)
             assertFalse(pauseRecorder.isRecording())
             assertFalse(pauseRecorder.isPaused())
@@ -823,19 +854,25 @@ class VoiceRecorderPlayerTest {
             verify(mockPauseFail).release()
 
             // Resume throws RuntimeException
-            val resumeRecorder = VoiceRecorder(dummyContext())
+            val resumeRecorder = createDirectVoiceRecorder(dummyContext())
             val mockResumeFail = mock(MediaRecorder::class.java)
             doThrow(RuntimeException("resume failed")).`when`(mockResumeFail).resume()
             resumeRecorder.mediaRecorderFactory = { mockResumeFail }
             resumeRecorder.outputDirProvider = { tempDir }
 
             var resumeError: VoiceRecorderError? = null
-            assertTrue(resumeRecorder.startRecording(onTick = {}, onError = { err, _ -> resumeError = err }))
+            var resumeStarted = false
+            resumeRecorder.startRecording(onTick = {}, onError = { err, _ -> resumeError = err }, onStarted = { resumeStarted = it })
+            assertTrue(resumeStarted)
             val resumeFile = resumeRecorder.currentFile!!
             resumeFile.writeBytes(byteArrayOf(3, 4))
-            assertTrue(resumeRecorder.pauseRecording())
+            var resumePaused = false
+            resumeRecorder.pauseRecording { resumePaused = it }
+            assertTrue(resumePaused)
 
-            assertFalse(resumeRecorder.resumeRecording())
+            var resumedResult = true
+            resumeRecorder.resumeRecording { resumedResult = it }
+            assertFalse(resumedResult)
             assertEquals(VoiceRecorderError.RUNTIME_ERROR, resumeError)
             assertFalse(resumeRecorder.isRecording())
             assertFalse(resumeRecorder.isPaused())
@@ -994,6 +1031,8 @@ class VoiceRecorderPlayerTest {
 
     private fun createConversationActivity(): Triple<MainActivity, Client, ChatModel> {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        activity.voiceRecorder.workerExecutor = directExecutor()
+        activity.voiceRecorder.mainPoster = { it() }
         val mockClient = mock(Client::class.java)
         activity.telegramManager.setTdClientForTesting(mockClient)
         val chat =
@@ -1010,6 +1049,32 @@ class VoiceRecorderPlayerTest {
         ShadowLooper.idleMainLooper()
         return Triple(activity, mockClient, chat)
     }
+
+    private fun createDirectVoiceRecorder(context: Context): VoiceRecorder =
+        VoiceRecorder(context).apply {
+            workerExecutor = directExecutor()
+            mainPoster = { it() }
+        }
+
+    private fun directExecutor() =
+        object : AbstractExecutorService() {
+            override fun shutdown() = Unit
+
+            override fun shutdownNow(): MutableList<Runnable> = mutableListOf()
+
+            override fun isShutdown(): Boolean = false
+
+            override fun isTerminated(): Boolean = false
+
+            override fun awaitTermination(
+                timeout: Long,
+                unit: TimeUnit,
+            ): Boolean = true
+
+            override fun execute(command: Runnable) {
+                command.run()
+            }
+        }
 
     private fun enterReviewMode(
         activity: MainActivity,

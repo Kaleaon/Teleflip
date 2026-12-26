@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_settings_cat_backup"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- Session Backup / Restore Buttons (parity A1) -->
+    <Button
+        android:id="@+id/btn_backup_session"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="💾 Back Up Session"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_backup_session"
+        android:nextFocusDown="@id/btn_restore_session"
+        android:layout_marginBottom="10dp" />
+
+    <Button
+        android:id="@+id/btn_restore_session"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="💾 Restore Session"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_backup_session"
+        android:nextFocusDown="@id/btn_check_updates"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Check for Updates Button (1.0.7 self-update) -->
+    <Button
+        android:id="@+id/btn_check_updates"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🔄 Check for Updates"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_restore_session"
+        android:nextFocusDown="@id/btn_ask_question"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Help & Support Section -->
+    <com.teleflip.app.ui.SectionHeaderView
+        android:id="@+id/tv_settings_help_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Help &amp; Support"
+        android:textColor="?attr/tfAccent"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="8dp" />
+
+    <!-- Ask a Question (Official Telegram Volunteer Support) -->
+    <Button
+        android:id="@+id/btn_ask_question"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="💬 Ask a Question"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_check_updates"
+        android:nextFocusDown="@id/btn_telegram_faq"
+        android:layout_marginBottom="10dp" />
+
+    <!-- In-App Telegram FAQ -->
+    <Button
+        android:id="@+id/btn_telegram_faq"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="❓ Telegram FAQ"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_ask_question"
+        android:nextFocusDown="@id/btn_send_bug_reports"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Send Bug Reports Button -->
+    <Button
+        android:id="@+id/btn_send_bug_reports"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📧 Send Bug Reports"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_telegram_faq"
+        android:nextFocusDown="@id/btn_diagnostics"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Diagnostics & Error Log Button -->
+    <Button
+        android:id="@+id/btn_diagnostics"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🩺 Diagnostics &amp; Error Log"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_send_bug_reports"
+        android:nextFocusDown="@id/btn_diagnostics"
+        android:layout_marginBottom="16dp" />
+</LinearLayout>
