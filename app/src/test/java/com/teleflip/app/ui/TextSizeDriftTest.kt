@@ -136,6 +136,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_qr_scanner.xml",
             "app/src/main/res/layout/dialog_chat_picker.xml",
             "app/src/main/res/layout/item_chat_picker_row.xml",
+            "app/src/main/res/layout/dialog_schedule_datetime.xml",
         )
 
     /**

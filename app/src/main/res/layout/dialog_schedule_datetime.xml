@@ -42,7 +42,7 @@
                     android:layout_height="wrap_content"
                     android:text="24H"
                     android:textColor="?attr/tfTextSecondary"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
             </LinearLayout>
