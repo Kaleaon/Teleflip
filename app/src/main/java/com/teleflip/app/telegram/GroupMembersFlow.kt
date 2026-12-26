@@ -7,6 +7,7 @@ import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.MemberBanPolicy
 import com.teleflip.app.model.MemberModerationContext
 import com.teleflip.app.model.MemberRestrictionPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,21 +64,28 @@ class GroupMembersFlow(
                         }
                         else -> error("This chat has no group members")
                     }
+                val userIds = members.mapNotNull { (it.memberId as? TdApi.MessageSenderUser)?.userId }
+                val users = UserBatchResolver.resolveUsers(userIds, userCache, sendQuery)
                 val models =
                     members.mapNotNull { member ->
-                        mapChatMemberToGroupMember(member)
+                        mapChatMemberToGroupMember(member, users)
                     }
                 groupMembersCache[chatId] = models
                 withContext(Dispatchers.Main) { onResult(models, null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { onResult(groupMembersCache[chatId].orEmpty(), e.message) }
             }
         }
     }
 
-    private suspend fun mapChatMemberToGroupMember(member: TdApi.ChatMember): GroupMember? {
+    private fun mapChatMemberToGroupMember(
+        member: TdApi.ChatMember,
+        users: Map<Long, TdApi.User>,
+    ): GroupMember? {
         val userId = (member.memberId as? TdApi.MessageSenderUser)?.userId ?: return null
-        val user = userCache[userId] ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User).also { userCache[userId] = it }
+        val user = users[userId] ?: return null
         val creator = member.status is TdApi.ChatMemberStatusCreator
         val admin = creator || member.status is TdApi.ChatMemberStatusAdministrator
         val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
@@ -118,14 +126,19 @@ class GroupMembersFlow(
                     sendQuery(
                         TdApi.SearchChatMembers(chatId, trimmedQuery, limit, null),
                     ) as TdApi.ChatMembers
+                val members = result.members.toList()
+                val userIds = members.mapNotNull { (it.memberId as? TdApi.MessageSenderUser)?.userId }
+                val users = UserBatchResolver.resolveUsers(userIds, userCache, sendQuery)
                 val models =
-                    result.members.mapNotNull { member ->
-                        mapChatMemberToGroupMember(member)
+                    members.mapNotNull { member ->
+                        mapChatMemberToGroupMember(member, users)
                     }
                 if (trimmedQuery.isEmpty() && models.isNotEmpty() && groupMembersCache[chatId].isNullOrEmpty()) {
                     groupMembersCache[chatId] = models
                 }
                 withContext(Dispatchers.Main) { onResult(models, null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val fallback = filterGroupMembersForMention(groupMembersCache[chatId].orEmpty(), trimmedQuery)
                 withContext(Dispatchers.Main) { onResult(fallback, e.message) }
@@ -240,15 +253,15 @@ class GroupMembersFlow(
                             limit = 200
                         },
                     ) as TdApi.ChatMembers
+                val members = result.members.toList()
+                val userIds = members.mapNotNull { (it.memberId as? TdApi.MessageSenderUser)?.userId }
+                val users = UserBatchResolver.resolveUsers(userIds, userCache, sendQuery)
                 val models =
-                    result.members.mapNotNull { member ->
+                    members.mapNotNull { member ->
                         val userId =
                             (member.memberId as? TdApi.MessageSenderUser)?.userId
                                 ?: return@mapNotNull null
-                        val user =
-                            userCache[userId]
-                                ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User)
-                                    .also { userCache[userId] = it }
+                        val user = users[userId] ?: return@mapNotNull null
                         GroupMember(
                             userId = userId,
                             name = "${user.firstName} ${user.lastName}".trim(),
@@ -268,6 +281,8 @@ class GroupMembersFlow(
                         )
                     }
                 withContext(Dispatchers.Main) { onResult(models, null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { onResult(emptyList(), e.message) }
             }
@@ -385,15 +400,15 @@ class GroupMembersFlow(
                             limit = 200
                         },
                     ) as TdApi.ChatMembers
+                val members = result.members.toList()
+                val userIds = members.mapNotNull { (it.memberId as? TdApi.MessageSenderUser)?.userId }
+                val users = UserBatchResolver.resolveUsers(userIds, userCache, sendQuery)
                 val models =
-                    result.members.mapNotNull { member ->
+                    members.mapNotNull { member ->
                         val userId =
                             (member.memberId as? TdApi.MessageSenderUser)?.userId
                                 ?: return@mapNotNull null
-                        val user =
-                            userCache[userId]
-                                ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User)
-                                    .also { userCache[userId] = it }
+                        val user = users[userId] ?: return@mapNotNull null
                         val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
                         val displayName =
                             "${user.firstName} ${user.lastName}".trim()
@@ -412,6 +427,8 @@ class GroupMembersFlow(
                         )
                     }
                 withContext(Dispatchers.Main) { onResult(models, null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { onResult(emptyList(), e.message) }
             }
