@@ -199,4 +199,31 @@ class ImageBrowserHelperTest {
         val meta = ImageBrowserHelper.formatMeta(1765000000000L, 1536)
         assertTrue("meta must read like '12 Nov · 1.5 KB': $meta", meta.matches(Regex("\\d{1,2} [A-Z][a-z]{2} · 1\\.5 KB")))
     }
+
+    @Test
+    fun testMergeAndDeduplicateRemovesDuplicateUrisPathsAndCrossSourceMatches() {
+        val mediaStore =
+            listOf(
+                ImageBrowserHelper.ImageEntry("photo.jpg", "content://media/1", 10_000L, 2048L, "content://media/1"),
+                ImageBrowserHelper.ImageEntry("photo.jpg", "content://media/1", 10_000L, 2048L, "content://media/1"),
+                ImageBrowserHelper.ImageEntry("unique_ms.png", "content://media/2", 20_000L, 4096L, "content://media/2"),
+            )
+        val sdCard =
+            listOf(
+                // Same image as content://media/1 with 500ms timestamp rounding difference
+                ImageBrowserHelper.ImageEntry("PHOTO.JPG", "/storage/sd/DCIM/photo.jpg", 10_500L, 2048L),
+                ImageBrowserHelper.ImageEntry("sd_only.jpg", "/storage/sd/DCIM/sd_only.jpg", 30_000L, 1024L),
+                ImageBrowserHelper.ImageEntry("sd_only.jpg", "/storage/sd/DCIM/sd_only.jpg", 30_000L, 1024L),
+            )
+        val merged = ImageBrowserHelper.mergeAndDeduplicate(mediaStore, sdCard)
+        assertEquals(listOf("photo.jpg", "unique_ms.png", "sd_only.jpg"), merged.map { it.name })
+    }
+
+    @Test
+    fun testMergeAndDeduplicateEnforcesMaxEntries() {
+        val primary = (1..5).map { ImageBrowserHelper.ImageEntry("p$it.jpg", "content://media/$it", it * 1000L, 100L + it, "content://media/$it") }
+        val secondary = (6..10).map { ImageBrowserHelper.ImageEntry("p$it.jpg", "/sd/p$it.jpg", it * 1000L, 100L + it) }
+        val merged = ImageBrowserHelper.mergeAndDeduplicate(primary, secondary, maxEntries = 4)
+        assertEquals(4, merged.size)
+    }
 }
