@@ -26,6 +26,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatThemeOption
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ConnectedWebsiteModel
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.model.ForumTopicModel
@@ -3422,6 +3423,15 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = accountSecurityFlow.terminateSession(sessionId, onResult)
 
+    fun loadConnectedWebsites(onResult: (List<ConnectedWebsiteModel>, String?) -> Unit) = accountSecurityFlow.loadConnectedWebsites(onResult)
+
+    fun disconnectWebsite(
+        websiteId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = accountSecurityFlow.disconnectWebsite(websiteId, onResult)
+
+    fun disconnectAllWebsites(onResult: (Boolean, String?) -> Unit) = accountSecurityFlow.disconnectAllWebsites(onResult)
+
     // =========================================================================
     // Storage & Media Cache Cleaner
     // =========================================================================
@@ -4905,7 +4915,7 @@ class TelegramManager(
                 userCache = userCache,
                 sendQuery = { query -> sendQuery(query) },
                 updateUserCache = { user -> updateUserCache(user) },
-                scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
+                scheduleChatListFlush = { needsSort -> scheduleChatListFlush(needsSort = needsSort) },
                 tag = tag,
                 openChatId = { openChatId },
                 currentUserId = { _currentUser.value?.userId },
@@ -5084,7 +5094,7 @@ class TelegramManager(
             onAutomaticTranslationUpdated = { chatId, enabled ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.hasAutomaticTranslation != enabled) {
-                        it.copy(hasAutomaticTranslation = enabled)
+                        it.withSecondaryMetadata { m -> m.copy(hasAutomaticTranslation = enabled) }
                     } else {
                         it
                     }
@@ -5100,17 +5110,29 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             onProtectedContentUpdated = { chatId, enabled ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
-                    if (it.hasProtectedContent != enabled) it.copy(hasProtectedContent = enabled) else it
+                    if (it.hasProtectedContent != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(hasProtectedContent = enabled) }
+                    } else {
+                        it
+                    }
                 }
             },
             onSignMessagesUpdated = { chatId, enabled ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
-                    if (it.signMessages != enabled) it.copy(signMessages = enabled) else it
+                    if (it.signMessages != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(signMessages = enabled) }
+                    } else {
+                        it
+                    }
                 }
             },
             onLinkedChatUpdated = { chatId, linked ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
-                    if (it.hasLinkedChat != linked) it.copy(hasLinkedChat = linked) else it
+                    if (it.hasLinkedChat != linked) {
+                        it.withSecondaryMetadata { m -> m.copy(hasLinkedChat = linked) }
+                    } else {
+                        it
+                    }
                 }
             },
             onForumStateUpdated = { chatId, isForum ->
@@ -5121,7 +5143,7 @@ class TelegramManager(
             onAvailableReactionsUpdated = { chatId, stateCode ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.availableReactionsState != stateCode) {
-                        it.copy(availableReactionsState = stateCode)
+                        it.withSecondaryMetadata { m -> m.copy(availableReactionsState = stateCode) }
                     } else {
                         it
                     }

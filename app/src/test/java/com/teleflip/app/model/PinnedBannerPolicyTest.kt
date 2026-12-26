@@ -121,28 +121,33 @@ class PinnedBannerPolicyTest {
         assertTrue(PinnedBannerPolicy.canUnpinAll(savedChat, isSavedMessages = true, adminRights = null))
         assertTrue(PinnedBannerPolicy.canUnpinAll(botChat, isSavedMessages = false, adminRights = null))
 
-        val openGroup = directChat.copy(id = 4L, chatType = ChatType.GROUP, isPinningOffGroup = false)
+        val openGroup = directChat.copy(id = 4L, chatType = ChatType.GROUP)
         assertTrue(PinnedBannerPolicy.canUnpinAll(openGroup, isSavedMessages = false, adminRights = null))
 
-        val lockedGroup = directChat.copy(id = 5L, chatType = ChatType.GROUP, isPinningOffGroup = true)
+        val lockedGroup =
+            directChat.copy(
+                id = 5L,
+                chatType = ChatType.GROUP,
+                secondaryMetadata = ChatSecondaryMetadata(isPinningOffGroup = true),
+            )
         assertFalse(PinnedBannerPolicy.canUnpinAll(lockedGroup, isSavedMessages = false, adminRights = null))
         assertFalse(
             PinnedBannerPolicy.canUnpinAll(
-                lockedGroup.copy(myRoleState = 1),
+                lockedGroup.withSecondaryMetadata { it.copy(myRoleState = 1) },
                 isSavedMessages = false,
                 adminRights = ChatAdminPinRights(canPinMessages = false),
             ),
         )
         assertTrue(
             PinnedBannerPolicy.canUnpinAll(
-                lockedGroup.copy(myRoleState = 1),
+                lockedGroup.withSecondaryMetadata { it.copy(myRoleState = 1) },
                 isSavedMessages = false,
                 adminRights = ChatAdminPinRights(canPinMessages = true),
             ),
         )
         assertTrue(
             PinnedBannerPolicy.canUnpinAll(
-                lockedGroup.copy(myRoleState = 2),
+                lockedGroup.withSecondaryMetadata { it.copy(myRoleState = 2) },
                 isSavedMessages = false,
                 adminRights = null,
             ),
@@ -152,21 +157,21 @@ class PinnedBannerPolicyTest {
         assertFalse(PinnedBannerPolicy.canUnpinAll(channel, isSavedMessages = false, adminRights = null))
         assertFalse(
             PinnedBannerPolicy.canUnpinAll(
-                channel.copy(myRoleState = 1),
+                channel.withSecondaryMetadata { it.copy(myRoleState = 1) },
                 isSavedMessages = false,
                 adminRights = ChatAdminPinRights(canEditMessages = false, canPinMessages = true),
             ),
         )
         assertTrue(
             PinnedBannerPolicy.canUnpinAll(
-                channel.copy(myRoleState = 1),
+                channel.withSecondaryMetadata { it.copy(myRoleState = 1) },
                 isSavedMessages = false,
                 adminRights = ChatAdminPinRights(canEditMessages = true),
             ),
         )
         assertTrue(
             PinnedBannerPolicy.canUnpinAll(
-                channel.copy(myRoleState = 2),
+                channel.withSecondaryMetadata { it.copy(myRoleState = 2) },
                 isSavedMessages = false,
                 adminRights = null,
             ),
