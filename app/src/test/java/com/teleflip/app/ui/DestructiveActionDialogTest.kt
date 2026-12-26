@@ -190,7 +190,7 @@ class DestructiveActionDialogTest {
             )
         backDialog.show()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        backDialog.onBackPressed()
+        backDialog.onBackPressedDispatcher.onBackPressed()
         assertTrue(cancelledOnBack)
         assertFalse(confirmedOnBack)
         assertFalse(backDialog.isShowing)

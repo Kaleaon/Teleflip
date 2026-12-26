@@ -7,6 +7,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.model.SendAsPolicy
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -298,7 +299,7 @@ class AttachMenuDialogs(
                 composeHost.showSendMediaPicker(chat, isPhoto = false)
             },
         )
-        options.add(MenuOption(options.size + 1, "Send photo album (2–10 photos)") { historyHost.pickPhotoAlbum(chat) })
+        options.add(MenuOption(options.size + 1, "Send media album (2-10 items)") { historyHost.pickPhotoAlbum(chat) })
         options.add(MenuOption(options.size + 1, "Share a contact") { menus.featureMenus.contactPicker(chat.id) })
         options.add(MenuOption(options.size + 1, "Insert formatting") { historyHost.showFormattingMenu() })
         options.add(
@@ -406,6 +407,14 @@ class AttachMenuDialogs(
                 menus.sendOptionsDialogs.showSendOptionsMenu(chat)
             },
         )
+        val latestChat = telegramManager.chats?.value?.firstOrNull { it.id == chat.id } ?: chat
+        if (latestChat.hasMessageSenderChoice) {
+            options.add(
+                MenuOption(options.size + 1, SendAsPolicy.menuLabel(latestChat)) {
+                    menus.sendOptionsDialogs.showSendAsPicker(latestChat)
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, "🔍 Search in This Chat") {
                 chatHost.showSearchInChat(chat)
