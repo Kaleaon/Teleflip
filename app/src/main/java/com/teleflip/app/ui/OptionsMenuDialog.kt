@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -17,6 +18,7 @@ data class MenuOption(
     val isDestructive: Boolean = false,
     val subtitle: String = "",
     val centerSoftkeyLabel: String? = null,
+    val singleLineTitle: Boolean = false,
     val action: () -> Unit,
 ) {
     constructor(
@@ -29,6 +31,7 @@ data class MenuOption(
         isDestructive = false,
         subtitle = "",
         centerSoftkeyLabel = null,
+        singleLineTitle = false,
         action = action,
     )
 }
@@ -278,6 +281,13 @@ class OptionsMenuDialog(
             holder.tvShortcut.text = "${position + 1}."
             holder.tvLabel.text = opt.title
             holder.tvLabel.setTextColor(resolveOptionTextColor(opt.isDestructive))
+            if (opt.singleLineTitle) {
+                holder.tvLabel.maxLines = 1
+                holder.tvLabel.ellipsize = TextUtils.TruncateAt.END
+            } else {
+                holder.tvLabel.maxLines = Int.MAX_VALUE
+                holder.tvLabel.ellipsize = null
+            }
             if (opt.subtitle.isNotBlank()) {
                 holder.tvSubtitle?.text = opt.subtitle
                 holder.tvSubtitle?.visibility = View.VISIBLE

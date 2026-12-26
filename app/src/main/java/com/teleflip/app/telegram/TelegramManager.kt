@@ -24,6 +24,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatThemeOption
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ConnectedWebsiteModel
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.model.ForumTopicModel
@@ -3298,6 +3299,15 @@ class TelegramManager(
         sessionId: Long,
         onResult: (Boolean, String?) -> Unit,
     ) = accountSecurityFlow.terminateSession(sessionId, onResult)
+
+    fun loadConnectedWebsites(onResult: (List<ConnectedWebsiteModel>, String?) -> Unit) = accountSecurityFlow.loadConnectedWebsites(onResult)
+
+    fun disconnectWebsite(
+        websiteId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = accountSecurityFlow.disconnectWebsite(websiteId, onResult)
+
+    fun disconnectAllWebsites(onResult: (Boolean, String?) -> Unit) = accountSecurityFlow.disconnectAllWebsites(onResult)
 
     // =========================================================================
     // Storage & Media Cache Cleaner

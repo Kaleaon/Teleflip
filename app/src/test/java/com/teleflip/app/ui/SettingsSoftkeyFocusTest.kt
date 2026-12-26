@@ -118,6 +118,7 @@ class SettingsSoftkeyFocusTest {
                     R.id.btn_account_ttl,
                     R.id.btn_two_step,
                     R.id.btn_active_sessions,
+                    R.id.btn_connected_websites,
                     R.id.btn_blocked_users,
                     R.id.btn_passcode_lock,
                     R.id.btn_proxy_settings,

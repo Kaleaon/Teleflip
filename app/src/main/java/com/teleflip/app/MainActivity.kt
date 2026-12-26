@@ -4306,6 +4306,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_account_ttl to "Select",
                 R.id.btn_two_step to "Open",
                 R.id.btn_active_sessions to "Open",
+                R.id.btn_connected_websites to "Open",
                 R.id.btn_blocked_users to "Open",
                 R.id.btn_passcode_lock to "Open",
                 R.id.btn_proxy_settings to "Open",
@@ -4929,6 +4930,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // itself lives in ui/ContactsProfileDialogs (CODE-01 slice 9).
     private fun showActiveSessionsMenu() {
         contactsProfileDialogs.showActiveSessionsMenu()
+    }
+
+    private fun showConnectedWebsitesMenu() {
+        contactsProfileDialogs.showConnectedWebsitesMenu()
     }
 
     // =========================================================================
