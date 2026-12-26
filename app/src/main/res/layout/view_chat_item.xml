@@ -26,8 +26,10 @@
     <!-- Inline Multi-Select Checkbox (visible only in selection mode) -->
     <TextView
         android:id="@+id/tv_selection_checkbox"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minWidth="18dp"
+        android:minHeight="18dp"
         android:layout_marginStart="4dp"
         android:layout_marginEnd="4dp"
         android:gravity="center"
