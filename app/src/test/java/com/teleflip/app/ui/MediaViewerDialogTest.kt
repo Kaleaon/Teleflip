@@ -203,7 +203,8 @@ class MediaViewerDialogTest {
 
     @Test
     fun videoViewer_startsWithPlayPauseHighlighted() {
-        val message = createTestMessage(MediaType.VIDEO)
+        val videoFile = tempFolder.newFile("video_focus.mp4").apply { writeBytes(byteArrayOf(0, 1, 2, 3)) }
+        val message = createTestMessage(MediaType.VIDEO).copy(mediaFilePath = videoFile.absolutePath)
         val dialog = MediaViewerDialog(context, message, {}, {})
         dialog.show()
 
@@ -888,7 +889,8 @@ class MediaViewerDialogTest {
 
     @Test
     fun testOnScreenControlButtonsInVideoMode() {
-        val videoMessage = createTestMessage(MediaType.VIDEO)
+        val videoFile = tempFolder.newFile("video_controls.mp4").apply { writeBytes(byteArrayOf(0, 1, 2, 3)) }
+        val videoMessage = createTestMessage(MediaType.VIDEO).copy(mediaFilePath = videoFile.absolutePath)
         val dialog = MediaViewerDialog(context, videoMessage, {}, {})
         dialog.show()
 
@@ -980,14 +982,15 @@ class MediaViewerDialogTest {
                 R.id.btn_reset,
                 R.id.btn_save,
             )
+        val videoFile = tempFolder.newFile("video_modes.mp4").apply { writeBytes(byteArrayOf(0, 1, 2, 3)) }
         val videoMessages =
             listOf(
-                createTestMessage(MediaType.VIDEO),
-                createTestMessage(MediaType.ANIMATION),
-                samplePhotoMessage.copy(mediaType = MediaType.STICKER, mediaFilePath = null, stickerFormat = "webm"),
+                createTestMessage(MediaType.VIDEO).copy(mediaFilePath = videoFile.absolutePath),
+                createTestMessage(MediaType.ANIMATION).copy(mediaFilePath = videoFile.absolutePath),
+                samplePhotoMessage.copy(mediaType = MediaType.STICKER, mediaFilePath = videoFile.absolutePath, stickerFormat = "webm"),
                 samplePhotoMessage.copy(
                     mediaType = MediaType.PAID_MEDIA,
-                    mediaFilePath = null,
+                    mediaFilePath = videoFile.absolutePath,
                     isPaidMediaLocked = false,
                     mediaMimeType = "video/mp4",
                 ),
