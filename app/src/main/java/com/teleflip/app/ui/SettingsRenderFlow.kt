@@ -181,6 +181,7 @@ class SettingsRenderFlow(
         val btnTheme = view.findViewById<Button>(R.id.btn_theme)
         val btnNightMode = view.findViewById<Button>(R.id.btn_night_mode)
         val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
+        val btnReduceMotion = view.findViewById<Button>(R.id.btn_reduce_motion)
         val btnTranslationLanguage = view.findViewById<Button>(R.id.btn_translation_language)
         val btnQuickReaction = view.findViewById<Button>(R.id.btn_quick_reaction)
         val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
@@ -434,6 +435,20 @@ class SettingsRenderFlow(
             val next = FontSizePolicy.next(FontSizeApplier.currentOptionId(activity))
             FontSizeApplier.storeOption(activity, next.id)
             recreateInAppearanceCategory(R.id.btn_font_size)
+        }
+
+        updateReduceMotionButton(
+            btnReduceMotion,
+            com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity),
+        )
+        btnReduceMotion?.setOnClickListener {
+            val newState = !com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity)
+            com.teleflip.app.media.AnimationMotionPolicy.setReduceMotionEnabled(activity, newState)
+            updateReduceMotionButton(btnReduceMotion, newState)
+            actionsA.showToast(
+                if (newState) "Reduce Motion enabled" else "Reduce Motion disabled",
+                false,
+            )
         }
 
         bindTranslationLanguageButton(
@@ -744,6 +759,14 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun updateReduceMotionButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text = if (enabled) "🎞️ Reduce Motion: ON" else "🎞️ Reduce Motion: OFF"
+    applySettingsSwitch(button, enabled, "Reduce Motion")
 }
 
 private fun bindAccountTtlButton(
