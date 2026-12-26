@@ -109,6 +109,10 @@
     <string name="ui_proxysettingsdialog_text">• [%1$s] %2$s:%3$d%4$s</string>
     <string name="ui_proxysettingsdialog_text_2">• [%1$s] %2$s:%3$d%4$s%5$s</string>
     <string name="ui_proxysettingsdialog_delete">Delete</string>
+    <string name="ui_proxysettingsdialog_disable">Disable</string>
+    <string name="ui_proxysettingsdialog_enable">Enable</string>
+    <string name="ui_proxysettingsdialog_action_cd">%1$s %2$s</string>
+    <string name="ui_proxysettingsdialog_delete_cd">Delete %1$s</string>
     <string name="ui_registrationflow_register">Register</string>
     <string name="ui_registrationflow_new_number_enter_your_name_to_create_you">New number! Enter your name to create your Telegram account.</string>
     <string name="ui_registrationflow_registering">Registering...</string>
