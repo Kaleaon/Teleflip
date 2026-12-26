@@ -280,8 +280,11 @@ class ProxySettingsDialog(
                         isFocusable = true
                         isFocusableInTouchMode = true
                         onFocusChangeListener = focusChangeListener
-                        val lp = LinearLayout.LayoutParams(0, 36, 1f).apply { marginEnd = 6 }
-                        layoutParams = lp
+                        layoutParams = ScalableControls.weightedRowLayoutParams(context, weight = 1f, marginEndDp = 6)
+                        ScalableControls.configureScalableButton(
+                            button = this,
+                            minHeightDp = ScalableControls.COMPACT_36_MIN_HEIGHT_DP,
+                        )
                         setOnClickListener {
                             if (proxy.isEnabled) {
                                 telegramManager.disableProxy { _, _ ->
@@ -312,8 +315,11 @@ class ProxySettingsDialog(
                         isFocusable = true
                         isFocusableInTouchMode = true
                         onFocusChangeListener = focusChangeListener
-                        val lp = LinearLayout.LayoutParams(0, 36, 1f)
-                        layoutParams = lp
+                        layoutParams = ScalableControls.weightedRowLayoutParams(context, weight = 1f)
+                        ScalableControls.configureScalableButton(
+                            button = this,
+                            minHeightDp = ScalableControls.COMPACT_36_MIN_HEIGHT_DP,
+                        )
                         setOnClickListener {
                             telegramManager.deleteProxy(proxy.id) { _, _ ->
                                 refreshSavedProxiesList(focusRowIndex = index)
