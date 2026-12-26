@@ -26,6 +26,10 @@ enum class ForwardTargetCategory(
     BOTS("Bots", ChatType.BOT),
     ;
 
+    /** Compact label for inline category filter tabs. */
+    val tabLabel: String
+        get() = if (this == ALL) "All" else menuName
+
     /** True when a chat of [type] belongs in this category. */
     fun matches(type: ChatType): Boolean = chatType == null || chatType == type
 

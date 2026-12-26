@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,6 +36,64 @@ class ReactionsFlow(
     private val onOptimisticReactionsChanged: (Long, Long, List<com.teleflip.app.model.MessageReactionSummary>) -> Unit = { _, _, _ -> },
 ) {
     private val tag = "TelegramManager"
+
+    private val _defaultReactionEmoji = MutableStateFlow(ReactionMapper.DEFAULT_REACTION_EMOJI)
+    val defaultReactionEmoji: StateFlow<String> = _defaultReactionEmoji.asStateFlow()
+
+    fun applyDefaultReactionType(reactionType: TdApi.ReactionType?) {
+        _defaultReactionEmoji.value = resolveDefaultReactionEmoji(reactionType)
+    }
+
+    fun setDefaultReactionType(
+        emoji: String,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        val reactionType =
+            if (emoji.isBlank() || emoji == ReactionMapper.PAID_KEY) {
+                null
+            } else {
+                ReactionMapper.toTdReactionType(emoji)
+            }
+        val client = tdClient()
+        when {
+            reactionType == null -> {
+                onResult?.invoke(false, "Invalid reaction")
+            }
+            client == null -> {
+                reportOperationError("TDLib is not initialized")
+                onResult?.invoke(false, "TDLib is not initialized")
+            }
+            else -> {
+                val previous = _defaultReactionEmoji.value
+                _defaultReactionEmoji.value = emoji
+                try {
+                    client.send(TdApi.SetDefaultReactionType(reactionType)) { result ->
+                        if (result is TdApi.Error) {
+                            if (_defaultReactionEmoji.value == emoji) {
+                                _defaultReactionEmoji.value = previous
+                            }
+                            val msg = result.message ?: "Could not update quick reaction"
+                            reportOperationError(msg)
+                            scope.launch(Dispatchers.Main) {
+                                onResult?.invoke(false, msg)
+                            }
+                        } else {
+                            scope.launch(Dispatchers.Main) {
+                                onResult?.invoke(true, null)
+                            }
+                        }
+                    }
+                } catch (e: Throwable) {
+                    if (_defaultReactionEmoji.value == emoji) {
+                        _defaultReactionEmoji.value = previous
+                    }
+                    val msg = e.message ?: "Could not update quick reaction"
+                    Log.w(tag, "SetDefaultReactionType dispatch skipped: $msg")
+                    onResult?.invoke(false, msg)
+                }
+            }
+        }
+    }
 
     fun toggleMessageReaction(
         chatId: Long,

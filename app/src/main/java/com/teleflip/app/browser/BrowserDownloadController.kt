@@ -5,11 +5,14 @@ package com.teleflip.app.browser
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.teleflip.app.storage.StorageLocationType
+import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.update.DownloadRequest
 import com.teleflip.app.update.UpdateDownloadProgress
 import com.teleflip.app.update.UpdateDownloadResult
 import com.teleflip.app.update.UpdateDownloader
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -21,12 +24,23 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   ensuring the worker thread never retains a destroyed `BrowserActivity`
  *   or its views while winding down and preserving the partial file for
  *   Range resume.
+ * - Directory resolution, SD fallback, and target sidecar lookup run on
+ *   the worker thread instead of blocking the main thread.
  */
 class BrowserDownloadController(
     private val downloadRunner: (DownloadRequest) -> UpdateDownloadResult = UpdateDownloader::download,
     private val uiDispatcher: (() -> Unit) -> Unit = { task ->
         Handler(Looper.getMainLooper()).post(task)
     },
+    private val downloadDirectoryProvider: (Context, StorageLocationType) -> File = StorageManager::getDownloadDirectoryForType,
+    private val targetResolver: (File, String, String, Long) -> File = BrowserDownload::resolveTarget,
+    private val sdStagingRunner: (
+        Context,
+        String,
+        Long,
+        () -> Boolean,
+        (File, Long) -> UpdateDownloadResult,
+    ) -> Pair<String, UpdateDownloadResult> = SdBrowserStaging::download,
 ) {
     interface Callbacks {
         fun onProgress(
@@ -37,8 +51,15 @@ class BrowserDownloadController(
         fun onComplete(
             fileName: String,
             result: UpdateDownloadResult,
+            stagedOnSd: Boolean = false,
         )
     }
+
+    private data class DownloadOutcome(
+        val fileName: String,
+        val result: UpdateDownloadResult,
+        val stagedOnSd: Boolean,
+    )
 
     private val lock = Any()
     private val cancelled = AtomicBoolean(false)
@@ -71,8 +92,27 @@ class BrowserDownloadController(
         targetFile: File,
     ): Boolean =
         startWork(targetFile.name) {
-            targetFile.name to downloadRunner(request(url, userAgent, targetFile, targetFile.name))
+            DownloadOutcome(
+                fileName = targetFile.name,
+                result = downloadRunner(request(url, userAgent, targetFile, targetFile.name)),
+                stagedOnSd = false,
+            )
         }
+
+    fun start(
+        context: Context,
+        url: String,
+        userAgent: String,
+        fileName: String,
+        contentLength: Long,
+        selectedSd: Boolean,
+    ): Boolean {
+        val appContext = context.applicationContext ?: context
+        val storageType = if (selectedSd) StorageLocationType.SD_CARD else StorageLocationType.INTERNAL
+        return startWork(fileName) {
+            runResolvedDownload(appContext, url, userAgent, fileName, contentLength, storageType, selectedSd)
+        }
+    }
 
     fun startSd(
         context: Context,
@@ -83,15 +123,63 @@ class BrowserDownloadController(
     ): Boolean {
         val appContext = context.applicationContext ?: context
         return startWork(fileName) {
-            SdBrowserStaging.download(appContext, fileName, contentLength, ::isWorkerCancelled) { target, budget ->
-                downloadRunner(request(url, userAgent, target, fileName, budget))
-            }
+            val (savedName, result) =
+                sdStagingRunner(appContext, fileName, contentLength, ::isWorkerCancelled) { target, budget ->
+                    downloadRunner(request(url, userAgent, target, fileName, budget))
+                }
+            DownloadOutcome(savedName, result, stagedOnSd = true)
         }
+    }
+
+    private fun runResolvedDownload(
+        appContext: Context,
+        url: String,
+        userAgent: String,
+        fileName: String,
+        contentLength: Long,
+        storageType: StorageLocationType,
+        selectedSd: Boolean,
+    ): DownloadOutcome {
+        var directoryError: IOException? = null
+        val directory =
+            try {
+                downloadDirectoryProvider(appContext, storageType)
+            } catch (error: IOException) {
+                directoryError = error
+                null
+            }
+        if (isWorkerCancelled()) {
+            return DownloadOutcome(
+                fileName = fileName,
+                result = UpdateDownloadResult.Cancelled,
+                stagedOnSd = selectedSd && directory == null,
+            )
+        }
+        if (directory == null) {
+            if (!selectedSd) {
+                return DownloadOutcome(
+                    fileName = fileName,
+                    result = UpdateDownloadResult.Failed(directoryError?.message ?: "Downloads unavailable"),
+                    stagedOnSd = false,
+                )
+            }
+            val (savedName, result) =
+                sdStagingRunner(appContext, fileName, contentLength, ::isWorkerCancelled) { target, budget ->
+                    downloadRunner(request(url, userAgent, target, fileName, budget))
+                }
+            return DownloadOutcome(savedName, result, stagedOnSd = true)
+        }
+        val target = targetResolver(directory, fileName, url, contentLength)
+        if (isWorkerCancelled()) {
+            return DownloadOutcome(target.name, UpdateDownloadResult.Cancelled, stagedOnSd = false)
+        }
+        val result = downloadRunner(request(url, userAgent, target, target.name))
+        return DownloadOutcome(target.name, result, stagedOnSd = false)
     }
 
     private fun startWork(
         fileName: String,
-        work: () -> Pair<String, UpdateDownloadResult>,
+        work: () -> DownloadOutcome,
     ): Boolean {
         synchronized(lock) {
             if (activeFileName != null) return false
@@ -167,8 +255,8 @@ class BrowserDownloadController(
             maxBytes = maxBytes,
         )
 
-    private fun runDownload(work: () -> Pair<String, UpdateDownloadResult>) {
-        val (fileName, result) =
+    private fun runDownload(work: () -> DownloadOutcome) {
+        val outcome =
             try {
                 work()
             } finally {
@@ -183,7 +271,7 @@ class BrowserDownloadController(
         val currentCallbacks = callbacks ?: return
         uiDispatcher {
             if (callbacks === currentCallbacks) {
-                currentCallbacks.onComplete(fileName, result)
+                currentCallbacks.onComplete(outcome.fileName, outcome.result, outcome.stagedOnSd)
             }
         }
     }

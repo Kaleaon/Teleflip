@@ -97,8 +97,6 @@ class HistoryFlowExportTest {
                         )
                     },
                     getSenderDisplayName = { "Alice" },
-                    extractMediaFileInfo = { 0 to null },
-                    requestFileDownload = { _, _ -> },
                     downloadFileSuspending = { null },
                     activeChatCacheStore = { mock(ChatCacheStore::class.java) },
                     scheduleChatListFlush = {},

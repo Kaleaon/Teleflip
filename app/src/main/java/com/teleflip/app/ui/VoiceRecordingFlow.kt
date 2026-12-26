@@ -528,7 +528,10 @@ class VoiceRecordingFlow(
         return true
     }
 
-    fun cancelActiveVoiceOperations(targetChat: ChatModel? = host.activeChat()) {
+    fun cancelActiveVoiceOperations(
+        targetChat: ChatModel? = host.activeChat(),
+        stopMessagePlayback: Boolean = true,
+    ) {
         val wasInFlow = flowState != VoiceFlowState.IDLE
         flowSessionToken++
         flowState = VoiceFlowState.IDLE
@@ -548,7 +551,7 @@ class VoiceRecordingFlow(
         }
         if (clearPendingVoiceRecording()) {
             needsUiRestore = true
-        } else {
+        } else if (stopMessagePlayback) {
             voicePlayer().stop()
         }
         if (needsUiRestore) {
