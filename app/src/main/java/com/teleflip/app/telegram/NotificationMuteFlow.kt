@@ -59,6 +59,46 @@ private fun hasCustomNotificationSound(
     settings: TdApi.ChatNotificationSettings?,
 ): Boolean = !soundUri.isNullOrBlank() || (settings != null && !settings.useDefaultSound && settings.soundId != 0L)
 
+private fun copyScopeSettings(source: TdApi.ScopeNotificationSettings): TdApi.ScopeNotificationSettings =
+    TdApi.ScopeNotificationSettings(
+        source.muteFor,
+        source.soundId,
+        source.showPreview,
+        source.useDefaultMuteStories,
+        source.muteStories,
+        source.storySoundId,
+        source.showStoryPoster,
+        source.disablePinnedMessageNotifications,
+        source.disableMentionNotifications,
+    )
+
+private fun buildUpdatedScopeSettings(
+    previousEffective: TdApi.ScopeNotificationSettings,
+    muteFor: Int,
+    showPreview: Boolean,
+    disablePinnedMessageNotifications: Boolean?,
+    disableMentionNotifications: Boolean?,
+    isSoundMuted: Boolean?,
+): TdApi.ScopeNotificationSettings {
+    val resolvedSoundId =
+        when (isSoundMuted) {
+            true -> 0L
+            false -> if (previousEffective.soundId != 0L) previousEffective.soundId else 1L
+            null -> previousEffective.soundId
+        }
+    return TdApi.ScopeNotificationSettings(
+        muteFor,
+        resolvedSoundId,
+        showPreview,
+        previousEffective.useDefaultMuteStories,
+        previousEffective.muteStories,
+        previousEffective.storySoundId,
+        previousEffective.showStoryPoster,
+        disablePinnedMessageNotifications ?: previousEffective.disablePinnedMessageNotifications,
+        disableMentionNotifications ?: previousEffective.disableMentionNotifications,
+    )
+}
+
 /**
  * Chat notification mute/sound persistence and scope settings,
  * extracted verbatim from TelegramManager (CODE-01 slice 75).
@@ -152,19 +192,6 @@ class NotificationMuteFlow(
         scopeSettingsCache.clear()
         store.clearSlotOnLogout(loggedOutSlot)
     }
-
-    private fun copyScopeSettings(source: TdApi.ScopeNotificationSettings): TdApi.ScopeNotificationSettings =
-        TdApi.ScopeNotificationSettings(
-            source.muteFor,
-            source.soundId,
-            source.showPreview,
-            source.useDefaultMuteStories,
-            source.muteStories,
-            source.storySoundId,
-            source.showStoryPoster,
-            source.disablePinnedMessageNotifications,
-            source.disableMentionNotifications,
-        )
 
     fun isScopeMuted(scopeType: TdApi.NotificationSettingsScope): Boolean =
         when (scopeType.constructor) {
@@ -361,33 +388,6 @@ class NotificationMuteFlow(
         notificationSettings: TdApi.ScopeNotificationSettings,
     ) {
         applyScopeNotificationSettings(scope, notificationSettings, immediate = false)
-    }
-
-    private fun buildUpdatedScopeSettings(
-        previousEffective: TdApi.ScopeNotificationSettings,
-        muteFor: Int,
-        showPreview: Boolean,
-        disablePinnedMessageNotifications: Boolean?,
-        disableMentionNotifications: Boolean?,
-        isSoundMuted: Boolean?,
-    ): TdApi.ScopeNotificationSettings {
-        val resolvedSoundId =
-            when (isSoundMuted) {
-                true -> 0L
-                false -> if (previousEffective.soundId != 0L) previousEffective.soundId else 1L
-                null -> previousEffective.soundId
-            }
-        return TdApi.ScopeNotificationSettings(
-            muteFor,
-            resolvedSoundId,
-            showPreview,
-            previousEffective.useDefaultMuteStories,
-            previousEffective.muteStories,
-            previousEffective.storySoundId,
-            previousEffective.showStoryPoster,
-            disablePinnedMessageNotifications ?: previousEffective.disablePinnedMessageNotifications,
-            disableMentionNotifications ?: previousEffective.disableMentionNotifications,
-        )
     }
 
     fun setScopeNotificationSettings(
