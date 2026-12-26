@@ -628,16 +628,26 @@ class ContactsProfileDialogs(
             host.requestQrCameraPermission()
             return
         }
-        openQrScannerDialog(activity, ::confirmQrLoginLink, ::showManualQrLinkDialog, notify)
+        openQrScannerDialog()
     }
 
     fun onQrCameraPermissionResult(granted: Boolean) {
         if (granted && QrCodeScanner.hasCameraHardware(activity)) {
-            openQrScannerDialog(activity, ::confirmQrLoginLink, ::showManualQrLinkDialog, notify)
+            openQrScannerDialog()
         } else {
             notify("Camera permission denied — paste a tg://login link instead", false)
             showManualQrLinkDialog()
         }
+    }
+
+    private fun openQrScannerDialog() {
+        QrScannerDialog(
+            context = activity,
+            onQrDecoded = { link -> confirmQrLoginLink(telegramManager, link, notify, ::showActiveSessionsMenu) },
+            onPasteLink = { showManualQrLinkDialog() },
+            onCameraUnavailable = { showManualQrLinkDialog() },
+            onStatus = { message, isError -> notify(message, isError) },
+        ).show()
     }
 
     fun showManualQrLinkDialog() {
@@ -656,37 +666,27 @@ class ContactsProfileDialogs(
             if (normalized == null) {
                 notify("Invalid login link. Expected a tg://login?token=... link.", true)
             } else {
-                confirmQrLoginLink(normalized)
+                confirmQrLoginLink(telegramManager, normalized, notify, ::showActiveSessionsMenu)
             }
         }.show()
     }
-
-    private fun confirmQrLoginLink(link: String) {
-        telegramManager.confirmQrCodeAuthentication(link) { session, err ->
-            if (session != null) {
-                val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
-                notify("Linked $summary", false)
-                showActiveSessionsMenu()
-            } else {
-                notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
-            }
-        }
-    }
 }
 
-private fun openQrScannerDialog(
-    activity: AppCompatActivity,
-    onQrDecoded: (String) -> Unit,
-    onFallbackToManual: () -> Unit,
-    onStatus: (String, Boolean) -> Unit,
+private fun confirmQrLoginLink(
+    telegramManager: TelegramManager,
+    link: String,
+    notify: (String, Boolean) -> Unit,
+    onLinked: () -> Unit,
 ) {
-    QrScannerDialog(
-        context = activity,
-        onQrDecoded = onQrDecoded,
-        onPasteLink = onFallbackToManual,
-        onCameraUnavailable = onFallbackToManual,
-        onStatus = onStatus,
-    ).show()
+    telegramManager.confirmQrCodeAuthentication(link) { session, err ->
+        if (session != null) {
+            val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
+            notify("Linked $summary", false)
+            onLinked()
+        } else {
+            notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
+        }
+    }
 }
 
 private fun readClipboardQrLoginLink(activity: Context): String {

@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.DirectMessagesLabels
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.SendAsPolicy
@@ -100,6 +101,8 @@ class AttachMenuMenus(
     val chatMuteBlockedUsersDialogs: ChatMuteBlockedUsersDialogs,
     val sharedMediaDialogs: SharedMediaDialogs,
     val savedMessagesDialogs: (() -> SavedMessagesDialogs)? = null,
+    val directMessagesTopicDialogs: (() -> DirectMessagesTopicDialogs)? = null,
+    val openConversation: ((ChatModel) -> Unit)? = null,
     val overflowJumpActions: () -> List<OverflowJumpAction> = { emptyList() },
 )
 
@@ -135,6 +138,7 @@ class AttachMenuDialogs(
         val options = mutableListOf<MenuOption>()
         addConnectionRecoveryOptions(options)
         addOverflowJumpOptions(options)
+        addDirectMessagesEntryOptions(chat, options)
         addPasteOption(options)
         addPrimaryAttachOptions(chat, options)
         var dialogRef: OptionsMenuDialog? = null
@@ -515,6 +519,34 @@ class AttachMenuDialogs(
                     isDestructive = true,
                 ) {
                     historyHost.showReportChat(chat)
+                },
+            )
+        }
+    }
+
+    private fun addDirectMessagesEntryOptions(
+        chat: ChatModel,
+        options: MutableList<MenuOption>,
+    ) {
+        if (chat.chatType == ChatType.CHANNEL && chat.hasDirectMessagesGroup) {
+            options.add(
+                MenuOption(options.size + 1, DirectMessagesLabels.MESSAGE_CHANNEL_ACTION) {
+                    telegramManager.openChannelDirectMessages(chat.id) { dmChat, error ->
+                        if (activity.isFinishing || activity.isDestroyed) return@openChannelDirectMessages
+                        if (dmChat != null) {
+                            menus.openConversation?.invoke(dmChat)
+                        } else {
+                            notify(error ?: "Could not open channel direct messages", true)
+                        }
+                    }
+                },
+            )
+        }
+        val dmDialogs = menus.directMessagesTopicDialogs?.invoke()
+        if (chat.isAdministeredDirectMessagesGroup && dmDialogs != null) {
+            options.add(
+                MenuOption(options.size + 1, DirectMessagesLabels.TOPICS_INBOX_ACTION) {
+                    dmDialogs.showTopicsInbox(chat)
                 },
             )
         }

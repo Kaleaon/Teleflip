@@ -6,6 +6,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.telegram.BadgeCounterPrefs
+import com.teleflip.app.telegram.InAppNotificationPrefs
 import com.teleflip.app.telegram.NotificationExceptionChat
 import com.teleflip.app.telegram.TelegramManager
 import org.junit.After
@@ -18,6 +20,7 @@ import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.android.controller.ActivityController
@@ -44,6 +47,13 @@ class ChatMuteBlockedUsersDialogsTest {
         notifications.clear()
         `when`(mockTelegramManager.isScopeMuted(anyKotlin())).thenReturn(false)
         `when`(mockTelegramManager.isScopeShowPreview(anyKotlin())).thenReturn(true)
+        `when`(mockTelegramManager.isScopeSoundMuted(anyKotlin())).thenReturn(false)
+        `when`(mockTelegramManager.getScopeSoundUri(anyKotlin())).thenReturn(null)
+        `when`(mockTelegramManager.isScopeVibrateEnabled(anyKotlin())).thenReturn(true)
+        `when`(mockTelegramManager.isScopeDisableMentions(anyKotlin())).thenReturn(false)
+        `when`(mockTelegramManager.isScopeDisablePinnedMessages(anyKotlin())).thenReturn(false)
+        `when`(mockTelegramManager.getBadgeCounterPrefs()).thenReturn(BadgeCounterPrefs())
+        `when`(mockTelegramManager.getInAppNotificationPrefs()).thenReturn(InAppNotificationPrefs())
         `when`(mockTelegramManager.keypadTimeoutMs).thenReturn(1000L)
         dialogs =
             ChatMuteBlockedUsersDialogs(
@@ -100,10 +110,12 @@ class ChatMuteBlockedUsersDialogsTest {
         val scopesDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertNotNull(scopesDialog)
         val labels = readOptionTexts(scopesDialog!!)
-        assertEquals(4, labels.size)
-        assertTrue(labels[3].contains("Reset All Notifications"))
+        assertEquals(6, labels.size)
+        assertTrue(labels[3].contains("Badge Counter"))
+        assertTrue(labels[4].contains("In-App Notifications"))
+        assertTrue(labels[5].contains("Reset All Notifications"))
 
-        clickOption(scopesDialog, 3)
+        clickOption(scopesDialog, 5)
 
         val confirmDialog = ShadowDialog.getLatestDialog() as? PromptDialog
         assertNotNull("Expected confirmation PromptDialog for Reset All Notifications", confirmDialog)
@@ -137,10 +149,16 @@ class ChatMuteBlockedUsersDialogsTest {
 
         val detailDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         val detailLabels = readOptionTexts(detailDialog)
-        assertEquals(3, detailLabels.size)
-        assertTrue(detailLabels[2].contains("Exceptions"))
+        assertEquals(7, detailLabels.size)
+        assertTrue(detailLabels[0].contains("Mute:"))
+        assertTrue(detailLabels[1].contains("Sound:"))
+        assertTrue(detailLabels[2].contains("Vibration:"))
+        assertTrue(detailLabels[3].contains("Message Previews:"))
+        assertTrue(detailLabels[4].contains("Mentions:"))
+        assertTrue(detailLabels[5].contains("Pinned Messages:"))
+        assertTrue(detailLabels[6].contains("Exceptions"))
 
-        clickOption(detailDialog, 2)
+        clickOption(detailDialog, 6)
 
         val exceptionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertEquals(
@@ -172,7 +190,7 @@ class ChatMuteBlockedUsersDialogsTest {
         dialogs.showNotificationScopesMenu()
         ShadowLooper.idleMainLooper()
         clickOption(ShadowDialog.getLatestDialog() as OptionsMenuDialog, 0) // Private Chats
-        clickOption(ShadowDialog.getLatestDialog() as OptionsMenuDialog, 2) // Exceptions
+        clickOption(ShadowDialog.getLatestDialog() as OptionsMenuDialog, 6) // Exceptions
 
         assertTrue(notifications.any { it.first == "No notification exceptions for Private Chats" && !it.second })
         val currentDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
@@ -180,6 +198,61 @@ class ChatMuteBlockedUsersDialogsTest {
         assertEquals(
             "Notifications: Private Chats",
             currentDialog!!.findViewById<TextView>(R.id.tv_menu_title).text.toString(),
+        )
+    }
+
+    @Test
+    fun testBadgeCounterAndInAppSubmenus_togglePreferences() {
+        dialogs.showNotificationScopesMenu()
+        ShadowLooper.idleMainLooper()
+        clickOption(ShadowDialog.getLatestDialog() as OptionsMenuDialog, 3) // Badge Counter
+
+        val badgeDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("Badge Counter", badgeDialog.findViewById<TextView>(R.id.tv_menu_title).text.toString())
+        val badgeLabels = readOptionTexts(badgeDialog)
+        assertEquals(3, badgeLabels.size)
+        assertTrue(badgeLabels[0].contains("Show Badge: ON"))
+        assertTrue(badgeLabels[1].contains("Include Muted Chats: ON"))
+        assertTrue(badgeLabels[2].contains("Count Unread Messages: ON"))
+
+        clickOption(badgeDialog, 1) // Toggle Include Muted Chats OFF
+        verify(mockTelegramManager).setBadgeCounterPrefs(
+            BadgeCounterPrefs(showBadge = true, includeMutedChats = false, countUnreadMessages = true),
+        )
+
+        dialogs.showNotificationScopesMenu()
+        ShadowLooper.idleMainLooper()
+        clickOption(ShadowDialog.getLatestDialog() as OptionsMenuDialog, 4) // In-App Notifications
+
+        val inAppDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("In-App Notifications", inAppDialog.findViewById<TextView>(R.id.tv_menu_title).text.toString())
+        val inAppLabels = readOptionTexts(inAppDialog)
+        assertEquals(3, inAppLabels.size)
+        assertTrue(inAppLabels[0].contains("In-App Sounds: ON"))
+        assertTrue(inAppLabels[1].contains("In-App Vibrate: ON"))
+        assertTrue(inAppLabels[2].contains("In-App Preview: ON"))
+
+        clickOption(inAppDialog, 0) // Toggle In-App Sounds OFF
+        verify(mockTelegramManager).setInAppNotificationPrefs(
+            InAppNotificationPrefs(soundsEnabled = false, vibrateEnabled = true, previewEnabled = true),
+        )
+    }
+
+    @Test
+    fun testScopeDetailMenu_soundOpensTonePickerAndVibrationToggles() {
+        dialogs.showNotificationScopesMenu()
+        ShadowLooper.idleMainLooper()
+        clickOption(ShadowDialog.getLatestDialog() as OptionsMenuDialog, 1) // Groups
+
+        val detailDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        clickOption(detailDialog, 2) // Vibration
+        verify(mockTelegramManager).setScopeVibrateEnabled(anyKotlin(), anyBoolean())
+
+        val refreshedDetail = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        clickOption(refreshedDetail, 1) // Sound -> opens NotificationTonePickerDialog
+        assertTrue(
+            "Selecting Sound in scope detail should open NotificationTonePickerDialog",
+            ShadowDialog.getLatestDialog() is NotificationTonePickerDialog,
         )
     }
 }

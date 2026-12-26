@@ -466,13 +466,7 @@ class SettingsRenderFlow(
         }
         updateKeypadTimeoutLabel()
         btnKeypadTimeout?.setOnClickListener {
-            showKeypadTimeoutDialog(
-                activity = activity,
-                btnKeypadTimeout = btnKeypadTimeout,
-                binding = binding,
-                telegramManager = stateA.telegramManager(),
-                showToast = actionsA.showToast,
-            ) { updateKeypadTimeoutLabel() }
+            showKeypadTimeoutDialog(btnKeypadTimeout, binding) { updateKeypadTimeoutLabel() }
         }
         bindUndoTimeoutButton(
             activity = activity,
@@ -695,7 +689,12 @@ class SettingsRenderFlow(
         btnSave?.setOnClickListener { doSave() }
 
         bindMcpSpeechServerButton(btnMcpSettings, binding)
-        bindMcpControlButton(btnMcpControl, binding)
+        bindMcpControlButton(
+            activity = activity,
+            btnMcpControl = btnMcpControl,
+            binding = binding,
+            ensureMcpControlHostRegistered = actionsB.ensureMcpControlHostRegistered,
+        )
     }
 
     private fun bindMcpSpeechServerButton(
@@ -731,40 +730,6 @@ class SettingsRenderFlow(
         }
     }
 
-    private fun bindMcpControlButton(
-        btnMcpControl: Button?,
-        binding: SettingsBinding,
-    ) {
-        fun updateMcpControlLabel() {
-            btnMcpControl?.text =
-                when {
-                    !McpControlState.isActive || !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
-                    McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
-                    McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
-                    else -> "\uD83D\uDD79 MCP Controls: On, connecting"
-                }
-        }
-        updateMcpControlLabel()
-        btnMcpControl?.setOnClickListener {
-            binding.mcpControlDialog?.let { existing ->
-                if (existing.isShowing) existing.dismiss()
-            }
-            val dialog =
-                McpControlDialog(
-                    context = activity,
-                    onChanged = { updateMcpControlLabel() },
-                    onBeforeEnable = { actionsB.ensureMcpControlHostRegistered() },
-                )
-            dialog.setOnDismissListener {
-                if (binding.mcpControlDialog == dialog) {
-                    binding.mcpControlDialog = null
-                }
-            }
-            binding.mcpControlDialog = dialog
-            dialog.show()
-        }
-    }
-
     private fun recreateInAppearanceCategory(focusedViewId: Int) {
         activity.intent.putExtra(stateA.extraReopenSettings, true)
         activity.intent.putExtra(EXTRA_REOPEN_SETTINGS_CATEGORY, SettingsCategory.APPEARANCE_KEYPAD.name)
@@ -772,62 +737,93 @@ class SettingsRenderFlow(
         activity.recreate()
     }
 
+    private fun keypadTimeoutLabel(timeoutMs: Long): String =
+        when (timeoutMs) {
+            TIMEOUT_FAST_MS -> "300 ms (Fast)"
+            TIMEOUT_SLOW_MS -> "900 ms (Slow)"
+            else -> "500 ms (Normal)"
+        }
+
+    private fun showKeypadTimeoutDialog(
+        btnKeypadTimeout: Button,
+        binding: SettingsBinding,
+        onChanged: () -> Unit,
+    ) {
+        val rawTimeout = stateA.telegramManager().keypadTimeoutMs
+        val activeTimeout =
+            if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
+                rawTimeout
+            } else {
+                TIMEOUT_NORMAL_MS
+            }
+        val menuOptions =
+            KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
+                val check = if (ms == activeTimeout) "✓ " else ""
+                MenuOption(idx + 1, "$check⏱ $label") {
+                    stateA.telegramManager().keypadTimeoutMs = ms
+                    binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
+                    onChanged()
+                    actionsA.showToast("Multi-tap timeout set to $label", false)
+                    btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
+                }
+            }
+        OptionsMenuDialog(
+            context = activity,
+            title = "⏱ Multi-tap Timeout",
+            options = menuOptions,
+            onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
+        ).show()
+    }
+
     companion object {
         internal const val EXTRA_REOPEN_SETTINGS_CATEGORY: String = "com.teleflip.app.extra.REOPEN_SETTINGS_CATEGORY"
         internal const val EXTRA_REOPEN_SETTINGS_FOCUS_ID: String = "com.teleflip.app.extra.REOPEN_SETTINGS_FOCUS_ID"
+        private const val TIMEOUT_FAST_MS = 300L
+        private const val TIMEOUT_NORMAL_MS = 500L
+        private const val TIMEOUT_SLOW_MS = 900L
+        private val KEYPAD_TIMEOUT_OPTIONS =
+            listOf(
+                TIMEOUT_FAST_MS to "300 ms (Fast)",
+                TIMEOUT_NORMAL_MS to "500 ms (Normal)",
+                TIMEOUT_SLOW_MS to "900 ms (Slow)",
+            )
     }
 }
 
-private const val TIMEOUT_FAST_MS = 300L
-private const val TIMEOUT_NORMAL_MS = 500L
-private const val TIMEOUT_SLOW_MS = 900L
-
-private val KEYPAD_TIMEOUT_OPTIONS =
-    listOf(
-        TIMEOUT_FAST_MS to "300 ms (Fast)",
-        TIMEOUT_NORMAL_MS to "500 ms (Normal)",
-        TIMEOUT_SLOW_MS to "900 ms (Slow)",
-    )
-
-private fun keypadTimeoutLabel(timeoutMs: Long): String =
-    when (timeoutMs) {
-        TIMEOUT_FAST_MS -> "300 ms (Fast)"
-        TIMEOUT_SLOW_MS -> "900 ms (Slow)"
-        else -> "500 ms (Normal)"
-    }
-
-private fun showKeypadTimeoutDialog(
+private fun bindMcpControlButton(
     activity: AppCompatActivity,
-    btnKeypadTimeout: Button,
+    btnMcpControl: Button?,
     binding: SettingsBinding,
-    telegramManager: TelegramManager,
-    showToast: (String, Boolean) -> Unit,
-    onChanged: () -> Unit,
+    ensureMcpControlHostRegistered: () -> Unit,
 ) {
-    val rawTimeout = telegramManager.keypadTimeoutMs
-    val activeTimeout =
-        if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
-            rawTimeout
-        } else {
-            TIMEOUT_NORMAL_MS
+    fun updateMcpControlLabel() {
+        btnMcpControl?.text =
+            when {
+                !McpControlState.isActive || !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
+                McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
+                McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
+                else -> "\uD83D\uDD79 MCP Controls: On, connecting"
+            }
+    }
+    updateMcpControlLabel()
+    btnMcpControl?.setOnClickListener {
+        binding.mcpControlDialog?.let { existing ->
+            if (existing.isShowing) existing.dismiss()
         }
-    val menuOptions =
-        KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
-            val check = if (ms == activeTimeout) "✓ " else ""
-            MenuOption(idx + 1, "$check⏱ $label") {
-                telegramManager.keypadTimeoutMs = ms
-                binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
-                onChanged()
-                showToast("Multi-tap timeout set to $label", false)
-                btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
+        val dialog =
+            McpControlDialog(
+                context = activity,
+                onChanged = { updateMcpControlLabel() },
+                onBeforeEnable = ensureMcpControlHostRegistered,
+            )
+        dialog.setOnDismissListener {
+            if (binding.mcpControlDialog == dialog) {
+                binding.mcpControlDialog = null
             }
         }
-    OptionsMenuDialog(
-        context = activity,
-        title = "⏱ Multi-tap Timeout",
-        options = menuOptions,
-        onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
-    ).show()
+        binding.mcpControlDialog = dialog
+        dialog.show()
+    }
 }
 
 private fun applySettingsSwitch(

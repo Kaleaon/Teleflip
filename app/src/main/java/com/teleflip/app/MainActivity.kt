@@ -137,6 +137,8 @@ import com.teleflip.app.ui.DialogHost
 import com.teleflip.app.ui.DictationFlow
 import com.teleflip.app.ui.DictationHost
 import com.teleflip.app.ui.DictationViews
+import com.teleflip.app.ui.DirectMessagesTopicDialogs
+import com.teleflip.app.ui.DirectMessagesTopicHost
 import com.teleflip.app.ui.DownloadManagerDialogs
 import com.teleflip.app.ui.FocusNavigationActions
 import com.teleflip.app.ui.FocusNavigationFlow
@@ -1244,6 +1246,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     telegramManager = { telegramManager },
                     forumTopicDialogs = { forumTopicDialogs },
                     savedMessagesDialogs = { savedMessagesDialogs },
+                    directMessagesTopicDialogs = { directMessagesTopicDialogs },
                 ),
             actions =
                 OpenConversationActions(
@@ -1528,6 +1531,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             handleSettingsBack = {
                 screenBindingHost.current<SettingsBinding>()?.navigateSettingsBack?.invoke() == true
             },
+            directMessagesTopicDialogs = { directMessagesTopicDialogs },
         )
     }
 
@@ -2134,6 +2138,31 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
+    private val directMessagesTopicDialogs by lazy {
+        DirectMessagesTopicDialogs(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            commitInputEngines = { commitActiveInputEngines() },
+            host =
+                object : DirectMessagesTopicHost {
+                    override fun openConversation(
+                        chat: ChatModel,
+                        forceConversation: Boolean,
+                    ) {
+                        this@MainActivity.openConversation(
+                            chat,
+                            forceConversation = forceConversation,
+                        )
+                    }
+
+                    override fun showDirectMessagesSettings(channelChat: ChatModel) {
+                        groupAdminDialogs.showDirectMessagesSettings(channelChat)
+                    }
+                },
+        )
+    }
+
     private val savedMessagesDialogs by lazy {
         SavedMessagesDialogs(
             activity = this,
@@ -2247,6 +2276,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     chatMuteBlockedUsersDialogs = chatMuteBlockedUsersDialogs,
                     sharedMediaDialogs = sharedMediaDialogs,
                     savedMessagesDialogs = { savedMessagesDialogs },
+                    directMessagesTopicDialogs = { directMessagesTopicDialogs },
+                    openConversation = { targetChat -> openConversation(targetChat) },
                     overflowJumpActions = { conversationBannerCoordinator.overflowJumpActions() },
                 ),
         )
