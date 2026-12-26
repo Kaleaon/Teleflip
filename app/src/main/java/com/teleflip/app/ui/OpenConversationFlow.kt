@@ -4,6 +4,7 @@ import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.DirectMessagesPolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.SavedMessagesFilter
@@ -21,6 +22,7 @@ class OpenConversationState(
     val telegramManager: () -> TelegramManager,
     val forumTopicDialogs: () -> ForumTopicDialogs,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
+    val directMessagesTopicDialogs: () -> DirectMessagesTopicDialogs? = { null },
 )
 
 /** MainActivity actions the open-conversation flow calls back into. */
@@ -106,6 +108,19 @@ class OpenConversationFlow(
                 )
             }
             return
+        }
+        if (!forceConversation &&
+            DirectMessagesPolicy.shouldOpenTopicsInbox(
+                isAdministeredDirectMessagesGroup = chat.isAdministeredDirectMessagesGroup,
+                activeTopicId = chat.activeTopicId,
+                hasTargetMessage = targetMessageId != null,
+            )
+        ) {
+            val dmDialogs = state.directMessagesTopicDialogs()
+            if (dmDialogs != null) {
+                dmDialogs.showTopicsInbox(chat)
+                return
+            }
         }
         if (shouldInterceptSavedMessages(chat, targetMessageId, forceConversation) && handleSavedMessagesEntry(chat)) {
             return

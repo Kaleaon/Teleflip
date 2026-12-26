@@ -643,7 +643,7 @@ class ContactsProfileDialogs(
     private fun openQrScannerDialog() {
         QrScannerDialog(
             context = activity,
-            onQrDecoded = { link -> confirmQrLoginLink(telegramManager, link, notify) { showActiveSessionsMenu() } },
+            onQrDecoded = { link -> confirmQrLoginLink(telegramManager, link, notify, ::showActiveSessionsMenu) },
             onPasteLink = { showManualQrLinkDialog() },
             onCameraUnavailable = { showManualQrLinkDialog() },
             onStatus = { message, isError -> notify(message, isError) },
@@ -666,7 +666,7 @@ class ContactsProfileDialogs(
             if (normalized == null) {
                 notify("Invalid login link. Expected a tg://login?token=... link.", true)
             } else {
-                confirmQrLoginLink(telegramManager, normalized, notify) { showActiveSessionsMenu() }
+                confirmQrLoginLink(telegramManager, normalized, notify, ::showActiveSessionsMenu)
             }
         }.show()
     }

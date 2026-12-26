@@ -89,6 +89,7 @@ class LifecycleFlow(
 ) {
     fun onStart() {
         recordMarkerState(CleanShutdownMarker.STATE_FOREGROUND)
+        state.telegramManager().isAppInForeground = true
         PasscodeManager.onAppForegrounded(activity)
         if (PasscodeManager.isLocked(activity) && state.currentScreen() != Screen.PASSCODE_LOCK) {
             val targetScreen = state.currentScreen()
@@ -135,6 +136,7 @@ class LifecycleFlow(
 
     fun onResume() {
         recordMarkerState(CleanShutdownMarker.STATE_FOREGROUND)
+        state.telegramManager().isAppInForeground = true
         state.telegramManager().refreshClockFormat()
         // Messages that arrived while backgrounded produce no fresh
         // collector emission on return, so re-mark what is now visibly
@@ -196,6 +198,7 @@ class LifecycleFlow(
         // SystemExit report must say so instead of reading as a
         // foreground crash (Dec 13, 2026 1.1.7 triage).
         recordMarkerState(CleanShutdownMarker.STATE_BACKGROUND)
+        state.telegramManager().isAppInForeground = false
         teardown.cancelActiveVoiceOperations()
         shutdown.shutdownDeviceStt()
         PasscodeManager.onAppBackgrounded()
