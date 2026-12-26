@@ -3278,6 +3278,13 @@ class TelegramManager(
         onResult: (Boolean, Long) -> Unit,
     ) = chatOpsFlow.clearMediaCache(ttlDays, onResult)
 
+    fun pruneMediaCacheByPolicy(
+        maxBytes: Long = StorageManager.getMediaCacheMaxBytes(context),
+        ttlDays: Int = StorageManager.getKeepMediaDuration(context).days,
+        immunityDelaySeconds: Int = -1,
+        onResult: (Boolean, Long) -> Unit = { _, _ -> },
+    ) = chatOpsFlow.pruneMediaCacheByPolicy(maxBytes, ttlDays, immunityDelaySeconds, onResult)
+
     fun getStorageStatistics(
         chatLimit: Int = ChatOpsFlow.DEFAULT_STORAGE_CHAT_LIMIT,
         onResult: (com.teleflip.app.storage.StorageUsageSummary?, String?) -> Unit,

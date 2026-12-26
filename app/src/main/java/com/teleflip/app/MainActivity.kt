@@ -4235,6 +4235,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_auto_download to "Select",
                 R.id.btn_downloads to "Open",
                 R.id.btn_keep_media to "Select",
+                R.id.btn_media_cache_limit to "Select",
                 R.id.btn_chat_cache_size to "Select",
                 R.id.btn_save_to_gallery to "Toggle",
                 R.id.btn_storage_usage to "Open",
