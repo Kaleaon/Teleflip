@@ -12,6 +12,7 @@ object VoskModelPolicy {
     enum class State {
         NOT_DOWNLOADED,
         DOWNLOADING,
+        DELETING,
         READY,
     }
 
@@ -29,6 +30,7 @@ object VoskModelPolicy {
                 } else {
                     "🎙️ Voice Model: Downloading… (select to cancel)"
                 }
+            State.DELETING -> "🎙️ Voice Model: Deleting…"
             State.READY -> "🎙️ Voice Model: Downloaded ✓"
         }
 

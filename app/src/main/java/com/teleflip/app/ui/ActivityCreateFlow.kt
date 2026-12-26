@@ -64,7 +64,7 @@ class ActivityCreateDialogs(
     val inCallScreen: () -> InCallScreen,
     val shareDeepLinkDialogs: () -> ShareDeepLinkDialogs,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
-    val directMessagesTopicDialogs: () -> DirectMessagesTopicDialogs? = { null },
+    val inChatSearchController: () -> InChatSearchSessionController? = { null },
     val chatListSelectionFlow: () -> ChatListSelectionFlow? = { null },
 )
 
@@ -95,6 +95,7 @@ class ActivityCreateFlow(
     private val dialogs: ActivityCreateDialogs,
     private val constants: ActivityCreateConstants,
     private val handleSettingsBack: () -> Boolean = { false },
+    private val directMessagesTopicDialogs: () -> DirectMessagesTopicDialogs? = { null },
 ) {
     fun onCreate() {
         setupContentPermissionsAndViews()
@@ -137,6 +138,11 @@ class ActivityCreateFlow(
                     }
                     if (state.currentScreen() == Screen.CONVERSATION && (state.activeReplyMessage() != null || state.activeEditMessage() != null)) {
                         actions.clearReplyOrEditMode()
+                        return
+                    }
+                    if (state.currentScreen() == Screen.CONVERSATION &&
+                        dialogs.inChatSearchController()?.clearSession(restoreFocus = true, announce = true) == true
+                    ) {
                         return
                     }
                     if (state.currentScreen() == Screen.CONVERSATION && actions.popJumpBackPosition()) {
@@ -248,7 +254,7 @@ class ActivityCreateFlow(
             chat != null && isSaved && savedDialogs != null -> handleSavedConversationBack(chat, savedDialogs)
             chat != null && chat.isAdministeredDirectMessagesGroup -> {
                 actions.showChatListScreen()
-                dialogs.directMessagesTopicDialogs()?.showTopicsInbox(chat)
+                directMessagesTopicDialogs()?.showTopicsInbox(chat)
             }
             chat != null &&
                 ForumTopicRecallPolicy.backTarget(chat.isForum) ==
