@@ -266,7 +266,7 @@ class BrowserFormBridgeTest {
         // Cancelling OptionsMenuDialog with Back must not call selectOption and must restore focus
         formController.handleInspectionResult(index = 6, rawJson = selectJson)
         val cancelDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        cancelDialog.onBackPressed()
+        cancelDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         assertFalse(cancelDialog.isShowing)
         assertEquals(0, activity.dialogFocusFlow.activeDialogCount)

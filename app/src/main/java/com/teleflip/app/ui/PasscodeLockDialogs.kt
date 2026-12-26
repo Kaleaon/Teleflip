@@ -74,10 +74,6 @@ class PasscodeResetConfirmDialog(
             onRight = { dismiss() },
         )
     }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
 }
 
 class PasscodeLockDialogs(

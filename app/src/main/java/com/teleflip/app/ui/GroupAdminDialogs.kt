@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.browser.KeypadInputType
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupSettingsLabels
@@ -415,6 +416,8 @@ class GroupAdminDialogs(
                     activity,
                     "Stars per message (0 to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT})",
                     initial = if (current > 0L) current.toString() else "",
+                    numeric = true,
+                    numericProfile = KeypadInputType.INTEGER,
                 ) { raw ->
                     val parsed = PaidMessageSettingsPolicy.parseCustomStarCount(raw)
                     if (parsed == null) {
