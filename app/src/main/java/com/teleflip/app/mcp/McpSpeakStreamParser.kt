@@ -340,7 +340,15 @@ private class SpeakEnvelopeParser(
                 "id" -> hasValidId = readEnvelopeId() || hasValidId
                 "error" -> rpcError = parseErrorObject()
                 "result" -> resultResponse = parseResultObject()
-                else -> skipValue(1)
+                // Any other top-level member is not part of a
+                // JSON-RPC response, mirroring parseResponse (slice
+                // 742): this envelope previously skipped unknown
+                // members unread, so a request-shaped frame carrying
+                // "method"/"params" (or a typo'd "reslt" beside a
+                // result) streamed audio or read as an RPC error as
+                // if it answered this request. Unknown members
+                // inside the result object stay tolerated.
+                else -> throw EnvelopeProtocolException("Server reply has an unknown member")
             }
         }
         skipWhitespaceChars(source)

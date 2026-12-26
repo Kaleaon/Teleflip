@@ -581,35 +581,25 @@ class McpJsonRpcTest {
             SpeakStreamResponse.UnreadableReply,
             parseSpeakStreamResponse(ByteArrayInputStream("not json or sse".toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
         )
-        // A present jsonrpc member that is not exactly "2.0" is not
-        // this protocol (parseResponse slice 739; the streaming
-        // envelope skipped the member unread), on both shapes.
-        val badVersionBodies =
+        // Not this protocol's response, unreadable both shapes:
+        // jsonrpc not "2.0" (739), id not string/number (740),
+        // unknown top-level member (742) — envelope skipped all
+        // three unread, request-shaped frame read as the answer.
+        val badEnvelopeBodies =
             listOf(
                 """{"jsonrpc":"1.0","id":2,"result":{"content":[{"type":"text","text":"x"}]}}""",
                 """{"jsonrpc":2.0,"id":2,"error":{"code":-32601,"message":"x"}}""",
                 """{"jsonrpc":null,"id":2,"error":{"code":-32601,"message":"x"}}""",
                 """{"jsonrpc":true,"id":2,"error":{"code":-32601,"message":"x"}}""",
-            )
-        for (body in badVersionBodies) {
-            val out = ByteArrayOutputStream()
-            assertEquals(
-                SpeakStreamResponse.UnreadableReply,
-                parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out),
-            )
-            assertEquals(0, out.size())
-        }
-        // Only a string or number id can answer this request
-        // (parseResponse slice 740); a boolean, object, or array id
-        // previously counted as valid in the streaming envelope.
-        val badIdBodies =
-            listOf(
                 """{"jsonrpc":"2.0","id":true,"result":{"content":[{"type":"text","text":"x"}]}}""",
                 """{"jsonrpc":"2.0","id":{},"error":{"code":-32601,"message":"x"}}""",
                 """{"jsonrpc":"2.0","id":[2],"error":{"code":-32601,"message":"x"}}""",
                 """{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":2,"method":"tools/call","result":{"content":[]}}""",
+                """{"jsonrpc":"2.0","id":2,"params":{},"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":2,"type":"relay_peer","error":{"code":-32601,"message":"x"}}""",
             )
-        for (body in badIdBodies) {
+        for (body in badEnvelopeBodies) {
             val out = ByteArrayOutputStream()
             assertEquals(
                 SpeakStreamResponse.UnreadableReply,
@@ -653,6 +643,15 @@ class McpJsonRpcTest {
         assertEquals(
             SpeakStreamResponse.RpcError(-32601, "Method not found"),
             parseSpeakStreamResponse(ByteArrayInputStream(sseBadThenGood.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+        )
+        // An SSE frame with an unknown member is skipped for the
+        // next data frame; error-object members stay tolerated.
+        val sseUnknownThenGood =
+            "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\",\"error\":{\"code\":-1,\"message\":\"old\"}}\r\n" +
+                "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\",\"data\":{}}}\r\n\r\n"
+        assertEquals(
+            SpeakStreamResponse.RpcError(-32601, "Method not found"),
+            parseSpeakStreamResponse(ByteArrayInputStream(sseUnknownThenGood.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
         )
     }
 
