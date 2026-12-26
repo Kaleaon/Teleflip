@@ -105,9 +105,17 @@ class McpSettingsDialog(
         fun refreshStatus() {
             val config = McpStorage.getConfig(context)
             val normalized = McpConfig.normalizeServerUrl(config.serverUrl)
+            // A token saved before save-time validation (or by
+            // another path) can be present yet unusable as a
+            // header value; the client then calls without it
+            // and auth fails silently, so name it here.
+            val tokenUnusable =
+                config.bearerToken.isNotBlank() &&
+                    McpConfig.usableBearerToken(config.bearerToken) == null
             tvStatus?.text =
                 when {
                     normalized == null -> context.getString(R.string.mcp_not_configured)
+                    tokenUnusable -> "Server: $normalized — token unusable, re-enter it"
                     !config.enabled -> "Disabled — server: $normalized"
                     else -> "Server: $normalized"
                 }
@@ -156,6 +164,15 @@ class McpSettingsDialog(
             val normalized = McpConfig.normalizeServerUrl(serverRaw)
             if (normalized == null) {
                 showDialogError("Enter a server address like https://…", etServer)
+                return@setOnClickListener
+            }
+            // A non-empty token the client could never send
+            // (internal spaces or other unsupported characters
+            // from a bad paste) must not save as if it worked:
+            // calls would go out unauthenticated with no hint
+            // why. An empty token stays allowed (open server).
+            if (token.isNotEmpty() && McpConfig.usableBearerToken(token) == null) {
+                showDialogError("Token has spaces or unsupported characters — check the paste", etToken)
                 return@setOnClickListener
             }
             McpStorage.saveConfig(context, McpConfig(serverUrl = normalized, bearerToken = token, enabled = true))

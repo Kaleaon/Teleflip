@@ -22,6 +22,7 @@ import com.teleflip.app.mcp.control.McpControl
 class McpControlDialog(
     context: Context,
     private var onChanged: (() -> Unit)? = null,
+    private var onBeforeEnable: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private val handler = Handler(Looper.getMainLooper())
     private var refreshAction: (() -> Unit)? = null
@@ -78,6 +79,7 @@ class McpControlDialog(
                 McpControl.disable()
                 StatusMessageDispatcher.showStatus(context, "MCP controls off - pasted block revoked", isError = false)
             } else {
+                onBeforeEnable?.invoke()
                 McpControl.enable(context)
                 StatusMessageDispatcher.showStatus(context, "MCP controls on - center press copies the block", isError = false)
             }
@@ -122,6 +124,7 @@ class McpControlDialog(
         stopRefreshTicker()
         refreshAction = null
         onChanged = null
+        onBeforeEnable = null
         super.dismiss()
     }
 

@@ -10,7 +10,6 @@ import android.os.Environment
 import android.os.Looper
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
-import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.StorageManager
@@ -338,13 +337,7 @@ class ForwardSaveDialogsTest {
                 notify = { text, isError -> notifications.add(text to isError) },
                 host =
                     object : ForwardSaveHost {
-                        override fun showChatPickerDialog(
-                            title: String,
-                            chats: List<ChatModel>,
-                            onChatChosen: (ChatModel) -> Unit,
-                            onCancel: (() -> Unit)?,
-                            rowLabel: (ChatModel) -> String,
-                        ) = Unit
+                        override fun showChatPickerDialog(config: ChatPickerConfig) = Unit
 
                         override fun withDownloadedMedia(
                             msg: MessageModel,
@@ -453,13 +446,7 @@ class ForwardSaveDialogsTest {
             notify = { text, isError -> notifications.add(text to isError) },
             host =
                 object : ForwardSaveHost {
-                    override fun showChatPickerDialog(
-                        title: String,
-                        chats: List<ChatModel>,
-                        onChatChosen: (ChatModel) -> Unit,
-                        onCancel: (() -> Unit)?,
-                        rowLabel: (ChatModel) -> String,
-                    ) = Unit
+                    override fun showChatPickerDialog(config: ChatPickerConfig) = Unit
 
                     override fun withDownloadedMedia(
                         msg: MessageModel,

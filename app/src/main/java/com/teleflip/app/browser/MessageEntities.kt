@@ -14,6 +14,7 @@ enum class MessageEntityKind(
     BOT_COMMAND("Run bot command"),
     PHONE("Call phone number"),
     EMAIL("Send email"),
+    CODE("Copy code"),
 }
 
 data class MessageEntity(
@@ -48,26 +49,38 @@ object MessageEntities {
         return result
     }
 
+    private const val MAX_CODE_DISPLAY_CHARS = 72
+    private val KIND_BY_NAME =
+        mapOf(
+            "url" to MessageEntityKind.URL,
+            "mention" to MessageEntityKind.MENTION,
+            "hashtag" to MessageEntityKind.HASHTAG,
+            "botcommand" to MessageEntityKind.BOT_COMMAND,
+            "phone" to MessageEntityKind.PHONE,
+            "email" to MessageEntityKind.EMAIL,
+            "code" to MessageEntityKind.CODE,
+        )
+
     private fun toEntity(
         entity: MessageFormatting,
         sourceText: String,
     ): MessageEntity? {
-        val kind =
-            when (entity.kind) {
-                "url" -> MessageEntityKind.URL
-                "mention" -> MessageEntityKind.MENTION
-                "hashtag" -> MessageEntityKind.HASHTAG
-                "botcommand" -> MessageEntityKind.BOT_COMMAND
-                "phone" -> MessageEntityKind.PHONE
-                "email" -> MessageEntityKind.EMAIL
-                else -> return null
-            }
+        val kind = KIND_BY_NAME[entity.kind] ?: return null
         if (kind == MessageEntityKind.URL) {
             val url = entity.url.trim()
             if (url.isEmpty()) return null
             return MessageEntity(kind = kind, displayText = url, value = url)
         }
-        val sliced = sliceEntityText(sourceText, entity.offset, entity.length).trim()
+        val rawSliced = sliceEntityText(sourceText, entity.offset, entity.length)
+        if (kind == MessageEntityKind.CODE) {
+            if (rawSliced.isBlank()) return null
+            return MessageEntity(
+                kind = kind,
+                displayText = formatCodeDisplayText(rawSliced),
+                value = rawSliced,
+            )
+        }
+        val sliced = rawSliced.trim()
         if (kind == MessageEntityKind.MENTION && entity.userId != 0L) {
             val label = sliced.ifEmpty { "User ${entity.userId}" }
             return MessageEntity(
@@ -79,6 +92,15 @@ object MessageEntities {
         }
         if (sliced.isEmpty()) return null
         return MessageEntity(kind = kind, displayText = sliced, value = sliced)
+    }
+
+    private fun formatCodeDisplayText(rawCode: String): String {
+        val collapsed = rawCode.replace(Regex("""\s+"""), " ").trim()
+        return if (collapsed.length > MAX_CODE_DISPLAY_CHARS) {
+            collapsed.substring(0, MAX_CODE_DISPLAY_CHARS - 1).trimEnd() + "…"
+        } else {
+            collapsed
+        }
     }
 
     private fun sliceEntityText(
@@ -94,7 +116,7 @@ object MessageEntities {
 
     private fun dedupeKeyFor(entity: MessageEntity): String =
         when {
-            entity.kind == MessageEntityKind.URL -> entity.value
+            entity.kind == MessageEntityKind.URL || entity.kind == MessageEntityKind.CODE -> entity.value
             entity.kind == MessageEntityKind.MENTION && entity.userId != 0L -> "uid:${entity.userId}"
             else -> entity.value.lowercase(Locale.US)
         }

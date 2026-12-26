@@ -11,6 +11,7 @@ import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -31,7 +32,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowDialog
+import java.util.ArrayDeque
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(AndroidJUnit4::class)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -273,5 +276,78 @@ class FolderInviteDialogsTest {
 
         assertFalse("Pressing Back should dismiss the preview dialog", secondDialog.isShowing)
         assertTrue(sentQueries.filterIsInstance<TdApi.AddChatFolderByInviteLink>().isEmpty())
+    }
+
+    @Test
+    fun folderInvitePreviewCapsConcurrentGetChatCallsAtSixAcross100UncachedChats() {
+        val uncachedIds = LongArray(100) { (1000L + it) }
+        val pendingGetChats = ArrayDeque<Pair<Long, Client.ResultHandler>>()
+        val fetchedIds = mutableListOf<Long>()
+        val inFlight = AtomicInteger(0)
+        var peakInFlight = 0
+
+        val deferredClient = mock(Client::class.java)
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.CheckChatFolderInviteLink ->
+                    handler?.onResult(
+                        TdApi.ChatFolderInviteLinkInfo(
+                            TdApi.ChatFolderInfo(
+                                0,
+                                TdApi.ChatFolderName(TdApi.FormattedText("Large Folder", emptyArray()), false),
+                                null,
+                                -1,
+                                true,
+                                false,
+                            ),
+                            uncachedIds,
+                            longArrayOf(101L),
+                        ),
+                    )
+                is TdApi.GetChat -> {
+                    fetchedIds.add(query.chatId)
+                    val current = inFlight.incrementAndGet()
+                    if (current > peakInFlight) peakInFlight = current
+                    if (handler != null) pendingGetChats.addLast(query.chatId to handler)
+                }
+                else -> handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(deferredClient).send(any(), any())
+        manager.setTdClientForTesting(deferredClient)
+
+        val menus = createFeatureMenus()
+        menus.openTelegramLink("https://t.me/addlist/largeFolder")
+        Thread.sleep(100)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(ChatHydration.DEFAULT_MAX_CONCURRENCY, pendingGetChats.size)
+        assertFalse("Cached chat 101L must not trigger GetChat", fetchedIds.contains(101L))
+
+        while (pendingGetChats.isNotEmpty()) {
+            val (chatId, handler) = pendingGetChats.removeFirst()
+            inFlight.decrementAndGet()
+            handler.onResult(
+                TdApi.Chat().apply {
+                    id = chatId
+                    title = "Folder Chat $chatId"
+                },
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(
+                "In-flight GetChat RPCs must stay <= ${ChatHydration.DEFAULT_MAX_CONCURRENCY}",
+                inFlight.get() <= ChatHydration.DEFAULT_MAX_CONCURRENCY,
+            )
+        }
+
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(ChatHydration.DEFAULT_MAX_CONCURRENCY, peakInFlight)
+        assertEquals(100, fetchedIds.size)
+        val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Folder invite preview dialog should open after bounded hydration", dialog)
+        val titleText = dialog!!.findViewById<TextView>(R.id.tv_menu_title).text.toString()
+        assertTrue(titleText.contains("Add Folder: Large Folder"))
     }
 }
