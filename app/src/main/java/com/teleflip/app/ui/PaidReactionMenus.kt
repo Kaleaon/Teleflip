@@ -24,40 +24,58 @@ class PaidReactionMenus(
     private val notify: (String, Boolean) -> Unit,
     private val starsTopUpRecovery: (() -> StarsTopUpRecoveryCoordinator)? = null,
 ) {
-    fun showAmountPicker(msg: MessageModel) {
+    fun showAmountPicker(
+        msg: MessageModel,
+        onBack: (() -> Unit)? = null,
+    ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val options = mutableListOf<MenuOption>()
         PRESET_STAR_AMOUNTS.forEach { amount ->
             val label = "⭐ $amount ${starUnit(amount)}"
             options.add(
                 MenuOption(options.size + 1, label) {
-                    showIdentityPicker(msg, amount)
+                    showIdentityPicker(msg, amount, onBack = { showAmountPicker(msg, onBack) })
                 },
             )
         }
         options.add(
             MenuOption(options.size + 1, "⌨️ Custom amount...") {
-                showCustomAmountDialog(msg)
+                showCustomAmountDialog(msg, onBack = { showAmountPicker(msg, onBack) })
             },
         )
-        OptionsMenuDialog(activity, "Send Star Reaction", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "Send Star Reaction",
+            options = options,
+            onCancel = onBack,
+        ).show()
     }
 
-    private fun showCustomAmountDialog(msg: MessageModel) {
+    private fun showCustomAmountDialog(
+        msg: MessageModel,
+        initial: String = "",
+        onBack: (() -> Unit)? = null,
+    ) {
         if (activity.isFinishing || activity.isDestroyed) return
         KeypadTextDialog(
             context = activity,
             title = "Enter Star Amount",
+            initial = initial,
             numeric = true,
             numericProfile = KeypadInputType.INTEGER,
             hint = "$MIN_STAR_AMOUNT - $MAX_STAR_AMOUNT",
             submitLabel = "Next",
+            onCancel = onBack,
         ) { raw ->
             val amount = raw.trim().toLongOrNull()
             if (amount == null || amount !in MIN_STAR_AMOUNT..MAX_STAR_AMOUNT) {
                 notify("Enter a Star amount between $MIN_STAR_AMOUNT and $MAX_STAR_AMOUNT", true)
             } else {
-                showIdentityPicker(msg, amount)
+                showIdentityPicker(
+                    msg = msg,
+                    starCount = amount,
+                    onBack = { showCustomAmountDialog(msg, initial = amount.toString(), onBack = onBack) },
+                )
             }
         }.show()
     }
@@ -65,28 +83,49 @@ class PaidReactionMenus(
     fun showIdentityPicker(
         msg: MessageModel,
         starCount: Long,
+        onBack: (() -> Unit)? = null,
     ) {
         telegramManager.fetchAvailablePaidReactionSenders(msg.chatId) { ownedChannels ->
             if (activity.isFinishing || activity.isDestroyed) return@fetchAvailablePaidReactionSenders
             val options = mutableListOf<MenuOption>()
             options.add(
                 MenuOption(options.size + 1, "👤 Public (Show my name)") {
-                    showSpendConfirmDialog(msg, starCount, PaidReactionSenderChoice.Regular)
+                    showSpendConfirmDialog(
+                        msg = msg,
+                        starCount = starCount,
+                        senderChoice = PaidReactionSenderChoice.Regular,
+                        onBack = { showIdentityPicker(msg, starCount, onBack) },
+                    )
                 },
             )
             options.add(
                 MenuOption(options.size + 1, "🕶️ Anonymous (Hide my name)") {
-                    showSpendConfirmDialog(msg, starCount, PaidReactionSenderChoice.Anonymous)
+                    showSpendConfirmDialog(
+                        msg = msg,
+                        starCount = starCount,
+                        senderChoice = PaidReactionSenderChoice.Anonymous,
+                        onBack = { showIdentityPicker(msg, starCount, onBack) },
+                    )
                 },
             )
             ownedChannels.forEach { channel ->
                 options.add(
                     MenuOption(options.size + 1, "📢 ${channel.title} (Channel)") {
-                        showSpendConfirmDialog(msg, starCount, channel)
+                        showSpendConfirmDialog(
+                            msg = msg,
+                            starCount = starCount,
+                            senderChoice = channel,
+                            onBack = { showIdentityPicker(msg, starCount, onBack) },
+                        )
                     },
                 )
             }
-            OptionsMenuDialog(activity, "Choose Sender Identity", options).show()
+            OptionsMenuDialog(
+                context = activity,
+                title = "Choose Sender Identity",
+                options = options,
+                onCancel = onBack,
+            ).show()
         }
     }
 
@@ -94,6 +133,7 @@ class PaidReactionMenus(
         msg: MessageModel,
         starCount: Long,
         senderChoice: PaidReactionSenderChoice,
+        onBack: (() -> Unit)? = null,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val unit = starUnit(starCount)
@@ -110,6 +150,7 @@ class PaidReactionMenus(
                         executePaidReactionSend(msg, starCount, senderChoice)
                     },
                 negative = PromptAction("Cancel"),
+                onCancel = onBack,
             ),
         ).show()
     }
@@ -144,7 +185,10 @@ class PaidReactionMenus(
         }
     }
 
-    fun showLeaderboardDialog(msg: MessageModel) {
+    fun showLeaderboardDialog(
+        msg: MessageModel,
+        onBack: (() -> Unit)? = null,
+    ) {
         if (msg.paidReactors.isEmpty()) {
             notify("No Star supporters yet", false)
             return
@@ -163,15 +207,23 @@ class PaidReactionMenus(
             if (resolved.any { it.isMe }) {
                 options.add(
                     MenuOption(options.size + 1, "🔒 Change my Star privacy...") {
-                        showPrivacyPicker(msg)
+                        showPrivacyPicker(msg, onBack = { showLeaderboardDialog(msg, onBack) })
                     },
                 )
             }
-            OptionsMenuDialog(activity, "Top Star Supporters", options).show()
+            OptionsMenuDialog(
+                context = activity,
+                title = "Top Star Supporters",
+                options = options,
+                onCancel = onBack,
+            ).show()
         }
     }
 
-    fun showPrivacyPicker(msg: MessageModel) {
+    fun showPrivacyPicker(
+        msg: MessageModel,
+        onBack: (() -> Unit)? = null,
+    ) {
         val myReactor = msg.paidReactors.firstOrNull { it.isMe }
         telegramManager.fetchAvailablePaidReactionSenders(msg.chatId) { ownedChannels ->
             if (activity.isFinishing || activity.isDestroyed) return@fetchAvailablePaidReactionSenders
@@ -200,7 +252,12 @@ class PaidReactionMenus(
                     },
                 )
             }
-            OptionsMenuDialog(activity, "Star Reaction Privacy", options).show()
+            OptionsMenuDialog(
+                context = activity,
+                title = "Star Reaction Privacy",
+                options = options,
+                onCancel = onBack,
+            ).show()
         }
     }
 
