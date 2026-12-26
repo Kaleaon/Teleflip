@@ -213,64 +213,14 @@ class SendOptionsDialogs(
         onCancel: (() -> Unit)? = null,
         onScheduleSelected: (TdApi.MessageSchedulingState) -> Unit,
     ) {
-        val options = mutableListOf<MenuOption>()
-        val nowSec = (System.currentTimeMillis() / 1000).toInt()
-
-        options.add(
-            MenuOption(options.size + 1, "In 10 minutes") {
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 10 * 60, 0))
-            },
+        showSharedScheduleTimePickerMenu(
+            activity = activity,
+            chat = chat,
+            notify = notify,
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            onCancel = onCancel,
+            onScheduleSelected = onScheduleSelected,
         )
-        options.add(
-            MenuOption(options.size + 1, "In 30 minutes") {
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 30 * 60, 0))
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "In 1 hour") {
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 60 * 60, 0))
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "Tomorrow morning (09:00 AM)") {
-                val calendar = java.util.Calendar.getInstance()
-                calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
-                calendar.set(java.util.Calendar.HOUR_OF_DAY, 9)
-                calendar.set(java.util.Calendar.MINUTE, 0)
-                calendar.set(java.util.Calendar.SECOND, 0)
-                val sendAtDate = (calendar.timeInMillis / 1000).toInt()
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(sendAtDate, 0))
-            },
-        )
-        if (ScheduleSendPolicy.supportsSendWhenOnline(chat)) {
-            options.add(
-                MenuOption(options.size + 1, "🟢 Send when online") {
-                    onScheduleSelected(TdApi.MessageSchedulingStateSendWhenOnline())
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "Custom delay (minutes)") {
-                showCustomScheduleDelayDialog(onCancel, onScheduleSelected)
-            },
-        )
-        OptionsMenuDialog(activity, "Schedule Message", options, onCancel = onCancel).show()
-    }
-
-    private fun showCustomScheduleDelayDialog(
-        onCancel: (() -> Unit)?,
-        onScheduleSelected: (TdApi.MessageSchedulingState) -> Unit,
-    ) {
-        KeypadTextDialog(activity, "Schedule delay in minutes", numeric = true, onCancel = onCancel) { value ->
-            val minutes = value.trim().toLongOrNull()
-            val now = System.currentTimeMillis() / 1000
-            if (minutes == null || minutes !in 1..525600 || now + minutes * 60 > Int.MAX_VALUE) {
-                notify("Choose 1–525600 minutes", false)
-                onCancel?.invoke()
-            } else {
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate((now + minutes * 60).toInt(), 0))
-            }
-        }.show()
     }
 
     /** Dice games (parity queue C8): pick a game, Telegram rolls it. */
@@ -472,6 +422,87 @@ class SendOptionsDialogs(
     companion object {
         private val VIDEO_OR_GIF_EXTENSIONS = setOf("mp4", "mkv", "webm", "3gp", "gif")
     }
+}
+
+internal fun showSharedScheduleTimePickerMenu(
+    activity: AppCompatActivity,
+    chat: ChatModel,
+    notify: (String, Boolean) -> Unit,
+    timeoutMs: Long,
+    onCancel: (() -> Unit)? = null,
+    onScheduleSelected: (TdApi.MessageSchedulingState) -> Unit,
+) {
+    val options = mutableListOf<MenuOption>()
+    val nowSec = (System.currentTimeMillis() / 1000).toInt()
+
+    options.add(
+        MenuOption(options.size + 1, "In 10 minutes") {
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 10 * 60, 0))
+        },
+    )
+    options.add(
+        MenuOption(options.size + 1, "In 30 minutes") {
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 30 * 60, 0))
+        },
+    )
+    options.add(
+        MenuOption(options.size + 1, "In 1 hour") {
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 60 * 60, 0))
+        },
+    )
+    options.add(
+        MenuOption(options.size + 1, "Tomorrow morning (09:00 AM)") {
+            val calendar = java.util.Calendar.getInstance()
+            calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
+            calendar.set(java.util.Calendar.HOUR_OF_DAY, 9)
+            calendar.set(java.util.Calendar.MINUTE, 0)
+            calendar.set(java.util.Calendar.SECOND, 0)
+            val sendAtDate = (calendar.timeInMillis / 1000).toInt()
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(sendAtDate, 0))
+        },
+    )
+    if (ScheduleSendPolicy.supportsSendWhenOnline(chat)) {
+        options.add(
+            MenuOption(options.size + 1, "🟢 Send when online") {
+                onScheduleSelected(TdApi.MessageSchedulingStateSendWhenOnline())
+            },
+        )
+    }
+    options.add(
+        MenuOption(options.size + 1, "Enter date & time...") {
+            ScheduleDateTimeDialog(
+                context = activity,
+                timeoutMs = timeoutMs,
+                onError = { message -> notify(message, true) },
+                onCancel = onCancel,
+                onScheduleSelected = onScheduleSelected,
+            ).show()
+        },
+    )
+    options.add(
+        MenuOption(options.size + 1, "Custom delay (minutes)") {
+            showCustomScheduleDelayDialog(activity, notify, onCancel, onScheduleSelected)
+        },
+    )
+    OptionsMenuDialog(activity, "Schedule Message", options, onCancel = onCancel).show()
+}
+
+private fun showCustomScheduleDelayDialog(
+    activity: AppCompatActivity,
+    notify: (String, Boolean) -> Unit,
+    onCancel: (() -> Unit)?,
+    onScheduleSelected: (TdApi.MessageSchedulingState) -> Unit,
+) {
+    KeypadTextDialog(activity, "Schedule delay in minutes", numeric = true, onCancel = onCancel) { value ->
+        val minutes = value.trim().toLongOrNull()
+        val now = System.currentTimeMillis() / 1000
+        if (minutes == null || minutes !in 1..525600 || now + minutes * 60 > Int.MAX_VALUE) {
+            notify("Choose 1–525600 minutes", false)
+            onCancel?.invoke()
+        } else {
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate((now + minutes * 60).toInt(), 0))
+        }
+    }.show()
 }
 
 internal fun formatMediaDeliveryToast(
