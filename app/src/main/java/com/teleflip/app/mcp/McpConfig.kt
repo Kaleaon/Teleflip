@@ -26,8 +26,10 @@ data class McpConfig(
          * - no scheme → `https://` is prepended (never silently `http://`)
          * - `http://` is allowed only for a local host (`localhost`,
          *   loopback, and the RFC 1918 private ranges `10.0.0.0/8`,
-         *   `172.16.0.0/12`, `192.168.0.0/16` as literals) — the
-         *   dev-server case
+         *   `172.16.0.0/12`, `192.168.0.0/16` as literals, plus
+         *   their IPv6 counterparts: `::1`, the unique-local
+         *   `fc00::/7`, and IPv4-mapped literals wrapping a local
+         *   IPv4 address) — the dev-server case
          * - userinfo (`user:pass@`) → null: it would be silently
          *   dropped when the URL is rebuilt, so credentials typed
          *   into the address must not vanish unnoticed (the bearer
@@ -137,33 +139,107 @@ data class McpConfig(
         // plaintext HTTP to whoever registers that name.
         private fun isLocalHost(host: String): Boolean {
             if (host == "localhost") return true
-            // IPv6 loopback, bracketed or not depending on the
-            // URI implementation; expanded zero forms included.
+            // IPv6 literal, bracketed or not depending on the
+            // URI implementation.
             val bare = host.removeSurrounding("[", "]")
-            if (bare == "::1" || bare == "0:0:0:0:0:0:0:1") return true
+            if (':' in bare) return isLocalIpv6(bare)
             val octets = parseIpv4Octets(host) ?: return false
-            // Loopback plus all three RFC 1918 private ranges;
-            // 172.16.0.0/12 is only 172.16-172.31 in the second
-            // octet, the rest of 172/8 is public.
-            return octets[0] == 127 ||
-                octets[0] == 10 ||
-                (octets[0] == 172 && octets[1] in 16..31) ||
-                (octets[0] == 192 && octets[1] == 168)
-        }
-
-        private fun parseIpv4Octets(host: String): List<Int>? {
-            val parts = host.split('.')
-            if (parts.size != 4) return null
-            val octets =
-                parts.map { part ->
-                    // No leading zeros: some resolvers read them
-                    // as octal, so 010.0.0.1 is not 10.0.0.1.
-                    if (part.isEmpty() || part.length > 3) return null
-                    if (part.length > 1 && part[0] == '0') return null
-                    if (!part.all { it.isDigit() }) return null
-                    part.toInt().takeIf { it <= 255 } ?: return null
-                }
-            return octets
+            return isLocalIpv4(octets)
         }
     }
+}
+
+// Loopback plus all three RFC 1918 private ranges;
+// 172.16.0.0/12 is only 172.16-172.31 in the second
+// octet, the rest of 172/8 is public.
+private fun isLocalIpv4(octets: List<Int>): Boolean =
+    octets[0] == 127 ||
+        octets[0] == 10 ||
+        (octets[0] == 172 && octets[1] in 16..31) ||
+        (octets[0] == 192 && octets[1] == 168)
+
+// IPv6 counterparts of the IPv4 judgement: ::1
+// loopback, fc00::/7 unique-local (the private range;
+// link-local fe80::/10 stays out, like 169.254.0.0/16),
+// and an IPv4-mapped literal (::ffff:a.b.c.d, either
+// tail form) judged by the address inside it. Judged
+// on the parsed groups, so compressed, expanded, and
+// leading-zero spellings of one address agree.
+private fun isLocalIpv6(host: String): Boolean {
+    val groups = parseIpv6Groups(host) ?: return false
+    if (groups.dropLast(1).all { it == 0 } && groups.last() == 1) return true
+    if (groups[0] in 0xFC00..0xFDFF) return true
+    val mapped = groups.take(5).all { it == 0 } && groups[5] == 0xFFFF
+    if (!mapped) return false
+    val octets =
+        listOf(
+            groups[6] shr 8,
+            groups[6] and 0xFF,
+            groups[7] shr 8,
+            groups[7] and 0xFF,
+        )
+    return isLocalIpv4(octets)
+}
+
+// The eight 16-bit groups of an IPv6 literal, or null
+// when it is not one. A zone suffix (%eth0) names the
+// interface, not the address, so it is set aside for
+// the judgement. An embedded IPv4 tail counts as the
+// last two groups.
+private fun parseIpv6Groups(host: String): List<Int>? {
+    var body = host.substringBefore('%')
+    var tail = emptyList<Int>()
+    if ('.' in body) {
+        val lastColon = body.lastIndexOf(':')
+        if (lastColon < 0) return null
+        val octets = parseIpv4Octets(body.substring(lastColon + 1)) ?: return null
+        tail =
+            listOf(
+                (octets[0] shl 8) or octets[1],
+                (octets[2] shl 8) or octets[3],
+            )
+        body = body.substring(0, lastColon)
+        if (body.endsWith(":")) body += ":"
+    }
+    return joinIpv6Halves(body, tail)
+}
+
+private fun joinIpv6Halves(
+    body: String,
+    tail: List<Int>,
+): List<Int>? {
+    val halves = body.split("::")
+    if (halves.size > 2) return null
+    val left = parseIpv6Part(halves[0]) ?: return null
+    if (halves.size == 1) {
+        return (left + tail).takeIf { it.size == 8 }
+    }
+    val right = parseIpv6Part(halves[1]) ?: return null
+    val explicit = left.size + right.size + tail.size
+    if (explicit > 7) return null
+    return left + List(8 - explicit) { 0 } + right + tail
+}
+
+private fun parseIpv6Part(part: String): List<Int>? {
+    if (part.isEmpty()) return emptyList()
+    return part.split(':').map { group ->
+        if (group.length !in 1..4) return null
+        if (!group.all { it in '0'..'9' || it in 'a'..'f' }) return null
+        group.toInt(16)
+    }
+}
+
+private fun parseIpv4Octets(host: String): List<Int>? {
+    val parts = host.split('.')
+    if (parts.size != 4) return null
+    val octets =
+        parts.map { part ->
+            // No leading zeros: some resolvers read them
+            // as octal, so 010.0.0.1 is not 10.0.0.1.
+            if (part.isEmpty() || part.length > 3) return null
+            if (part.length > 1 && part[0] == '0') return null
+            if (!part.all { it.isDigit() }) return null
+            part.toInt().takeIf { it <= 255 } ?: return null
+        }
+    return octets
 }
