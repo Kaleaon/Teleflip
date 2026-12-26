@@ -2,17 +2,15 @@ package com.teleflip.app.storage
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.browser.BrowserCyclePolicies
 import com.teleflip.app.browser.BrowserDefaultFontSize
 import com.teleflip.app.browser.BrowserEntries
 import com.teleflip.app.browser.BrowserEntry
 import com.teleflip.app.browser.BrowserFixedFontSize
 import com.teleflip.app.browser.BrowserFontFamilyPolicy
 import com.teleflip.app.browser.BrowserHomepage
-import com.teleflip.app.browser.BrowserLayoutAlgorithm
 import com.teleflip.app.browser.BrowserMinFontSize
 import com.teleflip.app.browser.BrowserMinLogicalFontSize
-import com.teleflip.app.browser.BrowserScrollBarSide
-import com.teleflip.app.browser.BrowserScrollBarStyle
 import com.teleflip.app.browser.BrowserSearchEngine
 import com.teleflip.app.browser.BrowserTextEncoding
 import com.teleflip.app.browser.BrowserUrl
@@ -701,7 +699,7 @@ object BrowserStorage {
 
     /**
      * Persisted page layout (Via parity). Sanitized
-     * on read via [BrowserLayoutAlgorithm.sanitize],
+     * on read via [BrowserCyclePolicies.LAYOUT_ALGORITHM],
      * so a stale or hand-edited value falls back to
      * the default.
      */
@@ -714,7 +712,7 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putString(PREF_LAYOUT_ALGORITHM, layout).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(layoutAlgorithm = BrowserLayoutAlgorithm.sanitize(layout)) }
+        updateSnapshotIfLoaded { it.copy(layoutAlgorithm = BrowserCyclePolicies.LAYOUT_ALGORITHM.sanitize(layout)) }
     }
 
     /**
@@ -776,7 +774,7 @@ object BrowserStorage {
     /**
      * Persisted scroll-bar style. Default
      * inside-overlay — the platform default;
-     * sanitized on read via [BrowserScrollBarStyle],
+     * sanitized on read via [BrowserCyclePolicies.SCROLL_BAR_STYLE],
      * so a stale value reads as the default.
      */
     fun getScrollBarStyle(context: Context): String = getOrLoadSettings(context).scrollBarStyle
@@ -788,13 +786,13 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putString(PREF_SCROLL_BAR_STYLE, style).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(scrollBarStyle = BrowserScrollBarStyle.sanitize(style)) }
+        updateSnapshotIfLoaded { it.copy(scrollBarStyle = BrowserCyclePolicies.SCROLL_BAR_STYLE.sanitize(style)) }
     }
 
     /**
      * Persisted scroll-bar side. Default right —
      * the platform default; sanitized on read via
-     * [BrowserScrollBarSide], so a stale value
+     * [BrowserCyclePolicies.SCROLL_BAR_SIDE], so a stale value
      * reads as the default.
      */
     fun getScrollBarSide(context: Context): String = getOrLoadSettings(context).scrollBarSide
@@ -806,7 +804,7 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putString(PREF_SCROLL_BAR_SIDE, side).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(scrollBarSide = BrowserScrollBarSide.sanitize(side)) }
+        updateSnapshotIfLoaded { it.copy(scrollBarSide = BrowserCyclePolicies.SCROLL_BAR_SIDE.sanitize(side)) }
     }
 
     /**
@@ -1167,19 +1165,19 @@ private fun loadSettingsSnapshot(prefs: SharedPreferences): BrowserSettingsSnaps
                 prefs.getString(PREF_FANTASY_FONT_FAMILY, BrowserFontFamilyPolicy.FANTASY.defaultFamily),
             ),
         layoutAlgorithm =
-            BrowserLayoutAlgorithm.sanitize(
-                prefs.getString(PREF_LAYOUT_ALGORITHM, BrowserLayoutAlgorithm.DEFAULT_LAYOUT),
+            BrowserCyclePolicies.LAYOUT_ALGORITHM.sanitize(
+                prefs.getString(PREF_LAYOUT_ALGORITHM, BrowserCyclePolicies.LAYOUT_ALGORITHM.defaultValue),
             ),
         offscreenPreRasterEnabled = prefs.getBoolean(PREF_OFFSCREEN_PRE_RASTER_ENABLED, false),
         scrollBarsEnabled = prefs.getBoolean(PREF_SCROLL_BARS_ENABLED, true),
         edgeGlowEnabled = prefs.getBoolean(PREF_EDGE_GLOW_ENABLED, true),
         scrollBarStyle =
-            BrowserScrollBarStyle.sanitize(
-                prefs.getString(PREF_SCROLL_BAR_STYLE, BrowserScrollBarStyle.DEFAULT_STYLE),
+            BrowserCyclePolicies.SCROLL_BAR_STYLE.sanitize(
+                prefs.getString(PREF_SCROLL_BAR_STYLE, BrowserCyclePolicies.SCROLL_BAR_STYLE.defaultValue),
             ),
         scrollBarSide =
-            BrowserScrollBarSide.sanitize(
-                prefs.getString(PREF_SCROLL_BAR_SIDE, BrowserScrollBarSide.DEFAULT_SIDE),
+            BrowserCyclePolicies.SCROLL_BAR_SIDE.sanitize(
+                prefs.getString(PREF_SCROLL_BAR_SIDE, BrowserCyclePolicies.SCROLL_BAR_SIDE.defaultValue),
             ),
         scrollBarFadingEnabled = prefs.getBoolean(PREF_SCROLL_BAR_FADING_ENABLED, true),
         scrollBarFadeDelayMs = prefs.getInt(PREF_SCROLL_BAR_FADE_DELAY_MS, 300),

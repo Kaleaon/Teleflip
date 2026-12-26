@@ -106,19 +106,48 @@ class BrowserModeControllers(
     private val offlineModeController =
         BrowserOfflineModeController(webView, activity, announce, allowOfflineToggle = allowModes)
     private val cacheModeController =
-        BrowserCacheModeController(
+        BrowserCycleController(
             webView,
             activity,
             announce,
-            isPrivateModeOn = { privateModeController.isPrivateMode },
-            allowCacheChoice = allowModes,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.CACHE_MODE,
+                readStored = BrowserStorage::cacheMode,
+                writeStored = BrowserStorage::setCacheMode,
+                applyValue = { view, mode ->
+                    view.settings.cacheMode =
+                        when (mode) {
+                            BrowserCyclePolicies.CACHE_PREFER_SAVED_MODE -> WebSettings.LOAD_CACHE_ELSE_NETWORK
+                            BrowserCyclePolicies.CACHE_ALWAYS_FRESH_MODE -> WebSettings.LOAD_NO_CACHE
+                            else -> WebSettings.LOAD_DEFAULT
+                        }
+                },
+                reloadOnCycle = true,
+                shouldApplyOnCycle = { !privateModeController.isPrivateMode },
+                announcementFor = { mode ->
+                    BrowserCyclePolicies.cacheModeAnnouncement(mode, privateModeController.isPrivateMode)
+                },
+            ),
+            allowChoice = allowModes,
         )
     private val popupsController =
         BrowserPopupsController(webView, activity, announce, allowPopupsToggle = allowModes)
     private val contentAccessController =
         BrowserContentAccessController(webView, activity, announce, allowContentAccessToggle = allowModes)
     private val textEncodingController =
-        BrowserTextEncodingController(webView, activity, announce, allowEncodingChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.TEXT_ENCODING,
+                readStored = BrowserStorage::getTextEncoding,
+                writeStored = BrowserStorage::setTextEncoding,
+                applyValue = { view, choice -> view.settings.defaultTextEncodingName = choice.id },
+                reloadOnCycle = true,
+            ),
+            allowChoice = allowModes,
+        )
     private val minFontSizeController =
         BrowserMinFontSizeController(webView, activity, announce, allowMinFontChoice = allowModes)
     private val defaultFontSizeController =
@@ -159,7 +188,27 @@ class BrowserModeControllers(
             )
         }
     private val layoutAlgorithmController =
-        BrowserLayoutAlgorithmController(webView, activity, announce, allowLayoutChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.LAYOUT_ALGORITHM,
+                readStored = BrowserStorage::getLayoutAlgorithm,
+                writeStored = BrowserStorage::setLayoutAlgorithm,
+                applyValue = { view, layout ->
+                    @Suppress("DEPRECATION")
+                    view.settings.layoutAlgorithm =
+                        when (layout) {
+                            "single-column" -> WebSettings.LayoutAlgorithm.SINGLE_COLUMN
+                            "normal" -> WebSettings.LayoutAlgorithm.NORMAL
+                            else -> WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+                        }
+                },
+                reloadOnCycle = true,
+            ),
+            allowChoice = allowModes,
+        )
     private val offscreenPreRasterController =
         BrowserOffscreenPreRasterController(webView, activity, announce, allowPreRasterToggle = allowModes)
     private val scrollBarsController =
@@ -167,17 +216,94 @@ class BrowserModeControllers(
     private val edgeGlowController =
         BrowserEdgeGlowController(webView, activity, announce, allowEdgeGlowToggle = allowModes)
     private val scrollBarStyleController =
-        BrowserScrollBarStyleController(webView, activity, announce, allowStyleChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_STYLE,
+                readStored = BrowserStorage::getScrollBarStyle,
+                writeStored = BrowserStorage::setScrollBarStyle,
+                applyValue = { view, style ->
+                    view.scrollBarStyle =
+                        when (style) {
+                            "inside-inset" -> View.SCROLLBARS_INSIDE_INSET
+                            "outside-overlay" -> View.SCROLLBARS_OUTSIDE_OVERLAY
+                            "outside-inset" -> View.SCROLLBARS_OUTSIDE_INSET
+                            else -> View.SCROLLBARS_INSIDE_OVERLAY
+                        }
+                },
+            ),
+            allowChoice = allowModes,
+        )
     private val scrollBarSideController =
-        BrowserScrollBarSideController(webView, activity, announce, allowSideChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_SIDE,
+                readStored = BrowserStorage::getScrollBarSide,
+                writeStored = BrowserStorage::setScrollBarSide,
+                applyValue = { view, side ->
+                    view.verticalScrollbarPosition =
+                        when (side) {
+                            "left" -> View.SCROLLBAR_POSITION_LEFT
+                            else -> View.SCROLLBAR_POSITION_RIGHT
+                        }
+                },
+            ),
+            allowChoice = allowModes,
+        )
     private val scrollBarFadingController =
         BrowserScrollBarFadingController(webView, activity, announce, allowFadingToggle = allowModes)
     private val scrollBarFadeDelayController =
-        BrowserScrollBarFadeDelayController(webView, activity, announce, allowDelayChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_FADE_DELAY,
+                readStored = BrowserStorage::scrollBarFadeDelayMs,
+                writeStored = BrowserStorage::setScrollBarFadeDelayMs,
+                applyValue = { view, delayMs -> view.scrollBarDefaultDelayBeforeFade = delayMs },
+            ),
+            allowChoice = allowModes,
+        )
     private val scrollBarFadeDurationController =
-        BrowserScrollBarFadeDurationController(webView, activity, announce, allowDurationChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_FADE_DURATION,
+                readStored = BrowserStorage::scrollBarFadeDurationMs,
+                writeStored = BrowserStorage::setScrollBarFadeDurationMs,
+                applyValue = { view, durationMs -> view.scrollBarFadeDuration = durationMs },
+            ),
+            allowChoice = allowModes,
+        )
+    private val defaultScrollBarSizePx = webView.scrollBarSize
     private val scrollBarSizeController =
-        BrowserScrollBarSizeController(webView, activity, announce, allowSizeChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_SIZE,
+                readStored = BrowserStorage::scrollBarSizeDp,
+                writeStored = BrowserStorage::setScrollBarSizeDp,
+                applyValue = { view, sizeDp ->
+                    view.scrollBarSize =
+                        BrowserCyclePolicies.scrollBarSizePx(
+                            sizeDp,
+                            activity.resources.displayMetrics.density,
+                            defaultScrollBarSizePx,
+                        )
+                },
+            ),
+            allowChoice = allowModes,
+        )
     private val fitPageWidthController =
         BrowserFitPageWidthController(webView, activity, announce, allowFitPageWidthToggle = allowModes)
     private val softwareRenderingController =
@@ -188,11 +314,17 @@ class BrowserModeControllers(
             allowSoftwareRenderingToggle = allowModes,
         )
     private val pageBackgroundController =
-        BrowserPageBackgroundController(
+        BrowserCycleController(
             webView,
             activity,
             announce,
-            allowBackgroundChoice = allowModes,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.PAGE_BACKGROUND,
+                readStored = BrowserStorage::pageBackgroundColour,
+                writeStored = BrowserStorage::setPageBackgroundColour,
+                applyValue = { view, colour -> view.setBackgroundColor(colour) },
+            ),
+            allowChoice = allowModes,
         )
 
     // Not mode toggles: location and camera/microphone
