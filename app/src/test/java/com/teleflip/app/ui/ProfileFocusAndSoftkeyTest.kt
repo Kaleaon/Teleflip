@@ -37,6 +37,7 @@ class ProfileFocusAndSoftkeyTest {
                 "@+id/btn_profile_members",
                 "@+id/btn_profile_forum_topics",
                 "@+id/btn_profile_send_msg",
+                "@+id/btn_profile_privacy_policy",
                 "@+id/btn_profile_toggle_mute",
                 "@+id/btn_profile_add_contact",
                 "@+id/btn_profile_edit_contact",
@@ -44,6 +45,7 @@ class ProfileFocusAndSoftkeyTest {
                 "@+id/btn_profile_block_user",
                 "@+id/btn_profile_search",
                 "@+id/btn_profile_export_history",
+                "@+id/btn_profile_more_details",
             )
 
         for (id in targetIds) {
@@ -61,6 +63,19 @@ class ProfileFocusAndSoftkeyTest {
             val nextFocusDown = node?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue
             assertNotNull("View $id should have android:nextFocusDown defined", nextFocusDown)
         }
+
+        val bioRow = findNodeById(doc, "@+id/layout_profile_bio_row")
+        assertEquals("@id/btn_profile_tg_call", bioRow?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+        val sendMsg = findNodeById(doc, "@+id/btn_profile_send_msg")
+        assertEquals("@id/btn_profile_privacy_policy", sendMsg?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+        val privacyBtn = findNodeById(doc, "@+id/btn_profile_privacy_policy")
+        assertEquals("@id/btn_profile_send_msg", privacyBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
+        assertEquals("@id/btn_profile_toggle_mute", privacyBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+        val exportBtn = findNodeById(doc, "@+id/btn_profile_export_history")
+        assertEquals("@id/btn_profile_more_details", exportBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+        val moreDetailsBtn = findNodeById(doc, "@+id/btn_profile_more_details")
+        assertEquals("@id/btn_profile_export_history", moreDetailsBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
+        assertEquals("@id/btn_profile_more_details", moreDetailsBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
     }
 
     @Test

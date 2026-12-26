@@ -13,6 +13,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.browser.BrowserUrl
+import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.ChatMetadataPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
@@ -97,9 +99,7 @@ class ProfileScreenFlow(
         val tvUsername = view.findViewById<TextView>(R.id.tv_profile_username)
         val rowBio = view.findViewById<View>(R.id.layout_profile_bio_row)
         val tvBio = view.findViewById<TextView>(R.id.tv_profile_bio)
-        val tvBioLabel = view.findViewById<TextView>(R.id.tv_profile_bio_label)
-        val rowMetadata = view.findViewById<View>(R.id.layout_profile_metadata_row)
-        val tvMetadata = view.findViewById<TextView>(R.id.tv_profile_metadata)
+        val tvHighlights = view.findViewById<TextView>(R.id.tv_profile_highlights)
 
         val btnTgCall = view.findViewById<Button>(R.id.btn_profile_tg_call)
         val btnCellCall = view.findViewById<Button>(R.id.btn_profile_cell_call)
@@ -109,6 +109,7 @@ class ProfileScreenFlow(
         val btnMembers = view.findViewById<Button>(R.id.btn_profile_members)
         val btnForumTopics = view.findViewById<Button>(R.id.btn_profile_forum_topics)
         val btnSendMsg = view.findViewById<Button>(R.id.btn_profile_send_msg)
+        val btnPrivacyPolicy = view.findViewById<Button>(R.id.btn_profile_privacy_policy)
         val btnToggleMute = view.findViewById<Button>(R.id.btn_profile_toggle_mute)
         val btnAddContact = view.findViewById<Button>(R.id.btn_profile_add_contact)
         val btnEditContact = view.findViewById<Button>(R.id.btn_profile_edit_contact)
@@ -121,6 +122,7 @@ class ProfileScreenFlow(
         val btnMediaVoice = view.findViewById<Button>(R.id.btn_profile_media_voice)
         val btnSearch = view.findViewById<Button>(R.id.btn_profile_search)
         val btnExportHistory = view.findViewById<Button>(R.id.btn_profile_export_history)
+        val btnMoreDetails = view.findViewById<Button>(R.id.btn_profile_more_details)
 
         val sharedMediaButtons =
             listOf(
@@ -175,10 +177,9 @@ class ProfileScreenFlow(
             }
         }
 
-        bindChatMetadataSection(chat, rowMetadata, tvMetadata)
-        rowMetadata?.setOnClickListener {
-            copyProfileText(activity, actions.notify, "Chat Metadata", tvMetadata?.text?.toString(), "Copied chat metadata to clipboard")
-        }
+        bindProfileHighlights(chat, tvHighlights)
+        btnPrivacyPolicy?.setOnClickListener { openBotPrivacyPolicy(chat) }
+        btnMoreDetails?.setOnClickListener { openChatDetailsDialog(chat) }
 
         val focusableControls =
             listOfNotNull(
@@ -186,7 +187,6 @@ class ProfileScreenFlow(
                 rowPhone,
                 rowUsername,
                 rowBio,
-                rowMetadata,
                 btnTgCall,
                 btnCellCall,
                 btnSecretChat,
@@ -195,6 +195,7 @@ class ProfileScreenFlow(
                 btnMembers,
                 btnForumTopics,
                 btnSendMsg,
+                btnPrivacyPolicy,
                 btnToggleMute,
                 btnAddContact,
                 btnEditContact,
@@ -207,6 +208,7 @@ class ProfileScreenFlow(
                 btnMediaVoice,
                 btnSearch,
                 btnExportHistory,
+                btnMoreDetails,
             )
 
         binding.profileFocusControls = focusableControls
@@ -249,20 +251,6 @@ class ProfileScreenFlow(
                     R.id.btn_profile_cell_call -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(btnCellCall) })
                     R.id.layout_profile_username_row -> ProfileSoftkeyAction("Copy", "Copy", copyUsername)
                     R.id.layout_profile_bio_row -> ProfileSoftkeyAction("Copy", "Copy", copyBio)
-                    R.id.layout_profile_metadata_row ->
-                        ProfileSoftkeyAction(
-                            "Copy",
-                            "Copy",
-                            {
-                                copyProfileText(
-                                    activity,
-                                    actions.notify,
-                                    "Chat Metadata",
-                                    tvMetadata?.text?.toString(),
-                                    "Copied chat metadata to clipboard",
-                                )
-                            },
-                        )
                     R.id.btn_profile_tg_call -> {
                         val callAction: () -> Unit = {
                             val userId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
@@ -276,6 +264,7 @@ class ProfileScreenFlow(
                     R.id.btn_profile_members -> ProfileSoftkeyAction("Members", "Members", { btnMembers.performClick() })
                     R.id.btn_profile_forum_topics -> ProfileSoftkeyAction("Topics", "Topics", { btnForumTopics.performClick() })
                     R.id.btn_profile_send_msg -> ProfileSoftkeyAction("Open", "Open", { btnSendMsg.performClick() })
+                    R.id.btn_profile_privacy_policy -> ProfileSoftkeyAction("Open", "Open", { btnPrivacyPolicy?.performClick() })
                     R.id.btn_profile_toggle_mute -> {
                         val isMuted = currentProfile?.isMuted ?: chat.isMuted
                         val label = if (isMuted) "Unmute" else "Mute"
@@ -293,6 +282,7 @@ class ProfileScreenFlow(
                     -> ProfileSoftkeyAction("Open", "Open", { focusedView.performClick() })
                     R.id.btn_profile_search -> ProfileSoftkeyAction("Search", "Search", { btnSearch.performClick() })
                     R.id.btn_profile_export_history -> ProfileSoftkeyAction("Export", "Export", { btnExportHistory.performClick() })
+                    R.id.btn_profile_more_details -> ProfileSoftkeyAction("Details", "Details", { btnMoreDetails?.performClick() })
                     else -> {
                         val defaultLabel = if (chat.chatType == ChatType.DIRECT) "Call" else "Select"
                         val defaultLeftAction: () -> Unit = {
@@ -326,22 +316,7 @@ class ProfileScreenFlow(
         btnEditContact?.visibility = View.GONE
         btnDeleteContact?.visibility = View.GONE
 
-        if (chat.chatType == ChatType.DIRECT) {
-            btnSecretChat?.visibility = if (chat.isSecretChat) View.GONE else View.VISIBLE
-            btnEncryptionKey?.visibility = if (chat.isSecretChat && chat.secretChatId != 0) View.VISIBLE else View.GONE
-            btnMembers?.visibility = View.GONE
-            btnForumTopics?.visibility = View.GONE
-            btnBlock?.visibility = View.VISIBLE
-        } else {
-            btnSecretChat?.visibility = View.GONE
-            btnEncryptionKey?.visibility = View.GONE
-            btnMembers?.visibility = View.VISIBLE
-            btnForumTopics?.visibility = View.VISIBLE
-            btnBlock?.visibility = View.GONE
-            btnTgCall?.visibility = View.GONE
-            btnCellCall?.visibility = View.GONE
-            tvBioLabel.text = "Group / Channel Info"
-        }
+        applyChatTypeProfileLayout(chat, view)
 
         btnTgCall?.setOnClickListener {
             val userId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
@@ -365,7 +340,7 @@ class ProfileScreenFlow(
             }
         }
 
-        if (chat.chatType == ChatType.DIRECT) {
+        if (chat.chatType == ChatType.DIRECT || chat.chatType == ChatType.BOT) {
             btnBlock?.setOnClickListener {
                 val targetUserId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
                 dialogs.chatMuteBlockedUsersDialogs().confirmBlockUser(targetUserId, chat.title)
@@ -436,7 +411,7 @@ class ProfileScreenFlow(
             tvStatus.text = profile.statusText
             tvPremium.visibility = if (profile.isPremium) View.VISIBLE else View.GONE
 
-            if (profile.phoneNumber.isNotBlank()) {
+            if (chat.chatType == ChatType.DIRECT && profile.phoneNumber.isNotBlank()) {
                 rowPhone.visibility = View.VISIBLE
                 btnCellCall.visibility = View.VISIBLE
                 tvPhone.text = profile.phoneNumber
@@ -448,13 +423,22 @@ class ProfileScreenFlow(
             if (profile.username.isNotBlank()) {
                 rowUsername.visibility = View.VISIBLE
                 tvUsername.text = profile.username
+            } else if (chat.chatType == ChatType.BOT && chat.publicUsername.isNotBlank()) {
+                rowUsername.visibility = View.VISIBLE
+                tvUsername.text = "@${chat.publicUsername.removePrefix("@")}"
             } else {
                 rowUsername.visibility = View.GONE
             }
 
-            if (profile.bio.isNotBlank()) {
+            val resolvedBio =
+                if (chat.chatType == ChatType.BOT) {
+                    resolveBotBio(chat, profile.bio)
+                } else {
+                    profile.bio.trim()
+                }
+            if (resolvedBio.isNotBlank()) {
                 rowBio.visibility = View.VISIBLE
-                tvBio.text = profile.bio
+                tvBio.text = resolvedBio
             } else {
                 rowBio.visibility = View.GONE
             }
@@ -525,8 +509,9 @@ class ProfileScreenFlow(
                 }
             }
 
-            if (chat.chatType == ChatType.DIRECT) {
+            if (chat.chatType == ChatType.DIRECT || chat.chatType == ChatType.BOT) {
                 btnBlock?.visibility = View.VISIBLE
+                btnBlock?.text = if (chat.chatType == ChatType.BOT) "🚫 Block Bot" else "🚫 Block User"
                 btnBlock?.setOnClickListener {
                     val targetUserId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
                     dialogs.chatMuteBlockedUsersDialogs().confirmBlockUser(targetUserId, chat.title)
@@ -703,23 +688,146 @@ class ProfileScreenFlow(
             }
         }
     }
+
+    private fun openBotPrivacyPolicy(chat: ChatModel) {
+        val rawUrl = BotPrivacyPolicyLabel.normalize(chat.botPrivacyPolicyUrl)
+        if (rawUrl.isEmpty()) return
+        val normalizedUrl = BrowserUrl.normalize(rawUrl)
+        val opened =
+            if (normalizedUrl != null) {
+                try {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalizedUrl)))
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            } else {
+                false
+            }
+        if (!opened) {
+            copyProfileText(activity, actions.notify, "Privacy Policy", rawUrl, "Copied privacy policy URL to clipboard")
+        }
+    }
+
+    private fun openChatDetailsDialog(chat: ChatModel) {
+        actions.commitActiveInputEngines()
+        ChatDetailsDialog(
+            context = activity,
+            chat = chat,
+            onCopied = { actions.notify("Copied chat details to clipboard", false) },
+        ).show()
+    }
 }
 
-private fun bindChatMetadataSection(
+private fun applyChatTypeProfileLayout(
     chat: ChatModel,
-    rowMetadata: View?,
-    tvMetadata: TextView?,
+    root: View,
 ) {
-    val labels = ChatMetadataPolicy.activeMetadataLabels(chat)
-    if (labels.isEmpty()) {
-        rowMetadata?.visibility = View.GONE
-        tvMetadata?.text = ""
-        rowMetadata?.contentDescription = null
+    val tvBioLabel = root.findViewById<TextView>(R.id.tv_profile_bio_label)
+    val btnTgCall = root.findViewById<Button>(R.id.btn_profile_tg_call)
+    val btnCellCall = root.findViewById<Button>(R.id.btn_profile_cell_call)
+    val btnSecretChat = root.findViewById<Button>(R.id.btn_profile_secret_chat)
+    val btnEncryptionKey = root.findViewById<Button>(R.id.btn_profile_encryption_key)
+    val btnMembers = root.findViewById<Button>(R.id.btn_profile_members)
+    val btnForumTopics = root.findViewById<Button>(R.id.btn_profile_forum_topics)
+    val btnPrivacyPolicy = root.findViewById<Button>(R.id.btn_profile_privacy_policy)
+    val btnBlock = root.findViewById<Button>(R.id.btn_profile_block_user)
+
+    when (chat.chatType) {
+        ChatType.DIRECT -> {
+            btnTgCall?.visibility = View.VISIBLE
+            btnSecretChat?.visibility = if (chat.isSecretChat) View.GONE else View.VISIBLE
+            btnEncryptionKey?.visibility = if (chat.isSecretChat && chat.secretChatId != 0) View.VISIBLE else View.GONE
+            btnMembers?.visibility = View.GONE
+            btnForumTopics?.visibility = View.GONE
+            btnPrivacyPolicy?.visibility = View.GONE
+            btnBlock?.visibility = View.VISIBLE
+            btnBlock?.text = "🚫 Block User"
+            tvBioLabel?.text = "Bio / Description"
+        }
+        ChatType.BOT -> applyBotProfileLayout(chat, root)
+        ChatType.GROUP -> {
+            btnTgCall?.visibility = View.GONE
+            btnCellCall?.visibility = View.GONE
+            btnSecretChat?.visibility = View.GONE
+            btnEncryptionKey?.visibility = View.GONE
+            btnMembers?.visibility = View.VISIBLE
+            btnForumTopics?.visibility = View.VISIBLE
+            btnPrivacyPolicy?.visibility = View.GONE
+            btnBlock?.visibility = View.GONE
+            tvBioLabel?.text = "Group Info"
+        }
+        ChatType.CHANNEL -> {
+            btnTgCall?.visibility = View.GONE
+            btnCellCall?.visibility = View.GONE
+            btnSecretChat?.visibility = View.GONE
+            btnEncryptionKey?.visibility = View.GONE
+            btnMembers?.visibility = View.VISIBLE
+            btnForumTopics?.visibility = if (chat.viewAsTopics || chat.hasForumTabs) View.VISIBLE else View.GONE
+            btnPrivacyPolicy?.visibility = View.GONE
+            btnBlock?.visibility = View.GONE
+            tvBioLabel?.text = "Channel Info"
+        }
+    }
+}
+
+private fun applyBotProfileLayout(
+    chat: ChatModel,
+    root: View,
+) {
+    root.findViewById<View>(R.id.layout_profile_phone_row)?.visibility = View.GONE
+    root.findViewById<Button>(R.id.btn_profile_tg_call)?.visibility = View.GONE
+    root.findViewById<Button>(R.id.btn_profile_cell_call)?.visibility = View.GONE
+    root.findViewById<Button>(R.id.btn_profile_secret_chat)?.visibility = View.GONE
+    root.findViewById<Button>(R.id.btn_profile_encryption_key)?.visibility = View.GONE
+    root.findViewById<Button>(R.id.btn_profile_members)?.visibility = View.GONE
+    root.findViewById<Button>(R.id.btn_profile_forum_topics)?.visibility = View.GONE
+    root.findViewById<Button>(R.id.btn_profile_block_user)?.apply {
+        visibility = View.VISIBLE
+        text = "🚫 Block Bot"
+    }
+    root.findViewById<TextView>(R.id.tv_profile_bio_label)?.text = "About Bot"
+
+    val rowBio = root.findViewById<View>(R.id.layout_profile_bio_row)
+    val tvBio = root.findViewById<TextView>(R.id.tv_profile_bio)
+    val botBio = resolveBotBio(chat, fallbackBio = "")
+    if (botBio.isNotEmpty()) {
+        rowBio?.visibility = View.VISIBLE
+        tvBio?.text = botBio
+    } else {
+        rowBio?.visibility = View.GONE
+    }
+
+    val username = chat.publicUsername.trim().removePrefix("@")
+    if (username.isNotEmpty()) {
+        root.findViewById<View>(R.id.layout_profile_username_row)?.visibility = View.VISIBLE
+        root.findViewById<TextView>(R.id.tv_profile_username)?.text = "@$username"
+    }
+
+    val policyUrl = BotPrivacyPolicyLabel.normalize(chat.botPrivacyPolicyUrl)
+    root.findViewById<Button>(R.id.btn_profile_privacy_policy)?.visibility =
+        if (policyUrl.isNotEmpty()) View.VISIBLE else View.GONE
+}
+
+private fun resolveBotBio(
+    chat: ChatModel,
+    fallbackBio: String,
+): String = chat.botDescription.trim().ifEmpty { chat.botShortDescription.trim() }.ifEmpty { fallbackBio.trim() }
+
+private fun bindProfileHighlights(
+    chat: ChatModel,
+    tvHighlights: TextView?,
+) {
+    val highlights = ChatMetadataPolicy.profileHighlights(chat)
+    if (highlights.isEmpty()) {
+        tvHighlights?.visibility = View.GONE
+        tvHighlights?.text = ""
+        tvHighlights?.contentDescription = null
         return
     }
-    rowMetadata?.visibility = View.VISIBLE
-    tvMetadata?.text = labels.joinToString(separator = "\n") { "• $it" }
-    rowMetadata?.contentDescription = "Chat Metadata: ${labels.joinToString(", ")}"
+    tvHighlights?.visibility = View.VISIBLE
+    tvHighlights?.text = highlights.joinToString(separator = " · ")
+    tvHighlights?.contentDescription = highlights.joinToString(separator = ", ")
 }
 
 private fun copyProfileText(
