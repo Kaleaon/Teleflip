@@ -79,6 +79,7 @@ data class McpConfig(
          *   ZWNJ), the characters the platform conversion
          *   silently drops (soft hyphen, Mongolian hyphen,
          *   zero-width space, word joiner, BOM, the
+         *   variation selectors, the Mongolian free
          *   variation selectors, the combining grapheme
          *   joiner), and
          *   compatibility characters it maps onto plain
@@ -233,7 +234,8 @@ data class McpConfig(
 // the modern UTS46 non-transitional name is a different
 // punycode label. Its ignored characters (soft hyphen,
 // Mongolian hyphen, zero-width space, word joiner, BOM,
-// the variation selectors U+FE00..U+FE0F, and the
+// the variation selectors U+FE00..U+FE0F, the Mongolian
+// free variation selectors U+180B..U+180D, and the
 // combining grapheme joiner U+034F) are dropped wherever
 // they sit, so a host typed with one collapses onto the
 // plain name — "localhost" carrying a variation selector
@@ -275,7 +277,7 @@ private fun withAsciiHost(url: String): String? {
     val labels = host.split('.')
     if (labels.any { it.startsWith("-") || it.endsWith("-") }) return null
     if (labels.any { it.isNotEmpty() && isCombiningMark(it.codePointAt(0)) }) return null
-    if (host.any { it in "ßς\u00AD\u034F\u1806\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
+    if (host.any { it in "ßς\u00AD\u034F\u1806\u180B\u180C\u180D\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
     if (host.any { it in '\uFE00'..'\uFE0F' }) return null
     if (Normalizer.normalize(host, Normalizer.Form.NFKC) !=
         Normalizer.normalize(host, Normalizer.Form.NFC)
