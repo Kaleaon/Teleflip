@@ -295,7 +295,7 @@
         android:gravity="center"
         android:singleLine="true"
         android:ellipsize="end"
-        android:text="# Next unread  ·  Options: Mark all read"
+        android:text="* Search  ·  # Next unread  ·  0 Settings"
         android:textColor="?attr/tfTextHint"
         android:textSize="12sp"
         android:paddingStart="8dp"

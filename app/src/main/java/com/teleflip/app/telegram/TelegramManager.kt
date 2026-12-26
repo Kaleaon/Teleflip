@@ -47,9 +47,11 @@ import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PaidReactorSummary
+import com.teleflip.app.model.PersonalChatOption
 import com.teleflip.app.model.PinnedBannerPolicy
 import com.teleflip.app.model.PinnedMessagePreview
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.ProfileBirthdate
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
 import com.teleflip.app.model.ReportChatPolicy
@@ -3308,8 +3310,20 @@ class TelegramManager(
         lastName: String,
         bio: String,
         username: String,
+        birthdate: ProfileBirthdate? = null,
+        personalChatId: Long = 0L,
         onResult: (Boolean, String?) -> Unit,
-    ) = userProfileFlow.updateProfile(firstName, lastName, bio, username, onResult)
+    ) = userProfileFlow.updateProfile(
+        firstName = firstName,
+        lastName = lastName,
+        bio = bio,
+        username = username,
+        birthdate = birthdate,
+        personalChatId = personalChatId,
+        onResult = onResult,
+    )
+
+    fun loadSuitablePersonalChats(onResult: (List<PersonalChatOption>, String?) -> Unit) = userProfileFlow.loadSuitablePersonalChats(onResult)
 
     /**
      * C12: set the account's own profile photo from a local
@@ -4818,7 +4832,7 @@ class TelegramManager(
                 userCache = userCache,
                 sendQuery = { query -> sendQuery(query) },
                 updateUserCache = { user -> updateUserCache(user) },
-                scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },
+                scheduleChatListFlush = { needsSort -> scheduleChatListFlush(needsSort = needsSort) },
                 tag = tag,
                 openChatId = { openChatId },
                 currentUserId = { _currentUser.value?.userId },
@@ -4997,7 +5011,7 @@ class TelegramManager(
             onAutomaticTranslationUpdated = { chatId, enabled ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.hasAutomaticTranslation != enabled) {
-                        it.copy(hasAutomaticTranslation = enabled)
+                        it.withSecondaryMetadata { m -> m.copy(hasAutomaticTranslation = enabled) }
                     } else {
                         it
                     }
@@ -5013,17 +5027,29 @@ class TelegramManager(
             sendQuery = { query -> sendQuery(query) },
             onProtectedContentUpdated = { chatId, enabled ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
-                    if (it.hasProtectedContent != enabled) it.copy(hasProtectedContent = enabled) else it
+                    if (it.hasProtectedContent != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(hasProtectedContent = enabled) }
+                    } else {
+                        it
+                    }
                 }
             },
             onSignMessagesUpdated = { chatId, enabled ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
-                    if (it.signMessages != enabled) it.copy(signMessages = enabled) else it
+                    if (it.signMessages != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(signMessages = enabled) }
+                    } else {
+                        it
+                    }
                 }
             },
             onLinkedChatUpdated = { chatId, linked ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
-                    if (it.hasLinkedChat != linked) it.copy(hasLinkedChat = linked) else it
+                    if (it.hasLinkedChat != linked) {
+                        it.withSecondaryMetadata { m -> m.copy(hasLinkedChat = linked) }
+                    } else {
+                        it
+                    }
                 }
             },
             onForumStateUpdated = { chatId, isForum ->
@@ -5034,7 +5060,7 @@ class TelegramManager(
             onAvailableReactionsUpdated = { chatId, stateCode ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.availableReactionsState != stateCode) {
-                        it.copy(availableReactionsState = stateCode)
+                        it.withSecondaryMetadata { m -> m.copy(availableReactionsState = stateCode) }
                     } else {
                         it
                     }

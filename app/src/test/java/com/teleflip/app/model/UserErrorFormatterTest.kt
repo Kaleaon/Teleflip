@@ -82,5 +82,41 @@ class UserErrorFormatterTest {
                 "Unable to load archive settings.",
             ),
         )
+        assertEquals(
+            "Connecting to Telegram. Try again in a moment.",
+            UserErrorFormatter.formatCallbackError("TDLib is not connected", "Could not update contact."),
+        )
+        assertEquals(
+            "Could not update contact.",
+            UserErrorFormatter.formatCallbackError(null as String?, "Could not update contact."),
+        )
+    }
+
+    @Test
+    fun sanitizeErrorAlertCatchesResidualTechnicalMarkersAndPreservesPlainCopy() {
+        assertEquals(
+            "Connecting to Telegram. Try again in a moment.",
+            UserErrorFormatter.sanitizeErrorAlert("Error updating contact: TDLib is not initialized"),
+        )
+        assertEquals(
+            "Connecting to Telegram. Try again in a moment.",
+            UserErrorFormatter.sanitizeErrorAlert("TDLib is not connected"),
+        )
+        assertEquals(
+            "You do not have permission to post in this chat.",
+            UserErrorFormatter.sanitizeErrorAlert("Error: CHAT_WRITE_FORBIDDEN"),
+        )
+        assertEquals(
+            UserErrorFormatter.DEFAULT_FALLBACK,
+            UserErrorFormatter.sanitizeErrorAlert("TdApi.Error(400, UNKNOWN_SERVER_TOKEN)"),
+        )
+        assertEquals(
+            "Failed to update timeout",
+            UserErrorFormatter.sanitizeErrorAlert("Failed to update timeout"),
+        )
+        assertEquals(
+            "Invalid login link. Expected a tg://login?token=... link.",
+            UserErrorFormatter.sanitizeErrorAlert("Invalid login link. Expected a tg://login?token=... link."),
+        )
     }
 }

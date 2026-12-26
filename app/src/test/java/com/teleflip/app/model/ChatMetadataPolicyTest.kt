@@ -19,87 +19,90 @@ class ChatMetadataPolicyTest {
         )
 
     private fun allSecondaryFlagsChat(): ChatModel =
-        baseChat().copy(
-            publicUsername = "alicelin",
-            userLanguageCode = "en",
-            activeStoryState = 1,
-            hasHiddenMembers = true,
-            hasAggressiveAntiSpamEnabled = true,
-            usesUnofficialApp = true,
-            groupInCommonCount = 4,
-            hasPinnedStories = true,
-            giftCount = 7,
-            myBoostCount = 2,
-            hasPostedToProfileStories = true,
-            unrestrictBoostCount = 3,
-            restrictedCount = 1,
-            bannedCount = 2,
-            administratorCount = 5,
-            canSendGift = true,
-            canHaveSponsoredMessages = true,
-            hasPaidMediaAllowed = true,
-            hasGuardBot = true,
-            hasPrimaryInviteLink = true,
-            hasPaidInviteLink = true,
-            inviteLinkExpirationDate = 2000000000,
-            inviteLinkExpiredMemberCount = 3,
-            myMemberUntilDate = 2000000000,
-            isInCommunity = true,
-            isHiddenInCommunity = true,
-            communityHistoryHidden = true,
-            communityAddChatRequestCount = 2,
-            revenueState = 15,
-            botCanSetVerificationDescription = true,
-            wasUpgradedFromBasicGroup = true,
-            canHideMembers = true,
-            canSetLocation = true,
-            canSetStickerSet = true,
-            hasCustomEmojiStickerSet = true,
-            canToggleAggressiveAntiSpam = true,
-            canGetStatistics = true,
-            canGetRevenueStatistics = true,
-            canGetStarRevenueStatistics = true,
-            canEnablePaidReaction = true,
-            setChatBackground = true,
-            hasPersonalChat = true,
-            hasSharedTheme = true,
-            botVerified = true,
-            sponsoredMessagesEnabled = true,
-            voiceNotesRestricted = true,
-            privateForwards = true,
-            privateCalls = true,
-            phonePrivacyException = true,
-            cannotBeCalled = true,
-            hasProfileAudio = true,
-            hasTonWalletCard = true,
-            businessInfoState = 7,
-            businessOpeningHoursState = 129601358,
-            businessOpeningHoursTimeZoneId = "America/Chicago",
-            businessLocationState = 4,
-            businessGreetingState = 234239,
-            businessAwayState = 3730733,
-            hasPublicPhoto = true,
-            hasPersonalPhoto = true,
-            showsGiftButton = true,
-            acceptedGiftTypeMask = 21, emojiStatusExpirationDate = 2000000000,
-            userRatingLevel = 3,
-            memberListUnavailable = true,
-            cannotBeReported = true,
-            mainProfileTabState = 1,
-            isMutualContact = true,
-            isContact = true,
-            isVerified = true,
-            isBot = false,
-            memberCount = 120,
-            boostLevel = 4,
-            isSlowModeEnabled = true,
-            hasScheduledMessages = true,
-            hasProtectedContent = true,
-            viewAsTopics = true,
-            isTranslatable = true,
-            hasWelcomeMessages = true,
-            defaultDisableNotification = true,
-        )
+        baseChat().withSecondaryMetadata {
+            it.copy(
+                publicUsername = "alicelin",
+                userLanguageCode = "en",
+                activeStoryState = 1,
+                hasHiddenMembers = true,
+                hasAggressiveAntiSpamEnabled = true,
+                usesUnofficialApp = true,
+                groupInCommonCount = 4,
+                hasPinnedStories = true,
+                giftCount = 7,
+                myBoostCount = 2,
+                hasPostedToProfileStories = true,
+                unrestrictBoostCount = 3,
+                restrictedCount = 1,
+                bannedCount = 2,
+                administratorCount = 5,
+                canSendGift = true,
+                canHaveSponsoredMessages = true,
+                hasPaidMediaAllowed = true,
+                hasGuardBot = true,
+                hasPrimaryInviteLink = true,
+                hasPaidInviteLink = true,
+                inviteLinkExpirationDate = 2000000000,
+                inviteLinkExpiredMemberCount = 3,
+                myMemberUntilDate = 2000000000,
+                isInCommunity = true,
+                isHiddenInCommunity = true,
+                communityHistoryHidden = true,
+                communityAddChatRequestCount = 2,
+                revenueState = 15,
+                botCanSetVerificationDescription = true,
+                wasUpgradedFromBasicGroup = true,
+                canHideMembers = true,
+                canSetLocation = true,
+                canSetStickerSet = true,
+                hasCustomEmojiStickerSet = true,
+                canToggleAggressiveAntiSpam = true,
+                canGetStatistics = true,
+                canGetRevenueStatistics = true,
+                canGetStarRevenueStatistics = true,
+                canEnablePaidReaction = true,
+                setChatBackground = true,
+                hasPersonalChat = true,
+                hasSharedTheme = true,
+                botVerified = true,
+                sponsoredMessagesEnabled = true,
+                voiceNotesRestricted = true,
+                privateForwards = true,
+                privateCalls = true,
+                phonePrivacyException = true,
+                cannotBeCalled = true,
+                hasProfileAudio = true,
+                hasTonWalletCard = true,
+                businessInfoState = 7,
+                businessOpeningHoursState = 129601358,
+                businessOpeningHoursTimeZoneId = "America/Chicago",
+                businessLocationState = 4,
+                businessGreetingState = 234239,
+                businessAwayState = 3730733,
+                hasPublicPhoto = true,
+                hasPersonalPhoto = true,
+                showsGiftButton = true,
+                acceptedGiftTypeMask = 21,
+                emojiStatusExpirationDate = 2000000000,
+                userRatingLevel = 3,
+                memberListUnavailable = true,
+                cannotBeReported = true,
+                mainProfileTabState = 1,
+                isMutualContact = true,
+                isContact = true,
+                isVerified = true,
+                isBot = false,
+                memberCount = 120,
+                boostLevel = 4,
+                isSlowModeEnabled = true,
+                hasScheduledMessages = true,
+                hasProtectedContent = true,
+                viewAsTopics = true,
+                isTranslatable = true,
+                hasWelcomeMessages = true,
+                defaultDisableNotification = true,
+            )
+        }
 
     @Test
     fun secondaryFlagsAloneEmitNoCriticalWarningAndCleanTimeDescription() {
@@ -253,38 +256,45 @@ class ChatMetadataPolicyTest {
     @Test
     fun profileHighlightsCapsAtThreeAndExcludesRawProtocolBotAndBusinessFlags() {
         val noisyChat =
-            allSecondaryFlagsChat().copy(
-                verificationWarningState = 1,
-                restrictionState = 2,
-                paidMessageStarCount = 5L,
-                isDeletedAccount = true,
-                secretChatLayer = 158,
-                botHasDescriptionAnimation = true,
-                botHasManager = true,
-                botHasWebAppColors = true,
-                botPrivacyPolicyUrl = "https://example.com/privacy",
-                businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
-                businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
-            )
+            allSecondaryFlagsChat()
+                .copy(
+                    verificationWarningState = 1,
+                    restrictionState = 2,
+                    paidMessageStarCount = 5L,
+                    isDeletedAccount = true,
+                ).withSecondaryMetadata {
+                    it.copy(
+                        secretChatLayer = 158,
+                        botHasDescriptionAnimation = true,
+                        botHasManager = true,
+                        botHasWebAppColors = true,
+                        botPrivacyPolicyUrl = "https://example.com/privacy",
+                        businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
+                        businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
+                    )
+                }
 
         val highlights = ChatMetadataPolicy.profileHighlights(noisyChat)
         assertEquals(3, highlights.size)
         assertEquals(listOf("Scam warning", "Sensitive content", "Paid messages (5★/msg)"), highlights)
 
         val botWithNoise =
-            baseChat().copy(
-                chatType = ChatType.BOT,
-                isBot = true,
-                isVerified = true,
-                botActiveUserCount = 12_000,
-                secretChatLayer = 158,
-                botHasDescriptionAnimation = true,
-                botHasManager = true,
-                botHasWebAppColors = true,
-                botPrivacyPolicyUrl = "https://example.com/privacy",
-                businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
-                businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
-            )
+            baseChat()
+                .copy(chatType = ChatType.BOT)
+                .withSecondaryMetadata {
+                    it.copy(
+                        isBot = true,
+                        isVerified = true,
+                        botActiveUserCount = 12_000,
+                        secretChatLayer = 158,
+                        botHasDescriptionAnimation = true,
+                        botHasManager = true,
+                        botHasWebAppColors = true,
+                        botPrivacyPolicyUrl = "https://example.com/privacy",
+                        businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
+                        businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
+                    )
+                }
 
         val botHighlights = ChatMetadataPolicy.profileHighlights(botWithNoise)
         assertEquals(listOf("Verified", "12K monthly users"), botHighlights)
@@ -301,20 +311,24 @@ class ChatMetadataPolicyTest {
     @Test
     fun groupedDetailsOrganizesPlainLanguageSectionsAndExcludesRawFlags() {
         val chat =
-            allSecondaryFlagsChat().copy(
-                chatType = ChatType.BOT,
-                isBot = true,
-                verificationWarningState = 1,
-                secretChatLayer = 158,
-                botActiveUserCount = 12_500,
-                botCommandCount = 4,
-                botHasDescriptionAnimation = true,
-                botHasManager = true,
-                botHasWebAppColors = true,
-                botPrivacyPolicyUrl = "https://example.com/privacy",
-                businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
-                businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
-            )
+            allSecondaryFlagsChat()
+                .copy(
+                    chatType = ChatType.BOT,
+                    verificationWarningState = 1,
+                ).withSecondaryMetadata {
+                    it.copy(
+                        isBot = true,
+                        secretChatLayer = 158,
+                        botActiveUserCount = 12_500,
+                        botCommandCount = 4,
+                        botHasDescriptionAnimation = true,
+                        botHasManager = true,
+                        botHasWebAppColors = true,
+                        botPrivacyPolicyUrl = "https://example.com/privacy",
+                        businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
+                        businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
+                    )
+                }
 
         val sections = ChatMetadataPolicy.groupedDetails(chat)
         assertEquals(

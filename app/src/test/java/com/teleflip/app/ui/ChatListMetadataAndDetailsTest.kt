@@ -15,6 +15,7 @@ import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessGreetingLabel
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.telegram.TelegramManager
 import org.junit.Assert.assertEquals
@@ -49,18 +50,21 @@ class ChatListMetadataAndDetailsTest {
             isInaccessibleUser = true,
             blockListState = BlockedChatLabel.MAIN,
             unreadMentionCount = 4,
-            publicUsername = "cryptosignals",
-            userLanguageCode = "en",
-            isMutualContact = true,
-            hasPublicPhoto = true,
-            hasPersonalPhoto = true,
-            isVerified = true,
-            memberCount = 500,
-            administratorCount = 12,
-            canHideMembers = true,
-            canGetStatistics = true,
-            privateCalls = true,
-            boostLevel = 3,
+            secondaryMetadata =
+                ChatSecondaryMetadata(
+                    publicUsername = "cryptosignals",
+                    userLanguageCode = "en",
+                    isMutualContact = true,
+                    hasPublicPhoto = true,
+                    hasPersonalPhoto = true,
+                    isVerified = true,
+                    memberCount = 500,
+                    administratorCount = 12,
+                    canHideMembers = true,
+                    canGetStatistics = true,
+                    privateCalls = true,
+                    boostLevel = 3,
+                ),
         )
 
     private fun secondaryOnlyChat(): ChatModel =
@@ -72,14 +76,17 @@ class ChatListMetadataAndDetailsTest {
             unreadCount = 2,
             chatType = ChatType.DIRECT,
             avatarLetters = "AL",
-            userLanguageCode = "en",
-            hasPublicPhoto = true,
-            hasPersonalPhoto = true,
-            isMutualContact = true,
-            isVerified = true,
-            canHideMembers = true,
-            canGetStatistics = true,
-            privateCalls = true,
+            secondaryMetadata =
+                ChatSecondaryMetadata(
+                    userLanguageCode = "en",
+                    hasPublicPhoto = true,
+                    hasPersonalPhoto = true,
+                    isMutualContact = true,
+                    isVerified = true,
+                    canHideMembers = true,
+                    canGetStatistics = true,
+                    privateCalls = true,
+                ),
         )
 
     @Test
@@ -308,14 +315,16 @@ class ChatListMetadataAndDetailsTest {
         val flow = createProfileFlowHarness(activity, mainContainer) { renderedRoot = it }
 
         val noisyChat =
-            heavilyFlaggedChat().copy(
-                secretChatLayer = 158,
-                botHasDescriptionAnimation = true,
-                botHasManager = true,
-                botHasWebAppColors = true,
-                businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
-                businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
-            )
+            heavilyFlaggedChat().withSecondaryMetadata {
+                it.copy(
+                    secretChatLayer = 158,
+                    botHasDescriptionAnimation = true,
+                    botHasManager = true,
+                    botHasWebAppColors = true,
+                    businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
+                    businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
+                )
+            }
         flow.renderProfileScreen(noisyChat)
 
         val root = renderedRoot
@@ -371,16 +380,19 @@ class ChatListMetadataAndDetailsTest {
                 unreadCount = 0,
                 chatType = ChatType.BOT,
                 avatarLetters = "WA",
-                isBot = true,
-                isVerified = true,
-                publicUsername = "weatheralert_bot",
-                botDescription = "Sends severe weather alerts and hourly forecasts.",
-                botShortDescription = "Weather alerts",
-                botPrivacyPolicyUrl = "https://example.com/privacy",
-                botActiveUserCount = 12_000,
-                botHasDescriptionAnimation = true,
-                botHasManager = true,
-                botHasWebAppColors = true,
+                secondaryMetadata =
+                    ChatSecondaryMetadata(
+                        isBot = true,
+                        isVerified = true,
+                        publicUsername = "weatheralert_bot",
+                        botDescription = "Sends severe weather alerts and hourly forecasts.",
+                        botShortDescription = "Weather alerts",
+                        botPrivacyPolicyUrl = "https://example.com/privacy",
+                        botActiveUserCount = 12_000,
+                        botHasDescriptionAnimation = true,
+                        botHasManager = true,
+                        botHasWebAppColors = true,
+                    ),
             )
 
         flow.renderProfileScreen(botChat)
@@ -412,7 +424,7 @@ class ChatListMetadataAndDetailsTest {
         assertEquals("Verified · 12K monthly users", highlights)
         assertNull(root.findViewById<View>(R.id.tv_profile_highlights).tag)
 
-        val botWithoutPolicy = botChat.copy(botPrivacyPolicyUrl = "", botDescription = "")
+        val botWithoutPolicy = botChat.withSecondaryMetadata { it.copy(botPrivacyPolicyUrl = "", botDescription = "") }
         flow.renderProfileScreen(botWithoutPolicy)
         val rootNoPolicy = renderedRoot!!
         assertEquals(View.GONE, rootNoPolicy.findViewById<Button>(R.id.btn_profile_privacy_policy).visibility)
