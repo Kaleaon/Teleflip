@@ -3,12 +3,14 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.model.ChatFolderInvitePolicy
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Interactive D-pad coordinator for incoming shareable chat folder invite links
@@ -23,6 +25,7 @@ class FolderInviteDialogs(
     private val api: () -> TelegramFeatures,
     private val menu: (String, List<MenuOption>) -> Unit,
     private val notify: (String, Boolean) -> Unit,
+    private val maxConcurrentChatFetches: Int = ChatHydration.DEFAULT_MAX_CONCURRENCY,
 ) {
     /**
      * Dispatch a Telegram URL if it targets a shareable chat folder route.
@@ -75,12 +78,12 @@ class FolderInviteDialogs(
         val idsToResolve = if (isUpdate) missingIds else (missingIds + addedIds).distinct()
         val titles = ConcurrentHashMap<Long, String>()
         val uncachedIds = mutableListOf<Long>()
-        val cachedById = manager.chats.value.associateBy { it.id }
+        val cachedTitle = ChatHydration.cachedChatTitleLookup(manager)
 
         idsToResolve.forEach { chatId ->
-            val cachedTitle = cachedById[chatId]?.title?.trim().orEmpty()
-            if (cachedTitle.isNotEmpty()) {
-                titles[chatId] = cachedTitle
+            val title = cachedTitle(chatId)
+            if (title != null) {
+                titles[chatId] = title
             } else {
                 uncachedIds.add(chatId)
             }
@@ -91,18 +94,18 @@ class FolderInviteDialogs(
             return
         }
 
-        val remaining = AtomicInteger(uncachedIds.size)
-        uncachedIds.forEach { chatId ->
-            api().chat(chatId) { chatResult ->
-                val resolvedTitle = chatResult.getOrNull()?.title?.trim().orEmpty()
-                if (resolvedTitle.isNotEmpty()) {
-                    titles[chatId] = resolvedTitle
+        activity.lifecycleScope.launch {
+            val hydrated =
+                ChatHydration.hydrateChatTitles(
+                    chatIds = uncachedIds,
+                    cachedTitle = cachedTitle,
+                    maxConcurrency = maxConcurrentChatFetches,
+                ) { chatId ->
+                    ChatHydration.fetchChat(api(), chatId)
                 }
-                if (remaining.decrementAndGet() == 0) {
-                    onUi {
-                        showPreviewDialog(inviteLink, info, titles, missingIds.toCollection(linkedSetOf()))
-                    }
-                }
+            titles.putAll(hydrated)
+            onUi {
+                showPreviewDialog(inviteLink, info, titles, missingIds.toCollection(linkedSetOf()))
             }
         }
     }
