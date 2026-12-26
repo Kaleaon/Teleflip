@@ -362,7 +362,7 @@ class MediaViewerActionsAndCaptionDrawerTest {
         assertEquals(View.GONE, btnCaption.visibility)
 
         // Now Back dismisses the viewer since caption is collapsed.
-        dialog.onBackPressed()
+        dialog.onBackPressedDispatcher.onBackPressed()
         assertFalse(dialog.isShowing)
     }
 
@@ -387,7 +387,7 @@ class MediaViewerActionsAndCaptionDrawerTest {
         assertEquals("Collapse", dialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
 
         // onBackPressed collapses drawer instead of closing viewer.
-        dialog.onBackPressed()
+        dialog.onBackPressedDispatcher.onBackPressed()
         assertFalse(dialog.captionController!!.isExpanded)
         assertTrue(dialog.isShowing)
 

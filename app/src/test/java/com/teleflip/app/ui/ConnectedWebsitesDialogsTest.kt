@@ -38,7 +38,6 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [27], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -50,6 +49,7 @@ class ConnectedWebsitesDialogsTest {
 
     @Before
     fun setUp() {
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         context = ApplicationProvider.getApplicationContext()
         PasscodeManager.disablePasscode(context)
         TelegramManager.resetInstanceForTesting()
@@ -217,7 +217,7 @@ class ConnectedWebsitesDialogsTest {
 
         handlerCaptor.allValues.last().onResult(TdApi.Ok())
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("Disconnected comment.bot", ShadowToast.getTextOfLatestToast())
+        assertEquals("Disconnected comment.bot", StatusMessageDispatcher.latestDispatchedMessageForTesting())
 
         // Reload triggered after disconnect
         verify(mockClient, timeout(1000).times(3)).send(fnCaptor.capture(), handlerCaptor.capture())
@@ -262,7 +262,7 @@ class ConnectedWebsitesDialogsTest {
 
         handlerCaptor.allValues.last().onResult(TdApi.Ok())
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("All websites disconnected", ShadowToast.getTextOfLatestToast())
+        assertEquals("All websites disconnected", StatusMessageDispatcher.latestDispatchedMessageForTesting())
 
         verify(mockClient, timeout(1000).times(3)).send(fnCaptor.capture(), handlerCaptor.capture())
         assertTrue(fnCaptor.allValues.last() is TdApi.GetConnectedWebsites)

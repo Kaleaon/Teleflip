@@ -1,5 +1,8 @@
 package com.teleflip.app.mcp
 
+import com.teleflip.app.json.JsonParseException
+import com.teleflip.app.json.JsonParser
+import com.teleflip.app.json.JsonValue
 import java.io.FilterOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -87,31 +90,6 @@ sealed interface SpeakStreamResponse {
 class McpProtocolException(
     message: String,
 ) : Exception(message)
-
-/** The smallest JSON value model this layer needs. */
-sealed interface JsonValue {
-    data class JsonObject(
-        val entries: Map<String, JsonValue>,
-    ) : JsonValue
-
-    data class JsonArray(
-        val items: List<JsonValue>,
-    ) : JsonValue
-
-    data class JsonString(
-        val value: String,
-    ) : JsonValue
-
-    data class JsonNumber(
-        val raw: String,
-    ) : JsonValue
-
-    data class JsonBoolean(
-        val value: Boolean,
-    ) : JsonValue
-
-    data object JsonNull : JsonValue
-}
 
 object McpJsonRpc {
     const val PROTOCOL_VERSION = "2025-03-26"
@@ -212,7 +190,7 @@ object McpJsonRpc {
         // well-formed reply fail as malformed JSON. Strip one
         // BOM (after any leading whitespace); a BOM anywhere
         // else stays malformed.
-        val parsed = JsonParser(json.trimStart().removePrefix("\uFEFF")).parse()
+        val parsed = parseResponseJson(json)
         val obj = parsed as? JsonValue.JsonObject ?: throw McpProtocolException("Server reply is not an object")
         val version = obj.entries["jsonrpc"]
         if (version != null && (version as? JsonValue.JsonString)?.value != "2.0") {
@@ -733,12 +711,14 @@ private fun extractToolText(result: JsonValue.JsonObject): String {
 // showed the literal JSON as bare text and speak failed
 // as not JSON. A BOM anywhere else stays malformed, and
 // bare text itself is returned to callers untouched.
-private fun parseInnerToolText(text: String): JsonValue? =
+private fun parseResponseJson(json: String): JsonValue =
     try {
-        JsonParser(text.trimStart { it in " \t\r\n" }.removePrefix("\uFEFF")).parse()
-    } catch (ignored: McpProtocolException) {
-        null
+        JsonParser.parse(json.trimStart().removePrefix("\uFEFF"))
+    } catch (e: JsonParseException) {
+        throw McpProtocolException(e.message ?: "Malformed JSON")
     }
+
+private fun parseInnerToolText(text: String): JsonValue? = JsonParser.parseOrNull(text.trimStart { it in " \t\r\n" }.removePrefix("\uFEFF"))
 
 /**
  * Parse the text of a `transcribe_audio` result into [SttResult].
@@ -889,274 +869,3 @@ private fun parseMimeType(raw: String?): String? = raw?.takeIf { it.isNotBlank()
  * transcript/translation itself is unaffected.
  */
 private fun parseLanguageMetadata(raw: String?): String? = raw?.takeIf { it.isNotBlank() && it.length <= MAX_MIME_TYPE_CHARS }
-
-/**
- * Recursive-descent JSON parser for the small responses this layer reads.
- * Throws [McpProtocolException] on malformed input; depth-capped so a
- * hostile reply cannot blow the stack.
- */
-private const val MAX_JSON_DEPTH = 64
-private const val MAX_JSON_NUMBER_LENGTH = 64
-
-private class JsonParser(
-    private val text: String,
-) {
-    private var pos = 0
-
-    fun parse(): JsonValue {
-        skipWhitespace()
-        val value = parseValue(depth = 0)
-        skipWhitespace()
-        if (pos != text.length) throw McpProtocolException("Unexpected data after JSON value")
-        return value
-    }
-
-    private fun parseValue(depth: Int): JsonValue {
-        if (depth > MAX_JSON_DEPTH) throw McpProtocolException("JSON is nested too deep")
-        if (pos >= text.length) throw McpProtocolException("Unexpected end of JSON")
-        return when (val ch = text[pos]) {
-            '{' -> parseObject(depth)
-            '[' -> parseArray(depth)
-            '"' -> JsonValue.JsonString(parseString())
-            't' -> parseLiteral("true", JsonValue.JsonBoolean(true))
-            'f' -> parseLiteral("false", JsonValue.JsonBoolean(false))
-            'n' -> parseLiteral("null", JsonValue.JsonNull)
-            else -> {
-                if (ch == '-' || ch in '0'..'9') parseNumber() else throw McpProtocolException("Unexpected character in JSON")
-            }
-        }
-    }
-
-    private fun parseObject(depth: Int): JsonValue.JsonObject {
-        pos++
-        val entries = mutableMapOf<String, JsonValue>()
-        skipWhitespace()
-        if (consume('}')) return JsonValue.JsonObject(entries)
-        while (true) {
-            skipWhitespace()
-            if (pos >= text.length || text[pos] != '"') throw McpProtocolException("Expected a key in JSON object")
-            val key = parseString()
-            skipWhitespace()
-            if (!consume(':')) throw McpProtocolException("Expected ':' in JSON object")
-            skipWhitespace()
-            // A repeated member name (compared after escape decoding, so
-            // "id" and "\u0069d" collide) previously overwrote the first
-            // value silently: a reply carrying two "result" or "error"
-            // members was read as whichever came last. Reject instead;
-            // sibling objects may still reuse names.
-            if (entries.containsKey(key)) throw McpProtocolException("Duplicate member in JSON object")
-            entries[key] = parseValue(depth + 1)
-            skipWhitespace()
-            if (consume('}')) return JsonValue.JsonObject(entries)
-            if (!consume(',')) throw McpProtocolException("Expected ',' or '}' in JSON object")
-        }
-    }
-
-    private fun parseArray(depth: Int): JsonValue.JsonArray {
-        pos++
-        val items = mutableListOf<JsonValue>()
-        skipWhitespace()
-        if (consume(']')) return JsonValue.JsonArray(items)
-        while (true) {
-            skipWhitespace()
-            items.add(parseValue(depth + 1))
-            skipWhitespace()
-            if (consume(']')) return JsonValue.JsonArray(items)
-            if (!consume(',')) throw McpProtocolException("Expected ',' or ']' in JSON array")
-        }
-    }
-
-    private fun parseString(): String {
-        pos++
-        val start = pos
-        while (pos < text.length) {
-            val ch = text[pos]
-            when {
-                ch == '"' -> {
-                    val value = text.substring(start, pos)
-                    pos++
-                    return requirePairedSurrogates(value)
-                }
-                ch == '\\' -> return parseEscapedString(start, pos)
-                ch.code < 0x20 -> throw McpProtocolException("Unescaped control character in JSON string")
-                else -> pos++
-            }
-        }
-        throw McpProtocolException("Unterminated JSON string")
-    }
-
-    private fun parseEscapedString(
-        start: Int,
-        firstEscape: Int,
-    ): String {
-        val endQuote = findClosingQuote(firstEscape)
-        val out = StringBuilder(endQuote - start)
-        if (firstEscape > start) {
-            out.append(text, start, firstEscape)
-        }
-        pos = firstEscape
-        var runStart = pos
-        while (pos < endQuote) {
-            val ch = text[pos]
-            if (ch == '\\') {
-                if (pos > runStart) out.append(text, runStart, pos)
-                pos++
-                out.append(parseEscape())
-                runStart = pos
-            } else {
-                if (ch.code < 0x20) throw McpProtocolException("Unescaped control character in JSON string")
-                pos++
-            }
-        }
-        if (pos > runStart) out.append(text, runStart, pos)
-        pos = endQuote + 1
-        return requirePairedSurrogates(out.toString())
-    }
-
-    private fun findClosingQuote(from: Int): Int {
-        var i = from
-        while (i < text.length) {
-            val ch = text[i]
-            when {
-                ch == '"' -> return i
-                ch == '\\' -> i += 2
-                ch.code < 0x20 -> throw McpProtocolException("Unescaped control character in JSON string")
-                else -> i++
-            }
-        }
-        throw McpProtocolException("Unterminated JSON string")
-    }
-
-    private fun parseEscape(): Char {
-        if (pos >= text.length) throw McpProtocolException("Unterminated JSON escape")
-        return when (val esc = text[pos++]) {
-            '"' -> '"'
-            '\\' -> '\\'
-            '/' -> '/'
-            'b' -> '\b'
-            'f' -> '\u000C'
-            'n' -> '\n'
-            'r' -> '\r'
-            't' -> '\t'
-            'u' -> parseUnicodeEscape()
-            else -> throw McpProtocolException("Bad escape in JSON string: \\$esc")
-        }
-    }
-
-    private fun parseUnicodeEscape(): Char {
-        if (pos + 4 > text.length) throw McpProtocolException("Bad unicode escape in JSON string")
-        val hex = text.substring(pos, pos + 4)
-        // toIntOrNull(16) alone accepts a leading sign, so a malformed
-        // "\u+041" decoded as 'A' and "\u-001" wrapped to U+FFFF. JSON
-        // allows exactly four hex digits (RFC 8259 section 7); judge
-        // the digits, not the parse.
-        if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
-            throw McpProtocolException("Bad unicode escape in JSON string")
-        }
-        pos += 4
-        return hex.toInt(16).toChar()
-    }
-
-    /**
-     * A lone surrogate (from a `\uD800`-style escape with no following
-     * low-surrogate escape, or a raw unpaired code unit) is not a
-     * character: it cannot be encoded as UTF-8, so it would surface
-     * downstream as replacement text in a transcript or summary. The
-     * server-side relay guard rejects this in slice 729; the client
-     * parser accepted any `\uXXXX` escape. Validate the decoded string
-     * so raw/escaped combinations pair up the same way.
-     */
-    private fun requirePairedSurrogates(value: String): String {
-        var i = 0
-        while (i < value.length) {
-            val ch = value[i]
-            when {
-                ch.isHighSurrogate() -> {
-                    if (i + 1 >= value.length || !value[i + 1].isLowSurrogate()) {
-                        throw McpProtocolException("Unpaired surrogate in JSON string")
-                    }
-                    i += 2
-                }
-                ch.isLowSurrogate() -> throw McpProtocolException("Unpaired surrogate in JSON string")
-                else -> i++
-            }
-        }
-        return value
-    }
-
-    /**
-     * Strict JSON number grammar (RFC 8259 §6): an optional minus, an int
-     * part with no leading zeros, and optional fraction/exponent parts that
-     * each require at least one digit. The previous scan accepted any run
-     * of digits and `.eE+-`, so a malformed reply carrying `01`, `1.`,
-     * `1e`, `-.5`, or `1+2` parsed as if well-formed. Digits are the
-     * ASCII `0`..`9` only: `Char.isDigit()` also accepts Arabic-Indic
-     * and fullwidth digits, so one trailing an ASCII digit in the int,
-     * fraction, or exponent part was consumed into the token here
-     * while the speak-stream parser rejects it.
-     *
-     * The token length is capped too: an unbounded digit run was kept
-     * verbatim as the number's raw text, so a hostile reply could park
-     * an arbitrarily long token in an id or error code (the server-side
-     * relay guard caps number tokens at the same 64 chars, slice 731).
-     * No real id, error code, or duration needs more.
-     */
-    private fun parseNumber(): JsonValue.JsonNumber {
-        val start = pos
-        consume('-')
-        parseNumberIntPart()
-        if (consume('.')) requireDigits()
-        parseNumberExponent()
-        if (pos - start > MAX_JSON_NUMBER_LENGTH) throw McpProtocolException("Number in JSON is too long")
-        return JsonValue.JsonNumber(text.substring(start, pos))
-    }
-
-    private fun parseNumberIntPart() {
-        when {
-            pos < text.length && text[pos] == '0' -> {
-                pos++
-                if (pos < text.length && text[pos] in '0'..'9') throw McpProtocolException("Bad number in JSON")
-            }
-            pos < text.length && text[pos] in '1'..'9' -> skipDigits()
-            else -> throw McpProtocolException("Bad number in JSON")
-        }
-    }
-
-    private fun parseNumberExponent() {
-        if (pos >= text.length || (text[pos] != 'e' && text[pos] != 'E')) return
-        pos++
-        if (pos < text.length && (text[pos] == '+' || text[pos] == '-')) pos++
-        requireDigits()
-    }
-
-    private fun skipDigits() {
-        while (pos < text.length && text[pos] in '0'..'9') pos++
-    }
-
-    private fun requireDigits() {
-        val digitsStart = pos
-        skipDigits()
-        if (pos == digitsStart) throw McpProtocolException("Bad number in JSON")
-    }
-
-    private fun parseLiteral(
-        literal: String,
-        value: JsonValue,
-    ): JsonValue {
-        if (!text.startsWith(literal, pos)) throw McpProtocolException("Bad literal in JSON")
-        pos += literal.length
-        return value
-    }
-
-    private fun skipWhitespace() {
-        while (pos < text.length && text[pos] in " \t\r\n") pos++
-    }
-
-    private fun consume(expected: Char): Boolean {
-        if (pos < text.length && text[pos] == expected) {
-            pos++
-            return true
-        }
-        return false
-    }
-}

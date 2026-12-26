@@ -14,6 +14,7 @@ import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
 import com.teleflip.app.calls.NtgCallTransport
 import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.AvailableMessageSender
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.CallAudioRoute
@@ -32,6 +33,7 @@ import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.GroupMembersPage
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
@@ -1337,6 +1339,13 @@ class TelegramManager(
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) = pinFlow.setPinnedChats(chatList, chatIds, onResult)
 
+    fun setChatsPinned(
+        chatIds: Collection<Long>,
+        pin: Boolean,
+        chatList: ChatListTarget = ChatListTarget.Main,
+        onResult: (succeeded: Int, failed: Int, firstError: String?) -> Unit,
+    ) = pinFlow.setChatsPinned(chatIds, pin, chatList, onResult)
+
     fun togglePinMessage(
         chatId: Long,
         messageId: Long,
@@ -1390,6 +1399,8 @@ class TelegramManager(
 
     fun markChatsAsRead(chatIds: Collection<Long>): Int = chatOpsFlow.markChatsAsRead(chatIds)
 
+    fun markChatsAsUnread(chatIds: Collection<Long>): Int = chatOpsFlow.markChatsAsUnread(chatIds)
+
     fun saveChatDraft(
         chatId: Long,
         draftText: String,
@@ -1433,6 +1444,7 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendPhoto(
         chatId,
         filePath,
@@ -1443,6 +1455,7 @@ class TelegramManager(
         replyToMessageId,
         isViewOnce,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     fun sendDocument(
@@ -1731,6 +1744,7 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendVideo(
         chatId,
         filePath,
@@ -1742,6 +1756,7 @@ class TelegramManager(
         replyToMessageId,
         isViewOnce,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     @Suppress("LongParameterList")
@@ -1754,6 +1769,7 @@ class TelegramManager(
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendAnimation(
         chatId,
         filePath,
@@ -1763,6 +1779,7 @@ class TelegramManager(
         hasSpoiler,
         replyToMessageId,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     @Suppress("LongParameterList")
@@ -1901,6 +1918,13 @@ class TelegramManager(
         include: Boolean,
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) = chatFoldersFlow.toggleChatInFolder(chatId, folderId, include, onResult)
+
+    fun setChatsInFolder(
+        chatIds: Collection<Long>,
+        folderId: Int,
+        include: Boolean,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = chatFoldersFlow.setChatsInFolder(chatIds, folderId, include, onResult)
 
     fun createChatFolder(
         model: ChatFolderModel,
@@ -2151,6 +2175,25 @@ class TelegramManager(
         chatId: Long,
         onResult: (List<GroupMember>, String?) -> Unit,
     ) = groupMembersFlow.loadGroupMembers(chatId, onResult)
+
+    fun loadGroupMembersPage(
+        chatId: Long,
+        offset: Int = 0,
+        limit: Int = GroupMembersFlow.DEFAULT_PAGE_LIMIT,
+        onResult: (GroupMembersPage, String?) -> Unit,
+    ) = groupMembersFlow.loadGroupMembersPage(chatId, offset, limit, onResult)
+
+    fun loadGroupAdministrators(
+        chatId: Long,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) = groupMembersFlow.loadGroupAdministrators(chatId, onResult)
+
+    fun searchGroupMembers(
+        chatId: Long,
+        query: String,
+        limit: Int = 50,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) = groupMembersFlow.searchGroupMembers(chatId, query, limit, onResult)
 
     fun searchChatMembersForMention(
         chatId: Long,
@@ -3201,6 +3244,12 @@ class TelegramManager(
         onComplete,
     )
 
+    fun deleteChats(
+        chats: List<ChatModel>,
+        revoke: Boolean = false,
+        onResult: ((succeeded: Int, failed: Int, firstError: String?) -> Unit)? = null,
+    ) = historyFlow.deleteChats(chats, revoke, onResult)
+
     // =========================================================================
     // Contact Management
     // =========================================================================
@@ -3242,6 +3291,8 @@ class TelegramManager(
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
     ) = contactManagementFlow.removeContact(userId, onResult)
+
+    fun clearImportedContacts(onResult: (Boolean, String?) -> Unit) = contactManagementFlow.clearImportedContacts(onResult)
 
     fun sharePhoneNumber(
         userId: Long,
@@ -3323,6 +3374,17 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = chatOpsFlow.removeChatActionBar(chatId, onResult)
 
+    fun getChatAvailableMessageSenders(
+        chatId: Long,
+        onResult: (List<AvailableMessageSender>?, String?) -> Unit,
+    ) = chatOpsFlow.getChatAvailableMessageSenders(chatId, onResult)
+
+    fun setChatMessageSender(
+        chatId: Long,
+        sender: AvailableMessageSender,
+        onResult: (Boolean, String?) -> Unit,
+    ) = chatOpsFlow.setChatMessageSender(chatId, sender, onResult)
+
     // =========================================================================
     // Active Sessions & Devices Security
     // =========================================================================
@@ -3363,6 +3425,13 @@ class TelegramManager(
         ttlDays: Int = 0,
         onResult: (Boolean, Long) -> Unit,
     ) = chatOpsFlow.clearMediaCache(ttlDays, onResult)
+
+    fun pruneMediaCacheByPolicy(
+        maxBytes: Long = StorageManager.getMediaCacheMaxBytes(context),
+        ttlDays: Int = StorageManager.getKeepMediaDuration(context).days,
+        immunityDelaySeconds: Int = -1,
+        onResult: (Boolean, Long) -> Unit = { _, _ -> },
+    ) = chatOpsFlow.pruneMediaCacheByPolicy(maxBytes, ttlDays, immunityDelaySeconds, onResult)
 
     fun getStorageStatistics(
         chatLimit: Int = ChatOpsFlow.DEFAULT_STORAGE_CHAT_LIMIT,
@@ -3573,6 +3642,18 @@ class TelegramManager(
         onResult: (CallLogPage?, String?) -> Unit,
     ) = callLogFlow.searchCallMessages(offset, limit, onlyMissed, onResult)
 
+    fun deleteCallMessage(
+        chatId: Long,
+        messageId: Long,
+        revoke: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = callLogFlow.deleteCallMessage(chatId, messageId, revoke, onResult)
+
+    fun deleteAllCallMessages(
+        revoke: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = callLogFlow.deleteAllCallMessages(revoke, onResult)
+
     private val callLogFlow: CallLogFlow by lazy {
         CallLogFlow(
             scope = scope,
@@ -3686,6 +3767,12 @@ class TelegramManager(
         muteForSeconds: Int,
         onResult: ((Boolean) -> Unit)? = null,
     ) = notificationMuteFlow.setChatNotificationMute(chatId, muteForSeconds, onResult)
+
+    fun setChatsNotificationMute(
+        chatIds: Collection<Long>,
+        muteForSeconds: Int,
+        onResult: ((succeeded: Int, failed: Int) -> Unit)? = null,
+    ) = notificationMuteFlow.setChatsNotificationMute(chatIds, muteForSeconds, onResult)
 
     fun setChatNotificationSettings(
         chatId: Long,
@@ -3852,20 +3939,7 @@ class TelegramManager(
             handleFileUpdate = { file -> handleFileUpdate(file) },
             clearAuthTimeoutSafeguard = { clearAuthTimeoutSafeguard() },
             retryConnection = { retryConnection() },
-            resolveCachedSenderName = { sender ->
-                when (sender) {
-                    is TdApi.MessageSenderUser -> {
-                        val user = userCache[sender.userId]
-                        if (user != null) {
-                            "${user.firstName} ${user.lastName.orEmpty()}".trim()
-                        } else {
-                            ""
-                        }
-                    }
-                    is TdApi.MessageSenderChat -> synchronized(chatMap) { chatMap[sender.chatId]?.title.orEmpty() }
-                    else -> ""
-                }
-            },
+            resolveCachedSenderName = { sender -> resolveCachedSenderName(sender) },
             updateOutgoingPaidMessageStarCount = { chatId, starCount ->
                 paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
             },
@@ -4623,8 +4697,23 @@ class TelegramManager(
             persistChatMuted = { chatId, isMuted -> persistChatMuted(chatId, isMuted) },
             scheduleChatListFlush = { scheduleChatListFlush() },
             isPersistedChatMuted = { chatId -> notificationMuteFlow.isPersistedChatMuted(chatId) },
+            resolveCachedSenderName = { sender -> resolveCachedSenderName(sender) },
         )
     }
+
+    private fun resolveCachedSenderName(sender: TdApi.MessageSender?): String =
+        when (sender) {
+            is TdApi.MessageSenderUser -> {
+                val user = userCache[sender.userId]
+                if (user != null) {
+                    "${user.firstName} ${user.lastName.orEmpty()}".trim()
+                } else {
+                    ""
+                }
+            }
+            is TdApi.MessageSenderChat -> synchronized(chatMap) { chatMap[sender.chatId]?.title.orEmpty() }
+            else -> ""
+        }
 
     private val chatListFlushFlow: ChatListFlushFlow by lazy {
         ChatListFlushFlow(
@@ -5088,6 +5177,7 @@ class TelegramManager(
                 chatListFlushFlow.mutateChats(chatIds, needsSort = false, transform = transform)
             },
             sendQuery = ::sendQuery,
+            resolveCachedSenderName = { sender -> resolveCachedSenderName(sender) },
         )
     }
 
