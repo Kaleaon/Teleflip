@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -16,6 +17,7 @@ import coil.dispose
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.tabs.TabLayout
 import com.teleflip.app.R
+import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
@@ -38,6 +40,8 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private lateinit var rvMediaGrid: RecyclerView
     private lateinit var pbMediaLoading: ProgressBar
     private lateinit var tvEmptyState: TextView
+    private lateinit var tvEmptyHint: TextView
+    private lateinit var btnShowSavedGifs: Button
 
     private var currentTabPosition: Int = TAB_STICKERS
 
@@ -47,6 +51,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private var savedGifs: List<SavedGifItem> = emptyList()
     private var searchGifs: List<SavedGifItem> = emptyList()
     private var gifSearchJob: Job? = null
+    private var gifSearchGeneration: Int = 0
     private val activeGridFileIds = ConcurrentHashMap.newKeySet<Int>()
 
     private val fileUpdateListener = { file: TdApi.File ->
@@ -79,10 +84,15 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         rvMediaGrid = view.findViewById(R.id.rv_media_grid)
         pbMediaLoading = view.findViewById(R.id.pb_media_loading)
         tvEmptyState = view.findViewById(R.id.tv_empty_state)
+        tvEmptyHint = view.findViewById(R.id.tv_empty_hint)
+        btnShowSavedGifs = view.findViewById(R.id.btn_show_saved_gifs)
 
         setupMainTabs()
         setupStickerPackTabs()
         setupGifSearch()
+        btnShowSavedGifs.setOnClickListener {
+            resetGifSearchToSaved()
+        }
 
         telegramManager?.addFileUpdateListener(fileUpdateListener)
 
@@ -94,6 +104,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     override fun onDestroyView() {
         telegramManager?.removeFileUpdateListener(fileUpdateListener)
         gifSearchJob?.cancel()
+        gifSearchGeneration++
         activeGridFileIds.clear()
         if (::rvMediaGrid.isInitialized) {
             rvMediaGrid.adapter = null
@@ -111,6 +122,9 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
                 override fun onTabSelected(tab: TabLayout.Tab?) {
                     val position = tab?.position ?: 0
                     currentTabPosition = position
+                    gifSearchJob?.cancel()
+                    gifSearchGeneration++
+                    hideGifSearchEmptyRecovery()
                     when (position) {
                         TAB_STICKERS -> {
                             etGifSearch.visibility = View.GONE
@@ -162,8 +176,15 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
 
     private fun setupGifSearch() {
         etGifSearch.doAfterTextChanged { s ->
-            val query = s?.toString()?.trim() ?: ""
+            val query = MediaSearchPolicy.normalizeQuery(s?.toString().orEmpty())
             gifSearchJob?.cancel()
+            gifSearchGeneration++
+            if (query.isEmpty()) {
+                if (currentTabPosition == TAB_GIFS) {
+                    loadSavedGifs()
+                }
+                return@doAfterTextChanged
+            }
             gifSearchJob =
                 lifecycleScope.launch {
                     delay(GIF_SEARCH_DEBOUNCE_MS)
@@ -172,9 +193,26 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         }
     }
 
+    private fun resetGifSearchToSaved() {
+        gifSearchJob?.cancel()
+        gifSearchGeneration++
+        hideGifSearchEmptyRecovery()
+        if (etGifSearch.text.isNullOrEmpty()) {
+            loadSavedGifs()
+        } else {
+            etGifSearch.setText("")
+        }
+    }
+
+    private fun hideGifSearchEmptyRecovery() {
+        tvEmptyHint.visibility = View.GONE
+        btnShowSavedGifs.visibility = View.GONE
+    }
+
     private fun loadStickersTab() {
         pbMediaLoading.visibility = View.VISIBLE
         tvEmptyState.visibility = View.GONE
+        hideGifSearchEmptyRecovery()
 
         telegramManager?.loadInstalledStickers { sets ->
             if (view == null || !isAdded) return@loadInstalledStickers
@@ -222,7 +260,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     }
 
     private fun loadGifsTab() {
-        val query = etGifSearch.text.toString().trim()
+        val query = MediaSearchPolicy.normalizeQuery(etGifSearch.text?.toString().orEmpty())
         if (query.isNotEmpty()) {
             performGifSearch(query)
         } else {
@@ -230,12 +268,19 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         }
     }
 
+    private fun isStaleGifResult(generation: Int): Boolean {
+        if (view == null || !isAdded) return true
+        return generation != gifSearchGeneration || currentTabPosition != TAB_GIFS
+    }
+
     private fun loadSavedGifs() {
+        val generation = ++gifSearchGeneration
         pbMediaLoading.visibility = View.VISIBLE
         tvEmptyState.visibility = View.GONE
+        hideGifSearchEmptyRecovery()
 
         telegramManager?.loadSavedGifs { gifs ->
-            if (view != null && isAdded) {
+            if (!isStaleGifResult(generation)) {
                 pbMediaLoading.visibility = View.GONE
                 savedGifs = gifs
                 if (gifs.isEmpty()) {
@@ -247,25 +292,35 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         }
     }
 
-    private fun performGifSearch(query: String) {
+    private fun performGifSearch(rawQuery: String) {
+        val query = MediaSearchPolicy.normalizeQuery(rawQuery)
         if (query.isEmpty()) {
             loadSavedGifs()
             return
         }
 
+        val generation = ++gifSearchGeneration
         pbMediaLoading.visibility = View.VISIBLE
         tvEmptyState.visibility = View.GONE
+        hideGifSearchEmptyRecovery()
 
         telegramManager?.searchInlineGifs(query, chatId) { results ->
-            if (view == null || !isAdded) return@searchInlineGifs
+            if (isStaleGifResult(generation)) {
+                return@searchInlineGifs
+            }
             pbMediaLoading.visibility = View.GONE
             searchGifs = results
             if (results.isEmpty()) {
-                // Fall back to saved GIFs or reaction loops if search yields no results
-                if (savedGifs.isNotEmpty()) {
-                    displayGifGrid(savedGifs)
-                } else {
-                    loadReactionGifsFallback()
+                activeGridFileIds.clear()
+                rvMediaGrid.adapter = null
+                tvEmptyState.text = MediaSearchPolicy.emptyText(isGif = true, query = query)
+                tvEmptyState.visibility = View.VISIBLE
+                tvEmptyHint.visibility = View.VISIBLE
+                btnShowSavedGifs.visibility = View.VISIBLE
+                btnShowSavedGifs.post {
+                    if (view != null && isAdded && btnShowSavedGifs.visibility == View.VISIBLE) {
+                        btnShowSavedGifs.requestFocus()
+                    }
                 }
             } else {
                 displayGifGrid(results)
@@ -289,6 +344,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     }
 
     private fun displayGifGrid(gifs: List<SavedGifItem>) {
+        hideGifSearchEmptyRecovery()
         if (gifs.isEmpty()) {
             tvEmptyState.text = "No GIFs found"
             tvEmptyState.visibility = View.VISIBLE
@@ -341,6 +397,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
             )
         pbMediaLoading.visibility = View.GONE
         tvEmptyState.visibility = View.GONE
+        hideGifSearchEmptyRecovery()
         activeGridFileIds.clear()
 
         rvMediaGrid.layoutManager = GridLayoutManager(requireContext(), GRID_SPAN_EMOJIS)

@@ -6,6 +6,7 @@ import com.teleflip.app.json.JsonParser
 import com.teleflip.app.json.JsonValue
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatFolderPosition
+import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
@@ -134,6 +135,10 @@ data class CachedChat(
     val hasTextComposition: Boolean get() = secondaryMetadata?.hasTextComposition ?: false
     val availableReactionsState: Int get() = secondaryMetadata?.availableReactionsState ?: 0
     val hasMessageSenderChoice: Boolean get() = secondaryMetadata?.hasMessageSenderChoice ?: false
+    val messageSenderInfo: ChatMessageSenderInfo? get() = secondaryMetadata?.messageSenderInfo
+    val messageSenderUserId: Long get() = secondaryMetadata?.messageSenderUserId ?: 0L
+    val messageSenderChatId: Long get() = secondaryMetadata?.messageSenderChatId ?: 0L
+    val messageSenderName: String get() = secondaryMetadata?.messageSenderName.orEmpty()
     val isReadOnlyGroup: Boolean get() = secondaryMetadata?.isReadOnlyGroup ?: false
     val isTextOnlyGroup: Boolean get() = secondaryMetadata?.isTextOnlyGroup ?: false
     val isReactionsOffGroup: Boolean get() = secondaryMetadata?.isReactionsOffGroup ?: false
@@ -2308,4 +2313,7 @@ private fun writeSecondaryMetadataGroup4(
     w.nonZeroIntField("businessAwayNamedChats", meta.businessAwayNamedChats.coerceIn(0, 1000))
     w.nonZeroIntField("businessAwayCustomWindowDays", meta.businessAwayCustomWindowDays.coerceIn(0, 1000))
     w.nonZeroIntField("businessOpeningHoursWeeklyQuarterHours", meta.businessOpeningHoursWeeklyQuarterHours.coerceIn(0, 672))
+    w.nonZeroLongField("messageSenderUserId", meta.messageSenderUserId)
+    w.nonZeroLongField("messageSenderChatId", meta.messageSenderChatId)
+    w.nonEmptyStringField("messageSenderName", meta.messageSenderName.trim())
 }

@@ -6,6 +6,7 @@ import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatActionBarInfo
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatFolderPolicy
+import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
@@ -78,6 +79,7 @@ class ChatModelFlow(
         getPersistedMutedChatIds().contains(chatId.toString())
     },
     private val userChatIndex: UserChatIndex = UserChatIndex(),
+    private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
 ) {
     private val suppressMutePersistence = ThreadLocal<Boolean>()
 
@@ -224,7 +226,8 @@ class ChatModelFlow(
         val draftStr = chatDrafts[chat.id]?.text ?: cloudDraft.text
 
         val existingPinnedIds = existingModel?.getEffectivePinnedMessageIds() ?: emptyList()
-        val secondaryMetadata = resolveChatSecondaryMetadata(chat, type, existingModel)
+        val secondaryMetadata =
+            resolveChatSecondaryMetadata(chat, type, existingModel, resolveCachedSenderName)
         val newModel =
             ChatModel(
                 id = chat.id,
@@ -303,6 +306,7 @@ private fun resolveChatSecondaryMetadata(
     chat: TdApi.Chat,
     type: ChatType,
     existingModel: ChatModel?,
+    resolveCachedSenderName: (TdApi.MessageSender?) -> String,
 ): ChatSecondaryMetadata? {
     val existing = existingModel?.secondaryMetadata
     val base = existing ?: ChatSecondaryMetadata.EMPTY
@@ -310,6 +314,14 @@ private fun resolveChatSecondaryMetadata(
     val welcomeMessageCount = if (chat.hasWelcomeMessages) base.welcomeMessageCount else 0
     val isTopicsLockedGroup =
         topicsLockedGroupOf(type, (existingModel?.isForum ?: false) || chat.viewAsTopics, chat.permissions)
+    val messageSenderInfo =
+        extractMessageSenderIdentity(
+            sender = chat.messageSenderId,
+            existingModel = existingModel,
+            targetChatId = chat.id,
+            fallbackChatTitle = chat.title.orEmpty(),
+            resolveCachedSenderName = resolveCachedSenderName,
+        ).toInfoOrNull()
 
     val notifChanged =
         hasNotifSecondaryChange(
@@ -325,7 +337,7 @@ private fun resolveChatSecondaryMetadata(
         )
     val chatFlagsChanged =
         hasChatFlagSecondaryChange(base, chat, welcomeMessageCount) ||
-            hasChatUiSecondaryChange(base, chat) ||
+            hasChatUiSecondaryChange(base, chat, messageSenderInfo) ||
             hasGroupPermissionSecondaryChange(base, type, chat.permissions, isTopicsLockedGroup)
     if (!notifChanged && !chatFlagsChanged) {
         return existing
@@ -336,6 +348,7 @@ private fun resolveChatSecondaryMetadata(
         type,
         welcomeMessageCount,
         isTopicsLockedGroup,
+        messageSenderInfo,
         notifValues.mentionAlertsOff,
         notifValues.pinnedAlertsOff,
         notifValues.storiesMuted,
@@ -393,6 +406,7 @@ private fun copyChatSecondaryMetadata(
     type: ChatType,
     welcomeMessageCount: Int,
     isTopicsLockedGroup: Boolean,
+    messageSenderInfo: ChatMessageSenderInfo?,
     mentionAlertsOff: Boolean,
     pinnedAlertsOff: Boolean,
     storiesMuted: Boolean,
@@ -436,6 +450,7 @@ private fun copyChatSecondaryMetadata(
         aiStyleName = normalizeAiStyleName(params?.styleName),
         availableReactionsState = availableReactionsStateOf(chat.availableReactions),
         hasMessageSenderChoice = chat.messageSenderId != null,
+        messageSenderInfo = messageSenderInfo,
         isReadOnlyGroup = readOnlyGroupOf(type, chat.permissions),
         isTextOnlyGroup = textOnlyGroupOf(type, chat.permissions),
         isReactionsOffGroup = reactionsOffGroupOf(type, chat.permissions),
@@ -514,6 +529,7 @@ private fun hasChatVideoOrEmojiSecondaryChange(
 private fun hasChatUiSecondaryChange(
     base: ChatSecondaryMetadata,
     chat: TdApi.Chat,
+    messageSenderInfo: ChatMessageSenderInfo?,
 ): Boolean {
     val bar = chat.businessBotManageBar
     val params = chat.textCompositionParameters
@@ -527,13 +543,14 @@ private fun hasChatUiSecondaryChange(
         base.hasEmojiBackground != (chat.backgroundCustomEmojiId != 0L || chat.profileBackgroundCustomEmojiId != 0L) ||
         base.hasBusinessBotManageBar != (bar != null) ||
         base.actionBarState != chatActionBarState(chat.actionBar) ||
-        hasTextCompositionOrReactionChange(base, chat, params)
+        hasTextCompositionOrReactionChange(base, chat, params, messageSenderInfo)
 }
 
 private fun hasTextCompositionOrReactionChange(
     base: ChatSecondaryMetadata,
     chat: TdApi.Chat,
     params: TdApi.TextCompositionParameters?,
+    messageSenderInfo: ChatMessageSenderInfo?,
 ): Boolean =
     base.hasTextComposition != (params != null) ||
         base.textCompositionFixText != (params?.fixText == true) ||
@@ -541,7 +558,8 @@ private fun hasTextCompositionOrReactionChange(
         base.aiTranslateLanguage != TextCompositionLabel.normalizeLanguage(params?.translateToLanguageCode) ||
         base.aiStyleName != normalizeAiStyleName(params?.styleName) ||
         base.availableReactionsState != availableReactionsStateOf(chat.availableReactions) ||
-        base.hasMessageSenderChoice != (chat.messageSenderId != null)
+        base.hasMessageSenderChoice != (chat.messageSenderId != null) ||
+        base.messageSenderInfo != messageSenderInfo
 
 private fun hasGroupPermissionSecondaryChange(
     base: ChatSecondaryMetadata,

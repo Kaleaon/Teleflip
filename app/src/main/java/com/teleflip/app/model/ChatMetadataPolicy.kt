@@ -189,7 +189,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> {
         TextCompositionLabel.translateMetaSuffix(meta.aiTranslateLanguage),
         TextCompositionLabel.styleMetaSuffix(meta.aiStyleName),
         AvailableReactionsLabel.metaSuffix(meta.availableReactionsState),
-        BooleanMetadataLabel.MESSAGE_SENDER.metaSuffix(meta.hasMessageSenderChoice),
+        MessageSenderLabel.metaSuffix(meta.hasMessageSenderChoice, meta.messageSenderName),
         BusinessBotLabel.metaSuffix(meta.hasBusinessBotManageBar),
         BusinessBotLabel.pausedMetaSuffix(meta.businessBotPaused),
         BusinessBotLabel.cannotReplyMetaSuffix(meta.businessBotCannotReply),

@@ -8,6 +8,7 @@ import com.teleflip.app.model.BusinessLocationLabel
 import com.teleflip.app.model.BusinessOpeningHoursLabel
 import com.teleflip.app.model.ChatFolderPolicy.decodeFolderPositions
 import com.teleflip.app.model.ChatFolderPosition
+import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.RevenueStateLabel
@@ -152,6 +153,9 @@ private class SecondaryMetadataBuilder {
     var hasTextComposition: Boolean = false
     var availableReactionsState: Int = 0
     var hasMessageSenderChoice: Boolean = false
+    var messageSenderUserId: Long = 0L
+    var messageSenderChatId: Long = 0L
+    var messageSenderName: String = ""
     var isReadOnlyGroup: Boolean = false
     var isTextOnlyGroup: Boolean = false
     var isReactionsOffGroup: Boolean = false
@@ -366,6 +370,16 @@ private class SecondaryMetadataBuilder {
             hasTextComposition = hasTextComposition,
             availableReactionsState = availableReactionsState,
             hasMessageSenderChoice = hasMessageSenderChoice,
+            messageSenderInfo =
+                if (messageSenderUserId != 0L || messageSenderChatId != 0L || messageSenderName.isNotEmpty()) {
+                    ChatMessageSenderInfo(
+                        userId = messageSenderUserId,
+                        chatId = messageSenderChatId,
+                        displayName = messageSenderName,
+                    )
+                } else {
+                    null
+                },
             isReadOnlyGroup = isReadOnlyGroup,
             isTextOnlyGroup = isTextOnlyGroup,
             isReactionsOffGroup = isReactionsOffGroup,
@@ -1084,6 +1098,9 @@ private fun registerFieldsGroup4(map: MutableMap<String, (CachedChatBuilder, Jso
     map["hasTextComposition"] = { b, r -> r.readBoolean(false) { v -> if (v) b.sec().hasTextComposition = true } }
     map["availableReactionsState"] = { b, r -> r.readInt(0) { v -> if (v != 0) b.sec().availableReactionsState = v } }
     map["hasMessageSenderChoice"] = { b, r -> r.readBoolean(false) { v -> if (v) b.sec().hasMessageSenderChoice = true } }
+    map["messageSenderUserId"] = { b, r -> r.readLong(0L) { v -> if (v != 0L) b.sec().messageSenderUserId = v } }
+    map["messageSenderChatId"] = { b, r -> r.readLong(0L) { v -> if (v != 0L) b.sec().messageSenderChatId = v } }
+    map["messageSenderName"] = { b, r -> r.readString("") { v -> if (v.isNotEmpty()) b.sec().messageSenderName = v } }
     map["isReadOnlyGroup"] = { b, r -> r.readBoolean(false) { v -> if (v) b.sec().isReadOnlyGroup = true } }
     map["isTextOnlyGroup"] = { b, r -> r.readBoolean(false) { v -> if (v) b.sec().isTextOnlyGroup = true } }
     map["isReactionsOffGroup"] = { b, r -> r.readBoolean(false) { v -> if (v) b.sec().isReactionsOffGroup = true } }

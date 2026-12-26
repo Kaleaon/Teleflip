@@ -64,6 +64,7 @@ class ActivityCreateDialogs(
     val inCallScreen: () -> InCallScreen,
     val shareDeepLinkDialogs: () -> ShareDeepLinkDialogs,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
+    val chatListSelectionFlow: () -> ChatListSelectionFlow? = { null },
 )
 
 /** MainActivity request-code / intent-extra constants. */
@@ -222,7 +223,7 @@ class ActivityCreateFlow(
                             }
                         }
                         Screen.CALLS -> actions.showChatListScreen()
-                        Screen.CHAT_LIST -> activity.finish()
+                        Screen.CHAT_LIST -> if (dialogs.chatListSelectionFlow()?.exitSelectionMode() != true) activity.finish()
                     }
                 }
             },

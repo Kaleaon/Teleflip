@@ -264,6 +264,12 @@ data class ChatActionBarInfo(
     val botOwnerUserId: Long = 0L,
 )
 
+data class ChatMessageSenderInfo(
+    val userId: Long = 0L,
+    val chatId: Long = 0L,
+    val displayName: String = "",
+)
+
 /**
  * Sparse secondary TDLib profile, bot, business, community, revenue, notification,
  * and supergroup metadata for a [ChatModel].
@@ -294,6 +300,7 @@ data class ChatSecondaryMetadata(
     val hasTextComposition: Boolean = false,
     val availableReactionsState: Int = 0,
     val hasMessageSenderChoice: Boolean = false,
+    val messageSenderInfo: ChatMessageSenderInfo? = null,
     val onlineMemberCount: Int = 0,
     val isReadOnlyGroup: Boolean = false,
     val isTextOnlyGroup: Boolean = false,
@@ -464,6 +471,12 @@ data class ChatSecondaryMetadata(
     val aiStyleName: String = "",
     val businessBotCannotReply: Boolean = false,
 ) {
+    val messageSenderUserId: Long get() = messageSenderInfo?.userId ?: 0L
+
+    val messageSenderChatId: Long get() = messageSenderInfo?.chatId ?: 0L
+
+    val messageSenderName: String get() = messageSenderInfo?.displayName.orEmpty()
+
     /** Slice 396 presence, derived from the packed [businessInfoState]. */
     val hasBusinessInfo: Boolean get() = BusinessInfoLabel.hasInfoOf(businessInfoState)
 
@@ -651,6 +664,10 @@ data class ChatModel(
     val hasTextComposition: Boolean get() = secondaryMetadata?.hasTextComposition ?: false
     val availableReactionsState: Int get() = secondaryMetadata?.availableReactionsState ?: 0
     val hasMessageSenderChoice: Boolean get() = secondaryMetadata?.hasMessageSenderChoice ?: false
+    val messageSenderInfo: ChatMessageSenderInfo? get() = secondaryMetadata?.messageSenderInfo
+    val messageSenderUserId: Long get() = secondaryMetadata?.messageSenderUserId ?: 0L
+    val messageSenderChatId: Long get() = secondaryMetadata?.messageSenderChatId ?: 0L
+    val messageSenderName: String get() = secondaryMetadata?.messageSenderName.orEmpty()
     val onlineMemberCount: Int get() = secondaryMetadata?.onlineMemberCount ?: 0
     val isReadOnlyGroup: Boolean get() = secondaryMetadata?.isReadOnlyGroup ?: false
     val isTextOnlyGroup: Boolean get() = secondaryMetadata?.isTextOnlyGroup ?: false

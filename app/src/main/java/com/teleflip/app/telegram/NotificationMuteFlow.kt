@@ -635,13 +635,11 @@ class NotificationMuteFlow(
         currentMuted: Boolean,
         onResult: ((Boolean) -> Unit)? = null,
     ) {
-        val client = tdClient()
-        if (client == null) {
+        if (tdClient() == null) {
             onResult?.invoke(currentMuted)
             return
         }
-        val newMuted = !currentMuted
-        val muteFor = if (newMuted) TelegramManager.DEFAULT_MUTE_DURATION_SECONDS else 0
+        val muteFor = if (!currentMuted) TelegramManager.DEFAULT_MUTE_DURATION_SECONDS else 0
         setChatNotificationMute(chatId, muteFor, onResult)
     }
 
@@ -649,15 +647,19 @@ class NotificationMuteFlow(
         chatId: Long,
         muteForSeconds: Int,
         onResult: ((Boolean) -> Unit)? = null,
-    ) {
-        setChatNotificationSettings(
-            chatId = chatId,
-            muteForSeconds = muteForSeconds,
-            isSoundMuted = isChatSoundMuted(chatId),
-            customSoundUri = getChatSoundUri(chatId),
-            onResult = onResult,
-        )
-    }
+    ) = setChatNotificationSettings(
+        chatId = chatId,
+        muteForSeconds = muteForSeconds,
+        isSoundMuted = isChatSoundMuted(chatId),
+        customSoundUri = getChatSoundUri(chatId),
+        onResult = onResult,
+    )
+
+    fun setChatsNotificationMute(
+        chatIds: Collection<Long>,
+        muteForSeconds: Int,
+        onResult: ((succeeded: Int, failed: Int) -> Unit)? = null,
+    ) = applyBatchChatMute(chatIds, muteForSeconds, ::setChatNotificationMute, onResult)
 
     fun setChatNotificationSettings(
         chatId: Long,
@@ -695,19 +697,69 @@ class NotificationMuteFlow(
         chatNotificationSettingsCache[chatId] = settings
         val req = TdApi.SetChatNotificationSettings(chatId, settings)
         client.send(req) { obj ->
-            val success = obj is TdApi.Ok
-            if (!success) {
-                val revertedMuted = previousMuted
-                store.persistChatMuted(chatId, revertedMuted, immediate = true)
-                scope.launch(Dispatchers.Main) {
-                    mutateChat(chatId) { it.copy(isMuted = revertedMuted) }
-                    onResult?.invoke(revertedMuted)
-                }
+            handleNotificationSettingsResult(
+                success = obj is TdApi.Ok,
+                chatId = chatId,
+                isMuted = isMuted,
+                previousMuted = previousMuted,
+                store = store,
+                scope = scope,
+                mutateChat = mutateChat,
+                onResult = onResult,
+            )
+        }
+    }
+}
+
+private fun applyBatchChatMute(
+    chatIds: Collection<Long>,
+    muteForSeconds: Int,
+    setChatMute: (Long, Int, ((Boolean) -> Unit)?) -> Unit,
+    onResult: ((succeeded: Int, failed: Int) -> Unit)?,
+) {
+    val uniqueIds = chatIds.distinct()
+    if (uniqueIds.isEmpty()) {
+        onResult?.invoke(0, 0)
+        return
+    }
+    val targetMuted = muteForSeconds > 0
+    val remaining = java.util.concurrent.atomic.AtomicInteger(uniqueIds.size)
+    val succeeded = java.util.concurrent.atomic.AtomicInteger(0)
+    val failed = java.util.concurrent.atomic.AtomicInteger(0)
+    uniqueIds.forEach { chatId ->
+        setChatMute(chatId, muteForSeconds) { isNowMuted ->
+            if (isNowMuted == targetMuted) {
+                succeeded.incrementAndGet()
             } else {
-                scope.launch(Dispatchers.Main) {
-                    onResult?.invoke(isMuted)
-                }
+                failed.incrementAndGet()
             }
+            if (remaining.decrementAndGet() == 0) {
+                onResult?.invoke(succeeded.get(), failed.get())
+            }
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun handleNotificationSettingsResult(
+    success: Boolean,
+    chatId: Long,
+    isMuted: Boolean,
+    previousMuted: Boolean,
+    store: NotificationMuteStore,
+    scope: CoroutineScope,
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    onResult: ((Boolean) -> Unit)?,
+) {
+    if (!success) {
+        store.persistChatMuted(chatId, previousMuted, immediate = true)
+        scope.launch(Dispatchers.Main) {
+            mutateChat(chatId) { it.copy(isMuted = previousMuted) }
+            onResult?.invoke(previousMuted)
+        }
+    } else {
+        scope.launch(Dispatchers.Main) {
+            onResult?.invoke(isMuted)
         }
     }
 }
