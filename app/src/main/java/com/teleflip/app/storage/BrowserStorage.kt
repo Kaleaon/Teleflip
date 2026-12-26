@@ -3,14 +3,11 @@ package com.teleflip.app.storage
 import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.browser.BrowserCyclePolicies
-import com.teleflip.app.browser.BrowserDefaultFontSize
 import com.teleflip.app.browser.BrowserEntries
 import com.teleflip.app.browser.BrowserEntry
-import com.teleflip.app.browser.BrowserFixedFontSize
 import com.teleflip.app.browser.BrowserFontFamilyPolicy
+import com.teleflip.app.browser.BrowserFontSizePolicy
 import com.teleflip.app.browser.BrowserHomepage
-import com.teleflip.app.browser.BrowserMinFontSize
-import com.teleflip.app.browser.BrowserMinLogicalFontSize
 import com.teleflip.app.browser.BrowserSearchEngine
 import com.teleflip.app.browser.BrowserTextEncoding
 import com.teleflip.app.browser.BrowserUrl
@@ -520,7 +517,7 @@ object BrowserStorage {
 
     /**
      * Persisted minimum font size (Via parity). Sanitized
-     * on read via [BrowserMinFontSize.sanitize], so a stale
+     * on read via [BrowserFontSizePolicy.MINIMUM], so a stale
      * or hand-edited value falls back to a ladder step.
      */
     fun getMinFontSize(context: Context): Int = getOrLoadSettings(context).minFontSize
@@ -532,12 +529,12 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putInt(PREF_MIN_FONT_SIZE, size).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(minFontSize = BrowserMinFontSize.sanitize(size)) }
+        updateSnapshotIfLoaded { it.copy(minFontSize = BrowserFontSizePolicy.MINIMUM.sanitize(size)) }
     }
 
     /**
      * Persisted default font size (Via parity). Sanitized
-     * on read via [BrowserDefaultFontSize.sanitize], so a
+     * on read via [BrowserFontSizePolicy.DEFAULT], so a
      * stale or hand-edited value falls back to a ladder
      * step.
      */
@@ -550,12 +547,12 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putInt(PREF_DEFAULT_FONT_SIZE, size).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(defaultFontSize = BrowserDefaultFontSize.sanitize(size)) }
+        updateSnapshotIfLoaded { it.copy(defaultFontSize = BrowserFontSizePolicy.DEFAULT.sanitize(size)) }
     }
 
     /**
      * Persisted fixed font size (Via parity). Sanitized
-     * on read via [BrowserFixedFontSize.sanitize], so a
+     * on read via [BrowserFontSizePolicy.FIXED], so a
      * stale or hand-edited value falls back to a ladder
      * step.
      */
@@ -568,13 +565,13 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putInt(PREF_FIXED_FONT_SIZE, size).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(fixedFontSize = BrowserFixedFontSize.sanitize(size)) }
+        updateSnapshotIfLoaded { it.copy(fixedFontSize = BrowserFontSizePolicy.FIXED.sanitize(size)) }
     }
 
     /**
      * Persisted minimum logical font size (Via parity).
      * Sanitized on read via
-     * [BrowserMinLogicalFontSize.sanitize], so a stale
+     * [BrowserFontSizePolicy.MINIMUM_LOGICAL], so a stale
      * or hand-edited value falls back to a ladder step.
      */
     fun getMinLogicalFontSize(context: Context): Int = getOrLoadSettings(context).minLogicalFontSize
@@ -586,7 +583,7 @@ object BrowserStorage {
     ) {
         getPrefs(context).edit().putInt(PREF_MIN_LOGICAL_FONT_SIZE, size).apply()
         dirty.set(true)
-        updateSnapshotIfLoaded { it.copy(minLogicalFontSize = BrowserMinLogicalFontSize.sanitize(size)) }
+        updateSnapshotIfLoaded { it.copy(minLogicalFontSize = BrowserFontSizePolicy.MINIMUM_LOGICAL.sanitize(size)) }
     }
 
     /**
@@ -1133,12 +1130,21 @@ private fun loadSettingsSnapshot(prefs: SharedPreferences): BrowserSettingsSnaps
         popupsEnabled = prefs.getBoolean(PREF_POPUPS_ENABLED, false),
         contentAccessEnabled = prefs.getBoolean(PREF_CONTENT_ACCESS_ENABLED, true),
         textEncoding = BrowserTextEncoding.fromId(prefs.getString(PREF_TEXT_ENCODING, null)),
-        minFontSize = BrowserMinFontSize.sanitize(prefs.getInt(PREF_MIN_FONT_SIZE, BrowserMinFontSize.DEFAULT_SIZE)),
-        defaultFontSize = BrowserDefaultFontSize.sanitize(prefs.getInt(PREF_DEFAULT_FONT_SIZE, BrowserDefaultFontSize.DEFAULT_SIZE)),
-        fixedFontSize = BrowserFixedFontSize.sanitize(prefs.getInt(PREF_FIXED_FONT_SIZE, BrowserFixedFontSize.DEFAULT_SIZE)),
+        minFontSize =
+            BrowserFontSizePolicy.MINIMUM.sanitize(
+                prefs.getInt(PREF_MIN_FONT_SIZE, BrowserFontSizePolicy.MINIMUM.defaultSize),
+            ),
+        defaultFontSize =
+            BrowserFontSizePolicy.DEFAULT.sanitize(
+                prefs.getInt(PREF_DEFAULT_FONT_SIZE, BrowserFontSizePolicy.DEFAULT.defaultSize),
+            ),
+        fixedFontSize =
+            BrowserFontSizePolicy.FIXED.sanitize(
+                prefs.getInt(PREF_FIXED_FONT_SIZE, BrowserFontSizePolicy.FIXED.defaultSize),
+            ),
         minLogicalFontSize =
-            BrowserMinLogicalFontSize.sanitize(
-                prefs.getInt(PREF_MIN_LOGICAL_FONT_SIZE, BrowserMinLogicalFontSize.DEFAULT_SIZE),
+            BrowserFontSizePolicy.MINIMUM_LOGICAL.sanitize(
+                prefs.getInt(PREF_MIN_LOGICAL_FONT_SIZE, BrowserFontSizePolicy.MINIMUM_LOGICAL.defaultSize),
             ),
         standardFontFamily =
             BrowserFontFamilyPolicy.STANDARD.sanitize(

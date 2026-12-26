@@ -8,7 +8,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
@@ -286,7 +285,7 @@ class ChatNotificationSettingsDialog(
             ) { isMuted ->
                 val statusMsg = if (isMuted) "Muted $chatTitle" else "Unmuted $chatTitle"
                 val soundMsg = if (isSoundMuted) " (Sound Off)" else ""
-                Toast.makeText(context, "$statusMsg$soundMsg", Toast.LENGTH_SHORT).show()
+                StatusMessageDispatcher.showStatus(context, "$statusMsg$soundMsg", isError = false)
                 onSettingsChanged?.invoke(isMuted)
             }
             dismiss()

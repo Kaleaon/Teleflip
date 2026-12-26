@@ -148,14 +148,35 @@ class BrowserModeControllers(
             ),
             allowChoice = allowModes,
         )
-    private val minFontSizeController =
-        BrowserMinFontSizeController(webView, activity, announce, allowMinFontChoice = allowModes)
-    private val defaultFontSizeController =
-        BrowserDefaultFontSizeController(webView, activity, announce, allowFontSizeChoice = allowModes)
-    private val fixedFontSizeController =
-        BrowserFixedFontSizeController(webView, activity, announce, allowFixedSizeChoice = allowModes)
-    private val minLogicalFontSizeController =
-        BrowserMinLogicalFontSizeController(webView, activity, announce, allowMinLogicalChoice = allowModes)
+    private val fontSizeControllers =
+        run {
+            val create: (
+                BrowserFontSizePolicy,
+                (Context) -> Int,
+                (Context, Int) -> Unit,
+                (WebSettings, Int) -> Unit,
+            ) -> BrowserFontSizeController = { policy, read, write, apply ->
+                BrowserFontSizeController(webView, activity, announce, policy, read, write, apply, allowModes)
+            }
+            listOf(
+                create(BrowserFontSizePolicy.MINIMUM, BrowserStorage::getMinFontSize, BrowserStorage::setMinFontSize) { s, size ->
+                    s.minimumFontSize = size
+                },
+                create(BrowserFontSizePolicy.DEFAULT, BrowserStorage::getDefaultFontSize, BrowserStorage::setDefaultFontSize) { s, size ->
+                    s.defaultFontSize = size
+                },
+                create(BrowserFontSizePolicy.FIXED, BrowserStorage::getFixedFontSize, BrowserStorage::setFixedFontSize) { s, size ->
+                    s.defaultFixedFontSize = size
+                },
+                create(
+                    BrowserFontSizePolicy.MINIMUM_LOGICAL,
+                    BrowserStorage::getMinLogicalFontSize,
+                    BrowserStorage::setMinLogicalFontSize,
+                ) { s, size ->
+                    s.minimumLogicalFontSize = size
+                },
+            )
+        }
     private val fontFamilyControllers =
         run {
             val create: (
@@ -488,10 +509,7 @@ class BrowserModeControllers(
                 mediaAutoplayController.addMenuEntry(options)
             }
             BrowserMenuGroup.FONTS_AND_LAYOUT -> {
-                minFontSizeController.addMenuEntry(options)
-                defaultFontSizeController.addMenuEntry(options)
-                fixedFontSizeController.addMenuEntry(options)
-                minLogicalFontSizeController.addMenuEntry(options)
+                fontSizeControllers.forEach { it.addMenuEntry(options) }
                 fontFamilyControllers.forEach { it.addMenuEntry(options) }
                 textEncodingController.addMenuEntry(options)
                 layoutAlgorithmController.addMenuEntry(options)

@@ -50,7 +50,7 @@ import java.util.zip.GZIPOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
-@Suppress("LargeClass")
+@Suppress("LargeClass", "TooManyFunctions")
 class GifStickerPickerDialogTest {
     private lateinit var context: Application
     private lateinit var telegramManager: TelegramManager
@@ -1363,5 +1363,240 @@ class GifStickerPickerDialogTest {
         } finally {
             sampleFile.delete()
         }
+    }
+
+    private fun repeatKey(
+        code: Int,
+        repeatCount: Int = 1,
+    ) = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, code, repeatCount)
+
+    private fun moveFocusOutsideGrid(dialog: GifStickerPickerDialog) {
+        val titleView = dialog.findViewById<View>(R.id.tv_picker_title)
+        assertNotNull(titleView)
+        titleView.isFocusable = true
+        titleView.isFocusableInTouchMode = true
+        assertTrue(titleView.requestFocus())
+    }
+
+    @Test
+    fun testRepeatedShortcutKeyDownEventsAreConsumedAndIgnored() {
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(0, dialog.currentPackIndex)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_0, repeatKey(KeyEvent.KEYCODE_0)))
+        assertEquals("Repeated 0 must not advance pack", 0, dialog.currentPackIndex)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, repeatKey(KeyEvent.KEYCODE_POUND)))
+        assertEquals("Repeated # must not rewind pack", 0, dialog.currentPackIndex)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, repeatKey(KeyEvent.KEYCODE_STAR)))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("Repeated * must not open search dialog", ShadowDialog.getLatestDialog() is KeypadTextDialog)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SEARCH, repeatKey(KeyEvent.KEYCODE_SEARCH)))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("Repeated Search must not open search dialog", ShadowDialog.getLatestDialog() is KeypadTextDialog)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSearchDialogDoesNotStackWhileAlreadyShowing() {
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, key(KeyEvent.KEYCODE_STAR)))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val firstSearch = ShadowDialog.getLatestDialog()
+        assertTrue("Initial * must open KeypadTextDialog", firstSearch is KeypadTextDialog)
+        assertTrue(firstSearch!!.isShowing)
+        val showingBefore = ShadowDialog.getShownDialogs().count { it is KeypadTextDialog && it.isShowing }
+        assertEquals(1, showingBefore)
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, key(KeyEvent.KEYCODE_STAR)))
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SEARCH, key(KeyEvent.KEYCODE_SEARCH)))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val showingAfter = ShadowDialog.getShownDialogs().count { it is KeypadTextDialog && it.isShowing }
+        assertEquals("Duplicate search dialogs must not stack", 1, showingAfter)
+        assertSame(firstSearch, ShadowDialog.getLatestDialog())
+
+        firstSearch.dismiss()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SEARCH, key(KeyEvent.KEYCODE_SEARCH)))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val secondSearch = ShadowDialog.getLatestDialog()
+        assertTrue("Search should reopen after previous search dialog dismisses", secondSearch is KeypadTextDialog)
+        assertTrue(secondSearch!!.isShowing)
+        assertFalse(secondSearch == firstSearch)
+
+        secondSearch.dismiss()
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testDismissingChildDialogsAndRegainingWindowFocusRestoresNonZeroTile() {
+        telegramManager.saveGif(fileId = 1101, duration = 2, caption = "One", filePath = "/tmp/g1.mp4")
+        telegramManager.saveGif(fileId = 1102, duration = 2, caption = "Two", filePath = "/tmp/g2.mp4")
+        telegramManager.saveGif(fileId = 1103, duration = 2, caption = "Three", filePath = "/tmp/g3.mp4")
+
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val tile2 = rv.findViewHolderForAdapterPosition(2)
+        assertNotNull(tile2)
+        assertTrue(tile2!!.itemView.requestFocus())
+        assertEquals(2, focusedAdapterPosition(rv))
+
+        // 1. KeypadTextDialog dismiss restores focus to tile 2
+        dialog.onKeyDown(KeyEvent.KEYCODE_STAR, key(KeyEvent.KEYCODE_STAR))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val searchDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        moveFocusOutsideGrid(dialog)
+        assertEquals(RecyclerView.NO_POSITION, focusedAdapterPosition(rv))
+        searchDialog.dismiss()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Search dismiss must restore focus to tile 2", 2, focusedAdapterPosition(rv))
+
+        // 2. OptionsMenuDialog dismiss restores focus to tile 2
+        dialog.showOptionsMenu()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val optionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        moveFocusOutsideGrid(dialog)
+        assertEquals(RecyclerView.NO_POSITION, focusedAdapterPosition(rv))
+        optionsDialog.dismiss()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Options dismiss must restore focus to tile 2", 2, focusedAdapterPosition(rv))
+
+        // 3. GifPreviewDialog dismiss restores focus to tile 2
+        dialog.activateFocusedItem()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val previewDialog = ShadowDialog.getLatestDialog() as GifPreviewDialog
+        moveFocusOutsideGrid(dialog)
+        assertEquals(RecyclerView.NO_POSITION, focusedAdapterPosition(rv))
+        previewDialog.dismiss()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Preview dismiss must restore focus to tile 2", 2, focusedAdapterPosition(rv))
+
+        // 4. Regaining window focus restores focus to tile 2
+        moveFocusOutsideGrid(dialog)
+        assertEquals(RecyclerView.NO_POSITION, focusedAdapterPosition(rv))
+        dialog.onWindowFocusChanged(true)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Window focus regain must restore focus to tile 2", 2, focusedAdapterPosition(rv))
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testAsyncSavedGifsRefreshPreservesTrackedItemWhenGridFocusIsAbsent() {
+        telegramManager.saveGif(fileId = 1201, duration = 2, caption = "Local 1", filePath = null)
+        telegramManager.saveGif(fileId = 1202, duration = 2, caption = "Local 2", filePath = "/tmp/local1202.mp4")
+
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = true,
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val tile1 = rv.findViewHolderForAdapterPosition(1)
+        assertNotNull(tile1)
+        assertTrue(tile1!!.itemView.requestFocus())
+        assertEquals(1, focusedAdapterPosition(rv))
+
+        // Simulate grid losing focus before async refresh completes
+        moveFocusOutsideGrid(dialog)
+        assertEquals(RecyclerView.NO_POSITION, focusedAdapterPosition(rv))
+
+        val refreshed =
+            listOf(
+                SavedGifItem(fileId = 1299, filePath = null, durationSeconds = 1, caption = "Remote 1"),
+                SavedGifItem(fileId = 1201, filePath = null, durationSeconds = 2, caption = "Local 1"),
+                SavedGifItem(fileId = 1202, filePath = "/tmp/local1202.mp4", durationSeconds = 2, caption = "Local 2"),
+            )
+        dialog.onSavedGifsLoaded(refreshed)
+        layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("Tracked GIF 1202 must remain focused at its new index", 2, focusedAdapterPosition(rv))
+        assertEquals("Preview", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text?.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testAsyncSavedStickersRefreshPreservesTrackedItemWhenGridFocusIsAbsent() {
+        telegramManager.saveSticker(fileId = 1301, emoji = "😀", setName = "Local", filePath = null)
+        telegramManager.saveSticker(fileId = 1302, emoji = "🎯", setName = "Local", filePath = null)
+
+        var sentSticker: StickerItem? = null
+        val dialog =
+            GifStickerPickerDialog(
+                context = context,
+                chat = testChat,
+                telegramManager = telegramManager,
+                initialIsGif = false,
+                onSendSticker = { sentSticker = it },
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val tile1 = rv.findViewHolderForAdapterPosition(1)
+        assertNotNull(tile1)
+        assertTrue(tile1!!.itemView.requestFocus())
+        assertEquals(1, focusedAdapterPosition(rv))
+
+        // Simulate grid losing focus before async refresh completes
+        moveFocusOutsideGrid(dialog)
+        assertEquals(RecyclerView.NO_POSITION, focusedAdapterPosition(rv))
+
+        val refreshed =
+            listOf(
+                StickerItem(fileId = 1398, emoji = "🌟", filePath = null, setName = "Fav"),
+                StickerItem(fileId = 1399, emoji = "🔥", filePath = null, setName = "Fav"),
+                StickerItem(fileId = 1301, emoji = "😀", filePath = null, setName = "Local"),
+                StickerItem(fileId = 1302, emoji = "🎯", filePath = null, setName = "Local"),
+            )
+        dialog.onSavedStickersLoaded(refreshed)
+        layoutPicker(dialog)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("Tracked sticker 1302 must remain focused at its new index", 3, focusedAdapterPosition(rv))
+        dialog.activateFocusedItem()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1302, sentSticker?.fileId)
     }
 }
