@@ -1,6 +1,9 @@
 package com.teleflip.app.ui
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
@@ -81,6 +84,11 @@ class MessageEntityMenus(
                         "No email app available",
                     )
                 }
+            MessageEntityKind.CODE -> {
+                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Code", entity.value))
+                notify("Copied code to clipboard", false)
+            }
         }
     }
 

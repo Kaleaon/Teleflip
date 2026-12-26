@@ -49,9 +49,6 @@ class BrowserImageMcpLaunchers(
             val sdSelected =
                 StorageManager.getRequestedStorageType(context) == com.teleflip.app.storage.StorageLocationType.SD_CARD
             intent.putExtra(BrowserActivity.EXTRA_SD_DOWNLOADS_SELECTED, sdSelected)
-            runCatching { StorageManager.getDownloadDirectory(context) }.getOrNull()?.let {
-                intent.putExtra(BrowserActivity.EXTRA_DOWNLOAD_DIR_PATH, it.absolutePath)
-            }
             return intent
         }
 

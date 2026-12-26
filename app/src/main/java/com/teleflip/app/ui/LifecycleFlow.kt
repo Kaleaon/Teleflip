@@ -243,7 +243,7 @@ class LifecycleFlow(
             // 1.1.4: the removal itself is guarded — a reporter
             // failure during teardown must never crash the exit.
             try {
-                CleanShutdownMarker.remove(activity.filesDir)
+                CleanShutdownMarker.removeAsync(activity.filesDir)
             } catch (ignored: Throwable) {
                 // Diagnostics only; teardown continues regardless.
             }
@@ -267,7 +267,7 @@ class LifecycleFlow(
      */
     private fun recordMarkerState(markerState: String) {
         try {
-            CleanShutdownMarker.recordState(
+            CleanShutdownMarker.recordStateAsync(
                 activity.filesDir,
                 markerState,
                 state.currentScreen().name,

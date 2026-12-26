@@ -27,6 +27,7 @@ internal object MediaViewerGalleryOverlay {
         val playlist: List<MessageModel>,
         val shouldApplyToCurrent: Boolean,
         val currentTarget: MessageModel?,
+        val matchedActiveMessage: MessageModel? = null,
     )
 
     fun bind(
@@ -60,42 +61,80 @@ internal object MediaViewerGalleryOverlay {
         updated: MessageModel,
     ): PlaylistUpdateResult {
         if (playlist.isEmpty()) {
-            return PlaylistUpdateResult(playlist, shouldApplyToCurrent = true, currentTarget = null)
+            return PlaylistUpdateResult(
+                playlist = playlist,
+                shouldApplyToCurrent = true,
+                currentTarget = null,
+                matchedActiveMessage = updated,
+            )
         }
-        val nextPlaylist =
-            playlist.map { item ->
-                mergePlaylistEntry(item, updated)
+        var nextPlaylist: MutableList<MessageModel>? = null
+        for (i in playlist.indices) {
+            val item = playlist[i]
+            val merged = mergePlaylistEntry(item, updated)
+            if (merged != item) {
+                val list = nextPlaylist ?: playlist.toMutableList().also { nextPlaylist = it }
+                list[i] = merged
             }
+        }
+        val resolvedPlaylist = nextPlaylist ?: playlist
         val matchesCurrent =
             (updated.id != 0L && currentMessage.id == updated.id) ||
                 (updated.mediaFileId != 0 && currentMessage.mediaFileId == updated.mediaFileId)
-        val target = nextPlaylist.getOrNull(playlistIndex)?.takeIf { matchesCurrent }
-        return PlaylistUpdateResult(nextPlaylist, shouldApplyToCurrent = matchesCurrent, currentTarget = target)
+        val target = resolvedPlaylist.getOrNull(playlistIndex)?.takeIf { matchesCurrent }
+        return PlaylistUpdateResult(
+            playlist = resolvedPlaylist,
+            shouldApplyToCurrent = matchesCurrent,
+            currentTarget = target,
+            matchedActiveMessage = updated.takeIf { matchesCurrent },
+        )
     }
 
     /**
-     * Collects all chat message updates that match any entry in [playlist]
-     * (or [currentMessage] when no playlist is active), returning the
-     * updated playlist plus the active item's update if one matched.
+     * Reconciles active chat [messages] against [playlist] (or [currentMessage]
+     * when no playlist is active) in a single O(N + M) pass. Allocates a new
+     * playlist list only when at least one entry changes and returns the matched
+     * active [MessageModel] so multi-item `PAID_MEDIA` unlock handling stays intact.
      */
-    fun collectMatchingUpdates(
+    fun applyPlaylistChatUpdates(
         messages: List<MessageModel>,
         playlist: List<MessageModel>,
+        playlistIndex: Int,
         currentMessage: MessageModel,
-    ): List<MessageModel> {
-        if (messages.isEmpty()) return emptyList()
+    ): PlaylistUpdateResult {
+        if (messages.isEmpty()) {
+            return PlaylistUpdateResult(playlist, shouldApplyToCurrent = false, currentTarget = null)
+        }
         if (playlist.isEmpty()) {
-            val match =
-                messages.find { it.id == currentMessage.id }
-                    ?: messages.find { currentMessage.mediaFileId != 0 && it.mediaFileId == currentMessage.mediaFileId }
-            return listOfNotNull(match)
+            val match = findMatchingChatMessage(messages, currentMessage)
+            return PlaylistUpdateResult(
+                playlist = playlist,
+                shouldApplyToCurrent = match != null,
+                currentTarget = match,
+                matchedActiveMessage = match,
+            )
         }
-        val ids = playlist.mapNotNull { it.id.takeIf { id -> id != 0L } }.toSet()
-        val fileIds = playlist.mapNotNull { it.mediaFileId.takeIf { fid -> fid != 0 } }.toSet()
-        return messages.filter { candidate ->
-            (candidate.id != 0L && candidate.id in ids) ||
-                (candidate.mediaFileId != 0 && candidate.mediaFileId in fileIds)
+        val (byId, byFileId) = indexChatMessages(messages)
+        var nextPlaylist: MutableList<MessageModel>? = null
+        for (i in playlist.indices) {
+            val item = playlist[i]
+            val candidate = lookupChatMessage(byId, byFileId, item) ?: continue
+            val merged = mergePlaylistEntry(item, candidate)
+            if (merged != item) {
+                val list = nextPlaylist ?: playlist.toMutableList().also { nextPlaylist = it }
+                list[i] = merged
+            }
         }
+        val resolvedPlaylist = nextPlaylist ?: playlist
+        val matchedActive = lookupChatMessage(byId, byFileId, currentMessage)
+        val matchesCurrent = matchedActive != null
+        val target = resolvedPlaylist.getOrNull(playlistIndex)?.takeIf { matchesCurrent }
+        return PlaylistUpdateResult(
+            playlist = resolvedPlaylist,
+            shouldApplyToCurrent = matchesCurrent,
+            currentTarget = target,
+            matchedActiveMessage = matchedActive,
+        )
     }
 
     /**
@@ -135,7 +174,11 @@ internal object MediaViewerGalleryOverlay {
             return updated
         }
         val updatedPath = updated.mediaFilePath
-        return if (!updatedPath.isNullOrBlank()) item.copy(mediaFilePath = updatedPath) else item
+        return if (!updatedPath.isNullOrBlank() && updatedPath != item.mediaFilePath) {
+            item.copy(mediaFilePath = updatedPath)
+        } else {
+            item
+        }
     }
 
     fun update(
@@ -210,3 +253,30 @@ internal object MediaViewerGalleryOverlay {
         }
     }
 }
+
+private fun findMatchingChatMessage(
+    messages: List<MessageModel>,
+    target: MessageModel,
+): MessageModel? =
+    messages.find { it.id == target.id }
+        ?: messages.find { target.mediaFileId != 0 && it.mediaFileId == target.mediaFileId }
+
+private fun indexChatMessages(messages: List<MessageModel>): Pair<Map<Long, MessageModel>, Map<Int, MessageModel>> {
+    val byId = HashMap<Long, MessageModel>(messages.size)
+    val byFileId = HashMap<Int, MessageModel>(messages.size)
+    for (msg in messages) {
+        if (msg.id != 0L) byId[msg.id] = msg
+        if (msg.mediaFileId != 0 && (!msg.mediaFilePath.isNullOrBlank() || msg.mediaFileId !in byFileId)) {
+            byFileId[msg.mediaFileId] = msg
+        }
+    }
+    return byId to byFileId
+}
+
+private fun lookupChatMessage(
+    byId: Map<Long, MessageModel>,
+    byFileId: Map<Int, MessageModel>,
+    target: MessageModel,
+): MessageModel? =
+    (if (target.id != 0L) byId[target.id] else null)
+        ?: (if (target.mediaFileId != 0) byFileId[target.mediaFileId] else null)

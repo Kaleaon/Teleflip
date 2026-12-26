@@ -48,6 +48,7 @@ class MediaMessageActions(
     private val clearReplyOrEditMode: () -> Unit = {},
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
     private val isMediaSpoilerRevealed: (Long) -> Boolean = { false },
+    private val showChatMediaOptions: ((MessageModel, () -> Unit) -> Unit)? = null,
 ) {
     fun openChatMedia(msg: MessageModel) {
         if (msg.isExpiredMedia) {
@@ -59,16 +60,16 @@ class MediaMessageActions(
             return
         }
         if (msg.mediaType == MediaType.PAID_MEDIA) {
-            openMediaViewer(msg)
+            if (msg.isPaidMediaLocked) {
+                openMediaViewer(msg)
+            } else {
+                openViewerWithChatOptions(this, showChatMediaOptions, msg, emptyList(), 0)
+            }
             return
         }
         val loaded = telegramManager.messages.value[msg.chatId].orEmpty()
         val result = ChatMediaPlaylistPolicy.build(loaded, msg, isMediaSpoilerRevealed)
-        openMediaViewer(
-            msg = msg,
-            playlist = result.items,
-            playlistPosition = result.initialIndex,
-        )
+        openViewerWithChatOptions(this, showChatMediaOptions, msg, result.items, result.initialIndex)
     }
 
     fun openViewOnceMediaViewer(msg: MessageModel): ViewOnceMediaDialog? {
@@ -687,4 +688,27 @@ internal fun buildPaidMediaPlaylist(msg: MessageModel): List<MessageModel> {
             durationSeconds = item.durationSeconds,
         )
     }
+}
+
+private fun openViewerWithChatOptions(
+    actions: MediaMessageActions,
+    showChatMediaOptions: ((MessageModel, () -> Unit) -> Unit)?,
+    msg: MessageModel,
+    playlist: List<MessageModel>,
+    playlistPosition: Int,
+): MediaViewerDialog {
+    var viewer: MediaViewerDialog? = null
+    val onOptions: (() -> Unit)? =
+        showChatMediaOptions?.let { handler ->
+            {
+                val activeMsg = viewer?.currentMessage ?: msg
+                handler(activeMsg) { viewer?.dismiss() }
+            }
+        }
+    return actions.openMediaViewer(
+        msg = msg,
+        playlist = playlist,
+        playlistPosition = playlistPosition,
+        onOptions = onOptions,
+    ).also { viewer = it }
 }

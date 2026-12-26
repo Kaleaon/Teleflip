@@ -94,6 +94,7 @@ import com.teleflip.app.ui.ChatListRenderTabs
 import com.teleflip.app.ui.ChatListRenderViews
 import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
+import com.teleflip.app.ui.ChatPickerConfig
 import com.teleflip.app.ui.ChatTranslationCoordinator
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
@@ -799,8 +800,36 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showQuickReplies = { chat -> showQuickRepliesMenu(chat) },
                     jumpToBottom = { btnJumpToBottom?.performClick() == true },
                     toggleFocusedVoiceMessage = { voicePlaybackFlow.toggleFocusedVoiceMessage() },
+                    quickReactFocusedMessage = { quickReactFocusedMessage() },
                 ),
         )
+    }
+
+    private fun quickReactFocusedMessage(): Boolean {
+        val focused =
+            if (currentScreen == Screen.CONVERSATION && etComposeInput?.hasFocus() != true) {
+                currentFocus ?: window?.decorView?.findFocus()
+            } else {
+                null
+            }
+        val vh = focused?.let { rvMessages?.findContainingViewHolder(it) }
+        val msg = vh?.let { messageAdapter?.getItemAt(it.adapterPosition) }
+        if (msg == null) return false
+        val emoji =
+            telegramManager.defaultReactionEmoji.value.ifBlank {
+                com.teleflip.app.telegram.ReactionMapper.DEFAULT_REACTION_EMOJI
+            }
+        val wasChosen = msg.reactions.any { it.key == emoji && it.isChosen }
+        telegramManager.toggleMessageReaction(msg.chatId, msg.id, emoji)
+        val status =
+            if (wasChosen) {
+                "Quick reaction $emoji removed"
+            } else {
+                "Quick reaction $emoji added • Change in Settings"
+            }
+        showToast(status, false)
+        window?.decorView?.announceForAccessibility(status)
+        return true
     }
 
     // CODE-01 slice 51: conversation focus-zone helpers,
@@ -2263,20 +2292,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
             notify = { text, error -> showToast(text, error) },
             host =
                 object : ForwardSaveHost {
-                    override fun showChatPickerDialog(
-                        title: String,
-                        chats: List<ChatModel>,
-                        onChatChosen: (ChatModel) -> Unit,
-                        onCancel: (() -> Unit)?,
-                        rowLabel: (ChatModel) -> String,
-                    ) {
-                        shareDeepLinkDialogs.showChatPickerDialog(
-                            title,
-                            chats,
-                            onChatChosen,
-                            onCancel,
-                            rowLabel,
-                        )
+                    override fun showChatPickerDialog(config: ChatPickerConfig) {
+                        shareDeepLinkDialogs.showChatPickerDialog(config)
                     }
 
                     override fun withDownloadedMedia(
@@ -2375,7 +2392,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     // CODE-01 slice 15: per-message actions menu, extracted into
     // ui/MessageOptionsDialogs (same lazy-holder pattern).
-    private val messageOptionsDialogs by lazy {
+    private val messageOptionsDialogs: MessageOptionsDialogs by lazy {
         MessageOptionsDialogs(
             activity = this,
             telegramManager = telegramManager,
@@ -2928,6 +2945,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     SettingsRenderActionsB(
                         rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
                         showMcpTestDialog = { showMcpTestDialog() },
+                        ensureMcpControlHostRegistered = { ensureMcpControlHostRegistered() },
                     ),
             )
         }
@@ -3175,7 +3193,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     // CODE-01 slice 40: media message actions, extracted
     // into ui/MediaMessageActions.
-    private val mediaMessageActions by lazy {
+    private val mediaMessageActions: MediaMessageActions by lazy {
         MediaMessageActions(
             activity = this,
             telegramManager = telegramManager,
@@ -3189,6 +3207,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             clearReplyOrEditMode = { clearReplyOrEditMode() },
             paidMessageSendCoordinator = { paidMessageSendCoordinator },
             isMediaSpoilerRevealed = { id -> messageAdapter?.isMediaSpoilerRevealed(id) == true },
+            showChatMediaOptions = { msg, dismissViewer ->
+                messageOptionsDialogs.showMediaViewerActionsMenu(msg, dismissViewer)
+            },
         )
     }
 
@@ -4231,6 +4252,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_night_mode to "Switch",
                 R.id.btn_font_size to "Switch",
                 R.id.btn_translation_language to "Select",
+                R.id.btn_quick_reaction to "Select",
                 R.id.btn_keypad to "Open",
                 R.id.btn_auto_download to "Select",
                 R.id.btn_downloads to "Open",
@@ -4265,10 +4287,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
         ThemeApplier.applyTheme(this)
         super.onCreate(savedInstanceState)
         activityCreateFlow.onCreate()
-        // MCP controls (Joe, Dec 18 2026): an agent Joe pasted the
-        // connection block to may read status and navigate in-app.
-        // No message reading/sending, nothing outside TeleFlip.
-        com.teleflip.app.mcp.control.McpControl.registerHost(mcpControlHost)
+        // MCP controls (Joe, Dec 18 2026): defer host registration until
+        // MCP controls are active so normal launches allocate zero MCP
+        // threads or caches; re-register across Activity recreation when
+        // already enabled.
+        if (com.teleflip.app.mcp.control.McpControlState.isActive && com.teleflip.app.mcp.control.McpControl.enabled) {
+            ensureMcpControlHostRegistered()
+        }
     }
 
     private fun handleInitialNotificationTargets(): Boolean = intentTargetFlow.handleInitialNotificationTargets()
@@ -4318,9 +4343,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
     }
 
     override fun onDestroy() {
-        com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
-        if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
-            com.teleflip.app.mcp.control.McpControl.disable()
+        if (mcpControlHostRegistered || com.teleflip.app.mcp.control.McpControlState.isActive) {
+            if (mcpControlHostRegistered) {
+                com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
+                mcpControlHostRegistered = false
+            }
+            if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
+                com.teleflip.app.mcp.control.McpControl.disable()
+            }
         }
         if (paidMessageSendCoordinatorLazy.isInitialized()) {
             paidMessageSendCoordinator.clear()
@@ -4329,7 +4359,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
         lifecycleFlow.onDestroy()
     }
 
-    private val mcpControlHost =
+    private var mcpControlHostRegistered = false
+
+    private val mcpControlHost: com.teleflip.app.mcp.control.McpControl.Host by lazy {
         object : com.teleflip.app.mcp.control.McpControl.Host {
             override fun screenName(): String = currentScreen.name
 
@@ -4350,6 +4382,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     else -> false
                 }
         }
+    }
+
+    private fun ensureMcpControlHostRegistered() {
+        com.teleflip.app.mcp.control.McpControl.registerHost(mcpControlHost)
+        mcpControlHostRegistered = true
+    }
 
     // CODE-01 slice 66: the Telegram-state collectors live in
     // ui/TelegramStateFlow; this delegating stub keeps the

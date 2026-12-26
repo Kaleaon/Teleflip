@@ -66,8 +66,9 @@ object ReactionMapper {
     const val MAX_AVAILABLE_REACTIONS = 27
     const val ADDED_REACTIONS_PAGE_LIMIT = 27
     const val AVAILABLE_REACTIONS_ROW_SIZE = 9
+    const val DEFAULT_REACTION_EMOJI = "👍"
 
-    private val defaultChoices: List<Pair<String, String>> =
+    val DEFAULT_REACTION_CHOICES: List<Pair<String, String>> =
         listOf(
             "👍" to "👍 Thumbs Up",
             "❤️" to "❤️ Heart",
@@ -79,7 +80,7 @@ object ReactionMapper {
             "👀" to "👀 Eyes",
         )
 
-    private val defaultLabelByKey: Map<String, String> = defaultChoices.toMap()
+    private val defaultLabelByKey: Map<String, String> = DEFAULT_REACTION_CHOICES.toMap()
 
     fun reactionKey(type: TdApi.ReactionType?): String? =
         when (type) {
@@ -259,7 +260,7 @@ object ReactionMapper {
 
     fun fallbackAvailableReactions(): AvailableReactionsResult =
         AvailableReactionsResult(
-            options = defaultChoices.map { (key, label) -> AvailableReactionOption(key = key, label = label) },
+            options = DEFAULT_REACTION_CHOICES.map { (key, label) -> AvailableReactionOption(key = key, label = label) },
             allowCustomEmoji = true,
             unavailableReason = null,
             fromFallback = true,
@@ -267,6 +268,12 @@ object ReactionMapper {
 
     fun labelForReactionKey(key: String): String = if (key == PAID_KEY) "$PAID_SYMBOL Star" else defaultLabelByKey[key] ?: key
 }
+
+fun resolveDefaultReactionEmoji(type: TdApi.ReactionType?): String =
+    (type as? TdApi.ReactionTypeEmoji)
+        ?.emoji
+        ?.takeIf { it.isNotBlank() }
+        ?: ReactionMapper.DEFAULT_REACTION_EMOJI
 
 private fun resolveAvailableLabel(
     key: String,
