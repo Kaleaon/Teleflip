@@ -9,6 +9,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.PromptDialog
+import com.teleflip.app.ui.StatusMessageDispatcher
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -27,7 +28,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -63,7 +63,7 @@ class MainActivityStarsRecoveryTest {
 
     @Before
     fun setUp() {
-        ShadowToast.reset()
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         mockClient = mock(Client::class.java)
 
@@ -115,7 +115,7 @@ class MainActivityStarsRecoveryTest {
 
         val confirmDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertTrue(confirmDialog.isShowing)
-        ShadowToast.reset()
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
 
         confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
@@ -140,8 +140,8 @@ class MainActivityStarsRecoveryTest {
         assertEquals("Top Up Stars", recoveryDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
         assertEquals("Cancel", recoveryDialog.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
         assertFalse(
-            "Should not show BALANCE_TOO_LOW toast when showing recovery dialog",
-            ShadowToast.getTextOfLatestToast().orEmpty().contains("BALANCE_TOO_LOW"),
+            "Should not show BALANCE_TOO_LOW status when showing recovery dialog",
+            StatusMessageDispatcher.latestDispatchedMessageForTesting().orEmpty().contains("BALANCE_TOO_LOW"),
         )
     }
 
@@ -154,13 +154,13 @@ class MainActivityStarsRecoveryTest {
 
         val recoveryDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertTrue(recoveryDialog.isShowing)
-        ShadowToast.reset()
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
 
         recoveryDialog.findViewById<Button>(R.id.btn_prompt_negative).performClick()
         ShadowLooper.idleMainLooper()
 
         assertFalse(recoveryDialog.isShowing)
-        assertNull("Canceling should not show error toast", ShadowToast.getTextOfLatestToast())
+        assertNull("Canceling should not show error status", StatusMessageDispatcher.latestDispatchedMessageForTesting())
         assertTrue("Media remains locked", lockedMediaMessage.isPaidMediaLocked)
         assertTrue("Should not open PremiumBot when canceled", requests.none { it is TdApi.SearchPublicChat })
     }
@@ -205,13 +205,13 @@ class MainActivityStarsRecoveryTest {
 
         invokeShowPaidMediaUnlockConfirmation(lockedMediaMessage)
         val confirmDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
-        ShadowToast.reset()
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
 
         confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
         ShadowLooper.idleMainLooper()
 
         val latestDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertFalse("Non-balance errors should not open a recovery dialog", latestDialog.isShowing)
-        assertEquals("INTERNAL_SERVER_ERROR", ShadowToast.getTextOfLatestToast())
+        assertEquals("INTERNAL_SERVER_ERROR", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 }

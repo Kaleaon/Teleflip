@@ -233,6 +233,7 @@ class MediaStorePickerIntegrationTest {
             anyBoolean(),
             anyLong(),
             anyLong(),
+            anyBoolean(),
         )
         val stagedFile = File(pathCaptor.value)
         assertTrue(stagedFile.exists())
@@ -275,6 +276,7 @@ class MediaStorePickerIntegrationTest {
             anyLong(),
             anyBoolean(),
             anyLong(),
+            anyBoolean(),
         )
         val stagedFile = File(pathCaptor.value)
         assertTrue(stagedFile.exists())
@@ -331,6 +333,7 @@ class MediaStorePickerIntegrationTest {
             anyLong(),
             anyBoolean(),
             anyLong(),
+            anyBoolean(),
         )
         assertArrayEquals(photoPayload, File(photoCaptor.value).readBytes())
 

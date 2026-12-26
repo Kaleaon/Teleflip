@@ -315,6 +315,7 @@ class ConversationMenus(
                         replyToMessageId = host.activeReplyMessageId(),
                         isViewOnce = selection.isViewOnce,
                         paidMessageStarCount = paidStarCount,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
                     )
                     if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
                     notify(formatMediaDeliveryToast("photo", item.name, selection), false)
@@ -332,6 +333,8 @@ class ConversationMenus(
                 normalLabel = "📷 Send Photo",
                 allowSpoiler = true,
                 allowViewOnce = true,
+                allowCaptionAbove = caption.isNotEmpty(),
+                captionPreview = caption,
                 onSelected = dispatch,
             )
         } else {

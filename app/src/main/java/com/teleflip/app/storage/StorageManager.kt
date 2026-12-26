@@ -152,6 +152,7 @@ object StorageManager {
                         ?: com.teleflip.app.telegram.TelegramManager.getInstanceOrNull()?.getChatCacheMaxBytes()
                 }
                 runCatching { VideoNoteCachePruner.pruneCache(appContext) }
+                runCatching { VoiceRecordingCachePruner.pruneCache(appContext) }
             }
         }
     }
