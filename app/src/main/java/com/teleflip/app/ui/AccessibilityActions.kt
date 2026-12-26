@@ -11,6 +11,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.telegram.TelegramManager
 
 /** Host seams back into `MainActivity` for [AccessibilityActions]. */
+@Suppress("ComplexInterface")
 interface AccessibilityActionsHost {
     fun openConversation(chat: ChatModel)
 
@@ -21,6 +22,8 @@ interface AccessibilityActionsHost {
     fun jumpToQuotedMessage(quotedMessageId: Long): Boolean
 
     fun showReactionPicker(msg: MessageModel)
+
+    fun deleteMessageWithUndo(msg: MessageModel)
 
     fun transcribeVoice(msg: MessageModel)
 
@@ -106,8 +109,7 @@ class AccessibilityActions(
                 }
             }
             R.id.action_message_delete -> {
-                telegramManager.deleteMessage(msg.chatId, msg.id)
-                notify("Message deleted", false)
+                host.deleteMessageWithUndo(msg)
                 true
             }
             R.id.action_message_transcribe -> {

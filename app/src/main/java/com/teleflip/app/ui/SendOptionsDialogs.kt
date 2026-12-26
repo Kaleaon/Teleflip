@@ -1,16 +1,23 @@
 package com.teleflip.app.ui
 
+import android.os.Build
 import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.media.MediaStoreMediaScanner
+import com.teleflip.app.media.PickedMediaItem
 import com.teleflip.app.media.RecentAttachmentScanner
+import com.teleflip.app.media.stagePickedMediaPath
+import com.teleflip.app.model.AvailableMessageSender
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.ScheduleSendPolicy
+import com.teleflip.app.model.SendAsPolicy
 import com.teleflip.app.report.CoroutineFailureHandler
+import com.teleflip.app.storage.LegacyPublicStorage
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,36 +83,55 @@ class SendOptionsDialogs(
     private val host: SendOptionsHost,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
-    internal var scanRecentVideos: suspend (List<File?>, Set<String>) -> List<File> = { dirs, allowedExts ->
+    private val defaultLegacyVideoScanner: suspend (List<File?>, Set<String>) -> List<File> = { dirs, allowedExts ->
         RecentAttachmentScanner.scanRecentFiles(roots = dirs, allowedExtensions = allowedExts)
     }
 
+    internal var scanRecentVideos: suspend (List<File?>, Set<String>) -> List<File> =
+        defaultLegacyVideoScanner
+
+    internal var scanRecentMediaStoreVideos: suspend (Set<String>) -> List<PickedMediaItem> = { allowedExts ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStoreMediaScanner.scanRecentVideosOrGifs(activity, allowedExts)
+        } else {
+            emptyList()
+        }
+    }
+
     fun showSendOptionsMenu(chat: ChatModel) {
+        val currentChat = latestChat(chat)
         val options = mutableListOf<MenuOption>()
         options.add(
             MenuOption(1, "🔕 Send Silently") {
-                host.dispatchOutbound(chat, disableNotification = true)
+                host.dispatchOutbound(currentChat, disableNotification = true)
             },
         )
         options.add(
             MenuOption(2, "📅 Schedule Message") {
-                showScheduleTimePickerMenu(chat) { schedulingState ->
-                    host.dispatchOutbound(chat, schedulingState = schedulingState)
+                showScheduleTimePickerMenu(currentChat) { schedulingState ->
+                    host.dispatchOutbound(currentChat, schedulingState = schedulingState)
                 }
             },
         )
         options.add(
             MenuOption(3, "✉️ Send Normally") {
-                host.dispatchOutbound(chat, disableNotification = false)
+                host.dispatchOutbound(currentChat, disableNotification = false)
             },
         )
+        if (currentChat.hasMessageSenderChoice) {
+            options.add(
+                MenuOption(options.size + 1, SendAsPolicy.menuLabel(currentChat)) {
+                    showSendAsPicker(currentChat)
+                },
+            )
+        }
         // B2 step 2: offer the bare-link send only when the draft
         // holds a link TDLib would preview (never while editing).
         val draft = host.draftText()
         if (LinkPreviewSendPolicy.shouldOfferNoPreview(draft, host.isEditing())) {
             options.add(
                 MenuOption(options.size + 1, "🔗 Send Without Link Preview") {
-                    host.dispatchOutbound(chat, disableLinkPreview = true)
+                    host.dispatchOutbound(currentChat, disableLinkPreview = true)
                 },
             )
         }
@@ -120,12 +146,74 @@ class SendOptionsDialogs(
         ) {
             options.add(
                 MenuOption(options.size + 1, "✨ Send With Message Effect...") {
-                    showMessageEffectPicker(chat)
+                    showMessageEffectPicker(currentChat)
                 },
             )
         }
         OptionsMenuDialog(activity, "Send Options", options).show()
     }
+
+    fun showSendAsPicker(chat: ChatModel) {
+        val currentChat = latestChat(chat)
+        telegramManager.getChatAvailableMessageSenders(currentChat.id) { senders, error ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (error != null) {
+                    notify(error, true)
+                    return@runOnUiThread
+                }
+                if (senders.isNullOrEmpty()) {
+                    notify("No selectable message senders available", true)
+                    return@runOnUiThread
+                }
+                val refreshedChat = latestChat(currentChat)
+                val userIsPremium = telegramManager.currentUserIsPremium
+                val activeIndex = SendAsPolicy.activeIndex(refreshedChat, senders)
+                val options =
+                    senders.mapIndexed { index, sender ->
+                        val isActive = index == activeIndex
+                        MenuOption(
+                            id = index + 1,
+                            title = SendAsPolicy.rowTitle(sender, isActive),
+                            subtitle = SendAsPolicy.rowSubtitle(sender, isActive),
+                        ) {
+                            handleSendAsSelection(refreshedChat, sender, isActive, userIsPremium)
+                        }
+                    }
+                val dialog = OptionsMenuDialog(activity, "Send As", options)
+                dialog.subtitleBanner = SendAsPolicy.bannerText(refreshedChat, senders)
+                dialog.initialFocusIndex = activeIndex.coerceAtLeast(0)
+                dialog.show()
+            }
+        }
+    }
+
+    private fun handleSendAsSelection(
+        chat: ChatModel,
+        sender: AvailableMessageSender,
+        isActive: Boolean,
+        userIsPremium: Boolean,
+    ) {
+        if (sender.needsPremium && !userIsPremium) {
+            notify("Posting as ${sender.displayName} requires Telegram Premium", true)
+            return
+        }
+        if (isActive) {
+            notify("Already sending as ${sender.displayName}", false)
+            return
+        }
+        telegramManager.setChatMessageSender(chat.id, sender) { ok, error ->
+            activity.runOnUiThread {
+                if (ok) {
+                    notify("Sending as ${sender.displayName}", false)
+                } else {
+                    notify(error ?: "Unable to change sender", true)
+                }
+            }
+        }
+    }
+
+    private fun latestChat(chat: ChatModel): ChatModel = telegramManager.chats?.value?.firstOrNull { it.id == chat.id } ?: chat
 
     /**
      * B13 slice 2: D-pad list of the effects TDLib says Joe can
@@ -458,12 +546,6 @@ class SendOptionsDialogs(
     }
 
     fun showSendVideoOrGifPicker(chat: ChatModel) {
-        val searchDirs =
-            listOf(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            )
         val allowedExts = VIDEO_OR_GIF_EXTENSIONS
         val browseOption =
             MenuOption(1, "📂 Browse System Videos / GIFs...") {
@@ -481,18 +563,18 @@ class SendOptionsDialogs(
         dialog.show()
         scanJob =
             activity.lifecycleScope.launch(CoroutineFailureHandler.handler("SendOptionsDialogs")) {
-                val recentFiles =
+                val recentItems =
                     withContext(Dispatchers.IO) {
-                        scanRecentVideos(searchDirs, allowedExts)
+                        loadRecentVideos(allowedExts)
                     }
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
                 val options = mutableListOf(browseOption)
-                recentFiles.forEach { file ->
-                    val isGif = file.extension.equals("gif", ignoreCase = true)
+                recentItems.forEach { item ->
+                    val isGif = item.extension.equals("gif", ignoreCase = true)
                     val icon = if (isGif) "🎞️" else "📹"
                     options.add(
-                        MenuOption(options.size + 1, "$icon ${file.name}") {
-                            showVideoOrGifSendOptions(chat, file.absolutePath, file.name, isGif, caption)
+                        MenuOption(options.size + 1, "$icon ${item.name}") {
+                            showVideoOrGifSendOptions(chat, item, isGif, caption)
                         },
                     )
                 }
@@ -500,10 +582,22 @@ class SendOptionsDialogs(
             }
     }
 
+    private suspend fun loadRecentVideos(allowedExts: Set<String>): List<PickedMediaItem> {
+        if (scanRecentVideos === defaultLegacyVideoScanner && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return scanRecentMediaStoreVideos(allowedExts)
+        }
+        val searchDirs =
+            LegacyPublicStorage.publicDirectories(
+                Environment.DIRECTORY_MOVIES,
+                Environment.DIRECTORY_DCIM,
+                Environment.DIRECTORY_DOWNLOADS,
+            )
+        return scanRecentVideos(searchDirs, allowedExts).map(PickedMediaItem::fromFile)
+    }
+
     private fun showVideoOrGifSendOptions(
         chat: ChatModel,
-        filePath: String,
-        fileName: String,
+        item: PickedMediaItem,
         isGif: Boolean,
         caption: String,
     ) {
@@ -520,37 +614,39 @@ class SendOptionsDialogs(
             captionPreview = caption,
         ) { selection ->
             confirmPaidSend(chat) { paidStarCount ->
-                if (isGif) {
-                    telegramManager.sendAnimation(
-                        chat.id,
-                        filePath,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = host.activeReplyMessageId(),
-                        paidMessageStarCount = paidStarCount,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
-                } else {
-                    telegramManager.sendVideo(
-                        chat.id,
-                        filePath,
-                        0,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = host.activeReplyMessageId(),
-                        isViewOnce = selection.isViewOnce,
-                        paidMessageStarCount = paidStarCount,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
-                }
-                notify(formatMediaDeliveryToast(kind, fileName, selection), false)
-                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                if (caption.isNotEmpty()) {
-                    host.clearDraft()
+                stagePickedMediaPath(activity, "SendOptionsDialogs", item, notify) { filePath ->
+                    if (isGif) {
+                        telegramManager.sendAnimation(
+                            chat.id,
+                            filePath,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                        )
+                    } else {
+                        telegramManager.sendVideo(
+                            chat.id,
+                            filePath,
+                            0,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            isViewOnce = selection.isViewOnce,
+                            paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                        )
+                    }
+                    notify(formatMediaDeliveryToast(kind, item.name, selection), false)
+                    if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                    if (caption.isNotEmpty()) {
+                        host.clearDraft()
+                    }
                 }
             }
         }

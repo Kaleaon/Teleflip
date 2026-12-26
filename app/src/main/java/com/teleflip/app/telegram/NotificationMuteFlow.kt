@@ -358,9 +358,8 @@ class NotificationMuteFlow(
     ) {
         val client = tdClient()
         if (client == null) {
-            val errMsg = "TDLib is not initialized"
-            reportOperationError(errMsg)
-            onResult?.invoke(false, errMsg)
+            reportOperationError("TDLib is not initialized")
+            onResult?.invoke(false, TelegramCallbackErrors.notInitialized("NotificationMuteFlow.setScopeNotificationSettings"))
             return
         }
         val previousCached = scopeSettingsCache[scopeType.constructor]?.let { copyScopeSettings(it) }
@@ -432,9 +431,8 @@ class NotificationMuteFlow(
     ) {
         val client = tdClient()
         if (client == null) {
-            val errMsg = "TDLib is not initialized"
-            reportOperationError(errMsg)
-            onResult(emptyList(), errMsg)
+            reportOperationError("TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("NotificationMuteFlow.getChatNotificationSettingsExceptions"))
             return
         }
         client.send(TdApi.GetChatNotificationSettingsExceptions(scopeType, compareSound)) { obj ->
@@ -550,9 +548,8 @@ class NotificationMuteFlow(
     fun resetAllNotificationSettings(onResult: ((Boolean, String?) -> Unit)? = null) {
         val client = tdClient()
         if (client == null) {
-            val errMsg = "TDLib is not initialized"
-            reportOperationError(errMsg)
-            onResult?.invoke(false, errMsg)
+            reportOperationError("TDLib is not initialized")
+            onResult?.invoke(false, TelegramCallbackErrors.notInitialized("NotificationMuteFlow.resetAllNotificationSettings"))
             return
         }
         client.send(TdApi.ResetAllNotificationSettings()) { obj ->
@@ -604,6 +601,34 @@ class NotificationMuteFlow(
             customSoundUri = getChatSoundUri(chatId),
             onResult = onResult,
         )
+    }
+
+    fun setChatsNotificationMute(
+        chatIds: Collection<Long>,
+        muteForSeconds: Int,
+        onResult: ((succeeded: Int, failed: Int) -> Unit)? = null,
+    ) {
+        val uniqueIds = chatIds.distinct()
+        if (uniqueIds.isEmpty()) {
+            onResult?.invoke(0, 0)
+            return
+        }
+        val targetMuted = muteForSeconds > 0
+        val remaining = java.util.concurrent.atomic.AtomicInteger(uniqueIds.size)
+        val succeeded = java.util.concurrent.atomic.AtomicInteger(0)
+        val failed = java.util.concurrent.atomic.AtomicInteger(0)
+        uniqueIds.forEach { chatId ->
+            setChatNotificationMute(chatId, muteForSeconds) { isNowMuted ->
+                if (isNowMuted == targetMuted) {
+                    succeeded.incrementAndGet()
+                } else {
+                    failed.incrementAndGet()
+                }
+                if (remaining.decrementAndGet() == 0) {
+                    onResult?.invoke(succeeded.get(), failed.get())
+                }
+            }
+        }
     }
 
     fun setChatNotificationSettings(

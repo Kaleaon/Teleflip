@@ -32,9 +32,18 @@ sealed class PendingUndoAction {
         val wasPinned: Boolean = false,
     ) : PendingUndoAction()
 
+    data class ArchiveChats(
+        val chats: List<ArchiveChat>,
+    ) : PendingUndoAction()
+
     data class DeleteFolder(
         val folderId: Int,
         val folderTitle: String,
+    ) : PendingUndoAction()
+
+    data class DeleteMessage(
+        val chatId: Long,
+        val messageId: Long,
     ) : PendingUndoAction()
 }
 
@@ -61,11 +70,22 @@ data class PendingUndoState(
                     }
                 is PendingUndoAction.ArchiveChat ->
                     if (seconds != null) "Archived ${action.chatTitle} (${seconds}s)" else "Archived ${action.chatTitle}"
+                is PendingUndoAction.ArchiveChats -> {
+                    val count = action.chats.size
+                    val chatWord = if (count == 1) "chat" else "chats"
+                    if (seconds != null) "Archived $count $chatWord (${seconds}s)" else "Archived $count $chatWord"
+                }
                 is PendingUndoAction.DeleteFolder ->
                     if (seconds != null) {
                         "Deleting folder ${action.folderTitle} in ${seconds}s"
                     } else {
                         "Deleting folder ${action.folderTitle}"
+                    }
+                is PendingUndoAction.DeleteMessage ->
+                    if (seconds != null) {
+                        "Deleting message in ${seconds}s"
+                    } else {
+                        "Deleting message"
                     }
             }
         }
@@ -115,6 +135,25 @@ class PendingActionUndoController(
     fun isFolderHidden(folderId: Int): Boolean {
         val action = _state.value?.action
         return action is PendingUndoAction.DeleteFolder && action.folderId == folderId
+    }
+
+    fun isMessageHidden(
+        chatId: Long,
+        messageId: Long,
+    ): Boolean {
+        val action = _state.value?.action
+        return action is PendingUndoAction.DeleteMessage &&
+            action.chatId == chatId &&
+            action.messageId == messageId
+    }
+
+    fun hiddenMessageIdForChat(chatId: Long): Long? {
+        val action = _state.value?.action
+        return if (action is PendingUndoAction.DeleteMessage && action.chatId == chatId) {
+            action.messageId
+        } else {
+            null
+        }
     }
 
     fun hasPendingAction(): Boolean = _state.value != null

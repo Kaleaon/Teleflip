@@ -38,7 +38,7 @@ class StatisticsPremiumFlow(
         onResult: (List<String>, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("StatisticsPremiumFlow"))
             return
         }
         scope.launch {
@@ -85,7 +85,7 @@ class StatisticsPremiumFlow(
         ) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(emptyList(), emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), emptyList(), TelegramCallbackErrors.notInitialized("StatisticsPremiumFlow"))
             return
         }
         scope.launch {
@@ -158,7 +158,7 @@ class StatisticsPremiumFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("StatisticsPremiumFlow"))
             return
         }
         if (prepaid.id == 0L) {
@@ -201,7 +201,7 @@ class StatisticsPremiumFlow(
      */
     fun loadPremiumStars(onResult: (List<String>, String?) -> Unit) {
         if (tdClient() == null) {
-            onResult(emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("StatisticsPremiumFlow"))
             return
         }
         scope.launch {

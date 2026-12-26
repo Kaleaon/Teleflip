@@ -11,9 +11,11 @@ import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.InChatSearchSession
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.SearchErrorReason
 import com.teleflip.app.model.SearchFilterPolicy
@@ -28,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@Suppress("LongParameterList")
 class SearchDialog(
     context: Context,
     private val telegramManager: TelegramManager,
@@ -38,6 +41,8 @@ class SearchDialog(
     private val onJumpToDate: ((epochSec: Int) -> Unit)? = null,
     private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
     private val initialQuery: String = "",
+    private val initialSearchSession: InChatSearchSession? = null,
+    private val onChatSearchSessionSelected: ((InChatSearchSession) -> Unit)? = null,
 ) : BaseDialog(context) {
     enum class SearchTab {
         CHATS,
@@ -78,7 +83,8 @@ class SearchDialog(
 
     internal var currentQuery: String = ""
     private var messageNextOffset: String = ""
-    private var chatNextFromMessageId: Long = 0L
+    internal var chatNextFromMessageId: Long = 0L
+    internal var lastChatTotalCount: Int = 0
     private var isMessageLoading: Boolean = false
     internal var isOpeningDirectChat: Boolean = false
     internal val maxResultsLimit = 50
@@ -105,16 +111,17 @@ class SearchDialog(
         )
 
         bindViewsAndHeader()
-        setupSoftkeys(
-            left = "Clear",
-            center = "Select",
-            right = "Back",
-            onLeft = { handleClearPress() },
-            onCenter = { handleCenterPress() },
-            onRight = {
-                keypadEngine?.commitCurrentChar()
-                dismiss()
-            },
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.Navigation(
+                leftLabel = "Clear",
+                centerLabel = "Select",
+                onLeft = { handleClearPress() },
+                onCenter = { handleCenterPress() },
+                onBack = {
+                    keypadEngine?.commitCurrentChar()
+                    dismiss()
+                },
+            ),
         )
 
         val engine =
@@ -134,7 +141,7 @@ class SearchDialog(
         tabContacts.setOnClickListener { selectTab(SearchTab.CONTACTS) }
         tabMessages.setOnClickListener { selectTab(SearchTab.MESSAGES) }
         bindSearchFilterButtons(this, btnFilterType, btnFilterDate, btnFilterSender, scopedChat, telegramManager, onJumpToDate)
-        updateFilterChips()
+        updateSearchFilterChips(this, btnFilterType, btnFilterDate, btnFilterSender)
         etSearchInput.doOnTextChanged { s, _, _, _ ->
             val text = s?.toString() ?: ""
             if (text != currentQuery) {
@@ -145,15 +152,22 @@ class SearchDialog(
         attachMessagePagination(rvResults, { currentTab == SearchDialog.SearchTab.MESSAGES }, ::canLoadMoreMessages, ::loadMoreMessageResults)
         keyRouter = SearchDialogKeyRouter(this)
 
-        val openMessagesTab = isChatScoped || initialQuery.isNotBlank() || currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL
-        selectTab(if (openMessagesTab) SearchTab.MESSAGES else SearchTab.CHATS)
-        if (initialQuery.isNotBlank()) {
-            currentQuery = initialQuery
-            etSearchInput.setText(initialQuery)
-            etSearchInput.setSelection(initialQuery.length)
-            triggerImmediateSearch()
+        val restoredSession = initialSearchSession?.takeIf { isChatScoped && it.chatId == scopedChat?.id }
+        if (restoredSession != null) {
+            restoreChatSearchSessionState(this, restoredSession, progressBar, messageSearchAdapter) {
+                updateSearchFilterChips(this, btnFilterType, btnFilterDate, btnFilterSender)
+            }
+        } else {
+            val openMessagesTab = isChatScoped || initialQuery.isNotBlank() || currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL
+            selectTab(if (openMessagesTab) SearchTab.MESSAGES else SearchTab.CHATS)
+            if (initialQuery.isNotBlank()) {
+                currentQuery = initialQuery
+                etSearchInput.setText(initialQuery)
+                etSearchInput.setSelection(initialQuery.length)
+                triggerImmediateSearch()
+            }
+            etSearchInput.requestFocus()
         }
-        etSearchInput.requestFocus()
     }
 
     private fun bindViewsAndHeader() {
@@ -181,16 +195,7 @@ class SearchDialog(
                 etSearchInput.requestFocus()
                 triggerImmediateSearch()
             }
-        val chat = scopedChat
-        if (chat != null) {
-            tvSearchTitle.text = "🔍 Search in ${chat.title}"
-            layoutTabs.visibility = View.GONE
-            layoutFilters.visibility = View.VISIBLE
-            btnFilterSender.visibility = if (chat.chatType != ChatType.DIRECT) View.VISIBLE else View.GONE
-        } else {
-            layoutTabs.visibility = View.VISIBLE
-            btnFilterSender.visibility = View.GONE
-        }
+        configureScopedSearchHeader(scopedChat, tvSearchTitle, layoutTabs, layoutFilters, btnFilterSender)
     }
 
     private fun setupAdapters() {
@@ -201,9 +206,8 @@ class SearchDialog(
                 isChatScoped = isChatScoped,
                 onChatSelected = { openSelectedChat(it) },
                 onMessageSelected = { result ->
-                    recentsHelper.recordQuery(currentQuery)
-                    dismiss()
-                    onMessageSelected(result.chatId, result.messageId)
+                    val resolvedIndex = messageSearchAdapter?.indexOfMessageId(result.messageId) ?: 0
+                    dispatchOpenMessageMatch(result, resolvedIndex.coerceAtLeast(0))
                 },
                 onRetryLoadMore = { retryLoadMoreMessageResults() },
             )
@@ -232,25 +236,10 @@ class SearchDialog(
 
     @Suppress("DEPRECATION")
     private fun applyFilterChange() {
-        updateFilterChips()
+        updateSearchFilterChips(this, btnFilterType, btnFilterDate, btnFilterSender)
         val text = SearchFilterPolicy.buildFilterAnnouncement(currentAttachmentFilter, currentDateBounds, currentSenderName)
         layoutFilters.announceForAccessibility(text)
         triggerImmediateSearch()
-    }
-
-    private fun updateFilterChips() {
-        btnFilterType.text = "Type: ${currentAttachmentFilter.chipLabel}"
-        btnFilterType.isSelected = currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL
-        btnFilterType.contentDescription = "Attachment filter: ${currentAttachmentFilter.spokenLabel}"
-
-        btnFilterDate.text = "Date: ${currentDateBounds.chipLabel}"
-        btnFilterDate.isSelected = currentDateBounds.isActive
-        btnFilterDate.contentDescription = "Date filter: ${currentDateBounds.spokenLabel}"
-
-        val senderLabel = currentSenderName?.takeIf { it.isNotBlank() } ?: "Any"
-        btnFilterSender.text = "Sender: $senderLabel"
-        btnFilterSender.isSelected = currentSenderUserId != null
-        btnFilterSender.contentDescription = "Sender filter: $senderLabel"
     }
 
     @Suppress("DEPRECATION")
@@ -267,7 +256,7 @@ class SearchDialog(
             currentDateBounds = SearchFilterPolicy.DateBounds()
             currentSenderUserId = null
             currentSenderName = null
-            updateFilterChips()
+            updateSearchFilterChips(this, btnFilterType, btnFilterDate, btnFilterSender)
             layoutFilters.announceForAccessibility("Filters cleared")
             triggerImmediateSearch()
         }
@@ -283,13 +272,16 @@ class SearchDialog(
 
     internal fun isFilterView(view: View?): Boolean = view == btnFilterType || view == btnFilterDate || view == btnFilterSender
 
-    fun selectTab(tab: SearchTab) {
+    fun selectTab(
+        tab: SearchTab,
+        triggerSearch: Boolean = true,
+    ) {
         val focusTarget = keyRouter.captureTabSwitchFocusTarget(currentFocus)
         val effectiveTab = if (isChatScoped) SearchTab.MESSAGES else tab
         currentTab = effectiveTab
-        tabChats.isSelected = (effectiveTab == SearchTab.CHATS)
-        tabContacts.isSelected = (effectiveTab == SearchTab.CONTACTS)
-        tabMessages.isSelected = (effectiveTab == SearchTab.MESSAGES)
+        AccessibilitySemantics.applyTabSelection(tabChats, effectiveTab == SearchTab.CHATS)
+        AccessibilitySemantics.applyTabSelection(tabContacts, effectiveTab == SearchTab.CONTACTS)
+        AccessibilitySemantics.applyTabSelection(tabMessages, effectiveTab == SearchTab.MESSAGES)
 
         layoutFilters.visibility = if (effectiveTab == SearchTab.MESSAGES) View.VISIBLE else View.GONE
 
@@ -304,7 +296,9 @@ class SearchDialog(
 
         keyRouter.restoreTabSwitchFocus(focusTarget)
 
-        triggerImmediateSearch()
+        if (triggerSearch) {
+            triggerImmediateSearch()
+        }
     }
 
     internal fun focusActiveTab() {
@@ -481,6 +475,7 @@ class SearchDialog(
                 if (requestId == searchSequence && trimmed == currentQuery.trim()) {
                     if (outcome !is SearchOutcome.Failure) {
                         chatNextFromMessageId = outcome.nextFromMessageId
+                        lastChatTotalCount = maxOf(lastChatTotalCount, outcome.totalCount)
                     }
                     onOutcome(outcome)
                 }
@@ -536,6 +531,7 @@ class SearchDialog(
         isMessageLoading = false
         messageNextOffset = ""
         chatNextFromMessageId = 0L
+        lastChatTotalCount = 0
         keyRouter.clearPendingPaginationRetry()
         messageSearchAdapter?.setLoadingMore(false)
         messageSearchAdapter?.setRetryFooter(null)
@@ -651,15 +647,26 @@ class SearchDialog(
         if (index < 0) return false
         if (currentTab == SearchTab.MESSAGES) {
             val msgItem = messageSearchAdapter?.getItemAt(index) ?: return false
-            recentsHelper.recordQuery(currentQuery)
-            dismiss()
-            onMessageSelected(msgItem.chatId, msgItem.messageId)
+            dispatchOpenMessageMatch(msgItem, index)
             return true
         }
         val chatItem = chatAdapter?.getItemAt(index) ?: return false
         openSelectedChat(chatItem)
         return true
     }
+
+    private fun dispatchOpenMessageMatch(
+        result: MessageSearchResult,
+        index: Int,
+    ) = handleOpenMessageMatch(
+        this,
+        scopedChat,
+        messageSearchAdapter?.currentItems().orEmpty(),
+        result,
+        index,
+        onChatSearchSessionSelected,
+        onMessageSelected,
+    )
 
     private fun openSelectedChat(chat: ChatModel) = openSelectedSearchChat(this, telegramManager, chat, onChatSelected)
 
@@ -837,4 +844,124 @@ private fun attachMessagePagination(
             }
         },
     )
+}
+
+private fun configureScopedSearchHeader(
+    scopedChat: ChatModel?,
+    tvSearchTitle: TextView,
+    layoutTabs: View,
+    layoutFilters: View,
+    btnFilterSender: View,
+) {
+    if (scopedChat != null) {
+        tvSearchTitle.text = "🔍 Search in ${scopedChat.title}"
+        layoutTabs.visibility = View.GONE
+        layoutFilters.visibility = View.VISIBLE
+        btnFilterSender.visibility = if (scopedChat.chatType != ChatType.DIRECT) View.VISIBLE else View.GONE
+    } else {
+        layoutTabs.visibility = View.VISIBLE
+        btnFilterSender.visibility = View.GONE
+    }
+}
+
+private fun restoreChatSearchSessionState(
+    dialog: SearchDialog,
+    session: InChatSearchSession,
+    progressBar: ProgressBar,
+    messageSearchAdapter: MessageSearchResultAdapter?,
+    onUpdateFilterChips: () -> Unit,
+) {
+    dialog.currentAttachmentFilter = session.attachmentFilter
+    dialog.currentDateBounds = session.dateBounds
+    dialog.currentSenderUserId = session.senderUserId
+    dialog.currentSenderName = session.senderName
+    dialog.currentQuery = session.query
+    dialog.chatNextFromMessageId = session.nextFromMessageId
+    dialog.lastChatTotalCount = session.totalCount
+    onUpdateFilterChips()
+    dialog.etSearchInput.setText(session.query)
+    dialog.etSearchInput.setSelection(session.query.length)
+    dialog.selectTab(SearchDialog.SearchTab.MESSAGES, triggerSearch = false)
+    dialog.recentsHelper.hideAll()
+    dialog.errorHelper.hideAllStatus()
+    progressBar.visibility = View.GONE
+    messageSearchAdapter?.submitList(session.results)
+    if (session.results.isNotEmpty()) {
+        val targetIdx = session.currentIndex.coerceIn(0, session.results.lastIndex)
+        dialog.rvResults.scrollToPosition(targetIdx)
+        dialog.rvResults.post {
+            dialog.rvResults.findViewHolderForAdapterPosition(targetIdx)?.itemView?.requestFocus()
+                ?: dialog.etSearchInput.requestFocus()
+        }
+    } else {
+        dialog.etSearchInput.requestFocus()
+    }
+}
+
+private fun buildInChatSearchSession(
+    dialog: SearchDialog,
+    chatId: Long,
+    loadedItems: List<MessageSearchResult>,
+    selectedResult: MessageSearchResult,
+    selectedIndex: Int,
+): InChatSearchSession {
+    val items = loadedItems.ifEmpty { listOf(selectedResult) }
+    val resolvedIndex =
+        if (selectedIndex in items.indices && items[selectedIndex].messageId == selectedResult.messageId) {
+            selectedIndex
+        } else {
+            items.indexOfFirst { it.messageId == selectedResult.messageId }.coerceAtLeast(0)
+        }
+    return InChatSearchSession(
+        chatId = chatId,
+        query = dialog.currentQuery.trim(),
+        attachmentFilter = dialog.currentAttachmentFilter,
+        dateBounds = dialog.currentDateBounds,
+        senderUserId = dialog.currentSenderUserId,
+        senderName = dialog.currentSenderName,
+        results = items,
+        currentIndex = resolvedIndex,
+        nextFromMessageId = dialog.chatNextFromMessageId,
+        totalCount = maxOf(dialog.lastChatTotalCount, items.size),
+    )
+}
+
+private fun updateSearchFilterChips(
+    dialog: SearchDialog,
+    btnFilterType: TextView,
+    btnFilterDate: TextView,
+    btnFilterSender: TextView,
+) {
+    btnFilterType.text = "Type: ${dialog.currentAttachmentFilter.chipLabel}"
+    btnFilterType.isSelected = dialog.currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL
+    btnFilterType.contentDescription = "Attachment filter: ${dialog.currentAttachmentFilter.spokenLabel}"
+
+    btnFilterDate.text = "Date: ${dialog.currentDateBounds.chipLabel}"
+    btnFilterDate.isSelected = dialog.currentDateBounds.isActive
+    btnFilterDate.contentDescription = "Date filter: ${dialog.currentDateBounds.spokenLabel}"
+
+    val senderLabel = dialog.currentSenderName?.takeIf { it.isNotBlank() } ?: "Any"
+    btnFilterSender.text = "Sender: $senderLabel"
+    btnFilterSender.isSelected = dialog.currentSenderUserId != null
+    btnFilterSender.contentDescription = "Sender filter: $senderLabel"
+}
+
+private fun handleOpenMessageMatch(
+    dialog: SearchDialog,
+    scopedChat: ChatModel?,
+    loadedItems: List<MessageSearchResult>,
+    result: MessageSearchResult,
+    index: Int,
+    onChatSearchSessionSelected: ((InChatSearchSession) -> Unit)?,
+    onMessageSelected: (chatId: Long, messageId: Long) -> Unit,
+) {
+    dialog.recentsHelper.recordQuery(dialog.currentQuery)
+    if (scopedChat != null && onChatSearchSessionSelected != null) {
+        val session = buildInChatSearchSession(dialog, scopedChat.id, loadedItems, result, index)
+        dialog.dismiss()
+        onChatSearchSessionSelected(session)
+        return
+    }
+    dialog.dismiss()
+    onMessageSelected(result.chatId, result.messageId)
 }

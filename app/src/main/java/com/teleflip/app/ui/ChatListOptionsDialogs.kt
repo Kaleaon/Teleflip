@@ -7,6 +7,7 @@ import com.teleflip.app.model.AccountListLabels
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.telegram.TelegramManager
 
@@ -41,6 +42,12 @@ interface ChatListChatHost {
     fun unreadChatsInActiveTab(): List<ChatModel> = emptyList()
 
     fun activeTabName(): String = "All"
+
+    fun enterSelectionMode(initialChat: ChatModel? = null) {}
+
+    fun exitSelectionMode() {}
+
+    fun archiveOrUnarchiveChats(chats: List<ChatModel>) {}
 }
 
 /** The two host seams, grouped (detekt interface thresholds). */
@@ -80,6 +87,22 @@ class ChatListOptionsDialogs(
     private val holders: ChatListMenuHolders,
     private val hosts: ChatListOptionsHosts,
 ) {
+    private val batchActionsDialogs by lazy {
+        ChatListBatchActionsDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+            activeChatListTarget = { hosts.chat.activeChatListTarget() },
+            archiveOrUnarchiveChats = { chats -> hosts.chat.archiveOrUnarchiveChats(chats) },
+            exitSelectionMode = { hosts.chat.exitSelectionMode() },
+        )
+    }
+
+    fun showBatchChatActionsMenu(selectedChats: List<ChatModel>) {
+        batchActionsDialogs.showBatchActionsMenu(selectedChats)
+    }
+
     private fun requireNonBlankNewChatInput(
         raw: String,
         errorMessage: String,
@@ -104,14 +127,18 @@ class ChatListOptionsDialogs(
                         if (chat != null) {
                             hosts.nav.openConversation(chat)
                         } else {
-                            notify(err ?: "Could not open chat", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not open chat"), true)
                         }
                     }
                 }
             },
             onOpenSavedMessages = {
                 telegramManager.openSavedMessages { savedChat, error ->
-                    if (savedChat != null) hosts.nav.openConversation(savedChat) else notify(error ?: "Could not open Saved Messages", true)
+                    if (savedChat != null) {
+                        hosts.nav.openConversation(savedChat)
+                    } else {
+                        notify(UserErrorFormatter.formatCallbackError(error, "Could not open Saved Messages"), true)
+                    }
                 }
             },
             onCreateGroup = { title ->
@@ -121,7 +148,7 @@ class ChatListOptionsDialogs(
                             notify("Created group: ${groupChat.title}", false)
                             hosts.nav.openConversation(groupChat)
                         } else {
-                            notify(err ?: "Could not create group", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not create group"), true)
                         }
                     }
                 }
@@ -133,7 +160,7 @@ class ChatListOptionsDialogs(
                             notify("Created channel: ${channelChat.title}", false)
                             hosts.nav.openConversation(channelChat)
                         } else {
-                            notify(err ?: "Could not create channel", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not create channel"), true)
                         }
                     }
                 }
@@ -145,7 +172,7 @@ class ChatListOptionsDialogs(
                             notify("🔒 Secret Chat started with ${secretChat.title}", false)
                             hosts.nav.openConversation(secretChat)
                         } else {
-                            notify(err ?: "Could not start Secret Chat", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not start Secret Chat"), true)
                         }
                     }
                 }
@@ -174,11 +201,20 @@ class ChatListOptionsDialogs(
                     showFocusedChatOptionsMenu(focusedChat)
                 },
             )
+            options.add(
+                MenuOption(options.size + 1, "☑ Select Chats") {
+                    hosts.chat.enterSelectionMode(null)
+                },
+            )
         }
         options.add(
             MenuOption(options.size + 1, "⭐ Saved Messages") {
                 telegramManager.openSavedMessages { savedChat, error ->
-                    if (savedChat != null) hosts.nav.openConversation(savedChat) else notify(error ?: "Could not open Saved Messages", true)
+                    if (savedChat != null) {
+                        hosts.nav.openConversation(savedChat)
+                    } else {
+                        notify(UserErrorFormatter.formatCallbackError(error, "Could not open Saved Messages"), true)
+                    }
                 }
             },
         )
@@ -305,6 +341,11 @@ class ChatListOptionsDialogs(
         options.add(
             MenuOption(options.size + 1, ChatDeletionPolicy.deleteMenuLabel(focusedChat)) {
                 hosts.chat.showDeleteChat(focusedChat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "☑ Select Multiple Chats") {
+                hosts.chat.enterSelectionMode(focusedChat)
             },
         )
         options.add(
@@ -482,7 +523,7 @@ class ChatListOptionsDialogs(
                     if (err is java.util.concurrent.CancellationException) {
                         notify("Chat export cancelled", false)
                     } else {
-                        notify(err.message ?: "Chat export failed", true)
+                        notify(UserErrorFormatter.formatCallbackError(err, "Chat export failed"), true)
                     }
                 }
             },

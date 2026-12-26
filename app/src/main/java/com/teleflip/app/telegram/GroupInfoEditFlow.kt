@@ -38,7 +38,7 @@ class GroupInfoEditFlow(
         onResult: (GroupInfoEditPolicy.Info?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("GroupInfoEditFlow"))
             return
         }
         scope.launch {
@@ -220,7 +220,7 @@ class GroupInfoEditFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupInfoEditFlow"))
             return
         }
         scope.launch {
@@ -261,7 +261,7 @@ class GroupInfoEditFlow(
             return
         }
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupInfoEditFlow"))
             return
         }
         scope.launch {
@@ -292,7 +292,7 @@ class GroupInfoEditFlow(
             return
         }
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupInfoEditFlow"))
             return
         }
         scope.launch {
@@ -317,7 +317,7 @@ class GroupInfoEditFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupInfoEditFlow"))
             return
         }
         scope.launch {
