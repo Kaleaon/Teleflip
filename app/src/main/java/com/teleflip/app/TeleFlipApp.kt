@@ -18,6 +18,7 @@ import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.notifications.NotificationHelper
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
+import com.teleflip.app.security.CredentialStore
 import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.StorageManager
@@ -68,6 +69,7 @@ class TeleFlipApp : Application() {
         ApplicationLoader.applicationContext = this
         com.teleflip.app.storage.FallbackMediaResolver.applicationContext = this
         StorageManager.warmCacheAsync(this)
+        CredentialStore.warmPasscodeHashAsync(this)
         NotificationHelper.ensureChannels(this)
 
         // Daily self-update check (1.0.7): KEEP means one schedule only.
