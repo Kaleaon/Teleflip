@@ -330,4 +330,58 @@ class VoiceModelSettingsTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun detachLabelUpdaterCancelsPendingRefreshAndStopsCallbackUpdates() {
+        val activity = createActivity()
+        val ioDispatcher = StandardTestDispatcher()
+        var modelOnDisk = true
+        var readyChecks = 0
+        val labels = mutableListOf<String>()
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val settings =
+            VoiceModelSettings(
+                activity = activity,
+                notify = { msg, err -> notifications.add(msg to err) },
+                ioDispatcher = ioDispatcher,
+                isModelReady = {
+                    readyChecks++
+                    modelOnDisk
+                },
+                deleteModel = { modelOnDisk = false },
+            )
+
+        // Detaching before refresh executes prevents callback invocation
+        settings.refreshModelState { labels.add(it) }
+        settings.detachLabelUpdater()
+        ioDispatcher.scheduler.advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, readyChecks)
+        assertTrue(labels.isEmpty())
+
+        // Re-attach, prime cache, start delete, then detach mid-delete:
+        // delete still completes in background, updates cached state, and notifies,
+        // without invoking the detached label callback.
+        settings.refreshModelState { labels.add(it) }
+        ioDispatcher.scheduler.advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, readyChecks)
+
+        ShadowDialog.reset()
+        settings.onSettingsClick { labels.add(it) }
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        val labelsBeforeDetach = labels.size
+
+        settings.detachLabelUpdater()
+        ioDispatcher.scheduler.advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(labelsBeforeDetach, labels.size)
+        assertEquals(
+            VoskModelPolicy.settingsLabel(VoskModelPolicy.State.NOT_DOWNLOADED),
+            settings.settingsLabel(),
+        )
+        assertEquals(listOf("Voice model deleted" to false), notifications)
+    }
 }

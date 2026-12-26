@@ -79,6 +79,14 @@ class VoiceModelSettings(
             }
     }
 
+    fun detachLabelUpdater() {
+        updateLabel = null
+        readyCheckJob?.cancel()
+        readyCheckJob = null
+        clickResolveJob?.cancel()
+        clickResolveJob = null
+    }
+
     fun onSettingsClick(updateLabel: (String) -> Unit) {
         this.updateLabel = updateLabel
         when {

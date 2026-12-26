@@ -382,6 +382,7 @@ class SettingsRenderFlow(
         val voiceModel = dialogsA.voiceModelSettings()
         btnVoiceModel?.text = voiceModel.settingsLabel()
         if (btnVoiceModel != null) {
+            binding.onUnbindVoiceModel = { voiceModel.detachLabelUpdater() }
             voiceModel.refreshModelState { label -> btnVoiceModel.text = label }
         }
         btnVoiceModel?.setOnClickListener {

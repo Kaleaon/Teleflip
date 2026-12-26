@@ -213,6 +213,7 @@ class SettingsBinding(
     var proxyLabelJob: Job? = null
     var mcpLabelJob: Job? = null
     var mcpControlDialog: McpControlDialog? = null
+    var onUnbindVoiceModel: (() -> Unit)? = null
 
     override fun commitInputEngines() {
         settingsInputEngines.values.forEach { it.commitCurrentChar() }
@@ -221,6 +222,8 @@ class SettingsBinding(
     override fun unbind() {
         if (isUnbound) return
         isUnbound = true
+        onUnbindVoiceModel?.invoke()
+        onUnbindVoiceModel = null
         mcpControlDialog?.let { dialog ->
             if (dialog.isShowing) {
                 dialog.dismiss()
