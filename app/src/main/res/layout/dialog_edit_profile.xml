@@ -94,7 +94,7 @@
                 android:layout_height="wrap_content"
                 android:text="Leave blank to remove handle"
                 android:textColor="?attr/tfTextHint"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:layout_marginBottom="8dp" />
 
             <com.teleflip.app.ui.LabeledInputView
@@ -127,7 +127,7 @@
                 android:layout_height="wrap_content"
                 android:text="YYYY-MM-DD or MM-DD"
                 android:textColor="?attr/tfTextHint"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:layout_marginBottom="8dp" />
 
             <Button
