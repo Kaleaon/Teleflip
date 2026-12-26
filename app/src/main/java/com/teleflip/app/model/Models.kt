@@ -2407,6 +2407,7 @@ data class StickerItem(
     val emoji: String = "",
     val filePath: String? = null,
     val setName: String = "",
+    val customEmojiId: Long = 0L,
 )
 
 data class StickerSetModel(

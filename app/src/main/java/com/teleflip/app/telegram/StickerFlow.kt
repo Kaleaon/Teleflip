@@ -175,12 +175,23 @@ class StickerFlow(
     }
 
     fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) {
+        loadInstalledStickerSetsByType(TdApi.StickerTypeRegular(), onResult)
+    }
+
+    fun loadInstalledCustomEmojiSets(onResult: (List<StickerSetModel>) -> Unit) {
+        loadInstalledStickerSetsByType(TdApi.StickerTypeCustomEmoji(), onResult)
+    }
+
+    private fun loadInstalledStickerSetsByType(
+        stickerType: TdApi.StickerType,
+        onResult: (List<StickerSetModel>) -> Unit,
+    ) {
         val client = tdClient()
         if (client == null) {
             onResult(emptyList())
             return
         }
-        client.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular())) { obj ->
+        client.send(TdApi.GetInstalledStickerSets(stickerType)) { obj ->
             if (obj is TdApi.StickerSets) {
                 val setIds = obj.sets.map { it.id }.toLongArray()
                 if (setIds.isEmpty()) {
@@ -197,7 +208,11 @@ class StickerFlow(
                         }
                     },
                     onComplete = {
-                        val snapshot = synchronized(resultSets) { resultSets.toList() }
+                        val orderById = setIds.withIndex().associate { (index, id) -> id to index }
+                        val snapshot =
+                            synchronized(resultSets) {
+                                resultSets.sortedBy { orderById[it.id] ?: Int.MAX_VALUE }
+                            }
                         scope.launch(Dispatchers.Main) {
                             onResult(snapshot)
                         }
@@ -558,6 +573,7 @@ class StickerFlow(
                     emoji = st.emoji.orEmpty(),
                     filePath = localPath,
                     setName = title,
+                    customEmojiId = (st.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: 0L,
                 )
             }
         return StickerSetModel(
@@ -618,6 +634,39 @@ class StickerFlow(
             scope.launch(Dispatchers.Main) { onResult(items) }
         }
     }
+
+    /**
+     * Keyword Unicode emoji search via TDLib's `searchEmojis`.
+     */
+    fun searchEmojis(
+        query: String,
+        onResult: (List<String>) -> Unit,
+    ) {
+        val client = tdClient()
+        val normalized = MediaSearchPolicy.normalizeQuery(query)
+        if (client == null || normalized.isEmpty()) {
+            onResult(emptyList())
+            return
+        }
+        val request = TdApi.SearchEmojis(normalized, arrayOf("en"))
+        client.send(request) { obj ->
+            val emojis =
+                when (obj) {
+                    is TdApi.EmojiKeywords ->
+                        obj.emojiKeywords
+                            .orEmpty()
+                            .mapNotNull { it.emoji?.takeIf { glyph -> glyph.isNotBlank() } }
+                            .distinct()
+                    is TdApi.Emojis ->
+                        obj.emojis
+                            .orEmpty()
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                    else -> emptyList()
+                }
+            scope.launch(Dispatchers.Main) { onResult(emojis) }
+        }
+    }
 }
 
 private const val MAX_CONCURRENT_STICKER_SET_FETCHES = 4
@@ -635,6 +684,7 @@ private fun mapCustomEmojiSticker(
         emoji = if (st.emoji.isNotBlank()) st.emoji else "✨",
         filePath = localPath,
         setName = setName,
+        customEmojiId = customEmojiIdOf(st),
     )
 }
 

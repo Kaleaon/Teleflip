@@ -38,6 +38,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.SavedMessagesPolicy
+import com.teleflip.app.model.StickerItem
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.PhoneNumberFormat
@@ -130,6 +131,7 @@ import com.teleflip.app.ui.ConversationRenderViewsA
 import com.teleflip.app.ui.ConversationRenderViewsB
 import com.teleflip.app.ui.ConversationRenderViewsC
 import com.teleflip.app.ui.ConversationTopBannerViews
+import com.teleflip.app.ui.CustomEmojiDraftTracker
 import com.teleflip.app.ui.DevicePhoneHelpers
 import com.teleflip.app.ui.DialogFocusFlow
 import com.teleflip.app.ui.DialogHost
@@ -435,6 +437,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
             starsTopUpRecovery,
         ).apply {
             currentChatProvider = { activeChat }
+            customEmojiInserterProvider = {
+                if (currentScreen == Screen.CONVERSATION && etComposeInput != null) {
+                    { item -> insertCustomEmojiIntoCompose(item) }
+                } else {
+                    null
+                }
+            }
             forwardSaveDialogsProvider = { forwardSaveDialogs }
             onSwitchInline = { targetChat, prefill ->
                 if (targetChat != null && (currentScreen != Screen.CONVERSATION || activeChat?.id != targetChat.id)) {
@@ -1504,6 +1513,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         if (!isApplyingMentionInsertion) {
                             mentionDraftTracker.onTextChanged(start, before, count, s)
                         }
+                        if (!isApplyingCustomEmojiInsertion) {
+                            customEmojiDraftTracker.onTextChanged(start, before, count, s)
+                            customEmojiDraftTracker.applyHighlights(etComposeInput?.text)
+                        }
                     },
                     onComposeAfterTextChanged = { chat ->
                         if (!isApplyingMentionInsertion && composeInputEngine?.hasPendingInput != true) {
@@ -1526,6 +1539,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             voicePlaybackFlow.syncToMessageAdapter(chatId, adapter)
                         }
                     },
+                    showEmojiPicker = { chat -> showEmojiPickerMenu(chat) },
                 ),
             siblingsA =
                 ConversationRenderSiblingsA(
@@ -1974,6 +1988,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                     override fun clearDraft() {
                         mentionDraftTracker.clear()
+                        customEmojiDraftTracker.clear()
                         etComposeInput?.setText("")
                     }
 
@@ -3350,6 +3365,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     }
                 },
             mentionDraftTracker = mentionDraftTracker,
+            customEmojiDraftTracker = customEmojiDraftTracker,
             paidMessageSendCoordinator = { paidMessageSendCoordinator },
             onReplyEditContextChanged = { baseText, isEditing ->
                 conversationBannerCoordinator.setReplyEditState(baseText, isEditing)
@@ -3454,6 +3470,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
             views =
                 ConversationMenusViews(
                     etComposeInput = { etComposeInput },
+                    onInsertComposerEmoji = { emoji, customEmoji ->
+                        if (customEmoji != null) {
+                            insertCustomEmojiIntoCompose(customEmoji)
+                        } else {
+                            insertUnicodeEmojiIntoCompose(emoji)
+                        }
+                    },
                 ),
             host =
                 object : ConversationMenusHost {
@@ -4101,7 +4124,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             screenBindingHost.current<ConversationBinding>()?.composeInputEngine = value
         }
     private val mentionDraftTracker = MentionDraftTracker()
+    private val customEmojiDraftTracker = CustomEmojiDraftTracker()
     private var isApplyingMentionInsertion = false
+    private var isApplyingCustomEmojiInsertion = false
     private var activeMentionPickerDialog: MentionPickerDialog? = null
     private var draftSyncJob: Job?
         get() = screenBindingHost.current<ConversationBinding>()?.draftSyncJob
@@ -4483,6 +4508,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
     private fun renderChatListScreen() {
         chatListRenderFlow.renderChatListScreen()
         mentionDraftTracker.clear()
+        customEmojiDraftTracker.clear()
         activeMentionPickerDialog?.dismiss()
         activeMentionPickerDialog = null
         inlineBotDrawerController.unbind()
@@ -4631,6 +4657,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
     ) {
         commitActiveInputEngines()
         mentionDraftTracker.clear()
+        customEmojiDraftTracker.clear()
         activeMentionPickerDialog?.dismiss()
         activeMentionPickerDialog = null
         val previousChatId = activeChat?.id
@@ -4692,11 +4719,66 @@ class MainActivity : AppCompatActivity(), DialogHost {
         val cursor = input.selectionEnd.coerceIn(0, currentText.length)
         val insertion = mentionDraftTracker.insertMention(currentText, cursor, member, trigger)
         isApplyingMentionInsertion = true
+        isApplyingCustomEmojiInsertion = true
         try {
+            customEmojiDraftTracker.onTextChanged(
+                start = insertion.replaceStart,
+                deletedCount = insertion.replaceEnd - insertion.replaceStart,
+                insertedCount = insertion.insertedText.length,
+                currentText = insertion.newText,
+            )
             input.setText(insertion.newText)
+            customEmojiDraftTracker.applyHighlights(input.text)
+            input.setSelection(insertion.newCursor.coerceIn(0, insertion.newText.length))
+        } finally {
+            isApplyingCustomEmojiInsertion = false
+            isApplyingMentionInsertion = false
+        }
+        input.requestFocus()
+    }
+
+    private fun insertUnicodeEmojiIntoCompose(emoji: String) {
+        if (emoji.isBlank()) return
+        val input = etComposeInput ?: return
+        val engine = composeInputEngine
+        if (engine != null) {
+            engine.insertSymbol(emoji)
+        } else {
+            val editable = input.text ?: return
+            val cursor = input.selectionEnd.coerceIn(0, editable.length)
+            editable.insert(cursor, emoji)
+            input.setSelection((cursor + emoji.length).coerceIn(0, editable.length))
+        }
+        input.requestFocus()
+    }
+
+    private fun insertCustomEmojiIntoCompose(item: StickerItem) {
+        val input = etComposeInput ?: return
+        commitActiveInputEngines()
+        val currentText = input.text?.toString().orEmpty()
+        val cursor = input.selectionEnd.coerceIn(0, currentText.length)
+        val insertion =
+            customEmojiDraftTracker.insertCustomEmoji(
+                currentText = currentText,
+                cursor = cursor,
+                fallbackEmoji = item.emoji,
+                customEmojiId = item.customEmojiId,
+            )
+        isApplyingCustomEmojiInsertion = true
+        isApplyingMentionInsertion = true
+        try {
+            mentionDraftTracker.onTextChanged(
+                start = insertion.replaceStart,
+                deletedCount = insertion.replaceEnd - insertion.replaceStart,
+                insertedCount = insertion.insertedText.length,
+                currentText = insertion.newText,
+            )
+            input.setText(insertion.newText)
+            customEmojiDraftTracker.applyHighlights(input.text)
             input.setSelection(insertion.newCursor.coerceIn(0, insertion.newText.length))
         } finally {
             isApplyingMentionInsertion = false
+            isApplyingCustomEmojiInsertion = false
         }
         input.requestFocus()
     }
@@ -4975,6 +5057,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     internal fun showGifPickerMenu(chat: ChatModel): Unit = conversationMenus.showGifPickerMenu(chat)
 
+    internal fun showEmojiPickerMenu(chat: ChatModel): Unit = conversationMenus.showEmojiPickerMenu(chat)
+
     private fun showBotCommandsMenu(chat: ChatModel): Unit = conversationMenus.showBotCommandsMenu(chat)
 
     private fun showReactionPickerDialog(msg: MessageModel): Unit = conversationMenus.showReactionPickerDialog(msg)
@@ -4999,7 +5083,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     private fun showQuickRepliesMenu(chat: ChatModel) = smallDialogsFlow.showQuickRepliesMenu(chat)
 
-    private fun showSymbolsDialog(onSelected: (String) -> Unit) = smallDialogsFlow.showSymbolsDialog(onSelected)
+    private fun showSymbolsDialog(onSelected: (String) -> Unit) = smallDialogsFlow.showSymbolsDialog(onSelected = onSelected)
 
     // =========================================================================
     // SCREEN 3: LOGIN

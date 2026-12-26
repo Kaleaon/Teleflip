@@ -10,6 +10,7 @@ import com.teleflip.app.media.RecentAttachmentScanner
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.ReactionMapper
@@ -52,6 +53,7 @@ interface ConversationMenusHost {
  */
 class ConversationMenusViews(
     val etComposeInput: () -> EditText?,
+    val onInsertComposerEmoji: (String, StickerItem?) -> Unit = { _, _ -> },
 )
 
 /**
@@ -387,18 +389,31 @@ class ConversationMenus(
     }
 
     internal fun showStickerPickerMenu(chat: ChatModel) {
-        val picker =
-            MediaPickerBottomSheetDialog.newInstance(chat.id, host.activeReplyMessageId()) {
-                host.clearReplyOrEditMode()
-            }
-        picker.show(activity.supportFragmentManager, "media_picker")
+        showMediaPickerBottomSheet(chat, MediaPickerBottomSheetDialog.TAB_STICKERS)
     }
 
     internal fun showGifPickerMenu(chat: ChatModel) {
+        showMediaPickerBottomSheet(chat, MediaPickerBottomSheetDialog.TAB_GIFS)
+    }
+
+    fun showEmojiPickerMenu(chat: ChatModel) {
+        commitInputEngines()
+        showMediaPickerBottomSheet(chat, MediaPickerBottomSheetDialog.TAB_EMOJIS)
+    }
+
+    private fun showMediaPickerBottomSheet(
+        chat: ChatModel,
+        initialTab: Int,
+    ) {
         val picker =
-            MediaPickerBottomSheetDialog.newInstance(chat.id, host.activeReplyMessageId()) {
-                host.clearReplyOrEditMode()
-            }
+            MediaPickerBottomSheetDialog.newInstance(
+                chatId = chat.id,
+                replyToMessageId = host.activeReplyMessageId(),
+                initialTab = initialTab,
+                onInsertEmoji = { emoji -> views.onInsertComposerEmoji(emoji, null) },
+                onInsertCustomEmoji = { item -> views.onInsertComposerEmoji(item.emoji, item) },
+                onReplyConsumed = { host.clearReplyOrEditMode() },
+            )
         picker.show(activity.supportFragmentManager, "media_picker")
     }
 

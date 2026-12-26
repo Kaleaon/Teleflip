@@ -4,6 +4,9 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
+import android.view.View
+import android.widget.EditText
+import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -31,6 +34,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -287,6 +291,188 @@ class MediaPickerTest {
             dialog.dismiss()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertNull("onDestroyView must clear rvMediaGrid.adapter", rv.adapter)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testEmojiTabShowsSearchPackTabsSoftkeysAndInsertsWithoutSending() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        RecentEmojiStore(app).clear()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        val sendMessageCount = mutableListOf<TdApi.SendMessage>()
+        val cancelDownloadIds = mutableListOf<Int>()
+        val customSet =
+            TdApi.StickerSet().apply {
+                id = 55L
+                title = "Sparkles"
+                name = "Sparkles"
+                stickerType = TdApi.StickerTypeCustomEmoji()
+                isInstalled = true
+                stickers =
+                    arrayOf(
+                        TdApi.Sticker().apply {
+                            emoji = "✨"
+                            fullType = TdApi.StickerFullTypeCustomEmoji(99001L, false)
+                            sticker =
+                                TdApi.File().apply {
+                                    id = 910
+                                    local = TdApi.LocalFile().apply { path = "" }
+                                }
+                        },
+                    )
+            }
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> {
+                    val sets =
+                        if (query.stickerType is TdApi.StickerTypeCustomEmoji) {
+                            arrayOf(TdApi.StickerSetInfo().apply { id = 55L })
+                        } else {
+                            emptyArray()
+                        }
+                    handler?.onResult(TdApi.StickerSets().apply { this.sets = sets })
+                }
+                is TdApi.GetStickerSet -> handler?.onResult(customSet)
+                is TdApi.SendMessage -> sendMessageCount.add(query)
+                is TdApi.CancelDownloadFile -> cancelDownloadIds.add(query.fileId)
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val insertedUnicode = mutableListOf<String>()
+        val insertedCustom = mutableListOf<StickerItem>()
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog =
+                MediaPickerBottomSheetDialog.newInstance(
+                    chatId = 1001L,
+                    initialTab = MediaPickerBottomSheetDialog.TAB_EMOJIS,
+                    onInsertEmoji = { insertedUnicode.add(it) },
+                    onInsertCustomEmoji = { insertedCustom.add(it) },
+                )
+            dialog.show(activity.supportFragmentManager, "media_picker_emoji_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            val etSearch = root.findViewById<EditText>(R.id.et_gif_search)
+            val packTabs = root.findViewById<TabLayout>(R.id.tab_layout_sticker_packs)
+            val rv = root.findViewById<RecyclerView>(R.id.rv_media_grid)
+
+            assertEquals(View.VISIBLE, etSearch.visibility)
+            assertEquals("Search emojis...", etSearch.hint.toString())
+            assertEquals(View.VISIBLE, packTabs.visibility)
+            assertEquals("Packs", root.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+            assertEquals("Insert", root.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+            assertEquals("Back", root.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
+
+            // Tabs: Recent + 5 Unicode categories + 1 installed custom emoji pack = 7
+            assertEquals(7, packTabs.tabCount)
+            assertEquals("Sparkles", packTabs.getTabAt(6)?.text.toString())
+
+            // Select custom emoji pack tab, bind item (triggers thumbnail download), then click to insert
+            packTabs.getTabAt(6)?.select()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val emojiAdapter = rv.adapter as EmojiGridAdapter
+            assertEquals(1, emojiAdapter.itemCount)
+            val holder = emojiAdapter.onCreateViewHolder(rv, 0)
+            emojiAdapter.onBindViewHolder(holder, 0)
+            holder.itemView.performClick()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(1, insertedCustom.size)
+            assertEquals(99001L, insertedCustom[0].customEmojiId)
+            assertTrue("Emoji picker must insert into composer, not send immediately", sendMessageCount.isEmpty())
+            assertTrue("Pending custom emoji thumbnail download must cancel on dismiss", 910 in cancelDownloadIds)
+            assertEquals(1, RecentEmojiStore(app).loadRecent().size)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testEmojiTabDebouncedSearchDropsStaleResponses() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        RecentEmojiStore(app).clear()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        val pendingSearchCallbacks = mutableListOf<Pair<String, Client.ResultHandler>>()
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> handler?.onResult(TdApi.StickerSets().apply { sets = emptyArray() })
+                is TdApi.SearchEmojis -> if (handler != null) pendingSearchCallbacks.add(query.text to handler)
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog =
+                MediaPickerBottomSheetDialog.newInstance(
+                    chatId = 1001L,
+                    initialTab = MediaPickerBottomSheetDialog.TAB_EMOJIS,
+                    onInsertEmoji = {},
+                    onInsertCustomEmoji = {},
+                )
+            dialog.show(activity.supportFragmentManager, "media_picker_emoji_search_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            val etSearch = root.findViewById<EditText>(R.id.et_gif_search)
+            val rv = root.findViewById<RecyclerView>(R.id.rv_media_grid)
+
+            // Typing first query does not fire immediately (debounced >= 300ms)
+            etSearch.setText("fir")
+            assertEquals(0, pendingSearchCallbacks.size)
+
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+            assertEquals(1, pendingSearchCallbacks.size)
+            assertEquals("fir", pendingSearchCallbacks[0].first)
+
+            // Typing second query before first returns invalidates first response
+            etSearch.setText("heart")
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+            assertEquals(2, pendingSearchCallbacks.size)
+            assertEquals("heart", pendingSearchCallbacks[1].first)
+
+            // Deliver newer response first, then stale older response
+            pendingSearchCallbacks[1].second.onResult(
+                TdApi.EmojiKeywords(arrayOf(TdApi.EmojiKeyword("❤️", "heart"))),
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val adapterAfterSecond = rv.adapter as EmojiGridAdapter
+            assertEquals(1, adapterAfterSecond.itemCount)
+
+            pendingSearchCallbacks[0].second.onResult(
+                TdApi.EmojiKeywords(
+                    arrayOf(
+                        TdApi.EmojiKeyword("🔥", "fire"),
+                        TdApi.EmojiKeyword("🚒", "fire engine"),
+                    ),
+                ),
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, (rv.adapter as EmojiGridAdapter).itemCount)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         } finally {
             controller.pause().stop().destroy()
             Shadows.shadowOf(Looper.getMainLooper()).idle()

@@ -12,6 +12,7 @@ import com.teleflip.app.browser.LinkRouter
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
+import com.teleflip.app.model.StickerItem
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 import java.text.DateFormat
@@ -32,6 +33,7 @@ class TelegramFeatureMenus(
 
     var onSwitchInline: (ChatModel?, String) -> Unit = { _, _ -> }
     var currentChatProvider: () -> ChatModel? = { null }
+    var customEmojiInserterProvider: () -> ((StickerItem) -> Unit)? = { null }
     var hashtagSearchLauncher: ((ChatModel?, String) -> Unit)? = null
     var forwardSaveDialogsProvider: (() -> ForwardSaveDialogs)? = null
 
@@ -73,7 +75,15 @@ class TelegramFeatureMenus(
     val privacyMenus by lazy { PrivacyMenus(activity, manager, { api }, ::menu, ::confirm, notify) }
 
     // Sticker and custom emoji pack preview & install/uninstall flows.
-    val stickerPacks by lazy { StickerPackDialogs(activity, manager, notify) { currentChatProvider() } }
+    val stickerPacks by lazy {
+        StickerPackDialogs(
+            activity = activity,
+            manager = manager,
+            notify = notify,
+            currentChat = { currentChatProvider() },
+            insertCustomEmojiProvider = { customEmojiInserterProvider() },
+        )
+    }
 
     // Unified message-entity picker & dispatch (@mention, #hashtag, /botcommand, phone, email, url).
     private val entityMenus by lazy {

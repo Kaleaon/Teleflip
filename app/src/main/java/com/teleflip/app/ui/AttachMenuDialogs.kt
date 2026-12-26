@@ -327,7 +327,7 @@ class AttachMenuDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🎨 Send Sticker") {
+            MenuOption(options.size + 1, "🎨 Stickers & Emojis") {
                 composeHost.showGifStickerPicker(chat, initialIsGif = false)
             },
         )

@@ -13,16 +13,15 @@ import com.teleflip.app.R
 
 class SymbolsDialog(
     context: Context,
+    private val onOpenEmojiPicker: (() -> Unit)? = null,
     private val onSymbolSelected: (String) -> Unit,
 ) : BaseDialog(context) {
     private val symbols =
-        listOf(
-            "?", "!", "@", "#", "$", "%", "&", "*",
-            "(", ")", "-", "+", "=", "/", ":", ";",
-            "\"", "'", "<", ">", ",", ".", "~", "_",
-            "[", "]", "{", "}", "\\", "|", "^", "`",
-            "😊", "😂", "👍", "❤️", "🔥", "🎉", "👏", "🙏",
-        )
+        if (onOpenEmojiPicker != null) {
+            PUNCTUATION_SYMBOLS
+        } else {
+            PUNCTUATION_SYMBOLS + LEGACY_QUICK_EMOJIS
+        }
 
     internal var currentPage: Int = 0
         internal set
@@ -52,11 +51,19 @@ class SymbolsDialog(
         rvGrid?.layoutManager = GridLayoutManager(context, COLUMNS)
         rvGrid?.adapter = adapter
 
+        val openEmojis = onOpenEmojiPicker
         setupSoftkeys(
-            left = "Page",
+            left = if (openEmojis != null) "Emojis" else "Page",
             center = "Select",
             right = "Back",
-            onLeft = { nextPage() },
+            onLeft = {
+                if (openEmojis != null) {
+                    dismiss()
+                    openEmojis.invoke()
+                } else {
+                    nextPage()
+                }
+            },
             onCenter = { selectCurrentFocusedSymbol() },
             onRight = { dismiss() },
         )
@@ -195,5 +202,13 @@ class SymbolsDialog(
     companion object {
         const val PAGE_SIZE = 9
         const val COLUMNS = 3
+        private val PUNCTUATION_SYMBOLS =
+            listOf(
+                "?", "!", "@", "#", "$", "%", "&", "*",
+                "(", ")", "-", "+", "=", "/", ":", ";",
+                "\"", "'", "<", ">", ",", ".", "~", "_",
+                "[", "]", "{", "}", "\\", "|", "^", "`",
+            )
+        private val LEGACY_QUICK_EMOJIS = listOf("😊", "😂", "👍", "❤️", "🔥", "🎉", "👏", "🙏")
     }
 }
