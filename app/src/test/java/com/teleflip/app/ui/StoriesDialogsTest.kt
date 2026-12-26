@@ -724,7 +724,7 @@ class StoriesDialogsTest {
         (ShadowDialog.getLatestDialog() as KeypadTextDialog).findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertTrue("Submitting caption must keep story file for privacy menu", cancelledPrivacyFile.exists())
-        (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onBackPressed()
+        (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertFalse("Privacy cancel must delete story file", cancelledPrivacyFile.exists())
 

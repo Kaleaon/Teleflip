@@ -56,6 +56,7 @@ class KeyDispatchFlows(
     val conversationFocusFlow: () -> ConversationFocusFlow,
     val overlaySoftkeySync: () -> OverlaySoftkeySync,
     val chatListTabFilter: () -> ChatListTabFilter,
+    val chatListSelectionFlow: () -> ChatListSelectionFlow? = { null },
 )
 
 class KeyDispatchActions(
@@ -278,7 +279,14 @@ class KeyDispatchFlow(
                 val index = keyCode - KeyEvent.KEYCODE_1
                 val target = state.chatListAdapter()?.getItemAt(index)
                 if (target != null) {
-                    actions.openConversation(target)
+                    val selection = flows.chatListSelectionFlow()
+                    if (selection?.isSelectionMode == true) {
+                        if (event.repeatCount == 0) {
+                            selection.toggleChatSelection(target)
+                        }
+                    } else {
+                        actions.openConversation(target)
+                    }
                     return true
                 }
             }

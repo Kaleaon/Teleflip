@@ -62,7 +62,8 @@
                 app:inputLabel="First Name:"
                 app:inputHint="First Name"
                 app:inputType="text"
-                app:inputSingleLine="true" />
+                app:inputSingleLine="true"
+                app:inputAutofillHint="givenName" />
 
             <com.teleflip.app.ui.LabeledInputView
                 android:id="@+id/liv_edit_profile_last_name"
@@ -74,7 +75,8 @@
                 app:inputLabel="Last Name:"
                 app:inputHint="Last Name"
                 app:inputType="text"
-                app:inputSingleLine="true" />
+                app:inputSingleLine="true"
+                app:inputAutofillHint="familyName" />
 
             <com.teleflip.app.ui.LabeledInputView
                 android:id="@+id/liv_edit_profile_username"
@@ -86,7 +88,8 @@
                 app:inputLabel="Username:"
                 app:inputHint="Username (@username)"
                 app:inputType="text"
-                app:inputSingleLine="true" />
+                app:inputSingleLine="true"
+                app:inputAutofillHint="username" />
 
             <com.teleflip.app.ui.LabeledInputView
                 android:id="@+id/liv_edit_profile_bio"

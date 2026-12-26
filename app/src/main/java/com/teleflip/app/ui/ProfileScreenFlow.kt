@@ -28,6 +28,7 @@ class ProfileScreenState(
     val activeChat: () -> ChatModel?,
     val setCurrentScreen: (Screen) -> Unit,
     val swapScreenBinding: (ProfileBinding) -> Unit,
+    val activeDialogCount: () -> Int = { 0 },
 )
 
 /** Live MainActivity views the profile screen renders into. */
@@ -213,6 +214,8 @@ class ProfileScreenFlow(
 
         binding.profileFocusControls = focusableControls
 
+        fun canMutateScreenFocus(): Boolean = !binding.isUnbound && state.activeDialogCount() <= 0
+
         fun updateProfileFocusChaining() {
             actions.rebuildProfileFocusChain(focusableControls)
         }
@@ -333,10 +336,13 @@ class ProfileScreenFlow(
 
         btnToggleMute?.setOnClickListener {
             dialogs.chatMuteBlockedUsersDialogs().showChatMuteDialog(chat.id, chat.isMuted, chat.title) { newMuted ->
+                if (binding.isUnbound) return@showChatMuteDialog
                 val updatedProfile = currentProfile?.copy(isMuted = newMuted)
                 currentProfile = updatedProfile
                 btnToggleMute.text = if (newMuted) "🔔 Notifications: Muted" else "🔔 Notifications: Sound"
-                updateProfileSoftkeysForView(btnToggleMute)
+                if (canMutateScreenFocus()) {
+                    updateProfileSoftkeysForView(btnToggleMute)
+                }
             }
         }
 
@@ -398,9 +404,13 @@ class ProfileScreenFlow(
                 focusableControls.firstOrNull { it.visibility == View.VISIBLE }
             }
         initialFocus?.let {
-            updateProfileSoftkeysForView(it)
+            if (canMutateScreenFocus()) {
+                updateProfileSoftkeysForView(it)
+            }
             it.post {
-                it.requestFocus()
+                if (canMutateScreenFocus()) {
+                    it.requestFocus()
+                }
             }
         }
 
@@ -446,10 +456,13 @@ class ProfileScreenFlow(
             btnToggleMute.text = if (profile.isMuted) "🔔 Notifications: Muted" else "🔔 Notifications: Sound"
             btnToggleMute.setOnClickListener {
                 dialogs.chatMuteBlockedUsersDialogs().showChatMuteDialog(profile.chatId, profile.isMuted, profile.title) { newMuted ->
+                    if (binding.isUnbound) return@showChatMuteDialog
                     val updatedProfile = currentProfile?.copy(isMuted = newMuted) ?: profile
                     currentProfile = updatedProfile
                     btnToggleMute.text = if (newMuted) "🔔 Notifications: Muted" else "🔔 Notifications: Sound"
-                    updateProfileSoftkeysForView(btnToggleMute)
+                    if (canMutateScreenFocus()) {
+                        updateProfileSoftkeysForView(btnToggleMute)
+                    }
                 }
             }
 
@@ -464,26 +477,30 @@ class ProfileScreenFlow(
             syncContactButtons(profile)
 
             val applySavedContact: (ChatProfile, String, String, String) -> Unit = { active, first, last, phone ->
-                val updatedTitle = "$first $last".trim().ifBlank { active.title }
-                val updatedPhone = phone.ifBlank { active.phoneNumber }
-                val updatedProfile =
-                    active.copy(
-                        title = updatedTitle,
-                        firstName = first,
-                        lastName = last,
-                        phoneNumber = updatedPhone,
-                        isContact = true,
-                    )
-                currentProfile = updatedProfile
-                tvTitle.text = updatedTitle
-                if (updatedPhone.isNotBlank()) {
-                    rowPhone.visibility = View.VISIBLE
-                    btnCellCall.visibility = View.VISIBLE
-                    tvPhone.text = updatedPhone
+                if (!binding.isUnbound) {
+                    val updatedTitle = "$first $last".trim().ifBlank { active.title }
+                    val updatedPhone = phone.ifBlank { active.phoneNumber }
+                    val updatedProfile =
+                        active.copy(
+                            title = updatedTitle,
+                            firstName = first,
+                            lastName = last,
+                            phoneNumber = updatedPhone,
+                            isContact = true,
+                        )
+                    currentProfile = updatedProfile
+                    tvTitle.text = updatedTitle
+                    if (updatedPhone.isNotBlank()) {
+                        rowPhone.visibility = View.VISIBLE
+                        btnCellCall.visibility = View.VISIBLE
+                        tvPhone.text = updatedPhone
+                    }
+                    syncContactButtons(updatedProfile)
+                    updateProfileFocusChaining()
+                    if (canMutateScreenFocus()) {
+                        restoreVisibleProfileFocus(btnEditContact, btnSendMsg, focusableControls, ::updateProfileSoftkeysForView)
+                    }
                 }
-                syncContactButtons(updatedProfile)
-                updateProfileFocusChaining()
-                restoreVisibleProfileFocus(btnEditContact, btnSendMsg, focusableControls, ::updateProfileSoftkeysForView)
             }
 
             btnAddContact?.setOnClickListener {
@@ -501,11 +518,14 @@ class ProfileScreenFlow(
             btnDeleteContact?.setOnClickListener {
                 val active = currentProfile ?: profile
                 confirmProfileDeleteContact(active) {
+                    if (binding.isUnbound) return@confirmProfileDeleteContact
                     val updatedProfile = active.copy(isContact = false)
                     currentProfile = updatedProfile
                     syncContactButtons(updatedProfile)
                     updateProfileFocusChaining()
-                    restoreVisibleProfileFocus(btnAddContact, btnSendMsg, focusableControls, ::updateProfileSoftkeysForView)
+                    if (canMutateScreenFocus()) {
+                        restoreVisibleProfileFocus(btnAddContact, btnSendMsg, focusableControls, ::updateProfileSoftkeysForView)
+                    }
                 }
             }
 
@@ -535,40 +555,24 @@ class ProfileScreenFlow(
 
             updateProfileFocusChaining()
 
-            val focused = activity.currentFocus
-            if (focused != null && focused.visibility == View.VISIBLE && focusableControls.contains(focused)) {
-                updateProfileSoftkeysForView(focused)
-            } else if (activity.currentFocus == null || activity.currentFocus?.visibility != View.VISIBLE) {
-                val fallbackFocus =
-                    if (btnSendMsg?.visibility == View.VISIBLE) {
-                        btnSendMsg
-                    } else {
-                        focusableControls.firstOrNull { it.visibility == View.VISIBLE }
+            if (canMutateScreenFocus()) {
+                val focused = activity.currentFocus
+                if (focused != null && focused.visibility == View.VISIBLE && focusableControls.contains(focused)) {
+                    updateProfileSoftkeysForView(focused)
+                } else if (activity.currentFocus == null || activity.currentFocus?.visibility != View.VISIBLE) {
+                    val fallbackFocus =
+                        if (btnSendMsg?.visibility == View.VISIBLE) {
+                            btnSendMsg
+                        } else {
+                            focusableControls.firstOrNull { it.visibility == View.VISIBLE }
+                        }
+                    fallbackFocus?.let {
+                        updateProfileSoftkeysForView(it)
+                        it.requestFocus()
                     }
-                fallbackFocus?.let {
-                    updateProfileSoftkeysForView(it)
-                    it.requestFocus()
                 }
             }
         }
-    }
-
-    private fun updateContactButtonsVisibility(
-        profile: ChatProfile,
-        btnAddContact: Button?,
-        btnEditContact: Button?,
-        btnDeleteContact: Button?,
-    ) {
-        val isDirectUser = profile.chatType == ChatType.DIRECT && profile.userId > 0L
-        if (!isDirectUser) {
-            btnAddContact?.visibility = View.GONE
-            btnEditContact?.visibility = View.GONE
-            btnDeleteContact?.visibility = View.GONE
-            return
-        }
-        btnAddContact?.visibility = if (profile.isContact) View.GONE else View.VISIBLE
-        btnEditContact?.visibility = if (profile.isContact) View.VISIBLE else View.GONE
-        btnDeleteContact?.visibility = if (profile.isContact) View.VISIBLE else View.GONE
     }
 
     private fun showProfileContactDialog(
@@ -637,24 +641,6 @@ class ProfileScreenFlow(
         ).show()
     }
 
-    private fun restoreVisibleProfileFocus(
-        preferred: View?,
-        fallback: View?,
-        focusableControls: List<View>,
-        updateSoftkeys: (View?) -> Unit,
-    ) {
-        val target =
-            when {
-                preferred != null && preferred.visibility == View.VISIBLE -> preferred
-                fallback != null && fallback.visibility == View.VISIBLE -> fallback
-                else -> focusableControls.firstOrNull { it.visibility == View.VISIBLE }
-            }
-        target?.let {
-            updateSoftkeys(it)
-            it.requestFocus()
-        }
-    }
-
     private fun openProfilePhotoGallery(
         chat: ChatModel,
         profile: ChatProfile?,
@@ -716,6 +702,42 @@ class ProfileScreenFlow(
             chat = chat,
             onCopied = { actions.notify("Copied chat details to clipboard", false) },
         ).show()
+    }
+}
+
+private fun updateContactButtonsVisibility(
+    profile: ChatProfile,
+    btnAddContact: Button?,
+    btnEditContact: Button?,
+    btnDeleteContact: Button?,
+) {
+    val isDirectUser = profile.chatType == ChatType.DIRECT && profile.userId > 0L
+    if (!isDirectUser) {
+        btnAddContact?.visibility = View.GONE
+        btnEditContact?.visibility = View.GONE
+        btnDeleteContact?.visibility = View.GONE
+        return
+    }
+    btnAddContact?.visibility = if (profile.isContact) View.GONE else View.VISIBLE
+    btnEditContact?.visibility = if (profile.isContact) View.VISIBLE else View.GONE
+    btnDeleteContact?.visibility = if (profile.isContact) View.VISIBLE else View.GONE
+}
+
+private fun restoreVisibleProfileFocus(
+    preferred: View?,
+    fallback: View?,
+    focusableControls: List<View>,
+    updateSoftkeys: (View?) -> Unit,
+) {
+    val target =
+        when {
+            preferred != null && preferred.visibility == View.VISIBLE -> preferred
+            fallback != null && fallback.visibility == View.VISIBLE -> fallback
+            else -> focusableControls.firstOrNull { it.visibility == View.VISIBLE }
+        }
+    target?.let {
+        updateSoftkeys(it)
+        it.requestFocus()
     }
 }
 

@@ -5,6 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.storage.KeepMediaDuration
+import com.teleflip.app.storage.MediaCacheSizeOptions
+import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsageSummary
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +33,8 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -220,5 +225,168 @@ class ChatOpsStorageUsageTest {
 
         persistentMeta.delete()
         persistentChats.deleteRecursively()
+    }
+
+    @Test
+    fun pruneMediaCacheByPolicyForeverAndUnlimitedIsNoOpAndPreservesLocalCache() {
+        val client = mock(Client::class.java)
+        val scratchFile = File(context.cacheDir, "policy_noop_preview.bin").apply { writeBytes(ByteArray(1024)) }
+        val persistentMeta = File(context.cacheDir, "chat_cache_meta.json").apply { writeText("{\"v\":1}") }
+
+        var okResult = false
+        var freedResult = -1L
+        buildFlow(client).pruneMediaCacheByPolicy(
+            maxBytes = MediaCacheSizeOptions.UNLIMITED_BYTES,
+            ttlDays = KeepMediaDuration.FOREVER.days,
+        ) { ok, freed ->
+            okResult = ok
+            freedResult = freed
+        }
+
+        assertTrue(okResult)
+        assertEquals(0L, freedResult)
+        verify(client, never()).send(any(TdApi.Function::class.java), any(Client.ResultHandler::class.java))
+        assertTrue("Policy prune must not delete local cache files", scratchFile.exists())
+        assertTrue("Policy prune must preserve ChatCacheStore", persistentMeta.exists())
+
+        scratchFile.delete()
+        persistentMeta.delete()
+    }
+
+    @Test
+    fun pruneMediaCacheByPolicyForeverWithByteCapSendsSizeOnlyRequest() {
+        val client = mock(Client::class.java)
+        val scratchFile = File(context.cacheDir, "policy_size_only.bin").apply { writeBytes(ByteArray(1024)) }
+        var capturedReq: TdApi.OptimizeStorage? = null
+        doAnswer { invocation ->
+            capturedReq = invocation.arguments[0] as TdApi.OptimizeStorage
+            val handler = invocation.arguments[1] as Client.ResultHandler
+            handler.onResult(TdApi.StorageStatistics(4_000_000L, 2, emptyArray()))
+            null
+        }.`when`(client).send(any(TdApi.Function::class.java), any(Client.ResultHandler::class.java))
+
+        var okResult = false
+        var freedResult = 0L
+        val capBytes = 512L * MediaCacheSizeOptions.MB
+        buildFlow(client).pruneMediaCacheByPolicy(
+            maxBytes = capBytes,
+            ttlDays = KeepMediaDuration.FOREVER.days,
+        ) { ok, freed ->
+            okResult = ok
+            freedResult = freed
+        }
+
+        assertTrue(okResult)
+        assertEquals(4_000_000L, freedResult)
+        assertNotNull(capturedReq)
+        assertEquals(capBytes, capturedReq!!.size)
+        assertEquals(-1, capturedReq!!.ttl)
+        assertEquals(-1, capturedReq!!.count)
+        assertEquals(-1, capturedReq!!.immunityDelay)
+        assertTrue(capturedReq!!.returnDeletedFileStatistics)
+        assertTrue("Policy prune must not delete local cache directories", scratchFile.exists())
+
+        scratchFile.delete()
+    }
+
+    @Test
+    fun pruneMediaCacheByPolicyTimedRetentionWithUnlimitedSendsTtlOnlyRequest() {
+        val client = mock(Client::class.java)
+        var capturedReq: TdApi.OptimizeStorage? = null
+        doAnswer { invocation ->
+            capturedReq = invocation.arguments[0] as TdApi.OptimizeStorage
+            val handler = invocation.arguments[1] as Client.ResultHandler
+            handler.onResult(TdApi.StorageStatistics(2_000_000L, 1, emptyArray()))
+            null
+        }.`when`(client).send(any(TdApi.Function::class.java), any(Client.ResultHandler::class.java))
+
+        var okResult = false
+        var freedResult = 0L
+        buildFlow(client).pruneMediaCacheByPolicy(
+            maxBytes = MediaCacheSizeOptions.UNLIMITED_BYTES,
+            ttlDays = KeepMediaDuration.WEEK_1.days,
+        ) { ok, freed ->
+            okResult = ok
+            freedResult = freed
+        }
+
+        assertTrue(okResult)
+        assertEquals(2_000_000L, freedResult)
+        assertNotNull(capturedReq)
+        assertEquals(-1L, capturedReq!!.size)
+        assertEquals(KeepMediaDuration.WEEK_1.days * StorageManager.SECONDS_PER_DAY, capturedReq!!.ttl)
+        assertEquals(-1, capturedReq!!.count)
+        assertEquals(-1, capturedReq!!.immunityDelay)
+        assertTrue(capturedReq!!.returnDeletedFileStatistics)
+    }
+
+    @Test
+    fun pruneMediaCacheByPolicyCombinedSizeAndTtlSendsBothConstraints() {
+        val client = mock(Client::class.java)
+        var capturedReq: TdApi.OptimizeStorage? = null
+        doAnswer { invocation ->
+            capturedReq = invocation.arguments[0] as TdApi.OptimizeStorage
+            val handler = invocation.arguments[1] as Client.ResultHandler
+            handler.onResult(TdApi.StorageStatistics(6_000_000L, 3, emptyArray()))
+            null
+        }.`when`(client).send(any(TdApi.Function::class.java), any(Client.ResultHandler::class.java))
+
+        var okResult = false
+        var freedResult = 0L
+        val capBytes = 1L * MediaCacheSizeOptions.GB
+        buildFlow(client).pruneMediaCacheByPolicy(
+            maxBytes = capBytes,
+            ttlDays = KeepMediaDuration.MONTH_1.days,
+        ) { ok, freed ->
+            okResult = ok
+            freedResult = freed
+        }
+
+        assertTrue(okResult)
+        assertEquals(6_000_000L, freedResult)
+        assertNotNull(capturedReq)
+        assertEquals(capBytes, capturedReq!!.size)
+        assertEquals(KeepMediaDuration.MONTH_1.days * StorageManager.SECONDS_PER_DAY, capturedReq!!.ttl)
+        assertEquals(-1, capturedReq!!.count)
+        assertEquals(-1, capturedReq!!.immunityDelay)
+        assertTrue(capturedReq!!.returnDeletedFileStatistics)
+    }
+
+    @Test
+    fun tdMediaCacheBudgetHonorsUserLimitAndKeepMediaDuration() {
+        context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        StorageManager.invalidateCache()
+        StorageManager.setMediaCacheMaxBytes(context, 512L * MediaCacheSizeOptions.MB)
+        StorageManager.setKeepMediaDuration(context, KeepMediaDuration.WEEK_1)
+        TdMediaCacheBudget.resetForTesting()
+
+        val client = mock(Client::class.java)
+        var capturedReq: TdApi.OptimizeStorage? = null
+        doAnswer { invocation ->
+            capturedReq = invocation.arguments[0] as TdApi.OptimizeStorage
+            null
+        }.`when`(client).send(any(TdApi.Function::class.java), any(Client.ResultHandler::class.java))
+
+        TdMediaCacheBudget.trim(context, client)
+
+        assertNotNull(capturedReq)
+        assertEquals(512L * MediaCacheSizeOptions.MB, capturedReq!!.size)
+        assertEquals(KeepMediaDuration.WEEK_1.days * StorageManager.SECONDS_PER_DAY, capturedReq!!.ttl)
+        assertEquals(120, capturedReq!!.immunityDelay)
+        assertFalse(capturedReq!!.returnDeletedFileStatistics)
+    }
+
+    @Test
+    fun tdMediaCacheBudgetSkipsWhenUnlimitedAndForever() {
+        context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        StorageManager.invalidateCache()
+        StorageManager.setMediaCacheMaxBytes(context, MediaCacheSizeOptions.UNLIMITED_BYTES)
+        StorageManager.setKeepMediaDuration(context, KeepMediaDuration.FOREVER)
+        TdMediaCacheBudget.resetForTesting()
+
+        val client = mock(Client::class.java)
+        TdMediaCacheBudget.trim(context, client)
+
+        verify(client, never()).send(any(TdApi.Function::class.java), any(Client.ResultHandler::class.java))
     }
 }

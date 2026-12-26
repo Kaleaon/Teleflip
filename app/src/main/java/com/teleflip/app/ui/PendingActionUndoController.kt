@@ -32,6 +32,10 @@ sealed class PendingUndoAction {
         val wasPinned: Boolean = false,
     ) : PendingUndoAction()
 
+    data class ArchiveChats(
+        val chats: List<ArchiveChat>,
+    ) : PendingUndoAction()
+
     data class DeleteFolder(
         val folderId: Int,
         val folderTitle: String,
@@ -61,6 +65,11 @@ data class PendingUndoState(
                     }
                 is PendingUndoAction.ArchiveChat ->
                     if (seconds != null) "Archived ${action.chatTitle} (${seconds}s)" else "Archived ${action.chatTitle}"
+                is PendingUndoAction.ArchiveChats -> {
+                    val count = action.chats.size
+                    val chatWord = if (count == 1) "chat" else "chats"
+                    if (seconds != null) "Archived $count $chatWord (${seconds}s)" else "Archived $count $chatWord"
+                }
                 is PendingUndoAction.DeleteFolder ->
                     if (seconds != null) {
                         "Deleting folder ${action.folderTitle} in ${seconds}s"
