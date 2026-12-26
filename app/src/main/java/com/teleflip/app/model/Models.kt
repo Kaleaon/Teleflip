@@ -264,6 +264,12 @@ data class ChatActionBarInfo(
     val botOwnerUserId: Long = 0L,
 )
 
+data class ChatMessageSenderInfo(
+    val userId: Long = 0L,
+    val chatId: Long = 0L,
+    val displayName: String = "",
+)
+
 data class ChatModel(
     val id: Long,
     val title: String,
@@ -417,8 +423,9 @@ data class ChatModel(
     // TdApi.Chat.messageSenderId != null (a sender
     // is selected for outgoing messages and the
     // user can change it), kept live by
-    // UpdateChatMessageSender. Display only.
+    // UpdateChatMessageSender.
     val hasMessageSenderChoice: Boolean = false,
+    val messageSenderInfo: ChatMessageSenderInfo? = null,
     // UpdateChatOnlineMemberCount.onlineMemberCount
     // for group chats. TdApi.Chat carries no such
     // field, so this is live-only: populate carries
@@ -1771,6 +1778,12 @@ data class ChatModel(
     // True when this chat is the user's Saved Messages private chat.
     val isSavedMessages: Boolean = false,
 ) {
+    val messageSenderUserId: Long get() = messageSenderInfo?.userId ?: 0L
+
+    val messageSenderChatId: Long get() = messageSenderInfo?.chatId ?: 0L
+
+    val messageSenderName: String get() = messageSenderInfo?.displayName.orEmpty()
+
     /** Slice 396 presence, derived from the packed [businessInfoState]. */
     val hasBusinessInfo: Boolean get() = BusinessInfoLabel.hasInfoOf(businessInfoState)
 
@@ -2446,6 +2459,17 @@ data class ContactModel(
     val lastSeenMillis: Long? = null,
 )
 
+data class ProfileBirthdate(
+    val day: Int,
+    val month: Int,
+    val year: Int = 0,
+)
+
+data class PersonalChatOption(
+    val chatId: Long,
+    val title: String,
+)
+
 data class UserProfileModel(
     val userId: Long,
     val firstName: String,
@@ -2455,6 +2479,11 @@ data class UserProfileModel(
     val bio: String = "",
     /** TDLib id of the current profile photo, 0 when none (C12). */
     val profilePhotoId: Long = 0L,
+    val birthdateDay: Int? = null,
+    val birthdateMonth: Int? = null,
+    val birthdateYear: Int? = null,
+    val personalChatId: Long = 0L,
+    val personalChatTitle: String = "",
 )
 
 data class SessionModel(
