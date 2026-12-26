@@ -132,7 +132,7 @@ class LoginRenderFlow(
         val btnForgotPassword = view.findViewById<Button>(R.id.btn_forgot_password)
         val btnResetAccount = view.findViewById<Button>(R.id.btn_reset_account)
         val btnUseSim = view.findViewById<Button>(R.id.btn_use_sim_number)
-        configureSwitchAccountButton(view)
+        configureSwitchAccountButton(activity, view, actionsB)
 
         btnQrLogin?.setOnClickListener {
             stateA.telegramManager().requestQrCodeLogin()
@@ -533,7 +533,7 @@ class LoginRenderFlow(
                     }
                 actionsA.showSymbolsDialog { symbol -> activeEngine?.insertSymbol(symbol) }
             } else {
-                showLoginOptionsMenu()
+                showLoginOptionsMenu(activity, stateA, actionsA, actionsB)
             }
         }
         val updateLoginSoftkeysForView: (View?) -> Unit = { focusedView ->
@@ -586,37 +586,6 @@ class LoginRenderFlow(
         actionsB.updateLoginFocusChain()
         updateLoginSoftkeysForView(initialFocus)
         initialFocus?.requestFocus()
-    }
-
-    private fun showLoginOptionsMenu() {
-        val options =
-            listOf(
-                MenuOption(id = 1, title = "Use SIM Phone Number") {
-                    actionsB.requestSimPhonePrefill()
-                },
-                MenuOption(id = 2, title = "Proxy Settings") {
-                    ProxySettingsDialog(
-                        context = activity,
-                        telegramManager = stateA.telegramManager(),
-                        timeoutMs = stateA.telegramManager().keypadTimeoutMs,
-                    ) {
-                        actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
-                    }.show()
-                },
-                MenuOption(id = 3, title = "API Credentials & Settings") {
-                    actionsB.showSettingsScreen()
-                },
-            )
-        OptionsMenuDialog(activity, "Login Options", options).show()
-    }
-
-    private fun configureSwitchAccountButton(view: View) {
-        val btnSwitchAccount = view.findViewById<Button>(R.id.btn_switch_account) ?: return
-        val activeSlot = AccountSlots.activeSlot(activity)
-        val occupiedSlots = AccountSlots.occupiedSlots(activity)
-        val hasOtherOccupied = AccountSlotPolicy.hasOtherOccupiedSlot(activeSlot, occupiedSlots)
-        btnSwitchAccount.visibility = if (hasOtherOccupied) View.VISIBLE else View.GONE
-        btnSwitchAccount.setOnClickListener { actionsB.showAccountsDialog() }
     }
 
     private fun renderWaitEmailAddressState(
@@ -731,4 +700,44 @@ class LoginRenderFlow(
             }
         }
     }
+}
+
+private fun showLoginOptionsMenu(
+    activity: AppCompatActivity,
+    stateA: LoginRenderStateA,
+    actionsA: LoginRenderActionsA,
+    actionsB: LoginRenderActionsB,
+) {
+    val options =
+        listOf(
+            MenuOption(id = 1, title = "Use SIM Phone Number") {
+                actionsB.requestSimPhonePrefill()
+            },
+            MenuOption(id = 2, title = "Proxy Settings") {
+                ProxySettingsDialog(
+                    context = activity,
+                    telegramManager = stateA.telegramManager(),
+                    timeoutMs = stateA.telegramManager().keypadTimeoutMs,
+                ) {
+                    actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
+                }.show()
+            },
+            MenuOption(id = 3, title = "API Credentials & Settings") {
+                actionsB.showSettingsScreen()
+            },
+        )
+    OptionsMenuDialog(activity, "Login Options", options).show()
+}
+
+private fun configureSwitchAccountButton(
+    activity: AppCompatActivity,
+    view: View,
+    actionsB: LoginRenderActionsB,
+) {
+    val btnSwitchAccount = view.findViewById<Button>(R.id.btn_switch_account) ?: return
+    val activeSlot = AccountSlots.activeSlot(activity)
+    val occupiedSlots = AccountSlots.occupiedSlots(activity)
+    val hasOtherOccupied = AccountSlotPolicy.hasOtherOccupiedSlot(activeSlot, occupiedSlots)
+    btnSwitchAccount.visibility = if (hasOtherOccupied) View.VISIBLE else View.GONE
+    btnSwitchAccount.setOnClickListener { actionsB.showAccountsDialog() }
 }
