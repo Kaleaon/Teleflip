@@ -81,6 +81,7 @@ class LoginRenderActionsB(
     val collectLoginFocusControls: () -> List<View>,
     val isLoginControlVisible: (View) -> Boolean,
     val updateLoginFocusChain: () -> Unit = {},
+    val requestSimPhonePrefill: () -> Unit = {},
 )
 
 /**
@@ -131,18 +132,6 @@ class LoginRenderFlow(
         val btnForgotPassword = view.findViewById<Button>(R.id.btn_forgot_password)
         val btnResetAccount = view.findViewById<Button>(R.id.btn_reset_account)
         val btnUseSim = view.findViewById<Button>(R.id.btn_use_sim_number)
-        val btnLoginProxy = view.findViewById<Button>(R.id.btn_login_proxy)
-        val btnConfig = view.findViewById<Button>(R.id.btn_config_credentials)
-
-        btnLoginProxy?.setOnClickListener {
-            ProxySettingsDialog(
-                context = activity,
-                telegramManager = stateA.telegramManager(),
-                timeoutMs = stateA.telegramManager().keypadTimeoutMs,
-            ) {
-                actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
-            }.show()
-        }
         configureSwitchAccountButton(view)
 
         btnQrLogin?.setOnClickListener {
@@ -487,7 +476,6 @@ class LoginRenderFlow(
         }
 
         btnSubmit.setOnClickListener { doSubmit() }
-        btnConfig.setOnClickListener { actionsB.showSettingsScreen() }
 
         // Paste for the login fields: keypad phones have no long-press, so a
         // copied phone number / verification code / password could not be
@@ -545,13 +533,13 @@ class LoginRenderFlow(
                     }
                 actionsA.showSymbolsDialog { symbol -> activeEngine?.insertSymbol(symbol) }
             } else {
-                actionsB.showSettingsScreen()
+                showLoginOptionsMenu()
             }
         }
         val updateLoginSoftkeysForView: (View?) -> Unit = { focusedView ->
             val (centerLabel, centerAction) = actionsB.loginCenterSoftkeyForView(focusedView, state, doSubmit)
             stateA.softkeyManager().update(
-                left = if (isPasswordScreen || isEmailAddressScreen || isRegistrationScreen) "Symbols" else "Settings",
+                left = if (isPasswordScreen || isEmailAddressScreen || isRegistrationScreen) "Symbols" else "Options",
                 center = centerLabel,
                 right = if (isBackToPhoneScreen || state is AuthState.WaitPasswordRecoveryCode) "Back" else "Exit",
                 onLeft = onLeftSoftkey,
@@ -598,6 +586,28 @@ class LoginRenderFlow(
         actionsB.updateLoginFocusChain()
         updateLoginSoftkeysForView(initialFocus)
         initialFocus?.requestFocus()
+    }
+
+    private fun showLoginOptionsMenu() {
+        val options =
+            listOf(
+                MenuOption(id = 1, title = "Use SIM Phone Number") {
+                    actionsB.requestSimPhonePrefill()
+                },
+                MenuOption(id = 2, title = "Proxy Settings") {
+                    ProxySettingsDialog(
+                        context = activity,
+                        telegramManager = stateA.telegramManager(),
+                        timeoutMs = stateA.telegramManager().keypadTimeoutMs,
+                    ) {
+                        actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
+                    }.show()
+                },
+                MenuOption(id = 3, title = "API Credentials & Settings") {
+                    actionsB.showSettingsScreen()
+                },
+            )
+        OptionsMenuDialog(activity, "Login Options", options).show()
     }
 
     private fun configureSwitchAccountButton(view: View) {
