@@ -3625,7 +3625,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     }
 
                     override fun launchAlbumPicker() {
-                        albumPickerLauncher.launch(pickerIntent("image/*", allowMultiple = true))
+                        albumPickerLauncher.launch(
+                            pickerIntent(
+                                type = "*/*",
+                                allowMultiple = true,
+                                mimeTypes = arrayOf("image/*", "video/*"),
+                            ),
+                        )
                     }
 
                     override fun launchReplaceMediaPicker(mimeType: String) {
@@ -3796,6 +3802,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 title = "Send Photo",
                 normalLabel = "📷 Send Photo",
                 allowSpoiler = true,
+                allowCaptionAbove = true,
                 itemKind = "photo",
             ) { id, path, caption, replyId, selection ->
                 val targetChat = activeChat?.takeIf { it.id == id }
@@ -3810,6 +3817,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             hasSpoiler = selection.hasSpoiler,
                             replyToMessageId = replyId,
                             paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
                 } else {
@@ -3821,6 +3829,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         schedulingState = selection.schedulingState,
                         hasSpoiler = selection.hasSpoiler,
                         replyToMessageId = replyId,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
                     )
                 }
             }
@@ -3834,6 +3843,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 title = "Send Video",
                 normalLabel = "📹 Send Video",
                 allowSpoiler = true,
+                allowCaptionAbove = true,
                 itemKind = "video",
             ) { id, path, caption, replyId, selection ->
                 val targetChat = activeChat?.takeIf { it.id == id }
@@ -3849,6 +3859,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             hasSpoiler = selection.hasSpoiler,
                             replyToMessageId = replyId,
                             paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
                 } else {
@@ -3861,6 +3872,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         schedulingState = selection.schedulingState,
                         hasSpoiler = selection.hasSpoiler,
                         replyToMessageId = replyId,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
                     )
                 }
             }
@@ -3967,11 +3979,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
     internal fun pickerIntent(
         type: String,
         allowMultiple: Boolean = false,
+        mimeTypes: Array<String>? = null,
     ): Intent =
         Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             this.type = type
             addCategory(Intent.CATEGORY_OPENABLE)
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
+            if (!mimeTypes.isNullOrEmpty()) {
+                putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+            }
         }
 
     /**
