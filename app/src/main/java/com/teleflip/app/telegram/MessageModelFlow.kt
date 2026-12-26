@@ -518,7 +518,7 @@ class MessageModelFlow(
                 pollResultsHidden = pollData.resultsHidden,
                 pollCloseDate = pollData.closeDate, pollCanAddOption = pollData.canAddOption,
                 pollDescription = pollData.description, pollMediaKind = pollData.mediaKind,
-                messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
+                messageThreadId = extractMessageTopicId(msg.topicId),
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
                 forwardedFrom = extractForwardedFrom(msg.forwardInfo),
@@ -549,6 +549,13 @@ class MessageModelFlow(
         val withInvoice = messageExtractFlow.applyInvoiceFields(attributed, content)
         return messageExtractFlow.applyChecklistFields(withInvoice, content)
     }
+
+    private fun extractMessageTopicId(topic: TdApi.MessageTopic?): Long =
+        when (topic) {
+            is TdApi.MessageTopicForum -> topic.forumTopicId.toLong()
+            is TdApi.MessageTopicDirectMessages -> topic.directMessagesChatTopicId
+            else -> 0L
+        }
 
     // Attribution/meta fields split out of toMessageModel so the
     // constructor stays under detekt's LongMethod limit as more
