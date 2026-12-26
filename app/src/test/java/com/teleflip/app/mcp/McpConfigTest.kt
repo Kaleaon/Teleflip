@@ -394,6 +394,16 @@ class McpConfigTest {
         assertNull(McpConfig.normalizeServerUrl("https://mcp.example-.com"))
         assertNull(McpConfig.normalizeServerUrl("https://-.example.com"))
         assertNull(McpConfig.normalizeServerUrl("http://-localhost:8000"))
+        // A unicode label slips past URI's ASCII judgement:
+        // IDN converts -münchen to a punycode label URI
+        // accepts, so the same unregistrable name saved in
+        // unicode (and in its punycode spelling) while the
+        // ASCII form refused.
+        assertNull(McpConfig.normalizeServerUrl("https://-münchen.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://münchen-.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.-bücher.example:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn---mnchen-o2a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--mnchen--n2a.example"))
         assertEquals(
             "https://my-mcp.example-host.com",
             McpConfig.normalizeServerUrl("https://my-mcp.example-host.com"),
@@ -401,6 +411,26 @@ class McpConfigTest {
         assertEquals(
             "https://xn--mnchen-3ya.example",
             McpConfig.normalizeServerUrl("https://xn--mnchen-3ya.example"),
+        )
+    }
+
+    @Test
+    fun testNormalizeRejectsLeadingCombiningMarkLabels() {
+        // A label may not begin with a combining mark
+        // (IDNA2008 / UTS46): there is no base character
+        // for it to combine with, so no registrar takes
+        // the name. java.net.IDN (IDNA2003) converts it
+        // anyway, and its punycode spelling decodes
+        // canonically, so both forms saved and only
+        // failed at first connect. A mark after a base
+        // character is the ordinary decomposed accent
+        // and keeps working.
+        assertNull(McpConfig.normalizeServerUrl("https://\u0301example.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.\u0301bücher.example:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-sge.com"))
+        assertEquals(
+            "https://xn--xample-9ua.example",
+            McpConfig.normalizeServerUrl("https://e\u0301xample.example"),
         )
     }
 
