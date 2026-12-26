@@ -605,6 +605,13 @@ class McpJsonRpcTest {
                 """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x"},"result":{"content":[]}}""",
                 """{"jsonrpc":"2.0","id":2,"result":{"content":[]},"result":{"content":[]}}""",
                 """{"jsonrpc":"2.0","id":2,"error":{"code":-1,"message":"x"},"error":{"code":-32601,"message":"y"}}""",
+                // A repeated jsonrpc or id member is not a
+                // response: a doubled "2.0" passed, and a null id
+                // beside a valid one read as answering this request.
+                """{"jsonrpc":"2.0","jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":null,"id":2,"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":2,"id":null,"result":{"content":[{"type":"text","text":"x"}]}}""",
+                """{"jsonrpc":"2.0","id":2,"id":3,"error":{"code":-32601,"message":"x"}}""",
             )
         for (body in badEnvelopeBodies) {
             val out = ByteArrayOutputStream()
@@ -614,8 +621,7 @@ class McpJsonRpcTest {
             )
             assertEquals(0, out.size())
         }
-        // A string id stays valid, and an SSE frame with a bad id is
-        // skipped for the next data frame.
+        // A string id stays valid.
         assertEquals(
             SpeakStreamResponse.RpcError(-32601, "Method not found"),
             parseSpeakStreamResponse(
@@ -626,15 +632,7 @@ class McpJsonRpcTest {
                 ByteArrayOutputStream(),
             ),
         )
-        val sseBadIdThenGood =
-            "data: {\"jsonrpc\":\"2.0\",\"id\":true,\"error\":{\"code\":-1,\"message\":\"old\"}}\r\n" +
-                "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\r\n\r\n"
-        assertEquals(
-            SpeakStreamResponse.RpcError(-32601, "Method not found"),
-            parseSpeakStreamResponse(ByteArrayInputStream(sseBadIdThenGood.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
-        )
-        // A missing jsonrpc member stays tolerated, and an SSE frame
-        // with a bad version is skipped for the next data frame.
+        // A missing jsonrpc member stays tolerated.
         assertEquals(
             SpeakStreamResponse.RpcError(-32601, "Method not found"),
             parseSpeakStreamResponse(
@@ -644,33 +642,30 @@ class McpJsonRpcTest {
                 ByteArrayOutputStream(),
             ),
         )
-        val sseBadThenGood =
-            "data: {\"jsonrpc\":\"1.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}\r\n" +
-                "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\r\n\r\n"
-        assertEquals(
-            SpeakStreamResponse.RpcError(-32601, "Method not found"),
-            parseSpeakStreamResponse(ByteArrayInputStream(sseBadThenGood.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
-        )
-        // An SSE frame with an unknown member is skipped for the
-        // next data frame; error-object members stay tolerated.
-        val sseUnknownThenGood =
-            "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\",\"error\":{\"code\":-1,\"message\":\"old\"}}\r\n" +
-                "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\",\"data\":{}}}\r\n\r\n"
-        assertEquals(
-            SpeakStreamResponse.RpcError(-32601, "Method not found"),
-            parseSpeakStreamResponse(ByteArrayInputStream(sseUnknownThenGood.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
-        )
-        // An SSE frame carrying both error and result is skipped
-        // for the next data frame, streaming nothing.
-        val sseBothThenGood =
-            "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"},\"result\":{\"content\":[]}}\r\n" +
-                "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\r\n\r\n"
-        val bothOut = ByteArrayOutputStream()
-        assertEquals(
-            SpeakStreamResponse.RpcError(-32601, "Method not found"),
-            parseSpeakStreamResponse(ByteArrayInputStream(sseBothThenGood.toByteArray(Charsets.UTF_8)), bothOut),
-        )
-        assertEquals(0, bothOut.size())
+        // An SSE frame that is not this protocol's response (bad
+        // id, bad version, unknown member, both error+result, or
+        // a repeated id) is skipped for the next data frame,
+        // streaming nothing; error-object members stay tolerated.
+        val sseBadFirstFrames =
+            listOf(
+                "{\"jsonrpc\":\"2.0\",\"id\":true,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+                "{\"jsonrpc\":\"1.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\",\"error\":{\"code\":-1,\"message\":\"old\"}}",
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"},\"result\":{\"content\":[]}}",
+                "{\"jsonrpc\":\"2.0\",\"id\":null,\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+            )
+        val sseGoodFrame =
+            "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":" +
+                "{\"code\":-32601,\"message\":\"Method not found\",\"data\":{}}}\r\n\r\n"
+        for (badFrame in sseBadFirstFrames) {
+            val out = ByteArrayOutputStream()
+            val body = "data: $badFrame\r\n" + sseGoodFrame
+            assertEquals(
+                SpeakStreamResponse.RpcError(-32601, "Method not found"),
+                parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out),
+            )
+            assertEquals(0, out.size())
+        }
     }
 
     private fun speakResult(

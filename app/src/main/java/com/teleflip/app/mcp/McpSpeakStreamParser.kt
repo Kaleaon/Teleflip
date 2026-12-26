@@ -321,6 +321,8 @@ private class SpeakEnvelopeParser(
         var rpcError: SpeakStreamResponse.RpcError? = null
         var resultResponse: SpeakStreamResponse? = null
         var sawResultOrError = false
+        var sawJsonrpc = false
+        var sawId = false
         forEachObjectEntry { key ->
             when (key) {
                 // A present jsonrpc member must name exactly "2.0",
@@ -333,12 +335,27 @@ private class SpeakEnvelopeParser(
                 // a bad version after the result still ends the
                 // envelope unreadable instead of Audio, the same
                 // ordering the id check below already has.
+                // A repeated jsonrpc or id member is not a response,
+                // mirroring parseResponse's duplicate-member
+                // rejection: this envelope judged each occurrence
+                // on its own, so a doubled "2.0" passed, and a null
+                // id followed by a valid one (or the reverse) read
+                // as answering this request. The guard fires before
+                // the repeated member's value is read, so a
+                // duplicate ahead of the result streams nothing; a
+                // duplicate after the result still ends the envelope
+                // unreadable, the same ordering caveat the other
+                // envelope guards already have.
                 "jsonrpc" -> {
+                    sawJsonrpc = claimEnvelopeMember(sawJsonrpc, "jsonrpc")
                     if (readOptionalString(1) != "2.0") {
                         throw EnvelopeProtocolException("Server reply is not JSON-RPC 2.0")
                     }
                 }
-                "id" -> hasValidId = readEnvelopeId() || hasValidId
+                "id" -> {
+                    sawId = claimEnvelopeMember(sawId, "id")
+                    hasValidId = readEnvelopeId()
+                }
                 // Exactly one of result/error, once, mirroring
                 // parseResponse: this envelope let a reply carrying
                 // both read as the RPC error (audio already streamed
@@ -373,6 +390,14 @@ private class SpeakEnvelopeParser(
         val finalRpcError = rpcError
         if (finalRpcError != null) return finalRpcError
         return resultResponse ?: throw EnvelopeProtocolException("Server reply has neither result nor error")
+    }
+
+    private fun claimEnvelopeMember(
+        seen: Boolean,
+        name: String,
+    ): Boolean {
+        if (seen) throw EnvelopeProtocolException("Server reply repeats the $name member")
+        return true
     }
 
     // Only a string or number can be the id this client sent
