@@ -284,6 +284,12 @@ private class StreamingBase64Decoder(
     private var paddingCount = 0
     private var sawPadding = false
 
+    // Decoded byte count: an empty audio_base64 emits none,
+    // and zero bytes is not speech (the buffered parser
+    // throws the same way).
+    var decodedBytes = 0L
+        private set
+
     fun feed(ch: Int) {
         if (ch == '='.code) {
             if (qPos < 2 || (sawPadding && qPos == 2)) {
@@ -335,6 +341,7 @@ private class StreamingBase64Decoder(
         if (byteCount >= 1) outBuf[outPos++] = (bits shr 16).toByte()
         if (byteCount >= 2) outBuf[outPos++] = (bits shr 8).toByte()
         if (byteCount >= 3) outBuf[outPos++] = bits.toByte()
+        decodedBytes += byteCount
     }
 }
 
@@ -700,8 +707,7 @@ private class SpeakEnvelopeParser(
             when (key) {
                 "audio_base64" -> {
                     if (source.peek() == '"'.code) {
-                        decodeAudioBase64String()
-                        hasAudio = true
+                        hasAudio = decodeAudioBase64String()
                     } else {
                         skipValue(1)
                     }
@@ -756,7 +762,11 @@ private class SpeakEnvelopeParser(
         return if (mime.truncated || mime.text.isBlank()) null else mime.text
     }
 
-    private fun decodeAudioBase64String() {
+    // True when any audio actually decoded: an empty string
+    // is present but carries no speech, so it leaves hasAudio
+    // false and the result fails as no audio, like a missing
+    // member (the buffered parser throws the same way).
+    private fun decodeAudioBase64String(): Boolean {
         consume('"')
         val b64Source = JsonStringUnescapeCharSource(source, isInner = true)
         val decoder = StreamingBase64Decoder(audioOut)
@@ -766,6 +776,7 @@ private class SpeakEnvelopeParser(
             decoder.feed(ch)
         }
         decoder.finish()
+        return decoder.decodedBytes > 0
     }
 
     private fun readOptionalNumber(): Double? {

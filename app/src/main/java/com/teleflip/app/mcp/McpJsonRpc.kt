@@ -679,8 +679,9 @@ private fun parseDescribeText(text: String): VisionResult {
 
 /**
  * Parse the JSON text of a `speak_text` result into [TtsResult].
- * Throws [McpProtocolException] on a missing `audio_base64` or audio
- * that is not valid base64 — a corrupt reply must never crash the caller.
+ * Throws [McpProtocolException] on a missing or empty `audio_base64`
+ * or audio that is not valid base64 — a corrupt reply must never
+ * crash the caller, and zero bytes is not speech.
  */
 private fun parseSpeakText(text: String): TtsResult {
     val parsed =
@@ -699,6 +700,7 @@ private fun parseSpeakText(text: String): TtsResult {
         } catch (ignored: IllegalArgumentException) {
             throw McpProtocolException("Speech result audio is not valid base64")
         }
+    if (audioBytes.isEmpty()) throw McpProtocolException("Speech result has no audio")
     val mimeType = parseMimeType((obj.entries["mime_type"] as? JsonValue.JsonString)?.value)
     val durationSeconds = parseDurationSeconds((obj.entries["duration_seconds"] as? JsonValue.JsonNumber)?.raw)
     return TtsResult(audioBytes = audioBytes, mimeType = mimeType, durationSeconds = durationSeconds, isError = false, errorText = null)

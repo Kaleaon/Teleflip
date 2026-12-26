@@ -444,10 +444,25 @@ class McpJsonRpcTest {
         McpJsonRpc.parseSpeakResult(result)
     }
 
-    @Test(expected = McpProtocolException::class)
+    @Test
     fun testParseSpeakResultRejectsMissingAudio() {
-        val result = speakResult("""{"mime_type":"audio/wav","duration_seconds":1.5}""", isError = false)
-        McpJsonRpc.parseSpeakResult(result)
+        // An empty audio_base64 is no audio either: it decoded
+        // to zero bytes and read as a successful silent reply,
+        // where a missing member already threw.
+        val badCases =
+            listOf(
+                """{"mime_type":"audio/wav","duration_seconds":1.5}""",
+                """{"audio_base64":"","mime_type":"audio/wav"}""",
+                """{"audio_base64":""}""",
+            )
+        for (bad in badCases) {
+            try {
+                McpJsonRpc.parseSpeakResult(speakResult(bad, isError = false))
+                throw AssertionError("accepted speech result with no audio: $bad")
+            } catch (expected: McpProtocolException) {
+                // expected
+            }
+        }
     }
 
     @Test(expected = McpProtocolException::class)
@@ -508,7 +523,9 @@ class McpJsonRpcTest {
 
     @Test
     fun testParseSpeakStreamResponsePlainJsonSizesAndEscapedSlash() {
-        val sizes = listOf(0, 1, 2, 3, 4, 15, 16 * 1024 + 5)
+        // Size 0 is not here: an empty audio_base64 is no
+        // audio and fails as a protocol error (bad cases below).
+        val sizes = listOf(1, 2, 3, 4, 15, 16 * 1024 + 5)
         for (size in sizes) {
             val raw = ByteArray(size) { (it * 29 + 3).toByte() }
             val b64 = Base64.getEncoder().encodeToString(raw).replace("/", "\\/")
@@ -566,6 +583,11 @@ class McpJsonRpcTest {
                 """{"audio_base64":"AA="}""",
                 """{"audio_base64":"UklGRg==A"}""",
                 """{"mime_type":"audio/wav"}""",
+                // An empty audio_base64 streamed zero bytes and
+                // still read as Audio, where a missing member
+                // already failed as no audio.
+                """{"audio_base64":""}""",
+                """{"audio_base64":"","mime_type":"audio/wav"}""",
                 // A repeated member inside the speech result is
                 // not a result: a second audio_base64 appended
                 // its audio again, a non-string one was papered
