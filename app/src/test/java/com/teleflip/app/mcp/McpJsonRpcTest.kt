@@ -177,6 +177,26 @@ class McpJsonRpcTest {
         val text =
             ((paired.result as JsonValue.JsonObject).entries["text"] as JsonValue.JsonString).value
         assertEquals("\uD83D\uDE00", text)
+        // Oversized number tokens are rejected, not kept verbatim as an
+        // id's raw text; the 64-char boundary itself still parses.
+        val atCap = "1" + "0".repeat(63)
+        val capped =
+            McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$atCap,"result":{}}""") as McpResponse.Success
+        assertEquals(JsonValue.JsonNumber(atCap), capped.id)
+        val oversized =
+            listOf(
+                "1" + "0".repeat(64),
+                "0." + "1".repeat(70),
+                "1e" + "9".repeat(70),
+            )
+        for (token in oversized) {
+            try {
+                McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$token,"result":{}}""")
+                throw AssertionError("accepted oversized number token: $token")
+            } catch (expected: McpProtocolException) {
+                // Number tokens over the cap are rejected.
+            }
+        }
     }
 
     @Test

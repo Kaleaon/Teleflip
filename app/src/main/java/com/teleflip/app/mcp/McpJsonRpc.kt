@@ -580,6 +580,7 @@ private fun parseSpeakText(text: String): TtsResult {
  * hostile reply cannot blow the stack.
  */
 private const val MAX_JSON_DEPTH = 64
+private const val MAX_JSON_NUMBER_LENGTH = 64
 
 private class JsonParser(
     private val text: String,
@@ -765,6 +766,12 @@ private class JsonParser(
      * each require at least one digit. The previous scan accepted any run
      * of digits and `.eE+-`, so a malformed reply carrying `01`, `1.`,
      * `1e`, `-.5`, or `1+2` parsed as if well-formed.
+     *
+     * The token length is capped too: an unbounded digit run was kept
+     * verbatim as the number's raw text, so a hostile reply could park
+     * an arbitrarily long token in an id or error code (the server-side
+     * relay guard caps number tokens at the same 64 chars, slice 731).
+     * No real id, error code, or duration needs more.
      */
     private fun parseNumber(): JsonValue.JsonNumber {
         val start = pos
@@ -772,6 +779,7 @@ private class JsonParser(
         parseNumberIntPart()
         if (consume('.')) requireDigits()
         parseNumberExponent()
+        if (pos - start > MAX_JSON_NUMBER_LENGTH) throw McpProtocolException("Number in JSON is too long")
         return JsonValue.JsonNumber(text.substring(start, pos))
     }
 
