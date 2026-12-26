@@ -175,6 +175,7 @@ class SettingsRenderFlow(
                 }
             }
 
+        AccessibilitySemantics.applyButtonRole(layoutProfileCard)
         layoutProfileCard?.setOnClickListener { dialogsA.contactsProfileDialogs().showEditProfileMenu() }
         btnLogout?.setOnClickListener {
             actionsA.showLogoutConfirmation(
@@ -352,6 +353,7 @@ class SettingsRenderFlow(
         val btnAccountTtl = container.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = container.findViewById<Button>(R.id.btn_two_step)
         val btnActiveSessions = container.findViewById<Button>(R.id.btn_active_sessions)
+        val btnConnectedWebsites = container.findViewById<Button>(R.id.btn_connected_websites)
         val btnBlockedUsers = container.findViewById<Button>(R.id.btn_blocked_users)
         val btnPasscodeLock = container.findViewById<Button>(R.id.btn_passcode_lock)
         val btnProxySettings = container.findViewById<Button>(R.id.btn_proxy_settings)
@@ -361,6 +363,7 @@ class SettingsRenderFlow(
         bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         btnActiveSessions?.setOnClickListener { actionsA.showActiveSessionsMenu() }
+        btnConnectedWebsites?.setOnClickListener { dialogsA.contactsProfileDialogs().showConnectedWebsitesMenu() }
         btnBlockedUsers?.setOnClickListener { dialogsA.chatMuteBlockedUsersDialogs().showBlockedUsersDialog() }
 
         fun updatePasscodeLabel() {
@@ -407,6 +410,7 @@ class SettingsRenderFlow(
         val btnTheme = container.findViewById<Button>(R.id.btn_theme)
         val btnNightMode = container.findViewById<Button>(R.id.btn_night_mode)
         val btnFontSize = container.findViewById<Button>(R.id.btn_font_size)
+        val btnReduceMotion = container.findViewById<Button>(R.id.btn_reduce_motion)
         val btnTranslationLanguage = container.findViewById<Button>(R.id.btn_translation_language)
         val btnKeypadTimeout = container.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnUndoTimeout = container.findViewById<Button>(R.id.btn_undo_timeout)
@@ -448,6 +452,8 @@ class SettingsRenderFlow(
             FontSizeApplier.storeOption(activity, next.id)
             recreateInAppearanceCategory(R.id.btn_font_size)
         }
+
+        bindReduceMotionButton(activity, btnReduceMotion, actionsA.showToast)
 
         bindTranslationLanguageButton(
             activity = activity,
@@ -761,13 +767,6 @@ class SettingsRenderFlow(
         activity.recreate()
     }
 
-    private fun keypadTimeoutLabel(timeoutMs: Long): String =
-        when (timeoutMs) {
-            TIMEOUT_FAST_MS -> "300 ms (Fast)"
-            TIMEOUT_SLOW_MS -> "900 ms (Slow)"
-            else -> "500 ms (Normal)"
-        }
-
     private fun showKeypadTimeoutDialog(
         btnKeypadTimeout: Button,
         binding: SettingsBinding,
@@ -802,17 +801,25 @@ class SettingsRenderFlow(
     companion object {
         internal const val EXTRA_REOPEN_SETTINGS_CATEGORY: String = "com.teleflip.app.extra.REOPEN_SETTINGS_CATEGORY"
         internal const val EXTRA_REOPEN_SETTINGS_FOCUS_ID: String = "com.teleflip.app.extra.REOPEN_SETTINGS_FOCUS_ID"
-        private const val TIMEOUT_FAST_MS = 300L
-        private const val TIMEOUT_NORMAL_MS = 500L
-        private const val TIMEOUT_SLOW_MS = 900L
-        private val KEYPAD_TIMEOUT_OPTIONS =
-            listOf(
-                TIMEOUT_FAST_MS to "300 ms (Fast)",
-                TIMEOUT_NORMAL_MS to "500 ms (Normal)",
-                TIMEOUT_SLOW_MS to "900 ms (Slow)",
-            )
     }
 }
+
+private const val TIMEOUT_FAST_MS = 300L
+private const val TIMEOUT_NORMAL_MS = 500L
+private const val TIMEOUT_SLOW_MS = 900L
+private val KEYPAD_TIMEOUT_OPTIONS =
+    listOf(
+        TIMEOUT_FAST_MS to "300 ms (Fast)",
+        TIMEOUT_NORMAL_MS to "500 ms (Normal)",
+        TIMEOUT_SLOW_MS to "900 ms (Slow)",
+    )
+
+private fun keypadTimeoutLabel(timeoutMs: Long): String =
+    when (timeoutMs) {
+        TIMEOUT_FAST_MS -> "300 ms (Fast)"
+        TIMEOUT_SLOW_MS -> "900 ms (Slow)"
+        else -> "500 ms (Normal)"
+    }
 
 private fun applySettingsSwitch(
     button: Button?,
@@ -846,6 +853,34 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindReduceMotionButton(
+    activity: AppCompatActivity,
+    btnReduceMotion: Button?,
+    showToast: (String, Boolean) -> Unit,
+) {
+    updateReduceMotionButton(
+        btnReduceMotion,
+        com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity),
+    )
+    btnReduceMotion?.setOnClickListener {
+        val newState = !com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity)
+        com.teleflip.app.media.AnimationMotionPolicy.setReduceMotionEnabled(activity, newState)
+        updateReduceMotionButton(btnReduceMotion, newState)
+        showToast(
+            if (newState) "Reduce Motion enabled" else "Reduce Motion disabled",
+            false,
+        )
+    }
+}
+
+private fun updateReduceMotionButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text = if (enabled) "🎞️ Reduce Motion: ON" else "🎞️ Reduce Motion: OFF"
+    applySettingsSwitch(button, enabled, "Reduce Motion")
 }
 
 private fun bindDeleteSyncedContactsButton(

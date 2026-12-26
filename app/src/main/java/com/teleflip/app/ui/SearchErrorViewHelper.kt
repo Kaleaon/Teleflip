@@ -5,6 +5,7 @@ package com.teleflip.app.ui
 import android.view.View
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.SearchErrorReason
 import com.teleflip.app.model.SearchOutcome
@@ -24,6 +25,8 @@ internal class SearchErrorViewHelper(
     onRetry: () -> Unit,
 ) {
     init {
+        AccessibilitySemantics.applyButtonRole(btnSearchRetry)
+        AccessibilitySemantics.applyButtonRole(bannerPartialError)
         btnSearchRetry.setOnClickListener { onRetry() }
         bannerPartialError.setOnClickListener { onRetry() }
     }

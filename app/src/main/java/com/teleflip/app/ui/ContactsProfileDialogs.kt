@@ -68,6 +68,7 @@ class ContactsProfileDialogs(
                         context = activity,
                         allContacts = contacts,
                         timeoutMs = telegramManager.keypadTimeoutMs,
+                        is24Hour = telegramManager.is24HourClock(),
                         onAddContact = { showAddContactDialog() },
                         onMyQrCode = { showProfileQrDialog() },
                         onContactSelected = { contact, displayName ->
@@ -200,28 +201,15 @@ class ContactsProfileDialogs(
                     firstError.compareAndSet(null, result.exceptionOrNull()?.message)
                 }
                 if (remaining.decrementAndGet() == 0) {
-                    reportShareContactResult(displayName, targetChats, succeeded.get(), firstError.get())
+                    reportShareContactResult(
+                        activity = activity,
+                        notify = notify,
+                        displayName = displayName,
+                        targetChats = targetChats,
+                        succeededCount = succeeded.get(),
+                        firstError = firstError.get(),
+                    )
                 }
-            }
-        }
-    }
-
-    private fun reportShareContactResult(
-        displayName: String,
-        targetChats: List<ChatModel>,
-        succeededCount: Int,
-        firstError: String?,
-    ) {
-        activity.runOnUiThread {
-            when {
-                succeededCount == targetChats.size && targetChats.size == 1 ->
-                    notify("Shared $displayName to ${targetChats.first().title}", false)
-                succeededCount == targetChats.size ->
-                    notify("Shared $displayName to $succeededCount chats", false)
-                succeededCount > 0 ->
-                    notify("Shared $displayName to $succeededCount of ${targetChats.size} chats", true)
-                else ->
-                    notify(firstError ?: "Could not share contact", true)
             }
         }
     }
@@ -494,6 +482,19 @@ class ContactsProfileDialogs(
         ).show()
     }
 
+    private val connectedWebsitesDialogs: ConnectedWebsitesDialogs by lazy {
+        ConnectedWebsitesDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+        )
+    }
+
+    fun showConnectedWebsitesMenu() {
+        connectedWebsitesDialogs.showConnectedWebsitesMenu()
+    }
+
     fun showActiveSessionsMenu() {
         commitInputEngines()
         AsyncOptionsMenu.show(
@@ -668,6 +669,28 @@ class ContactsProfileDialogs(
     }
 }
 
+private fun reportShareContactResult(
+    activity: AppCompatActivity,
+    notify: (String, Boolean) -> Unit,
+    displayName: String,
+    targetChats: List<ChatModel>,
+    succeededCount: Int,
+    firstError: String?,
+) {
+    activity.runOnUiThread {
+        when {
+            succeededCount == targetChats.size && targetChats.size == 1 ->
+                notify("Shared $displayName to ${targetChats.first().title}", false)
+            succeededCount == targetChats.size ->
+                notify("Shared $displayName to $succeededCount chats", false)
+            succeededCount > 0 ->
+                notify("Shared $displayName to $succeededCount of ${targetChats.size} chats", true)
+            else ->
+                notify(firstError ?: "Could not share contact", true)
+        }
+    }
+}
+
 private fun confirmTerminateSession(
     activity: AppCompatActivity,
     telegramManager: TelegramManager,
@@ -707,7 +730,7 @@ private fun confirmTerminateSession(
     ).show()
 }
 
-private fun readClipboardQrLoginLink(activity: AppCompatActivity): String {
+private fun readClipboardQrLoginLink(activity: Context): String {
     val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
     val clip = clipboard.primaryClip ?: return ""
     if (clip.itemCount <= 0) return ""

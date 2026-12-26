@@ -2,8 +2,10 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.format.DateFormat
 import android.util.Log
 import com.teleflip.app.calls.AndroidCallAudioSession
@@ -26,6 +28,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatThemeOption
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ConnectedWebsiteModel
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.model.ForumTopicModel
@@ -170,6 +173,10 @@ class TelegramManager(
         )
     private val prefs: SharedPreferences = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
     private val managerSettingsFlow = ManagerSettingsFlow(context, prefs)
+    private val clockFormatCache = ClockFormatCache(readIs24Hour = { DateFormat.is24HourFormat(context) })
+
+    @Volatile
+    private var clockFormatObserver: ContentObserver? = null
 
     private val _connectionState = MutableStateFlow("Offline")
     val connectionState: StateFlow<String> = _connectionState.asStateFlow()
@@ -767,16 +774,24 @@ class TelegramManager(
 
         @androidx.annotation.VisibleForTesting
         internal fun resetInstance() {
-            synchronized(this) {
-                instance = null
-            }
+            val previous =
+                synchronized(this) {
+                    val current = instance
+                    instance = null
+                    current
+                }
+            previous?.unregisterClockFormatObserver()
         }
 
         @androidx.annotation.VisibleForTesting
         internal fun resetInstanceForTesting() {
-            synchronized(this) {
-                instance = null
-            }
+            val previous =
+                synchronized(this) {
+                    val current = instance
+                    instance = null
+                    current
+                }
+            previous?.unregisterClockFormatObserver()
         }
 
         @androidx.annotation.VisibleForTesting
@@ -859,6 +874,7 @@ class TelegramManager(
         if (instance == null) {
             instance = this
         }
+        registerClockFormatObserver()
         try {
             System.loadLibrary("tdjni")
             Client.execute(TdApi.SetLogVerbosityLevel(1))
@@ -2773,9 +2789,9 @@ class TelegramManager(
         filePath: String,
         kind: StorySummary.StoryKind,
         caption: String,
-        privacy: StorySummary.PostPrivacy,
+        options: StorySummary.PostOptions,
         callback: (Boolean, String?) -> Unit,
-    ) = storiesFlow.postStory(filePath, kind, caption, privacy, callback)
+    ) = storiesFlow.postStory(filePath, kind, caption, options, callback)
 
     fun deleteStory(
         chatId: Long,
@@ -2794,8 +2810,16 @@ class TelegramManager(
         storyId: Int,
         privacy: StorySummary.PostPrivacy,
         exceptUserIds: List<Long>,
+        selectedUserIds: List<Long> = emptyList(),
         callback: (Boolean, String?) -> Unit,
-    ) = storiesFlow.setStoryPrivacy(storyId, privacy, exceptUserIds, callback)
+    ) = storiesFlow.setStoryPrivacy(storyId, privacy, exceptUserIds, selectedUserIds, callback)
+
+    fun forwardStory(
+        targetChatId: Long,
+        storyPosterChatId: Long,
+        storyId: Int,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.forwardStory(targetChatId, storyPosterChatId, storyId, callback)
 
     fun fetchStoryAlbums(
         chatId: Long,
@@ -2814,6 +2838,13 @@ class TelegramManager(
         fromStoryId: Int = 0,
         callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
     ) = storiesFlow.fetchArchivedStories(chatId, fromStoryId, callback)
+
+    fun fetchPostedStories(
+        chatId: Long,
+        fromStoryId: Int = 0,
+        limit: Int = 100,
+        callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
+    ) = storiesFlow.fetchPostedStories(chatId, fromStoryId, limit, callback)
 
     fun togglePinnedStory(
         chatId: Long,
@@ -3422,6 +3453,15 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = accountSecurityFlow.terminateSession(sessionId, onResult)
 
+    fun loadConnectedWebsites(onResult: (List<ConnectedWebsiteModel>, String?) -> Unit) = accountSecurityFlow.loadConnectedWebsites(onResult)
+
+    fun disconnectWebsite(
+        websiteId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = accountSecurityFlow.disconnectWebsite(websiteId, onResult)
+
+    fun disconnectAllWebsites(onResult: (Boolean, String?) -> Unit) = accountSecurityFlow.disconnectAllWebsites(onResult)
+
     // =========================================================================
     // Storage & Media Cache Cleaner
     // =========================================================================
@@ -3815,7 +3855,10 @@ class TelegramManager(
 
     fun logOut() = sessionTeardownFlow.logOut()
 
-    fun close() = sessionTeardownFlow.close()
+    fun close() {
+        unregisterClockFormatObserver()
+        sessionTeardownFlow.close()
+    }
 
     private val sessionTeardownFlow: SessionTeardownFlow by lazy {
         SessionTeardownFlow(
@@ -4306,12 +4349,41 @@ class TelegramManager(
     private fun extractMessageText(content: TdApi.MessageContent?): String = messageExtractFlow.extractMessageText(content)
 
     /**
-     * Phone clock-format flag (phase109), read defensively: a context whose
-     * resources are unavailable (mock contexts in unit tests) makes
-     * [DateFormat.is24HourFormat] throw, so fall back to 24-hour — the
-     * pre-phase109 rendering — instead of crashing the caller.
+     * Phone clock-format flag (phase109), cached in [clockFormatCache] and
+     * invalidated by a [ContentObserver] on [Settings.System.TIME_12_24] plus
+     * [refreshClockFormat] on foreground resume. A context whose resources are
+     * unavailable (mock contexts in unit tests) makes [DateFormat.is24HourFormat]
+     * throw, so [ClockFormatCache] falls back to 24-hour instead of crashing.
      */
-    private fun is24HourClock(): Boolean = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(true)
+    fun is24HourClock(): Boolean = clockFormatCache.is24Hour()
+
+    /** Refresh the cached 12/24-hour clock format flag (called on foreground resume). */
+    fun refreshClockFormat() {
+        clockFormatCache.refresh()
+    }
+
+    private fun registerClockFormatObserver() {
+        runCatching {
+            val uri = Settings.System.getUriFor(Settings.System.TIME_12_24) ?: return
+            val resolver = context.contentResolver ?: return
+            val observer =
+                object : ContentObserver(null) {
+                    override fun onChange(selfChange: Boolean) {
+                        clockFormatCache.invalidate()
+                    }
+                }
+            resolver.registerContentObserver(uri, false, observer)
+            clockFormatObserver = observer
+        }
+    }
+
+    private fun unregisterClockFormatObserver() {
+        val observer = clockFormatObserver ?: return
+        clockFormatObserver = null
+        runCatching {
+            context.contentResolver?.unregisterContentObserver(observer)
+        }
+    }
 
     private fun formatTime(millis: Long): String = formatTimeOfDay(millis, is24HourClock())
 
