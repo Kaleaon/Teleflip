@@ -52,6 +52,7 @@ class ContactsProfileDialogs(
     fun showContactsMenu() {
         commitInputEngines()
         telegramManager.loadContacts { contacts ->
+            if (activity.isFinishing || activity.isDestroyed) return@loadContacts
             ContactsDialog(
                 context = activity,
                 allContacts = contacts,
@@ -103,7 +104,12 @@ class ContactsProfileDialogs(
                     confirmDeleteContact(contact, displayName)
                 },
             )
-        OptionsMenuDialog(activity, "👤 $displayName", actions).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "👤 $displayName",
+            options = actions,
+            onCancel = { showContactsMenu() },
+        ).show()
     }
 
     private fun startShareContactFlow(
@@ -364,6 +370,7 @@ class ContactsProfileDialogs(
             "New number with country code (US starts with 1)",
             numeric = true,
             submitLabel = "Next",
+            autofillPurpose = AutofillPurpose.PHONE,
         ) { typed ->
             val error = ChangePhonePolicy.newNumberError(typed, current)
             if (error != null) {
@@ -403,6 +410,7 @@ class ContactsProfileDialogs(
             "Code sent to number ending ${ChangePhonePolicy.maskedLabel(newNumber)}",
             numeric = true,
             submitLabel = "Finish",
+            autofillPurpose = AutofillPurpose.SMS_OTP,
         ) { typed ->
             val error = ChangePhonePolicy.codeError(typed)
             if (error != null) {
@@ -461,6 +469,7 @@ class ContactsProfileDialogs(
     fun showActiveSessionsMenu() {
         commitInputEngines()
         telegramManager.loadActiveSessionsWithTtl { result ->
+            if (activity.isFinishing || activity.isDestroyed) return@loadActiveSessionsWithTtl
             val sessions = result.sessions
             val ttlDays = result.inactiveSessionTtlDays
             val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
@@ -538,6 +547,7 @@ class ContactsProfileDialogs(
                 val prefix = if (days == currentTtlDays) "✓ " else ""
                 MenuOption(idx + 1, "$prefix$label") {
                     telegramManager.setInactiveSessionTtl(days) { ok, err ->
+                        if (activity.isFinishing || activity.isDestroyed) return@setInactiveSessionTtl
                         if (ok) {
                             notify("Auto-terminate set to $label", false)
                             showActiveSessionsMenu()
@@ -547,7 +557,12 @@ class ContactsProfileDialogs(
                     }
                 }
             }
-        OptionsMenuDialog(activity, "⏳ Auto-Terminate Inactive", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "⏳ Auto-Terminate Inactive",
+            options = options,
+            onCancel = { showActiveSessionsMenu() },
+        ).show()
     }
 
     fun startLinkDesktopDeviceFlow() {

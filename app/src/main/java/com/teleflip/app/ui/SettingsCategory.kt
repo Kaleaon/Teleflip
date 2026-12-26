@@ -309,6 +309,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_toggle_bg_notifications,
                     R.id.btn_notification_scopes,
                     R.id.btn_sync_contacts,
+                    R.id.btn_delete_synced_contacts,
                 )
             SettingsCategory.PRIVACY_SECURITY ->
                 viewsByIds(
@@ -341,6 +342,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_auto_download,
                     R.id.btn_downloads,
                     R.id.btn_keep_media,
+                    R.id.btn_media_cache_limit,
                     R.id.btn_chat_cache_size,
                     R.id.btn_save_to_gallery,
                     R.id.btn_storage_usage,

@@ -43,8 +43,8 @@ class ChatExportDialogTest {
         assertNotNull("Softkey center view should exist", tvSoftkeyCenter)
         assertNotNull("Softkey right view should exist", tvSoftkeyRight)
 
-        assertEquals("Start", tvSoftkeyLeft.text.toString())
-        assertEquals("Toggle", tvSoftkeyCenter.text.toString())
+        assertEquals("", tvSoftkeyLeft.text.toString())
+        assertEquals("Select", tvSoftkeyCenter.text.toString())
         assertEquals("Cancel", tvSoftkeyRight.text.toString())
     }
 
@@ -75,7 +75,7 @@ class ChatExportDialogTest {
     }
 
     @Test
-    fun testSoftLeftKey_triggersExportCallback() {
+    fun testSoftLeftKey_doesNotTriggerExportCallback() {
         var exportedOptions: ChatExportOptions? = null
         val dialog =
             ChatExportDialog(
@@ -89,13 +89,13 @@ class ChatExportDialogTest {
         val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)
         val handled = dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, event)
 
-        assertTrue("Soft left key should be handled", handled)
-        assertFalse("Dialog should be dismissed after starting export", dialog.isShowing)
-        assertNotNull("Export options callback should be invoked", exportedOptions)
+        assertTrue("Soft left key should be consumed as a no-op", handled)
+        assertTrue("Dialog should remain open on soft left key", dialog.isShowing)
+        assertEquals(null, exportedOptions)
     }
 
     @Test
-    fun testSoftLeftViewClick_triggersExportCallback() {
+    fun testStartExportButton_triggersExportCallbackViaCenter() {
         var exportedOptions: ChatExportOptions? = null
         val dialog =
             ChatExportDialog(
@@ -108,8 +108,14 @@ class ChatExportDialogTest {
 
         val tvSoftkeyLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
         tvSoftkeyLeft.performClick()
+        assertTrue("Clicking blank soft left view should not dismiss dialog", dialog.isShowing)
+        assertEquals(null, exportedOptions)
 
-        assertFalse("Dialog should be dismissed after clicking soft left view", dialog.isShowing)
+        val btnStart = dialog.findViewById<Button>(R.id.btn_start_export)
+        btnStart.requestFocus()
+        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+
+        assertFalse("Dialog should be dismissed after activating Start Export", dialog.isShowing)
         assertNotNull("Export options callback should be invoked", exportedOptions)
     }
 
