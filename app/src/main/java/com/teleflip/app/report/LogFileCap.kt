@@ -26,45 +26,17 @@ object LogFileCap {
     /** Runtime hysteresis threshold: trim back to [MAX_LOG_FILE_BYTES] once exceeded. */
     const val RUNTIME_TRIM_THRESHOLD_BYTES: Int = 256 * 1024
 
-    /** True when a log file of [fileLength] bytes needs startup trimming. */
-    fun needsTrim(fileLength: Long): Boolean = fileLength > MAX_LOG_FILE_BYTES
-
     /** True when a log file of [fileLength] bytes crossed the runtime hysteresis threshold. */
     fun needsRuntimeTrim(fileLength: Long): Boolean = fileLength > RUNTIME_TRIM_THRESHOLD_BYTES
 
     /**
-     * Returns the bytes to keep from [bytes]: the whole input when it
-     * fits inside [maxBytes], otherwise the last [maxBytes] bytes
-     * starting at the first line boundary at or after the cut, so no
-     * partial first line is kept. Starting after a newline is also
-     * UTF-8 safe: a newline byte can never appear inside a multi-byte
-     * character. When the tail holds no newline at all (one huge
-     * line), the last [maxBytes] bytes are kept as-is.
-     */
-    fun trimTail(
-        bytes: ByteArray,
-        maxBytes: Int = MAX_LOG_FILE_BYTES,
-    ): ByteArray {
-        if (bytes.size <= maxBytes) {
-            return bytes
-        }
-        val cut = bytes.size - maxBytes
-        var start = cut
-        while (start < bytes.size && bytes[start] != '\n'.code.toByte()) {
-            start++
-        }
-        return if (start < bytes.size) {
-            bytes.copyOfRange(start + 1, bytes.size)
-        } else {
-            bytes.copyOfRange(cut, bytes.size)
-        }
-    }
-
-    /**
      * Trims [file] in place to at most [maxBytes] bytes using [RandomAccessFile],
      * reading only the final [maxBytes] bytes into memory rather than loading the
-     * entire file. Preserves the same newline-boundary rule as [trimTail] and writes
-     * through a sibling temporary file before replacing [file].
+     * entire file. Starts at the first line boundary at or after the cut so no
+     * partial first line is kept (UTF-8 safe, since a newline byte never appears
+     * inside a multi-byte character), falling back to the raw final [maxBytes]
+     * bytes when the tail contains no newline. Writes through a sibling temporary
+     * file before replacing [file].
      *
      * Returns true when [file] was trimmed and replaced, false when no trim was
      * needed or replacement failed.

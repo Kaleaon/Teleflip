@@ -27,6 +27,7 @@ class NewChatDialogTest {
 
     @Before
     fun setUp() {
+        ShadowToast.reset()
         context = ApplicationProvider.getApplicationContext()
         context.setTheme(R.style.Theme_TeleFlip)
     }
@@ -167,7 +168,7 @@ class NewChatDialogTest {
             assertTrue("Input should receive focus on blank submission for key $keyCode", liv.editText.hasFocus())
             assertNotNull("Input error should be set on blank submission for key $keyCode", liv.editText.error)
             assertEquals(View.VISIBLE, liv.errorView.visibility)
-            assertNotNull("Toast should be shown on blank submission for key $keyCode", ShadowToast.getTextOfLatestToast())
+            assertNull("Duplicate Toast should not be shown on blank submission for key $keyCode", ShadowToast.getLatestToast())
             dialog.dismiss()
         }
 
@@ -510,7 +511,7 @@ class NewChatDialogTest {
             assertTrue("Input should be focused after blank submission on ${btn.id}", etInput.hasFocus())
             assertNotNull("EditText error should be set after blank submission on ${btn.id}", etInput.error)
             assertEquals(View.VISIBLE, livInput.errorView.visibility)
-            assertNotNull("Toast should be displayed after blank submission on ${btn.id}", ShadowToast.getTextOfLatestToast())
+            assertNull("Duplicate Toast should not be displayed after blank submission on ${btn.id}", ShadowToast.getLatestToast())
         }
 
         assertFalse("Direct chat callback must not fire for blank input", directCalled)

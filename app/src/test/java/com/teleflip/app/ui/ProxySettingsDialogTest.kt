@@ -208,7 +208,7 @@ class ProxySettingsDialogTest {
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
-        dialog.onBackPressed()
+        dialog.onBackPressedDispatcher.onBackPressed()
 
         assertEquals("A", etServer.text.toString())
         assertFalse("Dialog should be dismissed after onBackPressed", dialog.isShowing)
