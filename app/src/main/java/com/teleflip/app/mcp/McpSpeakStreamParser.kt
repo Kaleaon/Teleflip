@@ -149,12 +149,26 @@ private class LineCharSource(
     }
 }
 
+// Decoded-string strictness mirrors parseResponse: a lone
+// surrogate (a \uD800-style escape with no following
+// low-surrogate escape, or a raw unpaired code unit) is not a
+// character and cannot be encoded as UTF-8, and a unicode
+// escape is exactly four ASCII hex digits. This source
+// previously passed unpaired surrogates through into keys,
+// ids, error messages, and mime types, and Character.digit
+// accepted non-ASCII digits (fullwidth, Arabic-Indic) as hex,
+// so escapes parseResponse rejects decoded here. Pairing is
+// judged as characters stream past, so it holds even where a
+// consumer truncates what it keeps (small strings, error
+// text); throwParseError keeps the outer unreadable / inner
+// protocol-error split.
 private class JsonStringUnescapeCharSource(
     private val delegate: CharSource,
     private val isInner: Boolean,
 ) : CharSource {
     private var closed = false
     private var buffered = NO_CHAR
+    private var pendingHighSurrogate = false
 
     override fun peek(): Int {
         if (buffered != NO_CHAR) return buffered
@@ -173,12 +187,26 @@ private class JsonStringUnescapeCharSource(
         val ch = delegate.read()
         if (ch == -1) throwParseError("Unterminated JSON string")
         if (ch == '"'.code) {
+            if (pendingHighSurrogate) throwParseError("Unpaired surrogate in JSON string")
             closed = true
             return -1
         }
         if (ch < CONTROL_CHAR_LIMIT) throwParseError("Unescaped control character in JSON string")
-        if (ch != '\\'.code) return ch
-        return decodeEscape()
+        val decoded = if (ch == '\\'.code) decodeEscape() else ch
+        return checkSurrogatePairing(decoded)
+    }
+
+    private fun checkSurrogatePairing(ch: Int): Int {
+        val c = ch.toChar()
+        when {
+            pendingHighSurrogate -> {
+                if (!c.isLowSurrogate()) throwParseError("Unpaired surrogate in JSON string")
+                pendingHighSurrogate = false
+            }
+            c.isHighSurrogate() -> pendingHighSurrogate = true
+            c.isLowSurrogate() -> throwParseError("Unpaired surrogate in JSON string")
+        }
+        return ch
     }
 
     private fun decodeEscape(): Int {
@@ -201,9 +229,13 @@ private class JsonStringUnescapeCharSource(
     private fun decodeHexEscape(): Int {
         var value = 0
         for (i in 0 until HEX_DIGITS) {
-            val ch = delegate.read()
-            val digit = if (ch == -1) -1 else Character.digit(ch, HEX_RADIX)
-            if (digit < 0) throwParseError("Bad unicode escape in JSON string")
+            val digit =
+                when (val ch = delegate.read().toChar()) {
+                    in '0'..'9' -> ch - '0'
+                    in 'a'..'f' -> ch - 'a' + 10
+                    in 'A'..'F' -> ch - 'A' + 10
+                    else -> throwParseError("Bad unicode escape in JSON string")
+                }
             value = (value shl 4) or digit
         }
         return value
@@ -853,7 +885,6 @@ private const val MAX_ERROR_TEXT_CHARS = 4096
 private const val MAX_SMALL_STRING_CHARS = 1024
 private const val CONTROL_CHAR_LIMIT = 0x20
 private const val HEX_DIGITS = 4
-private const val HEX_RADIX = 16
 private const val NO_CHAR = -2
 private const val BASE64_QUANTUM = 4
 private const val BASE64_TABLE_SIZE = 128

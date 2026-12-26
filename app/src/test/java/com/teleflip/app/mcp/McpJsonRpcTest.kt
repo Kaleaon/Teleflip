@@ -586,7 +586,7 @@ class McpJsonRpcTest {
                 """{"meta":[1e],"audio_base64":"UklGRg=="}""",
                 """{"duration_seconds":${"1".repeat(65)},"audio_base64":"UklGRg=="}""",
                 "not json at all",
-            )
+            ) + speakBadInnerStringCases()
         for (inner in badCases) {
             val escaped = McpJsonRpc.jsonEscape(inner)
             val body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"$escaped"}],"isError":false}}"""
@@ -645,6 +645,7 @@ class McpJsonRpcTest {
             ),
         )
         assertSpeakBoundaryIdAccepted()
+        assertSpeakPairedSurrogateAccepted()
         // Sibling objects inside a skipped value may reuse a
         // member name; only repeats within one object fail.
         assertEquals(
@@ -765,6 +766,21 @@ private fun speakBadEnvelopeBodies(): List<String> {
             """{"jsonrpc":"2.0","id":2,"error":{"code":01,"message":"x"}}""",
             """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","data":1.}}""",
             """{"jsonrpc":"2.0","id":${"1".repeat(65)},"error":{"code":-32601,"message":"x"}}""",
+            // An unpaired surrogate anywhere in the envelope
+            // (message, id, key, skipped data, result text), or
+            // a non-ASCII-hex unicode escape, is not a
+            // response: the streaming unescape passed lone
+            // surrogates through and Character.digit decoded
+            // fullwidth/Arabic-Indic escape digits.
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\uD800"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\uDC00"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\uD800x"}}""",
+            """{"jsonrpc":"2.0","id":"\uD800","error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","data":"\uD800"}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"\uD800"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\u+041"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\uＡ041"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\u٠41"}}""",
         )
     return bodies
 }
@@ -784,8 +800,40 @@ private fun assertSpeakBoundaryIdAccepted() {
     )
 }
 
-private fun speakBadSseFirstFrames(): List<String> {
-    return listOf(
+private fun assertSpeakPairedSurrogateAccepted() {
+    // A proper surrogate pair and plain ASCII-hex escapes
+    // still decode in a streamed string.
+    assertEquals(
+        SpeakStreamResponse.RpcError(-32601, "A\u00e9 \uD83D\uDE00"),
+        parseSpeakStreamResponse(
+            ByteArrayInputStream(
+                """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\u0041\u00e9 \uD83D\uDE00"}}"""
+                    .toByteArray(Charsets.UTF_8),
+            ),
+            ByteArrayOutputStream(),
+        ),
+    )
+}
+
+private fun speakBadInnerStringCases(): List<String> =
+    // An unpaired surrogate is not a character, and a unicode
+    // escape is four ASCII hex digits: the streaming unescape
+    // passed lone surrogates into the mime type and
+    // Character.digit decoded signed/fullwidth/Arabic-Indic
+    // escape digits.
+    listOf(
+        """{"mime_type":"\uD800","audio_base64":"UklGRg=="}""",
+        """{"mime_type":"\uDC00","audio_base64":"UklGRg=="}""",
+        """{"mime_type":"\uD800x","audio_base64":"UklGRg=="}""",
+        """{"\uD800":1,"audio_base64":"UklGRg=="}""",
+        """{"meta":"\uD800","audio_base64":"UklGRg=="}""",
+        """{"mime_type":"\u+041","audio_base64":"UklGRg=="}""",
+        """{"mime_type":"\uＡ041","audio_base64":"UklGRg=="}""",
+        """{"mime_type":"\u٠41","audio_base64":"UklGRg=="}""",
+    )
+
+private fun speakBadSseFirstFrames(): List<String> =
+    listOf(
         "{\"jsonrpc\":\"2.0\",\"id\":true,\"error\":{\"code\":-1,\"message\":\"old\"}}",
         "{\"jsonrpc\":\"1.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\",\"error\":{\"code\":-1,\"message\":\"old\"}}",
@@ -796,5 +844,5 @@ private fun speakBadSseFirstFrames(): List<String> {
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"image\",\"type\":\"text\",\"text\":\"x\"}]}}",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\",\"data\":{\"a\":1,\"a\":2}}}",
         "{\"jsonrpc\":\"2.0\",\"id\":01,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"\\uD800\"}}",
     )
-}
