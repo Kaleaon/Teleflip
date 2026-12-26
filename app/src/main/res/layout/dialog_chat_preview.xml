@@ -45,7 +45,7 @@
                 android:layout_marginTop="2dp"
                 android:text="Read-only · Unread state preserved"
                 android:textColor="?attr/tfTextSecondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:singleLine="true"
                 android:ellipsize="end" />
         </LinearLayout>
@@ -67,7 +67,7 @@
             android:gravity="center"
             android:text="Loading recent messages..."
             android:textColor="?attr/tfTextAccent"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:visibility="gone"
             android:accessibilityLiveRegion="polite" />
 
@@ -81,7 +81,7 @@
             android:padding="16dp"
             android:text="No recent messages to preview."
             android:textColor="?attr/tfTextSecondary"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:visibility="gone" />
 
         <!-- Scrollable Message List -->
@@ -105,7 +105,7 @@
         android:paddingBottom="4dp"
         android:text="▲/▼ Scroll · * Preview · RSK Close"
         android:textColor="?attr/tfTextSecondary"
-        android:textSize="10sp"
+        android:textSize="12sp"
         android:singleLine="true"
         android:ellipsize="end" />
 

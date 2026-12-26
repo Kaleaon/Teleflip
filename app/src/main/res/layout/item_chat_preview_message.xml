@@ -33,7 +33,7 @@
             android:layout_marginStart="8dp"
             android:singleLine="true"
             android:textColor="?attr/tfTextSecondary"
-            android:textSize="10sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <TextView
@@ -44,6 +44,6 @@
         android:ellipsize="end"
         android:maxLines="6"
         android:textColor="?attr/tfTextPrimary"
-        android:textSize="13sp" />
+        android:textSize="14sp" />
 
 </LinearLayout>
