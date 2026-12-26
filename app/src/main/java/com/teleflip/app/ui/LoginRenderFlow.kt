@@ -92,6 +92,7 @@ class LoginRenderActionsB(
  * arrive as providers so constructing this holder forces
  * nothing early.
  */
+@Suppress("LargeClass")
 class LoginRenderFlow(
     private val activity: AppCompatActivity,
     private val stateA: LoginRenderStateA,

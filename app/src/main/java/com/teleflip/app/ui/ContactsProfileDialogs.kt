@@ -58,6 +58,7 @@ class ContactsProfileDialogs(
                 context = activity,
                 allContacts = contacts,
                 timeoutMs = telegramManager.keypadTimeoutMs,
+                is24Hour = telegramManager.is24HourClock(),
                 onAddContact = { showAddContactDialog() },
                 onMyQrCode = { showProfileQrDialog() },
                 onContactSelected = { contact, displayName ->
@@ -688,7 +689,7 @@ private fun confirmQrLoginLink(
     }
 }
 
-private fun readClipboardQrLoginLink(activity: AppCompatActivity): String {
+private fun readClipboardQrLoginLink(activity: Context): String {
     val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
     val clip = clipboard.primaryClip ?: return ""
     if (clip.itemCount <= 0) return ""
