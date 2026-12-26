@@ -649,7 +649,7 @@ private class JsonParser(
             'f' -> parseLiteral("false", JsonValue.JsonBoolean(false))
             'n' -> parseLiteral("null", JsonValue.JsonNull)
             else -> {
-                if (ch == '-' || ch.isDigit()) parseNumber() else throw McpProtocolException("Unexpected character in JSON")
+                if (ch == '-' || ch in '0'..'9') parseNumber() else throw McpProtocolException("Unexpected character in JSON")
             }
         }
     }
@@ -816,7 +816,11 @@ private class JsonParser(
      * part with no leading zeros, and optional fraction/exponent parts that
      * each require at least one digit. The previous scan accepted any run
      * of digits and `.eE+-`, so a malformed reply carrying `01`, `1.`,
-     * `1e`, `-.5`, or `1+2` parsed as if well-formed.
+     * `1e`, `-.5`, or `1+2` parsed as if well-formed. Digits are the
+     * ASCII `0`..`9` only: `Char.isDigit()` also accepts Arabic-Indic
+     * and fullwidth digits, so one trailing an ASCII digit in the int,
+     * fraction, or exponent part was consumed into the token here
+     * while the speak-stream parser rejects it.
      *
      * The token length is capped too: an unbounded digit run was kept
      * verbatim as the number's raw text, so a hostile reply could park
@@ -838,7 +842,7 @@ private class JsonParser(
         when {
             pos < text.length && text[pos] == '0' -> {
                 pos++
-                if (pos < text.length && text[pos].isDigit()) throw McpProtocolException("Bad number in JSON")
+                if (pos < text.length && text[pos] in '0'..'9') throw McpProtocolException("Bad number in JSON")
             }
             pos < text.length && text[pos] in '1'..'9' -> skipDigits()
             else -> throw McpProtocolException("Bad number in JSON")
@@ -853,7 +857,7 @@ private class JsonParser(
     }
 
     private fun skipDigits() {
-        while (pos < text.length && text[pos].isDigit()) pos++
+        while (pos < text.length && text[pos] in '0'..'9') pos++
     }
 
     private fun requireDigits() {

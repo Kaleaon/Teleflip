@@ -212,7 +212,12 @@ class McpJsonRpcTest {
             val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$valid,"result":{}}""")
             assertEquals(JsonValue.JsonNumber(valid), (parsed as McpResponse.Success).id)
         }
-        for (invalid in listOf("01", "1.", "1e", "1e+", "-.5", "1+2", "--1", "-", ".5", "1..2", "1e1.5")) {
+        // Non-ASCII digits are not JSON digits: isDigit() accepted an
+        // Arabic-Indic or fullwidth digit trailing an ASCII one in the
+        // int, fraction, and exponent parts, so "1" + U+0662 read as a
+        // number here while the speak-stream parser rejects it.
+        val invalidNumbers = listOf("01", "1.", "1e", "1e+", "-.5", "1+2", "--1", "-", ".5", "1..2", "1e1.5")
+        for (invalid in invalidNumbers + listOf("1\u0662", "1.\u0662", "1e\u0662", "1\uFF12", "\u0661", "-\u0661")) {
             try {
                 McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$invalid,"result":{}}""")
                 throw AssertionError("accepted malformed number: $invalid")
