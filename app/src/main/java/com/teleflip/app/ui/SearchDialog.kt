@@ -11,6 +11,7 @@ import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -286,9 +287,9 @@ class SearchDialog(
         val prevFocused = currentFocus
         val effectiveTab = if (isChatScoped) SearchTab.MESSAGES else tab
         currentTab = effectiveTab
-        tabChats.isSelected = (effectiveTab == SearchTab.CHATS)
-        tabContacts.isSelected = (effectiveTab == SearchTab.CONTACTS)
-        tabMessages.isSelected = (effectiveTab == SearchTab.MESSAGES)
+        AccessibilitySemantics.applyTabSelection(tabChats, effectiveTab == SearchTab.CHATS)
+        AccessibilitySemantics.applyTabSelection(tabContacts, effectiveTab == SearchTab.CONTACTS)
+        AccessibilitySemantics.applyTabSelection(tabMessages, effectiveTab == SearchTab.MESSAGES)
 
         layoutFilters.visibility = if (effectiveTab == SearchTab.MESSAGES) View.VISIBLE else View.GONE
 
