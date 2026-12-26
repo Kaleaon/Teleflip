@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import android.content.Intent
 import android.os.Looper
+import android.view.KeyEvent
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -519,5 +520,154 @@ class PaidReactionMenusTest {
         waitForCondition { requests.count { it is TdApi.CommitPendingPaidMessageReactions } > commitCountBefore }
         waitForCondition { notifications.any { it.contains("Sent 25 Stars reaction") } }
         assertNotNull(notifications.find { it.contains("Sent 25 Stars reaction") })
+    }
+
+    @Test
+    fun backAndRightSoftkeyStepBackThroughCustomAmountIdentityConfirmAndAmountPicker() {
+        val mockClient = Mockito.mock(Client::class.java)
+        Mockito.doAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            when (fn) {
+                is TdApi.GetChatAvailablePaidMessageReactionSenders ->
+                    handler.onResult(TdApi.MessageSenders(0, emptyArray()))
+                else -> handler.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(mockClient).send(anyKotlin<TdApi.Function<*>>(), anyKotlin<Client.ResultHandler>())
+
+        telegramManager.setTdClientForTesting(mockClient)
+        val msg =
+            MessageModel(
+                id = 105L,
+                chatId = channelChat.id,
+                senderName = "Creator Channel",
+                text = "Channel post",
+                time = "12:00",
+                isOutbound = false,
+            )
+
+        val paidMenus = PaidReactionMenus(activity, telegramManager, { m, _ -> notifications.add(m) }, { recovery })
+        paidMenus.showAmountPicker(msg)
+        waitForDialog()
+        val amountDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val customIdx = optionLabels(amountDialog).indexOfFirst { it.contains("Custom amount") }
+        clickOption(amountDialog, customIdx)
+
+        waitForDialog { it is KeypadTextDialog }
+        val customDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        customDialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText.setText("33")
+        customDialog.findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+
+        waitForDialog { it is OptionsMenuDialog && it !== amountDialog }
+        val identityDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        clickOption(identityDialog, 0) // Public
+
+        waitForDialog { it is PromptDialog }
+        val confirmDialog = ShadowDialog.getLatestDialog() as PromptDialog
+
+        // 1. Back from Confirm -> returns to Identity Picker
+        confirmDialog.onBackPressed()
+        waitForDialog { it !== confirmDialog && it is OptionsMenuDialog }
+        val returnedIdentity = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("Choose Sender Identity", returnedIdentity.findViewById<TextView>(R.id.tv_menu_title).text.toString())
+
+        // 2. Right softkey from Identity Picker -> returns to Custom Amount with "33" preserved
+        returnedIdentity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        waitForDialog { it is KeypadTextDialog && it !== customDialog }
+        val returnedCustom = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(
+            "33",
+            returnedCustom.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText.text.toString(),
+        )
+
+        // 3. Back from Custom Amount -> returns to Amount Picker
+        returnedCustom.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        waitForDialog { it is OptionsMenuDialog && it !== returnedIdentity }
+        val returnedAmount = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("Send Star Reaction", returnedAmount.findViewById<TextView>(R.id.tv_menu_title).text.toString())
+
+        // 4. Preset path: Amount -> Identity -> Confirm -> Right softkey -> Identity -> Back -> Amount
+        clickOption(returnedAmount, 0) // 1 Star
+        waitForDialog { it is OptionsMenuDialog && it !== returnedAmount }
+        val presetIdentity = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        clickOption(presetIdentity, 1) // Anonymous
+        waitForDialog { it is PromptDialog && it !== confirmDialog }
+        val presetConfirm = ShadowDialog.getLatestDialog() as PromptDialog
+
+        presetConfirm.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        waitForDialog { it is OptionsMenuDialog && it !== presetIdentity }
+        val presetIdentityBack = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("Choose Sender Identity", presetIdentityBack.findViewById<TextView>(R.id.tv_menu_title).text.toString())
+
+        presetIdentityBack.onBackPressed()
+        waitForDialog { it is OptionsMenuDialog && it !== presetIdentityBack }
+        val presetAmountBack = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("Send Star Reaction", presetAmountBack.findViewById<TextView>(R.id.tv_menu_title).text.toString())
+    }
+
+    @Test
+    fun privacyPickerBackReturnsToLeaderboardWhenOpenedFromLeaderboardAndClosesWhenDirect() {
+        val mockClient = Mockito.mock(Client::class.java)
+        Mockito.doAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            when (fn) {
+                is TdApi.GetUser -> {
+                    val u =
+                        TdApi.User().apply {
+                            id = fn.userId
+                            firstName = "Alice"
+                            lastName = ""
+                        }
+                    handler.onResult(u)
+                }
+                is TdApi.GetChatAvailablePaidMessageReactionSenders ->
+                    handler.onResult(TdApi.MessageSenders(0, emptyArray()))
+                else -> handler.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(mockClient).send(anyKotlin<TdApi.Function<*>>(), anyKotlin<Client.ResultHandler>())
+
+        telegramManager.setTdClientForTesting(mockClient)
+        val msg =
+            MessageModel(
+                id = 106L,
+                chatId = channelChat.id,
+                senderName = "Creator Channel",
+                text = "Channel post",
+                time = "12:00",
+                isOutbound = false,
+                paidReactors =
+                    listOf(
+                        PaidReactorSummary(senderId = 501L, senderName = "", starCount = 50L, isTop = true, isMe = true),
+                    ),
+            )
+
+        val paidMenus = PaidReactionMenus(activity, telegramManager, { m, _ -> notifications.add(m) }, { recovery })
+        paidMenus.showLeaderboardDialog(msg)
+        waitForDialog()
+        val leaderboard = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        clickOption(leaderboard, 1) // "Change my Star privacy..."
+
+        waitForDialog { it !== leaderboard && it is OptionsMenuDialog }
+        val privacyDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("Star Reaction Privacy", privacyDialog.findViewById<TextView>(R.id.tv_menu_title).text.toString())
+
+        // Right softkey returns to Leaderboard
+        privacyDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        waitForDialog { it !== privacyDialog && it is OptionsMenuDialog }
+        val returnedLeaderboard = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(returnedLeaderboard.isShowing)
+        assertEquals("Top Star Supporters", returnedLeaderboard.findViewById<TextView>(R.id.tv_menu_title).text.toString())
+        returnedLeaderboard.dismiss()
+
+        // Direct showPrivacyPicker closes cleanly on Back
+        paidMenus.showPrivacyPicker(msg)
+        waitForDialog { it !== returnedLeaderboard && it is OptionsMenuDialog }
+        val directPrivacy = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        directPrivacy.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(directPrivacy.isShowing)
     }
 }

@@ -21,5 +21,27 @@ class MessageSenderLabelTest {
     fun noSendAsChoiceRendersNothing() {
         assertNull(MessageSenderLabel.metaSuffix(false))
         assertNull(MessageSenderLabel.contentDescription(false))
+        assertNull(MessageSenderLabel.metaSuffix(false, "FlipPhone Daily"))
+        assertNull(MessageSenderLabel.contentDescription(false, "FlipPhone Daily"))
+    }
+
+    @Test
+    fun activeSenderNameAppearsInSuffixAndContentDescription() {
+        assertEquals(
+            " · send as FlipPhone Daily",
+            MessageSenderLabel.metaSuffix(true, "FlipPhone Daily"),
+        )
+        assertEquals(
+            "sending as FlipPhone Daily",
+            MessageSenderLabel.contentDescription(true, "FlipPhone Daily"),
+        )
+        assertEquals(
+            " · send as",
+            MessageSenderLabel.metaSuffix(true, "   "),
+        )
+        assertEquals(
+            "send-as identity set",
+            MessageSenderLabel.contentDescription(true, "   "),
+        )
     }
 }
