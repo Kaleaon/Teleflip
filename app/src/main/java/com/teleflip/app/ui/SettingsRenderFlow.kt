@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.view.LayoutInflater
 import android.view.View
@@ -180,6 +181,7 @@ class SettingsRenderFlow(
             )
         }
 
+        @SuppressLint("MissingInflatedId")
         val doSave = {
             actionsA.commitActiveInputEngines()
             val etId = view.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
