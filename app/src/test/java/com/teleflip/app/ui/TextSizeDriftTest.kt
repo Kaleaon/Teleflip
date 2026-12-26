@@ -134,6 +134,8 @@ class TextSizeDriftTest {
             // QR scanner dialog (CI #1746 drift): badge/hint raised
             // to the 12sp metadata floor, status to 14sp primary.
             "app/src/main/res/layout/dialog_qr_scanner.xml",
+            "app/src/main/res/layout/dialog_chat_preview.xml",
+            "app/src/main/res/layout/item_chat_preview_message.xml",
             "app/src/main/res/layout/dialog_chat_picker.xml",
             "app/src/main/res/layout/item_chat_picker_row.xml",
         )
@@ -344,6 +346,10 @@ class TextSizeDriftTest {
                 listOf("@+id/tv_saved_hub_title" to minPrimarySp),
             "app/src/main/res/layout/item_saved_messages_hub.xml" to
                 listOf("@+id/tv_saved_hub_row_title" to minPrimarySp),
+            "app/src/main/res/layout/dialog_chat_preview.xml" to
+                listOf("@+id/tv_preview_title" to minPrimarySp),
+            "app/src/main/res/layout/item_chat_preview_message.xml" to
+                listOf("@+id/tv_preview_body" to minPrimarySp),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */

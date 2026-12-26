@@ -165,18 +165,19 @@ class ChatListOptionsMenuRestructureTest {
         assertNotNull(thisChatDialog)
         assertEquals("This Chat: Mom", thisChatDialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
         val chatOptions = extractMenuOptions(thisChatDialog)
-        assertEquals(8, chatOptions.size)
-        assertEquals("ℹ️ Chat Details", chatOptions[0].title)
-        assertTrue(chatOptions[1].title.contains("Pin Mom"))
-        assertTrue(chatOptions[2].title.contains("Mute Notifications"))
-        assertEquals("✓✓ Mark Mom Read", chatOptions[3].title)
-        assertTrue(chatOptions[4].title.contains("Archive Mom"))
-        assertTrue(chatOptions[5].title.contains("Assign Mom to Folder"))
-        assertTrue(chatOptions[6].title.contains("Delete"))
-        assertEquals("⚙️ More Chat Settings ▸", chatOptions[7].title)
+        assertEquals(9, chatOptions.size)
+        assertEquals("👁 Preview Chat (*)", chatOptions[0].title)
+        assertEquals("ℹ️ Chat Details", chatOptions[1].title)
+        assertTrue(chatOptions[2].title.contains("Pin Mom"))
+        assertTrue(chatOptions[3].title.contains("Mute Notifications"))
+        assertEquals("✓✓ Mark Mom Read", chatOptions[4].title)
+        assertTrue(chatOptions[5].title.contains("Archive Mom"))
+        assertTrue(chatOptions[6].title.contains("Assign Mom to Folder"))
+        assertTrue(chatOptions[7].title.contains("Delete"))
+        assertEquals("⚙️ More Chat Settings ▸", chatOptions[8].title)
 
-        // Open More Chat Settings (slot 8)
-        thisChatDialog.onKeyDown(KeyEvent.KEYCODE_8, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8))
+        // Open More Chat Settings (slot 9)
+        thisChatDialog.onKeyDown(KeyEvent.KEYCODE_9, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9))
         ShadowLooper.idleMainLooper()
         val moreSettingsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertNotNull(moreSettingsDialog)
@@ -212,7 +213,7 @@ class ChatListOptionsMenuRestructureTest {
         )
         ShadowLooper.idleMainLooper()
         val markedDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals("✓✓ Clear unread mark", extractMenuOptions(markedDialog)[3].title)
+        assertEquals("✓✓ Clear unread mark", extractMenuOptions(markedDialog)[4].title)
         markedDialog.dismiss()
 
         activity.telegramManager.setChatsForTesting(listOf(sampleChat(id = 1L, title = "Mom", unreadCount = 0, isMarkedUnread = false)))
@@ -229,7 +230,7 @@ class ChatListOptionsMenuRestructureTest {
         )
         ShadowLooper.idleMainLooper()
         val readDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals("Mark as unread", extractMenuOptions(readDialog)[3].title)
+        assertEquals("Mark as unread", extractMenuOptions(readDialog)[4].title)
         readDialog.dismiss()
     }
 
