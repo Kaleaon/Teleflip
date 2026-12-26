@@ -83,6 +83,13 @@ data class GroupMember(
     val joinedChatDate: Int = 0,
 )
 
+data class GroupMembersPage(
+    val members: List<GroupMember>,
+    val totalCount: Int,
+    val hasMore: Boolean,
+    val nextOffset: Int,
+)
+
 data class ForumTopicModel(
     val topicId: Long,
     val name: String,

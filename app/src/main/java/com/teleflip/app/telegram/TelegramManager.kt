@@ -31,6 +31,7 @@ import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.GroupMembersPage
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
@@ -1432,6 +1433,7 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendPhoto(
         chatId,
         filePath,
@@ -1442,6 +1444,7 @@ class TelegramManager(
         replyToMessageId,
         isViewOnce,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     fun sendDocument(
@@ -1730,6 +1733,7 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendVideo(
         chatId,
         filePath,
@@ -1741,6 +1745,7 @@ class TelegramManager(
         replyToMessageId,
         isViewOnce,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     @Suppress("LongParameterList")
@@ -1753,6 +1758,7 @@ class TelegramManager(
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendAnimation(
         chatId,
         filePath,
@@ -1762,6 +1768,7 @@ class TelegramManager(
         hasSpoiler,
         replyToMessageId,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     @Suppress("LongParameterList")
@@ -2150,6 +2157,25 @@ class TelegramManager(
         chatId: Long,
         onResult: (List<GroupMember>, String?) -> Unit,
     ) = groupMembersFlow.loadGroupMembers(chatId, onResult)
+
+    fun loadGroupMembersPage(
+        chatId: Long,
+        offset: Int = 0,
+        limit: Int = GroupMembersFlow.DEFAULT_PAGE_LIMIT,
+        onResult: (GroupMembersPage, String?) -> Unit,
+    ) = groupMembersFlow.loadGroupMembersPage(chatId, offset, limit, onResult)
+
+    fun loadGroupAdministrators(
+        chatId: Long,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) = groupMembersFlow.loadGroupAdministrators(chatId, onResult)
+
+    fun searchGroupMembers(
+        chatId: Long,
+        query: String,
+        limit: Int = 50,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) = groupMembersFlow.searchGroupMembers(chatId, query, limit, onResult)
 
     fun searchChatMembersForMention(
         chatId: Long,
@@ -3242,6 +3268,8 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = contactManagementFlow.removeContact(userId, onResult)
 
+    fun clearImportedContacts(onResult: (Boolean, String?) -> Unit) = contactManagementFlow.clearImportedContacts(onResult)
+
     fun sharePhoneNumber(
         userId: Long,
         onResult: (Boolean, String?) -> Unit,
@@ -3353,6 +3381,13 @@ class TelegramManager(
         ttlDays: Int = 0,
         onResult: (Boolean, Long) -> Unit,
     ) = chatOpsFlow.clearMediaCache(ttlDays, onResult)
+
+    fun pruneMediaCacheByPolicy(
+        maxBytes: Long = StorageManager.getMediaCacheMaxBytes(context),
+        ttlDays: Int = StorageManager.getKeepMediaDuration(context).days,
+        immunityDelaySeconds: Int = -1,
+        onResult: (Boolean, Long) -> Unit = { _, _ -> },
+    ) = chatOpsFlow.pruneMediaCacheByPolicy(maxBytes, ttlDays, immunityDelaySeconds, onResult)
 
     fun getStorageStatistics(
         chatLimit: Int = ChatOpsFlow.DEFAULT_STORAGE_CHAT_LIMIT,

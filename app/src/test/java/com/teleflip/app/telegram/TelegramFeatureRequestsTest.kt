@@ -207,6 +207,75 @@ class TelegramFeatureRequestsTest {
         }
     }
 
+    @Test fun mixedAlbumBuildsPhotoAndVideoWithSpoilerAndCaptionAbove() {
+        val photo = File.createTempFile("teleflip_p", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        val video = File.createTempFile("teleflip_v", ".mp4").apply { writeBytes(byteArrayOf(3, 4)) }
+        try {
+            response = TdApi.Messages()
+            api.sendAlbum(
+                chatId = 99L,
+                items =
+                    listOf(
+                        AlbumMediaItem(path = photo.path, isVideo = false),
+                        AlbumMediaItem(path = video.path, isVideo = true),
+                    ),
+                caption = "Trip highlights",
+                replyId = 12L,
+                disableNotification = true,
+                hasSpoiler = true,
+                showCaptionAboveMedia = true,
+            ) { assertTrue(it.isSuccess) }
+            val sent = request as TdApi.SendMessageAlbum
+            assertEquals(99L, sent.chatId)
+            assertTrue(sent.options.disableNotification)
+            assertEquals(2, sent.inputMessageContents.size)
+
+            val first = sent.inputMessageContents[0] as TdApi.InputMessagePhoto
+            assertEquals("Trip highlights", first.caption.text)
+            assertTrue(first.hasSpoiler)
+            assertTrue(first.showCaptionAboveMedia)
+
+            val second = sent.inputMessageContents[1] as TdApi.InputMessageVideo
+            assertEquals("", second.caption.text)
+            assertTrue(second.hasSpoiler)
+            assertFalse(second.showCaptionAboveMedia)
+            assertEquals(video.path, (second.video.video as TdApi.InputFileLocal).path)
+        } finally {
+            photo.delete()
+            video.delete()
+        }
+    }
+
+    @Test fun mixedAlbumWithVideoFirstAppliesCaptionAboveToVideo() {
+        val video = File.createTempFile("teleflip_v", ".mp4").apply { writeBytes(byteArrayOf(3, 4)) }
+        val photo = File.createTempFile("teleflip_p", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        try {
+            response = TdApi.Messages()
+            api.sendAlbum(
+                chatId = 99L,
+                items =
+                    listOf(
+                        AlbumMediaItem(path = video.path, isVideo = true),
+                        AlbumMediaItem(path = photo.path, isVideo = false),
+                    ),
+                caption = "Video first",
+                replyId = 0L,
+                hasSpoiler = false,
+                showCaptionAboveMedia = true,
+            ) { assertTrue(it.isSuccess) }
+            val sent = request as TdApi.SendMessageAlbum
+            val first = sent.inputMessageContents[0] as TdApi.InputMessageVideo
+            val second = sent.inputMessageContents[1] as TdApi.InputMessagePhoto
+            assertTrue(first.showCaptionAboveMedia)
+            assertFalse(first.hasSpoiler)
+            assertFalse(second.showCaptionAboveMedia)
+            assertFalse(second.hasSpoiler)
+        } finally {
+            video.delete()
+            photo.delete()
+        }
+    }
+
     @Test fun passwordChangePreservesRecoveryEmail() {
         response = TdApi.PasswordState()
         api.setPassword("old", "new", "hint") { assertTrue(it.isSuccess) }

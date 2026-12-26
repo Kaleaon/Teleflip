@@ -1624,6 +1624,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     pendingUnreadAnchorFetch = { pendingUnreadAnchorFetch },
                     setPendingUnreadAnchorFetch = { pendingUnreadAnchorFetch = it },
                     setFocusedMessageId = { focusedMessageId = it },
+                    notificationPermRequestCode = REQ_NOTIFICATION_PERM,
                 ),
             actionsA =
                 TelegramStateActionsA(
@@ -2962,6 +2963,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     collectLoginFocusControls = { collectLoginFocusControls() },
                     isLoginControlVisible = { isLoginControlVisible(it) },
                     updateLoginFocusChain = { updateLoginFocusChain() },
+                    requestSimPhonePrefill = {
+                        loginCountryPhoneFlow.requestSimPhonePrefill(REQ_PHONE_PERM) { msg, isError ->
+                            showToast(msg, isError)
+                        }
+                    },
                 ),
         )
     }
@@ -3625,7 +3631,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     }
 
                     override fun launchAlbumPicker() {
-                        albumPickerLauncher.launch(pickerIntent("image/*", allowMultiple = true))
+                        albumPickerLauncher.launch(
+                            pickerIntent(
+                                type = "*/*",
+                                allowMultiple = true,
+                                mimeTypes = arrayOf("image/*", "video/*"),
+                            ),
+                        )
                     }
 
                     override fun launchReplaceMediaPicker(mimeType: String) {
@@ -3796,6 +3808,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 title = "Send Photo",
                 normalLabel = "📷 Send Photo",
                 allowSpoiler = true,
+                allowCaptionAbove = true,
                 itemKind = "photo",
             ) { id, path, caption, replyId, selection ->
                 val targetChat = activeChat?.takeIf { it.id == id }
@@ -3810,6 +3823,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             hasSpoiler = selection.hasSpoiler,
                             replyToMessageId = replyId,
                             paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
                 } else {
@@ -3821,6 +3835,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         schedulingState = selection.schedulingState,
                         hasSpoiler = selection.hasSpoiler,
                         replyToMessageId = replyId,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
                     )
                 }
             }
@@ -3834,6 +3849,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 title = "Send Video",
                 normalLabel = "📹 Send Video",
                 allowSpoiler = true,
+                allowCaptionAbove = true,
                 itemKind = "video",
             ) { id, path, caption, replyId, selection ->
                 val targetChat = activeChat?.takeIf { it.id == id }
@@ -3849,6 +3865,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             hasSpoiler = selection.hasSpoiler,
                             replyToMessageId = replyId,
                             paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
                 } else {
@@ -3861,6 +3878,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         schedulingState = selection.schedulingState,
                         hasSpoiler = selection.hasSpoiler,
                         replyToMessageId = replyId,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
                     )
                 }
             }
@@ -3967,11 +3985,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
     internal fun pickerIntent(
         type: String,
         allowMultiple: Boolean = false,
+        mimeTypes: Array<String>? = null,
     ): Intent =
         Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             this.type = type
             addCategory(Intent.CATEGORY_OPENABLE)
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
+            if (!mimeTypes.isNullOrEmpty()) {
+                putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+            }
         }
 
     /**
@@ -4324,6 +4346,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_toggle_bg_notifications to "Toggle",
                 R.id.btn_notification_scopes to "Open",
                 R.id.btn_sync_contacts to "Toggle",
+                R.id.btn_delete_synced_contacts to "Delete",
                 R.id.btn_profile_photo to "Edit",
                 R.id.btn_change_phone to "Change",
                 R.id.btn_accounts to "Open",
@@ -4350,6 +4373,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_auto_download to "Select",
                 R.id.btn_downloads to "Open",
                 R.id.btn_keep_media to "Select",
+                R.id.btn_media_cache_limit to "Select",
                 R.id.btn_chat_cache_size to "Select",
                 R.id.btn_save_to_gallery to "Toggle",
                 R.id.btn_storage_usage to "Open",

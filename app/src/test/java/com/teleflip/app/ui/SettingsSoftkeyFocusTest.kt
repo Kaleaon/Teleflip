@@ -16,19 +16,25 @@ import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.TelegramManager
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.mock
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 27], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -37,6 +43,7 @@ class SettingsSoftkeyFocusTest {
 
     @Before
     fun setUp() {
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         context = ApplicationProvider.getApplicationContext()
         PasscodeManager.disablePasscode(context)
     }
@@ -109,6 +116,7 @@ class SettingsSoftkeyFocusTest {
                     R.id.btn_toggle_bg_notifications,
                     R.id.btn_notification_scopes,
                     R.id.btn_sync_contacts,
+                    R.id.btn_delete_synced_contacts,
                 )
             SettingsCategory.PRIVACY_SECURITY ->
                 viewsForIds(
@@ -141,6 +149,7 @@ class SettingsSoftkeyFocusTest {
                     R.id.btn_auto_download,
                     R.id.btn_downloads,
                     R.id.btn_keep_media,
+                    R.id.btn_media_cache_limit,
                     R.id.btn_chat_cache_size,
                     R.id.btn_save_to_gallery,
                     R.id.btn_storage_usage,
@@ -253,7 +262,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals(300L, activity.telegramManager.keypadTimeoutMs)
         assertTrue("All settings input engines must update to 300L", engines.values.all { it.timeoutMs == 300L })
         assertTrue(btnTimeout.text.toString().contains("300 ms (Fast)"))
-        assertEquals("Multi-tap timeout set to 300 ms (Fast)", ShadowToast.getTextOfLatestToast())
+        assertEquals("Multi-tap timeout set to 300 ms (Fast)", StatusMessageDispatcher.latestDispatchedMessageForTesting())
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertEquals(AuthState.Ready, activity.telegramManager.authState.value)
         assertTrue("Focus must return to btn_keypad_timeout after selection", btnTimeout.hasFocus())
@@ -276,7 +285,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals(900L, activity.telegramManager.keypadTimeoutMs)
         assertTrue("All settings input engines must update to 900L", engines.values.all { it.timeoutMs == 900L })
         assertTrue(btnTimeout.text.toString().contains("900 ms (Slow)"))
-        assertEquals("Multi-tap timeout set to 900 ms (Slow)", ShadowToast.getTextOfLatestToast())
+        assertEquals("Multi-tap timeout set to 900 ms (Slow)", StatusMessageDispatcher.latestDispatchedMessageForTesting())
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertEquals(AuthState.Ready, activity.telegramManager.authState.value)
         assertTrue(btnTimeout.hasFocus())
@@ -308,7 +317,7 @@ class SettingsSoftkeyFocusTest {
         dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         val dialogBack = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertTrue(dialogBack.isShowing)
-        dialogBack.onBackPressed()
+        dialogBack.onBackPressedDispatcher.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertFalse(dialogBack.isShowing)
@@ -517,6 +526,11 @@ class SettingsSoftkeyFocusTest {
         dispatchKey(activity, KeyEvent.KEYCODE_SOFT_RIGHT)
         openCategory(activity, SettingsCategory.APPEARANCE_KEYPAD)
         verifySequentialFocusChain(expectedCategoryControls(activity, SettingsCategory.APPEARANCE_KEYPAD))
+
+        // 4. Verify Notifications & Contacts focus chain (including Delete Synced Contacts)
+        dispatchKey(activity, KeyEvent.KEYCODE_SOFT_RIGHT)
+        openCategory(activity, SettingsCategory.NOTIFICATIONS_CONTACTS)
+        verifySequentialFocusChain(expectedCategoryControls(activity, SettingsCategory.NOTIFICATIONS_CONTACTS))
     }
 
     private fun verifySequentialFocusChain(controls: List<View>) {
@@ -595,7 +609,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals("Notifications: Groups", detailDialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
 
         // Press RSK / Back to return to parent Notifications & Sounds menu
-        detailDialog.onBackPressed()
+        detailDialog.onBackPressedDispatcher.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
 
         val parentDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
@@ -628,5 +642,110 @@ class SettingsSoftkeyFocusTest {
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertEquals(labelBefore, btnArchiveMute.text.toString())
         assertTrue("Focus must remain on btn_archive_mute_non_contacts after click", btnArchiveMute.hasFocus())
+    }
+
+    @Test
+    fun testDeleteSyncedContactsDialogCancelAndDisconnectedError() {
+        TelegramManager.resetInstanceForTesting()
+        try {
+            val prefs = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+            prefs.edit().putBoolean("pref_sync_contacts", true).apply()
+            val activity = openSettingsActivity()
+            activity.telegramManager.setTdClientForTesting(null)
+            openCategory(activity, SettingsCategory.NOTIFICATIONS_CONTACTS)
+
+            val btnSync = activity.findViewById<Button>(R.id.btn_sync_contacts)
+            val btnDelete = activity.findViewById<Button>(R.id.btn_delete_synced_contacts)
+            val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+            assertTrue(btnDelete.requestFocus())
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("Delete", tvCenter.text.toString())
+            assertEquals("Delete softkey", tvCenter.contentDescription.toString())
+            assertEquals(R.id.btn_sync_contacts, btnDelete.nextFocusUpId)
+            assertEquals(R.id.btn_delete_synced_contacts, btnDelete.nextFocusDownId)
+
+            // Open destructive PromptDialog and cancel
+            btnDelete.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val cancelDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+            assertNotNull("Clicking Delete Synced Contacts must open PromptDialog", cancelDialog)
+            assertTrue(cancelDialog!!.isShowing)
+            assertEquals("Delete Synced Contacts?", cancelDialog.findViewById<TextView>(R.id.tv_prompt_title).text.toString())
+            val btnCancel = cancelDialog.findViewById<Button>(R.id.btn_prompt_negative)
+            val btnConfirm = cancelDialog.findViewById<Button>(R.id.btn_prompt_positive)
+            assertEquals("Cancel", btnCancel.text.toString())
+            assertEquals("Delete", btnConfirm.text.toString())
+            assertTrue("Destructive PromptDialog must default focus to Cancel", btnCancel.hasFocus())
+
+            btnCancel.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(cancelDialog.isShowing)
+            assertTrue("Cancel must keep syncContactsEnabled unchanged", activity.telegramManager.syncContactsEnabled)
+            assertTrue("Cancel must return focus to btn_delete_synced_contacts", btnDelete.hasFocus())
+
+            // Confirm while TDLib is disconnected -> error toast, toggle stays ON
+            btnDelete.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val errorDialog = ShadowDialog.getLatestDialog() as PromptDialog
+            errorDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue("Disconnected failure must keep syncContactsEnabled true", activity.telegramManager.syncContactsEnabled)
+            assertTrue(btnSync.text.toString().contains("ON"))
+            val toastText = ShadowToast.getTextOfLatestToast()
+            assertNotNull("Disconnected failure must show error toast", toastText)
+            assertTrue("Error toast should mention Client not connected: $toastText", toastText.contains("Client not connected"))
+            assertTrue("Error must return focus to btn_delete_synced_contacts", btnDelete.hasFocus())
+        } finally {
+            TelegramManager.resetInstanceForTesting()
+        }
+    }
+
+    @Test
+    fun testDeleteSyncedContactsSuccessDisablesSyncAndClearsFingerprint() {
+        TelegramManager.resetInstanceForTesting()
+        try {
+            val prefs = context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+            prefs
+                .edit()
+                .putBoolean("pref_sync_contacts", true)
+                .putString("pref_contacts_import_fingerprint_1", "abc123")
+                .apply()
+
+            val activity = openSettingsActivity()
+            val mockClient = mock(Client::class.java)
+            val sentFunctions = mutableListOf<TdApi.Function<*>>()
+            doAnswer { invocation ->
+                val fn = invocation.arguments[0] as TdApi.Function<*>
+                val handler = invocation.arguments[1] as Client.ResultHandler
+                sentFunctions.add(fn)
+                when (fn) {
+                    is TdApi.ClearImportedContacts -> handler.onResult(TdApi.Ok())
+                    is TdApi.GetContacts -> handler.onResult(TdApi.Users(0, LongArray(0)))
+                }
+                null
+            }.`when`(mockClient).send(any(), any())
+            activity.telegramManager.setTdClientForTesting(mockClient)
+
+            openCategory(activity, SettingsCategory.NOTIFICATIONS_CONTACTS)
+            val btnSync = activity.findViewById<Button>(R.id.btn_sync_contacts)
+            val btnDelete = activity.findViewById<Button>(R.id.btn_delete_synced_contacts)
+
+            btnDelete.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = ShadowDialog.getLatestDialog() as PromptDialog
+            dialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(1, sentFunctions.filterIsInstance<TdApi.ClearImportedContacts>().size)
+            assertFalse("Successful deletion must disable syncContactsEnabled", activity.telegramManager.syncContactsEnabled)
+            assertTrue("btn_sync_contacts label must update to OFF", btnSync.text.toString().contains("OFF"))
+            assertNull("Fingerprint pref must be cleared", prefs.getString("pref_contacts_import_fingerprint_1", null))
+            assertEquals("Synced contacts deleted", ShadowToast.getTextOfLatestToast())
+            assertTrue("Success must return focus to btn_delete_synced_contacts", btnDelete.hasFocus())
+        } finally {
+            TelegramManager.resetInstanceForTesting()
+        }
     }
 }

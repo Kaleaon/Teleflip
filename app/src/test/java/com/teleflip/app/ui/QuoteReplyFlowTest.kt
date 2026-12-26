@@ -177,7 +177,7 @@ class QuoteReplyFlowTest {
         val singlePicker = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertEquals(listOf("Just one sentence."), dialogOptionTitles(singlePicker))
 
-        singlePicker.onBackPressed()
+        singlePicker.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertTrue(dialogOptionTitles(returnedMenu).any { it.contains("Reply to Message") })
@@ -485,7 +485,7 @@ class QuoteReplyFlowTest {
         assertEquals(listOf("git status", "line1() line2()"), dialogOptionTitles(pickerDialog))
 
         // Back returns to Message Options
-        pickerDialog.onBackPressed()
+        pickerDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         val returnedCopyCodeIdx = dialogOptionTitles(returnedMenu).indexOf("Copy Code")
@@ -545,7 +545,7 @@ class QuoteReplyFlowTest {
         assertEquals(listOf("First line.", "Second sentence?", "Third part!"), dialogOptionTitles(chunkPicker))
 
         // Back returns to Message Options
-        chunkPicker.onBackPressed()
+        chunkPicker.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         val returnedCopyPartIdx = dialogOptionTitles(returnedMenu).indexOf("Copy Part")

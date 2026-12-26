@@ -168,6 +168,32 @@ class ChatOpsFlow(
         }
     }
 
+    fun pruneMediaCacheByPolicy(
+        maxBytes: Long = StorageManager.getMediaCacheMaxBytes(context),
+        ttlDays: Int = StorageManager.getKeepMediaDuration(context).days,
+        immunityDelaySeconds: Int = -1,
+        onResult: (Boolean, Long) -> Unit = { _, _ -> },
+    ) {
+        val req =
+            buildPolicyOptimizeStorageRequest(
+                maxBytes = maxBytes,
+                ttlDays = ttlDays,
+                immunityDelaySeconds = immunityDelaySeconds,
+            )
+        val client = if (req != null) tdClient() else null
+        if (req == null) {
+            scope.launch(Dispatchers.Main) { onResult(true, 0L) }
+        } else if (client == null) {
+            scope.launch(Dispatchers.Main) { onResult(false, 0L) }
+        } else {
+            client.send(req) { obj ->
+                val ok = obj is TdApi.StorageStatistics
+                val freedBytes = (obj as? TdApi.StorageStatistics)?.size?.coerceAtLeast(0L) ?: 0L
+                scope.launch(Dispatchers.Main) { onResult(ok, freedBytes) }
+            }
+        }
+    }
+
     fun getStorageStatistics(
         chatLimit: Int = DEFAULT_STORAGE_CHAT_LIMIT,
         onResult: (StorageUsageSummary?, String?) -> Unit,
@@ -483,5 +509,23 @@ class ChatOpsFlow(
         const val DEFAULT_STORAGE_CHAT_LIMIT: Int = 100
         const val MAX_CONCURRENT_BULK_READ_RPCS: Int = 4
         internal const val BULK_READ_RPC_TIMEOUT_MS: Long = 10_000L
+
+        internal fun buildPolicyOptimizeStorageRequest(
+            maxBytes: Long,
+            ttlDays: Int,
+            immunityDelaySeconds: Int = -1,
+            returnDeletedFileStatistics: Boolean = true,
+        ): TdApi.OptimizeStorage? {
+            val hasSizeCap = maxBytes > 0L
+            val hasTtlCap = ttlDays > 0
+            if (!hasSizeCap && !hasTtlCap) return null
+            return TdApi.OptimizeStorage().apply {
+                this.size = if (hasSizeCap) maxBytes else -1L
+                this.ttl = if (hasTtlCap) ttlDays * StorageManager.SECONDS_PER_DAY else -1
+                this.count = -1
+                this.immunityDelay = immunityDelaySeconds
+                this.returnDeletedFileStatistics = returnDeletedFileStatistics
+            }
+        }
     }
 }

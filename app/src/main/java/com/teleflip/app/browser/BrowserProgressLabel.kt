@@ -51,5 +51,54 @@ object BrowserProgressLabel {
         downloadLabel: String?,
     ): String = downloadLabel?.takeIf { it.isNotBlank() } ?: pageLabel(pageProgress)
 
+    /**
+     * Whether a page-load progress tick crosses the single
+     * mid-load accessibility milestone (50%). Intermediate
+     * ticks update the visual label silently so TalkBack is
+     * not flooded; a running download suppresses page-load
+     * announcements until it finishes.
+     */
+    fun shouldAnnouncePageProgress(
+        progress: Int,
+        midpointAnnounced: Boolean,
+        downloadActive: Boolean,
+    ): Boolean {
+        if (downloadActive || midpointAnnounced) return false
+        val clamped = progress.coerceIn(0, FULL_PROGRESS)
+        return clamped in MIDPOINT_PROGRESS until FULL_PROGRESS
+    }
+
+    /**
+     * Whether clearing the page-load label on load end should
+     * emit a completion announcement: only when a page load
+     * was active and no download currently owns the label.
+     */
+    fun shouldAnnouncePageLoadEnded(
+        wasPageLoading: Boolean,
+        downloadActive: Boolean,
+    ): Boolean = wasPageLoading && !downloadActive
+
+    /**
+     * Whether a download progress label should be announced:
+     * always on the first non-blank update for a download,
+     * and thereafter only when the label has changed and at
+     * least [intervalMs] have elapsed since the previous
+     * announcement.
+     */
+    fun shouldAnnounceDownloadProgress(
+        label: String,
+        lastAnnouncedLabel: String?,
+        lastAnnouncedAtMs: Long?,
+        nowMs: Long,
+        intervalMs: Long = DOWNLOAD_ANNOUNCE_INTERVAL_MS,
+    ): Boolean {
+        if (label.isBlank()) return false
+        if (lastAnnouncedAtMs == null) return true
+        if (label == lastAnnouncedLabel) return false
+        return nowMs - lastAnnouncedAtMs >= intervalMs
+    }
+
+    const val MIDPOINT_PROGRESS = 50
+    const val DOWNLOAD_ANNOUNCE_INTERVAL_MS = 3_000L
     private const val FULL_PROGRESS = 100
 }
