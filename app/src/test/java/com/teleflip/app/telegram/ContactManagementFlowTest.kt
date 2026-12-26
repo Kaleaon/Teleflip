@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.model.AccountSlotPolicy
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ContactModel
 import kotlinx.coroutines.Dispatchers
@@ -24,8 +25,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -434,5 +440,90 @@ class ContactManagementFlowTest {
             // Subsequent load after completion starts a fresh GetContacts.
             flow.loadContacts()
             assertEquals(2, getContactsCount)
+        }
+
+    @Test
+    fun clearImportedContacts_onOk_clearsSlotFingerprintResetsAutoSyncAndReloadsContacts() =
+        runTest(testDispatcher) {
+            val mockEditor = mock(SharedPreferences.Editor::class.java)
+            `when`(mockContext.getSharedPreferences(anyString(), anyInt())).thenReturn(mockPrefs)
+            `when`(mockPrefs.getInt(AccountSlotPolicy.PREF_ACTIVE_SLOT, AccountSlotPolicy.PRIMARY_SLOT)).thenReturn(2)
+            `when`(mockPrefs.edit()).thenReturn(mockEditor)
+            `when`(mockEditor.remove(anyString())).thenReturn(mockEditor)
+
+            val sentFunctions = mutableListOf<TdApi.Function<*>>()
+            doAnswer { invocation ->
+                val fn = invocation.arguments[0] as TdApi.Function<*>
+                val handler = invocation.arguments[1] as Client.ResultHandler
+                sentFunctions.add(fn)
+                when (fn) {
+                    is TdApi.ClearImportedContacts -> handler.onResult(TdApi.Ok())
+                    is TdApi.GetContacts -> handler.onResult(TdApi.Users(0, LongArray(0)))
+                }
+                null
+            }.`when`(mockClient).send(any(), any())
+
+            var reloadedContacts: List<ContactModel>? = null
+            val flow = createFlow(this) { reloadedContacts = it }
+            val autoSyncField = ContactManagementFlow::class.java.getDeclaredField("autoContactSyncDone")
+            autoSyncField.isAccessible = true
+            autoSyncField.setBoolean(flow, true)
+
+            var callbackSuccess = false
+            var callbackError: String? = "unset"
+            flow.clearImportedContacts { ok, err ->
+                callbackSuccess = ok
+                callbackError = err
+            }
+            advanceUntilIdle()
+
+            assertTrue(callbackSuccess)
+            assertNull(callbackError)
+            assertEquals(1, sentFunctions.filterIsInstance<TdApi.ClearImportedContacts>().size)
+            verify(mockEditor).remove("pref_contacts_import_fingerprint_2")
+            verify(mockEditor).apply()
+            assertFalse("autoContactSyncDone must be reset to false", autoSyncField.getBoolean(flow))
+            assertEquals(emptyList<ContactModel>(), reloadedContacts)
+        }
+
+    @Test
+    fun clearImportedContacts_returnsErrorOnTdApiErrorOrDisconnectedClientAndKeepsStateIntact() =
+        runTest(testDispatcher) {
+            val autoSyncField = ContactManagementFlow::class.java.getDeclaredField("autoContactSyncDone")
+            autoSyncField.isAccessible = true
+
+            val disconnectedFlow = createFlow(this, client = null)
+            autoSyncField.setBoolean(disconnectedFlow, true)
+            var disconnectedOk = true
+            var disconnectedErr: String? = null
+            disconnectedFlow.clearImportedContacts { ok, err ->
+                disconnectedOk = ok
+                disconnectedErr = err
+            }
+            assertFalse(disconnectedOk)
+            assertEquals("Client not connected", disconnectedErr)
+            assertTrue(autoSyncField.getBoolean(disconnectedFlow))
+            verify(mockPrefs, never()).edit()
+
+            doAnswer { invocation ->
+                val handler = invocation.arguments[1] as Client.ResultHandler
+                handler.onResult(TdApi.Error(500, "NETWORK_UNREACHABLE"))
+                null
+            }.`when`(mockClient).send(any(), any())
+
+            val flow = createFlow(this)
+            autoSyncField.setBoolean(flow, true)
+            var errorOk = true
+            var errorMsg: String? = null
+            flow.clearImportedContacts { ok, err ->
+                errorOk = ok
+                errorMsg = err
+            }
+            advanceUntilIdle()
+
+            assertFalse(errorOk)
+            assertEquals("NETWORK_UNREACHABLE", errorMsg)
+            assertTrue(autoSyncField.getBoolean(flow))
+            verify(mockPrefs, never()).edit()
         }
 }

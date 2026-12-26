@@ -265,6 +265,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_toggle_bg_notifications,
                     R.id.btn_notification_scopes,
                     R.id.btn_sync_contacts,
+                    R.id.btn_delete_synced_contacts,
                 ),
             SettingsCategory.PRIVACY_SECURITY to
                 viewsByIds(

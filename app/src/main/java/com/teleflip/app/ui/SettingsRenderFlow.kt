@@ -156,6 +156,7 @@ class SettingsRenderFlow(
         val btnBgPush = view.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val btnNotificationScopes = view.findViewById<Button>(R.id.btn_notification_scopes)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
+        val btnDeleteSyncedContacts = view.findViewById<Button>(R.id.btn_delete_synced_contacts)
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
         val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
@@ -567,6 +568,14 @@ class SettingsRenderFlow(
                 actionsA.showToast("Contact sync disabled", false)
             }
         }
+        bindDeleteSyncedContactsButton(
+            activity = activity,
+            btnDeleteSyncedContacts = btnDeleteSyncedContacts,
+            btnSyncContacts = btnSyncContacts,
+            binding = binding,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
 
         val tvSettingsInputMode = view.findViewById<TextView>(R.id.tv_settings_input_mode)
         binding.settingsInputEngines.clear()
@@ -744,6 +753,52 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindDeleteSyncedContactsButton(
+    activity: AppCompatActivity,
+    btnDeleteSyncedContacts: Button?,
+    btnSyncContacts: Button?,
+    binding: SettingsBinding,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (btnDeleteSyncedContacts == null) return
+    val restoreFocus: () -> Unit = {
+        if (!binding.isUnbound && !activity.isDestroyed) {
+            btnDeleteSyncedContacts.post { btnDeleteSyncedContacts.requestFocus() }
+        }
+    }
+    btnDeleteSyncedContacts.setOnClickListener {
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Delete Synced Contacts?",
+                message =
+                    "Delete all synced contacts from Telegram servers and turn off Sync Contacts? " +
+                        "Local phone contacts will not be affected.",
+                positive =
+                    PromptAction("Delete") {
+                        telegramManager.clearImportedContacts { success, err ->
+                            if (success) {
+                                telegramManager.syncContactsEnabled = false
+                                if (!binding.isUnbound && !activity.isDestroyed) {
+                                    updateSyncContactsButton(btnSyncContacts, false)
+                                }
+                                showToast("Synced contacts deleted", false)
+                            } else {
+                                val detail = err?.takeIf { it.isNotBlank() } ?: "Unknown error"
+                                showToast("Error deleting synced contacts: $detail. Reconnect and try again.", true)
+                            }
+                            restoreFocus()
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+                destructive = true,
+                onCancel = restoreFocus,
+            ),
+        ).show()
+    }
 }
 
 private fun bindAccountTtlButton(
