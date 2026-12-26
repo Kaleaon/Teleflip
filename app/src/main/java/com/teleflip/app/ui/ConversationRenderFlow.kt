@@ -17,6 +17,7 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.DirectMessagesPolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.QuoteChunk
@@ -625,10 +626,17 @@ class ConversationRenderFlow(
             return
         }
         val topicId =
-            ForumTopicNavPolicy.historyTopicId(
-                isForum = chat.isForum,
-                activeTopicId = chat.activeTopicId,
-            )
+            if (chat.isAdministeredDirectMessagesGroup) {
+                DirectMessagesPolicy.historyTopicId(
+                    isAdministeredDirectMessagesGroup = true,
+                    activeTopicId = chat.activeTopicId,
+                )
+            } else {
+                ForumTopicNavPolicy.historyTopicId(
+                    isForum = chat.isForum,
+                    activeTopicId = chat.activeTopicId,
+                )
+            }
         val isLoading =
             !isSavedMessagesScoped(chat) &&
                 state.telegramManager().messageLoadStateFor(chat.id, topicId) == LoadState.LOADING

@@ -71,6 +71,10 @@ class GroupAdminDialogs(
             commitInputEngines = commitInputEngines,
         )
 
+    fun showDirectMessagesSettings(chat: ChatModel) {
+        settingsDialogs.showDirectMessagesSettings(chat)
+    }
+
     fun showGroupMembersMenu(chat: ChatModel) {
         commitInputEngines()
         telegramManager.loadGroupMembers(chat.id) { members, error ->

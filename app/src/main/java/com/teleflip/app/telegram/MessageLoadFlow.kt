@@ -3,6 +3,7 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.DirectMessagesPolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -103,23 +104,14 @@ class MessageLoadFlow(
         // pass wholeChatHistory. The display filter stays as
         // belt-and-braces for already-loaded messages.
         val chat = synchronized(chatMap) { chatMap[chatId] }
-        val topicId =
-            if (wholeChatHistory) {
-                0L
-            } else {
-                ForumTopicNavPolicy.historyTopicId(
-                    isForum = chat?.isForum == true,
-                    activeTopicId = chat?.activeTopicId ?: 0L,
-                )
-            }
+        val isAdministeredDm = chat?.isAdministeredDirectMessagesGroup == true
+        val topicId = resolveHistoryTopicId(chat, wholeChatHistory)
         val loadKey = MessageLoadKey(chatId, topicId)
         updateMessageLoadState(loadKey, LoadState.LOADING)
         val requestHandler =
             Client.ResultHandler { obj ->
                 when (obj) {
-                    is TdApi.Messages -> {
-                        onMessagesResult(chatId, topicId, obj.messages)
-                    }
+                    is TdApi.Messages -> onMessagesResult(chatId, topicId, obj.messages)
                     is TdApi.Error -> {
                         updateMessageLoadState(loadKey, LoadState.ERROR)
                         resultHandler.onResult(obj)
@@ -127,15 +119,46 @@ class MessageLoadFlow(
                     else -> resultHandler.onResult(obj)
                 }
             }
-        if (topicId != 0L) {
-            client.send(
-                TdApi.GetForumTopicHistory(chatId, topicId.toInt(), fromMessageId, offset, limit),
-                requestHandler,
-            )
-        } else {
-            client.send(TdApi.GetChatHistory(chatId, fromMessageId, offset, limit, false), requestHandler)
-        }
+        client.send(
+            buildHistoryRequest(chatId, topicId, isAdministeredDm, fromMessageId, offset, limit),
+            requestHandler,
+        )
     }
+
+    private fun resolveHistoryTopicId(
+        chat: ChatModel?,
+        wholeChatHistory: Boolean,
+    ): Long =
+        when {
+            wholeChatHistory -> 0L
+            chat?.isAdministeredDirectMessagesGroup == true ->
+                DirectMessagesPolicy.historyTopicId(
+                    isAdministeredDirectMessagesGroup = true,
+                    activeTopicId = chat.activeTopicId,
+                )
+            else ->
+                ForumTopicNavPolicy.historyTopicId(
+                    isForum = chat?.isForum == true,
+                    activeTopicId = chat?.activeTopicId ?: 0L,
+                )
+        }
+
+    private fun buildHistoryRequest(
+        chatId: Long,
+        topicId: Long,
+        isAdministeredDm: Boolean,
+        fromMessageId: Long,
+        offset: Int,
+        limit: Int,
+    ): TdApi.Function<TdApi.Messages> =
+        when {
+            topicId != 0L && isAdministeredDm ->
+                TdApi.GetDirectMessagesChatTopicHistory(chatId, topicId, fromMessageId, offset, limit)
+            topicId != 0L ->
+                TdApi.GetForumTopicHistory(chatId, topicId.toInt(), fromMessageId, offset, limit)
+            else ->
+                TdApi.GetChatHistory(chatId, fromMessageId, offset, limit, false)
+        }
 
     /**
      * Seed the chat's pinned-message ids from the server (pinned

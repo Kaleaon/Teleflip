@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupSettingsPolicy
+import com.teleflip.app.model.PaidMessageSettingsPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -18,6 +19,7 @@ import org.drinkless.tdlib.TdApi
  * Every write re-fetches chat type and caller permissions from TDLib
  * before sending the mutation, matching [GroupInfoEditFlow].
  */
+@Suppress("LongParameterList")
 class GroupSettingsFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
@@ -25,9 +27,16 @@ class GroupSettingsFlow(
     private val onProtectedContentUpdated: (Long, Boolean) -> Unit = { _, _ -> },
     private val onSignMessagesUpdated: (Long, Boolean) -> Unit = { _, _ -> },
     private val onLinkedChatUpdated: (Long, Boolean) -> Unit = { _, _ -> },
+    private val onDirectMessagesUpdated: (Long, Boolean) -> Unit = { _, _ -> },
     private val onForumStateUpdated: (Long, Boolean) -> Unit = { _, _ -> },
     private val onAvailableReactionsUpdated: (Long, Int) -> Unit = { _, _ -> },
 ) {
+    private data class SelfRole(
+        val status: GroupInfoEditPolicy.SelfStatus,
+        val adminCanChangeInfo: Boolean,
+        val adminCanManageDirectMessages: Boolean,
+    )
+
     fun loadGroupSettings(
         chatId: Long,
         onResult: (GroupSettingsPolicy.Settings?, String?) -> Unit,
@@ -242,6 +251,44 @@ class GroupSettingsFlow(
         }
     }
 
+    fun setDirectMessagesGroup(
+        chatId: Long,
+        isEnabled: Boolean,
+        paidMessageStarCount: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val effectiveStarCount = if (isEnabled) paidMessageStarCount else 0L
+        if (!PaidMessageSettingsPolicy.isValidStarCount(effectiveStarCount)) {
+            onResult(
+                false,
+                "Star price must be between 0 and ${PaidMessageSettingsPolicy.MAX_STAR_COUNT}",
+            )
+            return
+        }
+        if (tdClient() == null) {
+            onResult(false, "TDLib is not initialized")
+            return
+        }
+        scope.launch {
+            try {
+                val settings = settingsState(chatId)
+                if (!settings.isChannel) {
+                    error("Direct messages can only be configured for channels")
+                }
+                if (!settings.capabilities.canManageDirectMessages) {
+                    error("You need permission to manage channel direct messages")
+                }
+                sendQuery(TdApi.SetChatDirectMessagesGroup(chatId, isEnabled, effectiveStarCount))
+                onDirectMessagesUpdated(chatId, isEnabled)
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.message ?: "Could not update direct messages settings")
+                }
+            }
+        }
+    }
+
     fun toggleTopicsMode(
         chatId: Long,
         enabled: Boolean,
@@ -353,15 +400,27 @@ class GroupSettingsFlow(
             }
             else -> error("Only groups and channels have configurable settings")
         }
-        val (status, adminCanChangeInfo) = resolveSelfRole(chatId)
+        val role = resolveSelfRole(chatId)
         val linkedChatId = fullInfo?.linkedChatId ?: 0L
         val linkedChatTitle = resolveLinkedChatTitle(linkedChatId)
+        val directMessagesChatId = fullInfo?.directMessagesChatId ?: 0L
+        val hasDirectMessages = supergroup?.hasDirectMessagesGroup == true
+        val directMessagesStarCount =
+            if (isChannel && (hasDirectMessages || directMessagesChatId != 0L)) {
+                resolveDirectMessagesStarCount(
+                    directMessagesChatId = directMessagesChatId,
+                    fallbackStarCount = supergroup?.paidMessageStarCount ?: 0L,
+                )
+            } else {
+                0L
+            }
         val capabilities =
             GroupSettingsPolicy.capabilitiesFor(
-                status = status,
-                adminCanChangeInfo = adminCanChangeInfo,
+                status = role.status,
+                adminCanChangeInfo = role.adminCanChangeInfo,
                 isSupergroup = supergroupId != null,
                 isChannel = isChannel,
+                adminCanManageDirectMessages = role.adminCanManageDirectMessages,
             )
         return GroupSettingsPolicy.Settings(
             chatId = chatId,
@@ -380,12 +439,32 @@ class GroupSettingsFlow(
                     hasForumSidebar = supergroup?.hasForumSidebar == true,
                 ),
             linkedChat = GroupSettingsPolicy.LinkedChat(linkedChatId, linkedChatTitle),
+            directMessages =
+                GroupSettingsPolicy.DirectMessagesSettings(
+                    isEnabled = hasDirectMessages,
+                    paidMessageStarCount = directMessagesStarCount,
+                    directMessagesChatId = directMessagesChatId,
+                ),
             reactions = extractReactionSettings(chat.availableReactions),
             capabilities = capabilities,
         )
     }
 
-    private suspend fun resolveSelfRole(chatId: Long): Pair<GroupInfoEditPolicy.SelfStatus, Boolean> {
+    private suspend fun resolveDirectMessagesStarCount(
+        directMessagesChatId: Long,
+        fallbackStarCount: Long,
+    ): Long {
+        if (directMessagesChatId == 0L) return fallbackStarCount.coerceAtLeast(0L)
+        val resolved =
+            runCatching {
+                val dmChat = sendQuery(TdApi.GetChat(directMessagesChatId)) as? TdApi.Chat
+                val dmSgId = (dmChat?.type as? TdApi.ChatTypeSupergroup)?.supergroupId ?: return@runCatching null
+                (sendQuery(TdApi.GetSupergroup(dmSgId)) as? TdApi.Supergroup)?.paidMessageStarCount
+            }.getOrNull()
+        return (resolved ?: fallbackStarCount).coerceAtLeast(0L)
+    }
+
+    private suspend fun resolveSelfRole(chatId: Long): SelfRole {
         val me = sendQuery(TdApi.GetMe()) as TdApi.User
         val self =
             sendQuery(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(me.id)))
@@ -398,9 +477,12 @@ class GroupSettingsFlow(
                 is TdApi.ChatMemberStatusMember -> GroupInfoEditPolicy.SelfStatus.MEMBER
                 else -> GroupInfoEditPolicy.SelfStatus.OTHER
             }
-        val adminCanChangeInfo =
-            (self.status as? TdApi.ChatMemberStatusAdministrator)?.rights?.canChangeInfo == true
-        return status to adminCanChangeInfo
+        val rights = (self.status as? TdApi.ChatMemberStatusAdministrator)?.rights
+        return SelfRole(
+            status = status,
+            adminCanChangeInfo = rights?.canChangeInfo == true,
+            adminCanManageDirectMessages = rights?.canManageDirectMessages == true,
+        )
     }
 
     private suspend fun resolveLinkedChatTitle(linkedChatId: Long): String? {

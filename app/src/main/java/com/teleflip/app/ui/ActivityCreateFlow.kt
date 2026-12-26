@@ -70,6 +70,7 @@ class ActivityCreateDialogs(
     val inCallScreen: () -> InCallScreen,
     val shareDeepLinkDialogs: () -> ShareDeepLinkDialogs,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
+    val directMessagesTopicDialogs: () -> DirectMessagesTopicDialogs? = { null },
 )
 
 /** MainActivity request-code / intent-extra constants. */
@@ -172,47 +173,7 @@ class ActivityCreateFlow(
                     }
                     when (state.currentScreen()) {
                         Screen.PASSCODE_LOCK -> activity.finish()
-                        Screen.CONVERSATION -> {
-                            val chat = state.activeChat()
-                            if (dialogs.starsTopUpRecovery().returnFromTopUpIfActive(chat)) {
-                                return
-                            }
-                            // Back from a forum topic returns to the
-                            // topic list (slice 4); the chat list goes
-                            // underneath first so dismissing the list
-                            // cannot trap Back in the conversation.
-                            val savedDialogs = dialogs.savedMessagesDialogs()
-                            val isSaved =
-                                chat != null &&
-                                    (chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id))
-                            if (chat != null && isSaved && savedDialogs != null) {
-                                when (
-                                    SavedMessagesRecallPolicy.backAction(
-                                        isSavedMessages = true,
-                                        hasActiveTagOrQueryFilter = state.telegramManager().activeSavedMessagesFilter.value.isTagOrQueryActive,
-                                    )
-                                ) {
-                                    SavedMessagesRecallPolicy.BackAction.CLEAR_FILTER -> {
-                                        savedDialogs.clearTagOrQueryFilter(chat)
-                                    }
-                                    SavedMessagesRecallPolicy.BackAction.RETURN_TO_HUB -> {
-                                        actions.showChatListScreen()
-                                        savedDialogs.showSavedMessagesHub(chat)
-                                    }
-                                    SavedMessagesRecallPolicy.BackAction.EXIT_TO_CHAT_LIST -> {
-                                        actions.showChatListScreen()
-                                    }
-                                }
-                            } else if (chat != null &&
-                                ForumTopicRecallPolicy.backTarget(chat.isForum) ==
-                                ForumTopicRecallPolicy.BackTarget.TOPIC_LIST
-                            ) {
-                                actions.showChatListScreen()
-                                dialogs.forumTopicDialogs().showForumTopicsMenu(chat)
-                            } else {
-                                actions.showChatListScreen()
-                            }
-                        }
+                        Screen.CONVERSATION -> handleConversationBack(state.activeChat())
                         Screen.PROFILE -> {
                             if (state.activeChat() != null) {
                                 actions.openConversation(state.activeChat()!!)
@@ -301,6 +262,49 @@ class ActivityCreateFlow(
                 val targetFocusId = focusViewId.takeIf { it != View.NO_ID }
                 state.onReopenSettings?.invoke(category, targetFocusId) ?: actions.showSettingsScreen()
             }
+        }
+    }
+
+    private fun handleConversationBack(chat: ChatModel?) {
+        if (dialogs.starsTopUpRecovery().returnFromTopUpIfActive(chat)) {
+            return
+        }
+        val savedDialogs = dialogs.savedMessagesDialogs()
+        val isSaved =
+            chat != null &&
+                (chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id))
+        when {
+            chat != null && isSaved && savedDialogs != null -> handleSavedConversationBack(chat, savedDialogs)
+            chat != null && chat.isAdministeredDirectMessagesGroup -> {
+                actions.showChatListScreen()
+                dialogs.directMessagesTopicDialogs()?.showTopicsInbox(chat)
+            }
+            chat != null &&
+                ForumTopicRecallPolicy.backTarget(chat.isForum) ==
+                ForumTopicRecallPolicy.BackTarget.TOPIC_LIST -> {
+                actions.showChatListScreen()
+                dialogs.forumTopicDialogs().showForumTopicsMenu(chat)
+            }
+            else -> actions.showChatListScreen()
+        }
+    }
+
+    private fun handleSavedConversationBack(
+        chat: ChatModel,
+        savedDialogs: SavedMessagesDialogs,
+    ) {
+        when (
+            SavedMessagesRecallPolicy.backAction(
+                isSavedMessages = true,
+                hasActiveTagOrQueryFilter = state.telegramManager().activeSavedMessagesFilter.value.isTagOrQueryActive,
+            )
+        ) {
+            SavedMessagesRecallPolicy.BackAction.CLEAR_FILTER -> savedDialogs.clearTagOrQueryFilter(chat)
+            SavedMessagesRecallPolicy.BackAction.RETURN_TO_HUB -> {
+                actions.showChatListScreen()
+                savedDialogs.showSavedMessagesHub(chat)
+            }
+            SavedMessagesRecallPolicy.BackAction.EXIT_TO_CHAT_LIST -> actions.showChatListScreen()
         }
     }
 }

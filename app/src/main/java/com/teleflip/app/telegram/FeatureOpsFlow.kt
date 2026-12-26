@@ -32,12 +32,14 @@ internal class FeatureOpsFlow(
             done(TdApi.Error(-1, "TDLib is not connected"))
         } else {
             if (request is TdApi.SendMessage) {
-                val topic = chatMap[request.chatId]?.activeTopicId ?: 0
-                if (topic != 0L && request.topicId == null) request.topicId = TdApi.MessageTopicForum(topic.toInt())
+                val chat = chatMap[request.chatId]
+                val topic = chat?.activeTopicId ?: 0L
+                if (topic != 0L && request.topicId == null) request.topicId = messageTopicFor(chat, topic)
             }
             if (request is TdApi.SendMessageAlbum && request.topicId == null) {
-                val topic = chatMap[request.chatId]?.activeTopicId ?: 0
-                if (topic != 0L) request.topicId = TdApi.MessageTopicForum(topic.toInt())
+                val chat = chatMap[request.chatId]
+                val topic = chat?.activeTopicId ?: 0L
+                if (topic != 0L) request.topicId = messageTopicFor(chat, topic)
             }
             client.send(request) { done(it) }
         }

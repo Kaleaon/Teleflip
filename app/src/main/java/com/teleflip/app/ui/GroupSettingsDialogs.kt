@@ -2,8 +2,10 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.DirectMessagesLabels
 import com.teleflip.app.model.GroupSettingsLabels
 import com.teleflip.app.model.GroupSettingsPolicy
+import com.teleflip.app.model.PaidMessageSettingsPolicy
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -21,6 +23,19 @@ class GroupSettingsDialogs(
     fun showGroupSettingsMenu(chat: ChatModel) {
         commitInputEngines()
         reloadSettingsMenu(chat)
+    }
+
+    fun showDirectMessagesSettings(chat: ChatModel) {
+        commitInputEngines()
+        telegramManager.loadGroupSettings(chat.id) { settings, error ->
+            if (isActivityGone()) return@loadGroupSettings
+            when {
+                settings == null -> notify(error ?: "Could not load Direct Messages settings", true)
+                !settings.capabilities.canManageDirectMessages ->
+                    notify("You do not have permission to manage Direct Messages", true)
+                else -> showDirectMessagesMenu(chat, settings)
+            }
+        }
     }
 
     private fun reloadSettingsMenu(chat: ChatModel) {
@@ -150,6 +165,19 @@ class GroupSettingsDialogs(
                 },
             )
         }
+        if (caps.canManageDirectMessages) {
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    DirectMessagesLabels.settingsRowLabel(
+                        settings.directMessages.isEnabled,
+                        settings.directMessages.paidMessageStarCount,
+                    ),
+                ) {
+                    showDirectMessagesMenu(chat, settings)
+                },
+            )
+        }
         if (caps.canToggleTopics) {
             val nextForum = !settings.flags.isForum
             options.add(
@@ -249,6 +277,90 @@ class GroupSettingsDialogs(
                 ok = ok,
                 successMessage = successMessage,
                 errorMessage = err ?: "Could not update discussion group",
+            )
+        }
+    }
+
+    private fun showDirectMessagesMenu(
+        chat: ChatModel,
+        settings: GroupSettingsPolicy.Settings,
+    ) {
+        val dm = settings.directMessages
+        val options = mutableListOf<MenuOption>()
+        if (dm.isEnabled) {
+            options.add(
+                MenuOption(
+                    id = options.size + 1,
+                    title = "Turn Off Direct Messages",
+                    isDestructive = true,
+                ) {
+                    applyDirectMessages(chat, isEnabled = false, starCount = 0L)
+                },
+            )
+        }
+        PaidMessageSettingsPolicy.PRESETS.forEach { preset ->
+            options.add(
+                MenuOption(
+                    id = options.size + 1,
+                    title = DirectMessagesLabels.presetOptionLabel(preset, dm.isEnabled, dm.paidMessageStarCount),
+                ) {
+                    applyDirectMessages(chat, isEnabled = true, starCount = preset)
+                },
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, "Custom Stars Amount...") {
+                showCustomDirectMessagesStarsDialog(chat, settings)
+            },
+        )
+        OptionsMenuDialog(
+            context = activity,
+            title = "Direct Messages: ${settings.title}",
+            options = options,
+            onCancel = { reloadSettingsMenu(chat) },
+        ).apply {
+            subtitleBanner = DirectMessagesLabels.pricingBanner(dm.isEnabled, dm.paidMessageStarCount)
+        }.show()
+    }
+
+    private fun showCustomDirectMessagesStarsDialog(
+        chat: ChatModel,
+        settings: GroupSettingsPolicy.Settings,
+        initial: String =
+            settings.directMessages.paidMessageStarCount
+                .takeIf { it > 0L }
+                ?.toString()
+                .orEmpty(),
+    ) {
+        KeypadTextDialog(
+            context = activity,
+            title = "Direct Messages Stars (0–${PaidMessageSettingsPolicy.MAX_STAR_COUNT})",
+            initial = initial,
+            hint = "0 for free, up to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT}",
+            submitLabel = "Save",
+            onCancel = { showDirectMessagesMenu(chat, settings) },
+        ) { raw ->
+            val parsed = PaidMessageSettingsPolicy.parseCustomStarCount(raw)
+            if (parsed == null) {
+                notify("Enter a whole number from 0 to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT}", true)
+                showCustomDirectMessagesStarsDialog(chat, settings, initial = raw)
+            } else {
+                applyDirectMessages(chat, isEnabled = true, starCount = parsed)
+            }
+        }.show()
+    }
+
+    private fun applyDirectMessages(
+        chat: ChatModel,
+        isEnabled: Boolean,
+        starCount: Long,
+    ) {
+        telegramManager.setChannelDirectMessagesGroup(chat.id, isEnabled, starCount) { ok, err ->
+            handleToggleResult(
+                chat = chat,
+                ok = ok,
+                successMessage = DirectMessagesLabels.settingsRowLabel(isEnabled, starCount),
+                errorMessage = err ?: "Could not update Direct Messages",
             )
         }
     }

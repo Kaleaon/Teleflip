@@ -2458,6 +2458,35 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupSettingsFlow.setDiscussionGroup(chatId, discussionChatId, onResult)
 
+    fun setChannelDirectMessagesGroup(
+        chatId: Long,
+        isEnabled: Boolean,
+        paidMessageStarCount: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.setDirectMessagesGroup(chatId, isEnabled, paidMessageStarCount, onResult)
+
+    fun loadDirectMessagesTopics(
+        chatId: Long,
+        limit: Int = 50,
+        onResult: (List<com.teleflip.app.model.DirectMessagesTopicModel>, String?) -> Unit,
+    ) = directMessagesTopicsFlow.loadDirectMessagesTopics(chatId, limit, onResult)
+
+    fun selectDirectMessagesTopic(
+        chatId: Long,
+        topicId: Long,
+        topicName: String,
+    ) = directMessagesTopicsFlow.selectDirectMessagesTopic(chatId, topicId, topicName)
+
+    fun openChannelDirectMessages(
+        channelChatId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) = directMessagesTopicsFlow.openChannelDirectMessages(channelChatId, onResult)
+
+    fun resolveDirectMessagesParentChannel(
+        dmChatId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) = directMessagesTopicsFlow.resolveParentChannelChat(dmChatId, onResult)
+
     fun toggleGroupTopicsMode(
         chatId: Long,
         enabled: Boolean,
@@ -2986,6 +3015,9 @@ class TelegramManager(
                 callFlow.onTrimMemory(level)
             }
             forumTopicsCache.clear()
+            if (directMessagesTopicsFlowDelegate.isInitialized()) {
+                directMessagesTopicsFlow.clear()
+            }
             groupMembersCache.clear()
             userCache.clear()
             chatNotificationSettingsCache.clear()
@@ -3723,6 +3755,7 @@ class TelegramManager(
             },
             applyForumTopicInfo = { info -> applyForumTopicInfo(info) },
             applyForumTopicPin = { update -> applyForumTopicPin(update) },
+            applyDirectMessagesTopic = { topic -> directMessagesTopicsFlow.applyDirectMessagesTopicUpdate(topic) },
             handleCallSignalingData = { callId, data -> callFlow.handleCallSignalingData(callId, data) },
             handleCallUpdate = { call -> handleCallUpdate(call) },
             applyChatActiveStories = { active -> applyChatActiveStories(active) },
@@ -4367,6 +4400,27 @@ class TelegramManager(
         )
     }
 
+    private val directMessagesTopicsFlowDelegate =
+        lazy {
+            DirectMessagesTopicsFlow(
+                scope = scope,
+                tdClient = { tdClient },
+                sendQuery = { query -> sendQuery(query) },
+                reportOperationError = { message -> reportOperationError(message) },
+                chatMap = chatMap,
+                userCache = userCache,
+                cacheCreatedChat = { chat -> cacheCreatedChat(chat) },
+                updateChat = { chatId, transform ->
+                    chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
+                },
+                extractMessageText = { msg -> extractMessageTextForMessage(msg) },
+                updateOutgoingPaidMessageStarCount = { chatId, starCount ->
+                    paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
+                },
+            )
+        }
+    private val directMessagesTopicsFlow: DirectMessagesTopicsFlow by directMessagesTopicsFlowDelegate
+
     private val locationSendFlow by lazy {
         LocationSendFlow(
             tdClient = { tdClient },
@@ -4873,6 +4927,11 @@ class TelegramManager(
             onLinkedChatUpdated = { chatId, linked ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.hasLinkedChat != linked) it.copy(hasLinkedChat = linked) else it
+                }
+            },
+            onDirectMessagesUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasDirectMessagesGroup != enabled) it.copy(hasDirectMessagesGroup = enabled) else it
                 }
             },
             onForumStateUpdated = { chatId, isForum ->

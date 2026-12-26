@@ -82,6 +82,7 @@ class UpdateDispatchFlow(
     ) -> Unit,
     private val applyForumTopicInfo: (TdApi.ForumTopicInfo) -> Unit,
     private val applyForumTopicPin: (TdApi.UpdateForumTopic) -> Unit,
+    private val applyDirectMessagesTopic: (TdApi.DirectMessagesChatTopic?) -> Unit = {},
     private val handleCallSignalingData: (Int, ByteArray) -> Unit,
     private val handleCallUpdate: (TdApi.Call) -> Unit,
     private val applyChatActiveStories: (TdApi.ChatActiveStories) -> Unit,
@@ -373,6 +374,9 @@ class UpdateDispatchFlow(
             }
             TdApi.UpdateForumTopic.CONSTRUCTOR -> {
                 applyForumTopicPin(obj as TdApi.UpdateForumTopic)
+            }
+            TdApi.UpdateDirectMessagesChatTopic.CONSTRUCTOR -> {
+                applyDirectMessagesTopic((obj as TdApi.UpdateDirectMessagesChatTopic).topic)
             }
             TdApi.UpdateChatIsMarkedAsUnread.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateChatIsMarkedAsUnread

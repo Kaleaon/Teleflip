@@ -132,6 +132,7 @@ class GroupInfoEditFlow(
                     adminCanChangeInfo = adminRights?.canChangeInfo == true,
                     isSupergroup = isSupergroup,
                     isChannel = isChannel,
+                    adminCanManageDirectMessages = adminRights?.canManageDirectMessages == true,
                 ),
             canToggleAutomaticTranslation =
                 GroupInfoEditPolicy.canToggleAutomaticTranslation(
