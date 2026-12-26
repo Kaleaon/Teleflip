@@ -377,8 +377,14 @@ fun parseResponseBody(
  * logging, completions, prompts, resources, tools) when
  * present must be an object, and its listChanged (prompts,
  * resources, tools) / subscribe (resources) when present
- * must be a boolean. Missing members and unknown
- * members (instructions and the like) stay tolerated for
+ * must be a boolean. serverInfo's remaining Implementation
+ * members get the same treatment: title/websiteUrl when
+ * present must be strings, and icons when present must be
+ * an array of icon objects whose src/mimeType when present
+ * are strings, sizes when present is an array of strings,
+ * and theme when present is "light" or "dark"; the
+ * top-level instructions when present must be a string.
+ * Missing members and unknown members stay tolerated for
  * plain-JSON servers, matching the missing-"jsonrpc"
  * tolerance in [McpJsonRpc.parseResponse].
  */
@@ -386,15 +392,37 @@ fun isInitializeResult(result: JsonValue): Boolean {
     val obj = result as? JsonValue.JsonObject ?: return false
     val version = obj.entries["protocolVersion"]
     if (version != null && version !is JsonValue.JsonString) return false
+    val instructions = obj.entries["instructions"]
+    if (instructions != null && instructions !is JsonValue.JsonString) return false
     val capabilities = obj.entries["capabilities"]
     if (capabilities != null && capabilities !is JsonValue.JsonObject) return false
     if (capabilities is JsonValue.JsonObject && !isServerCapabilities(capabilities)) return false
     val serverInfo = obj.entries["serverInfo"] ?: return true
     if (serverInfo !is JsonValue.JsonObject) return false
-    val name = serverInfo.entries["name"]
-    if (name != null && name !is JsonValue.JsonString) return false
-    val serverVersion = serverInfo.entries["version"]
-    return serverVersion == null || serverVersion is JsonValue.JsonString
+    return isServerInfo(serverInfo)
+}
+
+private fun isServerInfo(serverInfo: JsonValue.JsonObject): Boolean {
+    for (member in listOf("name", "version", "title", "websiteUrl")) {
+        val value = serverInfo.entries[member]
+        if (value != null && value !is JsonValue.JsonString) return false
+    }
+    val icons = serverInfo.entries["icons"] ?: return true
+    if (icons !is JsonValue.JsonArray) return false
+    return icons.items.all { it is JsonValue.JsonObject && isServerIcon(it) }
+}
+
+private fun isServerIcon(icon: JsonValue.JsonObject): Boolean {
+    for (member in listOf("src", "mimeType")) {
+        val value = icon.entries[member]
+        if (value != null && value !is JsonValue.JsonString) return false
+    }
+    val sizes = icon.entries["sizes"]
+    if (sizes != null && (sizes !is JsonValue.JsonArray || sizes.items.any { it !is JsonValue.JsonString })) {
+        return false
+    }
+    val theme = icon.entries["theme"] ?: return true
+    return theme is JsonValue.JsonString && (theme.value == "light" || theme.value == "dark")
 }
 
 private val SERVER_CAPABILITY_MEMBERS =

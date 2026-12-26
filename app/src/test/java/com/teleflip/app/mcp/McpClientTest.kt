@@ -91,6 +91,8 @@ class McpClientTest {
                     """{"serverInfo":{"version":0}}""",
                     """{"capabilities":{"tools":true}}""",
                     """{"capabilities":{"tools":{"listChanged":"yes"}}}""",
+                    """{"instructions":7}""",
+                    """{"serverInfo":{"icons":[{"theme":"blue"}]}}""",
                 )
             for (result in malformedResults) {
                 val body = """{"jsonrpc":"2.0","id":1,"result":$result}"""

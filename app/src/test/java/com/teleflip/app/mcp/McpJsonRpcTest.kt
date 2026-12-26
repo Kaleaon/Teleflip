@@ -1544,4 +1544,29 @@ private fun assertInitializeResultShape() {
     assertFalse(isInitializeResult(result("""{"capabilities":{"tools":{"listChanged":"yes"}}}""")))
     assertFalse(isInitializeResult(result("""{"capabilities":{"resources":{"subscribe":1}}}""")))
     assertFalse(isInitializeResult(result("""{"capabilities":{"prompts":{"listChanged":null}}}""")))
+    // serverInfo's remaining Implementation members and the
+    // top-level instructions get the same treatment: title
+    // and websiteUrl are strings, icons is an array of icon
+    // objects (string src/mimeType, string-array sizes,
+    // theme "light"/"dark"), instructions is a string.
+    // Present-but-wrong opened the session unchecked.
+    assertTrue(
+        isInitializeResult(
+            result(
+                """{"instructions":"be brief","serverInfo":{"name":"test","version":"0",""" +
+                    """"title":"Test","websiteUrl":"https://example.com","icons":[{"src":"https://example.com/i.png",""" +
+                    """"mimeType":"image/png","sizes":["48x48"],"theme":"dark"}]}}""",
+            ),
+        ),
+    )
+    assertFalse(isInitializeResult(result("""{"instructions":7}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"title":null}}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"websiteUrl":7}}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":"i.png"}}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":["i.png"]}}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":[{"src":7}]}}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":[{"mimeType":null}]}}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":[{"sizes":"48x48"}]}}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":[{"sizes":[48]}]}}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":[{"theme":"blue"}]}}""")))
 }
