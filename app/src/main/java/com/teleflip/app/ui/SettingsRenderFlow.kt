@@ -243,6 +243,7 @@ class SettingsRenderFlow(
         onProfileViewsBound: (Button?, Button?) -> Unit,
     ) {
         val btnProfilePhoto = container.findViewById<Button>(R.id.btn_profile_photo)
+        val btnMyQrCode = container.findViewById<Button>(R.id.btn_my_qr_code)
         val btnChangePhone = container.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = container.findViewById<Button>(R.id.btn_accounts)
         val btnChatFolders = container.findViewById<Button>(R.id.btn_chat_folders)
@@ -255,6 +256,7 @@ class SettingsRenderFlow(
         }
 
         btnProfilePhoto?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfilePhotoMenu() }
+        btnMyQrCode?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfileQrDialog() }
         btnChangePhone?.setOnClickListener { dialogsA.contactsProfileDialogs().showChangePhoneFlow() }
 
         // Accounts (parity B12 slice 2): label names the active

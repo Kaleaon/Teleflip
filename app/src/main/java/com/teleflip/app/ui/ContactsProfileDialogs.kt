@@ -2,17 +2,18 @@ package com.teleflip.app.ui
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.text.format.DateFormat
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.media.QrCodeScanner
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.QrLoginLinkValidator
 import com.teleflip.app.telegram.TelegramManager
-import com.teleflip.app.telegram.formatLastSeenMillis
+import org.drinkless.tdlib.TdApi
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Host seam for [ContactsProfileDialogs]: conversation opening,
@@ -52,37 +53,39 @@ class ContactsProfileDialogs(
         commitInputEngines()
         telegramManager.loadContacts { contacts ->
             if (activity.isFinishing || activity.isDestroyed) return@loadContacts
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "➕ Add New Contact") {
-                    showAddContactDialog()
+            ContactsDialog(
+                context = activity,
+                allContacts = contacts,
+                timeoutMs = telegramManager.keypadTimeoutMs,
+                onAddContact = { showAddContactDialog() },
+                onMyQrCode = { showProfileQrDialog() },
+                onContactSelected = { contact, displayName ->
+                    showContactActionsMenu(contact, displayName)
                 },
-            )
-            contacts.forEachIndexed { idx, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
-                val statusIcon = if (contact.isOnline) "🟢" else "👤"
-                val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
-                val lastSeenSuffix =
-                    if (!contact.isOnline && contact.lastSeenMillis != null) {
-                        " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis, is24Hour = DateFormat.is24HourFormat(activity))}"
-                    } else {
-                        ""
-                    }
-                options.add(
-                    MenuOption(idx + 2, "$statusIcon $name$phoneSnippet$lastSeenSuffix") {
-                        showContactActionsMenu(contact, name)
-                    },
-                )
-            }
-            OptionsMenuDialog(activity, "👥 Contacts (${contacts.size})", options).show()
+            ).show()
         }
     }
 
-    private fun showContactActionsMenu(
-        contact: com.teleflip.app.model.ContactModel,
+    fun showProfileQrDialog() {
+        commitInputEngines()
+        ProfileQrDialog(
+            context = activity,
+            telegramManager = telegramManager,
+            onOpenEditProfile = { showEditProfileMenu() },
+        ).show()
+    }
+
+    internal fun showContactActionsMenu(
+        contact: ContactModel,
         displayName: String,
     ) {
         commitInputEngines()
+        val shareLabel =
+            if (ContactsFilterPolicy.canShareContact(contact)) {
+                "📤 Share Contact"
+            } else {
+                "📤 Share Contact (No phone)"
+            }
         val actions =
             listOf(
                 MenuOption(1, "💬 Open Chat") {
@@ -91,10 +94,13 @@ class ContactsProfileDialogs(
                         if (directChat != null) host.openConversation(directChat)
                     }
                 },
-                MenuOption(2, "✏️ Edit Contact") {
+                MenuOption(2, shareLabel) {
+                    startShareContactFlow(contact, displayName)
+                },
+                MenuOption(3, "✏️ Edit Contact") {
                     showEditContactDialog(contact)
                 },
-                MenuOption(3, "🗑️ Delete Contact") {
+                MenuOption(4, "🗑️ Delete Contact") {
                     confirmDeleteContact(contact, displayName)
                 },
             )
@@ -104,6 +110,107 @@ class ContactsProfileDialogs(
             options = actions,
             onCancel = { showContactsMenu() },
         ).show()
+    }
+
+    private fun startShareContactFlow(
+        contact: ContactModel,
+        displayName: String,
+    ) {
+        if (!ContactsFilterPolicy.canShareContact(contact)) {
+            notify(ContactsFilterPolicy.NO_PHONE_SHARE_ERROR, true)
+            return
+        }
+        ChatPickerDialog(
+            context = activity,
+            telegramManager = telegramManager,
+            config =
+                ChatPickerConfig(
+                    title = "Share Contact",
+                    chats = telegramManager.chats.value,
+                    confirmLabel = "Share",
+                    subtitle = "$displayName (${contact.phoneNumber})",
+                    onChatsChosen = { selectedChats ->
+                        confirmShareContact(contact, displayName, selectedChats)
+                    },
+                ),
+            timeoutMs = telegramManager.keypadTimeoutMs,
+        ).show()
+    }
+
+    private fun confirmShareContact(
+        contact: ContactModel,
+        displayName: String,
+        targetChats: List<ChatModel>,
+    ) {
+        if (targetChats.isEmpty()) return
+        val destinationSummary =
+            if (targetChats.size == 1) {
+                targetChats.first().title
+            } else {
+                "${targetChats.size} chats"
+            }
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Share Contact?",
+                message = "Send $displayName (${contact.phoneNumber}) to $destinationSummary?",
+                positive =
+                    PromptAction("Share") {
+                        sendContactToChats(contact, displayName, targetChats)
+                    },
+                negative = PromptAction("Cancel"),
+            ),
+        ).show()
+    }
+
+    private fun sendContactToChats(
+        contact: ContactModel,
+        displayName: String,
+        targetChats: List<ChatModel>,
+    ) {
+        val tdContact =
+            TdApi.Contact(
+                contact.phoneNumber,
+                contact.firstName,
+                contact.lastName,
+                "",
+                contact.userId,
+            )
+        val remaining = AtomicInteger(targetChats.size)
+        val succeeded = AtomicInteger(0)
+        val firstError = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        targetChats.forEach { chat ->
+            telegramManager.features.sendContact(chat.id, tdContact) { result ->
+                if (result.isSuccess) {
+                    succeeded.incrementAndGet()
+                } else {
+                    firstError.compareAndSet(null, result.exceptionOrNull()?.message)
+                }
+                if (remaining.decrementAndGet() == 0) {
+                    reportShareContactResult(displayName, targetChats, succeeded.get(), firstError.get())
+                }
+            }
+        }
+    }
+
+    private fun reportShareContactResult(
+        displayName: String,
+        targetChats: List<ChatModel>,
+        succeededCount: Int,
+        firstError: String?,
+    ) {
+        activity.runOnUiThread {
+            when {
+                succeededCount == targetChats.size && targetChats.size == 1 ->
+                    notify("Shared $displayName to ${targetChats.first().title}", false)
+                succeededCount == targetChats.size ->
+                    notify("Shared $displayName to $succeededCount chats", false)
+                succeededCount > 0 ->
+                    notify("Shared $displayName to $succeededCount of ${targetChats.size} chats", true)
+                else ->
+                    notify(firstError ?: "Could not share contact", true)
+            }
+        }
     }
 
     private fun showEditContactDialog(contact: com.teleflip.app.model.ContactModel) {
