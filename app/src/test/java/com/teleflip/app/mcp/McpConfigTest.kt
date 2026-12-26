@@ -29,6 +29,21 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeStripsDefaultPort() {
+        // The scheme's own port names the same server as no
+        // port at all; keeping it stores one server under two
+        // forms. The other scheme's port is a real choice and
+        // stays, as does any non-default port.
+        assertEquals("https://example.com", McpConfig.normalizeServerUrl("https://example.com:443"))
+        assertEquals("https://example.com/mcp", McpConfig.normalizeServerUrl("https://example.com:443/mcp"))
+        assertEquals("https://example.com", McpConfig.normalizeServerUrl("example.com:443"))
+        assertEquals("http://localhost", McpConfig.normalizeServerUrl("http://localhost:80"))
+        assertEquals("http://[::1]/mcp", McpConfig.normalizeServerUrl("http://[::1]:80/mcp"))
+        assertEquals("https://example.com:80", McpConfig.normalizeServerUrl("https://example.com:80"))
+        assertEquals("http://localhost:443", McpConfig.normalizeServerUrl("http://localhost:443"))
+    }
+
+    @Test
     fun testNormalizeRejectsOtherPaths() {
         assertNull(McpConfig.normalizeServerUrl("https://example.com/foo"))
         assertNull(McpConfig.normalizeServerUrl("https://example.com/mcp/extra"))
