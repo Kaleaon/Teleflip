@@ -4346,6 +4346,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_toggle_bg_notifications to "Toggle",
                 R.id.btn_notification_scopes to "Open",
                 R.id.btn_sync_contacts to "Toggle",
+                R.id.btn_delete_synced_contacts to "Delete",
                 R.id.btn_profile_photo to "Edit",
                 R.id.btn_change_phone to "Change",
                 R.id.btn_accounts to "Open",

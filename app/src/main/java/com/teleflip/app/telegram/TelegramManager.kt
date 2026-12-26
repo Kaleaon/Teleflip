@@ -3268,6 +3268,8 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = contactManagementFlow.removeContact(userId, onResult)
 
+    fun clearImportedContacts(onResult: (Boolean, String?) -> Unit) = contactManagementFlow.clearImportedContacts(onResult)
+
     fun sharePhoneNumber(
         userId: Long,
         onResult: (Boolean, String?) -> Unit,

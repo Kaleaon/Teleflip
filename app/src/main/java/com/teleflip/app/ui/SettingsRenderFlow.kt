@@ -214,7 +214,7 @@ class SettingsRenderFlow(
                         btnProfilePhoto = photoBtn
                         btnChangePhone = phoneBtn
                     }
-                SettingsCategory.NOTIFICATIONS_CONTACTS -> bindNotificationsCategory(container)
+                SettingsCategory.NOTIFICATIONS_CONTACTS -> bindNotificationsCategory(container, binding)
                 SettingsCategory.PRIVACY_SECURITY -> bindPrivacyCategory(container, binding)
                 SettingsCategory.APPEARANCE_KEYPAD -> bindAppearanceCategory(container, binding)
                 SettingsCategory.STORAGE_MEDIA -> bindStorageCategory(container, binding)
@@ -280,10 +280,14 @@ class SettingsRenderFlow(
         btnStarSubscriptions?.setOnClickListener { dialogsA.featureMenus().starSubscriptions.openSubscriptions() }
     }
 
-    private fun bindNotificationsCategory(container: View) {
+    private fun bindNotificationsCategory(
+        container: View,
+        binding: SettingsBinding,
+    ) {
         val btnBgPush = container.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val btnNotificationScopes = container.findViewById<Button>(R.id.btn_notification_scopes)
         val btnSyncContacts = container.findViewById<Button>(R.id.btn_sync_contacts)
+        val btnDeleteSyncedContacts = container.findViewById<Button>(R.id.btn_delete_synced_contacts)
 
         updateBgPushButton(btnBgPush, stateA.telegramManager().backgroundPushEnabled)
         btnBgPush?.setOnClickListener {
@@ -324,6 +328,14 @@ class SettingsRenderFlow(
                 actionsA.showToast("Contact sync disabled", false)
             }
         }
+        bindDeleteSyncedContactsButton(
+            activity = activity,
+            btnDeleteSyncedContacts = btnDeleteSyncedContacts,
+            btnSyncContacts = btnSyncContacts,
+            binding = binding,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
     }
 
     private fun bindPrivacyCategory(
@@ -824,6 +836,52 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindDeleteSyncedContactsButton(
+    activity: AppCompatActivity,
+    btnDeleteSyncedContacts: Button?,
+    btnSyncContacts: Button?,
+    binding: SettingsBinding,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (btnDeleteSyncedContacts == null) return
+    val restoreFocus: () -> Unit = {
+        if (!binding.isUnbound && !activity.isDestroyed) {
+            btnDeleteSyncedContacts.post { btnDeleteSyncedContacts.requestFocus() }
+        }
+    }
+    btnDeleteSyncedContacts.setOnClickListener {
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Delete Synced Contacts?",
+                message =
+                    "Delete all synced contacts from Telegram servers and turn off Sync Contacts? " +
+                        "Local phone contacts will not be affected.",
+                positive =
+                    PromptAction("Delete") {
+                        telegramManager.clearImportedContacts { success, err ->
+                            if (success) {
+                                telegramManager.syncContactsEnabled = false
+                                if (!binding.isUnbound && !activity.isDestroyed) {
+                                    updateSyncContactsButton(btnSyncContacts, false)
+                                }
+                                showToast("Synced contacts deleted", false)
+                            } else {
+                                val detail = err?.takeIf { it.isNotBlank() } ?: "Unknown error"
+                                showToast("Error deleting synced contacts: $detail. Reconnect and try again.", true)
+                            }
+                            restoreFocus()
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+                destructive = true,
+                onCancel = restoreFocus,
+            ),
+        ).show()
+    }
 }
 
 private fun bindAccountTtlButton(
