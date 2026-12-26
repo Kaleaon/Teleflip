@@ -202,6 +202,8 @@ class TelegramManagerCacheBoundsTest {
         val replacedMessageIds =
             getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("replacedMessageIds")
         val pollMessageIds = getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("pollMessageIds")
+        val pollTargetsByPollId =
+            getPrivateField<MutableMap<Long, MutableSet<Pair<Long, Long>>>>("pollTargetsByPollId")
 
         downloadedFilePaths[42] = "/tmp/42.jpg"
         TelegramManager.registerCustomEmojiSticker("custom_emoji_account_a", StickerItem(99))
@@ -210,6 +212,9 @@ class TelegramManagerCacheBoundsTest {
         lastReadOutboxIds[10L] = 500L
         replacedMessageIds[10L to 1L] = 2L
         pollMessageIds[10L to 3L] = 777L
+        synchronized(pollTargetsByPollId) {
+            pollTargetsByPollId.getOrPut(777L) { HashSet() }.add(10L to 3L)
+        }
 
         invokeClearAccountScopedState()
 
@@ -220,6 +225,9 @@ class TelegramManagerCacheBoundsTest {
         assertEquals(0, lastReadOutboxIds.size())
         assertEquals(0, replacedMessageIds.size())
         assertEquals(0, pollMessageIds.size())
+        synchronized(pollTargetsByPollId) {
+            assertEquals(0, pollTargetsByPollId.size)
+        }
         assertNull(TelegramManager.getCustomEmojiSticker("custom_emoji_account_a"))
         assertNotNull(TelegramManager.getCustomEmojiSticker("custom_emoji_1001"))
     }
@@ -287,6 +295,11 @@ class TelegramManagerCacheBoundsTest {
         getPrivateField<BoundedCache<Long, Boolean>>("forumManageRightsCache")[1L] = true
         getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("replacedMessageIds")[1L to 1L] = 2L
         getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("pollMessageIds")[1L to 3L] = 777L
+        val pollTargetsByPollId =
+            getPrivateField<MutableMap<Long, MutableSet<Pair<Long, Long>>>>("pollTargetsByPollId")
+        synchronized(pollTargetsByPollId) {
+            pollTargetsByPollId.getOrPut(777L) { HashSet() }.add(1L to 3L)
+        }
         pinnedSeedRequestedSet().add(1L)
         requestedReplyPreviewsSet().add(1L to 5L)
         getPrivateField<ConcurrentHashMap<Int, Long>>("lastProgressEmittedAtMs")[42] = 1000L
@@ -340,6 +353,11 @@ class TelegramManagerCacheBoundsTest {
         assertEquals(expectedSize, getPrivateField<BoundedCache<Long, Boolean>>("forumManageRightsCache").size())
         assertEquals(expectedSize, getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("replacedMessageIds").size())
         assertEquals(expectedSize, getPrivateField<BoundedCache<Pair<Long, Long>, Long>>("pollMessageIds").size())
+        val pollTargetsByPollId =
+            getPrivateField<MutableMap<Long, MutableSet<Pair<Long, Long>>>>("pollTargetsByPollId")
+        synchronized(pollTargetsByPollId) {
+            assertEquals(expectedSize, pollTargetsByPollId.size)
+        }
         assertEquals(expectedSize, pinnedSeedRequestedSet().size())
         assertEquals(expectedSize, requestedReplyPreviewsSet().size())
         assertEquals(expectedSize, getPrivateField<ConcurrentHashMap<Int, Long>>("lastProgressEmittedAtMs").size)
