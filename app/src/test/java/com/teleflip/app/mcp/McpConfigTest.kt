@@ -113,6 +113,28 @@ class McpConfigTest {
     }
 
     @Test
+    fun testUsableBearerTokenTrimsSurroundingWhitespace() {
+        assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
+        assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))
+        assertEquals("t".repeat(8192), McpConfig.usableBearerToken("t".repeat(8192)))
+    }
+
+    @Test
+    fun testUsableBearerTokenRejectsUnsendableTokens() {
+        // The settings dialog refuses to save these and the
+        // client drops them rather than echoing them into the
+        // Authorization header.
+        assertNull(McpConfig.usableBearerToken(""))
+        assertNull(McpConfig.usableBearerToken("   "))
+        assertNull(McpConfig.usableBearerToken("tok en"))
+        assertNull(McpConfig.usableBearerToken("tok\ten"))
+        assertNull(McpConfig.usableBearerToken("tok\r\nX-Evil: 1"))
+        assertNull(McpConfig.usableBearerToken("tok\u007Fen"))
+        assertNull(McpConfig.usableBearerToken("tok\u00E9en"))
+        assertNull(McpConfig.usableBearerToken("t".repeat(8193)))
+    }
+
+    @Test
     fun testIsConfiguredNeedsEnabledAndValidUrl() {
         assertTrue(McpConfig.isConfigured(McpConfig("example.com", "", true)))
         assertFalse(McpConfig.isConfigured(McpConfig("example.com", "", false)))

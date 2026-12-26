@@ -635,10 +635,10 @@ class McpClient(
                 "Accept" to "application/json, text/event-stream",
             )
         // Send the saved token only when it is usable as a
-        // header value (see usableBearerToken): surrounding
-        // whitespace from a paste is trimmed, an unusable
-        // token is dropped rather than echoed.
-        usableBearerToken(config.bearerToken)?.let { headers["Authorization"] = "Bearer $it" }
+        // header value (see McpConfig.usableBearerToken):
+        // surrounding whitespace from a paste is trimmed, an
+        // unusable token is dropped rather than echoed.
+        McpConfig.usableBearerToken(config.bearerToken)?.let { headers["Authorization"] = "Bearer $it" }
         return endpoint to headers
     }
 
@@ -945,7 +945,6 @@ private const val SESSION_HEADER = "Mcp-Session-Id"
 private const val PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version"
 private const val MAX_PROTOCOL_VERSION_CHARS = 32
 private const val MAX_SESSION_ID_CHARS = 512
-private const val MAX_BEARER_TOKEN_CHARS = 8192
 private const val HTTP_OK = HttpURLConnection.HTTP_OK
 private const val HTTP_MULTIPLE_CHOICES = HttpURLConnection.HTTP_MULT_CHOICE
 private const val EMPTY_REPLY_MESSAGE = "Server sent an empty reply"
@@ -991,27 +990,3 @@ private fun negotiatedProtocolVersion(result: JsonValue): String {
  * handled.
  */
 private fun usableSessionId(value: String): Boolean = value.isNotEmpty() && value.length <= MAX_SESSION_ID_CHARS && value.all { it.code in 0x21..0x7E }
-
-/**
- * The saved bearer token as it may be sent in the
- * `Authorization` header, or null when it may not be sent
- * at all. A pasted token often carries surrounding
- * whitespace, so that is trimmed first. What remains must
- * be non-empty, bounded, and visible ASCII only
- * (0x21-0x7E, the shape real tokens take): internal
- * spaces, controls, or non-ASCII would make the platform
- * header writer throw out of a call that promises never
- * to throw, a CRLF would inject extra header lines, and
- * an unbounded value bloats every request. An unusable
- * token is dropped and the call goes ahead without it,
- * so the server's own auth answer surfaces instead of a
- * crash.
- */
-private fun usableBearerToken(raw: String): String? {
-    val token = raw.trim()
-    val usable =
-        token.isNotEmpty() &&
-            token.length <= MAX_BEARER_TOKEN_CHARS &&
-            token.all { it.code in 0x21..0x7E }
-    return if (usable) token else null
-}

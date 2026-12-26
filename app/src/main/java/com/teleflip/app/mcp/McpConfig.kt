@@ -16,6 +16,8 @@ data class McpConfig(
     val enabled: Boolean,
 ) {
     companion object {
+        private const val MAX_BEARER_TOKEN_CHARS = 8192
+
         /**
          * Normalise a user-typed server address to the base URL the client
          * posts to (with `/mcp` appended by [McpClient] when absent).
@@ -80,6 +82,31 @@ data class McpConfig(
                 "/mcp", "/mcp/" -> "/mcp"
                 else -> null
             }
+
+        /**
+         * The bearer token as it may be sent in the
+         * `Authorization` header, or null when it may not be
+         * sent at all. A pasted token often carries surrounding
+         * whitespace, so that is trimmed first. What remains
+         * must be non-empty, bounded, and visible ASCII only
+         * (0x21-0x7E, the shape real tokens take): internal
+         * spaces, controls, or non-ASCII would make the
+         * platform header writer throw out of a call that
+         * promises never to throw, a CRLF would inject extra
+         * header lines, and an unbounded value bloats every
+         * request. The client drops an unusable token and
+         * calls without it; the settings dialog refuses to
+         * save one, so a bad paste is named at entry instead
+         * of surfacing later as a silent auth failure.
+         */
+        fun usableBearerToken(raw: String): String? {
+            val token = raw.trim()
+            val usable =
+                token.isNotEmpty() &&
+                    token.length <= MAX_BEARER_TOKEN_CHARS &&
+                    token.all { it.code in 0x21..0x7E }
+            return if (usable) token else null
+        }
 
         /** Configured means enabled AND holding a usable server URL. */
         fun isConfigured(config: McpConfig): Boolean = config.enabled && normalizeServerUrl(config.serverUrl) != null
