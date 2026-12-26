@@ -104,6 +104,7 @@ class LoginRenderFlow(
         val binding = LoginBinding(view)
         stateC.swapScreenBinding(binding)
         stateA.setCurrentScreen(Screen.LOGIN)
+        activity.findViewById<View>(R.id.layout_audio_mini_player)?.visibility = View.GONE
 
         val livLoginInput = binding.livLoginInput
         val btnCountry = view.findViewById<Button>(R.id.btn_login_country)

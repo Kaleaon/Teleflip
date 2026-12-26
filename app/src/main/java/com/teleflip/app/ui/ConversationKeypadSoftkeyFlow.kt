@@ -42,6 +42,7 @@ class ConversationKeypadActions(
     val showQuickReplies: (ChatModel) -> Unit = {},
     val jumpToBottom: () -> Boolean = { false },
     val toggleFocusedVoiceMessage: () -> Boolean = { false },
+    val quickReactFocusedMessage: () -> Boolean = { false },
 )
 
 class ConversationKeypadSoftkeyFlow(
@@ -52,6 +53,7 @@ class ConversationKeypadSoftkeyFlow(
     private val activeVoiceSeekKeys: MutableSet<Int> = mutableSetOf()
     private var activeVoiceToggleKey: Boolean = false
     private var activeJumpToBottomKey: Boolean = false
+    private var activeQuickReactionKey: Boolean = false
 
     private fun isVoiceCaptureOrReviewActive(): Boolean = state.audioCaptureMode() != AudioCaptureMode.NONE
 
@@ -115,6 +117,31 @@ class ConversationKeypadSoftkeyFlow(
         return wasActive
     }
 
+    private fun handleQuickReactionKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_STAR) return false
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount > 0) {
+                    activeQuickReactionKey
+                } else if (state.etComposeInput()?.hasFocus() != true && actions.quickReactFocusedMessage()) {
+                    activeQuickReactionKey = true
+                    true
+                } else {
+                    false
+                }
+            }
+            KeyEvent.ACTION_UP -> {
+                val wasActive = activeQuickReactionKey
+                activeQuickReactionKey = false
+                wasActive
+            }
+            else -> false
+        }
+    }
+
     fun handleConversationKeypadEvent(
         keyCode: Int,
         event: KeyEvent,
@@ -124,6 +151,7 @@ class ConversationKeypadSoftkeyFlow(
             activeVoiceSeekKeys.clear()
             activeVoiceToggleKey = false
             activeJumpToBottomKey = false
+            activeQuickReactionKey = false
             return isKeypadKey
         }
 
@@ -140,6 +168,10 @@ class ConversationKeypadSoftkeyFlow(
         // In Conversation: `0` triggers Jump to Bottom when scrolled up
         // and the compose input is not focused.
         if (handleJumpToBottomKey(keyCode, event)) return true
+
+        // In Conversation: `*` toggles the default quick reaction on the
+        // focused message row when compose is unfocused.
+        if (handleQuickReactionKey(keyCode, event)) return true
 
         val isFocusedComposeEditKey =
             state.etComposeInput()?.hasFocus() == true &&

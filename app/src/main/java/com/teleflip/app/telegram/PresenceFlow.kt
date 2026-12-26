@@ -7,6 +7,7 @@ import com.teleflip.app.model.BasicGroupStateLabel
 import com.teleflip.app.model.BotCommandCountLabel
 import com.teleflip.app.model.BotVerificationIconLabel
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ChatAdminPinRights
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
@@ -71,6 +72,7 @@ class PresenceFlow(
     private val currentUserId: () -> Long? = { null },
     private val maxSlowModeEntries: Int = TelegramManager.SLOW_MODE_STATE_CACHE_LIMIT,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val onChatAdminPinRights: (Long, ChatAdminPinRights) -> Unit = { _, _ -> },
 ) {
     /**
      * Record a supergroup's forum state on its chat model. Forum
@@ -106,6 +108,7 @@ class PresenceFlow(
                 isCreator = supergroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = supergroup.status is TdApi.ChatMemberStatusAdministrator,
             )
+        onChatAdminPinRights(chatId, extractAdminPinRights(supergroup.status))
         val publicUsername = PublicUsernameLabel.normalize(supergroup.usernames?.activeUsernames)
         val hasCollectibleUsername = PublicUsernameLabel.hasCollectible(supergroup.usernames?.collectibleUsernames)
         val hasDisabledUsername = PublicUsernameLabel.hasDisabled(supergroup.usernames?.disabledUsernames)
@@ -282,6 +285,7 @@ class PresenceFlow(
                 isCreator = basicGroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = basicGroup.status is TdApi.ChatMemberStatusAdministrator,
             )
+        onChatAdminPinRights(chatId, extractAdminPinRights(basicGroup.status))
         val basicGroupState =
             BasicGroupStateLabel.stateOf(
                 isActive = basicGroup.isActive,
@@ -295,6 +299,23 @@ class PresenceFlow(
             scheduleChatListFlush()
         }
     }
+
+    private fun extractAdminPinRights(status: TdApi.ChatMemberStatus?): ChatAdminPinRights =
+        when (status) {
+            is TdApi.ChatMemberStatusCreator ->
+                ChatAdminPinRights(
+                    isCreator = true,
+                    canPinMessages = true,
+                    canEditMessages = true,
+                )
+            is TdApi.ChatMemberStatusAdministrator ->
+                ChatAdminPinRights(
+                    isCreator = false,
+                    canPinMessages = status.rights?.canPinMessages == true,
+                    canEditMessages = status.rights?.canEditMessages == true,
+                )
+            else -> ChatAdminPinRights()
+        }
 
     private fun applyBasicGroupStateTo(
         chatsById: MutableMap<Long, ChatModel>,
@@ -567,6 +588,8 @@ class PresenceFlow(
         return next
     }
 
+    private val contactsLock = Any()
+    private val contactIndexByUserId = HashMap<Long, Int>()
     private val _contacts = MutableStateFlow<List<ContactModel>>(emptyList())
     val contacts: StateFlow<List<ContactModel>> = _contacts.asStateFlow()
 
@@ -600,16 +623,19 @@ class PresenceFlow(
                 PresenceUpdatePolicy.boundedStatuses(it, userId, status, TelegramManager.USER_STATUS_CACHE_LIMIT)
             }
         }
-        val current = _contacts.value
-        val index = current.indexOfFirst { it.userId == userId }
-        if (index < 0) return
-        val old = current[index]
-        val newIsOnline = isUserOnline(status)
-        val newLastSeen = lastSeenMillis(status)
-        if (old.isOnline == newIsOnline && old.lastSeenMillis == newLastSeen) return
-        val updated = current.toMutableList()
-        updated[index] = old.copy(isOnline = newIsOnline, lastSeenMillis = newLastSeen)
-        _contacts.value = updated
+        synchronized(contactsLock) {
+            val index = contactIndexByUserId[userId] ?: return
+            val current = _contacts.value
+            if (index >= current.size) return
+            val old = current[index]
+            if (old.userId != userId) return
+            val newIsOnline = isUserOnline(status)
+            val newLastSeen = lastSeenMillis(status)
+            if (old.isOnline == newIsOnline && old.lastSeenMillis == newLastSeen) return
+            val updated = current.toMutableList()
+            updated[index] = old.copy(isOnline = newIsOnline, lastSeenMillis = newLastSeen)
+            _contacts.value = updated
+        }
     }
 
     /**
@@ -631,19 +657,21 @@ class PresenceFlow(
             )
         }
         if (!refreshContacts) return
-        val current = _contacts.value
-        if (current.isEmpty()) return
-        var updated: MutableList<ContactModel>? = null
-        for (index in current.indices) {
-            val old = current[index]
-            val status = statuses[old.userId] ?: continue
-            val newIsOnline = isUserOnline(status)
-            val newLastSeen = lastSeenMillis(status)
-            if (old.isOnline == newIsOnline && old.lastSeenMillis == newLastSeen) continue
-            val target = updated ?: current.toMutableList().also { updated = it }
-            target[index] = old.copy(isOnline = newIsOnline, lastSeenMillis = newLastSeen)
+        synchronized(contactsLock) {
+            val current = _contacts.value
+            if (current.isEmpty()) return
+            var updated: MutableList<ContactModel>? = null
+            for (index in current.indices) {
+                val old = current[index]
+                val status = statuses[old.userId] ?: continue
+                val newIsOnline = isUserOnline(status)
+                val newLastSeen = lastSeenMillis(status)
+                if (old.isOnline == newIsOnline && old.lastSeenMillis == newLastSeen) continue
+                val target = updated ?: current.toMutableList().also { updated = it }
+                target[index] = old.copy(isOnline = newIsOnline, lastSeenMillis = newLastSeen)
+            }
+            updated?.let { _contacts.value = it }
         }
-        updated?.let { _contacts.value = it }
     }
 
     /** Ask TDLib for one user's fresh status; the result flows through [userStatuses]. */
@@ -674,12 +702,24 @@ class PresenceFlow(
 
     /** Contact sync replaces the whole contacts list. */
     fun setContacts(contacts: List<ContactModel>) {
-        _contacts.value = contacts
+        synchronized(contactsLock) {
+            contactIndexByUserId.clear()
+            for (index in contacts.indices) {
+                val id = contacts[index].userId
+                if (!contactIndexByUserId.containsKey(id)) {
+                    contactIndexByUserId[id] = index
+                }
+            }
+            _contacts.value = contacts
+        }
     }
 
     /** Account switch: drop the previous account's contacts and statuses. */
     fun clearContactsAndUserStatuses() {
-        _contacts.value = emptyList()
+        synchronized(contactsLock) {
+            contactIndexByUserId.clear()
+            _contacts.value = emptyList()
+        }
         _userStatuses.value = emptyMap()
     }
 
