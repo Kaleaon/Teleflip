@@ -41,7 +41,10 @@ class RegistrationFlow(
         view: View,
         state: AuthState.WaitRegistration,
     ) {
-        view.findViewById<View>(R.id.liv_login_input)?.visibility = View.GONE
+        view.findViewById<LabeledInputView>(R.id.liv_login_input)?.let { liv ->
+            liv.visibility = View.GONE
+            liv.setAutofillPurpose(null)
+        }
         view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
         view.findViewById<View>(R.id.layout_registration_container)?.visibility = View.VISIBLE
         view.findViewById<Button>(R.id.btn_login_submit)?.apply {
@@ -53,6 +56,7 @@ class RegistrationFlow(
 
         view.findViewById<LabeledInputView>(R.id.liv_register_first_name)?.let { liv ->
             liv.modeView.visibility = View.VISIBLE
+            liv.setAutofillPurpose(AutofillPurpose.GIVEN_NAME)
             liv.setError(null)
             if (pendingFirstName.isNotEmpty() && liv.text.isEmpty()) {
                 liv.text = pendingFirstName
@@ -61,6 +65,7 @@ class RegistrationFlow(
         }
         view.findViewById<LabeledInputView>(R.id.liv_register_last_name)?.let { liv ->
             liv.modeView.visibility = View.VISIBLE
+            liv.setAutofillPurpose(AutofillPurpose.FAMILY_NAME)
             liv.setError(null)
             if (pendingLastName.isNotEmpty() && liv.text.isEmpty()) {
                 liv.text = pendingLastName

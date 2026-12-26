@@ -142,13 +142,11 @@ class PromptDialog(
         val positiveLabel = spec.positive?.label.orEmpty()
 
         if (spec.destructive && hasNegative) {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = rightLabel,
-                onLeft = null,
-                onCenter = { triggerFocusedOrFallback(btnNegative) },
-                onRight = { triggerNegative() },
+            applySoftkeyProfile(
+                DialogSoftkeyProfile.Destructive(
+                    onCenter = { triggerFocusedOrFallback(btnNegative) },
+                    onCancel = { triggerNegative() },
+                ),
             )
         } else {
             val (leftLabel, onLeft) = resolveLeftSoftkey(spec.positive)
@@ -301,7 +299,7 @@ class PromptDialog(
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         if (completed) return
         completed = true
         dismiss()

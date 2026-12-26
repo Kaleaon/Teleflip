@@ -168,7 +168,7 @@ class UpdateDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         close()
     }
 

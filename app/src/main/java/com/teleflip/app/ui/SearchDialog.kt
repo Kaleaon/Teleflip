@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityAnnouncer
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -75,7 +76,7 @@ class SearchDialog(
     private lateinit var keyRouter: SearchDialogKeyRouter
 
     internal var chatAdapter: ChatListAdapter? = null
-    private var messageSearchAdapter: MessageSearchResultAdapter? = null
+    internal var messageSearchAdapter: MessageSearchResultAdapter? = null
 
     internal var currentQuery: String = ""
     private var messageNextOffset: String = ""
@@ -106,16 +107,17 @@ class SearchDialog(
         )
 
         bindViewsAndHeader()
-        setupSoftkeys(
-            left = "Clear",
-            center = "Select",
-            right = "Back",
-            onLeft = { handleClearPress() },
-            onCenter = { handleCenterPress() },
-            onRight = {
-                keypadEngine?.commitCurrentChar()
-                dismiss()
-            },
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.Navigation(
+                leftLabel = "Clear",
+                centerLabel = "Select",
+                onLeft = { handleClearPress() },
+                onCenter = { handleCenterPress() },
+                onBack = {
+                    keypadEngine?.commitCurrentChar()
+                    dismiss()
+                },
+            ),
         )
 
         val engine =
@@ -179,6 +181,7 @@ class SearchDialog(
                 etSearchInput.setText(query)
                 etSearchInput.setSelection(query.length)
                 currentQuery = query
+                etSearchInput.requestFocus()
                 triggerImmediateSearch()
             }
         val chat = scopedChat
@@ -282,12 +285,12 @@ class SearchDialog(
     internal fun isFilterView(view: View?): Boolean = view == btnFilterType || view == btnFilterDate || view == btnFilterSender
 
     fun selectTab(tab: SearchTab) {
-        val prevFocused = currentFocus
+        val focusTarget = keyRouter.captureTabSwitchFocusTarget(currentFocus)
         val effectiveTab = if (isChatScoped) SearchTab.MESSAGES else tab
         currentTab = effectiveTab
-        tabChats.isSelected = (effectiveTab == SearchTab.CHATS)
-        tabContacts.isSelected = (effectiveTab == SearchTab.CONTACTS)
-        tabMessages.isSelected = (effectiveTab == SearchTab.MESSAGES)
+        AccessibilitySemantics.applyTabSelection(tabChats, effectiveTab == SearchTab.CHATS)
+        AccessibilitySemantics.applyTabSelection(tabContacts, effectiveTab == SearchTab.CONTACTS)
+        AccessibilitySemantics.applyTabSelection(tabMessages, effectiveTab == SearchTab.MESSAGES)
 
         layoutFilters.visibility = if (effectiveTab == SearchTab.MESSAGES) View.VISIBLE else View.GONE
 
@@ -300,11 +303,7 @@ class SearchDialog(
             }
         }
 
-        if (prevFocused == etSearchInput) {
-            etSearchInput.requestFocus()
-        } else if (isTabView(prevFocused)) {
-            focusActiveTab()
-        }
+        keyRouter.restoreTabSwitchFocus(focusTarget)
 
         triggerImmediateSearch()
     }
@@ -385,11 +384,7 @@ class SearchDialog(
     }
 
     internal fun restoreFocusIfNeeded(focusedBefore: View?) {
-        if (focusedBefore == etSearchInput) {
-            etSearchInput.requestFocus()
-        } else if (isTabView(focusedBefore) || isFilterView(focusedBefore)) {
-            focusedBefore?.requestFocus()
-        }
+        keyRouter.restoreFocusAfterSearchResults(focusedBefore, searchSequence)
     }
 
     private fun performSearch(
@@ -401,6 +396,7 @@ class SearchDialog(
             return
         }
 
+        keyRouter.prepareForSearchStart()
         recentsHelper.hideAll()
         errorHelper.hideAllStatus()
         progressBar.visibility = View.VISIBLE
@@ -414,11 +410,13 @@ class SearchDialog(
     }
 
     private fun retryCurrentSearch() {
+        keyRouter.onInlineRetryTriggered(searchSequence + 1)
         errorHelper.announceRetryingSearch()
         triggerImmediateSearch()
     }
 
     internal fun retryLoadMoreMessageResults() {
+        keyRouter.prepareForPaginationRetry(searchSequence)
         messageSearchAdapter?.setRetryFooter(null)
         AccessibilityAnnouncer.announce(rvResults, "Retrying loading more messages")
         loadMoreMessageResults()
@@ -537,6 +535,7 @@ class SearchDialog(
         isMessageLoading = false
         messageNextOffset = ""
         chatNextFromMessageId = 0L
+        keyRouter.clearPendingPaginationRetry()
         messageSearchAdapter?.setLoadingMore(false)
         messageSearchAdapter?.setRetryFooter(null)
     }
@@ -544,7 +543,10 @@ class SearchDialog(
     internal fun loadMoreMessageResults() {
         val currentCount = messageSearchAdapter?.resultCount ?: 0
         val trimmed = currentQuery.trim()
-        if (!canLoadMoreMessages(currentCount) || !canRunCurrentSearch(trimmed)) return
+        if (!canLoadMoreMessages(currentCount) || !canRunCurrentSearch(trimmed)) {
+            keyRouter.clearPendingPaginationRetry()
+            return
+        }
 
         isMessageLoading = true
         val limitToFetch = (maxResultsLimit - currentCount).coerceAtMost(20)
@@ -563,13 +565,16 @@ class SearchDialog(
             if (outcome is SearchOutcome.Failure) {
                 messageSearchAdapter?.setRetryFooter(outcome.error.paginationRetryText)
                 AccessibilityAnnouncer.announce(rvResults, outcome.error.paginationRetryText)
+                keyRouter.restoreFocusAfterPagination(requestId, appendedItems = false, retryFooterVisible = true)
             } else {
                 messageSearchAdapter?.setLoadingMore(false)
                 messageSearchAdapter?.setRetryFooter(null)
                 val remaining = maxResultsLimit - (messageSearchAdapter?.resultCount ?: 0)
-                if (remaining > 0 && outcome.items.isNotEmpty()) {
+                val appended = remaining > 0 && outcome.items.isNotEmpty()
+                if (appended) {
                     messageSearchAdapter?.addMoreItems(outcome.items.take(remaining))
                 }
+                keyRouter.restoreFocusAfterPagination(requestId, appendedItems = appended, retryFooterVisible = false)
             }
         }
     }
