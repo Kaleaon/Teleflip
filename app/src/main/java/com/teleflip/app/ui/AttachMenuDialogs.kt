@@ -7,6 +7,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.model.SendAsPolicy
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -406,6 +407,14 @@ class AttachMenuDialogs(
                 menus.sendOptionsDialogs.showSendOptionsMenu(chat)
             },
         )
+        val latestChat = telegramManager.chats?.value?.firstOrNull { it.id == chat.id } ?: chat
+        if (latestChat.hasMessageSenderChoice) {
+            options.add(
+                MenuOption(options.size + 1, SendAsPolicy.menuLabel(latestChat)) {
+                    menus.sendOptionsDialogs.showSendAsPicker(latestChat)
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, "🔍 Search in This Chat") {
                 chatHost.showSearchInChat(chat)

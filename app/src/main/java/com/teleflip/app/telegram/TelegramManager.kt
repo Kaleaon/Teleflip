@@ -14,6 +14,7 @@ import com.teleflip.app.calls.CallTonePlayer
 import com.teleflip.app.calls.CallTransport
 import com.teleflip.app.calls.NtgCallTransport
 import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.AvailableMessageSender
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.CallAudioRoute
@@ -3372,6 +3373,17 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = chatOpsFlow.removeChatActionBar(chatId, onResult)
 
+    fun getChatAvailableMessageSenders(
+        chatId: Long,
+        onResult: (List<AvailableMessageSender>?, String?) -> Unit,
+    ) = chatOpsFlow.getChatAvailableMessageSenders(chatId, onResult)
+
+    fun setChatMessageSender(
+        chatId: Long,
+        sender: AvailableMessageSender,
+        onResult: (Boolean, String?) -> Unit,
+    ) = chatOpsFlow.setChatMessageSender(chatId, sender, onResult)
+
     // =========================================================================
     // Active Sessions & Devices Security
     // =========================================================================
@@ -3917,20 +3929,7 @@ class TelegramManager(
             handleFileUpdate = { file -> handleFileUpdate(file) },
             clearAuthTimeoutSafeguard = { clearAuthTimeoutSafeguard() },
             retryConnection = { retryConnection() },
-            resolveCachedSenderName = { sender ->
-                when (sender) {
-                    is TdApi.MessageSenderUser -> {
-                        val user = userCache[sender.userId]
-                        if (user != null) {
-                            "${user.firstName} ${user.lastName.orEmpty()}".trim()
-                        } else {
-                            ""
-                        }
-                    }
-                    is TdApi.MessageSenderChat -> synchronized(chatMap) { chatMap[sender.chatId]?.title.orEmpty() }
-                    else -> ""
-                }
-            },
+            resolveCachedSenderName = { sender -> resolveCachedSenderName(sender) },
             updateOutgoingPaidMessageStarCount = { chatId, starCount ->
                 paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
             },
@@ -4688,8 +4687,23 @@ class TelegramManager(
             persistChatMuted = { chatId, isMuted -> persistChatMuted(chatId, isMuted) },
             scheduleChatListFlush = { scheduleChatListFlush() },
             isPersistedChatMuted = { chatId -> notificationMuteFlow.isPersistedChatMuted(chatId) },
+            resolveCachedSenderName = { sender -> resolveCachedSenderName(sender) },
         )
     }
+
+    private fun resolveCachedSenderName(sender: TdApi.MessageSender?): String =
+        when (sender) {
+            is TdApi.MessageSenderUser -> {
+                val user = userCache[sender.userId]
+                if (user != null) {
+                    "${user.firstName} ${user.lastName.orEmpty()}".trim()
+                } else {
+                    ""
+                }
+            }
+            is TdApi.MessageSenderChat -> synchronized(chatMap) { chatMap[sender.chatId]?.title.orEmpty() }
+            else -> ""
+        }
 
     private val chatListFlushFlow: ChatListFlushFlow by lazy {
         ChatListFlushFlow(
@@ -5153,6 +5167,7 @@ class TelegramManager(
                 chatListFlushFlow.mutateChats(chatIds, needsSort = false, transform = transform)
             },
             sendQuery = ::sendQuery,
+            resolveCachedSenderName = { sender -> resolveCachedSenderName(sender) },
         )
     }
 

@@ -12,6 +12,7 @@ import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ChatMetadataPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatUnreadCountsLabel
+import com.teleflip.app.model.MessageSenderLabel
 
 class ChatListAdapter(
     private val onChatFocused: ((ChatModel) -> Unit)? = null,
@@ -337,7 +338,13 @@ class ChatListAdapter(
 
         private fun bindMeta(chat: ChatModel) {
             val warning = ChatMetadataPolicy.criticalWarning(chat)
-            val metaSuffix = warning?.suffix.orEmpty()
+            val senderSuffix =
+                if (warning == null) {
+                    MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice, chat.messageSenderName)
+                } else {
+                    null
+                }
+            val metaSuffix = warning?.suffix ?: senderSuffix.orEmpty()
             tvTime.text =
                 when {
                     chat.time.isBlank() -> metaSuffix.removePrefix(" · ")
@@ -347,7 +354,19 @@ class ChatListAdapter(
             val timeColorAttr =
                 if (warning?.isAlert == true) R.attr.tfTextError else R.attr.tfTextSecondary
             tvTime.setTextColor(ThemeApplier.resolveColor(itemView.context, timeColorAttr))
-            tvTime.contentDescription = ChatMetadataPolicy.timeContentDescription(chat)
+            val baseDescription = ChatMetadataPolicy.timeContentDescription(chat)
+            val senderDescription =
+                if (warning == null) {
+                    MessageSenderLabel.contentDescription(chat.hasMessageSenderChoice, chat.messageSenderName)
+                } else {
+                    null
+                }
+            tvTime.contentDescription =
+                when {
+                    senderDescription == null -> baseDescription
+                    baseDescription.isNullOrBlank() -> senderDescription
+                    else -> "$baseDescription, $senderDescription"
+                }
         }
 
         fun clearBoundChat() {
