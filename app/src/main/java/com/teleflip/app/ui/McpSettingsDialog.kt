@@ -215,31 +215,19 @@ class McpSettingsDialog(
 
     private fun updateSoftkeys() {
         val focused = currentFocus
-        if (focused is EditText) {
-            setupSoftkeys(
-                left = "Clear",
-                center = "Save",
-                right = "Close",
-                onLeft = {
-                    engines[focused.id]?.commitCurrentChar()
-                    focused.setText("")
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = focused is EditText,
+                onClear = {
+                    val edit = focused as? EditText ?: return@EditableForm
+                    engines[edit.id]?.commitCurrentChar()
+                    edit.setText("")
                 },
-                onCenter = {
+                onSubmit = {
                     commitAllKeypadEngines()
                     findViewById<Button>(R.id.btn_mcp_save)?.performClick()
                 },
-                onRight = {
-                    commitAllKeypadEngines()
-                    dismiss()
-                },
-            )
-        } else {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = "Close",
-                onLeft = null,
-                onCenter = {
+                onSelect = {
                     commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
@@ -248,12 +236,12 @@ class McpSettingsDialog(
                         findViewById<Button>(R.id.btn_mcp_save)?.performClick()
                     }
                 },
-                onRight = {
+                onCancel = {
                     commitAllKeypadEngines()
                     dismiss()
                 },
-            )
-        }
+            ),
+        )
     }
 
     override fun onKeyDown(

@@ -205,7 +205,7 @@ class ProxySettingsDialogTest {
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
-        dialog.onBackPressed()
+        dialog.onBackPressedDispatcher.onBackPressed()
 
         assertEquals("a", etServer.text.toString())
         assertFalse("Dialog should be dismissed after onBackPressed", dialog.isShowing)
@@ -258,7 +258,7 @@ class ProxySettingsDialogTest {
 
         assertEquals("Clear", tvLeft.text.toString())
         assertEquals("Save", tvCenter.text.toString())
-        assertEquals("Close", tvRight.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
     }
 
     @Test
@@ -275,7 +275,7 @@ class ProxySettingsDialogTest {
 
         assertEquals("", tvLeft.text.toString())
         assertEquals("Select", tvCenter.text.toString())
-        assertEquals("Close", tvRight.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
     }
 
     @Test

@@ -39,6 +39,8 @@ class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
                 unreadMentionCount = newItem.unreadMentionCount,
                 unreadReactionCount = newItem.unreadReactionCount,
                 unreadPollVoteCount = newItem.unreadPollVoteCount,
+                hasMessageSenderChoice = newItem.hasMessageSenderChoice,
+                messageSenderInfo = newItem.messageSenderInfo,
                 order = newItem.order,
                 lastMessageDate = newItem.lastMessageDate,
                 lastMessageId = newItem.lastMessageId,
@@ -58,7 +60,7 @@ class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
             oldItem.unreadMentionCount != newItem.unreadMentionCount ||
                 oldItem.unreadReactionCount != newItem.unreadReactionCount ||
                 oldItem.unreadPollVoteCount != newItem.unreadPollVoteCount
-        if (oldItem.time != newItem.time || unreadCountsChanged) {
+        if (oldItem.time != newItem.time || unreadCountsChanged || senderChanged(oldItem, newItem)) {
             flags = flags or PAYLOAD_TIME
         }
         if (
@@ -70,6 +72,13 @@ class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
         }
         return if (flags != 0) flags else PAYLOAD_NO_VISUAL_CHANGE
     }
+
+    private fun senderChanged(
+        oldItem: ChatModel,
+        newItem: ChatModel,
+    ): Boolean =
+        oldItem.hasMessageSenderChoice != newItem.hasMessageSenderChoice ||
+            oldItem.messageSenderInfo != newItem.messageSenderInfo
 
     companion object {
         const val PAYLOAD_PREVIEW = 1 shl 0

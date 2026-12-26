@@ -6,10 +6,22 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
-import android.hardware.Camera
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.OutputConfiguration
+import android.hardware.camera2.params.SessionConfiguration
+import android.media.Image
+import android.media.ImageReader
+import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
+import android.view.Surface
 import android.view.SurfaceHolder
 import androidx.core.content.ContextCompat
 import com.google.zxing.BinaryBitmap
@@ -19,28 +31,79 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.teleflip.app.IdleTimeoutExecutors
 import com.teleflip.app.telegram.QrLoginLinkValidator
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Rear-camera NV21 QR code scanner modeled on [VideoNoteRecorder].
+ * Rear-camera YUV_420_888 QR code scanner modeled on [VideoNoteRecorder].
  *
- * Uses the legacy [Camera] API for Android 8.1 Go (`minSdk 26`) compatibility
- * and decodes preview frames with the bundled ZXing [QRCodeReader].
+ * Uses the platform `android.hardware.camera2` API (`minSdk 26`) with zero extra
+ * dependencies and decodes Y luminance frames with the bundled ZXing [QRCodeReader].
  *
- * All Camera HAL lifecycle operations execute on a dedicated single-threaded
- * daemon worker, preview frames reuse preallocated NV21 callback buffers, and
- * callbacks are delivered on the main looper.
+ * All Camera2 HAL lifecycle operations execute on a dedicated single-threaded
+ * daemon worker, preview analysis frames are read via [ImageReader] with every
+ * [Image] closed in a `finally` block, and callbacks are delivered on the main looper.
  */
-@Suppress("DEPRECATION")
 class QrCodeScanner(
     private val context: Context,
 ) {
-    @Volatile internal var camera: Camera? = null
-    internal var cameraCountProvider: () -> Int = { Camera.getNumberOfCameras() }
-    internal var cameraInfoProvider: (Int, Camera.CameraInfo) -> Unit = { id, info -> Camera.getCameraInfo(id, info) }
-    internal var cameraOpener: (Int) -> Camera = { id -> Camera.open(id) }
+    @Volatile internal var cameraDevice: CameraDevice? = null
+
+    @Volatile internal var captureSession: CameraCaptureSession? = null
+
+    @Volatile internal var imageReader: ImageReader? = null
+
+    internal var cameraIdListProvider: () -> Array<String> = {
+        cameraManager()?.cameraIdList ?: emptyArray()
+    }
+    internal var cameraCharacteristicsProvider: (String) -> CameraCharacteristics? = { id ->
+        cameraManager()?.getCameraCharacteristics(id)
+    }
+    internal var cameraOpener: (String, CameraDevice.StateCallback, Handler) -> Unit = { id, callback, handler ->
+        openCameraWithManager(id, callback, handler)
+    }
+    internal var captureSessionCreator: (
+        CameraDevice,
+        List<Surface>,
+        CameraCaptureSession.StateCallback,
+        Handler,
+    ) -> Unit = { device, surfaces, callback, handler ->
+        createCaptureSessionCompat(device, surfaces, callback, handler)
+    }
+    internal var imageReaderFactory: (Int, Int, Int, Int) -> ImageReader = { width, height, format, maxImages ->
+        ImageReader.newInstance(width, height, format, maxImages)
+    }
+    internal var repeatingRequestStarter: (
+        CameraDevice,
+        CameraCaptureSession,
+        List<Surface>,
+        Int?,
+        Handler,
+    ) -> Unit = { device, session, targets, afMode, handler ->
+        val requestBuilder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+        targets.forEach { requestBuilder.addTarget(it) }
+        afMode?.let { requestBuilder.set(CaptureRequest.CONTROL_AF_MODE, it) }
+        session.setRepeatingRequest(requestBuilder.build(), null, handler)
+    }
+    internal var autoFocusTriggerRunner: (
+        CameraDevice,
+        CameraCaptureSession,
+        List<Surface>,
+        Int?,
+        Handler,
+    ) -> Unit = { device, session, targets, afMode, handler ->
+        val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+        targets.forEach { builder.addTarget(it) }
+        afMode?.let { builder.set(CaptureRequest.CONTROL_AF_MODE, it) }
+        builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+        session.capture(builder.build(), null, handler)
+    }
+    internal var cameraHandlerProvider: () -> Handler = { sharedCameraHandler }
     internal var workerExecutor: ExecutorService = sharedWorkerExecutor
     internal var decodeExecutor: ExecutorService = sharedDecodeExecutor
     internal var timeProvider: () -> Long = System::currentTimeMillis
@@ -62,6 +125,14 @@ class QrCodeScanner(
 
     @Volatile private var previewHeight: Int = 0
 
+    @Volatile private var activePreviewSurface: Surface? = null
+
+    @Volatile private var activeAfMode: Int? = null
+
+    @Volatile private var supportsAutoFocus: Boolean = false
+
+    @Volatile private var luminanceBuffer: ByteArray? = null
+
     @Volatile private var onQrDecoded: ((String) -> Unit)? = null
 
     @Volatile private var onInvalidQr: ((String) -> Unit)? = null
@@ -69,8 +140,8 @@ class QrCodeScanner(
     fun isScanning(): Boolean = scanning.get()
 
     /**
-     * Asynchronously opens the rear camera, starts preview on [holder], and decodes NV21 frames.
-     * All Camera HAL work runs on [workerExecutor]; [onStarted], [onQrDecoded], and [onInvalidQr]
+     * Asynchronously opens the rear camera, starts preview on [holder], and decodes YUV_420_888 frames.
+     * All Camera2 HAL work runs on [workerExecutor]; [onStarted], [onQrDecoded], and [onInvalidQr]
      * are delivered on the main looper.
      */
     fun startScanning(
@@ -102,12 +173,7 @@ class QrCodeScanner(
         val mySession = sessionId.get()
         if (!scanning.get()) return
         workerExecutor.execute {
-            val cam = camera
-            if (cam != null && scanning.get() && sessionId.get() == mySession) {
-                runCatching {
-                    cam.autoFocus { _, _ -> }
-                }
-            }
+            triggerAutoFocusOnWorker(mySession)
         }
     }
 
@@ -132,52 +198,62 @@ class QrCodeScanner(
         }
     }
 
+    private fun triggerAutoFocusOnWorker(mySession: Int) {
+        val device = cameraDevice ?: return
+        val session = captureSession ?: return
+        val preview = activePreviewSurface ?: return
+        val reader = imageReader ?: return
+        if (!scanning.get() || sessionId.get() != mySession || !supportsAutoFocus) return
+        runCatching {
+            autoFocusTriggerRunner(device, session, listOf(preview, reader.surface), activeAfMode, cameraHandlerProvider())
+        }
+    }
+
     private fun startScanningOnWorker(
         mySession: Int,
         holder: SurfaceHolder,
     ): Boolean {
         releaseCameraOnWorker()
-        var started = false
-        if (sessionId.get() == mySession) {
-            val cam = openRearCamera()
-            if (cam != null) {
-                if (sessionId.get() != mySession) {
-                    runCatching { cam.release() }
-                } else {
-                    camera = cam
-                    started = configureAndStartPreviewOnWorker(mySession, cam, holder)
-                }
-            }
+        if (sessionId.get() != mySession) return false
+        val cameraId = preferredRearCameraId() ?: return false
+        val characteristics = runCatching { cameraCharacteristicsProvider(cameraId) }.getOrNull()
+        val device = openRearCamera(cameraId, mySession) ?: return false
+        if (sessionId.get() != mySession) {
+            runCatching { device.close() }
+            return false
         }
-        return started
+        cameraDevice = device
+        return configureAndStartPreviewOnWorker(mySession, device, characteristics, holder)
     }
 
     private fun configureAndStartPreviewOnWorker(
         mySession: Int,
-        cam: Camera,
+        device: CameraDevice,
+        characteristics: CameraCharacteristics?,
         holder: SurfaceHolder,
     ): Boolean =
         try {
-            val previewFormat = configureCameraParameters(cam)
-            if (sessionId.get() != mySession) {
+            val previewSurface = holder.surface
+            if (previewSurface == null || sessionId.get() != mySession) {
                 releaseCameraOnWorker()
                 false
             } else {
-                cam.setPreviewDisplay(holder)
-                val bufferSize = calculatePreviewBufferSize(previewWidth, previewHeight, previewFormat)
+                configurePreviewSizeAndAf(characteristics)
+                val handler = cameraHandlerProvider()
+                val reader = imageReaderFactory(previewWidth, previewHeight, ImageFormat.YUV_420_888, IMAGE_READER_MAX_IMAGES)
+                imageReader = reader
+                activePreviewSurface = previewSurface
                 lastDecodeAttemptMs = 0L
-                cam.setPreviewCallbackWithBuffer { data, callbackCamera ->
-                    onPreviewFrame(mySession, callbackCamera ?: cam, data)
-                }
-                repeat(PREVIEW_BUFFER_COUNT) {
-                    cam.addCallbackBuffer(ByteArray(bufferSize))
-                }
-                if (sessionId.get() != mySession) {
+                reader.setOnImageAvailableListener({ availableReader -> onImageAvailable(mySession, availableReader) }, handler)
+                val session = createCaptureSessionSync(device, listOf(previewSurface, reader.surface), handler)
+                if (session == null || sessionId.get() != mySession) {
+                    runCatching { session?.close() }
                     releaseCameraOnWorker()
                     false
                 } else {
+                    captureSession = session
+                    startRepeatingPreview(device, session, previewSurface, reader.surface, handler)
                     scanning.set(true)
-                    cam.startPreview()
                     true
                 }
             }
@@ -188,52 +264,118 @@ class QrCodeScanner(
             false
         }
 
-    private fun releaseCameraOnWorker() {
-        val cam = camera
-        camera = null
-        if (cam != null) {
-            runCatching { cam.setPreviewCallbackWithBuffer(null) }
-            runCatching { cam.stopPreview() }
-            runCatching { cam.release() }
-        }
+    private fun configurePreviewSizeAndAf(characteristics: CameraCharacteristics?) {
+        val streamMap = characteristics?.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        val outputSizes = streamMap?.getOutputSizes(ImageFormat.YUV_420_888)
+        val chosen =
+            if (!outputSizes.isNullOrEmpty()) {
+                choosePreviewSize(outputSizes.map { it.width to it.height })
+            } else {
+                null
+            }
+        previewWidth = chosen?.first ?: DEFAULT_PREVIEW_WIDTH
+        previewHeight = chosen?.second ?: DEFAULT_PREVIEW_HEIGHT
+
+        val afModes = characteristics?.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+        activeAfMode = selectPreferredAfMode(afModes)
+        supportsAutoFocus = activeAfMode != null
     }
 
-    private fun onPreviewFrame(
-        frameSession: Int,
-        cam: Camera,
-        data: ByteArray?,
+    private fun startRepeatingPreview(
+        device: CameraDevice,
+        session: CameraCaptureSession,
+        previewSurface: Surface,
+        readerSurface: Surface,
+        handler: Handler,
     ) {
-        if (data == null || !isSessionActive(frameSession, cam)) return
-        val now = timeProvider()
-        val throttled = now - lastDecodeAttemptMs < DECODE_INTERVAL_MS
-        if (throttled || !decoding.compareAndSet(false, true)) {
-            returnBufferIfActive(frameSession, cam, data)
-            return
+        repeatingRequestStarter(device, session, listOf(previewSurface, readerSurface), activeAfMode, handler)
+    }
+
+    private fun releaseCameraOnWorker() {
+        val session = captureSession
+        captureSession = null
+        if (session != null) {
+            runCatching { session.stopRepeating() }
+            runCatching { session.close() }
         }
-        lastDecodeAttemptMs = now
-        val width = previewWidth
-        val height = previewHeight
+        val device = cameraDevice
+        cameraDevice = null
+        if (device != null) {
+            runCatching { device.close() }
+        }
+        val reader = imageReader
+        imageReader = null
+        if (reader != null) {
+            runCatching { reader.setOnImageAvailableListener(null, null) }
+            runCatching { reader.close() }
+        }
+        activePreviewSurface = null
+        activeAfMode = null
+        supportsAutoFocus = false
+        luminanceBuffer = null
+    }
+
+    private fun onImageAvailable(
+        frameSession: Int,
+        reader: ImageReader,
+    ) {
+        val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return
+        var yData: ByteArray? = null
+        var width = 0
+        var height = 0
+        var shouldDecode = false
         try {
-            decodeExecutor.execute {
-                decodeFrameOnWorker(frameSession, cam, data, width, height)
+            if (isSessionActive(frameSession, reader)) {
+                val now = timeProvider()
+                val throttled = now - lastDecodeAttemptMs < DECODE_INTERVAL_MS
+                if (!throttled && decoding.compareAndSet(false, true)) {
+                    lastDecodeAttemptMs = now
+                    width = image.width
+                    height = image.height
+                    yData = extractLuminancePlane(image, luminanceBuffer)
+                    if (yData != null) {
+                        luminanceBuffer = yData
+                        shouldDecode = true
+                    } else if (sessionId.get() == frameSession) {
+                        decoding.set(false)
+                    }
+                }
             }
-        } catch (_: Exception) {
-            if (sessionId.get() == frameSession) {
-                decoding.set(false)
-            }
-            returnBufferIfActive(frameSession, cam, data)
+        } finally {
+            runCatching { image.close() }
+        }
+        if (shouldDecode && yData != null) {
+            dispatchDecode(frameSession, reader, yData, width, height)
         }
     }
 
-    private fun decodeFrameOnWorker(
+    private fun dispatchDecode(
         frameSession: Int,
-        cam: Camera,
+        reader: ImageReader,
         data: ByteArray,
         width: Int,
         height: Int,
     ) {
         try {
-            if (isSessionActive(frameSession, cam)) {
+            decodeExecutor.execute {
+                decodeFrameOnWorker(frameSession, reader, data, width, height)
+            }
+        } catch (_: Exception) {
+            if (sessionId.get() == frameSession) {
+                decoding.set(false)
+            }
+        }
+    }
+
+    private fun decodeFrameOnWorker(
+        frameSession: Int,
+        reader: ImageReader,
+        data: ByteArray,
+        width: Int,
+        height: Int,
+    ) {
+        try {
+            if (isSessionActive(frameSession, reader)) {
                 val decodedText = frameDecoder(data, width, height)
                 if (decodedText != null) {
                     handleDecodedText(frameSession, decodedText)
@@ -243,24 +385,13 @@ class QrCodeScanner(
             if (sessionId.get() == frameSession) {
                 decoding.set(false)
             }
-            returnBufferIfActive(frameSession, cam, data)
         }
     }
 
     private fun isSessionActive(
         frameSession: Int,
-        cam: Camera,
-    ): Boolean = scanning.get() && sessionId.get() == frameSession && camera === cam
-
-    private fun returnBufferIfActive(
-        frameSession: Int,
-        cam: Camera,
-        data: ByteArray,
-    ) {
-        if (isSessionActive(frameSession, cam)) {
-            runCatching { cam.addCallbackBuffer(data) }
-        }
-    }
+        reader: ImageReader,
+    ): Boolean = scanning.get() && sessionId.get() == frameSession && imageReader === reader
 
     private fun handleDecodedText(
         frameSession: Int,
@@ -282,81 +413,163 @@ class QrCodeScanner(
         mainPoster(action)
     }
 
-    private fun openRearCamera(): Camera? {
-        val id = preferredRearCameraId()
-        if (id < 0) return null
-        var cam: Camera? = null
+    private fun cameraManager(): CameraManager? = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+
+    private fun openCameraWithManager(
+        cameraId: String,
+        callback: CameraDevice.StateCallback,
+        handler: Handler,
+    ) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            throw SecurityException("CAMERA permission not granted")
+        }
+        val manager = cameraManager() ?: throw IllegalStateException("CameraManager unavailable")
+        manager.openCamera(cameraId, callback, handler)
+    }
+
+    private fun openRearCamera(
+        cameraId: String,
+        mySession: Int,
+    ): CameraDevice? {
+        val openedRef = AtomicReference<CameraDevice?>(null)
+        val latch = CountDownLatch(1)
+        val callback =
+            object : CameraDevice.StateCallback() {
+                override fun onOpened(camera: CameraDevice) {
+                    if (sessionId.get() != mySession) {
+                        runCatching { camera.close() }
+                    } else {
+                        openedRef.set(camera)
+                    }
+                    latch.countDown()
+                }
+
+                override fun onDisconnected(camera: CameraDevice) {
+                    runCatching { camera.close() }
+                    latch.countDown()
+                    if (cameraDevice === camera) {
+                        workerExecutor.execute { releaseCameraOnWorker() }
+                    }
+                }
+
+                override fun onError(
+                    camera: CameraDevice,
+                    error: Int,
+                ) {
+                    Log.e(TAG, "CameraDevice error ($error) for camera $cameraId")
+                    runCatching { camera.close() }
+                    latch.countDown()
+                    if (cameraDevice === camera) {
+                        workerExecutor.execute { releaseCameraOnWorker() }
+                    }
+                }
+            }
         return try {
-            cam = cameraOpener(id)
-            val info = Camera.CameraInfo()
-            cameraInfoProvider(id, info)
-            cam.setDisplayOrientation(info.orientation)
-            cam
+            cameraOpener(cameraId, callback, cameraHandlerProvider())
+            if (!latch.await(CAMERA_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                Log.e(TAG, "Timed out waiting for camera $cameraId to open")
+                runCatching { openedRef.getAndSet(null)?.close() }
+                null
+            } else {
+                openedRef.get()
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to open rear camera: ${e.message}")
-            runCatching { cam?.release() }
+            runCatching { openedRef.getAndSet(null)?.close() }
             null
         }
     }
 
-    internal fun preferredRearCameraId(): Int {
-        var fallback = -1
-        val info = Camera.CameraInfo()
-        val count = cameraCountProvider()
-        for (id in 0 until count) {
-            cameraInfoProvider(id, info)
-            if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) return id
-            if (fallback < 0) fallback = id
+    private fun createCaptureSessionSync(
+        device: CameraDevice,
+        surfaces: List<Surface>,
+        handler: Handler,
+    ): CameraCaptureSession? {
+        val sessionRef = AtomicReference<CameraCaptureSession?>(null)
+        val latch = CountDownLatch(1)
+        val callback =
+            object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(session: CameraCaptureSession) {
+                    sessionRef.set(session)
+                    latch.countDown()
+                }
+
+                override fun onConfigureFailed(session: CameraCaptureSession) {
+                    Log.e(TAG, "Failed to configure CameraCaptureSession")
+                    latch.countDown()
+                }
+            }
+        captureSessionCreator(device, surfaces, callback, handler)
+        if (!latch.await(CAMERA_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+            Log.e(TAG, "Timed out waiting for CameraCaptureSession configuration")
+            runCatching { sessionRef.getAndSet(null)?.close() }
+            return null
         }
-        return fallback
+        return sessionRef.get()
     }
 
-    private fun configureCameraParameters(cam: Camera): Int {
-        val params = cam.parameters
-        if (params.supportedPreviewFormats?.contains(ImageFormat.NV21) == true) {
-            params.previewFormat = ImageFormat.NV21
+    private fun createCaptureSessionCompat(
+        device: CameraDevice,
+        surfaces: List<Surface>,
+        callback: CameraCaptureSession.StateCallback,
+        handler: Handler,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val outputs = surfaces.map { OutputConfiguration(it) }
+            val executor = Executor { command -> handler.post(command) }
+            val config = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, callback)
+            device.createCaptureSession(config)
+        } else {
+            createLegacyCaptureSession(device, surfaces, callback, handler)
         }
-        val sizes = params.supportedPreviewSizes
-        val chosen =
-            if (!sizes.isNullOrEmpty()) {
-                choosePreviewSize(sizes.map { it.width to it.height })?.also { (w, h) ->
-                    params.setPreviewSize(w, h)
-                }
-            } else {
-                null
-            }
-        val focusModes = params.supportedFocusModes
-        when {
-            focusModes?.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE) == true ->
-                params.focusMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE
-            focusModes?.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO) == true ->
-                params.focusMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO
-            focusModes?.contains(Camera.Parameters.FOCUS_MODE_AUTO) == true ->
-                params.focusMode = Camera.Parameters.FOCUS_MODE_AUTO
+    }
+
+    @Suppress("DEPRECATION")
+    private fun createLegacyCaptureSession(
+        device: CameraDevice,
+        surfaces: List<Surface>,
+        callback: CameraCaptureSession.StateCallback,
+        handler: Handler,
+    ) {
+        device.createCaptureSession(surfaces, callback, handler)
+    }
+
+    internal fun preferredRearCameraId(): String? {
+        val ids = runCatching { cameraIdListProvider() }.getOrNull() ?: return null
+        var fallback: String? = null
+        for (id in ids) {
+            val facing =
+                runCatching { cameraCharacteristicsProvider(id)?.get(CameraCharacteristics.LENS_FACING) }.getOrNull()
+            if (facing == CameraCharacteristics.LENS_FACING_BACK) return id
+            if (fallback == null) fallback = id
         }
-        cam.parameters = params
-        val previewSize = params.previewSize
-        previewWidth = chosen?.first ?: previewSize?.width ?: DEFAULT_PREVIEW_WIDTH
-        previewHeight = chosen?.second ?: previewSize?.height ?: DEFAULT_PREVIEW_HEIGHT
-        val format = params.previewFormat
-        return if (ImageFormat.getBitsPerPixel(format) > 0) format else ImageFormat.NV21
+        return fallback
     }
 
     companion object {
         private const val TAG = "QrCodeScanner"
         private const val DECODE_INTERVAL_MS = 200L
+        private const val CAMERA_CALLBACK_TIMEOUT_MS = 5_000L
         private const val DEFAULT_PREVIEW_WIDTH = 640
         private const val DEFAULT_PREVIEW_HEIGHT = 480
         private const val MAX_PREVIEW_WIDTH = 1280
         private const val TARGET_PREVIEW_PIXELS = 640 * 480
-        private const val PREVIEW_BUFFER_COUNT = 2
-        private const val NV21_BITS_PER_PIXEL = 12
+        private const val IMAGE_READER_MAX_IMAGES = 2
 
         private val sharedWorkerExecutor: ExecutorService =
             IdleTimeoutExecutors.newSingleThreadExecutor("QrCodeScannerWorker")
 
         private val sharedDecodeExecutor: ExecutorService =
             IdleTimeoutExecutors.newSingleThreadExecutor("QrCodeScannerDecodeWorker")
+
+        private val sharedCameraHandler: Handler by lazy {
+            val thread =
+                HandlerThread("QrCodeScannerCamera").apply {
+                    isDaemon = true
+                    start()
+                }
+            Handler(thread.looper)
+        }
 
         val requiredPermissions: Array<String> = arrayOf(Manifest.permission.CAMERA)
 
@@ -366,8 +579,7 @@ class QrCodeScanner(
 
         fun hasCameraHardware(context: Context): Boolean {
             val pm = context.packageManager ?: return false
-            return pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) ||
-                pm.hasSystemFeature(PackageManager.FEATURE_CAMERA)
+            return pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
         }
 
         /**
@@ -381,22 +593,72 @@ class QrCodeScanner(
             return candidates.minByOrNull { (w, h) -> kotlin.math.abs((w * h) - TARGET_PREVIEW_PIXELS) }
         }
 
+        internal fun selectPreferredAfMode(afModes: IntArray?): Int? =
+            when {
+                afModes == null -> null
+                afModes.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) ->
+                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                afModes.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO) ->
+                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+                afModes.contains(CaptureRequest.CONTROL_AF_MODE_AUTO) ->
+                    CaptureRequest.CONTROL_AF_MODE_AUTO
+                else -> null
+            }
+
         /**
-         * Calculates the byte size of a preview frame buffer from [width], [height],
-         * and [ImageFormat.getBitsPerPixel].
+         * Copies the Y luminance plane from a `YUV_420_888` [Image] into a tightly packed
+         * `width * height` byte array suitable for [PlanarYUVLuminanceSource].
          */
-        internal fun calculatePreviewBufferSize(
+        internal fun extractLuminancePlane(
+            image: Image,
+            reuseBuffer: ByteArray? = null,
+        ): ByteArray? {
+            val width = image.width
+            val height = image.height
+            val planes = image.planes
+            if (width <= 0 || height <= 0 || planes.isEmpty()) return null
+            val yPlane = planes[0]
+            val buffer = yPlane.buffer.duplicate()
+            buffer.rewind()
+            val requiredSize = width * height
+            val out = if (reuseBuffer != null && reuseBuffer.size == requiredSize) reuseBuffer else ByteArray(requiredSize)
+            val rowStride = yPlane.rowStride
+            val pixelStride = yPlane.pixelStride
+            if (pixelStride == 1 && rowStride == width) {
+                if (buffer.remaining() < requiredSize) return null
+                buffer.get(out, 0, requiredSize)
+                return out
+            }
+            if (rowStride <= 0 || pixelStride <= 0) return null
+            return copyStridedLuminance(buffer, out, width, height, rowStride, pixelStride)
+        }
+
+        private fun copyStridedLuminance(
+            buffer: java.nio.ByteBuffer,
+            out: ByteArray,
             width: Int,
             height: Int,
-            format: Int = ImageFormat.NV21,
-        ): Int {
-            val bitsPerPixel = ImageFormat.getBitsPerPixel(format)
-            val effectiveBitsPerPixel = if (bitsPerPixel > 0) bitsPerPixel else NV21_BITS_PER_PIXEL
-            return (width * height * effectiveBitsPerPixel) / 8
+            rowStride: Int,
+            pixelStride: Int,
+        ): ByteArray? {
+            for (row in 0 until height) {
+                val rowStart = row * rowStride
+                val rowEnd = rowStart + (width - 1) * pixelStride
+                if (rowEnd >= buffer.limit()) return null
+                if (pixelStride == 1) {
+                    buffer.position(rowStart)
+                    buffer.get(out, row * width, width)
+                } else {
+                    for (col in 0 until width) {
+                        out[row * width + col] = buffer.get(rowStart + col * pixelStride)
+                    }
+                }
+            }
+            return out
         }
 
         /**
-         * Decodes a QR code from an NV21 camera preview frame using ZXing [QRCodeReader].
+         * Decodes a QR code from an NV21 or Y luminance camera preview frame using ZXing [QRCodeReader].
          * Rectangular frames are cropped to a centered square matching the viewfinder;
          * square inputs decode the full frame. Returns the decoded text or null.
          */

@@ -6,6 +6,7 @@ import android.app.Activity
 import android.webkit.HttpAuthHandler
 import com.teleflip.app.R
 import com.teleflip.app.input.InputMode
+import com.teleflip.app.ui.AutofillPurpose
 import com.teleflip.app.ui.KeypadTextDialog
 
 /**
@@ -69,6 +70,7 @@ class BrowserHttpAuthController(
                 ),
                 submitLabel = activity.getString(R.string.browser_http_auth_next),
                 initialMode = InputMode.LOWER,
+                autofillPurpose = AutofillPurpose.USERNAME,
                 onCancel = { answer(BrowserHttpAuth.choiceForCancel(), handler) },
             ) { username -> askPassword(handler, host, realm, username) }.also { it.show() }
     }
@@ -107,6 +109,7 @@ class BrowserHttpAuthController(
                 ),
                 secret = true,
                 submitLabel = activity.getString(R.string.browser_http_auth_sign_in),
+                autofillPurpose = AutofillPurpose.PASSWORD,
                 onCancel = { answer(BrowserHttpAuth.choiceForCancel(), handler) },
             ) { password ->
                 answer(BrowserHttpAuth.Choice.SIGN_IN, handler, username, password)

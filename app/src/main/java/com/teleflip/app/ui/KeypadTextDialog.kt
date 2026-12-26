@@ -28,6 +28,7 @@ class KeypadTextDialog(
     private val numericProfile: KeypadInputType? = null,
     private val initialMode: InputMode? = null,
     private val multiline: Boolean = false,
+    private val autofillPurpose: AutofillPurpose? = null,
     private val onCancel: (() -> Unit)? = null,
     private val onSubmit: (String) -> Unit,
 ) : BaseDialog(context) {
@@ -96,6 +97,7 @@ class KeypadTextDialog(
         }
         input.setText(initial)
         input.setSelection(input.text.length)
+        livInput.setAutofillPurpose(autofillPurpose)
     }
 
     private fun resolveInputType(): Int =
