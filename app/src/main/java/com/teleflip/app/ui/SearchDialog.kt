@@ -11,10 +11,12 @@ import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageSearchResult
+import com.teleflip.app.model.SearchErrorReason
 import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.model.SearchOutcome
 import com.teleflip.app.report.CoroutineFailureHandler
@@ -66,20 +68,21 @@ class SearchDialog(
     private lateinit var btnFilterSender: TextView
     internal lateinit var rvResults: RecyclerView
     internal lateinit var errorHelper: SearchErrorViewHelper
-    private lateinit var progressBar: ProgressBar
+    internal lateinit var progressBar: ProgressBar
     internal lateinit var recentsHelper: SearchRecentsViewHelper
 
     internal var keypadEngine: KeypadInputEngine? = null
     private lateinit var keyRouter: SearchDialogKeyRouter
 
-    private var chatAdapter: ChatListAdapter? = null
-    private var messageSearchAdapter: MessageSearchResultAdapter? = null
+    internal var chatAdapter: ChatListAdapter? = null
+    internal var messageSearchAdapter: MessageSearchResultAdapter? = null
 
-    private var currentQuery: String = ""
+    internal var currentQuery: String = ""
     private var messageNextOffset: String = ""
     private var chatNextFromMessageId: Long = 0L
     private var isMessageLoading: Boolean = false
-    private val maxResultsLimit = 50
+    internal var isOpeningDirectChat: Boolean = false
+    internal val maxResultsLimit = 50
 
     private var searchJob: Job? = null
     private var dialogScope: CoroutineScope =
@@ -87,7 +90,7 @@ class SearchDialog(
             Dispatchers.Main + SupervisorJob() +
                 CoroutineFailureHandler.handler("SearchDialog"),
         )
-    private var searchSequence: Long = 0L
+    internal var searchSequence: Long = 0L
 
     companion object {
         private const val DEBOUNCE_DELAY_MS = 300L
@@ -103,16 +106,17 @@ class SearchDialog(
         )
 
         bindViewsAndHeader()
-        setupSoftkeys(
-            left = "Clear",
-            center = "Select",
-            right = "Back",
-            onLeft = { handleClearPress() },
-            onCenter = { handleCenterPress() },
-            onRight = {
-                keypadEngine?.commitCurrentChar()
-                dismiss()
-            },
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.Navigation(
+                leftLabel = "Clear",
+                centerLabel = "Select",
+                onLeft = { handleClearPress() },
+                onCenter = { handleCenterPress() },
+                onBack = {
+                    keypadEngine?.commitCurrentChar()
+                    dismiss()
+                },
+            ),
         )
 
         val engine =
@@ -176,6 +180,7 @@ class SearchDialog(
                 etSearchInput.setText(query)
                 etSearchInput.setSelection(query.length)
                 currentQuery = query
+                etSearchInput.requestFocus()
                 triggerImmediateSearch()
             }
         val chat = scopedChat
@@ -281,12 +286,12 @@ class SearchDialog(
     internal fun isFilterView(view: View?): Boolean = view == btnFilterType || view == btnFilterDate || view == btnFilterSender
 
     fun selectTab(tab: SearchTab) {
-        val prevFocused = currentFocus
+        val focusTarget = keyRouter.captureTabSwitchFocusTarget(currentFocus)
         val effectiveTab = if (isChatScoped) SearchTab.MESSAGES else tab
         currentTab = effectiveTab
-        tabChats.isSelected = (effectiveTab == SearchTab.CHATS)
-        tabContacts.isSelected = (effectiveTab == SearchTab.CONTACTS)
-        tabMessages.isSelected = (effectiveTab == SearchTab.MESSAGES)
+        AccessibilitySemantics.applyTabSelection(tabChats, effectiveTab == SearchTab.CHATS)
+        AccessibilitySemantics.applyTabSelection(tabContacts, effectiveTab == SearchTab.CONTACTS)
+        AccessibilitySemantics.applyTabSelection(tabMessages, effectiveTab == SearchTab.MESSAGES)
 
         layoutFilters.visibility = if (effectiveTab == SearchTab.MESSAGES) View.VISIBLE else View.GONE
 
@@ -299,11 +304,7 @@ class SearchDialog(
             }
         }
 
-        if (prevFocused == etSearchInput) {
-            etSearchInput.requestFocus()
-        } else if (isTabView(prevFocused)) {
-            focusActiveTab()
-        }
+        keyRouter.restoreTabSwitchFocus(focusTarget)
 
         triggerImmediateSearch()
     }
@@ -383,12 +384,8 @@ class SearchDialog(
         return if (isChatScoped) chatNextFromMessageId != 0L else messageNextOffset.isNotEmpty()
     }
 
-    private fun restoreFocusIfNeeded(focusedBefore: View?) {
-        if (focusedBefore == etSearchInput) {
-            etSearchInput.requestFocus()
-        } else if (isTabView(focusedBefore) || isFilterView(focusedBefore)) {
-            focusedBefore?.requestFocus()
-        }
+    internal fun restoreFocusIfNeeded(focusedBefore: View?) {
+        keyRouter.restoreFocusAfterSearchResults(focusedBefore, searchSequence)
     }
 
     private fun performSearch(
@@ -400,6 +397,7 @@ class SearchDialog(
             return
         }
 
+        keyRouter.prepareForSearchStart()
         recentsHelper.hideAll()
         errorHelper.hideAllStatus()
         progressBar.visibility = View.VISIBLE
@@ -414,12 +412,14 @@ class SearchDialog(
     }
 
     private fun retryCurrentSearch() {
+        keyRouter.onInlineRetryTriggered(searchSequence + 1)
         errorHelper.announceRetryingSearch()
         triggerImmediateSearch()
     }
 
     @Suppress("DEPRECATION")
     internal fun retryLoadMoreMessageResults() {
+        keyRouter.prepareForPaginationRetry(searchSequence)
         messageSearchAdapter?.setRetryFooter(null)
         rvResults.announceForAccessibility("Retrying loading more messages")
         loadMoreMessageResults()
@@ -529,36 +529,16 @@ class SearchDialog(
         )
     }
 
-    /**
-     * Chats tab: own chats first, then public groups/channels the user
-     * is not in yet.
-     */
     private fun performChatSearch(
         trimmed: String,
         requestId: Long,
-    ) {
-        telegramManager.searchChats(trimmed) { chatOutcome ->
-            if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchChats
-            telegramManager.searchPublicChats(trimmed) { publicOutcome ->
-                if (requestId != searchSequence || trimmed != currentQuery.trim()) return@searchPublicChats
-                val focusedBefore = currentFocus
-                progressBar.visibility = View.GONE
-                errorHelper.renderMergedChatOutcomes(
-                    chatOutcome = chatOutcome,
-                    publicOutcome = publicOutcome,
-                    maxItems = maxResultsLimit,
-                    trimmed = trimmed,
-                    submitItems = { chatAdapter?.submitList(it) },
-                    onNonFailureRendered = { restoreFocusIfNeeded(focusedBefore) },
-                )
-            }
-        }
-    }
+    ) = dispatchParallelChatSearch(this, telegramManager, trimmed, requestId)
 
     private fun resetMessagePaginationState() {
         isMessageLoading = false
         messageNextOffset = ""
         chatNextFromMessageId = 0L
+        keyRouter.clearPendingPaginationRetry()
         messageSearchAdapter?.setLoadingMore(false)
         messageSearchAdapter?.setRetryFooter(null)
     }
@@ -567,7 +547,10 @@ class SearchDialog(
     internal fun loadMoreMessageResults() {
         val currentCount = messageSearchAdapter?.resultCount ?: 0
         val trimmed = currentQuery.trim()
-        if (!canLoadMoreMessages(currentCount) || !canRunCurrentSearch(trimmed)) return
+        if (!canLoadMoreMessages(currentCount) || !canRunCurrentSearch(trimmed)) {
+            keyRouter.clearPendingPaginationRetry()
+            return
+        }
 
         isMessageLoading = true
         val limitToFetch = (maxResultsLimit - currentCount).coerceAtMost(20)
@@ -586,19 +569,23 @@ class SearchDialog(
             if (outcome is SearchOutcome.Failure) {
                 messageSearchAdapter?.setRetryFooter(outcome.error.paginationRetryText)
                 rvResults.announceForAccessibility(outcome.error.paginationRetryText)
+                keyRouter.restoreFocusAfterPagination(requestId, appendedItems = false, retryFooterVisible = true)
             } else {
                 messageSearchAdapter?.setLoadingMore(false)
                 messageSearchAdapter?.setRetryFooter(null)
                 val remaining = maxResultsLimit - (messageSearchAdapter?.resultCount ?: 0)
-                if (remaining > 0 && outcome.items.isNotEmpty()) {
+                val appended = remaining > 0 && outcome.items.isNotEmpty()
+                if (appended) {
                     messageSearchAdapter?.addMoreItems(outcome.items.take(remaining))
                 }
+                keyRouter.restoreFocusAfterPagination(requestId, appendedItems = appended, retryFooterVisible = false)
             }
         }
     }
 
     override fun onStop() {
         super.onStop()
+        isOpeningDirectChat = false
         searchJob?.cancel()
         dialogScope.cancel()
         if (::rvResults.isInitialized) {
@@ -607,6 +594,7 @@ class SearchDialog(
     }
 
     override fun dismiss() {
+        isOpeningDirectChat = false
         searchJob?.cancel()
         dialogScope.cancel()
         if (::rvResults.isInitialized) {
@@ -675,12 +663,7 @@ class SearchDialog(
         return true
     }
 
-    private fun openSelectedChat(chat: ChatModel) {
-        recentsHelper.recordQuery(currentQuery)
-        telegramManager.addRecentlyFoundChat(chat.id)
-        dismiss()
-        onChatSelected(chat)
-    }
+    private fun openSelectedChat(chat: ChatModel) = openSelectedSearchChat(this, telegramManager, chat, onChatSelected)
 
     override fun resolveKeypadEngine(event: KeyEvent): KeypadInputEngine? = keyRouter.resolveKeypadEngine(event, isKeypadInputKey(event.keyCode))
 
@@ -688,6 +671,81 @@ class SearchDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean = keyRouter.handleKeyDown(keyCode, event) { super.onKeyDown(keyCode, event) }
+}
+
+private fun openSelectedSearchChat(
+    dialog: SearchDialog,
+    telegramManager: TelegramManager,
+    chat: ChatModel,
+    onChatSelected: (ChatModel) -> Unit,
+) {
+    dialog.recentsHelper.recordQuery(dialog.currentQuery)
+    val isContactPreview =
+        dialog.currentTab == SearchDialog.SearchTab.CONTACTS &&
+            chat.chatType == ChatType.DIRECT &&
+            !chat.isSecretChat
+    if (!isContactPreview || telegramManager.hasCachedChat(chat.id)) {
+        telegramManager.addRecentlyFoundChat(chat.id)
+        dialog.dismiss()
+        onChatSelected(chat)
+    } else if (!dialog.isOpeningDirectChat) {
+        dialog.isOpeningDirectChat = true
+        dialog.progressBar.visibility = View.VISIBLE
+        telegramManager.openDirectChat(chat.id) { createdChat, error ->
+            dialog.isOpeningDirectChat = false
+            if (!dialog.isShowing) return@openDirectChat
+            dialog.progressBar.visibility = View.GONE
+            if (createdChat != null) {
+                telegramManager.addRecentlyFoundChat(createdChat.id)
+                dialog.dismiss()
+                onChatSelected(createdChat)
+            } else {
+                dialog.errorHelper.showPartialBanner(SearchErrorReason.fromTdError(0, error))
+            }
+        }
+    }
+}
+
+private fun dispatchParallelChatSearch(
+    dialog: SearchDialog,
+    telegramManager: TelegramManager,
+    trimmed: String,
+    requestId: Long,
+) {
+    var chatOutcome: SearchOutcome<ChatModel>? = null
+    var publicOutcome: SearchOutcome<ChatModel>? = null
+
+    fun renderIfReady() {
+        val own = chatOutcome
+        val pub = publicOutcome
+        val focusedBefore = dialog.currentFocus
+        if (own != null && pub != null) {
+            dialog.progressBar.visibility = View.GONE
+            dialog.errorHelper.renderMergedChatOutcomes(
+                chatOutcome = own,
+                publicOutcome = pub,
+                maxItems = dialog.maxResultsLimit,
+                trimmed = trimmed,
+                submitItems = { dialog.chatAdapter?.submitList(it) },
+                onNonFailureRendered = { dialog.restoreFocusIfNeeded(focusedBefore) },
+            )
+        } else if (own != null && own.items.isNotEmpty()) {
+            dialog.errorHelper.hideAllStatus()
+            dialog.chatAdapter?.submitList(own.items.distinctBy { it.id }.take(dialog.maxResultsLimit))
+            dialog.restoreFocusIfNeeded(focusedBefore)
+        }
+    }
+
+    telegramManager.searchChats(trimmed) { outcome ->
+        if (requestId != dialog.searchSequence || trimmed != dialog.currentQuery.trim()) return@searchChats
+        chatOutcome = outcome
+        renderIfReady()
+    }
+    telegramManager.searchPublicChats(trimmed) { outcome ->
+        if (requestId != dialog.searchSequence || trimmed != dialog.currentQuery.trim()) return@searchPublicChats
+        publicOutcome = outcome
+        renderIfReady()
+    }
 }
 
 private fun createSearchAdapters(

@@ -45,6 +45,7 @@ import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.AccessibilityActions
 import com.teleflip.app.ui.AccessibilityActionsHost
 import com.teleflip.app.ui.AccountSwitchDialogs
+import com.teleflip.app.ui.ActiveAudioPlaybackState
 import com.teleflip.app.ui.ActivityCreateActions
 import com.teleflip.app.ui.ActivityCreateConstants
 import com.teleflip.app.ui.ActivityCreateDialogs
@@ -58,6 +59,8 @@ import com.teleflip.app.ui.AttachHistoryHost
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
 import com.teleflip.app.ui.AudioCaptureMode
+import com.teleflip.app.ui.AudioMiniPlayerActions
+import com.teleflip.app.ui.AudioMiniPlayerDpadActions
 import com.teleflip.app.ui.BrowserImageMcpLaunchers
 import com.teleflip.app.ui.CallsBinding
 import com.teleflip.app.ui.CallsScreen
@@ -92,8 +95,10 @@ import com.teleflip.app.ui.ChatListRenderHost
 import com.teleflip.app.ui.ChatListRenderState
 import com.teleflip.app.ui.ChatListRenderTabs
 import com.teleflip.app.ui.ChatListRenderViews
+import com.teleflip.app.ui.ChatListSelectionFlow
 import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
+import com.teleflip.app.ui.ChatPickerConfig
 import com.teleflip.app.ui.ChatTranslationCoordinator
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
@@ -328,7 +333,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
     internal fun currentAudioCaptureMode(): AudioCaptureMode =
         AudioCaptureMode.resolve(
             isDictating = dictationFlow.isDictating(),
-            isVoiceRecording = ::voiceRecorder.isInitialized && voiceRecorder.isRecording(),
+            isVoiceRecording = ::voiceRecorder.isInitialized && (voiceRecorder.isRecording() || voiceRecorder.isStarting()),
             hasPendingVoiceRecording = pendingVoiceRecording != null,
         )
 
@@ -552,6 +557,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // into ui/ChatListTabFilter (same lazy-holder pattern as above).
     // Providers, not values, so delegating state properties below can
     // be touched before telegramManager exists.
+    private val chatListSelectionFlow by lazy {
+        ChatListSelectionFlow(
+            chatListAdapter = { chatListAdapter },
+            rvChats = { rvChats },
+            applyChatListSoftkeys = { applyChatListSoftkeys() },
+        )
+    }
+
     private val chatListTabFilter by lazy {
         ChatListTabFilter(
             activity = this,
@@ -561,6 +574,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             getChatListAdapter = { chatListAdapter },
             getTabDebounceJob = { tabDebounceJob },
             setTabDebounceJob = { tabDebounceJob = it },
+            onTabChanged = { chatListSelectionFlow.exitSelectionMode() },
         )
     }
 
@@ -568,7 +582,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // focus sync, extracted into ui/OverlaySoftkeySync (same
     // lazy-holder pattern as above). State, views, and sibling
     // holders arrive as providers so nothing is forced early.
-    private val overlaySoftkeySync by lazy {
+    private val overlaySoftkeySync: OverlaySoftkeySync by lazy {
         OverlaySoftkeySync(
             activity = this,
             telegramManager = { telegramManager },
@@ -577,6 +591,30 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     softkeyManager = { softkeyManager },
                     inCallScreen = { inCallScreen },
                     callsScreen = { callsScreen },
+                    chatListSelectionFlow = { chatListSelectionFlow },
+                    audioMiniPlayerActions = {
+                        object : AudioMiniPlayerActions {
+                            override fun activePlaybackState(): ActiveAudioPlaybackState? {
+                                return if (voicePlaybackFlowLazy.isInitialized()) voicePlaybackFlow.activePlaybackState else null
+                            }
+
+                            override fun togglePlayback() {
+                                if (voicePlaybackFlowLazy.isInitialized()) {
+                                    voicePlaybackFlow.toggleActivePlayback()
+                                }
+                            }
+
+                            override fun stopPlayback() {
+                                if (voicePlaybackFlowLazy.isInitialized()) {
+                                    voicePlaybackFlow.stopActivePlayback()
+                                }
+                            }
+
+                            override fun goToChat(state: ActiveAudioPlaybackState) {
+                                navigateToActiveAudioMessage(state)
+                            }
+                        }
+                    },
                 ),
             voicePlayer = { voicePlayer },
             state =
@@ -603,6 +641,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     profileFocusControls = { profileFocusControls },
                     settingsFocusControls = { settingsFocusControls },
                     focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
+                    rvMessages = { rvMessages },
                 ),
             host =
                 object : OverlaySoftkeyHost {
@@ -636,6 +675,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                     override fun updateComposeSoftkeys(chat: ChatModel) {
                         this@MainActivity.updateComposeSoftkeys(chat)
+                    }
+
+                    override fun showBatchChatActionsMenu() {
+                        val visibleChats = chatListAdapter?.currentList ?: filterChatsForCurrentTab(telegramManager.chats.value)
+                        val selected = chatListSelectionFlow.selectedChatsIn(visibleChats)
+                        chatListOptionsDialogs.showBatchChatActionsMenu(selected)
                     }
                 },
             focusHost =
@@ -744,7 +789,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ConversationDpadActions(
                     messageCount = { messageAdapter?.itemCount ?: 0 },
                     composeHasPendingInput = { composeInputEngine?.hasPendingInput == true },
-                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    focusActiveCallOverlayIfVisible = { overlaySoftkeySync.focusTopOverlayIfVisible() },
                     focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
                     focusConversationZoneBelowMessages = { focusConversationZoneBelowMessages() },
                     focusConversationZoneAboveCompose = { count, reply, jump, drawer ->
@@ -872,7 +917,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     handleConversationRightSoftkey = { handleConversationRightSoftkey() },
                     showAttachMenu = { chat -> showAttachMenu(chat) },
                     focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
-                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    focusActiveCallOverlayIfVisible = { overlaySoftkeySync.focusTopOverlayIfVisible() },
                     focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
                     isChatTranslationActive = { chatId -> chatTranslationCoordinator.isChatTranslated(chatId) },
                     showTranslationOptionsMenu = { chat -> translationBannerFlow.showTranslationOptionsMenu(chat) },
@@ -881,6 +926,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     clearSavedMessagesFilter = { chat -> savedMessagesDialogs.clearTagOrQueryFilter(chat) },
                     focusDisplayedTopBanner = { conversationBannerCoordinator.focusDisplayedTopBanner() },
                     expandTopBannerAndFocus = { conversationBannerCoordinator.expandTopBannerAndFocus() },
+                    showPinnedMessagesDialog = { chat ->
+                        pinnedBannerFlow.showPinnedMessagesDialog(
+                            chat = chat,
+                            messagesList = telegramManager.messages.value[chat.id].orEmpty(),
+                        )
+                    },
                 ),
         )
     }
@@ -927,6 +978,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     applyChatFilterAndDebounce = { filter, archivedMode, foldersMode, unreadMode ->
                         applyChatFilterAndDebounce(filter, archivedMode, foldersMode, unreadMode)
                     },
+                    audioMiniPlayer =
+                        AudioMiniPlayerDpadActions(
+                            isFocused = { overlaySoftkeySync.isAudioMiniPlayerFocused() },
+                            focusIfVisible = { overlaySoftkeySync.focusAudioMiniPlayerIfVisible() },
+                            seekActiveAudio = { deltaMs ->
+                                voicePlaybackFlowLazy.isInitialized() && voicePlaybackFlow.seekActivePlayback(deltaMs)
+                            },
+                            cycleActiveAudioSpeed = {
+                                voicePlaybackFlowLazy.isInitialized() && voicePlaybackFlow.cycleActivePlaybackSpeed() != null
+                            },
+                        ),
                 ),
             isUnreadTabSelected = { isUnreadTabSelected },
         )
@@ -969,6 +1031,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     conversationFocusFlow = { conversationFocusFlow },
                     overlaySoftkeySync = { overlaySoftkeySync },
                     chatListTabFilter = { chatListTabFilter },
+                    chatListSelectionFlow = { chatListSelectionFlow },
                 ),
             actions =
                 KeyDispatchActions(
@@ -1029,6 +1092,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     onChatListUpdated = { allChats ->
                         chatListTabFilter.updateUnreadTabBadge(allChats)
                         chatListTabFilter.updateEmptyStateText()
+                        chatListSelectionFlow.pruneSelection(filterChatsForCurrentTab(allChats))
                     },
                     focusSelectedTabView = { focusSelectedTabView() },
                 ),
@@ -1233,7 +1297,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ),
             focusActions =
                 LifecycleFocusActions(
-                    isActiveCallOverlayFocused = { isActiveCallOverlayFocused() },
+                    isActiveCallOverlayFocused = {
+                        isActiveCallOverlayFocused() || overlaySoftkeySync.isAudioMiniPlayerFocused()
+                    },
                     isTabViewFocused = { isTabViewFocused() },
                     focusChatAt = { pos -> focusChatAt(pos) },
                     restoreCallsFocus = { callsScreen.restoreFocusIfNeeded() },
@@ -1281,6 +1347,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     activeChat = { activeChat },
                     setCurrentScreen = { currentScreen = it },
                     swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
+                    activeDialogCount = { activeDialogCount },
                 ),
             views =
                 ProfileScreenViews(
@@ -1362,6 +1429,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     inCallScreen = { inCallScreen },
                     shareDeepLinkDialogs = { shareDeepLinkDialogs },
                     savedMessagesDialogs = { savedMessagesDialogs },
+                    chatListSelectionFlow = { chatListSelectionFlow },
                 ),
             constants =
                 ActivityCreateConstants(
@@ -1481,6 +1549,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     onConversationScrolledForTranslation = { chat ->
                         translationBannerFlow.requestVisibleTranslationsIfActive(chat)
                     },
+                    syncActivePlaybackToAdapter = { chatId, adapter ->
+                        if (voicePlaybackFlowLazy.isInitialized()) {
+                            voicePlaybackFlow.syncToMessageAdapter(chatId, adapter)
+                        }
+                    },
                 ),
             siblingsA =
                 ConversationRenderSiblingsA(
@@ -1564,6 +1637,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     pendingUnreadAnchorFetch = { pendingUnreadAnchorFetch },
                     setPendingUnreadAnchorFetch = { pendingUnreadAnchorFetch = it },
                     setFocusedMessageId = { focusedMessageId = it },
+                    notificationPermRequestCode = REQ_NOTIFICATION_PERM,
                 ),
             actionsA =
                 TelegramStateActionsA(
@@ -1606,6 +1680,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     onChatListUpdated = { allChats ->
                         chatListTabFilter.updateUnreadTabBadge(allChats)
                         chatListTabFilter.updateEmptyStateText()
+                        chatListSelectionFlow.pruneSelection(filterChatsForCurrentTab(allChats))
                     },
                     focusSelectedTabView = { focusSelectedTabView() },
                     updateJumpToBottomButton = { chat ->
@@ -1710,7 +1785,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     }
 
                     override fun cancelActiveVoiceOperations() {
-                        this@MainActivity.cancelActiveVoiceOperations(targetChat = null)
+                        this@MainActivity.cancelActiveVoiceOperations(
+                            targetChat = null,
+                            stopMessagePlayback = false,
+                        )
                     }
 
                     override fun openConversation(chat: ChatModel) {
@@ -1762,6 +1840,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                     override fun focusSelectedTabView(): Boolean = chatListTabFilter.findSelectedTabView()?.requestFocus() == true
                 },
+            selectionFlow = { chatListSelectionFlow },
         )
     }
 
@@ -2292,20 +2371,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
             notify = { text, error -> showToast(text, error) },
             host =
                 object : ForwardSaveHost {
-                    override fun showChatPickerDialog(
-                        title: String,
-                        chats: List<ChatModel>,
-                        onChatChosen: (ChatModel) -> Unit,
-                        onCancel: (() -> Unit)?,
-                        rowLabel: (ChatModel) -> String,
-                    ) {
-                        shareDeepLinkDialogs.showChatPickerDialog(
-                            title,
-                            chats,
-                            onChatChosen,
-                            onCancel,
-                            rowLabel,
-                        )
+                    override fun showChatPickerDialog(config: ChatPickerConfig) {
+                        shareDeepLinkDialogs.showChatPickerDialog(config)
                     }
 
                     override fun withDownloadedMedia(
@@ -2365,6 +2432,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         override fun folderOpenerView(): View? = savedFocusView ?: currentFocus
 
                         override fun selectAllFolderChats() {
+                            if (activeFolderId != null || activeFolderFilter != null) {
+                                chatListSelectionFlow.exitSelectionMode()
+                            }
                             activeFolderId = null
                             activeFolderFilter = null
                             applyChatFilterAndDebounce(null, foldersMode = true)
@@ -2374,6 +2444,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             folderId: Int,
                             folderTitle: String,
                         ) {
+                            if (activeFolderId != folderId) {
+                                chatListSelectionFlow.exitSelectionMode()
+                            }
                             activeFolderId = folderId
                             activeFolderFilter = folderTitle
                             telegramManager.loadFolderChats(folderId)
@@ -2404,7 +2477,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     // CODE-01 slice 15: per-message actions menu, extracted into
     // ui/MessageOptionsDialogs (same lazy-holder pattern).
-    private val messageOptionsDialogs by lazy {
+    private val messageOptionsDialogs: MessageOptionsDialogs by lazy {
         MessageOptionsDialogs(
             activity = this,
             telegramManager = telegramManager,
@@ -2477,6 +2550,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             ) {
                                 voicePlayer.setPlaybackSpeed(speed)
                                 messageAdapter?.setPlaybackSpeed(speed)
+                                if (voicePlaybackFlowLazy.isInitialized()) {
+                                    voicePlaybackFlow.syncSpeed(speed)
+                                }
                                 activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
                             }
 
@@ -2556,6 +2632,18 @@ class MainActivity : AppCompatActivity(), DialogHost {
                                     .filter { com.teleflip.app.ui.UnreadJumpPolicy.isUnread(it) }
 
                             override fun activeTabName(): String = chatListTabFilter.activeTabDisplayName()
+
+                            override fun enterSelectionMode(initialChat: ChatModel?) {
+                                chatListSelectionFlow.enterSelectionMode(initialChat)
+                            }
+
+                            override fun exitSelectionMode() {
+                                chatListSelectionFlow.exitSelectionMode()
+                            }
+
+                            override fun archiveOrUnarchiveChats(chats: List<ChatModel>) {
+                                undoFlow.archiveOrUnarchiveChatsWithUndo(chats)
+                            }
                         },
                     showCalls = { onlyMissed -> showCallsScreen(onlyMissed) },
                     showChatDetails = { chat -> showProfileScreen(chat) },
@@ -2618,7 +2706,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     // CODE-01 slice 26: voice/audio playback + 4/6 seek, extracted
     // into ui/VoicePlaybackFlow (same lazy-holder pattern).
-    private val voicePlaybackFlowLazy =
+    private val voicePlaybackFlowLazy: Lazy<VoicePlaybackFlow> =
         lazy {
             VoicePlaybackFlow(
                 activity = this,
@@ -2651,6 +2739,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             chatId: Long,
                             messageId: Long,
                         ) = telegramManager.openMessageContent(chatId, messageId)
+
+                        override fun messagesForChat(chatId: Long): List<MessageModel> =
+                            if (::telegramManager.isInitialized) {
+                                telegramManager.messages.value[chatId].orEmpty()
+                            } else {
+                                emptyList()
+                            }
+
+                        override fun onAudioPlaybackStateChanged(state: ActiveAudioPlaybackState?) {
+                            overlaySoftkeySync.updateAudioMiniPlayerOverlay()
+                        }
                     },
                 views =
                     VoicePlaybackViews(
@@ -2897,6 +2996,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     collectLoginFocusControls = { collectLoginFocusControls() },
                     isLoginControlVisible = { isLoginControlVisible(it) },
                     updateLoginFocusChain = { updateLoginFocusChain() },
+                    requestSimPhonePrefill = {
+                        loginCountryPhoneFlow.requestSimPhonePrefill(REQ_PHONE_PERM) { msg, isError ->
+                            showToast(msg, isError)
+                        }
+                    },
                 ),
         )
     }
@@ -2957,6 +3061,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     SettingsRenderActionsB(
                         rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
                         showMcpTestDialog = { showMcpTestDialog() },
+                        ensureMcpControlHostRegistered = { ensureMcpControlHostRegistered() },
                     ),
             )
         }
@@ -3098,6 +3203,19 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     ) {
                         recordJumpBackAnchor(chatId, targetMessageId)
                     }
+
+                    override fun showToast(
+                        message: String,
+                        isError: Boolean,
+                    ) {
+                        this@MainActivity.showToast(message, isError)
+                    }
+
+                    override fun onChatPinsUpdated(chat: ChatModel) {
+                        if (activeChat?.id == chat.id) {
+                            activeChat = chat
+                        }
+                    }
                 },
             onTopBannerStateChanged = { active ->
                 conversationBannerCoordinator.setTopBannerActive(TopBannerSlot.PINNED, active)
@@ -3204,7 +3322,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     // CODE-01 slice 40: media message actions, extracted
     // into ui/MediaMessageActions.
-    private val mediaMessageActions by lazy {
+    private val mediaMessageActions: MediaMessageActions by lazy {
         MediaMessageActions(
             activity = this,
             telegramManager = telegramManager,
@@ -3218,6 +3336,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             clearReplyOrEditMode = { clearReplyOrEditMode() },
             paidMessageSendCoordinator = { paidMessageSendCoordinator },
             isMediaSpoilerRevealed = { id -> messageAdapter?.isMediaSpoilerRevealed(id) == true },
+            showChatMediaOptions = { msg, dismissViewer ->
+                messageOptionsDialogs.showMediaViewerActionsMenu(msg, dismissViewer)
+            },
         )
     }
 
@@ -3321,6 +3442,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         folderId: Int,
                         folderTitle: String,
                     ) {
+                        if (activeFolderId != folderId) {
+                            chatListSelectionFlow.exitSelectionMode()
+                        }
                         activeFolderId = folderId
                         activeFolderFilter = folderTitle
                         telegramManager.loadFolderChats(folderId)
@@ -3543,7 +3667,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     }
 
                     override fun launchAlbumPicker() {
-                        albumPickerLauncher.launch(pickerIntent("image/*", allowMultiple = true))
+                        albumPickerLauncher.launch(
+                            pickerIntent(
+                                type = "*/*",
+                                allowMultiple = true,
+                                mimeTypes = arrayOf("image/*", "video/*"),
+                            ),
+                        )
                     }
 
                     override fun launchReplaceMediaPicker(mimeType: String) {
@@ -3629,7 +3759,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
             host =
                 object : CallsScreenHost {
                     override fun navigateToCalls(render: () -> Unit) {
-                        navigateTo(Screen.CALLS, render)
+                        navigateTo(Screen.CALLS) {
+                            render()
+                            updateActiveCallOverlay()
+                        }
                     }
 
                     override fun setCurrentScreen(screen: Screen) {
@@ -3711,6 +3844,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 title = "Send Photo",
                 normalLabel = "📷 Send Photo",
                 allowSpoiler = true,
+                allowCaptionAbove = true,
                 itemKind = "photo",
             ) { id, path, caption, replyId, selection ->
                 val targetChat = activeChat?.takeIf { it.id == id }
@@ -3725,6 +3859,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             hasSpoiler = selection.hasSpoiler,
                             replyToMessageId = replyId,
                             paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
                 } else {
@@ -3736,6 +3871,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         schedulingState = selection.schedulingState,
                         hasSpoiler = selection.hasSpoiler,
                         replyToMessageId = replyId,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
                     )
                 }
             }
@@ -3749,6 +3885,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 title = "Send Video",
                 normalLabel = "📹 Send Video",
                 allowSpoiler = true,
+                allowCaptionAbove = true,
                 itemKind = "video",
             ) { id, path, caption, replyId, selection ->
                 val targetChat = activeChat?.takeIf { it.id == id }
@@ -3764,6 +3901,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             hasSpoiler = selection.hasSpoiler,
                             replyToMessageId = replyId,
                             paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
                 } else {
@@ -3776,6 +3914,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         schedulingState = selection.schedulingState,
                         hasSpoiler = selection.hasSpoiler,
                         replyToMessageId = replyId,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
                     )
                 }
             }
@@ -3882,11 +4021,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
     internal fun pickerIntent(
         type: String,
         allowMultiple: Boolean = false,
+        mimeTypes: Array<String>? = null,
     ): Intent =
         Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             this.type = type
             addCategory(Intent.CATEGORY_OPENABLE)
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
+            if (!mimeTypes.isNullOrEmpty()) {
+                putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+            }
         }
 
     /**
@@ -3964,6 +4107,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
     ) {
         if (currentScreen == Screen.IN_CALL && targetScreen != Screen.IN_CALL) {
             inCallScreen.cleanupInCallAudio()
+        }
+        if (currentScreen == Screen.CHAT_LIST && targetScreen != Screen.CHAT_LIST) {
+            chatListSelectionFlow.exitSelectionMode()
         }
         if (currentScreen == Screen.CONVERSATION &&
             targetScreen != Screen.CONVERSATION &&
@@ -4239,6 +4385,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_toggle_bg_notifications to "Toggle",
                 R.id.btn_notification_scopes to "Open",
                 R.id.btn_sync_contacts to "Toggle",
+                R.id.btn_delete_synced_contacts to "Delete",
                 R.id.btn_profile_photo to "Edit",
                 R.id.btn_change_phone to "Change",
                 R.id.btn_accounts to "Open",
@@ -4265,6 +4412,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_auto_download to "Select",
                 R.id.btn_downloads to "Open",
                 R.id.btn_keep_media to "Select",
+                R.id.btn_media_cache_limit to "Select",
                 R.id.btn_chat_cache_size to "Select",
                 R.id.btn_save_to_gallery to "Toggle",
                 R.id.btn_storage_usage to "Open",
@@ -4295,10 +4443,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
         ThemeApplier.applyTheme(this)
         super.onCreate(savedInstanceState)
         activityCreateFlow.onCreate()
-        // MCP controls (Joe, Dec 18 2026): an agent Joe pasted the
-        // connection block to may read status and navigate in-app.
-        // No message reading/sending, nothing outside TeleFlip.
-        com.teleflip.app.mcp.control.McpControl.registerHost(mcpControlHost)
+        // MCP controls (Joe, Dec 18 2026): defer host registration until
+        // MCP controls are active so normal launches allocate zero MCP
+        // threads or caches; re-register across Activity recreation when
+        // already enabled.
+        if (com.teleflip.app.mcp.control.McpControlState.isActive && com.teleflip.app.mcp.control.McpControl.enabled) {
+            ensureMcpControlHostRegistered()
+        }
     }
 
     private fun handleInitialNotificationTargets(): Boolean = intentTargetFlow.handleInitialNotificationTargets()
@@ -4348,9 +4499,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
     }
 
     override fun onDestroy() {
-        com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
-        if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
-            com.teleflip.app.mcp.control.McpControl.disable()
+        if (mcpControlHostRegistered || com.teleflip.app.mcp.control.McpControlState.isActive) {
+            if (mcpControlHostRegistered) {
+                com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
+                mcpControlHostRegistered = false
+            }
+            if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
+                com.teleflip.app.mcp.control.McpControl.disable()
+            }
         }
         if (paidMessageSendCoordinatorLazy.isInitialized()) {
             paidMessageSendCoordinator.clear()
@@ -4359,7 +4515,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
         lifecycleFlow.onDestroy()
     }
 
-    private val mcpControlHost =
+    private var mcpControlHostRegistered = false
+
+    private val mcpControlHost: com.teleflip.app.mcp.control.McpControl.Host by lazy {
         object : com.teleflip.app.mcp.control.McpControl.Host {
             override fun screenName(): String = currentScreen.name
 
@@ -4380,6 +4538,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     else -> false
                 }
         }
+    }
+
+    private fun ensureMcpControlHostRegistered() {
+        com.teleflip.app.mcp.control.McpControl.registerHost(mcpControlHost)
+        mcpControlHostRegistered = true
+    }
 
     // CODE-01 slice 66: the Telegram-state collectors live in
     // ui/TelegramStateFlow; this delegating stub keeps the
@@ -4715,7 +4879,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
         showDiscardToast: Boolean = true,
     ): Unit = voiceRecordingFlow.discardPendingVoiceRecording(chat, showDiscardToast)
 
-    internal fun cancelActiveVoiceOperations(targetChat: ChatModel? = activeChat): Unit = voiceRecordingFlow.cancelActiveVoiceOperations(targetChat)
+    internal fun cancelActiveVoiceOperations(
+        targetChat: ChatModel? = activeChat,
+        stopMessagePlayback: Boolean = true,
+    ): Unit = voiceRecordingFlow.cancelActiveVoiceOperations(targetChat, stopMessagePlayback)
 
     private fun cancelVoiceRecordingUI(chat: ChatModel): Unit = voiceRecordingFlow.cancelVoiceRecordingUI(chat)
 
@@ -5114,6 +5281,31 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     private fun restoreCurrentScreenSoftkeys(): Unit = overlaySoftkeySync.restoreCurrentScreenSoftkeys()
 
+    private fun navigateToActiveAudioMessage(state: ActiveAudioPlaybackState) {
+        if (currentScreen == Screen.CONVERSATION && activeChat?.id == state.chatId) {
+            val pos = messageAdapter?.getPositionForMessageId(state.messageId) ?: -1
+            if (pos >= 0) {
+                focusMessageAt(pos)
+                return
+            }
+            if (jumpToQuotedMessage(state.messageId)) {
+                return
+            }
+        }
+        val existing = telegramManager.chats.value.firstOrNull { it.id == state.chatId }
+        val targetChat =
+            existing ?: ChatModel(
+                id = state.chatId,
+                title = state.chatTitle,
+                lastMessage = "",
+                time = "",
+                unreadCount = 0,
+                chatType = ChatType.DIRECT,
+                avatarLetters = state.chatTitle.take(2).uppercase().ifBlank { "TG" },
+            )
+        openConversation(targetChat, targetMessageId = state.messageId, forceConversation = true)
+    }
+
     // =========================================================================
     // SCREEN 5: PROFILE & CHAT INFO (FLIP PHONE OPTIMIZED)
     // =========================================================================
@@ -5125,6 +5317,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     private fun rebuildProfileFocusChain(allViews: List<View>) {
         val visibleViews = allViews.filter { it.visibility == View.VISIBLE }
+        val audioMiniVisible = overlaySoftkeySync.isAudioMiniPlayerVisible()
         val overlayVisible = isActiveCallOverlayVisible()
         for (i in visibleViews.indices) {
             val curr = visibleViews[i]
@@ -5133,6 +5326,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             curr.nextFocusUpId =
                 when {
                     prev != null -> prev.id
+                    audioMiniVisible -> R.id.layout_audio_mini_player
                     overlayVisible -> R.id.layout_active_call_overlay
                     else -> curr.id
                 }

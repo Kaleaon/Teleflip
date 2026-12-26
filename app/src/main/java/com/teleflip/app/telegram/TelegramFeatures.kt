@@ -3,6 +3,12 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.MiniAppPolicy
 import org.drinkless.tdlib.TdApi
 
+/** A prepared local media item for a mixed photo/video album send. */
+data class AlbumMediaItem(
+    val path: String,
+    val isVideo: Boolean = false,
+)
+
 /** Server-backed actions; callers choose how results are presented on the keypad UI. */
 class TelegramFeatures(
     private val send: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit,
@@ -530,9 +536,35 @@ class TelegramFeatures(
         schedulingState: TdApi.MessageSchedulingState? = null,
         paidMessageStarCount: Long = 0L,
         done: (Result<TdApi.Messages>) -> Unit,
+    ) = sendAlbum(
+        chatId = chatId,
+        items = paths.map { AlbumMediaItem(path = it, isVideo = false) },
+        caption = caption,
+        replyId = replyId,
+        disableNotification = disableNotification,
+        schedulingState = schedulingState,
+        paidMessageStarCount = paidMessageStarCount,
+        hasSpoiler = false,
+        showCaptionAboveMedia = false,
+        done = done,
+    )
+
+    @Suppress("LongParameterList")
+    @JvmName("sendMediaAlbum")
+    fun sendAlbum(
+        chatId: Long,
+        items: List<AlbumMediaItem>,
+        caption: String,
+        replyId: Long,
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+        paidMessageStarCount: Long = 0L,
+        hasSpoiler: Boolean = false,
+        showCaptionAboveMedia: Boolean = false,
+        done: (Result<TdApi.Messages>) -> Unit,
     ) {
-        if (paths.size !in 2..10 || paths.any { !java.io.File(it).isFile || java.io.File(it).length() == 0L }) {
-            done(Result.failure(IllegalArgumentException("Choose 2–10 readable photos")))
+        if (items.size !in 2..10 || items.any { !java.io.File(it.path).isFile || java.io.File(it.path).length() == 0L }) {
+            done(Result.failure(IllegalArgumentException("Choose 2–10 readable photos or videos")))
             return
         }
         val effectiveSchedulingState =
@@ -549,11 +581,14 @@ class TelegramFeatures(
                 this.paidMessageStarCount = paidMessageStarCount.coerceAtLeast(0L)
             }
         val content =
-            paths.mapIndexed { i, path ->
-                TdApi.InputMessagePhoto().apply {
-                    photo = TdApi.InputPhoto().apply { photo = TdApi.InputFileLocal(path) }
-                    this.caption = if (i == 0) parseFormattedText(caption) else TdApi.FormattedText("", emptyArray())
-                }
+            items.mapIndexed { i, item ->
+                val itemCaption = if (i == 0) parseFormattedText(caption) else TdApi.FormattedText("", emptyArray())
+                buildAlbumItemContent(
+                    item = item,
+                    caption = itemCaption,
+                    hasSpoiler = hasSpoiler,
+                    showCaptionAboveMedia = i == 0 && showCaptionAboveMedia,
+                )
             }.toTypedArray<TdApi.InputMessageContent>()
         query(
             TdApi.SendMessageAlbum().apply {
@@ -565,6 +600,28 @@ class TelegramFeatures(
             done,
         )
     }
+
+    private fun buildAlbumItemContent(
+        item: AlbumMediaItem,
+        caption: TdApi.FormattedText,
+        hasSpoiler: Boolean,
+        showCaptionAboveMedia: Boolean,
+    ): TdApi.InputMessageContent =
+        if (item.isVideo) {
+            TdApi.InputMessageVideo().apply {
+                video = TdApi.InputVideo().apply { video = TdApi.InputFileLocal(item.path) }
+                this.caption = caption
+                this.hasSpoiler = hasSpoiler
+                this.showCaptionAboveMedia = showCaptionAboveMedia
+            }
+        } else {
+            TdApi.InputMessagePhoto().apply {
+                photo = TdApi.InputPhoto().apply { photo = TdApi.InputFileLocal(item.path) }
+                this.caption = caption
+                this.hasSpoiler = hasSpoiler
+                this.showCaptionAboveMedia = showCaptionAboveMedia
+            }
+        }
 
     fun passwordCallback(
         chatId: Long,

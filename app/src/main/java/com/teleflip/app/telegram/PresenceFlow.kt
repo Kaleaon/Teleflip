@@ -7,6 +7,7 @@ import com.teleflip.app.model.BasicGroupStateLabel
 import com.teleflip.app.model.BotCommandCountLabel
 import com.teleflip.app.model.BotVerificationIconLabel
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ChatAdminPinRights
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
@@ -71,6 +72,7 @@ class PresenceFlow(
     private val currentUserId: () -> Long? = { null },
     private val maxSlowModeEntries: Int = TelegramManager.SLOW_MODE_STATE_CACHE_LIMIT,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val onChatAdminPinRights: (Long, ChatAdminPinRights) -> Unit = { _, _ -> },
 ) {
     /**
      * Record a supergroup's forum state on its chat model. Forum
@@ -106,6 +108,7 @@ class PresenceFlow(
                 isCreator = supergroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = supergroup.status is TdApi.ChatMemberStatusAdministrator,
             )
+        onChatAdminPinRights(chatId, extractAdminPinRights(supergroup.status))
         val publicUsername = PublicUsernameLabel.normalize(supergroup.usernames?.activeUsernames)
         val hasCollectibleUsername = PublicUsernameLabel.hasCollectible(supergroup.usernames?.collectibleUsernames)
         val hasDisabledUsername = PublicUsernameLabel.hasDisabled(supergroup.usernames?.disabledUsernames)
@@ -282,6 +285,7 @@ class PresenceFlow(
                 isCreator = basicGroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = basicGroup.status is TdApi.ChatMemberStatusAdministrator,
             )
+        onChatAdminPinRights(chatId, extractAdminPinRights(basicGroup.status))
         val basicGroupState =
             BasicGroupStateLabel.stateOf(
                 isActive = basicGroup.isActive,
@@ -295,6 +299,23 @@ class PresenceFlow(
             scheduleChatListFlush()
         }
     }
+
+    private fun extractAdminPinRights(status: TdApi.ChatMemberStatus?): ChatAdminPinRights =
+        when (status) {
+            is TdApi.ChatMemberStatusCreator ->
+                ChatAdminPinRights(
+                    isCreator = true,
+                    canPinMessages = true,
+                    canEditMessages = true,
+                )
+            is TdApi.ChatMemberStatusAdministrator ->
+                ChatAdminPinRights(
+                    isCreator = false,
+                    canPinMessages = status.rights?.canPinMessages == true,
+                    canEditMessages = status.rights?.canEditMessages == true,
+                )
+            else -> ChatAdminPinRights()
+        }
 
     private fun applyBasicGroupStateTo(
         chatsById: MutableMap<Long, ChatModel>,
