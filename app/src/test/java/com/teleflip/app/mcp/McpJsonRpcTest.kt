@@ -856,10 +856,27 @@ private fun speakBadSseFirstFrames(): List<String> =
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"\\uD800\"}}",
     )
 
+// A mime_type past the streaming parser's small-string cap reads
+// as absent there; the plain parser returned it whole, so the same
+// reply judged differently by shape and a server could hand the
+// player a megabyte-long "type". At-cap kept, audio unaffected.
+// Top-level for detekt LargeClass headroom.
+private fun assertPlainSpeakMimeBounded() {
+    for ((mime, expected) in listOf("m".repeat(1024) to "m".repeat(1024), "m".repeat(1025) to null)) {
+        val inner = """{"audio_base64":"UklGRg==","mime_type":"$mime"}"""
+        val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(inner)))
+        val result = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(block))))
+        val parsed = McpJsonRpc.parseSpeakResult(result)
+        assertEquals(expected, parsed.mimeType)
+        assertEquals(4, parsed.audioBytes.size)
+    }
+}
+
 // A duration no clock can show (overflow to Infinity, or negative)
 // is dropped like a non-number one in both speak parsers; the audio
 // itself stays. Top-level for detekt LargeClass headroom.
 private fun assertUnshowableDurationsDropped() {
+    assertPlainSpeakMimeBounded()
     for (bad in listOf("1e999", "-1e999", "-2.5")) {
         val inner = """{"audio_base64":"UklGRg==","duration_seconds":$bad}"""
         val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(inner)))

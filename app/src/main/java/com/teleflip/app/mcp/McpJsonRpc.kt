@@ -642,7 +642,7 @@ private fun parseSpeakText(text: String): TtsResult {
         } catch (ignored: IllegalArgumentException) {
             throw McpProtocolException("Speech result audio is not valid base64")
         }
-    val mimeType = (obj.entries["mime_type"] as? JsonValue.JsonString)?.value
+    val mimeType = parseMimeType((obj.entries["mime_type"] as? JsonValue.JsonString)?.value)
     val durationSeconds = parseDurationSeconds((obj.entries["duration_seconds"] as? JsonValue.JsonNumber)?.raw)
     return TtsResult(audioBytes = audioBytes, mimeType = mimeType, durationSeconds = durationSeconds, isError = false, errorText = null)
 }
@@ -656,6 +656,19 @@ private fun parseSpeakText(text: String): TtsResult {
  * speak parsers so both judge the same reply the same way.
  */
 internal fun parseDurationSeconds(raw: String?): Double? = raw?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+
+/**
+ * A speech mime type, or null. The streaming parser caps the field
+ * at its small-string limit and reads anything past it as absent
+ * (a truncated prefix is not the type the server sent); this plain
+ * parser returned the string whole, so the same reply judged
+ * differently by shape and the player could be handed a
+ * megabyte-long "type". Past the same cap it reads as absent,
+ * like a non-string; the audio itself is unaffected.
+ */
+private const val MAX_MIME_TYPE_CHARS = 1024
+
+private fun parseMimeType(raw: String?): String? = raw?.takeIf { it.length <= MAX_MIME_TYPE_CHARS }
 
 /**
  * Recursive-descent JSON parser for the small responses this layer reads.
