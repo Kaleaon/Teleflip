@@ -527,10 +527,6 @@ class McpTestDialog(
         super.dismiss()
     }
 
-    override fun onBackPressed() {
-        dismiss()
-    }
-
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,

@@ -188,13 +188,13 @@ class ChatListOptionsMenuRestructureTest {
         assertEquals("📥 Export Chat History", moreSettingsOptions[2].title)
 
         // Back from More Chat Settings returns to This Chat: Mom
-        moreSettingsDialog.onBackPressed()
+        moreSettingsDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedThisChat = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertEquals("This Chat: Mom", returnedThisChat?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
 
         // Back from This Chat: Mom returns to Chat Options
-        returnedThisChat!!.onBackPressed()
+        returnedThisChat!!.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedRoot = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertEquals("Chat Options", returnedRoot?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
@@ -256,7 +256,7 @@ class ChatListOptionsMenuRestructureTest {
         assertTrue(options.any { it.title.contains("Refresh Chats") })
         assertTrue(options.any { it.title.contains("Reconnect") })
 
-        moreToolsDialog.onBackPressed()
+        moreToolsDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedRoot = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertEquals("Chat Options", returnedRoot?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())

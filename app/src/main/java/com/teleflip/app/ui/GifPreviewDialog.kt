@@ -58,8 +58,4 @@ class GifPreviewDialog(
         }
         super.onStop()
     }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
 }

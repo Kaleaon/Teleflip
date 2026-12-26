@@ -133,7 +133,7 @@ class ForumTopicDialogsTest {
         assertEquals(ForumTopicManagePolicy.MANAGE_PICKER_TITLE, titleOf(returnedPicker))
 
         // Back from Manage Topics picker -> returns to Forum Topics menu
-        returnedPicker.onBackPressed()
+        returnedPicker.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val returnedRoot = ShadowDialog.getLatestDialog() as OptionsMenuDialog
@@ -159,7 +159,7 @@ class ForumTopicDialogsTest {
         assertEquals(ForumTopicCreatePolicy.colourMenuTitle("Releases"), titleOf(colourPicker))
 
         // Back from colour picker -> returns to name prompt with "Releases" preserved
-        colourPicker.onBackPressed()
+        colourPicker.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val returnedPrompt = ShadowDialog.getLatestDialog() as KeypadTextDialog

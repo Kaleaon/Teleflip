@@ -1107,7 +1107,7 @@ class MediaViewerDialog(
         super.onStop()
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         if (captionController?.isExpanded == true) {
             captionController?.collapse()
             return

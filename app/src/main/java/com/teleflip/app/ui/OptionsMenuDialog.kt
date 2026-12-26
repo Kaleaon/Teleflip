@@ -166,7 +166,7 @@ class OptionsMenuDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         onCancel?.invoke()
         dismiss()
     }
