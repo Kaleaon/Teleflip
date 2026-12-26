@@ -691,14 +691,16 @@ private class SpeakEnvelopeParser(
     // A mime type past the small-string cap is not the type
     // the server sent: the truncated prefix read as a real
     // type here, where a non-string already reads as absent.
-    // Drop it like an unshowable duration; audio unaffected.
+    // A blank type is no type at all either, mirroring the
+    // plain parser and blank language (slice 761). Drop both
+    // like an unshowable duration; audio unaffected.
     private fun readOptionalMimeType(): String? {
         if (source.peek() != '"'.code) {
             skipValue(1)
             return null
         }
         val mime = readSmallString()
-        return if (mime.truncated) null else mime.text
+        return if (mime.truncated || mime.text.isBlank()) null else mime.text
     }
 
     private fun decodeAudioBase64String() {

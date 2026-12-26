@@ -663,11 +663,13 @@ internal fun parseDurationSeconds(raw: String?): Double? = raw?.toDoubleOrNull()
  * parser returned the string whole, so the same reply judged
  * differently by shape and the player could be handed a
  * megabyte-long "type". Past the same cap it reads as absent,
- * like a non-string; the audio itself is unaffected.
+ * like a non-string; a blank type is no type at all and also
+ * reads as absent, like a blank language (slice 761). The
+ * audio itself is unaffected.
  */
 private const val MAX_MIME_TYPE_CHARS = 1024
 
-private fun parseMimeType(raw: String?): String? = raw?.takeIf { it.length <= MAX_MIME_TYPE_CHARS }
+private fun parseMimeType(raw: String?): String? = raw?.takeIf { it.isNotBlank() && it.length <= MAX_MIME_TYPE_CHARS }
 
 /**
  * A language code for display, or null. Like [parseMimeType] it is

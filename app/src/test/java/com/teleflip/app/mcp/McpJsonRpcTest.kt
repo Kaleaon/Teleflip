@@ -862,6 +862,7 @@ private fun speakBadSseFirstFrames(): List<String> =
 // player a megabyte-long "type". At-cap kept, audio unaffected.
 // Top-level for detekt LargeClass headroom.
 private fun assertPlainSpeakMimeBounded() {
+    assertBlankSpeakMimeAbsent()
     for ((mime, expected) in listOf("m".repeat(1024) to "m".repeat(1024), "m".repeat(1025) to null)) {
         val inner = """{"audio_base64":"UklGRg==","mime_type":"$mime"}"""
         val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(inner)))
@@ -869,6 +870,30 @@ private fun assertPlainSpeakMimeBounded() {
         val parsed = McpJsonRpc.parseSpeakResult(result)
         assertEquals(expected, parsed.mimeType)
         assertEquals(4, parsed.audioBytes.size)
+    }
+}
+
+// A blank mime_type is no type at all: both speak parsers kept
+// "" / whitespace as the type handed to the player, where a
+// blank language already reads as absent (slice 761) and a
+// non-string mime_type reads as absent. Blank now reads as
+// absent in both shapes; audio unaffected. Top-level for
+// detekt LargeClass headroom.
+private fun assertBlankSpeakMimeAbsent() {
+    for (mime in listOf("", "  ")) {
+        val inner = """{"audio_base64":"UklGRg==","mime_type":"$mime"}"""
+        val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(inner)))
+        val result = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(block))))
+        val parsed = McpJsonRpc.parseSpeakResult(result)
+        assertNull("blank mime_type", parsed.mimeType)
+        assertEquals(4, parsed.audioBytes.size)
+        val body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"${McpJsonRpc.jsonEscape(inner)}"}]}}"""
+        val out = ByteArrayOutputStream()
+        assertEquals(
+            SpeakStreamResponse.Audio(null, null),
+            parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out),
+        )
+        assertEquals(4, out.size())
     }
 }
 
