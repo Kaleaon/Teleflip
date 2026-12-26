@@ -2917,6 +2917,8 @@ class TelegramManager(
 
     fun addRecentlyFoundChat(chatId: Long) = searchFlow.addRecentlyFoundChat(chatId)
 
+    fun hasCachedChat(chatId: Long): Boolean = searchFlow.hasCachedChat(chatId)
+
     /**
      * Public-group search (Joe-requested Dec 9 2026: "properly search
      * for groups ... so it works fully"). [TdApi.SearchPublicChats]
@@ -4274,6 +4276,8 @@ class TelegramManager(
             extractMessageTextForMessage = { message -> extractMessageTextForMessage(message) },
             formatTime = { millis -> formatTime(millis) },
             addPublicSearchChat = { chat -> chatModelFlow.addOrUpdatePublicSearchChat(chat) },
+            userCache = userCache,
+            chatIdToUserId = chatIdToUserId,
         )
     }
 
