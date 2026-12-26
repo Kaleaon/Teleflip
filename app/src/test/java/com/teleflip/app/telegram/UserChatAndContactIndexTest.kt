@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import kotlinx.coroutines.CoroutineScope
@@ -70,7 +71,7 @@ class UserChatAndContactIndexTest {
             chatType = chatType,
             avatarLetters = "C",
             isPremium = isPremium,
-            isContact = isContact,
+            secondaryMetadata = ChatSecondaryMetadata(isContact = isContact).orNullIfEmpty(),
         )
 
     private fun sampleUser(
