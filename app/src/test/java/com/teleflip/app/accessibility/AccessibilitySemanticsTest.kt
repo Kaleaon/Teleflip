@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.Switch
 import android.widget.TextView
@@ -27,17 +28,22 @@ import com.teleflip.app.model.CallAudioRouteType
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ProxyStorage
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.ui.CallsScreen
 import com.teleflip.app.ui.ChatExportDialog
+import com.teleflip.app.ui.ChatFolderTabs
 import com.teleflip.app.ui.ChatFoldersDialog
 import com.teleflip.app.ui.ChatNotificationSettingsDialog
 import com.teleflip.app.ui.ChecklistDialog
 import com.teleflip.app.ui.InCallScreen
 import com.teleflip.app.ui.PollDialog
 import com.teleflip.app.ui.ProxySettingsDialog
+import com.teleflip.app.ui.SearchDialog
+import com.teleflip.app.ui.SettingsCategory
 import com.teleflip.app.ui.SoftkeyManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -56,6 +62,51 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowLooper
 
+private data class NodeSnapshot(
+    val className: String?,
+    val roleDescription: String?,
+    val isCheckable: Boolean,
+    val isChecked: Boolean,
+    val isSelected: Boolean,
+    val isClickable: Boolean,
+    val isEnabled: Boolean,
+    val stateDescription: String?,
+    val contentDescription: String?,
+    val collectionRowCount: Int?,
+    val collectionColumnCount: Int?,
+    val collectionSelectionMode: Int?,
+    val collectionItemRowIndex: Int?,
+    val collectionItemColumnIndex: Int?,
+    val collectionItemSelected: Boolean?,
+)
+
+private fun inspectNode(view: View): NodeSnapshot {
+    val nodeInfo = view.createAccessibilityNodeInfo()
+    try {
+        val compat = AccessibilityNodeInfoCompat.wrap(nodeInfo)
+        return NodeSnapshot(
+            className = compat.className?.toString(),
+            roleDescription = compat.roleDescription?.toString(),
+            isCheckable = compat.isCheckable,
+            isChecked = compat.isChecked,
+            isSelected = compat.isSelected,
+            isClickable = compat.isClickable,
+            isEnabled = compat.isEnabled,
+            stateDescription = ViewCompat.getStateDescription(view)?.toString() ?: compat.stateDescription?.toString(),
+            contentDescription = view.contentDescription?.toString(),
+            collectionRowCount = compat.collectionInfo?.rowCount,
+            collectionColumnCount = compat.collectionInfo?.columnCount,
+            collectionSelectionMode = compat.collectionInfo?.selectionMode,
+            collectionItemRowIndex = compat.collectionItemInfo?.rowIndex,
+            collectionItemColumnIndex = compat.collectionItemInfo?.columnIndex,
+            collectionItemSelected = compat.collectionItemInfo?.isSelected,
+        )
+    } finally {
+        @Suppress("DEPRECATION")
+        nodeInfo.recycle()
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 class AccessibilitySemanticsTest {
     private lateinit var context: Application
@@ -67,38 +118,7 @@ class AccessibilitySemanticsTest {
         PasscodeManager.disablePasscode(context)
     }
 
-    private fun inspectNode(view: View): NodeSnapshot {
-        val nodeInfo = view.createAccessibilityNodeInfo()
-        try {
-            val compat = AccessibilityNodeInfoCompat.wrap(nodeInfo)
-            return NodeSnapshot(
-                className = compat.className?.toString(),
-                isCheckable = compat.isCheckable,
-                isChecked = compat.isChecked,
-                isSelected = compat.isSelected,
-                isClickable = compat.isClickable,
-                isEnabled = compat.isEnabled,
-                stateDescription = ViewCompat.getStateDescription(view)?.toString() ?: compat.stateDescription?.toString(),
-                contentDescription = view.contentDescription?.toString(),
-            )
-        } finally {
-            @Suppress("DEPRECATION")
-            nodeInfo.recycle()
-        }
-    }
-
     private fun isBoldText(view: TextView): Boolean = (view.typeface?.style?.and(Typeface.BOLD) ?: 0) != 0 || view.paint.isFakeBoldText
-
-    private data class NodeSnapshot(
-        val className: String?,
-        val isCheckable: Boolean,
-        val isChecked: Boolean,
-        val isSelected: Boolean,
-        val isClickable: Boolean,
-        val isEnabled: Boolean,
-        val stateDescription: String?,
-        val contentDescription: String?,
-    )
 
     @Test
     fun applyToggle_setsCheckBoxAndSwitchSemanticsAndReusesDelegate() {
@@ -237,6 +257,110 @@ class AccessibilitySemanticsTest {
         assertFalse(node.isChecked)
         assertNull(node.stateDescription)
         assertEquals("Audio Output", node.contentDescription)
+    }
+
+    @Test
+    fun applyTabContainer_setsTabWidgetClassNameCollectionInfoAndReusesDelegate() {
+        val container = LinearLayout(context)
+        AccessibilitySemantics.applyTabContainer(container, tabCount = 3)
+        val firstDelegate = ViewCompat.getAccessibilityDelegate(container)
+        assertNotNull(firstDelegate)
+
+        val initialNode = inspectNode(container)
+        assertEquals(AccessibilitySemantics.TAB_WIDGET_CLASS_NAME, initialNode.className)
+        assertEquals(1, initialNode.collectionRowCount)
+        assertEquals(3, initialNode.collectionColumnCount)
+        assertEquals(
+            AccessibilityNodeInfoCompat.CollectionInfoCompat.SELECTION_MODE_SINGLE,
+            initialNode.collectionSelectionMode,
+        )
+
+        AccessibilitySemantics.applyTabContainer(container, tabCount = 8)
+        assertSame(
+            "Re-applying tab container semantics must reuse the existing delegate",
+            firstDelegate,
+            ViewCompat.getAccessibilityDelegate(container),
+        )
+        assertEquals(8, inspectNode(container).collectionColumnCount)
+    }
+
+    @Test
+    fun applyTabRole_setsTabRoleDescriptionSelectionPositionAndReusesDelegate() {
+        val tab = TextView(context).apply { text = "Unread" }
+        AccessibilitySemantics.applyTabRole(
+            view = tab,
+            selected = true,
+            index = 1,
+            label = "Unread, 2 unread chats",
+        )
+        val firstDelegate = ViewCompat.getAccessibilityDelegate(tab)
+        assertNotNull(firstDelegate)
+
+        val selectedNode = inspectNode(tab)
+        assertEquals(Button::class.java.name, selectedNode.className)
+        assertEquals("Tab", selectedNode.roleDescription)
+        assertTrue(selectedNode.isSelected)
+        assertTrue(tab.isSelected)
+        assertEquals("Selected", selectedNode.stateDescription)
+        assertEquals("Unread, 2 unread chats", selectedNode.contentDescription)
+        assertEquals(0, selectedNode.collectionItemRowIndex)
+        assertEquals(1, selectedNode.collectionItemColumnIndex)
+        assertEquals(true, selectedNode.collectionItemSelected)
+
+        AccessibilitySemantics.applyTabRole(
+            view = tab,
+            selected = false,
+            index = 1,
+        )
+        assertSame(
+            "Re-applying tab role semantics must reuse the existing delegate",
+            firstDelegate,
+            ViewCompat.getAccessibilityDelegate(tab),
+        )
+        val unselectedNode = inspectNode(tab)
+        assertEquals("Tab", unselectedNode.roleDescription)
+        assertFalse(unselectedNode.isSelected)
+        assertFalse(tab.isSelected)
+        assertEquals("Not selected", unselectedNode.stateDescription)
+        assertEquals(false, unselectedNode.collectionItemSelected)
+        assertEquals("Unread, 2 unread chats", unselectedNode.contentDescription)
+    }
+
+    @Test
+    fun applyFilterChipRole_setsButtonRoleActiveStateAndReusesDelegate() {
+        val chip = TextView(context).apply { text = "Type: Photos" }
+        AccessibilitySemantics.applyFilterChipRole(
+            view = chip,
+            active = true,
+            label = "Attachment filter: Photos",
+        )
+        val firstDelegate = ViewCompat.getAccessibilityDelegate(chip)
+        assertNotNull(firstDelegate)
+
+        val activeNode = inspectNode(chip)
+        assertEquals(Button::class.java.name, activeNode.className)
+        assertTrue(activeNode.isSelected)
+        assertTrue(chip.isSelected)
+        assertFalse(activeNode.isCheckable)
+        assertEquals("Active", activeNode.stateDescription)
+        assertEquals("Attachment filter: Photos", activeNode.contentDescription)
+
+        AccessibilitySemantics.applyFilterChipRole(
+            view = chip,
+            active = false,
+            label = "Attachment filter: All",
+        )
+        assertSame(
+            "Re-applying filter chip semantics must reuse the existing delegate",
+            firstDelegate,
+            ViewCompat.getAccessibilityDelegate(chip),
+        )
+        val inactiveNode = inspectNode(chip)
+        assertEquals(Button::class.java.name, inactiveNode.className)
+        assertFalse(inactiveNode.isSelected)
+        assertFalse(chip.isSelected)
+        assertEquals("Inactive", inactiveNode.stateDescription)
+        assertEquals("Attachment filter: All", inactiveNode.contentDescription)
     }
 
     @Test
@@ -616,6 +740,268 @@ class AccessibilitySemanticsTest {
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
         val lazy = field.get(activity) as Lazy<InCallScreen>
+        return lazy.value
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class AccessibilitySemanticsNavigationTest {
+    private lateinit var context: Application
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.setTheme(R.style.Theme_TeleFlip)
+        PasscodeManager.disablePasscode(context)
+    }
+
+    @Test
+    fun chatListTabs_exposeTabWidgetAndTabRolesForStaticAndDynamicFolderTabs() {
+        val intent = Intent(context, MainActivity::class.java)
+        val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+        val activity = controller.get()
+        try {
+            activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Screen.CHAT_LIST, activity.currentScreen)
+
+            val layoutTabs = activity.findViewById<LinearLayout>(R.id.layout_tabs)
+            val tabAll = activity.findViewById<TextView>(R.id.tab_all)
+            val tabUnread = activity.findViewById<TextView>(R.id.tab_unread)
+            val tabFolders = activity.findViewById<TextView>(R.id.tab_folders)
+            val tabArchived = activity.findViewById<TextView>(R.id.tab_archived)
+
+            val containerNode = inspectNode(layoutTabs)
+            assertEquals(AccessibilitySemantics.TAB_WIDGET_CLASS_NAME, containerNode.className)
+            assertEquals(8, containerNode.collectionColumnCount)
+
+            val allNode = inspectNode(tabAll)
+            assertEquals(Button::class.java.name, allNode.className)
+            assertEquals("Tab", allNode.roleDescription)
+            assertTrue(allNode.isSelected)
+            assertEquals("Selected", allNode.stateDescription)
+            assertEquals(0, allNode.collectionItemColumnIndex)
+
+            val unreadNode = inspectNode(tabUnread)
+            assertEquals("Tab", unreadNode.roleDescription)
+            assertFalse(unreadNode.isSelected)
+            assertEquals("Not selected", unreadNode.stateDescription)
+            assertEquals(1, unreadNode.collectionItemColumnIndex)
+
+            val foldersNode = inspectNode(tabFolders)
+            assertEquals("Tab", foldersNode.roleDescription)
+            assertEquals("Folders", foldersNode.contentDescription)
+            assertFalse(foldersNode.contentDescription.orEmpty().contains("📁"))
+
+            val archivedNode = inspectNode(tabArchived)
+            assertEquals("Tab", archivedNode.roleDescription)
+            assertEquals("Archive", archivedNode.contentDescription)
+            assertFalse(archivedNode.contentDescription.orEmpty().contains("📦"))
+
+            val allDelegate = ViewCompat.getAccessibilityDelegate(tabAll)
+            tabArchived.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertSame(allDelegate, ViewCompat.getAccessibilityDelegate(tabAll))
+            assertFalse(inspectNode(tabAll).isSelected)
+            assertEquals("Not selected", inspectNode(tabAll).stateDescription)
+            assertTrue(inspectNode(tabArchived).isSelected)
+            assertEquals("Selected", inspectNode(tabArchived).stateDescription)
+
+            val chatFolderTabs = getChatFolderTabs(activity)
+            val rootView = activity.findViewById<View>(android.R.id.content)
+            chatFolderTabs.renderChatFolderTabs(
+                rootView = rootView,
+                folders =
+                    listOf(
+                        ChatFolderModel(id = 101, title = "Work"),
+                        ChatFolderModel(id = 102, title = "News"),
+                    ),
+            )
+
+            assertEquals(View.GONE, tabFolders.visibility)
+            assertEquals(9, inspectNode(layoutTabs).collectionColumnCount)
+            val dynamicTabs =
+                (0 until layoutTabs.childCount)
+                    .map { layoutTabs.getChildAt(it) }
+                    .filter { it.tag == ChatFolderTabs.DYNAMIC_FOLDER_TAB_TAG }
+            assertEquals(2, dynamicTabs.size)
+            val workNode = inspectNode(dynamicTabs[0])
+            assertEquals(Button::class.java.name, workNode.className)
+            assertEquals("Tab", workNode.roleDescription)
+            assertEquals("Work folder", workNode.contentDescription)
+            assertEquals(6, workNode.collectionItemColumnIndex)
+            assertEquals(7, inspectNode(dynamicTabs[1]).collectionItemColumnIndex)
+            assertEquals(8, inspectNode(tabArchived).collectionItemColumnIndex)
+        } finally {
+            controller.pause().stop().destroy()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        }
+    }
+
+    @Test
+    fun searchDialog_exposesTabFilterChipErrorAndRecentQuerySemantics() {
+        val mockTm = mock(TelegramManager::class.java)
+        val dialog =
+            SearchDialog(
+                context = context,
+                telegramManager = mockTm,
+                onChatSelected = {},
+                onMessageSelected = { _, _ -> },
+            )
+        dialog.show()
+        try {
+            val layoutTabs = dialog.findViewById<View>(R.id.layout_search_tabs)
+            val tabChats = dialog.findViewById<TextView>(R.id.tab_search_chats)
+            val tabContacts = dialog.findViewById<TextView>(R.id.tab_search_contacts)
+            val tabMessages = dialog.findViewById<TextView>(R.id.tab_search_messages)
+            val btnType = dialog.findViewById<TextView>(R.id.btn_search_filter_type)
+            val btnDate = dialog.findViewById<TextView>(R.id.btn_search_filter_date)
+            val btnSender = dialog.findViewById<TextView>(R.id.btn_search_filter_sender)
+            val btnRetry = dialog.findViewById<TextView>(R.id.btn_search_retry)
+            val bannerPartial = dialog.findViewById<TextView>(R.id.banner_search_partial_error)
+            val recentsRow = dialog.findViewById<LinearLayout>(R.id.layout_search_recent_query_chips)
+
+            assertEquals(AccessibilitySemantics.TAB_WIDGET_CLASS_NAME, inspectNode(layoutTabs).className)
+            assertEquals(3, inspectNode(layoutTabs).collectionColumnCount)
+
+            assertEquals("Tab", inspectNode(tabChats).roleDescription)
+            assertTrue(inspectNode(tabChats).isSelected)
+            assertEquals("Selected", inspectNode(tabChats).stateDescription)
+            assertEquals(0, inspectNode(tabChats).collectionItemColumnIndex)
+
+            assertEquals("Tab", inspectNode(tabContacts).roleDescription)
+            assertFalse(inspectNode(tabContacts).isSelected)
+            assertEquals(1, inspectNode(tabContacts).collectionItemColumnIndex)
+
+            assertEquals("Tab", inspectNode(tabMessages).roleDescription)
+            assertFalse(inspectNode(tabMessages).isSelected)
+            assertEquals(2, inspectNode(tabMessages).collectionItemColumnIndex)
+
+            dialog.selectTab(SearchDialog.SearchTab.MESSAGES)
+            assertFalse(inspectNode(tabChats).isSelected)
+            assertTrue(inspectNode(tabMessages).isSelected)
+            assertEquals("Selected", inspectNode(tabMessages).stateDescription)
+
+            assertEquals(Button::class.java.name, inspectNode(btnType).className)
+            assertEquals("Inactive", inspectNode(btnType).stateDescription)
+            assertEquals("Inactive", inspectNode(btnDate).stateDescription)
+            assertEquals("Inactive", inspectNode(btnSender).stateDescription)
+
+            dialog.setAttachmentFilter(SearchFilterPolicy.AttachmentFilter.MEDIA)
+            dialog.setDateBounds(SearchFilterPolicy.DateBounds(minDateSec = 1_700_000_000))
+            dialog.setSenderFilter(userId = 7L, displayName = "Alice")
+
+            assertTrue(inspectNode(btnType).isSelected)
+            assertEquals("Active", inspectNode(btnType).stateDescription)
+            assertTrue(inspectNode(btnDate).isSelected)
+            assertEquals("Active", inspectNode(btnDate).stateDescription)
+            assertTrue(inspectNode(btnSender).isSelected)
+            assertEquals("Active", inspectNode(btnSender).stateDescription)
+
+            assertEquals(Button::class.java.name, inspectNode(btnRetry).className)
+            assertEquals(Button::class.java.name, inspectNode(bannerPartial).className)
+
+            assertTrue(dialog.recentsHelper.renderQueries(listOf("invoice", "design")))
+            assertEquals(2, recentsRow.childCount)
+            val firstChipNode = inspectNode(recentsRow.getChildAt(0))
+            assertEquals(Button::class.java.name, firstChipNode.className)
+            assertEquals("Recent search: invoice", firstChipNode.contentDescription)
+            assertFalse(firstChipNode.contentDescription.orEmpty().contains("🕒"))
+        } finally {
+            dialog.dismiss()
+        }
+    }
+
+    @Test
+    fun callsScreen_exposesTabContainerAndTabRolesForAllAndMissedTabs() {
+        val intent = Intent(context, MainActivity::class.java)
+        val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+        val activity = controller.get()
+        try {
+            activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            getCallsScreen(activity).renderCallsScreen(onlyMissed = false)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val layoutTabs = activity.findViewById<View>(R.id.layout_calls_tabs)
+            val tabAll = activity.findViewById<TextView>(R.id.tab_calls_all)
+            val tabMissed = activity.findViewById<TextView>(R.id.tab_calls_missed)
+
+            assertEquals(AccessibilitySemantics.TAB_WIDGET_CLASS_NAME, inspectNode(layoutTabs).className)
+            assertEquals(2, inspectNode(layoutTabs).collectionColumnCount)
+
+            val allNode = inspectNode(tabAll)
+            assertEquals(Button::class.java.name, allNode.className)
+            assertEquals("Tab", allNode.roleDescription)
+            assertTrue(allNode.isSelected)
+            assertEquals("Selected", allNode.stateDescription)
+            assertEquals(0, allNode.collectionItemColumnIndex)
+
+            val missedNode = inspectNode(tabMissed)
+            assertEquals(Button::class.java.name, missedNode.className)
+            assertEquals("Tab", missedNode.roleDescription)
+            assertFalse(missedNode.isSelected)
+            assertEquals("Not selected", missedNode.stateDescription)
+            assertEquals(1, missedNode.collectionItemColumnIndex)
+
+            tabMissed.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertFalse(inspectNode(tabAll).isSelected)
+            assertEquals("Not selected", inspectNode(tabAll).stateDescription)
+            assertTrue(inspectNode(tabMissed).isSelected)
+            assertEquals("Selected", inspectNode(tabMissed).stateDescription)
+        } finally {
+            controller.pause().stop().destroy()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        }
+    }
+
+    @Test
+    fun settingsHub_exposesButtonRoleForProfileCardAndAllSevenCategoryRows() {
+        val intent = Intent(context, MainActivity::class.java)
+        val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+        val activity = controller.get()
+        try {
+            activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+            activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0, 0))
+            activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0, 0))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Screen.SETTINGS, activity.currentScreen)
+
+            val profileCard = activity.findViewById<View>(R.id.layout_settings_profile_card)
+            assertEquals(Button::class.java.name, inspectNode(profileCard).className)
+
+            SettingsCategory.values().forEach { category ->
+                val row = activity.findViewById<View>(category.hubRowId)
+                assertNotNull("Expected hub row for ${category.name}", row)
+                assertEquals(
+                    "Settings Hub row ${category.name} must expose Button role",
+                    Button::class.java.name,
+                    inspectNode(row).className,
+                )
+            }
+        } finally {
+            controller.pause().stop().destroy()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        }
+    }
+
+    private fun getCallsScreen(activity: MainActivity): CallsScreen {
+        val field = MainActivity::class.java.getDeclaredField("callsScreen\$delegate")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val lazy = field.get(activity) as Lazy<CallsScreen>
+        return lazy.value
+    }
+
+    private fun getChatFolderTabs(activity: MainActivity): ChatFolderTabs {
+        val field = MainActivity::class.java.getDeclaredField("chatFolderTabs\$delegate")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val lazy = field.get(activity) as Lazy<ChatFolderTabs>
         return lazy.value
     }
 }

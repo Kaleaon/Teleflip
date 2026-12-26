@@ -26,6 +26,15 @@ object StorySummary {
     /** Regular stories live 24 hours; live stories are exempt. */
     const val STORY_TTL_SECONDS = 24 * 60 * 60
 
+    /** Selectable story expiration periods in seconds (6h, 12h, 24h, 48h). */
+    val STORY_PERIOD_OPTIONS_SECONDS: List<Int> =
+        listOf(
+            6 * 60 * 60,
+            12 * 60 * 60,
+            24 * 60 * 60,
+            48 * 60 * 60,
+        )
+
     enum class StoryKind { UNKNOWN, PHOTO, VIDEO, LIVE, UNSUPPORTED }
 
     /** One story as TDLib's StoryInfo reports it. */
@@ -285,6 +294,7 @@ object StorySummary {
         val canSetPrivacySettings: Boolean = false,
         val privacy: PostPrivacy? = null,
         val privacyExceptUserIds: List<Long> = emptyList(),
+        val privacySelectedUserIds: List<Long> = emptyList(),
         // Slice 554: TdApi.Story.canBeAddedToAlbum.
         // Gates the Story Actions album picker;
         // [albumIds] (never shown raw) check-marks
@@ -443,24 +453,27 @@ object StorySummary {
     /**
      * Who may see a story TeleFlip posts (A2 step 6). Maps onto
      * TDLib's StoryPrivacySettingsEveryone / Contacts /
-     * CloseFriends in TelegramManager; SelectedUsers needs a
-     * multi-select user picker and is not offered yet.
+     * CloseFriends / SelectedUsers in StoriesFlow.
      */
     enum class PostPrivacy(val label: String) {
         EVERYONE("🌍 Everyone"),
         CONTACTS("👥 My contacts"),
         CLOSE_FRIENDS("💚 Close friends"),
+        SELECTED_USERS("👤 Selected users"),
         ;
 
         /**
          * Viewer label for this audience (slices
          * 548/553): null for everyone with no
          * exclusions so public stories stay silent;
-         * exclusions are counted, never named.
+         * exclusions and selected users are counted, never named.
          * Shared by the detail fetch and the privacy
          * menu's detail update so they cannot drift.
          */
-        fun viewerLabel(exceptCount: Int): String? {
+        fun viewerLabel(
+            exceptCount: Int,
+            selectedCount: Int = 0,
+        ): String? {
             val except =
                 exceptCount.takeIf { it > 0 }
                     ?.let { "except $it ${if (it == 1) "person" else "people"}" }
@@ -468,8 +481,34 @@ object StorySummary {
                 EVERYONE -> except?.let { "🌍 Everyone $it" }
                 CONTACTS -> "👥 Contacts only" + (except?.let { " · $it" } ?: "")
                 CLOSE_FRIENDS -> "💚 Close friends only"
+                SELECTED_USERS -> "👤 Selected users" + (selectedCount.takeIf { it > 0 }?.let { " ($it)" } ?: "")
             }
         }
+    }
+
+    /** Pre-publish options for [TdApi.PostStory]. */
+    data class PostOptions(
+        val activePeriodSeconds: Int = STORY_TTL_SECONDS,
+        val privacy: PostPrivacy = PostPrivacy.EVERYONE,
+        val selectedUserIds: List<Long> = emptyList(),
+        val isPostedToChatPage: Boolean = false,
+        val protectContent: Boolean = false,
+    ) {
+        fun normalizedPeriodSeconds(): Int =
+            if (activePeriodSeconds in STORY_PERIOD_OPTIONS_SECONDS) {
+                activePeriodSeconds
+            } else {
+                STORY_TTL_SECONDS
+            }
+
+        fun nextPeriod(): PostOptions {
+            val current = normalizedPeriodSeconds()
+            val idx = STORY_PERIOD_OPTIONS_SECONDS.indexOf(current)
+            val next = STORY_PERIOD_OPTIONS_SECONDS[(idx + 1) % STORY_PERIOD_OPTIONS_SECONDS.size]
+            return copy(activePeriodSeconds = next)
+        }
+
+        fun periodLabel(): String = "${normalizedPeriodSeconds() / 3600} hours"
     }
 
     /**
