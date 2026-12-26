@@ -185,7 +185,10 @@ object McpJsonRpc {
     /**
      * Parse one JSON-RPC response object. Fails closed (throws
      * [McpProtocolException]) on a present `jsonrpc` member that is not
-     * exactly `"2.0"`, a missing id, a reply that is neither a result
+     * exactly `"2.0"`, a missing id or an id that is neither a string
+     * nor a number (JSON-RPC 2.0 section 5; a boolean/object/array id
+     * cannot be the id this client sent, mirroring the server-side
+     * request guard, slice 707), a reply that is neither a result
      * nor an error, a reply carrying both (JSON-RPC 2.0 section 5
      * forbids it; the error must not silently win over a result), or a
      * result that is not an object. A missing `jsonrpc` member is
@@ -200,8 +203,7 @@ object McpJsonRpc {
         if (version != null && (version as? JsonValue.JsonString)?.value != "2.0") {
             throw McpProtocolException("Server reply is not JSON-RPC 2.0")
         }
-        val id = obj.entries["id"] ?: throw McpProtocolException("Server reply has no id")
-        if (id is JsonValue.JsonNull) throw McpProtocolException("Server reply has no id")
+        val id = requireResponseId(obj)
         if (obj.entries.containsKey("result") && obj.entries.containsKey("error")) {
             throw McpProtocolException("Server reply has both result and error")
         }
@@ -219,6 +221,15 @@ object McpJsonRpc {
         val result = obj.entries["result"] ?: throw McpProtocolException("Server reply has neither result nor error")
         if (result !is JsonValue.JsonObject) throw McpProtocolException("Server result is not an object")
         return McpResponse.Success(id, result)
+    }
+
+    private fun requireResponseId(obj: JsonValue.JsonObject): JsonValue {
+        val id = obj.entries["id"] ?: throw McpProtocolException("Server reply has no id")
+        if (id is JsonValue.JsonNull) throw McpProtocolException("Server reply has no id")
+        if (id !is JsonValue.JsonString && id !is JsonValue.JsonNumber) {
+            throw McpProtocolException("Server reply id is not a string or number")
+        }
+        return id
     }
 
     /**

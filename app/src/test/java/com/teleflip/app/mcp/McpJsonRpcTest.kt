@@ -107,6 +107,25 @@ class McpJsonRpcTest {
                 // Present-but-not-"2.0" jsonrpc is rejected.
             }
         }
+        // A string id is a legal JSON-RPC id; a boolean, object, or
+        // array id is not, on either reply shape.
+        val stringId = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":"abc","result":{}}""")
+        assertEquals(JsonValue.JsonString("abc"), (stringId as McpResponse.Success).id)
+        val badIds =
+            listOf(
+                """{"jsonrpc":"2.0","id":true,"result":{}}""",
+                """{"jsonrpc":"2.0","id":{"x":1},"result":{}}""",
+                """{"jsonrpc":"2.0","id":[1],"result":{}}""",
+                """{"jsonrpc":"2.0","id":false,"error":{"code":-32601,"message":"x"}}""",
+            )
+        for (body in badIds) {
+            try {
+                McpJsonRpc.parseResponse(body)
+                throw AssertionError("accepted non-string/number id reply: $body")
+            } catch (expected: McpProtocolException) {
+                // Boolean/object/array id is rejected.
+            }
+        }
     }
 
     @Test
