@@ -425,7 +425,20 @@ private class SpeakEnvelopeParser(
         if (!consume('{')) throw EnvelopeProtocolException("Server error is not an object")
         var code: Int? = null
         var message: String? = null
+        // A repeated member inside the error object is not an
+        // error, mirroring parseResponse's duplicate-member
+        // rejection: this parser judged each occurrence on its
+        // own and kept the last, so a fractional code or a
+        // non-string message followed by a valid one read as a
+        // clean RPC error, and two codes silently picked the
+        // second. The guard fires before the repeated member's
+        // value is read. Unknown members (data included) stay
+        // tolerated once, as in parseResponse.
+        val seenMembers = mutableSetOf<String>()
         forEachObjectEntry { key ->
+            if (!seenMembers.add(key)) {
+                throw EnvelopeProtocolException("Server error repeats the $key member")
+            }
             when (key) {
                 "code" -> code = readNumberRaw().toIntOrNull()
                 "message" -> message = readOptionalString(2)

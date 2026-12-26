@@ -612,6 +612,14 @@ class McpJsonRpcTest {
                 """{"jsonrpc":"2.0","id":null,"id":2,"error":{"code":-32601,"message":"x"}}""",
                 """{"jsonrpc":"2.0","id":2,"id":null,"result":{"content":[{"type":"text","text":"x"}]}}""",
                 """{"jsonrpc":"2.0","id":2,"id":3,"error":{"code":-32601,"message":"x"}}""",
+                // A repeated member inside the error object is
+                // not an error: the last occurrence won, so a
+                // fractional code or non-string message followed
+                // by a valid one read as a clean RPC error.
+                """{"jsonrpc":"2.0","id":2,"error":{"code":-1,"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":2,"error":{"code":1.5,"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":7,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","data":1,"data":2}}""",
             )
         for (body in badEnvelopeBodies) {
             val out = ByteArrayOutputStream()
@@ -653,6 +661,7 @@ class McpJsonRpcTest {
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\",\"error\":{\"code\":-1,\"message\":\"old\"}}",
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"},\"result\":{\"content\":[]}}",
                 "{\"jsonrpc\":\"2.0\",\"id\":null,\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":1.5,\"code\":-1,\"message\":\"old\"}}",
             )
         val sseGoodFrame =
             "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":" +
