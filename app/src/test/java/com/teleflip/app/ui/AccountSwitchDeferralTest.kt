@@ -161,10 +161,10 @@ class AccountSwitchDeferralTest {
         ShadowLooper.idleMainLooper()
 
         val btnSwitchHidden = activity1.findViewById<Button>(R.id.btn_switch_account)
-        val btnProxy1 = activity1.findViewById<Button>(R.id.btn_login_proxy)
+        val btnQr1 = activity1.findViewById<Button>(R.id.btn_qr_login)
         assertNotNull(btnSwitchHidden)
         assertEquals(View.GONE, btnSwitchHidden.visibility)
-        assertEquals(R.id.btn_config_credentials, btnProxy1.nextFocusDownId)
+        assertEquals(R.id.btn_qr_login, btnQr1.nextFocusDownId)
         controller1.pause().stop().destroy()
         ShadowLooper.idleMainLooper()
 
@@ -176,13 +176,11 @@ class AccountSwitchDeferralTest {
         ShadowLooper.idleMainLooper()
 
         val btnSwitchVisible = activity2.findViewById<Button>(R.id.btn_switch_account)
-        val btnProxy2 = activity2.findViewById<Button>(R.id.btn_login_proxy)
-        val btnConfig2 = activity2.findViewById<Button>(R.id.btn_config_credentials)
+        val btnQr2 = activity2.findViewById<Button>(R.id.btn_qr_login)
         assertEquals(View.VISIBLE, btnSwitchVisible.visibility)
-        assertEquals(R.id.btn_switch_account, btnProxy2.nextFocusDownId)
-        assertEquals(R.id.btn_login_proxy, btnSwitchVisible.nextFocusUpId)
-        assertEquals(R.id.btn_config_credentials, btnSwitchVisible.nextFocusDownId)
-        assertEquals(R.id.btn_switch_account, btnConfig2.nextFocusUpId)
+        assertEquals(R.id.btn_switch_account, btnQr2.nextFocusDownId)
+        assertEquals(R.id.btn_qr_login, btnSwitchVisible.nextFocusUpId)
+        assertEquals(R.id.btn_switch_account, btnSwitchVisible.nextFocusDownId)
 
         btnSwitchVisible.requestFocus()
         val tvSoftkeyCenter = activity2.findViewById<TextView>(R.id.tv_softkey_center)

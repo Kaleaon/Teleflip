@@ -38,22 +38,6 @@ class NewChatDialog(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_new_chat)
-        setupSoftkeys(
-            left = "Clear",
-            center = "Select",
-            right = "Back",
-            onLeft = {
-                keypadEngine?.commitCurrentChar()
-                etInput?.setText("")
-            },
-            onCenter = {
-                handleCenterAction()
-            },
-            onRight = {
-                keypadEngine?.commitCurrentChar()
-                dismiss()
-            },
-        )
 
         val scrollView = findViewById<ScrollView>(R.id.scroll_new_chat)
         val livInput = findViewById<LabeledInputView>(R.id.liv_new_chat_input)
@@ -65,15 +49,6 @@ class NewChatDialog(
         val btnChannel = findViewById<Button>(R.id.btn_create_channel)
         val btnSecret = findViewById<Button>(R.id.btn_start_secret_chat)
         val btnCancel = findViewById<Button>(R.id.btn_cancel_new_chat)
-
-        val softkeyBar = findViewById<View>(R.id.softkey_bar)
-        val tvLeft = findViewById<TextView>(R.id.tv_softkey_left)
-        val tvCenter = findViewById<TextView>(R.id.tv_softkey_center)
-        val tvRight = findViewById<TextView>(R.id.tv_softkey_right)
-
-        if (tvLeft != null && tvCenter != null && tvRight != null) {
-            softkeyManager = SoftkeyManager(softkeyBar, tvLeft, tvCenter, tvRight)
-        }
 
         this.scrollView = scrollView
         this.livInput = livInput
@@ -154,41 +129,46 @@ class NewChatDialog(
     private fun updateSoftkeys() {
         val input = etInput
         if (input?.hasFocus() == true) {
-            softkeyManager?.update(
-                left = "Clear",
-                center = "Start",
-                right = "Back",
-                onLeft = {
-                    keypadEngine?.commitCurrentChar()
-                    input.setText("")
-                },
-                onCenter = {
-                    btnDirect?.performClick()
-                },
-                onRight = {
-                    keypadEngine?.commitCurrentChar()
-                    dismiss()
-                },
+            applySoftkeyProfile(
+                DialogSoftkeyProfile.Navigation(
+                    leftLabel = "Clear",
+                    centerLabel = "Start",
+                    onLeft = {
+                        keypadEngine?.commitCurrentChar()
+                        input.setText("")
+                    },
+                    onCenter = {
+                        btnDirect?.performClick()
+                    },
+                    onBack = {
+                        keypadEngine?.commitCurrentChar()
+                        dismiss()
+                    },
+                ),
             )
         } else {
             val hasText = !input?.text.isNullOrEmpty()
-            softkeyManager?.update(
-                left = if (hasText) "Clear Input" else "",
-                center = "Select",
-                right = "Back",
-                onLeft = {
-                    if (hasText) {
+            applySoftkeyProfile(
+                DialogSoftkeyProfile.Navigation(
+                    leftLabel = if (hasText) "Clear" else "",
+                    centerLabel = "Select",
+                    onLeft =
+                        if (hasText) {
+                            {
+                                keypadEngine?.commitCurrentChar()
+                                input?.setText("")
+                            }
+                        } else {
+                            null
+                        },
+                    onCenter = {
+                        handleCenterAction()
+                    },
+                    onBack = {
                         keypadEngine?.commitCurrentChar()
-                        input?.setText("")
-                    }
-                },
-                onCenter = {
-                    handleCenterAction()
-                },
-                onRight = {
-                    keypadEngine?.commitCurrentChar()
-                    dismiss()
-                },
+                        dismiss()
+                    },
+                ),
             )
         }
     }

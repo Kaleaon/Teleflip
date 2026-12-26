@@ -265,17 +265,21 @@ class MessageSelectionDialogsTest {
         actionsDialog.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
-        // ChatPickerDialog should exclude secretChat and groupChat, leaving only personalChat
+        // Batch forward now routes through the multi-select
+        // ChatPickerDialog (ForwardSaveDialogs.showBatchForwardDialog),
+        // not the old category OptionsMenuDialog. It must exclude
+        // secretChat and the source groupChat, leaving only personalChat.
         val chatPicker = ShadowDialog.getLatestDialog() as ChatPickerDialog
         assertEquals(listOf(personalChat.id), chatPicker.visibleChatsForTesting().map { it.id })
 
-        // Switch to Personal category and verify personalChat remains visible
+        // The Personal tab keeps the same single target.
         chatPicker.selectCategory(ForwardTargetCategory.PERSONAL)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(listOf(personalChat.id), chatPicker.visibleChatsForTesting().map { it.id })
 
-        // Select personalChat and confirm via left softkey ("Next (1)")
         chatPicker.toggleChatSelection(personalChat)
-        chatPicker.findViewById<TextView>(R.id.tv_softkey_left).performClick()
+        assertEquals(listOf(personalChat.id), chatPicker.selectedChatsForTesting().map { it.id })
+        chatPicker.handleConfirmPress()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         // Forward Options dialog should offer Hide Sender Name AND Remove Caption
@@ -335,9 +339,13 @@ class MessageSelectionDialogsTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        // Batch forward routes through ChatPickerDialog; only
+        // personalChat is an eligible target here.
         val chatPicker = ShadowDialog.getLatestDialog() as ChatPickerDialog
+        assertEquals(listOf(personalChat.id), chatPicker.visibleChatsForTesting().map { it.id })
         chatPicker.toggleChatSelection(personalChat)
-        chatPicker.findViewById<TextView>(R.id.tv_softkey_left).performClick()
+        chatPicker.handleConfirmPress()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val optionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
