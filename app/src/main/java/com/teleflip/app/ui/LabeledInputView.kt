@@ -6,6 +6,7 @@ import android.text.TextWatcher
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
+import android.view.autofill.AutofillManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -57,6 +58,7 @@ class LabeledInputView
             }
 
         private var isEditTextInitialized = false
+        private var currentAutofillPurpose: AutofillPurpose? = null
         private val focusChangeListeners = mutableListOf<OnFocusChangeListener>()
 
         init {
@@ -111,6 +113,10 @@ class LabeledInputView
                     val maxLines = a.getInt(R.styleable.LabeledInputView_inputMaxLines, -1)
                     if (maxLines != -1) {
                         editText.maxLines = maxLines
+                    }
+                    if (a.hasValue(R.styleable.LabeledInputView_inputAutofillHint)) {
+                        val autofillHintValue = a.getInt(R.styleable.LabeledInputView_inputAutofillHint, 0)
+                        setAutofillPurpose(AutofillPurpose.fromAttrValue(autofillHintValue))
                     }
                 } finally {
                     a.recycle()
@@ -184,5 +190,29 @@ class LabeledInputView
 
         fun setError(error: CharSequence?) {
             errorText = error
+        }
+
+        fun setAutofillPurpose(purpose: AutofillPurpose?) {
+            val previousPurpose = currentAutofillPurpose
+            currentAutofillPurpose = purpose
+            if (purpose != null) {
+                editText.setAutofillHints(purpose.hint)
+                editText.importantForAutofill = IMPORTANT_FOR_AUTOFILL_YES
+            } else {
+                editText.setAutofillHints()
+                editText.importantForAutofill = IMPORTANT_FOR_AUTOFILL_AUTO
+            }
+            if (previousPurpose != purpose && editText.isAttachedToWindow) {
+                notifyAutofillPurposeChanged(purpose)
+            }
+        }
+
+        private fun notifyAutofillPurposeChanged(purpose: AutofillPurpose?) {
+            val autofillManager = context.getSystemService(AutofillManager::class.java) ?: return
+            if (!autofillManager.isEnabled) return
+            autofillManager.cancel()
+            if (purpose != null && editText.hasFocus()) {
+                autofillManager.notifyViewEntered(editText)
+            }
         }
     }

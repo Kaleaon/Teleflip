@@ -124,7 +124,6 @@ private fun buildShareCardButton(
     marginEndDp: Int = 4,
     onClick: () -> Unit,
 ): Button {
-    val density = context.resources.displayMetrics.density
     val colorAttr = if (isDestructive) R.attr.tfTextError else R.attr.tfTextPrimary
     return Button(context).apply {
         text = label
@@ -134,10 +133,11 @@ private fun buildShareCardButton(
         isFocusable = true
         isFocusableInTouchMode = true
         contentDescription = desc
-        layoutParams =
-            LinearLayout.LayoutParams(0, (34 * density).toInt(), 1f).apply {
-                marginEnd = (marginEndDp * density).toInt()
-            }
+        layoutParams = ScalableControls.weightedRowLayoutParams(context, weight = 1f, marginEndDp = marginEndDp)
+        ScalableControls.configureScalableButton(
+            button = this,
+            minHeightDp = ScalableControls.COMPACT_34_MIN_HEIGHT_DP,
+        )
         setOnClickListener { onClick() }
     }
 }

@@ -134,8 +134,4 @@ class TelegramFaqDialog(
         }
         return super.onKeyDown(keyCode, event)
     }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
 }

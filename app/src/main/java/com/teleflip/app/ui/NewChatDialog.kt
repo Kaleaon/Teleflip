@@ -9,7 +9,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
@@ -256,7 +255,6 @@ class NewChatDialog(
             input?.error = errorMessage
             showDialogError(errorMessage, input)
             scrollView?.scrollTo(0, 0)
-            Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
             updateSoftkeys()
             return
         }

@@ -97,7 +97,7 @@ class SavedMessagesHubDialog(
         )
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         onCancel?.invoke()
         dismiss()
     }

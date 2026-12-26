@@ -219,7 +219,7 @@ class MentionPickerDialog(
         super.onStop()
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         cancelAndDismiss()
     }
 
