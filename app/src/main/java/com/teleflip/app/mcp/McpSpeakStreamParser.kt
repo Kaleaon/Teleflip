@@ -450,7 +450,12 @@ private class SpeakEnvelopeParser(
     // this client only sends Int ids, so a fractional,
     // exponent-form, non-finite, or out-of-range numeric id
     // cannot be an echo of one, yet any number was skipped
-    // unread here and counted valid.
+    // unread here and counted valid. A string id is likewise
+    // bounded at the 128-char cap parseResponse applies
+    // (slice 763): any string was skipped unread here, so an
+    // overlong id counted valid too. readSmallString caps its
+    // kept text well past 128, so its length still judges the
+    // cap.
     private fun readEnvelopeId(): Boolean {
         val first = source.peek()
         return when {
@@ -459,7 +464,9 @@ private class SpeakEnvelopeParser(
                 false
             }
             first == '"'.code -> {
-                skipValue(1)
+                if (readSmallString().text.length > MAX_STREAM_ID_CHARS) {
+                    throw EnvelopeProtocolException("Server reply id is too long")
+                }
                 true
             }
             first == '-'.code || first in '0'.code..'9'.code -> {
@@ -954,6 +961,7 @@ private const val STREAM_BYTE_BUFFER_SIZE = 16 * 1024
 private const val STREAM_CHAR_BUFFER_SIZE = 8 * 1024
 private const val MAX_STREAM_JSON_DEPTH = 64
 private const val MAX_STREAM_NUMBER_LENGTH = 64
+private const val MAX_STREAM_ID_CHARS = 128
 private const val MAX_ERROR_TEXT_CHARS = 4096
 private const val MAX_SMALL_STRING_CHARS = 1024
 private const val FNV_OFFSET_BASIS = -3750763034362895579L

@@ -787,6 +787,13 @@ private fun speakBadEnvelopeBodies(): List<String> {
             """{"jsonrpc":"2.0","id":2147483648,"error":{"code":-32601,"message":"x"}}""",
             """{"jsonrpc":"2.0","id":-2147483649,"error":{"code":-32601,"message":"x"}}""",
             """{"jsonrpc":"2.0","id":${"1".repeat(64)},"error":{"code":-32601,"message":"x"}}""",
+            // A string id past the 128-char cap cannot echo an
+            // id this client sent: the envelope skipped any
+            // string unread, so an overlong id streamed audio
+            // (or read as an RPC error) where parseResponse
+            // rejects it (slice 763).
+            """{"jsonrpc":"2.0","id":"${"i".repeat(129)}","result":{"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":"${"i".repeat(129)}","error":{"code":-32601,"message":"x"}}""",
             // An unpaired surrogate anywhere in the envelope
             // (message, id, key, skipped data, result text), or
             // a non-ASCII-hex unicode escape, is not a
@@ -807,9 +814,9 @@ private fun speakBadEnvelopeBodies(): List<String> {
 }
 
 private fun assertSpeakBoundaryIdAccepted() {
-    // Int-range boundary ids stay valid; one past either
-    // end is unreadable (bad bodies).
-    for (id in listOf("2147483647", "-2147483648")) {
+    // Int-range boundary ids and an at-cap (128-char) string
+    // id stay valid; one past either is unreadable (bad bodies).
+    for (id in listOf("2147483647", "-2147483648", "\"" + "i".repeat(128) + "\"")) {
         assertEquals(
             SpeakStreamResponse.RpcError(-32601, "Method not found"),
             parseSpeakStreamResponse(
@@ -868,6 +875,7 @@ private fun speakBadSseFirstFrames(): List<String> =
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\",\"data\":{\"a\":1,\"a\":2}}}",
         "{\"jsonrpc\":\"2.0\",\"id\":01,\"error\":{\"code\":-1,\"message\":\"old\"}}",
         "{\"jsonrpc\":\"2.0\",\"id\":1.5,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":\"" + "i".repeat(129) + "\",\"error\":{\"code\":-1,\"message\":\"old\"}}",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"\\uD800\"}}",
     )
 
