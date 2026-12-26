@@ -5,6 +5,7 @@ import com.teleflip.app.model.ChatStatisticsPolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.PremiumStarsPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,6 +60,8 @@ class StatisticsPremiumFlow(
                         else -> error("No statistics for this chat")
                     }
                 withContext(Dispatchers.Main) { onResult(lines, null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onResult(emptyList(), e.message)
@@ -300,11 +303,21 @@ class StatisticsPremiumFlow(
                 ) as TdApi.ReceivedGifts
             }.getOrNull()
                 ?: return listOf("🎁 Gifts received: could not load")
+        val rawGifts = result.gifts.orEmpty()
+        val giftUserIds =
+            rawGifts.mapNotNull { (it.senderId as? TdApi.MessageSenderUser)?.userId }
+        val resolvedUsers =
+            UserBatchResolver.resolveUsers(
+                userIds = giftUserIds,
+                userCache = userCache,
+                sendQuery = sendQuery,
+                ignoreErrors = true,
+            )
         val gifts =
-            result.gifts.orEmpty().map { gift ->
+            rawGifts.map { gift ->
                 val regular = gift.gift as? TdApi.SentGiftRegular
                 PremiumStarsPolicy.Gift(
-                    senderName = giftSenderName(gift.senderId),
+                    senderName = giftSenderName(gift.senderId, resolvedUsers),
                     starCount = regular?.gift?.starCount ?: 0,
                     isUpgraded = gift.gift is TdApi.SentGiftUpgraded,
                     uniqueNumber = gift.uniqueGiftNumber,
@@ -316,16 +329,22 @@ class StatisticsPremiumFlow(
         return PremiumStarsPolicy.giftsLines(result.totalCount, gifts)
     }
 
-    private suspend fun giftSenderName(senderId: TdApi.MessageSender?): String =
+    private suspend fun giftSenderName(
+        senderId: TdApi.MessageSender?,
+        resolvedUsers: Map<Long, TdApi.User>,
+    ): String =
         when (senderId) {
             is TdApi.MessageSenderUser ->
-                runCatching { userNameOf(senderId.userId) }
-                    .getOrDefault("")
+                resolvedUsers[senderId.userId]?.let(::formatUserName).orEmpty()
             is TdApi.MessageSenderChat ->
-                runCatching {
+                try {
                     (sendQuery(TdApi.GetChat(senderId.chatId)) as TdApi.Chat)
                         .title.orEmpty()
-                }.getOrDefault("")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    ""
+                }
             else -> ""
         }
 
@@ -360,19 +379,24 @@ class StatisticsPremiumFlow(
             growthRatePercentage = value?.growthRatePercentage ?: 0.0,
         )
 
-    private suspend fun userNameOf(userId: Long): String {
-        val user =
-            userCache[userId]
-                ?: (sendQuery(TdApi.GetUser(userId)) as TdApi.User)
-                    .also { userCache[userId] = it }
-        return "${user.firstName} ${user.lastName}".trim()
+    private fun formatUserName(user: TdApi.User): String =
+        "${user.firstName} ${user.lastName}".trim()
             .ifBlank {
                 user.usernames?.activeUsernames?.firstOrNull()
                     ?.let { "@$it" }.orEmpty()
             }
-    }
 
     private suspend fun supergroupStatsOf(stats: TdApi.ChatStatisticsSupergroup): ChatStatisticsPolicy.SupergroupStats {
+        val topSenders = stats.topSenders.orEmpty()
+        val topAdministrators = stats.topAdministrators.orEmpty()
+        val topInviters = stats.topInviters.orEmpty()
+        val userIds =
+            buildList(topSenders.size + topAdministrators.size + topInviters.size) {
+                topSenders.forEach { add(it.userId) }
+                topAdministrators.forEach { add(it.userId) }
+                topInviters.forEach { add(it.userId) }
+            }
+        val users = UserBatchResolver.resolveUsers(userIds, userCache, sendQuery)
         return ChatStatisticsPolicy.SupergroupStats(
             periodStart = stats.period?.startDate ?: 0,
             periodEnd = stats.period?.endDate ?: 0,
@@ -381,17 +405,17 @@ class StatisticsPremiumFlow(
             viewerCount = valueOf(stats.viewerCount),
             senderCount = valueOf(stats.senderCount),
             topSenders =
-                stats.topSenders.orEmpty().map { sender ->
+                topSenders.map { sender ->
                     ChatStatisticsPolicy.TopInfo(
-                        name = userNameOf(sender.userId),
+                        name = formatUserName(users.getValue(sender.userId)),
                         count = sender.sentMessageCount,
                         detail = "avg ${sender.averageCharacterCount} chars",
                     )
                 },
             topAdministrators =
-                stats.topAdministrators.orEmpty().map { admin ->
+                topAdministrators.map { admin ->
                     ChatStatisticsPolicy.TopInfo(
-                        name = userNameOf(admin.userId),
+                        name = formatUserName(users.getValue(admin.userId)),
                         detail =
                             "${admin.deletedMessageCount} deleted, " +
                                 "${admin.bannedUserCount} banned, " +
@@ -399,9 +423,9 @@ class StatisticsPremiumFlow(
                     )
                 },
             topInviters =
-                stats.topInviters.orEmpty().map { inviter ->
+                topInviters.map { inviter ->
                     ChatStatisticsPolicy.TopInfo(
-                        name = userNameOf(inviter.userId),
+                        name = formatUserName(users.getValue(inviter.userId)),
                         count = inviter.addedMemberCount,
                     )
                 },

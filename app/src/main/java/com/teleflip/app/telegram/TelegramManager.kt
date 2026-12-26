@@ -4843,6 +4843,7 @@ class TelegramManager(
             tdClient = { tdClient },
             sendQuery = { query -> sendQuery(query) },
             userCache = userCache,
+            chatMap = chatMap,
         )
     }
 
