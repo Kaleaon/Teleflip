@@ -101,7 +101,7 @@
 
     <!-- ChatListOptionsDialogs.kt -->
     <string name="menu_chat_list_options_dialogs_new_chat_group_channel">➕ New Chat / Group / Channel</string>
-    <string name="menu_chat_list_options_dialogs_search_chats_contacts_messages">🔍 Search (Chats, Contacts, Messages)</string>
+    <string name="menu_chat_list_options_dialogs_search_chats_contacts_messages">🔍 Search (Chats, Contacts, Messages) (shortcut: *)</string>
     <string name="menu_chat_list_options_dialogs_this_chat">💬 This Chat: %1$s ▸</string>
     <string name="menu_chat_list_options_dialogs_saved_messages">⭐ Saved Messages</string>
     <string name="menu_chat_list_options_dialogs_telegram_contacts">👥 Telegram Contacts</string>
@@ -559,6 +559,8 @@
     <string name="menu_telegram_feature_menus_option">%1$s • %2$s</string>
     <string name="menu_telegram_feature_menus_send_now">Send now</string>
     <string name="menu_telegram_feature_menus_change_time">Change time</string>
+    <string name="menu_telegram_feature_menus_edit_text">Edit text</string>
+    <string name="menu_telegram_feature_menus_edit_caption">Edit caption</string>
     <string name="menu_telegram_feature_menus_delete_scheduled_message">Delete scheduled message</string>
     <string name="menu_telegram_feature_menus_option_2">%1$s %2$s</string>
     <string name="menu_telegram_feature_menus_copy_phone_number">Copy phone number</string>
@@ -591,13 +593,23 @@
     <string name="menu_calls_screen_clear_call_history">🗑️ Clear Call History...</string>
     <string name="menu_chat_list_batch_folder_option">%1$s📁 %2$s</string>
     <string name="menu_chat_list_options_dialogs_select_chats">☑ Select Chats</string>
-    <string name="menu_chat_list_options_dialogs_preview_chat">👁 Preview Chat (*)</string>
+    <string name="menu_chat_list_options_dialogs_preview_chat">👁 Preview Chat</string>
     <string name="menu_chat_list_options_dialogs_select_multiple_chats">☑ Select Multiple Chats</string>
     <string name="menu_edit_profile_none_unlink">None (Unlink)</string>
     <string name="menu_login_use_sim_phone_number">Use SIM Phone Number</string>
     <string name="menu_login_proxy_settings">Proxy Settings</string>
     <string name="menu_login_api_credentials_settings">API Credentials &amp; Settings</string>
     <string name="menu_pinned_messages_unpin_all">Unpin All (%1$d)</string>
+    <string name="menu_connected_websites_disconnect_all">Disconnect All Websites</string>
+    <string name="menu_send_options_dialogs_enter_date_time">Enter date &amp; time...</string>
+    <string name="menu_stories_dialogs_forward_to_chat">↪ Forward to chat</string>
+    <string name="menu_story_publish_post_now">Post story now</string>
+    <string name="menu_story_publish_expires_in">Expires in: %1$s</string>
+    <string name="menu_story_publish_who_can_see">Who can see: %1$s</string>
+    <string name="menu_story_publish_pin_to_profile">Pin to profile: %1$s</string>
+    <string name="menu_story_publish_protect_content">Protect content: %1$s</string>
+    <string name="menu_story_publish_confirm_selection">✓ Confirm selection (%1$d)</string>
+    <string name="menu_story_publish_user_checkbox">%1$s %2$s</string>
     <string name="menu_pinned_messages_unpin_message">Unpin Message</string>
     <string name="menu_send_options_hide_with_spoiler">Hide with Spoiler</string>
     <string name="menu_send_options_caption_above_media">Caption Above Media</string>

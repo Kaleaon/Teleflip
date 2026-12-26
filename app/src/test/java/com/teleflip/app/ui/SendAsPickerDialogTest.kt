@@ -10,6 +10,7 @@ import com.teleflip.app.R
 import com.teleflip.app.model.AvailableMessageSender
 import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageSenderKind
 import com.teleflip.app.telegram.TelegramManager
@@ -50,15 +51,17 @@ class SendAsPickerDialogTest {
             unreadCount = 0,
             chatType = ChatType.GROUP,
             avatarLetters = "TN",
-            hasMessageSenderChoice = true,
-            messageSenderInfo = ChatMessageSenderInfo(chatId = -2002L, displayName = "FlipPhone Daily"),
+            secondaryMetadata =
+                ChatSecondaryMetadata(
+                    hasMessageSenderChoice = true,
+                    messageSenderInfo = ChatMessageSenderInfo(chatId = -2002L, displayName = "FlipPhone Daily"),
+                ),
         )
 
     private val plainGroup =
         sendAsGroup.copy(
             id = -1002L,
-            hasMessageSenderChoice = false,
-            messageSenderInfo = null,
+            secondaryMetadata = null,
         )
 
     private val personal =
@@ -255,9 +258,9 @@ class SendAsPickerDialogTest {
         // Sentinel confirms partial rebind does not rebind title
         tvTitle.text = "SENTINEL"
         val updated =
-            sendAsGroup.copy(
-                messageSenderInfo = ChatMessageSenderInfo(userId = 42L, displayName = "Alex Mercer"),
-            )
+            sendAsGroup.withSecondaryMetadata {
+                it.copy(messageSenderInfo = ChatMessageSenderInfo(userId = 42L, displayName = "Alex Mercer"))
+            }
         val payload = ChatDiffCallback().getChangePayload(sendAsGroup, updated)
         assertNotNull(payload)
         assertTrue((payload as Int and ChatDiffCallback.PAYLOAD_TIME) != 0)
@@ -268,7 +271,12 @@ class SendAsPickerDialogTest {
         assertEquals("10:05, sending as Alex Mercer", tvTime.contentDescription?.toString())
 
         // Unresolved sender name falls back to " · send as"
-        holder.bind(sendAsGroup.copy(messageSenderInfo = ChatMessageSenderInfo(chatId = -2002L, displayName = "")), 0)
+        holder.bind(
+            sendAsGroup.withSecondaryMetadata {
+                it.copy(messageSenderInfo = ChatMessageSenderInfo(chatId = -2002L, displayName = ""))
+            },
+            0,
+        )
         assertEquals("10:05 · send as", tvTime.text.toString())
         assertEquals("10:05, send-as identity set", tvTime.contentDescription?.toString())
     }

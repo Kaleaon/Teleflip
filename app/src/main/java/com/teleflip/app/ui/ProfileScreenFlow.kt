@@ -18,6 +18,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.SearchFilterPolicy
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramManager
 
 /** Live MainActivity state the profile screen reads/writes. */
@@ -56,6 +57,7 @@ class ProfileScreenDialogs(
     val forumTopicDialogs: () -> ForumTopicDialogs,
     val inCallScreen: () -> InCallScreen,
     val mediaMessageActions: () -> MediaMessageActions,
+    val storiesDialogs: (() -> StoriesDialogs)? = null,
 )
 
 /**
@@ -115,6 +117,7 @@ class ProfileScreenFlow(
         val btnEditContact = view.findViewById<Button>(R.id.btn_profile_edit_contact)
         val btnDeleteContact = view.findViewById<Button>(R.id.btn_profile_delete_contact)
         val btnBlock = view.findViewById<Button>(R.id.btn_profile_block_user)
+        val btnPostedStories = view.findViewById<Button>(R.id.btn_profile_posted_stories)
         val btnMediaPhotosVideos = view.findViewById<Button>(R.id.btn_profile_media_photos_videos)
         val btnMediaFiles = view.findViewById<Button>(R.id.btn_profile_media_files)
         val btnMediaLinks = view.findViewById<Button>(R.id.btn_profile_media_links)
@@ -201,6 +204,7 @@ class ProfileScreenFlow(
                 btnEditContact,
                 btnDeleteContact,
                 btnBlock,
+                btnPostedStories,
                 btnMediaPhotosVideos,
                 btnMediaFiles,
                 btnMediaLinks,
@@ -288,6 +292,7 @@ class ProfileScreenFlow(
                     R.id.btn_profile_edit_contact -> ProfileSoftkeyAction("Edit", "Edit", { btnEditContact.performClick() })
                     R.id.btn_profile_delete_contact -> ProfileSoftkeyAction("Delete", "Delete", { btnDeleteContact.performClick() })
                     R.id.btn_profile_block_user -> ProfileSoftkeyAction("Block", "Block", { btnBlock.performClick() })
+                    R.id.btn_profile_posted_stories -> ProfileSoftkeyAction("Open", "Select", { btnPostedStories.performClick() })
                     R.id.btn_profile_media_photos_videos,
                     R.id.btn_profile_media_files,
                     R.id.btn_profile_media_links,
@@ -388,7 +393,10 @@ class ProfileScreenFlow(
                     actions.notify("🔒 Secret Chat started with ${secretChat.title}", false)
                     actions.openConversation(secretChat)
                 } else {
-                    actions.notify(err ?: "Unable to start Secret Chat", true)
+                    actions.notify(
+                        UserErrorFormatter.formatCallbackError(err, "Unable to start Secret Chat"),
+                        true,
+                    )
                 }
             }
         }
@@ -404,6 +412,14 @@ class ProfileScreenFlow(
         btnForumTopics?.setOnClickListener {
             dialogs.forumTopicDialogs().showForumTopicsMenu(chat)
         }
+        bindPostedStoriesButton(
+            btnPostedStories = btnPostedStories,
+            chat = chat,
+            binding = binding,
+            telegramManager = state.telegramManager(),
+            storiesDialogs = dialogs.storiesDialogs,
+            resolveTitle = { currentProfile?.title ?: chat.title },
+        )
 
         tvTitle.text = chat.title
         tvPremium.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
@@ -622,7 +638,10 @@ class ProfileScreenFlow(
                     actions.notify(msg, false)
                     onSaved(first, last, phone)
                 } else {
-                    actions.notify("Error saving contact: ${err ?: "Unknown"}", true)
+                    actions.notify(
+                        UserErrorFormatter.formatCallbackError(err, "Could not save contact."),
+                        true,
+                    )
                 }
             }
         }.show()
@@ -646,7 +665,10 @@ class ProfileScreenFlow(
                                 actions.notify("Contact deleted: $displayName", false)
                                 onDeleted()
                             } else {
-                                actions.notify("Error deleting contact: ${err ?: "Unknown"}", true)
+                                actions.notify(
+                                    UserErrorFormatter.formatCallbackError(err, "Could not delete contact."),
+                                    true,
+                                )
                             }
                         }
                     },
@@ -685,8 +707,36 @@ class ProfileScreenFlow(
                     onCopied = { actions.notify("Fingerprint copied", false) },
                 ).show()
             } else {
-                actions.notify(err ?: "Unable to load encryption key", true)
+                actions.notify(
+                    UserErrorFormatter.formatCallbackError(err, "Unable to load encryption key"),
+                    true,
+                )
             }
+        }
+    }
+}
+
+private fun bindPostedStoriesButton(
+    btnPostedStories: Button?,
+    chat: ChatModel,
+    binding: ProfileBinding,
+    telegramManager: TelegramManager,
+    storiesDialogs: (() -> StoriesDialogs)?,
+    resolveTitle: () -> String,
+) {
+    if (btnPostedStories == null) return
+    if (chat.isSecretChat) {
+        btnPostedStories.visibility = View.GONE
+        return
+    }
+    btnPostedStories.visibility = View.VISIBLE
+    btnPostedStories.text = btnPostedStories.context.getString(R.string.layout_view_profile_posted_stories)
+    btnPostedStories.setOnClickListener {
+        storiesDialogs?.invoke()?.showPostedStories(chat.id, resolveTitle())
+    }
+    telegramManager.fetchPostedStories(chat.id, fromStoryId = 0, limit = 1) { _, total, error ->
+        if (!binding.isUnbound && error == null && total > 0) {
+            btnPostedStories.text = btnPostedStories.context.getString(R.string.ui_profile_posted_stories_count, total)
         }
     }
 }

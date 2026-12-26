@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.model.resolveForTest
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
@@ -383,5 +384,60 @@ class TwoStepMenusTest {
         assertEquals("resetpass", recoverReq.newPassword)
         assertEquals("resethint", recoverReq.newHint)
         assertTrue(toasts.any { it.first == "Two-step password reset" && !it.second })
+    }
+
+    @Test
+    fun passwordAndRecoveryEmailPromptsStartInLowercaseWhileHintStaysCapFirst() {
+        val activity = createActivity()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        val offState = TdApi.PasswordState(false, "", false, false, null, "", 0)
+        val verifiedState = TdApi.PasswordState(true, "Hint", true, false, null, "", 0)
+        var currentState = offState
+        val menus =
+            createMenus(
+                activity,
+                handler = { req, done ->
+                    when (req) {
+                        is TdApi.GetPasswordState -> done(currentState)
+                        is TdApi.SetPassword -> done(verifiedState)
+                        is TdApi.SetRecoveryEmailAddress -> done(verifiedState)
+                        else -> done(TdApi.Error(400, "UNEXPECTED"))
+                    }
+                },
+                toasts = toasts,
+            )
+
+        // Initial setup: new password (LOWER) -> repeat password (LOWER) -> hint (CAP_FIRST) -> recovery email (LOWER)
+        menus.twoStep()
+        pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_1)
+
+        val newPassDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, newPassDialog.engine!!.currentMode)
+        submitKeypadInput("topsecret")
+
+        val repeatPassDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, repeatPassDialog.engine!!.currentMode)
+        submitKeypadInput("topsecret")
+
+        val hintDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.CAP_FIRST, hintDialog.engine!!.currentMode)
+        submitKeypadInput("My hint")
+
+        val initialEmailDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, initialEmailDialog.engine!!.currentMode)
+        submitKeypadInput("alice@example.com")
+
+        // Change recovery email flow: current password (LOWER) -> recovery email address (LOWER)
+        currentState = verifiedState
+        menus.twoStep()
+        pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_2)
+
+        val currentPassDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, currentPassDialog.engine!!.currentMode)
+        submitKeypadInput("topsecret")
+
+        val changeEmailDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, changeEmailDialog.engine!!.currentMode)
+        changeEmailDialog.dismiss()
     }
 }

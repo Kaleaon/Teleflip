@@ -10,6 +10,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSelectPolicy
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.UiText
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 
@@ -158,7 +159,7 @@ class MessageSelectionDialogs(
         manager.openSavedMessages { savedChat, error ->
             if (savedChat == null) {
                 runOnActiveUi {
-                    notify(error ?: "Could not open Saved Messages", true)
+                    notify(UserErrorFormatter.formatCallbackError(error, "Could not open Saved Messages"), true)
                 }
             } else {
                 apiProvider().forward(chat.id, savedChat.id, sortedIds) { result ->
@@ -169,7 +170,7 @@ class MessageSelectionDialogs(
                                 notify("Saved $count messages to Saved Messages", false)
                             },
                             onFailure = { err ->
-                                notify(err.message ?: "Could not save messages", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Could not save messages"), true)
                             },
                         )
                     }
@@ -194,7 +195,9 @@ class MessageSelectionDialogs(
                             runOnActiveUi {
                                 result.fold(
                                     onSuccess = { notify("Messages deleted", false) },
-                                    onFailure = { err -> notify(err.message ?: "Could not delete messages", true) },
+                                    onFailure = { err ->
+                                        notify(UserErrorFormatter.formatCallbackError(err, "Could not delete messages"), true)
+                                    },
                                 )
                             }
                         }
@@ -207,7 +210,9 @@ class MessageSelectionDialogs(
                             runOnActiveUi {
                                 result.fold(
                                     onSuccess = { notify("Messages deleted", false) },
-                                    onFailure = { err -> notify(err.message ?: "Could not delete messages", true) },
+                                    onFailure = { err ->
+                                        notify(UserErrorFormatter.formatCallbackError(err, "Could not delete messages"), true)
+                                    },
                                 )
                             }
                         }

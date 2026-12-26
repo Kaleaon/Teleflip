@@ -76,8 +76,9 @@ class KeypadInputEngine(
         )
 
     init {
-        if (isNumericOnlyInputType()) {
-            currentMode = InputMode.NUMERIC
+        when {
+            isNumericOnlyInputType() -> currentMode = InputMode.NUMERIC
+            isLowercaseDefaultInputType() -> currentMode = InputMode.LOWER
         }
         updateModeIndicator()
 
@@ -402,6 +403,21 @@ class KeypadInputEngine(
     private fun isNumericOnlyInputType(): Boolean {
         val inputClass = editText.inputType and InputType.TYPE_MASK_CLASS
         return inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE
+    }
+
+    private fun isLowercaseDefaultInputType(): Boolean {
+        val inputType = editText.inputType
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        if (inputClass != InputType.TYPE_CLASS_TEXT) return false
+        return when (inputType and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_URI,
+            -> true
+            else -> false
+        }
     }
 
     private fun canSwitchMode(): Boolean = isModeSwitchingEnabled && !isNumericOnlyInputType()

@@ -479,10 +479,23 @@
     <string name="layout_view_chat_list_channels">Channels</string>
     <string name="layout_view_chat_list_bots">Bots</string>
     <string name="layout_view_chat_list_folders">📁 Folders</string>
+    <string name="cd_view_chat_list_folders">Folders</string>
     <string name="layout_view_chat_list_archive">📦 Archive</string>
+    <string name="cd_view_chat_list_archive">Archive</string>
     <string name="layout_view_chat_list_no_chats_found">No chats found</string>
     <string name="layout_view_chat_list_press_options_to_start_a">Press [Options] to start a new chat</string>
-    <string name="layout_view_chat_list_next_unread_options_mark_all"># Next unread  ·  Options: Mark all read</string>
+    <string name="layout_view_chat_list_next_unread_options_mark_all">* Search  ·  # Next unread  ·  0 Settings</string>
+
+    <!-- dialog_schedule_datetime.xml -->
+    <string name="layout_dialog_schedule_datetime_title">Schedule Date &amp; Time</string>
+    <string name="layout_dialog_schedule_datetime_clock_badge">24H</string>
+    <string name="layout_dialog_schedule_datetime_date_label">Date (YYYYMMDD)</string>
+    <string name="layout_dialog_schedule_datetime_date_hint">20261222</string>
+    <string name="layout_dialog_schedule_datetime_time_label">Time (HHMM, 24h)</string>
+    <string name="layout_dialog_schedule_datetime_time_hint">0830</string>
+    <string name="layout_dialog_schedule_datetime_ok">OK</string>
+    <string name="layout_dialog_schedule_datetime_cancel">Cancel</string>
+    <string name="layout_dialog_schedule_datetime_hint">0–9: Enter digits • ▲/▼: Move • RSK: Back</string>
 
     <!-- view_in_call.xml -->
     <string name="layout_view_in_call_caller_avatar">Caller Avatar</string>
@@ -690,4 +703,33 @@
     <string name="layout_dialog_media_picker_show_saved_gifs">Show saved GIFs</string>
     <string name="layout_view_settings_cat_notifications_delete_synced_contacts">Delete Synced Contacts</string>
     <string name="layout_view_settings_cat_storage_media_cache_limit_2_gb">📦 Media Cache Limit: 2 GB</string>
+    <string name="layout_dialog_contacts_title">Contacts</string>
+    <string name="layout_dialog_contacts_mode">[#] abc</string>
+    <string name="layout_dialog_contacts_search_hint">Search name, @user, or phone...</string>
+    <string name="layout_dialog_contacts_add">+ Add Contact</string>
+    <string name="layout_dialog_contacts_my_qr">My QR Code</string>
+    <string name="layout_dialog_contacts_empty">No matching contacts</string>
+    <string name="layout_dialog_contacts_hint">D-pad: Move · 1-9: Open · LSK: Clear · RSK: Back</string>
+    <string name="layout_dialog_media_viewer_pause">⏸ Pause</string>
+    <string name="layout_dialog_profile_qr_title">My QR Code</string>
+    <string name="cd_dialog_profile_qr_image">Personal Telegram profile QR code</string>
+    <string name="layout_dialog_profile_qr_instruction">Scan this code with Telegram to open a chat with you.</string>
+    <string name="layout_dialog_profile_qr_no_username_title">No Username Set</string>
+    <string name="layout_dialog_profile_qr_no_username_hint">Set a Telegram username in Edit Profile to generate your personal QR code.</string>
+    <string name="layout_dialog_profile_qr_edit_profile">Edit Profile</string>
+    <string name="layout_item_contact_row_hint">Share / Chat</string>
+    <string name="layout_view_chat_conversation_search_icon">🔍</string>
+    <string name="layout_view_chat_conversation_search_counter">1 of 1</string>
+    <string name="layout_view_chat_conversation_search_prev">Prev</string>
+    <string name="cd_view_chat_conversation_search_prev">Previous match, key 4</string>
+    <string name="layout_view_chat_conversation_search_next">Next</string>
+    <string name="cd_view_chat_conversation_search_next">Next match, key 6</string>
+    <string name="layout_view_chat_conversation_search_list">List</string>
+    <string name="cd_view_chat_conversation_search_list">Open search match list</string>
+    <string name="layout_view_chat_conversation_search_close">✕</string>
+    <string name="cd_view_chat_conversation_search_close">Close search, key 9</string>
+    <string name="layout_view_profile_posted_stories">📖 Posted Stories</string>
+    <string name="layout_view_settings_cat_account_my_qr_code">📱 My QR Code</string>
+    <string name="layout_view_settings_cat_appearance_reduce_motion_off">🎞️ Reduce Motion: OFF</string>
+    <string name="layout_view_settings_cat_privacy_connected_websites">🌐 Connected Websites</string>
 </resources>

@@ -73,6 +73,21 @@
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:nextFocusUp="@id/btn_two_step"
+        android:nextFocusDown="@id/btn_connected_websites"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Connected Websites Button -->
+    <Button
+        android:id="@+id/btn_connected_websites"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_cat_privacy_connected_websites"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_active_sessions"
         android:nextFocusDown="@id/btn_blocked_users"
         android:layout_marginBottom="10dp" />
 
@@ -87,7 +102,7 @@
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
-        android:nextFocusUp="@id/btn_active_sessions"
+        android:nextFocusUp="@id/btn_connected_websites"
         android:nextFocusDown="@id/btn_passcode_lock"
         android:layout_marginBottom="10dp" />
 

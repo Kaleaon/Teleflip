@@ -163,4 +163,7 @@
     <string name="ui_mcptestdialog_stopping">Stopping…</string>
     <string name="ui_editprofiledialog_personal_channel">Personal Channel: %1$s ›</string>
     <string name="ui_groupmembersdialog_loading_more_members">Loading more members…</string>
+    <string name="ui_contacts_dialog_adapter_name">%1$s%2$s</string>
+    <string name="ui_in_chat_search_query">🔍 %1$s</string>
+    <string name="ui_profile_posted_stories_count">📖 Posted Stories (%1$d)</string>
 </resources>

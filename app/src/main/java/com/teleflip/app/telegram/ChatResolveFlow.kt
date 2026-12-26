@@ -30,7 +30,7 @@ class ChatResolveFlow(
 ) {
     fun openSavedMessages(onResult: (ChatModel?, String?) -> Unit) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ChatResolveFlow"))
             return
         }
         scope.launch {
@@ -51,7 +51,7 @@ class ChatResolveFlow(
         onResult: (ChatModel?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ChatResolveFlow"))
             return
         }
         if (authState.value !is AuthState.Ready) {
@@ -126,7 +126,7 @@ class ChatResolveFlow(
             return
         }
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ChatResolveFlow"))
             return
         }
         scope.launch {
@@ -171,7 +171,7 @@ class ChatResolveFlow(
 
         val client = tdClient()
         if (client == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ChatResolveFlow"))
             return
         }
 

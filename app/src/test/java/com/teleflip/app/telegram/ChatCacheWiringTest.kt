@@ -300,6 +300,11 @@ class ChatCacheWiringTest {
             super.saveChats(chats)
         }
 
+        override fun saveChatModels(chats: Iterable<ChatModel>) {
+            saveChatsCalls.incrementAndGet()
+            super.saveChatModels(chats)
+        }
+
         override fun enforceLimit(): Long {
             enforceLimitCalls.incrementAndGet()
             return super.enforceLimit()
@@ -353,9 +358,8 @@ class ChatCacheWiringTest {
             listOf(
                 base.copy(
                     activeChatAction = "Bob is typing...",
-                    onlineMemberCount = 19,
                     isPremium = true,
-                ),
+                ).withSecondaryMetadata { it.copy(onlineMemberCount = 19) },
             ),
         )
         manager.snapshotChatsForTesting()

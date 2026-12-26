@@ -177,6 +177,7 @@ class SettingsRenderFlow(
                 }
             }
 
+        AccessibilitySemantics.applyButtonRole(layoutProfileCard)
         layoutProfileCard?.setOnClickListener { dialogsA.contactsProfileDialogs().showEditProfileMenu() }
         btnLogout?.setOnClickListener {
             actionsA.showLogoutConfirmation(
@@ -245,6 +246,7 @@ class SettingsRenderFlow(
         onProfileViewsBound: (Button?, Button?) -> Unit,
     ) {
         val btnProfilePhoto = container.findViewById<Button>(R.id.btn_profile_photo)
+        val btnMyQrCode = container.findViewById<Button>(R.id.btn_my_qr_code)
         val btnChangePhone = container.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = container.findViewById<Button>(R.id.btn_accounts)
         val btnChatFolders = container.findViewById<Button>(R.id.btn_chat_folders)
@@ -257,6 +259,7 @@ class SettingsRenderFlow(
         }
 
         btnProfilePhoto?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfilePhotoMenu() }
+        btnMyQrCode?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfileQrDialog() }
         btnChangePhone?.setOnClickListener { dialogsA.contactsProfileDialogs().showChangePhoneFlow() }
 
         // Accounts (parity B12 slice 2): label names the active
@@ -351,6 +354,7 @@ class SettingsRenderFlow(
         val btnAccountTtl = container.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = container.findViewById<Button>(R.id.btn_two_step)
         val btnActiveSessions = container.findViewById<Button>(R.id.btn_active_sessions)
+        val btnConnectedWebsites = container.findViewById<Button>(R.id.btn_connected_websites)
         val btnBlockedUsers = container.findViewById<Button>(R.id.btn_blocked_users)
         val btnPasscodeLock = container.findViewById<Button>(R.id.btn_passcode_lock)
         val btnProxySettings = container.findViewById<Button>(R.id.btn_proxy_settings)
@@ -360,6 +364,7 @@ class SettingsRenderFlow(
         bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         btnActiveSessions?.setOnClickListener { actionsA.showActiveSessionsMenu() }
+        btnConnectedWebsites?.setOnClickListener { dialogsA.contactsProfileDialogs().showConnectedWebsitesMenu() }
         btnBlockedUsers?.setOnClickListener { dialogsA.chatMuteBlockedUsersDialogs().showBlockedUsersDialog() }
 
         fun updatePasscodeLabel() {
@@ -406,6 +411,7 @@ class SettingsRenderFlow(
         val btnTheme = container.findViewById<Button>(R.id.btn_theme)
         val btnNightMode = container.findViewById<Button>(R.id.btn_night_mode)
         val btnFontSize = container.findViewById<Button>(R.id.btn_font_size)
+        val btnReduceMotion = container.findViewById<Button>(R.id.btn_reduce_motion)
         val btnTranslationLanguage = container.findViewById<Button>(R.id.btn_translation_language)
         val btnKeypadTimeout = container.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnUndoTimeout = container.findViewById<Button>(R.id.btn_undo_timeout)
@@ -445,6 +451,8 @@ class SettingsRenderFlow(
             FontSizeApplier.storeOption(activity, next.id)
             recreateInAppearanceCategory(R.id.btn_font_size)
         }
+
+        bindReduceMotionButton(activity, btnReduceMotion, actionsA.showToast)
 
         bindTranslationLanguageButton(
             activity = activity,
@@ -576,9 +584,14 @@ class SettingsRenderFlow(
         }
         // On-device voice model (parity B10 slice 2): label carries
         // the download state; selecting downloads/cancels/manages it.
-        btnVoiceModel?.text = dialogsA.voiceModelSettings().settingsLabel()
+        val voiceModel = dialogsA.voiceModelSettings()
+        btnVoiceModel?.text = voiceModel.settingsLabel()
+        if (btnVoiceModel != null) {
+            binding.onUnbindVoiceModel = { voiceModel.detachLabelUpdater() }
+            voiceModel.refreshModelState { label -> btnVoiceModel.text = label }
+        }
         btnVoiceModel?.setOnClickListener {
-            dialogsA.voiceModelSettings().onSettingsClick { label -> btnVoiceModel.text = label }
+            voiceModel.onSettingsClick { label -> btnVoiceModel.text = label }
         }
     }
 
@@ -688,7 +701,7 @@ class SettingsRenderFlow(
         btnSave?.setOnClickListener { doSave() }
 
         bindMcpSpeechServerButton(btnMcpSettings, binding)
-        bindMcpControlButton(btnMcpControl, binding)
+        bindMcpControlButton(activity, btnMcpControl, binding) { actionsB.ensureMcpControlHostRegistered() }
     }
 
     private fun bindMcpSpeechServerButton(
@@ -721,40 +734,6 @@ class SettingsRenderFlow(
                 onChanged = { updateMcpLabel() },
                 onOpenSpeechTest = { actionsB.showMcpTestDialog() },
             ).show()
-        }
-    }
-
-    private fun bindMcpControlButton(
-        btnMcpControl: Button?,
-        binding: SettingsBinding,
-    ) {
-        fun updateMcpControlLabel() {
-            btnMcpControl?.text =
-                when {
-                    !McpControlState.isActive || !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
-                    McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
-                    McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
-                    else -> "\uD83D\uDD79 MCP Controls: On, connecting"
-                }
-        }
-        updateMcpControlLabel()
-        btnMcpControl?.setOnClickListener {
-            binding.mcpControlDialog?.let { existing ->
-                if (existing.isShowing) existing.dismiss()
-            }
-            val dialog =
-                McpControlDialog(
-                    context = activity,
-                    onChanged = { updateMcpControlLabel() },
-                    onBeforeEnable = { actionsB.ensureMcpControlHostRegistered() },
-                )
-            dialog.setOnDismissListener {
-                if (binding.mcpControlDialog == dialog) {
-                    binding.mcpControlDialog = null
-                }
-            }
-            binding.mcpControlDialog = dialog
-            dialog.show()
         }
     }
 
@@ -850,6 +829,34 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindReduceMotionButton(
+    activity: AppCompatActivity,
+    btnReduceMotion: Button?,
+    showToast: (String, Boolean) -> Unit,
+) {
+    updateReduceMotionButton(
+        btnReduceMotion,
+        com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity),
+    )
+    btnReduceMotion?.setOnClickListener {
+        val newState = !com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity)
+        com.teleflip.app.media.AnimationMotionPolicy.setReduceMotionEnabled(activity, newState)
+        updateReduceMotionButton(btnReduceMotion, newState)
+        showToast(
+            if (newState) "Reduce Motion enabled" else "Reduce Motion disabled",
+            false,
+        )
+    }
+}
+
+private fun updateReduceMotionButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text = if (enabled) "🎞️ Reduce Motion: ON" else "🎞️ Reduce Motion: OFF"
+    applySettingsSwitch(button, enabled, "Reduce Motion")
 }
 
 private fun bindDeleteSyncedContactsButton(
@@ -1207,5 +1214,41 @@ private fun bindArchiveMuteNonContactsButton(
                 }
             },
         )
+    }
+}
+
+private fun bindMcpControlButton(
+    activity: AppCompatActivity,
+    btnMcpControl: Button?,
+    binding: SettingsBinding,
+    ensureMcpControlHostRegistered: () -> Unit,
+) {
+    fun updateMcpControlLabel() {
+        btnMcpControl?.text =
+            when {
+                !McpControlState.isActive || !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
+                McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
+                McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
+                else -> "\uD83D\uDD79 MCP Controls: On, connecting"
+            }
+    }
+    updateMcpControlLabel()
+    btnMcpControl?.setOnClickListener {
+        binding.mcpControlDialog?.let { existing ->
+            if (existing.isShowing) existing.dismiss()
+        }
+        val dialog =
+            McpControlDialog(
+                context = activity,
+                onChanged = { updateMcpControlLabel() },
+                onBeforeEnable = ensureMcpControlHostRegistered,
+            )
+        dialog.setOnDismissListener {
+            if (binding.mcpControlDialog == dialog) {
+                binding.mcpControlDialog = null
+            }
+        }
+        binding.mcpControlDialog = dialog
+        dialog.show()
     }
 }

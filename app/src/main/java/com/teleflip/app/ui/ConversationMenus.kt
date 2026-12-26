@@ -2,18 +2,23 @@ package com.teleflip.app.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
+import com.teleflip.app.media.MediaStoreMediaScanner
+import com.teleflip.app.media.PickedMediaItem
 import com.teleflip.app.media.RecentAttachmentScanner
+import com.teleflip.app.media.stagePickedMediaPath
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.UiText
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.report.CoroutineFailureHandler
+import com.teleflip.app.storage.LegacyPublicStorage
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
@@ -75,8 +80,23 @@ class ConversationMenus(
     private val starsTopUpRecovery: (() -> StarsTopUpRecoveryCoordinator)? = null,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
-    internal var scanRecentAttachments: suspend (List<File?>, Set<String>?) -> List<File> = { dirs, allowedExts ->
+    private val defaultLegacyAttachmentScanner: suspend (List<File?>, Set<String>?) -> List<File> = { dirs, allowedExts ->
         RecentAttachmentScanner.scanRecentFiles(roots = dirs, allowedExtensions = allowedExts)
+    }
+
+    internal var scanRecentAttachments: suspend (List<File?>, Set<String>?) -> List<File> =
+        defaultLegacyAttachmentScanner
+
+    internal var scanRecentMediaStoreAttachments: suspend (Boolean, Set<String>?) -> List<PickedMediaItem> = { isPhoto, allowedExts ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (isPhoto) {
+                MediaStoreMediaScanner.scanRecentImages(activity, allowedExts)
+            } else {
+                MediaStoreMediaScanner.scanRecentDocuments(activity, allowedExts)
+            }
+        } else {
+            emptyList()
+        }
     }
 
     private val paidReactionMenus by lazy {
@@ -172,7 +192,7 @@ class ConversationMenus(
                 // Downloads pictures get previews too.
                 scanEntries = { ImageBrowserDialog.scanDeviceImages(activity) },
                 onPickImage = { entry ->
-                    showPhotoSendOptions(chat, entry.path, entry.name, caption)
+                    showPhotoSendOptions(chat, PickedMediaItem.fromImageEntry(entry), caption)
                 },
                 onBrowseSystem = {
                     try {
@@ -184,18 +204,6 @@ class ConversationMenus(
             ).show()
             return
         }
-        val searchDirs =
-            if (isPhoto) {
-                listOf(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                )
-            } else {
-                listOf(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
-                )
-            }
         val allowedExts = if (isPhoto) setOf("jpg", "jpeg", "png", "webp", "gif") else null
         val browseOption = buildBrowseSystemOption(isPhoto, isSticker)
         val caption = views.etComposeInput()?.text?.toString()?.trim().orEmpty()
@@ -207,9 +215,9 @@ class ConversationMenus(
         dialog.show()
         scanJob =
             activity.lifecycleScope.launch(CoroutineFailureHandler.handler("ConversationMenus")) {
-                val recentFiles =
+                val recentItems =
                     withContext(Dispatchers.IO) {
-                        scanRecentAttachments(searchDirs, allowedExts)
+                        loadRecentAttachments(isPhoto, allowedExts)
                     }
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
                 val updated =
@@ -219,10 +227,20 @@ class ConversationMenus(
                         isSticker = isSticker,
                         caption = caption,
                         browseOption = browseOption,
-                        recentFiles = recentFiles,
+                        recentItems = recentItems,
                     )
                 dialog.updateOptions(updated, preserveFocus = true)
             }
+    }
+
+    private suspend fun loadRecentAttachments(
+        isPhoto: Boolean,
+        allowedExts: Set<String>?,
+    ): List<PickedMediaItem> {
+        if (scanRecentAttachments === defaultLegacyAttachmentScanner && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return scanRecentMediaStoreAttachments(isPhoto, allowedExts)
+        }
+        return scanRecentAttachments(legacyAttachmentDirs(isPhoto), allowedExts).map(PickedMediaItem::fromFile)
     }
 
     private fun buildBrowseSystemOption(
@@ -248,30 +266,32 @@ class ConversationMenus(
         isSticker: Boolean,
         caption: String,
         browseOption: MenuOption,
-        recentFiles: List<File>,
+        recentItems: List<PickedMediaItem>,
     ): List<MenuOption> {
         val options = mutableListOf(browseOption)
-        recentFiles.forEach { file ->
-            val label = if (isPhoto) "📷 ${file.name}" else "📄 ${file.name}"
+        recentItems.forEach { item ->
+            val label = if (isPhoto) "📷 ${item.name}" else "📄 ${item.name}"
             options.add(
                 MenuOption(options.size + 1, label) {
                     if (isSticker) {
                         confirmPaidSend(chat) { paidStarCount ->
-                            telegramManager.sendLocalSticker(
-                                chat.id,
-                                file.absolutePath,
-                                host.activeReplyMessageId(),
-                                paidMessageStarCount = paidStarCount,
-                            )
-                            if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                            if (caption.isNotEmpty()) {
-                                views.etComposeInput()?.setText("")
+                            stagePickedMediaPath(activity, "ConversationMenus", item, notify) { localPath ->
+                                telegramManager.sendLocalSticker(
+                                    chat.id,
+                                    localPath,
+                                    host.activeReplyMessageId(),
+                                    paidMessageStarCount = paidStarCount,
+                                )
+                                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                                if (caption.isNotEmpty()) {
+                                    views.etComposeInput()?.setText("")
+                                }
                             }
                         }
                     } else if (isPhoto) {
-                        showPhotoSendOptions(chat, file.absolutePath, file.name, caption)
+                        showPhotoSendOptions(chat, item, caption)
                     } else {
-                        showDocumentSendOptions(chat, file.absolutePath, file.name, caption)
+                        showDocumentSendOptions(chat, item, caption)
                     }
                 },
             )
@@ -281,28 +301,29 @@ class ConversationMenus(
 
     private fun showPhotoSendOptions(
         chat: ChatModel,
-        filePath: String,
-        fileName: String,
+        item: PickedMediaItem,
         caption: String,
     ) {
         val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
             confirmPaidSend(chat) { paidStarCount ->
-                telegramManager.sendPhoto(
-                    chat.id,
-                    filePath,
-                    caption,
-                    disableNotification = selection.disableNotification,
-                    schedulingState = selection.schedulingState,
-                    hasSpoiler = selection.hasSpoiler,
-                    replyToMessageId = host.activeReplyMessageId(),
-                    isViewOnce = selection.isViewOnce,
-                    paidMessageStarCount = paidStarCount,
-                    showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                )
-                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                notify(formatMediaDeliveryToast("photo", fileName, selection), false)
-                if (caption.isNotEmpty()) {
-                    views.etComposeInput()?.setText("")
+                stagePickedMediaPath(activity, "ConversationMenus", item, notify) { filePath ->
+                    telegramManager.sendPhoto(
+                        chat.id,
+                        filePath,
+                        caption,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                        hasSpoiler = selection.hasSpoiler,
+                        replyToMessageId = host.activeReplyMessageId(),
+                        isViewOnce = selection.isViewOnce,
+                        paidMessageStarCount = paidStarCount,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                    )
+                    if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                    notify(formatMediaDeliveryToast("photo", item.name, selection), false)
+                    if (caption.isNotEmpty()) {
+                        views.etComposeInput()?.setText("")
+                    }
                 }
             }
         }
@@ -343,25 +364,26 @@ class ConversationMenus(
 
     private fun showDocumentSendOptions(
         chat: ChatModel,
-        filePath: String,
-        fileName: String,
+        item: PickedMediaItem,
         caption: String,
     ) {
         val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
             confirmPaidSend(chat) { paidStarCount ->
-                telegramManager.sendDocument(
-                    chat.id,
-                    filePath,
-                    caption,
-                    disableNotification = selection.disableNotification,
-                    schedulingState = selection.schedulingState,
-                    replyToMessageId = host.activeReplyMessageId(),
-                    paidMessageStarCount = paidStarCount,
-                )
-                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                notify(formatMediaDeliveryToast("document", fileName, selection), false)
-                if (caption.isNotEmpty()) {
-                    views.etComposeInput()?.setText("")
+                stagePickedMediaPath(activity, "ConversationMenus", item, notify) { filePath ->
+                    telegramManager.sendDocument(
+                        chat.id,
+                        filePath,
+                        caption,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                        replyToMessageId = host.activeReplyMessageId(),
+                        paidMessageStarCount = paidStarCount,
+                    )
+                    if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                    notify(formatMediaDeliveryToast("document", item.name, selection), false)
+                    if (caption.isNotEmpty()) {
+                        views.etComposeInput()?.setText("")
+                    }
                 }
             }
         }
@@ -681,3 +703,10 @@ class ConversationMenus(
         OptionsMenuDialog(activity, "Call ${chat.title}", options).show()
     }
 }
+
+private fun legacyAttachmentDirs(isPhoto: Boolean): List<File?> =
+    if (isPhoto) {
+        LegacyPublicStorage.publicDirectories(Environment.DIRECTORY_DCIM, Environment.DIRECTORY_PICTURES)
+    } else {
+        LegacyPublicStorage.publicDirectories(Environment.DIRECTORY_DOWNLOADS, Environment.DIRECTORY_DOCUMENTS)
+    }

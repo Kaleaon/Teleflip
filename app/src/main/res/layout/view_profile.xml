@@ -425,8 +425,23 @@
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:nextFocusUp="@id/btn_profile_delete_contact"
-            android:nextFocusDown="@id/btn_profile_media_photos_videos"
+            android:nextFocusDown="@id/btn_profile_posted_stories"
             android:visibility="gone"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_posted_stories"
+            style="@style/Widget.TeleFlip.Button.Action44"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/layout_view_profile_posted_stories"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_block_user"
+            android:nextFocusDown="@id/btn_profile_media_photos_videos"
             android:layout_marginBottom="6dp" />
 
         <!-- Shared Media Section -->
@@ -452,7 +467,7 @@
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
-            android:nextFocusUp="@id/btn_profile_block_user"
+            android:nextFocusUp="@id/btn_profile_posted_stories"
             android:nextFocusDown="@id/btn_profile_media_files"
             android:layout_marginBottom="6dp" />
 

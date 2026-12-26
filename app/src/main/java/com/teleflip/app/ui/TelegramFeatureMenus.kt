@@ -264,7 +264,7 @@ class TelegramFeatureMenus(
                             (message.schedulingState as? TdApi.MessageSchedulingStateSendAtDate)?.sendDate?.let {
                                 DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.toLong() * 1000))
                             } ?: "When online"
-                        val text = (message.content as? TdApi.MessageText)?.text?.text ?: "Media message"
+                        val text = scheduledMessageSummary(message)
                         MenuOption(
                             index + 1,
                             UiText.resource(
@@ -283,37 +283,78 @@ class TelegramFeatureMenus(
         chat: ChatModel,
         message: TdApi.Message,
     ) {
-        menu(
-            "Scheduled message",
-            listOf(
-                MenuOption(1, UiText.resource(R.string.menu_telegram_feature_menus_send_now)) {
-                    confirm("Send now?", "This message will be sent immediately") {
-                        api.reschedule(chat.id, message.id, null) {
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_send_now)) {
+                confirm("Send now?", "This message will be sent immediately") {
+                    api.reschedule(chat.id, message.id, null) {
+                        display(it) {
+                            notify("Message released for sending", false)
+                            scheduled(chat)
+                        }
+                    }
+                }
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_change_time)) {
+                showSharedScheduleTimePickerMenu(
+                    activity = activity,
+                    chat = chat,
+                    notify = notify,
+                    timeoutMs = manager.keypadTimeoutMs,
+                ) { state ->
+                    api.reschedule(chat.id, message.id, state) {
+                        display(it) {
+                            notify("Schedule time updated", false)
+                            scheduled(chat)
+                        }
+                    }
+                }
+            },
+        )
+        val content = message.content
+        if (content is TdApi.MessageText) {
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_edit_text)) {
+                    input("Edit text", content.text?.text.orEmpty()) { updatedText ->
+                        if (updatedText.trim().isEmpty()) {
+                            notify("Message text cannot be empty", true)
+                            return@input
+                        }
+                        manager.editMessageText(chat.id, message.id, updatedText) { ok ->
+                            if (ok) {
+                                notify("Scheduled message updated", false)
+                                scheduled(chat)
+                            } else {
+                                notify("Could not update scheduled message", true)
+                            }
+                        }
+                    }
+                },
+            )
+        } else if (isCaptionableScheduledContent(content)) {
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_edit_caption)) {
+                    input("Edit caption", scheduledContentCaption(content).orEmpty()) { updatedCaption ->
+                        api.editCaption(chat.id, message.id, updatedCaption) {
                             display(it) {
-                                notify("Message released for sending", false)
+                                notify("Caption updated", false)
                                 scheduled(chat)
                             }
                         }
                     }
                 },
-                MenuOption(2, UiText.resource(R.string.menu_telegram_feature_menus_change_time)) {
-                    input("Send in how many minutes?", "60", numeric = true) { minutes ->
-                        val delay = minutes.trim().toLongOrNull()
-                        val date = System.currentTimeMillis() / 1000 + (delay ?: 0) * 60
-                        if (delay == null || delay !in 1..525600 || date > Int.MAX_VALUE) {
-                            notify("Enter 1–525600 minutes", true)
-                        } else {
-                            api.reschedule(chat.id, message.id, TdApi.MessageSchedulingStateSendAtDate(date.toInt(), 0)) { display(it) { scheduled(chat) } }
-                        }
-                    }
-                },
-                MenuOption(3, UiText.resource(R.string.menu_telegram_feature_menus_delete_scheduled_message)) {
-                    confirm("Delete scheduled message?", "It will not be sent") {
-                        manager.deleteSelectedMessages(chat.id, longArrayOf(message.id), false) { display(it) { scheduled(chat) } }
-                    }
-                },
-            ),
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_delete_scheduled_message)) {
+                confirm("Delete scheduled message?", "It will not be sent") {
+                    manager.deleteSelectedMessages(chat.id, longArrayOf(message.id), false) { display(it) { scheduled(chat) } }
+                }
+            },
         )
+        menu("Scheduled message", options)
     }
 
     fun contactPicker(chatId: Long) {
@@ -727,3 +768,37 @@ class TelegramFeatureMenus(
 
     fun twoStep() = twoStepMenus.open()
 }
+
+internal fun scheduledMessageSummary(message: TdApi.Message): String =
+    when (val content = message.content) {
+        is TdApi.MessageText -> content.text?.text.orEmpty().ifBlank { "Message" }
+        is TdApi.MessagePhoto -> content.caption?.text.orEmpty().ifBlank { "Photo" }
+        is TdApi.MessageVideo -> content.caption?.text.orEmpty().ifBlank { "Video" }
+        is TdApi.MessageDocument -> content.caption?.text.orEmpty().ifBlank { "Document" }
+        is TdApi.MessageAnimation -> content.caption?.text.orEmpty().ifBlank { "GIF" }
+        is TdApi.MessageAudio -> content.caption?.text.orEmpty().ifBlank { "Audio" }
+        is TdApi.MessageVoiceNote -> content.caption?.text.orEmpty().ifBlank { "Voice note" }
+        is TdApi.MessagePaidMedia -> content.caption?.text.orEmpty().ifBlank { "Media message" }
+        else -> "Media message"
+    }
+
+internal fun isCaptionableScheduledContent(content: TdApi.MessageContent?): Boolean =
+    content is TdApi.MessagePhoto ||
+        content is TdApi.MessageVideo ||
+        content is TdApi.MessageDocument ||
+        content is TdApi.MessageAnimation ||
+        content is TdApi.MessageAudio ||
+        content is TdApi.MessageVoiceNote ||
+        content is TdApi.MessagePaidMedia
+
+internal fun scheduledContentCaption(content: TdApi.MessageContent?): String? =
+    when (content) {
+        is TdApi.MessagePhoto -> content.caption?.text
+        is TdApi.MessageVideo -> content.caption?.text
+        is TdApi.MessageDocument -> content.caption?.text
+        is TdApi.MessageAnimation -> content.caption?.text
+        is TdApi.MessageAudio -> content.caption?.text
+        is TdApi.MessageVoiceNote -> content.caption?.text
+        is TdApi.MessagePaidMedia -> content.caption?.text
+        else -> null
+    }

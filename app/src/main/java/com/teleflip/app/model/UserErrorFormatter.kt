@@ -71,4 +71,22 @@ object UserErrorFormatter {
             fallback = fallback,
         )
     }
+
+    /**
+     * Defensive alert-sink guard: only translates messages containing residual
+     * technical markers (TDLib, TdApi, uppercase protocol tokens, etc.) so
+     * legitimate plain-language validation prompts stay unchanged.
+     */
+    fun sanitizeErrorAlert(
+        message: String,
+        fallback: String = DEFAULT_FALLBACK,
+    ): String {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return fallback
+        return if (TdlibErrorPolicy.isRawTechnicalMessage(trimmed)) {
+            TdlibErrorPolicy.formatUserError(code = 0, message = trimmed, fallback = fallback)
+        } else {
+            message
+        }
+    }
 }

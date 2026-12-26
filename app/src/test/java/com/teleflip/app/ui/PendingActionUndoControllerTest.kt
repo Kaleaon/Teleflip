@@ -350,4 +350,101 @@ class PendingActionUndoControllerTest {
             assertEquals("Archived Updates (15s). Undo available.", controller.state.value?.initialAnnouncement)
             controller.undo()
         }
+
+    @Test
+    fun deleteMessageHidesMessageCountsDownFiveSecondsThenCommits() =
+        runTest {
+            val committed = mutableListOf<PendingUndoAction>()
+            val undone = mutableListOf<PendingUndoAction>()
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = { committed.add(it) },
+                    onUndo = { undone.add(it) },
+                )
+
+            val action = PendingUndoAction.DeleteMessage(chatId = 901L, messageId = 55L)
+            controller.schedule(action)
+
+            assertTrue(controller.isMessageHidden(901L, 55L))
+            assertFalse(controller.isMessageHidden(901L, 56L))
+            assertFalse(controller.isMessageHidden(902L, 55L))
+            assertEquals(55L, controller.hiddenMessageIdForChat(901L))
+            assertNull(controller.hiddenMessageIdForChat(902L))
+            assertEquals("Deleting message in 5s", controller.state.value?.bannerText)
+            assertEquals("Deleting message in 5s. Undo available.", controller.state.value?.initialAnnouncement)
+
+            advanceTimeBy(4_000L)
+            runCurrent()
+            assertEquals(1, controller.state.value?.remainingSeconds)
+            assertTrue(committed.isEmpty())
+
+            advanceTimeBy(1_000L)
+            runCurrent()
+            assertNull(controller.state.value)
+            assertFalse(controller.isMessageHidden(901L, 55L))
+            assertNull(controller.hiddenMessageIdForChat(901L))
+            assertEquals(listOf(action), committed)
+            assertTrue(undone.isEmpty())
+        }
+
+    @Test
+    fun undoDeleteMessageCancelsCommitAndRestoresVisibility() =
+        runTest {
+            val committed = mutableListOf<PendingUndoAction>()
+            val undone = mutableListOf<PendingUndoAction>()
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = { committed.add(it) },
+                    onUndo = { undone.add(it) },
+                )
+
+            val action = PendingUndoAction.DeleteMessage(chatId = 905L, messageId = 77L)
+            controller.schedule(action)
+            assertTrue(controller.isMessageHidden(905L, 77L))
+
+            advanceTimeBy(2_000L)
+            runCurrent()
+            val cancelled = controller.undo()
+
+            assertEquals(action, cancelled)
+            assertNull(controller.state.value)
+            assertFalse(controller.isMessageHidden(905L, 77L))
+            assertNull(controller.hiddenMessageIdForChat(905L))
+            assertEquals(listOf(action), undone)
+
+            advanceTimeBy(10_000L)
+            runCurrent()
+            assertTrue(committed.isEmpty())
+        }
+
+    @Test
+    fun manualModeDeleteMessageOmitsSecondsAndSupportsUndo() =
+        runTest {
+            val committed = mutableListOf<PendingUndoAction>()
+            val undone = mutableListOf<PendingUndoAction>()
+            val controller =
+                PendingActionUndoController(
+                    scope = this,
+                    onCommit = { committed.add(it) },
+                    onUndo = { undone.add(it) },
+                    countdownSecondsProvider = { null },
+                )
+
+            val action = PendingUndoAction.DeleteMessage(chatId = 910L, messageId = 88L)
+            controller.schedule(action)
+
+            assertEquals("Deleting message", controller.state.value?.bannerText)
+            assertEquals("Deleting message. Confirm or undo.", controller.state.value?.initialAnnouncement)
+            assertTrue(controller.isMessageHidden(910L, 88L))
+
+            advanceTimeBy(60_000L)
+            runCurrent()
+            assertTrue(committed.isEmpty())
+
+            assertEquals(action, controller.undo())
+            assertEquals(listOf(action), undone)
+            assertFalse(controller.isMessageHidden(910L, 88L))
+        }
 }

@@ -38,10 +38,14 @@ class TgsDecoder(
             return decodeStaticFrame(composition, options, staticBounds.first, staticBounds.second)
         }
 
+        val reduceMotion = options?.context?.let { AnimationMotionPolicy.shouldReduceMotion(it) } == true
         val drawable =
             LottieDrawable().apply {
                 setComposition(composition)
-                repeatCount = ValueAnimator.INFINITE
+                repeatCount = if (reduceMotion) 0 else ValueAnimator.INFINITE
+                if (reduceMotion) {
+                    progress = 0f
+                }
             }
         return DecodeResult(drawable, false)
     }

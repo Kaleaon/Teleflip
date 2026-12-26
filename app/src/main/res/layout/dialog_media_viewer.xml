@@ -426,6 +426,21 @@
                     android:visibility="gone" />
 
                 <Button
+                    android:id="@+id/btn_anim_play_pause"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="60dp"
+                    android:text="@string/layout_dialog_media_viewer_pause"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:layout_marginEnd="4dp"
+                    android:visibility="gone" />
+
+                <Button
                     android:id="@+id/btn_zoom_in"
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"

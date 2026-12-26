@@ -17,6 +17,21 @@
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:nextFocusUp="@id/btn_profile_photo"
+        android:nextFocusDown="@id/btn_my_qr_code"
+        android:layout_marginBottom="10dp" />
+
+    <!-- My QR Code Button -->
+    <Button
+        android:id="@+id/btn_my_qr_code"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_cat_account_my_qr_code"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_profile_photo"
         android:nextFocusDown="@id/btn_change_phone"
         android:layout_marginBottom="10dp" />
 
@@ -31,7 +46,7 @@
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
-        android:nextFocusUp="@id/btn_profile_photo"
+        android:nextFocusUp="@id/btn_my_qr_code"
         android:nextFocusDown="@id/btn_accounts"
         android:layout_marginBottom="10dp" />
 

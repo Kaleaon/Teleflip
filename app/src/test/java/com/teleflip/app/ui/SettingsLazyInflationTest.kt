@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewStub
 import android.widget.Button
+import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
@@ -31,6 +32,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -241,13 +243,22 @@ class SettingsLazyInflationTest {
             activity.telegramManager.setAuthStateForTesting(AuthState.WaitPhoneNumber())
             ShadowLooper.idleMainLooper()
 
-            val leftSoftkey = activity.findViewById<View>(R.id.tv_softkey_left)
-            assertNotNull(leftSoftkey)
-            leftSoftkey.performClick()
+            val tvLeftLogin = activity.findViewById<TextView>(R.id.tv_softkey_left)
+            assertEquals("Options", tvLeftLogin.text.toString())
+            tvLeftLogin.performClick()
             ShadowLooper.idleMainLooper()
 
-            val optionsDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as OptionsMenuDialog
-            optionsDialog.onKeyDown(android.view.KeyEvent.KEYCODE_3, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_3))
+            val optionsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+            assertNotNull("Options softkey must open OptionsMenuDialog", optionsDialog)
+            val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
+            optionsField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val options = optionsField.get(optionsDialog) as List<MenuOption>
+            val apiOption =
+                options.firstOrNull { (it.titleText?.resolve(activity) ?: it.title) == "API Credentials & Settings" }
+            assertNotNull("Login Options menu must include API Credentials & Settings", apiOption)
+            optionsDialog?.dismiss()
+            apiOption!!.action()
             ShadowLooper.idleMainLooper()
 
             assertEquals(Screen.SETTINGS, activity.currentScreen)

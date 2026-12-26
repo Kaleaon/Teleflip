@@ -6,7 +6,6 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MessageModel
-import com.teleflip.app.storage.CachedChat
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheLimits
 import com.teleflip.app.storage.ChatCacheStore
@@ -361,7 +360,7 @@ class ChatCacheFlow(
         if (!shouldWrite) return
         try {
             val store = chatCacheStore(slot)
-            store.saveChats(currentChats.asSequence().map { CachedChat.fromModel(it) })
+            store.saveChatModels(currentChats)
             onSnapshotSuccess()
             if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slot) {
                 lastSavedChatListFingerprint = fingerprint

@@ -145,6 +145,7 @@ class StoriesFlow(
                         canSetPrivacySettings = story.canSetPrivacySettings,
                         privacy = privacyOf(story.privacySettings),
                         privacyExceptUserIds = exceptUserIdsOf(story.privacySettings),
+                        privacySelectedUserIds = selectedUserIdsOf(story.privacySettings),
                         // Slice 554: gates the Story
                         // Actions album picker.
                         canBeAddedToAlbum = story.canBeAddedToAlbum,
@@ -179,12 +180,13 @@ class StoriesFlow(
                 }
         }
 
-    /** Coarse audience of [settings] (slice 553); null = selected users / unknown. */
+    /** Coarse audience of [settings] (slice 553); null = unknown. */
     private fun privacyOf(settings: TdApi.StoryPrivacySettings?): StorySummary.PostPrivacy? =
         when (settings) {
             is TdApi.StoryPrivacySettingsEveryone -> StorySummary.PostPrivacy.EVERYONE
             is TdApi.StoryPrivacySettingsContacts -> StorySummary.PostPrivacy.CONTACTS
             is TdApi.StoryPrivacySettingsCloseFriends -> StorySummary.PostPrivacy.CLOSE_FRIENDS
+            is TdApi.StoryPrivacySettingsSelectedUsers -> StorySummary.PostPrivacy.SELECTED_USERS
             else -> null
         }
 
@@ -193,6 +195,13 @@ class StoriesFlow(
         when (settings) {
             is TdApi.StoryPrivacySettingsEveryone -> settings.exceptUserIds?.toList().orEmpty()
             is TdApi.StoryPrivacySettingsContacts -> settings.exceptUserIds?.toList().orEmpty()
+            else -> emptyList()
+        }
+
+    /** Selected user ids of [settings], carried so privacy editing can pre-select them. */
+    private fun selectedUserIdsOf(settings: TdApi.StoryPrivacySettings?): List<Long> =
+        when (settings) {
+            is TdApi.StoryPrivacySettingsSelectedUsers -> settings.userIds?.toList().orEmpty()
             else -> emptyList()
         }
 
@@ -258,10 +267,24 @@ class StoriesFlow(
         caption: String,
         privacy: StorySummary.PostPrivacy,
         callback: (Boolean, String?) -> Unit,
+    ) = postStory(filePath, kind, caption, StorySummary.PostOptions(privacy = privacy), callback)
+
+    fun postStory(
+        filePath: String,
+        kind: StorySummary.StoryKind,
+        caption: String,
+        options: StorySummary.PostOptions,
+        callback: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
             launchDeleteStoryFile(filePath)
-            callback(false, "TDLib is not initialized")
+            callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
+            return
+        }
+        val selectedIds = options.selectedUserIds.distinct()
+        if (options.privacy == StorySummary.PostPrivacy.SELECTED_USERS && selectedIds.isEmpty()) {
+            launchDeleteStoryFile(filePath)
+            callback(false, "Select at least one person")
             return
         }
         scope.launch {
@@ -291,17 +314,11 @@ class StoriesFlow(
                         chatId = saved.id
                         this.content = content
                         this.caption = TdApi.FormattedText(caption, emptyArray())
-                        privacySettings =
-                            when (privacy) {
-                                StorySummary.PostPrivacy.EVERYONE ->
-                                    TdApi.StoryPrivacySettingsEveryone(longArrayOf())
-                                StorySummary.PostPrivacy.CONTACTS ->
-                                    TdApi.StoryPrivacySettingsContacts(longArrayOf())
-                                StorySummary.PostPrivacy.CLOSE_FRIENDS ->
-                                    TdApi.StoryPrivacySettingsCloseFriends()
-                            }
+                        privacySettings = buildStoryPrivacySettings(options.privacy, emptyList(), selectedIds)
                         albumIds = intArrayOf()
-                        activePeriod = StorySummary.STORY_TTL_SECONDS
+                        activePeriod = options.normalizedPeriodSeconds()
+                        isPostedToChatPage = options.isPostedToChatPage
+                        protectContent = options.protectContent
                     },
                 )
                 loadActiveStories()
@@ -386,7 +403,7 @@ class StoriesFlow(
         storyId: Int,
         callback: (Boolean, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        if (!hasClient()) return callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 sendQuery(TdApi.DeleteStory(chatId, storyId))
@@ -409,7 +426,7 @@ class StoriesFlow(
         isPostedToChatPage: Boolean,
         callback: (Boolean, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        if (!hasClient()) return callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 sendQuery(TdApi.ToggleStoryIsPostedToChatPage(chatId, storyId, isPostedToChatPage))
@@ -432,30 +449,17 @@ class StoriesFlow(
         storyId: Int,
         privacy: StorySummary.PostPrivacy,
         exceptUserIds: List<Long>,
+        selectedUserIds: List<Long> = emptyList(),
         callback: (Boolean, String?) -> Unit,
-    ) {
-        if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
-            return
-        }
-        scope.launch {
-            try {
-                val settings =
-                    when (privacy) {
-                        StorySummary.PostPrivacy.EVERYONE ->
-                            TdApi.StoryPrivacySettingsEveryone(exceptUserIds.toLongArray())
-                        StorySummary.PostPrivacy.CONTACTS ->
-                            TdApi.StoryPrivacySettingsContacts(exceptUserIds.toLongArray())
-                        StorySummary.PostPrivacy.CLOSE_FRIENDS ->
-                            TdApi.StoryPrivacySettingsCloseFriends()
-                    }
-                sendQuery(TdApi.SetStoryPrivacySettings(storyId, settings))
-                withContext(Dispatchers.Main) { callback(true, null) }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not change story privacy") }
-            }
-        }
-    }
+    ) = setStoryPrivacyImpl(scope, hasClient, sendQuery, SetStoryPrivacyRequest(storyId, privacy, exceptUserIds, selectedUserIds, callback))
+
+    /** Forward an eligible story into [targetChatId] via [TdApi.InputMessageStory]. */
+    fun forwardStory(
+        targetChatId: Long,
+        storyPosterChatId: Long,
+        storyId: Int,
+        callback: (Boolean, String?) -> Unit,
+    ) = forwardStoryImpl(scope, hasClient, sendQuery, targetChatId, storyPosterChatId, storyId, callback)
 
     /**
      * Slice 554: story albums for [chatId] via
@@ -466,7 +470,7 @@ class StoriesFlow(
         chatId: Long,
         callback: (List<StorySummary.StoryAlbumChoice>, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(emptyList(), "TDLib is not initialized")
+        if (!hasClient()) return callback(emptyList(), TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 val albums = (sendQuery(TdApi.GetChatStoryAlbums(chatId)) as TdApi.StoryAlbums).albums.orEmpty()
@@ -514,13 +518,29 @@ class StoriesFlow(
         fetchStoryPage(request, "Could not load archived stories", callback)
     }
 
+    /**
+     * Paged posted/pinned stories on a user or channel profile via
+     * [TdApi.GetChatPostedToChatPageStories].
+     */
+    fun fetchPostedStories(
+        chatId: Long,
+        fromStoryId: Int = 0,
+        limit: Int = ALBUM_STORY_PAGE_SIZE,
+        callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
+    ) {
+        if (fromStoryId < 0) return callback(emptyList(), 0, "Posted stories page is invalid")
+        val cappedLimit = limit.coerceIn(1, ALBUM_STORY_PAGE_SIZE)
+        val request = TdApi.GetChatPostedToChatPageStories(chatId, fromStoryId, cappedLimit)
+        fetchStoryPage(request, "Could not load posted stories", callback)
+    }
+
     /** Slice 561: shared album/archive page fetch + mapping. */
     private fun fetchStoryPage(
         request: TdApi.Function<*>,
         failure: String,
         callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(emptyList(), 0, "TDLib is not initialized")
+        if (!hasClient()) return callback(emptyList(), 0, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 val page = sendQuery(request) as TdApi.Stories
@@ -606,7 +626,7 @@ class StoriesFlow(
         albumId: Int,
         callback: (Boolean, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        if (!hasClient()) return callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 sendQuery(TdApi.DeleteStoryAlbum(chatId, albumId))
@@ -626,7 +646,7 @@ class StoriesFlow(
         if (albumIds.isEmpty() || albumIds.distinct().size != albumIds.size) {
             return callback(false, "Album order is invalid")
         }
-        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        if (!hasClient()) return callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 sendQuery(TdApi.ReorderStoryAlbums(chatId, albumIds.toIntArray()))
@@ -642,7 +662,7 @@ class StoriesFlow(
         failMessage: String,
         callback: (Int?, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(null, "TDLib is not initialized")
+        if (!hasClient()) return callback(null, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 val album = sendQuery(request) as? TdApi.StoryAlbum
@@ -664,7 +684,7 @@ class StoriesFlow(
         callback: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
+            callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         val reactionType =
@@ -698,7 +718,7 @@ class StoriesFlow(
         callback: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
+            callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         val trimmed = text.trim()
@@ -737,7 +757,7 @@ class StoriesFlow(
         callback: (StorySummary.StoryInteractionsPage?, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            callback(null, "TDLib is not initialized")
+            callback(null, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         val cappedLimit = limit.coerceIn(1, ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT)
@@ -788,7 +808,7 @@ class StoriesFlow(
         callback: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
+            callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         scope.launch {
@@ -809,6 +829,82 @@ class StoriesFlow(
         }
     }
 }
+
+private class SetStoryPrivacyRequest(
+    val storyId: Int,
+    val privacy: StorySummary.PostPrivacy,
+    val exceptUserIds: List<Long>,
+    val selectedUserIds: List<Long>,
+    val callback: (Boolean, String?) -> Unit,
+)
+
+private fun setStoryPrivacyImpl(
+    scope: CoroutineScope,
+    hasClient: () -> Boolean,
+    sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
+    request: SetStoryPrivacyRequest,
+) {
+    if (!hasClient()) return request.callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
+    val selected = request.selectedUserIds.distinct()
+    if (request.privacy == StorySummary.PostPrivacy.SELECTED_USERS && selected.isEmpty()) {
+        return request.callback(false, "Select at least one person")
+    }
+    scope.launch {
+        try {
+            val settings = buildStoryPrivacySettings(request.privacy, request.exceptUserIds, selected)
+            sendQuery(TdApi.SetStoryPrivacySettings(request.storyId, settings))
+            withContext(Dispatchers.Main) { request.callback(true, null) }
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) { request.callback(false, e.message ?: "Could not change story privacy") }
+        }
+    }
+}
+
+private fun forwardStoryImpl(
+    scope: CoroutineScope,
+    hasClient: () -> Boolean,
+    sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
+    targetChatId: Long,
+    storyPosterChatId: Long,
+    storyId: Int,
+    callback: (Boolean, String?) -> Unit,
+) {
+    if (storyId <= 0) return callback(false, "Story is invalid")
+    if (!hasClient()) return callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
+    scope.launch {
+        try {
+            val request =
+                TdApi.SendMessage(
+                    targetChatId,
+                    null,
+                    null,
+                    null,
+                    null,
+                    TdApi.InputMessageStory(storyPosterChatId, storyId),
+                )
+            sendQuery(request)
+            withContext(Dispatchers.Main) { callback(true, null) }
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) { callback(false, e.message ?: "Could not forward story") }
+        }
+    }
+}
+
+private fun buildStoryPrivacySettings(
+    privacy: StorySummary.PostPrivacy,
+    exceptUserIds: List<Long>,
+    selectedUserIds: List<Long>,
+): TdApi.StoryPrivacySettings =
+    when (privacy) {
+        StorySummary.PostPrivacy.EVERYONE ->
+            TdApi.StoryPrivacySettingsEveryone(exceptUserIds.toLongArray())
+        StorySummary.PostPrivacy.CONTACTS ->
+            TdApi.StoryPrivacySettingsContacts(exceptUserIds.toLongArray())
+        StorySummary.PostPrivacy.CLOSE_FRIENDS ->
+            TdApi.StoryPrivacySettingsCloseFriends()
+        StorySummary.PostPrivacy.SELECTED_USERS ->
+            TdApi.StoryPrivacySettingsSelectedUsers(selectedUserIds.distinct().toLongArray())
+    }
 
 /**
  * Kind + downloadable file for one story's content (A2 steps
@@ -850,7 +946,7 @@ private fun togglePinnedStoryImpl(
     callback: (Boolean?, String?) -> Unit,
 ) {
     if (storyId <= 0) return callback(null, "Story is invalid")
-    if (!hasClient()) return callback(null, "TDLib is not initialized")
+    if (!hasClient()) return callback(null, TelegramCallbackErrors.notInitialized("StoriesFlow"))
     scope.launch {
         try {
             val page = sendQuery(TdApi.GetChatPostedToChatPageStories(chatId, 0, 100)) as TdApi.Stories
@@ -890,7 +986,7 @@ private fun reportStoryImpl(
     request: ReportStoryRequest,
 ) {
     if (request.storyId <= 0) return request.callback(null, "Story is invalid")
-    if (!hasClient()) return request.callback(null, "TDLib is not initialized")
+    if (!hasClient()) return request.callback(null, TelegramCallbackErrors.notInitialized("StoriesFlow"))
     scope.launch {
         try {
             val result =

@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
@@ -18,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(AndroidJUnit4::class)
@@ -253,5 +255,88 @@ class OptionsMenuDialogTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals("Toggle", tvCenter.text.toString())
         dialog.dismiss()
+    }
+
+    @Test
+    fun confirmationGuardInterceptsDigitKeysCenterSoftkeyAndClicksAndRestoresFocusOnCancel() {
+        var destructiveRuns = 0
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Manage",
+                options =
+                    listOf(
+                        MenuOption(1, "Safe Action") {},
+                        MenuOption(
+                            id = 2,
+                            title = "Delete Item",
+                            isDestructive = true,
+                            requiresConfirmation = true,
+                            confirmTitle = "Delete Item?",
+                            confirmMessage = "This permanently removes the item.",
+                            confirmLabel = "Delete Item",
+                        ) {
+                            destructiveRuns++
+                        },
+                    ),
+            )
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        val secondRow = rv.findViewHolderForAdapterPosition(1)?.itemView
+        assertNotNull(secondRow)
+
+        // 1. Digit shortcut '2' must open destructive PromptDialog focused on Cancel.
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(0, destructiveRuns)
+        assertTrue(dialog.isShowing)
+
+        val digitConfirm = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Digit shortcut should open PromptDialog", digitConfirm)
+        assertEquals("Delete Item?", digitConfirm!!.findViewById<TextView>(R.id.tv_prompt_title).text.toString())
+        assertTrue(
+            "Destructive confirmation must focus Cancel by default",
+            digitConfirm.findViewById<Button>(R.id.btn_prompt_negative).hasFocus(),
+        )
+        assertEquals("", digitConfirm.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+
+        // Cancelling with Back keeps OptionsMenuDialog open and restores focus to option 2.
+        digitConfirm.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(0, destructiveRuns)
+        assertFalse(digitConfirm.isShowing)
+        assertTrue(dialog.isShowing)
+        assertTrue("Focus must restore to option 2 after cancel", secondRow!!.isFocused)
+
+        // 2. Center softkey on focused option 2 must also open PromptDialog.
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(0, destructiveRuns)
+
+        val centerConfirm = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Center softkey should open PromptDialog", centerConfirm)
+        centerConfirm!!.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(0, destructiveRuns)
+        assertTrue(dialog.isShowing)
+        assertTrue("Focus must restore to option 2 after RSK cancel", secondRow.isFocused)
+
+        // 3. Direct click must open PromptDialog and run action only on explicit confirm.
+        secondRow.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(0, destructiveRuns)
+
+        val clickConfirm = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Row click should open PromptDialog", clickConfirm)
+        val btnConfirm = clickConfirm!!.findViewById<Button>(R.id.btn_prompt_positive)
+        assertEquals("Delete Item", btnConfirm.text.toString())
+        btnConfirm.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertEquals(1, destructiveRuns)
+        assertFalse(clickConfirm.isShowing)
+        assertFalse(dialog.isShowing)
     }
 }

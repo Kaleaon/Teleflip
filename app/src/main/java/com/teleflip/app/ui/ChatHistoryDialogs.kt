@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.InChatSearchSession
 import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.SearchFilterPolicy
 import com.teleflip.app.model.UiText
@@ -25,6 +26,11 @@ interface ChatHistoryHost {
     fun focusConversationMessage(messageId: Long)
 
     fun focusSearchResult(messageId: Long): Boolean
+
+    fun startInChatSearchSession(
+        session: InChatSearchSession,
+        navigateToCurrent: Boolean = true,
+    ) {}
 
     fun openConversation(
         chat: ChatModel,
@@ -129,6 +135,7 @@ class ChatHistoryDialogs(
     fun showSearchInChatDialog(
         chat: ChatModel,
         initialFilter: SearchFilterPolicy.AttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL,
+        initialSession: InChatSearchSession? = null,
     ) {
         commitInputEngines()
         SearchDialog(
@@ -147,7 +154,7 @@ class ChatHistoryDialogs(
                 }
             },
             scopedChat = chat,
-            initialAttachmentFilter = initialFilter,
+            initialAttachmentFilter = initialSession?.attachmentFilter ?: initialFilter,
             onJumpToDate = { epochSec ->
                 if (host.isActiveConversation(chat.id)) {
                     jumpConversationToDate(chat, epochSec)
@@ -159,6 +166,18 @@ class ChatHistoryDialogs(
                         } else {
                             host.openConversation(chat, targetMessageId = messageId)
                         }
+                    }
+                }
+            },
+            initialSearchSession = initialSession,
+            onChatSearchSessionSelected = { session ->
+                if (host.isActiveConversation(session.chatId)) {
+                    host.startInChatSearchSession(session, navigateToCurrent = true)
+                } else {
+                    val targetId = session.currentMatch?.messageId
+                    host.openConversation(chat, targetMessageId = targetId)
+                    if (host.isActiveConversation(session.chatId)) {
+                        host.startInChatSearchSession(session, navigateToCurrent = false)
                     }
                 }
             },

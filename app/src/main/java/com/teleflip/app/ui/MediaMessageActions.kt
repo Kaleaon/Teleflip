@@ -17,6 +17,7 @@ import com.teleflip.app.model.PollDeleteOptionPolicy
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PollOptionOrderPolicy
 import com.teleflip.app.model.UiText
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.update.SystemUpdateInstaller
 import com.teleflip.app.update.unknownAppSourcesIntent
@@ -381,7 +382,7 @@ class MediaMessageActions(
         }
         if (msg.isOutbound) {
             options.add(
-                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_close_stop_poll)) {
+                closePollMenuOption(options.size + 1) {
                     telegramManager.stopPoll(msg.chatId, msg.id)
                     notify("Poll closed", false)
                 },
@@ -408,7 +409,7 @@ class MediaMessageActions(
                     result
                         .onSuccess { notify("Option added: $optionText", false) }
                         .onFailure { failure ->
-                            notify(failure.message ?: "Could not add that option", true)
+                            notify(UserErrorFormatter.formatCallbackError(failure, "Could not add that option"), true)
                         }
                 }
             }
@@ -441,7 +442,7 @@ class MediaMessageActions(
                         result
                             .onSuccess { notify("Option deleted: ${option.text}", false) }
                             .onFailure { failure ->
-                                notify(failure.message ?: "Could not delete that option", true)
+                                notify(UserErrorFormatter.formatCallbackError(failure, "Could not delete that option"), true)
                             }
                     }
                 },
@@ -487,7 +488,7 @@ class MediaMessageActions(
                         showOptionsDialog("Voters: ${option.text} (${voters.size})", voterOptions, 0)
                     }
                 }.onFailure { error ->
-                    notify(error.message ?: "Failed to load poll voters", true)
+                    notify(UserErrorFormatter.formatCallbackError(error, "Failed to load poll voters"), true)
                 }
         }
     }
@@ -496,7 +497,7 @@ class MediaMessageActions(
         notify("Transcribing voice note...", false)
         telegramManager.recognizeSpeech(msg.chatId, msg.id) { success, errorMsg ->
             if (!success) {
-                notify(errorMsg ?: "Speech recognition failed", true)
+                notify(UserErrorFormatter.formatCallbackError(errorMsg, "Speech recognition failed"), true)
             }
         }
     }
@@ -714,3 +715,18 @@ private fun openViewerWithChatOptions(
         onOptions = onOptions,
     ).also { viewer = it }
 }
+
+private fun closePollMenuOption(
+    id: Int,
+    onConfirm: () -> Unit,
+): MenuOption =
+    MenuOption(
+        id = id,
+        title = UiText.resource(R.string.menu_media_message_actions_close_stop_poll),
+        isDestructive = true,
+        requiresConfirmation = true,
+        confirmTitle = "Close Poll?",
+        confirmMessage = "Once closed, no one can vote or change their vote in this poll.",
+        confirmLabel = "Close Poll",
+        action = onConfirm,
+    )

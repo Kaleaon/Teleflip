@@ -10,6 +10,7 @@ import com.teleflip.app.R
 import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.telegram.TelegramManager
 import org.junit.Assert.assertEquals
@@ -41,18 +42,21 @@ class ChatListMetadataAndDetailsTest {
             isInaccessibleUser = true,
             blockListState = BlockedChatLabel.MAIN,
             unreadMentionCount = 4,
-            publicUsername = "cryptosignals",
-            userLanguageCode = "en",
-            isMutualContact = true,
-            hasPublicPhoto = true,
-            hasPersonalPhoto = true,
-            isVerified = true,
-            memberCount = 500,
-            administratorCount = 12,
-            canHideMembers = true,
-            canGetStatistics = true,
-            privateCalls = true,
-            boostLevel = 3,
+            secondaryMetadata =
+                ChatSecondaryMetadata(
+                    publicUsername = "cryptosignals",
+                    userLanguageCode = "en",
+                    isMutualContact = true,
+                    hasPublicPhoto = true,
+                    hasPersonalPhoto = true,
+                    isVerified = true,
+                    memberCount = 500,
+                    administratorCount = 12,
+                    canHideMembers = true,
+                    canGetStatistics = true,
+                    privateCalls = true,
+                    boostLevel = 3,
+                ),
         )
 
     private fun secondaryOnlyChat(): ChatModel =
@@ -64,14 +68,17 @@ class ChatListMetadataAndDetailsTest {
             unreadCount = 2,
             chatType = ChatType.DIRECT,
             avatarLetters = "AL",
-            userLanguageCode = "en",
-            hasPublicPhoto = true,
-            hasPersonalPhoto = true,
-            isMutualContact = true,
-            isVerified = true,
-            canHideMembers = true,
-            canGetStatistics = true,
-            privateCalls = true,
+            secondaryMetadata =
+                ChatSecondaryMetadata(
+                    userLanguageCode = "en",
+                    hasPublicPhoto = true,
+                    hasPersonalPhoto = true,
+                    isMutualContact = true,
+                    isVerified = true,
+                    canHideMembers = true,
+                    canGetStatistics = true,
+                    privateCalls = true,
+                ),
         )
 
     @Test
