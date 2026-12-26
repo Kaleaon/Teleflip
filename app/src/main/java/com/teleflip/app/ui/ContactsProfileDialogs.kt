@@ -2,7 +2,6 @@ package com.teleflip.app.ui
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.text.format.DateFormat
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.media.QrCodeScanner
@@ -57,13 +56,14 @@ class ContactsProfileDialogs(
                     showAddContactDialog()
                 },
             )
+            val is24Hour = telegramManager.is24HourClock()
             contacts.forEachIndexed { idx, contact ->
                 val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
                 val statusIcon = if (contact.isOnline) "🟢" else "👤"
                 val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
                 val lastSeenSuffix =
                     if (!contact.isOnline && contact.lastSeenMillis != null) {
-                        " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis, is24Hour = DateFormat.is24HourFormat(activity))}"
+                        " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis, is24Hour = is24Hour)}"
                     } else {
                         ""
                     }

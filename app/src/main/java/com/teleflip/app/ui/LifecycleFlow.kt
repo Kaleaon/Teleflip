@@ -135,6 +135,7 @@ class LifecycleFlow(
 
     fun onResume() {
         recordMarkerState(CleanShutdownMarker.STATE_FOREGROUND)
+        state.telegramManager().refreshClockFormat()
         // Messages that arrived while backgrounded produce no fresh
         // collector emission on return, so re-mark what is now visibly
         // open. markVisibleConversationRead re-checks the gate: nothing
