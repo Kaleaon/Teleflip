@@ -9,6 +9,7 @@ import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsageSummary
 import com.teleflip.app.storage.VideoNoteCachePruner
+import com.teleflip.app.storage.VoiceRecordingCachePruner
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -185,6 +186,7 @@ class ChatOpsFlow(
     ) {
         scope.launch(ioDispatcher) {
             runCatching { VideoNoteCachePruner.pruneCache(context) }
+            runCatching { VoiceRecordingCachePruner.pruneCache(context) }
         }
         val client = tdClient()
         if (client == null) {

@@ -328,7 +328,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
     internal fun currentAudioCaptureMode(): AudioCaptureMode =
         AudioCaptureMode.resolve(
             isDictating = dictationFlow.isDictating(),
-            isVoiceRecording = ::voiceRecorder.isInitialized && voiceRecorder.isRecording(),
+            isVoiceRecording = ::voiceRecorder.isInitialized && (voiceRecorder.isRecording() || voiceRecorder.isStarting()),
             hasPendingVoiceRecording = pendingVoiceRecording != null,
         )
 
