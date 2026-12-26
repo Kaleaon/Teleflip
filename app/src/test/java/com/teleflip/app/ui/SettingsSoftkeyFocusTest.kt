@@ -693,9 +693,9 @@ class SettingsSoftkeyFocusTest {
 
             assertTrue("Disconnected failure must keep syncContactsEnabled true", activity.telegramManager.syncContactsEnabled)
             assertTrue(btnSync.text.toString().contains("ON"))
-            val toastText = ShadowToast.getTextOfLatestToast()
+            val toastText = StatusMessageDispatcher.latestDispatchedMessageForTesting()
             assertNotNull("Disconnected failure must show error toast", toastText)
-            assertTrue("Error toast should mention Client not connected: $toastText", toastText.contains("Client not connected"))
+            assertTrue("Error toast should mention Client not connected: $toastText", toastText!!.contains("Client not connected"))
             assertTrue("Error must return focus to btn_delete_synced_contacts", btnDelete.hasFocus())
         } finally {
             TelegramManager.resetInstanceForTesting()
@@ -742,7 +742,7 @@ class SettingsSoftkeyFocusTest {
             assertFalse("Successful deletion must disable syncContactsEnabled", activity.telegramManager.syncContactsEnabled)
             assertTrue("btn_sync_contacts label must update to OFF", btnSync.text.toString().contains("OFF"))
             assertNull("Fingerprint pref must be cleared", prefs.getString("pref_contacts_import_fingerprint_1", null))
-            assertEquals("Synced contacts deleted", ShadowToast.getTextOfLatestToast())
+            assertEquals("Synced contacts deleted", StatusMessageDispatcher.latestDispatchedMessageForTesting())
             assertTrue("Success must return focus to btn_delete_synced_contacts", btnDelete.hasFocus())
         } finally {
             TelegramManager.resetInstanceForTesting()
