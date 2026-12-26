@@ -84,18 +84,17 @@ class ChatExportDialog(
             dismiss()
         }
 
-        setupSoftkeys(
-            left = "Start",
-            center = "Toggle",
-            right = "Cancel",
-            onLeft = { startExport() },
-            onCenter = {
-                val focused = currentFocus
-                if (focused != null && focused.isEnabled) {
-                    focused.performClick()
-                }
-            },
-            onRight = { dismiss() },
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = false,
+                onSelect = {
+                    val focused = currentFocus
+                    if (focused != null && focused.isEnabled) {
+                        focused.performClick()
+                    }
+                },
+                onCancel = { dismiss() },
+            ),
         )
 
         btnText?.requestFocus()
@@ -230,16 +229,8 @@ class ChatExportDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-            startExport()
+        if (softkeyManager?.handleKeyEvent(keyCode, event) == true) {
             return true
-        }
-        if (SoftkeyUtils.isCenterKey(keyCode)) {
-            val focused = currentFocus
-            if (focused != null && focused.isEnabled) {
-                focused.performClick()
-                return true
-            }
         }
         if (SoftkeyUtils.isSoftRightKey(keyCode)) {
             dismiss()

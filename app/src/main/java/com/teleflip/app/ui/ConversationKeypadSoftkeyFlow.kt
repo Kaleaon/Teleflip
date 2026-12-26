@@ -28,6 +28,7 @@ class ConversationKeypadState(
     val hasJumpBackHistory: () -> Boolean = { false },
     val isMediaCaptionEditActive: () -> Boolean = { false },
     val isJumpToBottomVisible: () -> Boolean = { false },
+    val isInChatSearchActive: () -> Boolean = { false },
 )
 
 @Suppress("LongParameterList")
@@ -43,6 +44,9 @@ class ConversationKeypadActions(
     val showQuickReplies: (ChatModel) -> Unit = {},
     val jumpToBottom: () -> Boolean = { false },
     val toggleFocusedVoiceMessage: () -> Boolean = { false },
+    val stepInChatSearchPrevious: () -> Boolean = { false },
+    val stepInChatSearchNext: () -> Boolean = { false },
+    val clearInChatSearch: () -> Boolean = { false },
     val quickReactFocusedMessage: () -> Boolean = { false },
 )
 
@@ -52,6 +56,7 @@ class ConversationKeypadSoftkeyFlow(
     private val actions: ConversationKeypadActions,
 ) {
     private val activeVoiceSeekKeys: MutableSet<Int> = mutableSetOf()
+    private val activeSearchStepKeys: MutableSet<Int> = mutableSetOf()
     private var activeVoiceToggleKey: Boolean = false
     private var activeJumpToBottomKey: Boolean = false
     private var activeQuickReactionKey: Boolean = false
@@ -118,6 +123,31 @@ class ConversationKeypadSoftkeyFlow(
         return wasActive
     }
 
+    private fun handleInChatSearchKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (keyCode !in IN_CHAT_SEARCH_KEYS) return false
+        if (event.action == KeyEvent.ACTION_UP) return activeSearchStepKeys.remove(keyCode)
+        if (event.action != KeyEvent.ACTION_DOWN || !canDispatchInChatSearchKey()) return false
+        if (keyCode == KeyEvent.KEYCODE_9 && event.repeatCount > 0) {
+            return keyCode in activeSearchStepKeys
+        }
+        val handled = dispatchInChatSearchKey(keyCode)
+        if (handled) activeSearchStepKeys.add(keyCode)
+        return handled
+    }
+
+    private fun canDispatchInChatSearchKey(): Boolean = state.etComposeInput()?.hasFocus() != true && state.isInChatSearchActive()
+
+    private fun dispatchInChatSearchKey(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_4 -> actions.stepInChatSearchPrevious()
+            KeyEvent.KEYCODE_6 -> actions.stepInChatSearchNext()
+            KeyEvent.KEYCODE_9 -> actions.clearInChatSearch()
+            else -> false
+        }
+
     private fun handleQuickReactionKey(
         keyCode: Int,
         event: KeyEvent,
@@ -148,6 +178,7 @@ class ConversationKeypadSoftkeyFlow(
         event: KeyEvent,
     ): Boolean =
         handleVoiceSeekKey(keyCode, event) ||
+            handleInChatSearchKey(keyCode, event) ||
             handleVoiceToggleKey(keyCode, event) ||
             handleJumpToBottomKey(keyCode, event) ||
             handleQuickReactionKey(keyCode, event)
@@ -159,6 +190,7 @@ class ConversationKeypadSoftkeyFlow(
         val isKeypadKey = isConversationKeypadKey(keyCode)
         if (isVoiceCaptureOrReviewActive()) {
             activeVoiceSeekKeys.clear()
+            activeSearchStepKeys.clear()
             activeVoiceToggleKey = false
             activeJumpToBottomKey = false
             activeQuickReactionKey = false
@@ -186,6 +218,7 @@ class ConversationKeypadSoftkeyFlow(
         when {
             state.inlineDrawerVisible() -> "Close"
             state.replyOrEditActive() -> "Cancel"
+            state.isInChatSearchActive() -> "Close"
             state.hasJumpBackHistory() -> "Return"
             else -> "Back"
         }
@@ -252,3 +285,10 @@ class ConversationKeypadSoftkeyFlow(
         )
     }
 }
+
+private val IN_CHAT_SEARCH_KEYS =
+    setOf(
+        KeyEvent.KEYCODE_4,
+        KeyEvent.KEYCODE_6,
+        KeyEvent.KEYCODE_9,
+    )

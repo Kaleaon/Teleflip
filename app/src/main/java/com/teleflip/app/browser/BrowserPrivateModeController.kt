@@ -18,7 +18,7 @@ import com.teleflip.app.ui.MenuOption
  * bypassed (LOAD_NO_CACHE); toggling reloads so the current
  * page re-renders under the new setting. Turning it off
  * restores the stored cache-mode choice
- * ([BrowserCacheMode]) rather than a hardcoded default, so
+ * ([BrowserCyclePolicies.CACHE_MODE]) rather than a hardcoded default, so
  * private mode never silently clobbers that setting.
  * Cookies and site storage stay shared — see
  * [BrowserPrivateMode].
@@ -75,8 +75,8 @@ class BrowserPrivateModeController(
         webView.settings.cacheMode =
             if (BrowserPrivateMode.cacheEnabledFor(privateMode)) {
                 // The stored values are the WebSettings
-                // constants themselves (see BrowserCacheMode).
-                BrowserCacheMode.effective(BrowserStorage.cacheMode(context), allowPrivateMode)
+                // constants themselves (see BrowserCyclePolicies.CACHE_MODE).
+                BrowserCyclePolicies.CACHE_MODE.effective(BrowserStorage.cacheMode(context), allowPrivateMode)
             } else {
                 WebSettings.LOAD_NO_CACHE
             }

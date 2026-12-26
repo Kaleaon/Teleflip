@@ -47,9 +47,11 @@ import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PaidReactorSummary
+import com.teleflip.app.model.PersonalChatOption
 import com.teleflip.app.model.PinnedBannerPolicy
 import com.teleflip.app.model.PinnedMessagePreview
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.ProfileBirthdate
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
 import com.teleflip.app.model.ReportChatPolicy
@@ -3314,8 +3316,20 @@ class TelegramManager(
         lastName: String,
         bio: String,
         username: String,
+        birthdate: ProfileBirthdate? = null,
+        personalChatId: Long = 0L,
         onResult: (Boolean, String?) -> Unit,
-    ) = userProfileFlow.updateProfile(firstName, lastName, bio, username, onResult)
+    ) = userProfileFlow.updateProfile(
+        firstName = firstName,
+        lastName = lastName,
+        bio = bio,
+        username = username,
+        birthdate = birthdate,
+        personalChatId = personalChatId,
+        onResult = onResult,
+    )
+
+    fun loadSuitablePersonalChats(onResult: (List<PersonalChatOption>, String?) -> Unit) = userProfileFlow.loadSuitablePersonalChats(onResult)
 
     /**
      * C12: set the account's own profile photo from a local

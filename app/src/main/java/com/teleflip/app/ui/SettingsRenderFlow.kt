@@ -244,6 +244,7 @@ class SettingsRenderFlow(
         onProfileViewsBound: (Button?, Button?) -> Unit,
     ) {
         val btnProfilePhoto = container.findViewById<Button>(R.id.btn_profile_photo)
+        val btnMyQrCode = container.findViewById<Button>(R.id.btn_my_qr_code)
         val btnChangePhone = container.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = container.findViewById<Button>(R.id.btn_accounts)
         val btnChatFolders = container.findViewById<Button>(R.id.btn_chat_folders)
@@ -256,6 +257,7 @@ class SettingsRenderFlow(
         }
 
         btnProfilePhoto?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfilePhotoMenu() }
+        btnMyQrCode?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfileQrDialog() }
         btnChangePhone?.setOnClickListener { dialogsA.contactsProfileDialogs().showChangePhoneFlow() }
 
         // Accounts (parity B12 slice 2): label names the active
@@ -460,7 +462,14 @@ class SettingsRenderFlow(
         }
         updateKeypadTimeoutLabel()
         btnKeypadTimeout?.setOnClickListener {
-            showKeypadTimeoutDialog(btnKeypadTimeout, binding) { updateKeypadTimeoutLabel() }
+            showKeypadTimeoutDialog(
+                activity = activity,
+                btnKeypadTimeout = btnKeypadTimeout,
+                binding = binding,
+                telegramManager = stateA.telegramManager(),
+                showToast = actionsA.showToast,
+                onChanged = { updateKeypadTimeoutLabel() },
+            )
         }
         bindUndoTimeoutButton(
             activity = activity,
@@ -576,9 +585,14 @@ class SettingsRenderFlow(
         }
         // On-device voice model (parity B10 slice 2): label carries
         // the download state; selecting downloads/cancels/manages it.
-        btnVoiceModel?.text = dialogsA.voiceModelSettings().settingsLabel()
+        val voiceModel = dialogsA.voiceModelSettings()
+        btnVoiceModel?.text = voiceModel.settingsLabel()
+        if (btnVoiceModel != null) {
+            binding.onUnbindVoiceModel = { voiceModel.detachLabelUpdater() }
+            voiceModel.refreshModelState { label -> btnVoiceModel.text = label }
+        }
         btnVoiceModel?.setOnClickListener {
-            dialogsA.voiceModelSettings().onSettingsClick { label -> btnVoiceModel.text = label }
+            voiceModel.onSettingsClick { label -> btnVoiceModel.text = label }
         }
     }
 
@@ -760,57 +774,62 @@ class SettingsRenderFlow(
         activity.recreate()
     }
 
-    private fun keypadTimeoutLabel(timeoutMs: Long): String =
-        when (timeoutMs) {
-            TIMEOUT_FAST_MS -> "300 ms (Fast)"
-            TIMEOUT_SLOW_MS -> "900 ms (Slow)"
-            else -> "500 ms (Normal)"
-        }
-
-    private fun showKeypadTimeoutDialog(
-        btnKeypadTimeout: Button,
-        binding: SettingsBinding,
-        onChanged: () -> Unit,
-    ) {
-        val rawTimeout = stateA.telegramManager().keypadTimeoutMs
-        val activeTimeout =
-            if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
-                rawTimeout
-            } else {
-                TIMEOUT_NORMAL_MS
-            }
-        val menuOptions =
-            KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
-                val check = if (ms == activeTimeout) "✓ " else ""
-                MenuOption(idx + 1, "$check⏱ $label") {
-                    stateA.telegramManager().keypadTimeoutMs = ms
-                    binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
-                    onChanged()
-                    actionsA.showToast("Multi-tap timeout set to $label", false)
-                    btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
-                }
-            }
-        OptionsMenuDialog(
-            context = activity,
-            title = "⏱ Multi-tap Timeout",
-            options = menuOptions,
-            onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
-        ).show()
-    }
-
     companion object {
         internal const val EXTRA_REOPEN_SETTINGS_CATEGORY: String = "com.teleflip.app.extra.REOPEN_SETTINGS_CATEGORY"
         internal const val EXTRA_REOPEN_SETTINGS_FOCUS_ID: String = "com.teleflip.app.extra.REOPEN_SETTINGS_FOCUS_ID"
-        private const val TIMEOUT_FAST_MS = 300L
-        private const val TIMEOUT_NORMAL_MS = 500L
-        private const val TIMEOUT_SLOW_MS = 900L
-        private val KEYPAD_TIMEOUT_OPTIONS =
-            listOf(
-                TIMEOUT_FAST_MS to "300 ms (Fast)",
-                TIMEOUT_NORMAL_MS to "500 ms (Normal)",
-                TIMEOUT_SLOW_MS to "900 ms (Slow)",
-            )
     }
+}
+
+private const val TIMEOUT_FAST_MS = 300L
+private const val TIMEOUT_NORMAL_MS = 500L
+private const val TIMEOUT_SLOW_MS = 900L
+private val KEYPAD_TIMEOUT_OPTIONS =
+    listOf(
+        TIMEOUT_FAST_MS to "300 ms (Fast)",
+        TIMEOUT_NORMAL_MS to "500 ms (Normal)",
+        TIMEOUT_SLOW_MS to "900 ms (Slow)",
+    )
+
+private fun keypadTimeoutLabel(timeoutMs: Long): String =
+    when (timeoutMs) {
+        TIMEOUT_FAST_MS -> "300 ms (Fast)"
+        TIMEOUT_SLOW_MS -> "900 ms (Slow)"
+        else -> "500 ms (Normal)"
+    }
+
+@Suppress("LongParameterList")
+private fun showKeypadTimeoutDialog(
+    activity: AppCompatActivity,
+    btnKeypadTimeout: Button,
+    binding: SettingsBinding,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+    onChanged: () -> Unit,
+) {
+    val rawTimeout = telegramManager.keypadTimeoutMs
+    val activeTimeout =
+        if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
+            rawTimeout
+        } else {
+            TIMEOUT_NORMAL_MS
+        }
+    val menuOptions =
+        KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
+            val check = if (ms == activeTimeout) "✓ " else ""
+            MenuOption(idx + 1, "$check⏱ $label") {
+                telegramManager.keypadTimeoutMs = ms
+                binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
+                onChanged()
+                showToast("Multi-tap timeout set to $label", false)
+                btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
+            }
+        }
+    OptionsMenuDialog(
+        context = activity,
+        title = "⏱ Multi-tap Timeout",
+        options = menuOptions,
+        onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
+    ).show()
 }
 
 private fun applySettingsSwitch(

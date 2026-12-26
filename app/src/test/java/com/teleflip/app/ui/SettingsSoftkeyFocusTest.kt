@@ -79,98 +79,20 @@ class SettingsSoftkeyFocusTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun expectedCategoryControls(
-        activity: MainActivity,
-        category: SettingsCategory,
-    ): List<View> =
-        when (category) {
-            SettingsCategory.ACCOUNT_PROFILE ->
-                viewsForIds(
-                    activity,
-                    R.id.btn_profile_photo,
-                    R.id.btn_change_phone,
-                    R.id.btn_accounts,
-                    R.id.btn_chat_folders,
-                    R.id.btn_star_subscriptions,
-                )
-            SettingsCategory.NOTIFICATIONS_CONTACTS ->
-                viewsForIds(
-                    activity,
-                    R.id.btn_toggle_bg_notifications,
-                    R.id.btn_notification_scopes,
-                    R.id.btn_sync_contacts,
-                    R.id.btn_delete_synced_contacts,
-                )
-            SettingsCategory.PRIVACY_SECURITY ->
-                viewsForIds(
-                    activity,
-                    R.id.btn_telegram_privacy,
-                    R.id.btn_archive_mute_non_contacts,
-                    R.id.btn_account_ttl,
-                    R.id.btn_two_step,
-                    R.id.btn_active_sessions,
-                    R.id.btn_blocked_users,
-                    R.id.btn_passcode_lock,
-                    R.id.btn_proxy_settings,
-                )
-            SettingsCategory.APPEARANCE_KEYPAD ->
-                viewsForIds(
-                    activity,
-                    R.id.btn_theme,
-                    R.id.btn_night_mode,
-                    R.id.btn_font_size,
-                    R.id.btn_translation_language,
-                    R.id.btn_keypad_timeout,
-                    R.id.btn_undo_timeout,
-                    R.id.btn_quick_reaction,
-                    R.id.btn_single_key_shortcuts,
-                    R.id.btn_keypad,
-                )
-            SettingsCategory.STORAGE_MEDIA ->
-                viewsForIds(
-                    activity,
-                    R.id.btn_storage_location,
-                    R.id.btn_auto_download,
-                    R.id.btn_downloads,
-                    R.id.btn_keep_media,
-                    R.id.btn_media_cache_limit,
-                    R.id.btn_chat_cache_size,
-                    R.id.btn_save_to_gallery,
-                    R.id.btn_storage_usage,
-                    R.id.btn_clear_cache,
-                    R.id.btn_voice_model,
-                )
-            SettingsCategory.BACKUP_SUPPORT ->
-                viewsForIds(
-                    activity,
-                    R.id.btn_backup_session,
-                    R.id.btn_restore_session,
-                    R.id.btn_check_updates,
-                    R.id.btn_ask_question,
-                    R.id.btn_telegram_faq,
-                    R.id.btn_send_bug_reports,
-                    R.id.btn_diagnostics,
-                )
-            SettingsCategory.DEVELOPER_API -> {
-                val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
-                val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
-                listOf(etId, etHash) +
-                    viewsForIds(
-                        activity,
-                        R.id.btn_save_config,
-                        R.id.btn_mcp_settings,
-                        R.id.btn_mcp_control,
-                    )
-            }
-        }
-
-    private fun viewsForIds(
-        activity: MainActivity,
-        vararg ids: Int,
-    ): List<View> =
-        ids.map { id ->
+    private fun expectedHubControls(activity: MainActivity): List<View> =
+        listOf(
+            R.id.layout_settings_profile_card,
+            R.id.row_settings_cat_account,
+            R.id.row_settings_cat_notifications,
+            R.id.row_settings_cat_privacy,
+            R.id.row_settings_cat_appearance,
+            R.id.row_settings_cat_storage,
+            R.id.row_settings_cat_backup,
+            R.id.row_settings_cat_developer,
+            R.id.btn_logout,
+        ).map { id ->
             val v = activity.findViewById<View>(id)
-            assertNotNull("Expected settings view for id=$id", v)
+            assertNotNull("Expected hub view for id=$id", v)
             v
         }
 
@@ -677,9 +599,9 @@ class SettingsSoftkeyFocusTest {
 
             assertTrue("Disconnected failure must keep syncContactsEnabled true", activity.telegramManager.syncContactsEnabled)
             assertTrue(btnSync.text.toString().contains("ON"))
-            val toastText = ShadowToast.getTextOfLatestToast()
+            val toastText = StatusMessageDispatcher.latestDispatchedMessageForTesting()
             assertNotNull("Disconnected failure must show error toast", toastText)
-            assertTrue("Error toast should mention Client not connected: $toastText", toastText.contains("Client not connected"))
+            assertTrue("Error toast should mention Client not connected: $toastText", toastText!!.contains("Client not connected"))
             assertTrue("Error must return focus to btn_delete_synced_contacts", btnDelete.hasFocus())
         } finally {
             TelegramManager.resetInstanceForTesting()
@@ -726,7 +648,7 @@ class SettingsSoftkeyFocusTest {
             assertFalse("Successful deletion must disable syncContactsEnabled", activity.telegramManager.syncContactsEnabled)
             assertTrue("btn_sync_contacts label must update to OFF", btnSync.text.toString().contains("OFF"))
             assertNull("Fingerprint pref must be cleared", prefs.getString("pref_contacts_import_fingerprint_1", null))
-            assertEquals("Synced contacts deleted", ShadowToast.getTextOfLatestToast())
+            assertEquals("Synced contacts deleted", StatusMessageDispatcher.latestDispatchedMessageForTesting())
             assertTrue("Success must return focus to btn_delete_synced_contacts", btnDelete.hasFocus())
         } finally {
             TelegramManager.resetInstanceForTesting()
@@ -734,19 +656,98 @@ class SettingsSoftkeyFocusTest {
     }
 }
 
-private fun expectedHubControls(activity: MainActivity): List<View> =
-    listOf(
-        R.id.layout_settings_profile_card,
-        R.id.row_settings_cat_account,
-        R.id.row_settings_cat_notifications,
-        R.id.row_settings_cat_privacy,
-        R.id.row_settings_cat_appearance,
-        R.id.row_settings_cat_storage,
-        R.id.row_settings_cat_backup,
-        R.id.row_settings_cat_developer,
-        R.id.btn_logout,
-    ).map { id ->
+private fun expectedCategoryControls(
+    activity: MainActivity,
+    category: SettingsCategory,
+): List<View> =
+    when (category) {
+        SettingsCategory.ACCOUNT_PROFILE ->
+            viewsForIds(
+                activity,
+                R.id.btn_profile_photo,
+                R.id.btn_my_qr_code,
+                R.id.btn_change_phone,
+                R.id.btn_accounts,
+                R.id.btn_chat_folders,
+                R.id.btn_star_subscriptions,
+            )
+        SettingsCategory.NOTIFICATIONS_CONTACTS ->
+            viewsForIds(
+                activity,
+                R.id.btn_toggle_bg_notifications,
+                R.id.btn_notification_scopes,
+                R.id.btn_sync_contacts,
+                R.id.btn_delete_synced_contacts,
+            )
+        SettingsCategory.PRIVACY_SECURITY ->
+            viewsForIds(
+                activity,
+                R.id.btn_telegram_privacy,
+                R.id.btn_archive_mute_non_contacts,
+                R.id.btn_account_ttl,
+                R.id.btn_two_step,
+                R.id.btn_active_sessions,
+                R.id.btn_blocked_users,
+                R.id.btn_passcode_lock,
+                R.id.btn_proxy_settings,
+            )
+        SettingsCategory.APPEARANCE_KEYPAD ->
+            viewsForIds(
+                activity,
+                R.id.btn_theme,
+                R.id.btn_night_mode,
+                R.id.btn_font_size,
+                R.id.btn_translation_language,
+                R.id.btn_keypad_timeout,
+                R.id.btn_undo_timeout,
+                R.id.btn_quick_reaction,
+                R.id.btn_single_key_shortcuts,
+                R.id.btn_keypad,
+            )
+        SettingsCategory.STORAGE_MEDIA ->
+            viewsForIds(
+                activity,
+                R.id.btn_storage_location,
+                R.id.btn_auto_download,
+                R.id.btn_downloads,
+                R.id.btn_keep_media,
+                R.id.btn_media_cache_limit,
+                R.id.btn_chat_cache_size,
+                R.id.btn_save_to_gallery,
+                R.id.btn_storage_usage,
+                R.id.btn_clear_cache,
+                R.id.btn_voice_model,
+            )
+        SettingsCategory.BACKUP_SUPPORT ->
+            viewsForIds(
+                activity,
+                R.id.btn_backup_session,
+                R.id.btn_restore_session,
+                R.id.btn_check_updates,
+                R.id.btn_ask_question,
+                R.id.btn_telegram_faq,
+                R.id.btn_send_bug_reports,
+                R.id.btn_diagnostics,
+            )
+        SettingsCategory.DEVELOPER_API -> {
+            val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
+            val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
+            listOf(etId, etHash) +
+                viewsForIds(
+                    activity,
+                    R.id.btn_save_config,
+                    R.id.btn_mcp_settings,
+                    R.id.btn_mcp_control,
+                )
+        }
+    }
+
+private fun viewsForIds(
+    activity: MainActivity,
+    vararg ids: Int,
+): List<View> =
+    ids.map { id ->
         val v = activity.findViewById<View>(id)
-        assertNotNull("Expected hub view for id=$id", v)
+        assertNotNull("Expected settings view for id=$id", v)
         v
     }
