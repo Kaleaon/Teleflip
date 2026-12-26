@@ -507,7 +507,7 @@ class ForwardSaveDialogs(
                 MediaType.VIDEO -> Environment.DIRECTORY_MOVIES
                 else -> Environment.DIRECTORY_DOWNLOADS
             }
-        return File(Environment.getExternalStoragePublicDirectory(targetDirType), "TeleFlip")
+        return File(com.teleflip.app.storage.LegacyPublicStorage.publicDirectory(targetDirType), "TeleFlip")
     }
 
     // MAN-02 split: the text-note half of saveMessageToDevice.

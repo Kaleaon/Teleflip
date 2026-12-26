@@ -556,9 +556,8 @@ object StorageManager {
         needSdRoot: Boolean,
     ): Pair<File, File?>? {
         return try {
-            @Suppress("DEPRECATION")
             val phonePublic =
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) ?: return null
+                LegacyPublicStorage.publicDirectory(Environment.DIRECTORY_DOWNLOADS) ?: return null
             val sdRoot =
                 if (needSdRoot) {
                     detectSdCardDirectory(context)?.takeIf { it.isDirectory && it.canWrite() }?.let { DownloadDirectory.sdVolumeRootFrom(it) }
