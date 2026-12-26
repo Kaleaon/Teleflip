@@ -125,6 +125,7 @@ class McpJsonRpcTest {
             }
         }
         assertResponseStringIdBounded()
+        assertResponseNumericIdWhole()
         // A request-shaped frame is not a response, even when it also
         // carries a result or an error, on either reply shape.
         val requestShaped =
@@ -208,10 +209,7 @@ class McpJsonRpcTest {
 
     @Test
     fun testParseResponseStrictJsonGrammar() {
-        for (valid in listOf("0", "-0", "10", "-32601", "1.5", "-2.5e-3", "1E+2")) {
-            val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$valid,"result":{}}""")
-            assertEquals(JsonValue.JsonNumber(valid), (parsed as McpResponse.Success).id)
-        }
+        assertStrictNumberForms()
         // Non-ASCII digits are not JSON digits: isDigit() accepted an
         // Arabic-Indic or fullwidth digit trailing an ASCII one in the
         // int, fraction, and exponent parts, so "1" + U+0662 read as a
@@ -272,12 +270,13 @@ class McpJsonRpcTest {
         val text =
             ((paired.result as JsonValue.JsonObject).entries["text"] as JsonValue.JsonString).value
         assertEquals("\uD83D\uDE00", text)
-        // Oversized number tokens are rejected, not kept verbatim as an
-        // id's raw text; the 64-char boundary itself still parses.
+        // Oversized number tokens are rejected, not kept verbatim;
+        // the 64-char boundary itself still parses (judged in the
+        // result, since that magnitude is out of range as an id).
         val atCap = "1" + "0".repeat(63)
         val capped =
-            McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$atCap,"result":{}}""") as McpResponse.Success
-        assertEquals(JsonValue.JsonNumber(atCap), capped.id)
+            McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":1,"result":{"n":$atCap}}""") as McpResponse.Success
+        assertEquals(JsonValue.JsonNumber(atCap), (capped.result as JsonValue.JsonObject).entries["n"])
         val oversized =
             listOf(
                 "1" + "0".repeat(64),
@@ -286,7 +285,7 @@ class McpJsonRpcTest {
             )
         for (token in oversized) {
             try {
-                McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$token,"result":{}}""")
+                McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":1,"result":{"n":$token}}""")
                 throw AssertionError("accepted oversized number token: $token")
             } catch (expected: McpProtocolException) {
                 // Number tokens over the cap are rejected.
@@ -1083,5 +1082,43 @@ private fun assertResponseStringIdBounded() {
         } catch (expected: McpProtocolException) {
             // Overlong string id is rejected.
         }
+    }
+}
+
+// A numeric response id must be a whole number in Int range:
+// this client only sends Int ids, and JSON-RPC 2.0 section 5
+// says ids SHOULD NOT contain fractional parts, so 1.5, 1.0,
+// 1e2, 1e999 (non-finite), and an out-of-range integer cannot
+// be an echo of one. Top-level for detekt LargeClass headroom.
+private fun assertResponseNumericIdWhole() {
+    val whole = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":-2147483648,"result":{}}""")
+    assertEquals(JsonValue.JsonNumber("-2147483648"), (whole as McpResponse.Success).id)
+    val badIds =
+        listOf("1.5", "1.0", "1e2", "1e999", "-1e999", "2147483648", "-2147483649", "99999999999999999999")
+    for (bad in badIds) {
+        for (tail in listOf(""""result":{}""", """"error":{"code":-32601,"message":"x"}""")) {
+            try {
+                McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$bad,$tail}""")
+                throw AssertionError("accepted non-whole numeric id reply: $bad")
+            } catch (expected: McpProtocolException) {
+                // Fractional/non-finite/out-of-range numeric id is rejected.
+            }
+        }
+    }
+}
+
+// Whole numbers parse as ids; fraction/exponent forms are
+// valid JSON numbers, judged in the result since a fractional
+// id is rejected as an id. Top-level for detekt LargeClass
+// headroom.
+private fun assertStrictNumberForms() {
+    for (valid in listOf("0", "-0", "10", "-32601")) {
+        val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":$valid,"result":{}}""")
+        assertEquals(JsonValue.JsonNumber(valid), (parsed as McpResponse.Success).id)
+    }
+    for (valid in listOf("1.5", "-2.5e-3", "1E+2")) {
+        val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":1,"result":{"n":$valid}}""")
+        val result = (parsed as McpResponse.Success).result as JsonValue.JsonObject
+        assertEquals(JsonValue.JsonNumber(valid), result.entries["n"])
     }
 }

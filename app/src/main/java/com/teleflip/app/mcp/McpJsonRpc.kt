@@ -186,7 +186,9 @@ object McpJsonRpc {
      * Parse one JSON-RPC response object. Fails closed (throws
      * [McpProtocolException]) on a present `jsonrpc` member that is not
      * exactly `"2.0"`, a missing id, an id that is neither a string
-     * nor a number, or a string id past the server-side 128-char cap
+     * nor a number, a string id past the server-side 128-char cap,
+     * or a numeric id that is not a whole number in Int range
+     * (this client only sends Int ids)
      * (JSON-RPC 2.0 section 5; a boolean/object/array id
      * cannot be the id this client sent, mirroring the server-side
      * request guard, slice 707), a request-shaped reply carrying a
@@ -243,6 +245,13 @@ object McpJsonRpc {
         // past the cap cannot be an echo of one.
         if (id is JsonValue.JsonString && id.value.length > MAX_RESPONSE_ID_CHARS) {
             throw McpProtocolException("Server reply id is too long")
+        }
+        // This client only sends Int ids, and JSON-RPC 2.0
+        // section 5 says ids SHOULD NOT contain fractional
+        // parts: a fractional, exponent-form, non-finite, or
+        // out-of-Int-range numeric id cannot be an echo of one.
+        if (id is JsonValue.JsonNumber && id.raw.toIntOrNull() == null) {
+            throw McpProtocolException("Server reply id is not a whole number")
         }
         return id
     }
