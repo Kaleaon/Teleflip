@@ -605,9 +605,8 @@ class McpFrameReassemblerTest {
         }
         mcpRequireInitializeParams("2025-03-26", true, true, true, true)
         assertThrows(IllegalArgumentException::class.java) { mcpRequireInitializeParams(123, false, false, false, false) }
-        assertThrows(IllegalArgumentException::class.java) {
-            mcpRequireInitializeParams(null, false, false, true, false)
-        }
+        assertThrows(IllegalArgumentException::class.java) { mcpRequireInitializeParams(null, false, false, true, false) }
+        assertClientInfoInnerShape()
     }
 
     @Test
@@ -840,5 +839,65 @@ class McpFrameReassemblerTest {
         const val BINARY = 2
         const val PING = 9
         const val PONG = 10
+    }
+}
+
+// Top-level so the test class stays under detekt's
+// LargeClass/TooManyFunctions budgets.
+private fun assertClientInfoInnerShape() {
+    // clientInfo's name/version were judged, but its
+    // remaining Implementation members were not: a numeric
+    // title/websiteUrl or malformed icons passed the
+    // handshake, where the client side now rejects the
+    // same shapes in serverInfo. Missing members and
+    // unknown icon members stay tolerated.
+    assertNull(mcpClientInfoError(null, null, null))
+    assertNull(mcpClientInfoError("Agent", "https://example.invalid", true, emptyList()))
+    assertNull(
+        mcpClientInfoError(
+            null,
+            null,
+            true,
+            listOf(
+                mapOf<String, Any?>(
+                    "src" to "https://example.invalid/i.png",
+                    "mimeType" to "image/png",
+                    "sizes" to listOf("48x48", "any"),
+                    "theme" to "dark",
+                    "future" to 42,
+                ),
+                emptyMap(),
+            ),
+        ),
+    )
+    assertEquals(-32602 to "invalid clientInfo.title", mcpClientInfoError(42, null, null))
+    assertEquals(-32602 to "invalid clientInfo.title", mcpClientInfoError(Any(), null, null))
+    assertEquals(
+        -32602 to "invalid clientInfo.websiteUrl",
+        mcpClientInfoError(null, true, null),
+    )
+    val invalidIcons = -32602 to "invalid clientInfo.icons"
+    assertEquals(invalidIcons, mcpClientInfoError(null, null, false))
+    assertEquals(invalidIcons, mcpClientInfoError(null, null, true, listOf(null)))
+    assertEquals(
+        -32602 to "invalid clientInfo.icons.src",
+        mcpClientInfoError(null, null, true, listOf(mapOf("src" to 42))),
+    )
+    assertEquals(
+        -32602 to "invalid clientInfo.icons.mimeType",
+        mcpClientInfoError(null, null, true, listOf(mapOf("mimeType" to Any()))),
+    )
+    val invalidSizes = -32602 to "invalid clientInfo.icons.sizes"
+    assertEquals(invalidSizes, mcpClientInfoError(null, null, true, listOf(mapOf("sizes" to "48x48"))))
+    assertEquals(
+        invalidSizes,
+        mcpClientInfoError(null, null, true, listOf(mapOf("sizes" to listOf("48x48", 96)))),
+    )
+    val invalidTheme = -32602 to "invalid clientInfo.icons.theme"
+    assertEquals(invalidTheme, mcpClientInfoError(null, null, true, listOf(mapOf("theme" to "blue"))))
+    assertEquals(invalidTheme, mcpClientInfoError(null, null, true, listOf(mapOf("theme" to 42))))
+    mcpRequireClientInfo("Agent", null, true, listOf(mapOf("theme" to "light")))
+    assertThrows(IllegalArgumentException::class.java) {
+        mcpRequireClientInfo(null, null, true, listOf(mapOf("theme" to "blue")))
     }
 }

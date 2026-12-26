@@ -703,6 +703,7 @@ object McpControl {
                     params.optJSONObject("clientInfo")?.opt("version"),
                 )
                 requireCapabilitiesShape(params)
+                requireClientInfoShape(params)
             }
 
     private fun statusJson(): JSONObject =
@@ -846,6 +847,41 @@ private fun requireCapabilitiesShape(params: JSONObject) {
         mcpCapabilityMember("elicitation", capabilities?.has("elicitation") == true, capabilities?.optJSONObject("elicitation") != null),
         mcpCapabilityMember("roots", capabilities?.has("roots") == true, capabilities?.optJSONObject("roots") != null),
     )
+}
+
+// clientInfo's remaining Implementation members (title,
+// websiteUrl, icons) get the same present-but-wrong treatment
+// as its name/version, judged after clientInfo itself (see
+// mcpRequireClientInfo). Each icon arrives as its present
+// members only, sizes unfolded to a list when it came as an
+// array; a non-object icon is a null entry. Top-level so
+// McpControl's LargeClass budget is spent on the relay, not
+// shape plumbing.
+private fun requireClientInfoShape(params: JSONObject) {
+    val clientInfo = params.optJSONObject("clientInfo")
+    val icons = clientInfo?.optJSONArray("icons")
+    mcpRequireClientInfo(
+        clientInfo?.opt("title"),
+        clientInfo?.opt("websiteUrl"),
+        if (clientInfo?.has("icons") == true) icons != null else null,
+        icons?.let { array -> (0 until array.length()).map { mcpIconShape(array.optJSONObject(it)) } }
+            ?: emptyList(),
+    )
+}
+
+private fun mcpIconShape(icon: JSONObject?): Map<String, Any?>? {
+    if (icon == null) return null
+    val shape = mutableMapOf<String, Any?>()
+    for (member in listOf("src", "mimeType", "theme")) {
+        if (icon.has(member)) shape[member] = icon.opt(member)
+    }
+    if (icon.has("sizes")) {
+        val sizes = icon.optJSONArray("sizes")
+        shape["sizes"] =
+            sizes?.let { array -> (0 until array.length()).map { array.opt(it) } }
+                ?: icon.opt("sizes")
+    }
+    return shape
 }
 
 // "_meta" and its progressToken get the same present-but-wrong
