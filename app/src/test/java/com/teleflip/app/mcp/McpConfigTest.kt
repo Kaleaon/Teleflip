@@ -139,6 +139,27 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeAllowsHttpOnUnspecifiedThisHostForms() {
+        // 0.0.0.0/8 is "this host on this network" and [::]
+        // is the unspecified address: a dev server log line
+        // ("listening on 0.0.0.0:8000") is exactly what gets
+        // typed into the address field. As IP literals they
+        // can only reach this device or fail — never a
+        // remote host — so http there is as safe as
+        // loopback, while the public address either side
+        // of the range stays refused.
+        assertEquals("http://0.0.0.0:8000", McpConfig.normalizeServerUrl("http://0.0.0.0:8000"))
+        assertEquals("http://0.1.2.3:8000", McpConfig.normalizeServerUrl("http://0.1.2.3:8000"))
+        assertEquals("http://[::]:8000", McpConfig.normalizeServerUrl("http://[::]:8000"))
+        assertEquals(
+            "http://[::ffff:0.0.0.0]:8000",
+            McpConfig.normalizeServerUrl("http://[::ffff:0.0.0.0]:8000"),
+        )
+        assertNull(McpConfig.normalizeServerUrl("http://1.0.0.0:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::2]:8000"))
+    }
+
+    @Test
     fun testNormalizeAllowsHttpOnIpv6LocalForms() {
         // fc00::/7 is IPv6's private range (the RFC 1918
         // counterpart), and an IPv4-mapped literal carries the

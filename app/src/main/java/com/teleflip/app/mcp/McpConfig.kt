@@ -26,11 +26,13 @@ data class McpConfig(
          * - blank → null
          * - no scheme → `https://` is prepended (never silently `http://`)
          * - `http://` is allowed only for a local host (`localhost`,
-         *   loopback, and the RFC 1918 private ranges `10.0.0.0/8`,
-         *   `172.16.0.0/12`, `192.168.0.0/16` as literals, plus
-         *   their IPv6 counterparts: `::1`, the unique-local
-         *   `fc00::/7`, and IPv4-mapped literals wrapping a local
-         *   IPv4 address) — the dev-server case
+         *   loopback, the `0.0.0.0/8` "this host" range a dev
+         *   server log names, and the RFC 1918 private ranges
+         *   `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` as
+         *   literals, plus their IPv6 counterparts: `::`, `::1`,
+         *   the unique-local `fc00::/7`, and IPv4-mapped
+         *   literals wrapping a local IPv4 address) — the
+         *   dev-server case
          * - userinfo (`user:pass@`) → null: it would be silently
          *   dropped when the URL is rebuilt, so credentials typed
          *   into the address must not vanish unnoticed (the bearer
@@ -238,16 +240,21 @@ private fun portSuffix(
     return if (port == -1 || port == defaultPort) "" else ":$port"
 }
 
-// Loopback plus all three RFC 1918 private ranges;
-// 172.16.0.0/12 is only 172.16-172.31 in the second
-// octet, the rest of 172/8 is public.
+// Loopback, the 0.0.0.0/8 "this host on this network"
+// range (the address a dev server log prints; as a
+// literal it can only reach this device or fail, never
+// a remote host), plus all three RFC 1918 private
+// ranges; 172.16.0.0/12 is only 172.16-172.31 in the
+// second octet, the rest of 172/8 is public.
 private fun isLocalIpv4(octets: List<Int>): Boolean =
-    octets[0] == 127 ||
+    octets[0] == 0 ||
+        octets[0] == 127 ||
         octets[0] == 10 ||
         (octets[0] == 172 && octets[1] in 16..31) ||
         (octets[0] == 192 && octets[1] == 168)
 
-// IPv6 counterparts of the IPv4 judgement: ::1
+// IPv6 counterparts of the IPv4 judgement: ::
+// unspecified (the 0.0.0.0 counterpart) and ::1
 // loopback, fc00::/7 unique-local (the private range;
 // link-local fe80::/10 stays out, like 169.254.0.0/16),
 // and an IPv4-mapped literal (::ffff:a.b.c.d, either
@@ -256,6 +263,7 @@ private fun isLocalIpv4(octets: List<Int>): Boolean =
 // leading-zero spellings of one address agree.
 private fun isLocalIpv6(host: String): Boolean {
     val groups = parseIpv6Groups(host) ?: return false
+    if (groups.all { it == 0 }) return true
     if (groups.dropLast(1).all { it == 0 } && groups.last() == 1) return true
     if (groups[0] in 0xFC00..0xFDFF) return true
     val mapped = groups.take(5).all { it == 0 } && groups[5] == 0xFFFF
