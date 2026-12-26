@@ -261,7 +261,7 @@ class ProxySettingsDialogTest {
 
         assertEquals("Clear", tvLeft.text.toString())
         assertEquals("Save", tvCenter.text.toString())
-        assertEquals("Close", tvRight.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
     }
 
     @Test
@@ -278,7 +278,7 @@ class ProxySettingsDialogTest {
 
         assertEquals("", tvLeft.text.toString())
         assertEquals("Select", tvCenter.text.toString())
-        assertEquals("Close", tvRight.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
     }
 
     @Test

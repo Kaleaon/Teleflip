@@ -118,8 +118,8 @@ class ConversationBannerCoordinatorTest {
         assertEquals("1/3", binding.tvTopBannerCounter?.text?.toString())
 
         measureAndLayoutDp(240, 280)
-        val initialSlotHeight = binding.layoutTopBannerSlot?.height ?: 0
-        assertTrue("Top slot should be visible and <= 32dp", initialSlotHeight in 1..32)
+        val actionBannerHeight = binding.layoutTopBannerSlot?.height ?: 0
+        assertTrue("Stacked chat action top slot should be visible and <= 60dp", actionBannerHeight in 1..60)
 
         assertTrue(coordinator.cycleTopBanner(1))
         assertEquals(TopBannerSlot.TRANSLATION, coordinator.displayedTopSlot())
@@ -127,12 +127,20 @@ class ConversationBannerCoordinatorTest {
         assertTrue(binding.layoutTranslationBanner?.hasFocus() == true)
 
         measureAndLayoutDp(240, 280)
-        assertEquals("Cycling must not cause vertical shift", initialSlotHeight, binding.layoutTopBannerSlot?.height)
+        val singleRowSlotHeight = binding.layoutTopBannerSlot?.height ?: 0
+        assertTrue("Single-row top slot should be visible and <= 32dp", singleRowSlotHeight in 1..32)
 
         assertTrue(coordinator.cycleTopBanner(1))
         assertEquals(TopBannerSlot.PINNED, coordinator.displayedTopSlot())
         assertEquals("3/3", binding.tvTopBannerCounter?.text?.toString())
         assertTrue(binding.layoutPinnedBanner?.hasFocus() == true)
+
+        measureAndLayoutDp(240, 280)
+        assertEquals(
+            "Cycling between single-row banners must not cause vertical shift",
+            singleRowSlotHeight,
+            binding.layoutTopBannerSlot?.height,
+        )
 
         assertTrue(coordinator.cycleTopBanner(1))
         assertEquals(TopBannerSlot.CHAT_ACTION, coordinator.displayedTopSlot())
@@ -239,10 +247,17 @@ class ConversationBannerCoordinatorTest {
         val bottomSlotHeightDp = (binding.layoutBottomContextSlot?.height ?: 0) / density
         val jumpStripHeightDp = (binding.layoutJumpControls?.height ?: 0) / density
 
-        assertTrue("Top banner slot should be <= 32dp, was $topSlotHeightDp", topSlotHeightDp <= 32f)
+        assertTrue("Stacked chat action top banner slot should be <= 60dp, was $topSlotHeightDp", topSlotHeightDp <= 60f)
         assertTrue("Bottom context slot should be <= 28dp, was $bottomSlotHeightDp", bottomSlotHeightDp <= 28f)
         assertTrue("Jump strip should be <= 28dp, was $jumpStripHeightDp", jumpStripHeightDp <= 28f)
-        assertTrue("rv_messages should be >= 85dp on 240x320, was $rvHeightDp", rvHeightDp >= 85f)
+        assertTrue("rv_messages should be >= 64dp with stacked action banner on 240x320, was $rvHeightDp", rvHeightDp >= 64f)
+
+        assertTrue(coordinator.cycleTopBanner(1))
+        measureAndLayoutDp(widthDp = 240, heightDp = 280)
+        val singleRowTopHeightDp = (binding.layoutTopBannerSlot?.height ?: 0) / density
+        val singleRowRvHeightDp = (binding.rvMessages?.height ?: 0) / density
+        assertTrue("Single-row top banner slot should be <= 32dp, was $singleRowTopHeightDp", singleRowTopHeightDp <= 32f)
+        assertTrue("rv_messages should be >= 85dp with single-row banner on 240x320, was $singleRowRvHeightDp", singleRowRvHeightDp >= 85f)
     }
 
     @Test

@@ -263,6 +263,7 @@ class ContactsProfileDialogs(
             "New number with country code (US starts with 1)",
             numeric = true,
             submitLabel = "Next",
+            autofillPurpose = AutofillPurpose.PHONE,
         ) { typed ->
             val error = ChangePhonePolicy.newNumberError(typed, current)
             if (error != null) {
@@ -302,6 +303,7 @@ class ContactsProfileDialogs(
             "Code sent to number ending ${ChangePhonePolicy.maskedLabel(newNumber)}",
             numeric = true,
             submitLabel = "Finish",
+            autofillPurpose = AutofillPurpose.SMS_OTP,
         ) { typed ->
             val error = ChangePhonePolicy.codeError(typed)
             if (error != null) {

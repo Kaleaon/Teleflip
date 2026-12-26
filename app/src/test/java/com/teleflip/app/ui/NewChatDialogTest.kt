@@ -102,7 +102,7 @@ class NewChatDialogTest {
 
         // Add text to input field while button is focused
         etInput.setText("UserQuery")
-        assertEquals("Clear Input", tvLeft.text.toString())
+        assertEquals("Clear", tvLeft.text.toString())
 
         // Focus input field
         etInput.requestFocus()

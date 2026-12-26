@@ -44,6 +44,11 @@ data class McpConfig(
          *   choice and is kept
          * - a host label over 63 chars or a host over 253 → null
          *   (DNS can never resolve it)
+         * - an IPv6 zone suffix (`[fd00::1%25eth0]`) → null: the
+         *   zone names an interface on the machine the address
+         *   was copied from, and the client's URL connection
+         *   cannot use it, so it would save and only fail at
+         *   first connect
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -52,7 +57,7 @@ data class McpConfig(
             val uri = parseServerUri(raw) ?: return null
             val scheme = uri.scheme?.lowercase() ?: return null
             val host = uri.host?.lowercase()?.removeSuffix(".") ?: return null
-            if (host.isBlank() || !isResolvableHostShape(host)) return null
+            if (host.isBlank() || '%' in host || !isResolvableHostShape(host)) return null
             if (hasRejectedParts(uri)) return null
             if (scheme == "http" && !isLocalHost(host)) return null
             val normalizedPath = normalizePath(uri.path ?: "") ?: return null
@@ -196,10 +201,11 @@ private fun isLocalIpv6(host: String): Boolean {
 }
 
 // The eight 16-bit groups of an IPv6 literal, or null
-// when it is not one. A zone suffix (%eth0) names the
-// interface, not the address, so it is set aside for
-// the judgement. An embedded IPv4 tail counts as the
-// last two groups.
+// when it is not one. A zone suffix (%eth0) is rejected
+// by normalizeServerUrl before this runs; setting it
+// aside here keeps the judgement address-only if a
+// zoned host ever reaches it another way. An embedded
+// IPv4 tail counts as the last two groups.
 private fun parseIpv6Groups(host: String): List<Int>? {
     var body = host.substringBefore('%')
     var tail = emptyList<Int>()

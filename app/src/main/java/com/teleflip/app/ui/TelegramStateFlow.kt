@@ -1,10 +1,15 @@
 package com.teleflip.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -22,6 +27,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesFilter
 import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.UnreadDividerPolicy
+import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.LoadState
@@ -83,6 +89,7 @@ class TelegramStateStateD(
     val pendingUnreadAnchorFetch: () -> Boolean = { false },
     val setPendingUnreadAnchorFetch: (Boolean) -> Unit = {},
     val setFocusedMessageId: (Long?) -> Unit = {},
+    val notificationPermRequestCode: Int = 0,
 )
 
 /** MainActivity actions the Telegram-state collectors call (auth/login). */
@@ -176,6 +183,7 @@ class TelegramStateFlow(
     private var lastAppliedSlowModeState: SlowModeState? = null
     private var lastAppliedPaidMessageChatId: Long? = null
     private var lastAppliedPaidMessageStarCount: Long? = null
+    private var notificationPermissionRequested: Boolean = false
 
     fun observeTelegramState() {
         siblings.undoFlow().startCollecting()
@@ -336,10 +344,29 @@ class TelegramStateFlow(
             } else {
                 actionsA.showChatListScreen()
             }
+            maybeRequestNotificationPermission()
             siblings.selfUpdateReportFlow().maybeShowPendingUpdatePrompt()
         }
         siblings.shareDeepLinkDialogs().maybeOpenPendingShare()
         siblings.shareDeepLinkDialogs().maybeOpenPendingTelegramLink()
+    }
+
+    private fun maybeRequestNotificationPermission() {
+        val requestCode = stateD.notificationPermRequestCode
+        if (notificationPermissionRequested || requestCode == 0) return
+        val alreadyGranted =
+            ContextCompat.checkSelfPermission(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        if (NotificationPermission.shouldRequest(Build.VERSION.SDK_INT, alreadyGranted)) {
+            notificationPermissionRequested = true
+            ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                requestCode,
+            )
+        }
     }
 
     private fun CoroutineScope.launchFolderAndAppearanceCollectors() {
