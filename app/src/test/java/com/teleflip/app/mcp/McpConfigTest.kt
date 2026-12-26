@@ -113,6 +113,32 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeCanonicalisesTrailingDotHost() {
+        // A trailing dot is the same host (fully-qualified form):
+        // localhost. must qualify for http like localhost, and the
+        // stored address drops the dot so one server has one form.
+        assertEquals("http://localhost:8000", McpConfig.normalizeServerUrl("http://localhost.:8000"))
+        assertEquals("https://example.com/mcp", McpConfig.normalizeServerUrl("https://example.com./mcp"))
+    }
+
+    @Test
+    fun testNormalizeRejectsEmptyPortAndOverlongHost() {
+        // A bare colon promises a port that is not there; it was
+        // silently dropped. A label over 63 chars (or a host over
+        // 253) can never resolve, so it must fail at save time,
+        // not at first connect.
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:"))
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:/mcp"))
+        assertNull(McpConfig.normalizeServerUrl("https://" + "a".repeat(64) + ".example"))
+        assertEquals(
+            "https://" + "a".repeat(63) + ".example",
+            McpConfig.normalizeServerUrl("https://" + "a".repeat(63) + ".example"),
+        )
+        val longHost = List(5) { "a".repeat(63) }.joinToString(".")
+        assertNull(McpConfig.normalizeServerUrl("https://$longHost"))
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))

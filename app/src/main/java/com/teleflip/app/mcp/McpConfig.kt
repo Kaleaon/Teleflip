@@ -31,7 +31,13 @@ data class McpConfig(
          *   dropped when the URL is rebuilt, so credentials typed
          *   into the address must not vanish unnoticed (the bearer
          *   token has its own field)
-         * - a port outside 1..65535 → null (it could never connect)
+         * - a port outside 1..65535, or a bare colon with no port
+         *   after it → null (it could never connect as typed)
+         * - a trailing-dot host (`localhost.`) is the same host in
+         *   fully-qualified form: the dot is stripped so it judges
+         *   and stores as the plain name
+         * - a host label over 63 chars or a host over 253 → null
+         *   (DNS can never resolve it)
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -39,8 +45,8 @@ data class McpConfig(
         fun normalizeServerUrl(raw: String): String? {
             val uri = parseServerUri(raw) ?: return null
             val scheme = uri.scheme?.lowercase() ?: return null
-            val host = uri.host?.lowercase() ?: return null
-            if (host.isBlank()) return null
+            val host = uri.host?.lowercase()?.removeSuffix(".") ?: return null
+            if (host.isBlank() || !isResolvableHostShape(host)) return null
             if (hasRejectedParts(uri)) return null
             if (scheme == "http" && !isLocalHost(host)) return null
             val normalizedPath = normalizePath(uri.path ?: "") ?: return null
@@ -57,8 +63,21 @@ data class McpConfig(
         private fun hasRejectedParts(uri: URI): Boolean =
             uri.rawUserInfo != null ||
                 (uri.port != -1 && uri.port !in 1..65535) ||
+                // A bare trailing colon promises a port that is
+                // not there; URI parses it as no port, so without
+                // this the colon would silently vanish on rebuild.
+                uri.rawAuthority?.endsWith(":") == true ||
                 uri.rawQuery != null ||
                 uri.fragment != null
+
+        // DNS limits: one label at most 63 chars, the whole
+        // name at most 253. An overlong name saves fine today
+        // and only fails at first connect. IP literals (the
+        // colon form) are not DNS names and skip the check.
+        private fun isResolvableHostShape(host: String): Boolean {
+            if (':' in host) return true
+            return host.length <= 253 && host.split('.').all { it.length in 1..63 }
+        }
 
         private fun parseServerUri(raw: String): URI? {
             val trimmed = raw.trim()
