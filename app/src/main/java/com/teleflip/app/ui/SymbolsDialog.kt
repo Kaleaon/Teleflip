@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 
 class SymbolsDialog(
     context: Context,
@@ -122,7 +123,8 @@ class SymbolsDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
+        if (shortcutsEnabled && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
             if (event.repeatCount > 0) return true
             val index = keyCode - KeyEvent.KEYCODE_1
             val currentSymbols = getCurrentPageSymbols()
@@ -132,14 +134,14 @@ class SymbolsDialog(
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_STAR) {
+        if (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_STAR) {
             if (event.repeatCount == 0) {
                 previousPage()
             }
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_POUND) {
+        if (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_POUND) {
             if (event.repeatCount == 0) {
                 nextPage()
             }

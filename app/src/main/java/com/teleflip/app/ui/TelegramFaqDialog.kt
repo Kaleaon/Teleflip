@@ -10,6 +10,7 @@ import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 
 /**
  * In-app, offline, D-pad navigable Telegram FAQ dialog.
@@ -112,16 +113,17 @@ class TelegramFaqDialog(
         event: KeyEvent,
     ): Boolean {
         if (event.repeatCount == 0) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_STAR -> {
+            val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
+            when {
+                keyCode == KeyEvent.KEYCODE_DPAD_LEFT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_STAR) -> {
                     stepCategory(-1)
                     return true
                 }
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_POUND -> {
+                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_POUND) -> {
                     stepCategory(1)
                     return true
                 }
-                in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
+                shortcutsEnabled && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
                     val index = keyCode - KeyEvent.KEYCODE_1
                     if (index in TelegramFaqContent.CATEGORIES.indices) {
                         selectCategory(index)

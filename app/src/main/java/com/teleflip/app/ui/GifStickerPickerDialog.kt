@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import coil.load
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaSearchPolicy
@@ -650,16 +651,17 @@ class GifStickerPickerDialog(
     ): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
 
-        return when (keyCode) {
-            KeyEvent.KEYCODE_0 -> {
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
+        return when {
+            shortcutsEnabled && keyCode == KeyEvent.KEYCODE_0 -> {
                 nextPack()
                 true
             }
-            KeyEvent.KEYCODE_POUND -> {
+            shortcutsEnabled && keyCode == KeyEvent.KEYCODE_POUND -> {
                 prevPack()
                 true
             }
-            KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_SEARCH -> {
+            keyCode == KeyEvent.KEYCODE_SEARCH || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_STAR) -> {
                 openSearch()
                 true
             }

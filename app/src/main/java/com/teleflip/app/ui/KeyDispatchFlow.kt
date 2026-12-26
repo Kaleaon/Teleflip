@@ -248,7 +248,8 @@ class KeyDispatchFlow(
                     return true
                 }
             }
-            if (isSettingsShortcutKey(keyCode, event) &&
+            if (flows.telegramManager().singleKeyShortcutsEnabled &&
+                isSettingsShortcutKey(keyCode, event) &&
                 handleSettingsKeypadShortcut(keyCode - KeyEvent.KEYCODE_1 + 1)
             ) {
                 return true
@@ -257,22 +258,24 @@ class KeyDispatchFlow(
 
         // In Chat List: Keypad 0 opens Settings, numbers 1-9 directly open chat 1-9!
         if (state.currentScreen() == Screen.CHAT_LIST && event.action == KeyEvent.ACTION_DOWN) {
-            if (keyCode == KeyEvent.KEYCODE_0) {
-                actions.showSettingsScreen()
-                return true
-            }
-            if (keyCode == KeyEvent.KEYCODE_POUND) {
-                if (event.repeatCount == 0) {
-                    jumpToNextUnreadChat()
-                }
-                return true
-            }
-            if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
-                val index = keyCode - KeyEvent.KEYCODE_1
-                val target = state.chatListAdapter()?.getItemAt(index)
-                if (target != null) {
-                    actions.openConversation(target)
+            if (flows.telegramManager().singleKeyShortcutsEnabled) {
+                if (keyCode == KeyEvent.KEYCODE_0) {
+                    actions.showSettingsScreen()
                     return true
+                }
+                if (keyCode == KeyEvent.KEYCODE_POUND) {
+                    if (event.repeatCount == 0) {
+                        jumpToNextUnreadChat()
+                    }
+                    return true
+                }
+                if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
+                    val index = keyCode - KeyEvent.KEYCODE_1
+                    val target = state.chatListAdapter()?.getItemAt(index)
+                    if (target != null) {
+                        actions.openConversation(target)
+                        return true
+                    }
                 }
             }
 

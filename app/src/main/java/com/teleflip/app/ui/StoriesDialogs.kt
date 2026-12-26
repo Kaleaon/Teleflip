@@ -355,6 +355,7 @@ class StoriesDialogs(
                                 viewer?.updateMessage(storyMessage)
                             },
                             onDeleted = { viewer?.dismiss() },
+                            buttonModeOption = MediaViewerActionsMenu.buttonModeOption(viewer),
                         )
                     },
                 )
@@ -402,12 +403,7 @@ class StoriesDialogs(
                     }
                 },
                 onDeleted = { dialogRef?.dismiss() },
-                onCancel =
-                    if (reopenOnClose) {
-                        { showStoryTextDialog(poster, title, index, currentDetail) }
-                    } else {
-                        null
-                    },
+                onCancel = if (reopenOnClose) ({ showStoryTextDialog(poster, title, index, currentDetail) }) else null,
             )
         }
         val positiveAction =
@@ -447,8 +443,10 @@ class StoriesDialogs(
         onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
         onDeleted: () -> Unit,
         onCancel: (() -> Unit)? = null,
+        buttonModeOption: MenuOption? = null,
     ) {
         val options = mutableListOf<MenuOption>()
+        buttonModeOption?.let(options::add)
         if (detail.canBeReplied) {
             options.add(
                 MenuOption(options.size + 1, "↩ Reply to story") {

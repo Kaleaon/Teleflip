@@ -925,6 +925,21 @@
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:nextFocusUp="@id/btn_undo_timeout"
+                android:nextFocusDown="@id/btn_single_key_shortcuts"
+                android:layout_marginBottom="10dp" />
+
+            <!-- Single-Key Shortcuts Toggle (WCAG 2.2 SC 2.1.4 / G217) -->
+            <Button
+                android:id="@+id/btn_single_key_shortcuts"
+                style="@style/Widget.TeleFlip.Button.Action42"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⌨️ Single-Key Shortcuts: On"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/btn_quick_reaction"
                 android:nextFocusDown="@id/btn_keypad"
                 android:layout_marginBottom="10dp" />
 
@@ -939,7 +954,7 @@
                 android:textSize="13sp"
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
-                android:nextFocusUp="@id/btn_quick_reaction"
+                android:nextFocusUp="@id/btn_single_key_shortcuts"
                 android:nextFocusDown="@id/btn_keypad"
                 android:layout_marginBottom="16dp" />
         </LinearLayout>

@@ -19,6 +19,7 @@ import com.teleflip.app.Screen
 import com.teleflip.app.calls.CallLogEntry
 import com.teleflip.app.calls.CallLogPage
 import com.teleflip.app.calls.CallLogPagination
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.telegram.TelegramManager
@@ -224,12 +225,19 @@ class CallsScreen(
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_STAR,
-            KeyEvent.KEYCODE_POUND,
             -> {
                 toggleTab()
                 true
             }
+            KeyEvent.KEYCODE_STAR,
+            KeyEvent.KEYCODE_POUND,
+            ->
+                if (KeypadShortcutPolicy.isEnabled(activity)) {
+                    toggleTab()
+                    true
+                } else {
+                    false
+                }
             KeyEvent.KEYCODE_DPAD_DOWN -> handleDpadDown()
             KeyEvent.KEYCODE_DPAD_UP -> handleDpadUp()
             else -> false

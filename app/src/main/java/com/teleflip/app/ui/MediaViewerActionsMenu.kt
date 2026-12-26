@@ -23,12 +23,27 @@ internal class MediaViewerChatActionsHost(
 )
 
 internal object MediaViewerActionsMenu {
+    fun buttonModeOptionTitle(isButtonMode: Boolean): String = if (isButtonMode) "🎛 Button Mode: On" else "🎛 Button Mode: Off"
+
+    fun buttonModeOption(viewer: MediaViewerDialog?): MenuOption {
+        return MenuOption(1, buttonModeOptionTitle(viewer?.isButtonMode == true)) { viewer?.toggleButtonMode?.invoke() }
+    }
+
     fun buildOptions(
         msg: MessageModel,
         dismissViewer: () -> Unit,
         host: MediaViewerChatActionsHost,
+        isButtonMode: Boolean = false,
+        onToggleButtonMode: (() -> Unit)? = null,
     ): List<MenuOption> {
         val options = mutableListOf<MenuOption>()
+        if (onToggleButtonMode != null) {
+            options.add(
+                MenuOption(options.size + 1, buttonModeOptionTitle(isButtonMode)) {
+                    onToggleButtonMode()
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, "↩ Reply") {
                 dismissViewer()
@@ -80,12 +95,14 @@ internal object MediaViewerActionsMenu {
         msg: MessageModel,
         dismissViewer: () -> Unit,
         host: MediaViewerChatActionsHost,
+        isButtonMode: Boolean = false,
+        onToggleButtonMode: (() -> Unit)? = null,
         showOptionsDialog: (String, List<MenuOption>) -> Unit = { title, options ->
             OptionsMenuDialog(context, title, options).show()
         },
     ) {
         val title = MessageOptionsTitlePolicy.title(msg.senderName, msg.text, msg.mediaCaption)
-        showOptionsDialog(title, buildOptions(msg, dismissViewer, host))
+        showOptionsDialog(title, buildOptions(msg, dismissViewer, host, isButtonMode, onToggleButtonMode))
     }
 
     fun copyToClipboard(

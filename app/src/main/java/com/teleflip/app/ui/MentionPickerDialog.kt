@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.GroupMember
 
 /**
@@ -281,8 +282,9 @@ class MentionPickerDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        val isNext = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_POUND
-        val isPrev = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_STAR
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
+        val isNext = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_POUND)
+        val isPrev = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_STAR)
         if (pageCount <= 1 || (!isNext && !isPrev)) return false
         if (event.repeatCount == 0) {
             val step = if (isNext) 1 else -1
@@ -296,7 +298,7 @@ class MentionPickerDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (keyCode !in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) return false
+        if (!KeypadShortcutPolicy.isEnabled(context) || keyCode !in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) return false
         if (event.repeatCount > 0) return true
         val index = keyCode - KeyEvent.KEYCODE_1
         if (index in visibleMembers.indices) {

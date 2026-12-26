@@ -15,6 +15,7 @@ import android.widget.VideoView
 import androidx.core.view.ViewCompat
 import coil.load
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
@@ -38,7 +39,7 @@ import java.util.Locale
 class MediaViewerDialog(
     context: Context,
     private var message: MessageModel,
-    private val onSaveMedia: (MessageModel) -> Unit,
+    internal val onSaveMedia: (MessageModel) -> Unit,
     private val onRequestDownload: (Int) -> Unit,
     private val messageUpdates: StateFlow<Map<Long, List<MessageModel>>>? = null,
     playlist: List<MessageModel> = emptyList(),
@@ -108,7 +109,7 @@ class MediaViewerDialog(
     private var tvZoomBadge: TextView? = null
     private var tvStatus: TextView? = null
     private var downloadViews: MediaViewerDownloadViews? = null
-    private var isMediaDownloaded: Boolean = false
+    internal var isMediaDownloaded: Boolean = false
     private var currentDownloadState: ViewerDownloadState = ViewerDownloadState(ViewerDownloadPhase.IDLE)
     private val refreshSoftkeys: () -> Unit = {
         when {
@@ -171,7 +172,7 @@ class MediaViewerDialog(
     private val zoomSteps = listOf(1.0f, 1.5f, 2.0f, 3.0f)
     private val playbackSpeedSteps = listOf(1.0f, 1.25f, 1.5f, 2.0f)
     private val panStepPx = 48f
-    private var isVideoPlaying = false
+    internal var isVideoPlaying = false
 
     /**
      * A clip sent as a file is a DOCUMENT message; classify it
@@ -189,7 +190,7 @@ class MediaViewerDialog(
                 DocumentMediaPolicy.Kind.OTHER
             }
 
-    private val isVideoMedia: Boolean
+    internal val isVideoMedia: Boolean
         get() =
             message.mediaType == MediaType.VIDEO || message.mediaType == MediaType.ANIMATION ||
                 documentKind == DocumentMediaPolicy.Kind.VIDEO ||
@@ -229,7 +230,7 @@ class MediaViewerDialog(
             videoAudioController.audioManager = value
         }
 
-    private val videoKeyActions =
+    internal val videoKeyActions =
         MediaViewerVideoKeyActions(
             togglePlayback = ::toggleVideoPlayback,
             cycleSpeed = ::cyclePlaybackSpeed,
@@ -239,7 +240,7 @@ class MediaViewerDialog(
             seekBy = ::seekVideoBy,
         )
 
-    private val photoKeyActions =
+    internal val photoKeyActions =
         MediaViewerPhotoKeyActions(
             zoomIn = ::cycleZoomIn,
             zoomOut = ::zoomOut,
@@ -994,14 +995,24 @@ class MediaViewerDialog(
         updateSoftkeysForVideo()
     }
 
+    internal val isButtonMode: Boolean
+        get() = ::buttonFocus.isInitialized && buttonFocus.buttonMode
+
+    internal val toggleButtonMode: () -> Unit = {
+        if (::buttonFocus.isInitialized) {
+            buttonFocus.toggle()
+        }
+    }
+
     private fun updateSoftkeysForPhoto() {
+        val left = resolveMediaViewerLeftSoftkey(context, onOptions, "Zoom", ::cycleZoomIn) { showViewerOptionsMenu(this) }
         if (currentDownloadState.canRetry && message.mediaFileId > 0) {
             val fileId = message.mediaFileId
             softkeyManager?.update(
-                left = if (onOptions != null) "Actions" else "Zoom",
+                left = left.label,
                 center = currentDownloadState.centerSoftkeyLabel ?: "Retry",
                 right = "Back",
-                onLeft = onOptions,
+                onLeft = left.retryAction,
                 onCenter = {
                     applyDownloadState(MediaViewerDownloadController.pendingDownloadState(fileId, "photo"))
                     onRetryDownload(fileId)
@@ -1010,7 +1021,7 @@ class MediaViewerDialog(
             )
             return
         }
-        if (applyExpandedCaptionSoftkeys(captionController, softkeyManager, onOptions, "Zoom", ::cycleZoomIn)) {
+        if (applyExpandedCaptionSoftkeys(captionController, softkeyManager, left.retryAction, "Zoom", ::cycleZoomIn)) {
             return
         }
         // In button mode Center presses the highlighted button,
@@ -1018,10 +1029,10 @@ class MediaViewerDialog(
         // Center zooms, as before.
         val focused = if (::buttonFocus.isInitialized && buttonFocus.buttonMode) buttonFocus.focusedButton() else null
         softkeyManager?.update(
-            left = if (onOptions != null) "Actions" else "Zoom",
+            left = left.label,
             center = focused?.let { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) } ?: "Zoom",
             right = "Back",
-            onLeft = onOptions ?: { cycleZoomIn() },
+            onLeft = left.action,
             onCenter = { if (focused != null) focused.performClick() else cycleZoomIn() },
             onRight = { dismiss() },
         )
@@ -1039,13 +1050,14 @@ class MediaViewerDialog(
     }
 
     private fun updateSoftkeysForVideo() {
+        val left = resolveMediaViewerLeftSoftkey(context, onOptions, "Restart", ::restartVideo) { showViewerOptionsMenu(this) }
         if (currentDownloadState.canRetry && message.mediaFileId > 0) {
             val fileId = message.mediaFileId
             softkeyManager?.update(
-                left = if (onOptions != null) "Actions" else "Restart",
+                left = left.label,
                 center = currentDownloadState.centerSoftkeyLabel ?: "Retry",
                 right = "Back",
-                onLeft = onOptions,
+                onLeft = left.retryAction,
                 onCenter = {
                     applyDownloadState(MediaViewerDownloadController.pendingDownloadState(fileId, "video/GIF"))
                     onRetryDownload(fileId)
@@ -1054,7 +1066,7 @@ class MediaViewerDialog(
             )
             return
         }
-        if (applyExpandedCaptionSoftkeys(captionController, softkeyManager, onOptions, "Restart", ::restartVideo)) {
+        if (applyExpandedCaptionSoftkeys(captionController, softkeyManager, left.retryAction, "Restart", ::restartVideo)) {
             return
         }
         val focused = if (::buttonFocus.isInitialized && buttonFocus.buttonMode) buttonFocus.focusedButton() else null
@@ -1062,10 +1074,10 @@ class MediaViewerDialog(
             focused?.let { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) }
                 ?: if (isVideoPlaying) "Pause" else "Play"
         softkeyManager?.update(
-            left = if (onOptions != null) "Actions" else "Restart",
+            left = left.label,
             center = centerLabel,
             right = "Back",
-            onLeft = onOptions ?: { restartVideo() },
+            onLeft = left.action,
             onCenter = { if (focused != null) focused.performClick() else toggleVideoPlayback() },
             onRight = { dismiss() },
         )
@@ -1159,9 +1171,10 @@ class MediaViewerDialog(
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (captionController?.handleKeyEvent(event) == true) return true
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
         val isRetryCenter = currentDownloadState.canRetry && (SoftkeyUtils.isCenterKey(event.keyCode) || event.keyCode == KeyEvent.KEYCODE_CALL)
         if (!isRetryCenter && ::buttonFocus.isInitialized) {
-            if (buttonFocus.handleButtonModeKey(event.keyCode, event)) return true
+            if (buttonFocus.handleButtonModeKey(event.keyCode, event, shortcutsEnabled)) return true
             if (!buttonFocus.buttonMode && handleMediaViewerStageArrowEvent(event, stageArrowActions)) return true
         }
         return super.dispatchKeyEvent(event)
@@ -1172,33 +1185,84 @@ class MediaViewerDialog(
         event: KeyEvent,
     ): Boolean {
         if (captionController?.handleKeyEvent(event) == true) return true
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
         val isRetryCenter = currentDownloadState.canRetry && (SoftkeyUtils.isCenterKey(keyCode) || keyCode == KeyEvent.KEYCODE_CALL)
-        if (!isRetryCenter && ::buttonFocus.isInitialized && buttonFocus.handleButtonModeKey(keyCode, event)) return true
+        if (!isRetryCenter && ::buttonFocus.isInitialized && buttonFocus.handleButtonModeKey(keyCode, event, shortcutsEnabled)) return true
         if (softkeyManager?.handleKeyEvent(keyCode, event) == true) return true
 
         val isInitialDown = event.repeatCount == 0
         if (isBackOrRightSoftKey(keyCode)) return runOneShot(isInitialDown, ::dismiss)
         val isLockedPaid = message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked
-        if (!isLockedPaid && onOptions != null && SoftkeyUtils.isSoftLeftKey(keyCode)) return runOneShot(isInitialDown, onOptions)
-        if (keyCode == KeyEvent.KEYCODE_1) {
+        if (!isLockedPaid && SoftkeyUtils.isSoftLeftKey(keyCode)) {
+            val leftAction = onOptions ?: if (!shortcutsEnabled) ({ showViewerOptionsMenu(this) }) else null
+            if (leftAction != null) return runOneShot(isInitialDown, leftAction)
+        }
+        if (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_1) {
             return runOneShot(isInitialDown) {
                 if (isMediaDownloaded) onSaveMedia(message)
             }
         }
 
-        val stepDelta = playlistStepDelta(keyCode)
+        val stepDelta = playlistStepDelta(keyCode, shortcutsEnabled)
         if (stepDelta != 0 && playlist.isNotEmpty()) return runOneShot(isInitialDown) { stepPicture(stepDelta) }
 
         if (handleMediaViewerStageArrowKey(keyCode, stageArrowActions)) return true
 
         val mediaHandled =
             if (isVideoMedia) {
-                handleMediaViewerVideoKey(keyCode, isInitialDown, videoKeyActions)
+                handleMediaViewerVideoKey(keyCode, isInitialDown, videoKeyActions, shortcutsEnabled)
             } else {
-                handleMediaViewerPhotoKey(keyCode, isInitialDown, photoKeyActions)
+                handleMediaViewerPhotoKey(keyCode, isInitialDown, photoKeyActions, shortcutsEnabled)
             }
         if (mediaHandled) return true
 
         return super.onKeyDown(keyCode, event)
     }
+}
+
+private data class MediaViewerLeftSoftkey(
+    val label: String,
+    val action: () -> Unit,
+    val retryAction: (() -> Unit)?,
+)
+
+private fun resolveMediaViewerLeftSoftkey(
+    context: Context,
+    onOptions: (() -> Unit)?,
+    defaultLabel: String,
+    defaultAction: () -> Unit,
+    fallbackOptions: () -> Unit,
+): MediaViewerLeftSoftkey {
+    val optionsAction = onOptions ?: if (!KeypadShortcutPolicy.isEnabled(context)) fallbackOptions else null
+    return if (optionsAction != null) {
+        MediaViewerLeftSoftkey(label = "Actions", action = optionsAction, retryAction = optionsAction)
+    } else {
+        MediaViewerLeftSoftkey(label = defaultLabel, action = defaultAction, retryAction = null)
+    }
+}
+
+private fun showViewerOptionsMenu(dialog: MediaViewerDialog) {
+    val options = mutableListOf<MenuOption>()
+    options.add(
+        MenuOption(options.size + 1, MediaViewerActionsMenu.buttonModeOptionTitle(dialog.isButtonMode)) {
+            dialog.toggleButtonMode()
+        },
+    )
+    if (dialog.isVideoMedia) {
+        val playLabel = if (dialog.isVideoPlaying) "⏸ Pause" else "▶ Play"
+        options.add(MenuOption(options.size + 1, playLabel) { dialog.videoKeyActions.togglePlayback() })
+        options.add(MenuOption(options.size + 1, "⏮ Restart") { dialog.videoKeyActions.restart() })
+        val speedLabel = dialog.formatSpeedLabel(dialog.playbackSpeed)
+        options.add(MenuOption(options.size + 1, "⏩ Speed ($speedLabel)") { dialog.videoKeyActions.cycleSpeed() })
+        val muteLabel = if (dialog.videoAudioController.isVideoMuted) "🔊 Unmute" else "🔇 Mute"
+        options.add(MenuOption(options.size + 1, muteLabel) { dialog.videoKeyActions.toggleMute() })
+    } else {
+        options.add(MenuOption(options.size + 1, "🔍 Zoom In") { dialog.photoKeyActions.zoomIn() })
+        options.add(MenuOption(options.size + 1, "🔎 Zoom Out") { dialog.photoKeyActions.zoomOut() })
+        options.add(MenuOption(options.size + 1, "↺ Reset Zoom") { dialog.photoKeyActions.reset() })
+    }
+    if (dialog.isMediaDownloaded) {
+        options.add(MenuOption(options.size + 1, "💾 Save Media to Device") { dialog.onSaveMedia(dialog.currentMessage) })
+    }
+    OptionsMenuDialog(dialog.context, "Media Options", options).show()
 }

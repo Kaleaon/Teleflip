@@ -7,6 +7,7 @@ import android.widget.Button
 import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.StorageLocationType
@@ -245,34 +246,36 @@ class ChatExportDialog(
             return true
         }
 
-        when (keyCode) {
-            KeyEvent.KEYCODE_1 -> {
-                toggleText()
-                return true
-            }
-            KeyEvent.KEYCODE_2 -> {
-                togglePhotos()
-                return true
-            }
-            KeyEvent.KEYCODE_3 -> {
-                toggleGifs()
-                return true
-            }
-            KeyEvent.KEYCODE_4 -> {
-                toggleVideos()
-                return true
-            }
-            KeyEvent.KEYCODE_5 -> {
-                toggleVoice()
-                return true
-            }
-            KeyEvent.KEYCODE_6 -> {
-                toggleDocuments()
-                return true
-            }
-            KeyEvent.KEYCODE_7 -> {
-                toggleStorage()
-                return true
+        if (KeypadShortcutPolicy.isEnabled(context)) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_1 -> {
+                    toggleText()
+                    return true
+                }
+                KeyEvent.KEYCODE_2 -> {
+                    togglePhotos()
+                    return true
+                }
+                KeyEvent.KEYCODE_3 -> {
+                    toggleGifs()
+                    return true
+                }
+                KeyEvent.KEYCODE_4 -> {
+                    toggleVideos()
+                    return true
+                }
+                KeyEvent.KEYCODE_5 -> {
+                    toggleVoice()
+                    return true
+                }
+                KeyEvent.KEYCODE_6 -> {
+                    toggleDocuments()
+                    return true
+                }
+                KeyEvent.KEYCODE_7 -> {
+                    toggleStorage()
+                    return true
+                }
             }
         }
         return super.onKeyDown(keyCode, event)

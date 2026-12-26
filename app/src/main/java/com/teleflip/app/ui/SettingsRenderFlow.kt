@@ -17,6 +17,7 @@ import com.teleflip.app.Screen
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.control.McpControl
 import com.teleflip.app.mcp.control.McpControlState
@@ -183,6 +184,7 @@ class SettingsRenderFlow(
         val btnFontSize = view.findViewById<Button>(R.id.btn_font_size)
         val btnTranslationLanguage = view.findViewById<Button>(R.id.btn_translation_language)
         val btnQuickReaction = view.findViewById<Button>(R.id.btn_quick_reaction)
+        val btnSingleKeyShortcuts = view.findViewById<Button>(R.id.btn_single_key_shortcuts)
         val btnKeypad = view.findViewById<Button>(R.id.btn_keypad)
         val btnAutoDownload = view.findViewById<Button>(R.id.btn_auto_download)
         val btnDownloads = view.findViewById<Button>(R.id.btn_downloads)
@@ -447,6 +449,11 @@ class SettingsRenderFlow(
             activity = activity,
             btnQuickReaction = btnQuickReaction,
             binding = binding,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
+        bindSingleKeyShortcutsButton(
+            button = btnSingleKeyShortcuts,
             telegramManager = stateA.telegramManager(),
             showToast = actionsA.showToast,
         )
@@ -744,6 +751,27 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindSingleKeyShortcutsButton(
+    button: Button?,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    fun render(enabled: Boolean) {
+        button?.text = KeypadShortcutPolicy.settingsLabel(enabled)
+        applySettingsSwitch(button, enabled, KeypadShortcutPolicy.accessibilityLabel())
+    }
+    render(telegramManager.singleKeyShortcutsEnabled)
+    button?.setOnClickListener {
+        val newState = !telegramManager.singleKeyShortcutsEnabled
+        telegramManager.singleKeyShortcutsEnabled = newState
+        render(newState)
+        showToast(
+            if (newState) "Single-key shortcuts enabled" else "Single-key shortcuts disabled",
+            false,
+        )
+    }
 }
 
 private fun bindAccountTtlButton(
