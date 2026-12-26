@@ -1,9 +1,13 @@
 package com.teleflip.app.ui
 
+import android.os.Build
 import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.media.MediaStoreMediaScanner
+import com.teleflip.app.media.PickedMediaItem
 import com.teleflip.app.media.RecentAttachmentScanner
+import com.teleflip.app.media.stagePickedMediaPath
 import com.teleflip.app.model.AvailableMessageSender
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -13,6 +17,7 @@ import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.ScheduleSendPolicy
 import com.teleflip.app.model.SendAsPolicy
 import com.teleflip.app.report.CoroutineFailureHandler
+import com.teleflip.app.storage.LegacyPublicStorage
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,8 +83,19 @@ class SendOptionsDialogs(
     private val host: SendOptionsHost,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
-    internal var scanRecentVideos: suspend (List<File?>, Set<String>) -> List<File> = { dirs, allowedExts ->
+    private val defaultLegacyVideoScanner: suspend (List<File?>, Set<String>) -> List<File> = { dirs, allowedExts ->
         RecentAttachmentScanner.scanRecentFiles(roots = dirs, allowedExtensions = allowedExts)
+    }
+
+    internal var scanRecentVideos: suspend (List<File?>, Set<String>) -> List<File> =
+        defaultLegacyVideoScanner
+
+    internal var scanRecentMediaStoreVideos: suspend (Set<String>) -> List<PickedMediaItem> = { allowedExts ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStoreMediaScanner.scanRecentVideosOrGifs(activity, allowedExts)
+        } else {
+            emptyList()
+        }
     }
 
     fun showSendOptionsMenu(chat: ChatModel) {
@@ -480,12 +496,6 @@ class SendOptionsDialogs(
     }
 
     fun showSendVideoOrGifPicker(chat: ChatModel) {
-        val searchDirs =
-            listOf(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            )
         val allowedExts = VIDEO_OR_GIF_EXTENSIONS
         val browseOption =
             MenuOption(1, "📂 Browse System Videos / GIFs...") {
@@ -503,18 +513,18 @@ class SendOptionsDialogs(
         dialog.show()
         scanJob =
             activity.lifecycleScope.launch(CoroutineFailureHandler.handler("SendOptionsDialogs")) {
-                val recentFiles =
+                val recentItems =
                     withContext(Dispatchers.IO) {
-                        scanRecentVideos(searchDirs, allowedExts)
+                        loadRecentVideos(allowedExts)
                     }
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
                 val options = mutableListOf(browseOption)
-                recentFiles.forEach { file ->
-                    val isGif = file.extension.equals("gif", ignoreCase = true)
+                recentItems.forEach { item ->
+                    val isGif = item.extension.equals("gif", ignoreCase = true)
                     val icon = if (isGif) "🎞️" else "📹"
                     options.add(
-                        MenuOption(options.size + 1, "$icon ${file.name}") {
-                            showVideoOrGifSendOptions(chat, file.absolutePath, file.name, isGif, caption)
+                        MenuOption(options.size + 1, "$icon ${item.name}") {
+                            showVideoOrGifSendOptions(chat, item, isGif, caption)
                         },
                     )
                 }
@@ -522,10 +532,22 @@ class SendOptionsDialogs(
             }
     }
 
+    private suspend fun loadRecentVideos(allowedExts: Set<String>): List<PickedMediaItem> {
+        if (scanRecentVideos === defaultLegacyVideoScanner && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return scanRecentMediaStoreVideos(allowedExts)
+        }
+        val searchDirs =
+            LegacyPublicStorage.publicDirectories(
+                Environment.DIRECTORY_MOVIES,
+                Environment.DIRECTORY_DCIM,
+                Environment.DIRECTORY_DOWNLOADS,
+            )
+        return scanRecentVideos(searchDirs, allowedExts).map(PickedMediaItem::fromFile)
+    }
+
     private fun showVideoOrGifSendOptions(
         chat: ChatModel,
-        filePath: String,
-        fileName: String,
+        item: PickedMediaItem,
         isGif: Boolean,
         caption: String,
     ) {
@@ -542,37 +564,39 @@ class SendOptionsDialogs(
             captionPreview = caption,
         ) { selection ->
             confirmPaidSend(chat) { paidStarCount ->
-                if (isGif) {
-                    telegramManager.sendAnimation(
-                        chat.id,
-                        filePath,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = host.activeReplyMessageId(),
-                        paidMessageStarCount = paidStarCount,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
-                } else {
-                    telegramManager.sendVideo(
-                        chat.id,
-                        filePath,
-                        0,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = host.activeReplyMessageId(),
-                        isViewOnce = selection.isViewOnce,
-                        paidMessageStarCount = paidStarCount,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
-                }
-                notify(formatMediaDeliveryToast(kind, fileName, selection), false)
-                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                if (caption.isNotEmpty()) {
-                    host.clearDraft()
+                stagePickedMediaPath(activity, "SendOptionsDialogs", item, notify) { filePath ->
+                    if (isGif) {
+                        telegramManager.sendAnimation(
+                            chat.id,
+                            filePath,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                        )
+                    } else {
+                        telegramManager.sendVideo(
+                            chat.id,
+                            filePath,
+                            0,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            isViewOnce = selection.isViewOnce,
+                            paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                        )
+                    }
+                    notify(formatMediaDeliveryToast(kind, item.name, selection), false)
+                    if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                    if (caption.isNotEmpty()) {
+                        host.clearDraft()
+                    }
                 }
             }
         }

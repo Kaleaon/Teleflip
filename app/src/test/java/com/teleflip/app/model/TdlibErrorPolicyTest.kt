@@ -212,6 +212,10 @@ class TdlibErrorPolicyTest {
             TdlibErrorPolicy.formatUserError(0, "TDLib is not initialized"),
         )
         assertEquals(
+            "Connecting to Telegram. Try again in a moment.",
+            TdlibErrorPolicy.formatUserError(0, "TDLib is not connected"),
+        )
+        assertEquals(
             "Connection problem. Check your signal and try again.",
             TdlibErrorPolicy.formatUserError(0, "NETWORK_TIMEOUT"),
         )
@@ -242,5 +246,16 @@ class TdlibErrorPolicyTest {
             "Basic groups do not have a banned list",
             TdlibErrorPolicy.formatUserError(0, "Basic groups do not have a banned list"),
         )
+    }
+
+    @Test
+    fun isRawTechnicalMessageDetectsTdlibAndProtocolTokensOnly() {
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("TDLib is not initialized"))
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("TDLib is not connected"))
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("TdApi.Error(-1, failed)"))
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("Error: CHAT_WRITE_FORBIDDEN"))
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("UNKNOWN_CODE"))
+        assertFalse(TdlibErrorPolicy.isRawTechnicalMessage("Failed to update timeout"))
+        assertFalse(TdlibErrorPolicy.isRawTechnicalMessage("Please enter a @username or +phone"))
     }
 }

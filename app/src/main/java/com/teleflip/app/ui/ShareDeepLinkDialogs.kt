@@ -13,6 +13,7 @@ import com.teleflip.app.browser.DeepLinkDestination
 import com.teleflip.app.browser.DeepLinkRouter
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ProxyItem
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
@@ -160,7 +161,7 @@ class ShareDeepLinkDialogs(
                                 val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
                                 notify("Linked $summary", false)
                             } else {
-                                notify("Error: ${err ?: "Failed to link device"}", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
                             }
                         }
                     },

@@ -151,7 +151,7 @@ class MessageEditFlow(
             when {
                 trimmedPath.isEmpty() -> "Invalid media file"
                 inputContent == null -> "Unsupported media type"
-                client == null -> "TDLib is not connected"
+                client == null -> TelegramCallbackErrors.notConnected("MessageEditFlow.editMessageMedia")
                 else -> null
             }
         if (validationError != null) {
