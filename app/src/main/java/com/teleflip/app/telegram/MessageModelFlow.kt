@@ -33,7 +33,7 @@ import org.drinkless.tdlib.TdApi
 @Suppress("LongParameterList")
 class MessageModelFlow(
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val chats: MutableStateFlow<List<ChatModel>>,
+    private val findChatById: (Long) -> ChatModel?,
     private val availableMessageEffectIds: MutableStateFlow<List<Long>>,
     private val messageExtractFlow: MessageExtractFlow,
     private val extractMediaFileInfo: (TdApi.MessageContent?) -> Pair<Int, String?>,
@@ -425,11 +425,11 @@ class MessageModelFlow(
             }
             is TdApi.MessageOriginHiddenUser -> origin.senderName.ifBlank { "Hidden User" }
             is TdApi.MessageOriginChat -> {
-                chats.value.find { it.id == origin.senderChatId }?.title
+                findChatById(origin.senderChatId)?.title
                     ?: origin.authorSignature.ifBlank { "Chat" }
             }
             is TdApi.MessageOriginChannel -> {
-                chats.value.find { it.id == origin.chatId }?.title
+                findChatById(origin.chatId)?.title
                     ?: origin.authorSignature.ifBlank { "Channel" }
             }
             else -> ""
@@ -606,7 +606,7 @@ class MessageModelFlow(
                     ""
                 }
             }
-            is TdApi.MessageSenderChat -> chats.value.find { it.id == sender.chatId }?.title.orEmpty()
+            is TdApi.MessageSenderChat -> findChatById(sender.chatId)?.title.orEmpty()
             else -> ""
         }
 

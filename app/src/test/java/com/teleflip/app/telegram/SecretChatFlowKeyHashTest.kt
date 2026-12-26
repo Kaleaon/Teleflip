@@ -1,10 +1,8 @@
 package com.teleflip.app.telegram
 
-import com.teleflip.app.model.ChatModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import org.drinkless.tdlib.Client
@@ -40,7 +38,7 @@ class SecretChatFlowKeyHashTest {
         SecretChatFlow(
             scope = CoroutineScope(testDispatcher),
             tdClient = { client },
-            chats = MutableStateFlow(emptyList<ChatModel>()),
+            findChatById = { null },
             mutateChat = { _, _ -> false },
             sendQuery = sendQuery,
             cacheCreatedChat = { error("Unused in key hash tests") },

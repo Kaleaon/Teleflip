@@ -1,7 +1,6 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.BoundedCache
-import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -28,7 +27,7 @@ class ViewOnceLifecycleTest {
     private fun createModelFlow(messages: MutableStateFlow<Map<Long, List<MessageModel>>> = MutableStateFlow(emptyMap())): MessageModelFlow =
         MessageModelFlow(
             messages = messages,
-            chats = MutableStateFlow(emptyList<ChatModel>()),
+            findChatById = { null },
             availableMessageEffectIds = MutableStateFlow(emptyList()),
             messageExtractFlow = extractFlow,
             extractMediaFileInfo = { Pair(0, null) },
