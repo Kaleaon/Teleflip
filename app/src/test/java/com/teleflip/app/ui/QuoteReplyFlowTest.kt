@@ -1,6 +1,8 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.content.ClipboardManager
+import android.content.Context
 import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
@@ -11,10 +13,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
+import com.teleflip.app.browser.MessageEntity
+import com.teleflip.app.browser.MessageEntityKind
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.telegram.TelegramManager
@@ -328,5 +333,232 @@ class QuoteReplyFlowTest {
         val tvReplyQuote = holder.itemView.findViewById<TextView>(R.id.tv_reply_quote)
         assertEquals(View.VISIBLE, tvReplyQuote.visibility)
         assertEquals("↩ Can we meet at 5?", tvReplyQuote.text.toString())
+    }
+
+    private fun createOptionsDialogs(
+        activity: AppCompatActivity,
+        notifications: MutableList<Pair<String, Boolean>>,
+    ): MessageOptionsDialogs {
+        val composeHost =
+            object : MessageComposeHost {
+                override fun resendMessage(msg: MessageModel) {}
+
+                override fun showReactionPicker(msg: MessageModel) {}
+
+                override fun startReply(msg: MessageModel) {}
+
+                override fun jumpToQuotedMessage(quotedMessageId: Long) {}
+
+                override fun isCaptionableMedia(msg: MessageModel): Boolean = false
+
+                override fun startEditing(msg: MessageModel) {}
+
+                override fun currentChat(): ChatModel? = null
+
+                override fun openConversation(chat: ChatModel) {}
+            }
+        return MessageOptionsDialogs(
+            activity = activity,
+            telegramManager = mock(TelegramManager::class.java),
+            notify = { text, isError -> notifications.add(text to isError) },
+            commitInputEngines = {},
+            forwardSaveDialogs = mock(ForwardSaveDialogs::class.java),
+            featureMenus = mock(TelegramFeatureMenus::class.java),
+            reportStatsDialogs = mock(ReportStatsDialogs::class.java),
+            voicePlayer = { mock(VoicePlayer::class.java) },
+            hosts =
+                MessageOptionsHosts(
+                    compose = composeHost,
+                    assist = mock(MessageAssistHost::class.java),
+                    media = mock(MessageMediaHost::class.java),
+                ),
+        )
+    }
+
+    @Test
+    fun messageEntityMenus_dispatchesCodeEntityToClipboard() {
+        val activity = createActivity()
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val entityMenus =
+            MessageEntityMenus(
+                activity = activity,
+                manager = mock(TelegramManager::class.java),
+                menu = { _, _ -> },
+                confirm = { _, _, _ -> },
+                notify = { text, isError -> notifications.add(text to isError) },
+                browse = {},
+                openChat = {},
+                openMessage = { _, _ -> },
+                currentChatProvider = { null },
+                hashtagSearchLauncher = { null },
+            )
+        val rawCode = "val a = 1\n  val b = 2"
+        val msg =
+            MessageModel(
+                id = 20L,
+                chatId = 1L,
+                senderName = "Bot",
+                text = rawCode,
+                time = "10:10",
+                isOutbound = false,
+            )
+
+        entityMenus.dispatch(msg, MessageEntity(MessageEntityKind.CODE, "val a = 1 val b = 2", rawCode))
+
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = clipboard.primaryClip!!
+        assertEquals("Telegram Code", clip.description.label.toString())
+        assertEquals(rawCode, clip.getItemAt(0).text.toString())
+        assertEquals(listOf("Copied code to clipboard" to false), notifications)
+    }
+
+    @Test
+    fun messageOptionsMenu_copyCodeVisibilityDirectCopyAndMultiCodePicker() {
+        val activity = createActivity()
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val dialogs = createOptionsDialogs(activity, notifications)
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+        val plainMsg =
+            MessageModel(
+                id = 21L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "Hello without code.",
+                time = "10:11",
+                isOutbound = false,
+            )
+        dialogs.showMessageOptionsMenu(plainMsg)
+        ShadowLooper.idleMainLooper()
+        val plainDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertFalse(dialogOptionTitles(plainDialog).contains("Copy Code"))
+        plainDialog.dismiss()
+
+        val singleCodeMsg =
+            MessageModel(
+                id = 22L,
+                chatId = 1L,
+                senderName = "Auth Bot",
+                text = "Your login code is 482910",
+                time = "10:12",
+                isOutbound = false,
+                formatting = listOf(MessageFormatting(19, 6, "code")),
+            )
+        dialogs.showMessageOptionsMenu(singleCodeMsg)
+        ShadowLooper.idleMainLooper()
+        val singleDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val singleTitles = dialogOptionTitles(singleDialog)
+        val copyTextIdx = singleTitles.indexOf("Copy Text")
+        val copyCodeIdx = singleTitles.indexOf("Copy Code")
+        assertEquals(copyTextIdx + 1, copyCodeIdx)
+
+        singleDialog.onKeyDown(KeyEvent.KEYCODE_1 + copyCodeIdx, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1 + copyCodeIdx))
+        ShadowLooper.idleMainLooper()
+        assertEquals("Telegram Code", clipboard.primaryClip!!.description.label.toString())
+        assertEquals("482910", clipboard.primaryClip!!.getItemAt(0).text.toString())
+        assertEquals("Copied code to clipboard" to false, notifications.last())
+
+        val multiLineBlock = "line1()\n  line2()"
+        val multiCodeBody = "Run git status or:\n$multiLineBlock"
+        val multiCodeMsg =
+            MessageModel(
+                id = 23L,
+                chatId = 1L,
+                senderName = "Dev",
+                text = multiCodeBody,
+                time = "10:13",
+                isOutbound = false,
+                formatting =
+                    listOf(
+                        MessageFormatting(multiCodeBody.indexOf("git status"), 10, "code"),
+                        MessageFormatting(multiCodeBody.indexOf(multiLineBlock), multiLineBlock.length, "code"),
+                    ),
+            )
+        dialogs.showMessageOptionsMenu(multiCodeMsg)
+        ShadowLooper.idleMainLooper()
+        val multiDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val multiCopyCodeIdx = dialogOptionTitles(multiDialog).indexOf("Copy Code")
+        multiDialog.onKeyDown(KeyEvent.KEYCODE_1 + multiCopyCodeIdx, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1 + multiCopyCodeIdx))
+        ShadowLooper.idleMainLooper()
+
+        val pickerDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals(listOf("git status", "line1() line2()"), dialogOptionTitles(pickerDialog))
+
+        // Back returns to Message Options
+        pickerDialog.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        val returnedMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val returnedCopyCodeIdx = dialogOptionTitles(returnedMenu).indexOf("Copy Code")
+        assertTrue(returnedCopyCodeIdx >= 0)
+
+        // Open picker again and select second multi-line block
+        returnedMenu.onKeyDown(KeyEvent.KEYCODE_1 + returnedCopyCodeIdx, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1 + returnedCopyCodeIdx))
+        ShadowLooper.idleMainLooper()
+        val reopenedPicker = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        reopenedPicker.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        ShadowLooper.idleMainLooper()
+        assertEquals("Telegram Code", clipboard.primaryClip!!.description.label.toString())
+        assertEquals(multiLineBlock, clipboard.primaryClip!!.getItemAt(0).text.toString())
+    }
+
+    @Test
+    fun messageOptionsMenu_copyPartVisibilitySelectionAndBackNavigation() {
+        val activity = createActivity()
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val dialogs = createOptionsDialogs(activity, notifications)
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+        val singleChunkMsg =
+            MessageModel(
+                id = 24L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "Only one sentence here.",
+                time = "10:14",
+                isOutbound = false,
+            )
+        dialogs.showMessageOptionsMenu(singleChunkMsg)
+        ShadowLooper.idleMainLooper()
+        val singleDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertFalse(dialogOptionTitles(singleDialog).contains("Copy Part"))
+        singleDialog.dismiss()
+
+        val multiChunkMsg =
+            MessageModel(
+                id = 25L,
+                chatId = 1L,
+                senderName = "Alice",
+                text = "First line.\nSecond sentence? Third part!",
+                time = "10:15",
+                isOutbound = false,
+            )
+        dialogs.showMessageOptionsMenu(multiChunkMsg)
+        ShadowLooper.idleMainLooper()
+        val multiDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val multiTitles = dialogOptionTitles(multiDialog)
+        val copyPartIdx = multiTitles.indexOf("Copy Part")
+        assertTrue(copyPartIdx >= 0)
+
+        multiDialog.onKeyDown(KeyEvent.KEYCODE_1 + copyPartIdx, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1 + copyPartIdx))
+        ShadowLooper.idleMainLooper()
+        val chunkPicker = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals(listOf("First line.", "Second sentence?", "Third part!"), dialogOptionTitles(chunkPicker))
+
+        // Back returns to Message Options
+        chunkPicker.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        val returnedMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val returnedCopyPartIdx = dialogOptionTitles(returnedMenu).indexOf("Copy Part")
+        assertTrue(returnedCopyPartIdx >= 0)
+
+        // Open picker again and copy second chunk
+        returnedMenu.onKeyDown(KeyEvent.KEYCODE_1 + returnedCopyPartIdx, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1 + returnedCopyPartIdx))
+        ShadowLooper.idleMainLooper()
+        val reopenedPicker = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        reopenedPicker.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        ShadowLooper.idleMainLooper()
+        assertEquals("Telegram Message", clipboard.primaryClip!!.description.label.toString())
+        assertEquals("Second sentence?", clipboard.primaryClip!!.getItemAt(0).text.toString())
+        assertEquals("Copied to clipboard" to false, notifications.last())
     }
 }
