@@ -112,7 +112,7 @@ class AttachMenuDialogsTest {
             assertTrue("Expected no Clear Chat History in Attach", options.none { it.title.contains("Clear Chat History") })
             assertTrue("Expected Chat & Admin... entry in Attach", options.any { it.title == "Chat & Admin..." })
 
-            val albumIdx = options.indexOfFirst { it.title == "Send photo album (2–10 photos)" }
+            val albumIdx = options.indexOfFirst { it.title == "Send media album (2-10 items)" }
             val contactIdx = options.indexOfFirst { it.title == "Share a contact" }
             val formattingIdx = options.indexOfFirst { it.title == "Insert formatting" }
             assertTrue("Send photo album must be on page 1 or 2 for $chatType", albumIdx in 0..17)
@@ -130,7 +130,7 @@ class AttachMenuDialogsTest {
         val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         val options = extractOptions(dialog)
 
-        options.first { it.title == "Send photo album (2–10 photos)" }.action.invoke()
+        options.first { it.title == "Send media album (2-10 items)" }.action.invoke()
         verify(historyHost).pickPhotoAlbum(directChat)
 
         options.first { it.title == "Insert formatting" }.action.invoke()

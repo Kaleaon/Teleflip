@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_settings_cat_storage"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- Storage Location (Internal vs SD Card) -->
+    <Button
+        android:id="@+id/btn_storage_location"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="💾 Storage Location: Internal Storage"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_storage_location"
+        android:nextFocusDown="@id/btn_auto_download"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Auto-Download Media Setting -->
+    <Button
+        android:id="@+id/btn_auto_download"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📥 Auto-Download: Wi-Fi Only"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_storage_location"
+        android:nextFocusDown="@id/btn_downloads"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Download Manager (parity B8): active downloads, pause/cancel -->
+    <Button
+        android:id="@+id/btn_downloads"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="⬇ Downloads"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_auto_download"
+        android:nextFocusDown="@id/btn_keep_media"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Keep Media Duration Setting -->
+    <Button
+        android:id="@+id/btn_keep_media"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="⏳ Keep Media: Forever"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_downloads"
+        android:nextFocusDown="@id/btn_media_cache_limit"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Global TDLib Media Cache Size Limit Setting -->
+    <Button
+        android:id="@+id/btn_media_cache_limit"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📦 Media Cache Limit: 2 GB"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_keep_media"
+        android:nextFocusDown="@id/btn_chat_cache_size"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Chat Cache Size Limit Setting (1.0.7 bug (b)) -->
+    <Button
+        android:id="@+id/btn_chat_cache_size"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="💬 Chat Cache Size: 2 GB"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_media_cache_limit"
+        android:nextFocusDown="@id/btn_save_to_gallery"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Save Media to Public Downloads Setting -->
+    <Button
+        android:id="@+id/btn_save_to_gallery"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📁 Save Media to Downloads: OFF"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_chat_cache_size"
+        android:nextFocusDown="@id/btn_storage_usage"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Storage Usage Breakdown & Selective Cleanup -->
+    <Button
+        android:id="@+id/btn_storage_usage"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📊 Storage Usage"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_save_to_gallery"
+        android:nextFocusDown="@id/btn_clear_cache"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Clear Media Cache Button -->
+    <Button
+        android:id="@+id/btn_clear_cache"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🧹 Clear Local Media Cache"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_storage_usage"
+        android:nextFocusDown="@id/btn_voice_model"
+        android:layout_marginBottom="10dp" />
+
+    <!-- On-Device Voice Model (parity B10): download state button -->
+    <Button
+        android:id="@+id/btn_voice_model"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🎙️ Voice Model: Not downloaded"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_clear_cache"
+        android:nextFocusDown="@id/btn_voice_model"
+        android:layout_marginBottom="16dp" />
+</LinearLayout>

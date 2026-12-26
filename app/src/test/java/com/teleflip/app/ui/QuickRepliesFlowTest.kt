@@ -222,7 +222,7 @@ class QuickRepliesFlowTest {
         assertEquals("🔄 Reset to Defaults", manageOptions.last().title)
 
         // Backing out returns to Quick Replies and preserves the compose draft untouched
-        manageDialog.onBackPressed()
+        manageDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         assertEquals("Unsent draft text", composeDraft.text.toString())
         val returnedDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog

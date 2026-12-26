@@ -9,8 +9,11 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.storage.VoiceRecordingCachePruner
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * Records raw PCM for on-device dictation (B10 slice 3).
@@ -22,77 +25,187 @@ import java.io.FileOutputStream
  * callback, [VoiceRecording] result) so the dictation screen does
  * not care which recorder ran. Raw PCM, no WAV header: Vosk takes
  * raw bytes and a header would be one more thing to get wrong.
+ *
+ * All AudioRecord lifecycle calls, writer-thread joins, and file I/O
+ * execute on a dedicated single-threaded worker; callbacks are posted
+ * to the main looper so keypad input stays responsive.
  */
 class PcmRecorder(private val context: Context) {
     private val tag = "PcmRecorder"
-    private var recorder: AudioRecord? = null
-    private var currentFile: File? = null
+    private val stateLock = Any()
+
+    @Volatile internal var recorder: AudioRecord? = null
+
+    @Volatile internal var currentFile: File? = null
+
     private var startTimeMillis: Long = 0
-    private var recording = false
+
+    @Volatile internal var recording = false
+
+    private var starting = false
+    private var recordingSessionId: Long = 0
     private var writerThread: Thread? = null
 
+    internal var minBufferSizeProvider: () -> Int = {
+        AudioRecord.getMinBufferSize(
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+    }
+
+    @SuppressLint("MissingPermission")
+    internal var audioRecordFactory: (Int) -> AudioRecord = { bufferSize ->
+        AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            bufferSize,
+        )
+    }
+
+    internal var outputDirProvider: () -> File = {
+        StorageManager.getCacheSubdirectory(context, VoiceRecordingCachePruner.SUBDIR_NAME)
+    }
+    internal var clockMillis: () -> Long = { System.currentTimeMillis() }
+    internal var workerExecutor: ExecutorService = sharedWorkerExecutor
+
     private val handler = Handler(Looper.getMainLooper())
+    internal var mainPoster: (() -> Unit) -> Unit = { action -> handler.post(action) }
+
     private var onTickListener: ((Int) -> Unit)? = null
 
     private val tickerRunnable =
         object : Runnable {
             override fun run() {
-                if (recording) {
-                    val elapsed = ((System.currentTimeMillis() - startTimeMillis) / 1000).toInt()
-                    onTickListener?.invoke(elapsed)
-                    handler.postDelayed(this, 500)
+                val elapsed: Int
+                val listener: ((Int) -> Unit)?
+                synchronized(stateLock) {
+                    if (!recording) return
+                    elapsed = ((clockMillis() - startTimeMillis) / 1000L).coerceAtLeast(0L).toInt()
+                    listener = onTickListener
                 }
+                listener?.invoke(elapsed)
+                handler.postDelayed(this, TICK_MS)
             }
         }
 
+    private fun postToMain(action: () -> Unit) {
+        mainPoster(action)
+    }
+
     // RECORD_AUDIO is checked by the caller before startDictationFlow
     // reaches here, same contract as VoiceRecorder.
-    @SuppressLint("MissingPermission")
-    fun startRecording(onTick: (Int) -> Unit): Boolean {
-        if (recording) return false
-        val minBuffer =
-            AudioRecord.getMinBufferSize(
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-            )
+    fun startRecording(
+        onTick: (Int) -> Unit,
+        onStarted: (Boolean) -> Unit = {},
+    ) {
+        val mySession: Long? =
+            synchronized(stateLock) {
+                if (recording || starting) {
+                    null
+                } else {
+                    starting = true
+                    ++recordingSessionId
+                }
+            }
+        if (mySession == null) {
+            postToMain { onStarted(false) }
+            return
+        }
+        workerExecutor.execute {
+            val started = startRecordingOnWorker(mySession, onTick)
+            postToMain { onStarted(started) }
+        }
+    }
+
+    private fun startRecordingOnWorker(
+        mySession: Long,
+        onTick: (Int) -> Unit,
+    ): Boolean {
+        if (synchronized(stateLock) { mySession != recordingSessionId }) return false
+
+        val minBuffer = minBufferSizeProvider()
         if (minBuffer <= 0) {
             Log.e(tag, "AudioRecord min buffer unavailable: $minBuffer")
+            clearStartingIfSession(mySession)
             return false
         }
+
+        var createdFile: File? = null
+        var createdRecord: AudioRecord? = null
         return try {
-            val audioDir = StorageManager.getCacheSubdirectory(context, "voice_recordings")
-            val file = File(audioDir, "dictate_${System.currentTimeMillis()}.pcm")
-            val record =
-                AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(minBuffer, MIN_BUFFER_BYTES),
-                )
+            val audioDir = outputDirProvider()
+            val file = File(audioDir, "dictate_${clockMillis()}.pcm")
+            createdFile = file
+            VoiceRecordingCachePruner.markActive(file)
+
+            val record = audioRecordFactory(maxOf(minBuffer, MIN_BUFFER_BYTES))
+            createdRecord = record
             if (record.state != AudioRecord.STATE_INITIALIZED) {
-                record.release()
                 Log.e(tag, "AudioRecord failed to initialize")
+                clearStartingIfSession(mySession)
+                releaseSetupFailureOnWorker(record, file)
                 return false
             }
-            currentFile = file
-            recorder = record
-            recording = true
-            startTimeMillis = System.currentTimeMillis()
-            onTickListener = onTick
+
+            if (synchronized(stateLock) { mySession != recordingSessionId }) {
+                releaseSetupFailureOnWorker(record, file)
+                return false
+            }
+
+            synchronized(stateLock) {
+                currentFile = file
+                recorder = record
+                recording = true
+                starting = false
+                startTimeMillis = clockMillis()
+                onTickListener = onTick
+            }
             record.startRecording()
             writerThread =
                 Thread({ writeLoop(record, file) }, "pcm-recorder").apply {
                     isDaemon = true
                     start()
                 }
-            handler.post(tickerRunnable)
+
+            if (synchronized(stateLock) { mySession != recordingSessionId }) {
+                cancelRecordingOnWorker()
+                return false
+            }
+            postToMain { handler.post(tickerRunnable) }
             true
         } catch (e: Exception) {
             Log.e(tag, "Failed to start PCM recording: ${e.message}")
-            cancelRecording()
+            clearStartingIfSession(mySession)
+            if (recorder != null || writerThread != null) {
+                cancelRecordingOnWorker()
+            } else {
+                releaseSetupFailureOnWorker(createdRecord, createdFile)
+            }
             false
+        }
+    }
+
+    private fun clearStartingIfSession(mySession: Long) {
+        synchronized(stateLock) {
+            if (mySession == recordingSessionId) {
+                starting = false
+            }
+        }
+    }
+
+    private fun releaseSetupFailureOnWorker(
+        record: AudioRecord?,
+        file: File?,
+    ) {
+        if (record != null) {
+            runCatching { record.release() }
+        }
+        if (file != null) {
+            VoiceRecordingCachePruner.unmarkActive(file)
+            file.delete()
         }
     }
 
@@ -117,29 +230,84 @@ class PcmRecorder(private val context: Context) {
         }
     }
 
-    fun stopRecording(): VoiceRecording? {
-        if (!recording) return null
-        val durationSec = maxOf(1, ((System.currentTimeMillis() - startTimeMillis) / 1000).toInt())
-        stopRecorder()
-        val file = currentFile
-        return if (file != null && file.exists() && file.length() > 0) {
+    fun stopRecording(onResult: (VoiceRecording?) -> Unit) {
+        handler.removeCallbacks(tickerRunnable)
+        workerExecutor.execute {
+            val result = stopRecordingOnWorker()
+            postToMain { onResult(result) }
+        }
+    }
+
+    private fun stopRecordingOnWorker(): VoiceRecording? {
+        val durationSec: Int
+        synchronized(stateLock) {
+            if (!recording && recorder == null) return null
+            durationSec = maxOf(1, ((clockMillis() - startTimeMillis) / 1000L).toInt())
+            recordingSessionId++
+            starting = false
+            onTickListener = null
+        }
+        stopRecorderOnWorker()
+        val file =
+            synchronized(stateLock) {
+                val f = currentFile
+                currentFile = null
+                f
+            }
+        if (file != null) {
+            VoiceRecordingCachePruner.unmarkActive(file)
+        }
+        return if (file != null && file.exists() && file.length() > 0L) {
             VoiceRecording(file, durationSec)
         } else {
+            file?.delete()
             null
         }
     }
 
     fun cancelRecording() {
-        stopRecorder()
-        currentFile?.delete()
-        currentFile = null
+        cancelRecording(onComplete = null)
     }
 
-    private fun stopRecorder() {
+    fun cancelRecording(onComplete: (() -> Unit)?) {
+        handler.removeCallbacks(tickerRunnable)
+        synchronized(stateLock) {
+            recordingSessionId++
+            starting = false
+            recording = false
+            onTickListener = null
+        }
+        workerExecutor.execute {
+            cancelRecordingOnWorker()
+            if (onComplete != null) {
+                postToMain { onComplete() }
+            }
+        }
+    }
+
+    private fun cancelRecordingOnWorker() {
+        stopRecorderOnWorker()
+        val file =
+            synchronized(stateLock) {
+                val f = currentFile
+                currentFile = null
+                f
+            }
+        if (file != null) {
+            VoiceRecordingCachePruner.unmarkActive(file)
+            file.delete()
+        }
+    }
+
+    private fun stopRecorderOnWorker() {
         recording = false
         handler.removeCallbacks(tickerRunnable)
-        val record = recorder
-        recorder = null
+        val record =
+            synchronized(stateLock) {
+                val r = recorder
+                recorder = null
+                r
+            }
         if (record != null) {
             try {
                 record.stop()
@@ -152,7 +320,7 @@ class PcmRecorder(private val context: Context) {
         // file is complete before the recognizer opens it.
         try {
             writerThread?.join(WRITER_JOIN_MS)
-        } catch (e: InterruptedException) {
+        } catch (ignored: InterruptedException) {
             Thread.currentThread().interrupt()
         }
         writerThread = null
@@ -161,10 +329,20 @@ class PcmRecorder(private val context: Context) {
 
     fun isRecording(): Boolean = recording
 
+    fun isStarting(): Boolean = synchronized(stateLock) { starting }
+
     companion object {
         const val SAMPLE_RATE = 16000
         private const val MIN_BUFFER_BYTES = 8192
         private const val CHUNK_BYTES = 4096
         private const val WRITER_JOIN_MS = 2000L
+        private const val TICK_MS = 500L
+
+        private val sharedWorkerExecutor: ExecutorService =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "PcmRecorderWorker").apply {
+                    isDaemon = true
+                }
+            }
     }
 }

@@ -2,16 +2,24 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.android.material.snackbar.Snackbar
 import com.teleflip.app.R
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -19,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowToast
+import java.lang.ref.WeakReference
 
 @RunWith(AndroidJUnit4::class)
 class StatusMessageDispatcherTest {
@@ -51,25 +60,79 @@ class StatusMessageDispatcherTest {
         }
     }
 
+    private class SoftkeyAnchoredActivity : AppCompatActivity() {
+        lateinit var recordingRoot: RecordingRootView
+        lateinit var softkeyBar: LinearLayout
+        lateinit var focusButton: Button
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            setTheme(R.style.Theme_TeleFlip_Dark)
+            super.onCreate(savedInstanceState)
+            recordingRoot = RecordingRootView(this)
+            val contentColumn =
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+            focusButton =
+                Button(this).apply {
+                    text = "Row 1"
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                }
+            softkeyBar =
+                LinearLayout(this).apply {
+                    id = R.id.softkey_bar
+                    visibility = View.VISIBLE
+                }
+            contentColumn.addView(focusButton)
+            contentColumn.addView(softkeyBar)
+            recordingRoot.addView(contentColumn)
+            setContentView(recordingRoot)
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : View?> findViewById(id: Int): T {
+            if (id == android.R.id.content && ::recordingRoot.isInitialized) {
+                return recordingRoot as T
+            }
+            return super.findViewById(id)
+        }
+    }
+
     private lateinit var activity: AppCompatActivity
 
     @Before
     fun setUp() {
         ShadowToast.reset()
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         activity = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume().get()
         activity.setTheme(R.style.Theme_TeleFlip)
+    }
+
+    @After
+    fun tearDown() {
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
+    }
+
+    private fun currentActiveSnackbar(): Snackbar? {
+        val field = StatusMessageDispatcher::class.java.getDeclaredField("currentSnackbar")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        return (field.get(StatusMessageDispatcher) as? WeakReference<Snackbar>)?.get()
     }
 
     @Test
     fun testShowStatusWithActivityDoesNotCrash() {
         StatusMessageDispatcher.showStatus(activity, "Test message", isError = false)
         StatusMessageDispatcher.showStatus(activity, "Error message", isError = true)
+        assertNull("Activity status must not spawn duplicate Toast", ShadowToast.getLatestToast())
     }
 
     @Test
     fun testShowStatusWithContextDoesNotCrash() {
         StatusMessageDispatcher.showStatus(activity.applicationContext, "Test context message", isError = false)
         assertEquals("Test context message", ShadowToast.getTextOfLatestToast())
+        assertEquals("Test context message", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 
     @Test
@@ -81,9 +144,10 @@ class StatusMessageDispatcherTest {
         StatusMessageDispatcher.showStatus(wrappedContext, "Search engine: DuckDuckGo", isError = false)
         ShadowLooper.idleMainLooper()
 
-        assertTrue(
-            "Expected accessibility announcement for non-MainActivity Context, got: ${hostActivity.recordingRoot.announcements}",
-            hostActivity.recordingRoot.announcements.contains("Search engine: DuckDuckGo"),
+        assertEquals(
+            "Expected exactly one accessibility announcement",
+            listOf("Search engine: DuckDuckGo"),
+            hostActivity.recordingRoot.announcements,
         )
         assertNull("Expected Snackbar instead of Toast fallback for Activity context", ShadowToast.getLatestToast())
 
@@ -96,6 +160,10 @@ class StatusMessageDispatcherTest {
         activity.setContentView(view)
 
         StatusMessageDispatcher.showStatus(view, "View status message", isError = true)
+        assertEquals(
+            StatusMessageDispatcher.DispatchedStatus("View status message", isError = true),
+            StatusMessageDispatcher.latestDispatchedStatusForTesting(),
+        )
     }
 
     @Test
@@ -116,6 +184,100 @@ class StatusMessageDispatcherTest {
     }
 
     @Test
+    fun testAnchorsAboveSoftkeyBarAndDegradesGracefullyWhenAbsent() {
+        val anchoredController = Robolectric.buildActivity(SoftkeyAnchoredActivity::class.java).setup()
+        val anchoredActivity = anchoredController.get()
+        StatusMessageDispatcher.showStatus(anchoredActivity, "Quoted message not found", isError = true)
+        ShadowLooper.idleMainLooper()
+
+        val anchoredSnackbar = currentActiveSnackbar()
+        assertNotNull("Expected active Snackbar", anchoredSnackbar)
+        assertSame(
+            "Snackbar must anchor above softkey_bar when present and visible",
+            anchoredActivity.softkeyBar,
+            anchoredSnackbar!!.anchorView,
+        )
+        assertNull("No Toast should be shown when Activity Snackbar is active", ShadowToast.getLatestToast())
+        anchoredController.destroy()
+
+        val unanchoredController = Robolectric.buildActivity(RecordingContentActivity::class.java).setup()
+        val unanchoredActivity = unanchoredController.get()
+        StatusMessageDispatcher.showStatus(unanchoredActivity, "Saved", isError = false)
+        ShadowLooper.idleMainLooper()
+
+        val unanchoredSnackbar = currentActiveSnackbar()
+        assertNotNull("Expected active Snackbar without softkey_bar", unanchoredSnackbar)
+        assertNull("Anchor should be null when softkey_bar is absent", unanchoredSnackbar!!.anchorView)
+        unanchoredController.destroy()
+    }
+
+    @Test
+    fun testSnackbarAppliesActiveThemePaletteColorsAndErrorAccent() {
+        val controller = Robolectric.buildActivity(SoftkeyAnchoredActivity::class.java).setup()
+        val hostActivity = controller.get()
+
+        StatusMessageDispatcher.showStatus(hostActivity, "Quoted message not found", isError = true)
+        ShadowLooper.idleMainLooper()
+
+        val darkSnackbar = currentActiveSnackbar()!!
+        val darkText = darkSnackbar.view.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)
+        val darkAction = darkSnackbar.view.findViewById<TextView>(com.google.android.material.R.id.snackbar_action)
+        assertEquals(ThemeApplier.resolveColor(hostActivity, R.attr.tfTextPrimary), darkText.currentTextColor)
+        assertEquals(ThemeApplier.resolveColor(hostActivity, R.attr.tfFocusGold), darkAction.currentTextColor)
+        assertEquals("OK", darkAction.text.toString())
+        assertTrue("Error Snackbar should use LayerDrawable with error accent", darkSnackbar.view.background is LayerDrawable)
+
+        hostActivity.setTheme(R.style.Theme_TeleFlip_Light)
+        StatusMessageDispatcher.showStatus(hostActivity, "Switched to light", isError = false)
+        ShadowLooper.idleMainLooper()
+
+        val lightSnackbar = currentActiveSnackbar()!!
+        val lightText = lightSnackbar.view.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)
+        assertEquals(ThemeApplier.resolveColor(hostActivity, R.attr.tfTextPrimary), lightText.currentTextColor)
+        assertTrue("Info Snackbar should use GradientDrawable surface background", lightSnackbar.view.background is GradientDrawable)
+
+        controller.destroy()
+    }
+
+    @Test
+    fun testErrorToInfoTransitionDismissesPreviousSnackbarWithoutStacking() {
+        val controller = Robolectric.buildActivity(SoftkeyAnchoredActivity::class.java).setup()
+        val hostActivity = controller.get()
+
+        StatusMessageDispatcher.showStatus(hostActivity, "First error", isError = true)
+        ShadowLooper.idleMainLooper()
+        val firstSnackbar = currentActiveSnackbar()!!
+
+        StatusMessageDispatcher.showStatus(hostActivity, "Second error", isError = true)
+        ShadowLooper.idleMainLooper()
+        val secondSnackbar = currentActiveSnackbar()!!
+
+        assertFalse("Previous Snackbar should be dismissed before showing a new one", firstSnackbar.isShown)
+        assertTrue("Replacement Snackbar should be visible or queued", secondSnackbar.isShownOrQueued)
+        assertEquals("Second error", StatusMessageDispatcher.latestDispatchedMessageForTesting())
+        assertEquals(
+            "Each event should announce once",
+            listOf("First error", "Second error"),
+            hostActivity.recordingRoot.announcements,
+        )
+        controller.destroy()
+    }
+
+    @Test
+    fun testInformationalSnackbarDoesNotStealFocus() {
+        val controller = Robolectric.buildActivity(SoftkeyAnchoredActivity::class.java).setup().visible()
+        val hostActivity = controller.get()
+        assertTrue(hostActivity.focusButton.requestFocus())
+        ShadowLooper.idleMainLooper()
+
+        StatusMessageDispatcher.showStatus(hostActivity, "Synced", isError = false)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue("Informational Snackbar must not steal D-pad focus", hostActivity.focusButton.hasFocus())
+        controller.destroy()
+    }
+
+    @Test
     fun testShowStatusWithUndoActionDoesNotCrash() {
         val view = Button(activity)
         activity.setContentView(view)
@@ -126,6 +288,10 @@ class StatusMessageDispatcherTest {
             isError = false,
             actionLabel = "Undo",
             onAction = {},
+        )
+        assertEquals(
+            StatusMessageDispatcher.DispatchedStatus("Chat archived", isError = false, actionLabel = "Undo"),
+            StatusMessageDispatcher.latestDispatchedStatusForTesting(),
         )
     }
 }
