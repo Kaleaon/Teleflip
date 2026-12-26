@@ -379,9 +379,13 @@ class SettingsRenderFlow(
 
         // On-device voice model (parity B10 slice 2): label carries
         // the download state; selecting downloads/cancels/manages it.
-        btnVoiceModel?.text = dialogsA.voiceModelSettings().settingsLabel()
+        val voiceModel = dialogsA.voiceModelSettings()
+        btnVoiceModel?.text = voiceModel.settingsLabel()
+        if (btnVoiceModel != null) {
+            voiceModel.refreshModelState { label -> btnVoiceModel.text = label }
+        }
         btnVoiceModel?.setOnClickListener {
-            dialogsA.voiceModelSettings().onSettingsClick { label -> btnVoiceModel.text = label }
+            voiceModel.onSettingsClick { label -> btnVoiceModel.text = label }
         }
 
         btnStorageLocation?.setOnClickListener { dialogsA.storageSettingsDialogs().showStorageLocationDialog { updateStorageLabels() } }
