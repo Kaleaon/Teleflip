@@ -26,11 +26,13 @@ data class McpConfig(
          * - blank → null
          * - no scheme → `https://` is prepended (never silently `http://`)
          * - `http://` is allowed only for a local host (`localhost`,
-         *   loopback, and the RFC 1918 private ranges `10.0.0.0/8`,
-         *   `172.16.0.0/12`, `192.168.0.0/16` as literals, plus
-         *   their IPv6 counterparts: `::1`, the unique-local
-         *   `fc00::/7`, and IPv4-mapped literals wrapping a local
-         *   IPv4 address) — the dev-server case
+         *   loopback, the `0.0.0.0/8` "this host" range a dev
+         *   server log names, and the RFC 1918 private ranges
+         *   `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` as
+         *   literals, plus their IPv6 counterparts: `::`, `::1`,
+         *   the unique-local `fc00::/7`, and IPv4-mapped
+         *   literals wrapping a local IPv4 address) — the
+         *   dev-server case
          * - userinfo (`user:pass@`) → null: it would be silently
          *   dropped when the URL is rebuilt, so credentials typed
          *   into the address must not vanish unnoticed (the bearer
@@ -45,6 +47,11 @@ data class McpConfig(
          *   choice and is kept
          * - a host label over 63 chars or a host over 253 → null
          *   (DNS can never resolve it)
+         * - a host made only of numbers that is not a plain
+         *   dotted quad (one big integer, a hex form, a
+         *   leading-zero octet) → null: resolvers disagree on
+         *   what address it names, so it could land on a
+         *   different host than the one typed
          * - an IPv6 zone suffix (`[fd00::1%25eth0]`) → null: the
          *   zone names an interface on the machine the address
          *   was copied from, and the client's URL connection
@@ -93,9 +100,18 @@ data class McpConfig(
         // name at most 253. An overlong name saves fine today
         // and only fails at first connect. IP literals (the
         // colon form) are not DNS names and skip the check.
+        // A host made only of numbers must be a plain dotted
+        // quad: the integer (2130706433), hex (0x7f000001),
+        // and leading-zero (0177.0.0.1) spellings name
+        // different addresses to different resolvers — some
+        // read them as an address, some as a DNS name — so
+        // the client could land on a host other than the one
+        // typed, bearer token included.
         private fun isResolvableHostShape(host: String): Boolean {
             if (':' in host) return true
-            return host.length <= 253 && host.split('.').all { it.length in 1..63 }
+            val labels = host.split('.')
+            if (host.length > 253 || labels.any { it.length !in 1..63 }) return false
+            return !labels.all { isNumericLabel(it) } || parseIpv4Octets(host) != null
         }
 
         private fun parseServerUri(raw: String): URI? {
@@ -204,6 +220,15 @@ private fun withAsciiHost(url: String): String? {
     return prefix + ascii + suffix
 }
 
+// One host label as a number: plain decimal digits, or
+// the 0x hex form some resolvers also read as an address
+// part. The host is already lowercased by the caller.
+private fun isNumericLabel(label: String): Boolean {
+    if (label.all { it in '0'..'9' }) return true
+    if (!label.startsWith("0x") || label.length <= 2) return false
+    return label.drop(2).all { it in '0'..'9' || it in 'a'..'f' }
+}
+
 // The ":port" suffix to store, or "" when there is no
 // port to name: none typed, or the scheme's own default
 // (https 443, http 80), which names the same server.
@@ -215,16 +240,21 @@ private fun portSuffix(
     return if (port == -1 || port == defaultPort) "" else ":$port"
 }
 
-// Loopback plus all three RFC 1918 private ranges;
-// 172.16.0.0/12 is only 172.16-172.31 in the second
-// octet, the rest of 172/8 is public.
+// Loopback, the 0.0.0.0/8 "this host on this network"
+// range (the address a dev server log prints; as a
+// literal it can only reach this device or fail, never
+// a remote host), plus all three RFC 1918 private
+// ranges; 172.16.0.0/12 is only 172.16-172.31 in the
+// second octet, the rest of 172/8 is public.
 private fun isLocalIpv4(octets: List<Int>): Boolean =
-    octets[0] == 127 ||
+    octets[0] == 0 ||
+        octets[0] == 127 ||
         octets[0] == 10 ||
         (octets[0] == 172 && octets[1] in 16..31) ||
         (octets[0] == 192 && octets[1] == 168)
 
-// IPv6 counterparts of the IPv4 judgement: ::1
+// IPv6 counterparts of the IPv4 judgement: ::
+// unspecified (the 0.0.0.0 counterpart) and ::1
 // loopback, fc00::/7 unique-local (the private range;
 // link-local fe80::/10 stays out, like 169.254.0.0/16),
 // and an IPv4-mapped literal (::ffff:a.b.c.d, either
@@ -233,6 +263,7 @@ private fun isLocalIpv4(octets: List<Int>): Boolean =
 // leading-zero spellings of one address agree.
 private fun isLocalIpv6(host: String): Boolean {
     val groups = parseIpv6Groups(host) ?: return false
+    if (groups.all { it == 0 }) return true
     if (groups.dropLast(1).all { it == 0 } && groups.last() == 1) return true
     if (groups[0] in 0xFC00..0xFDFF) return true
     val mapped = groups.take(5).all { it == 0 } && groups[5] == 0xFFFF
