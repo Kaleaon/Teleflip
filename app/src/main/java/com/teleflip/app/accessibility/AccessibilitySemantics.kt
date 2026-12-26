@@ -18,7 +18,8 @@ import com.teleflip.app.report.AdbReporter
 
 /**
  * Shared accessibility semantics helper for custom toggles, mutually exclusive
- * option buttons, and clickable non-button controls (e.g. softkey TextViews).
+ * option buttons, tab strips, filter chips, and clickable non-button controls
+ * (e.g. softkey TextViews and Settings Hub rows).
  *
  * Uses a tag-backed [SemanticState] and a single reusable
  * [AccessibilityDelegateCompat] per view (matching [AccessibilityActionManager])
@@ -26,6 +27,7 @@ import com.teleflip.app.report.AdbReporter
  */
 object AccessibilitySemantics {
     private const val TAG = "AccessibilitySemantics"
+    const val TAB_WIDGET_CLASS_NAME = "android.widget.TabWidget"
 
     enum class ToggleRole(val className: String) {
         CHECK_BOX(CheckBox::class.java.name),
@@ -37,7 +39,20 @@ object AccessibilitySemantics {
         var checkable: Boolean = false,
         var checked: Boolean = false,
         var selected: Boolean? = null,
-    )
+        var roleDescription: CharSequence? = null,
+        var collectionTabCount: Int? = null,
+        var collectionItemIndex: Int? = null,
+    ) {
+        fun copyFrom(other: SemanticState) {
+            className = other.className
+            checkable = other.checkable
+            checked = other.checked
+            selected = other.selected
+            roleDescription = other.roleDescription
+            collectionTabCount = other.collectionTabCount
+            collectionItemIndex = other.collectionItemIndex
+        }
+    }
 
     private class SemanticAccessibilityDelegate(
         private val state: SemanticState,
@@ -94,6 +109,29 @@ object AccessibilitySemantics {
             info.isCheckable = state.checkable
             info.isChecked = state.checked
             state.selected?.let { info.isSelected = it }
+            state.roleDescription?.let { info.roleDescription = it }
+            state.collectionTabCount?.let { count ->
+                info.setCollectionInfo(
+                    AccessibilityNodeInfoCompat.CollectionInfoCompat.obtain(
+                        1,
+                        count,
+                        false,
+                        AccessibilityNodeInfoCompat.CollectionInfoCompat.SELECTION_MODE_SINGLE,
+                    ),
+                )
+            }
+            state.collectionItemIndex?.let { index ->
+                info.setCollectionItemInfo(
+                    AccessibilityNodeInfoCompat.CollectionItemInfoCompat.obtain(
+                        0,
+                        1,
+                        index,
+                        1,
+                        false,
+                        state.selected == true,
+                    ),
+                )
+            }
         }
     }
 
@@ -112,10 +150,13 @@ object AccessibilitySemantics {
             }
         updateState(
             view = view,
-            className = role.className,
-            checkable = true,
-            checked = checked,
-            selected = null,
+            newState =
+                SemanticState(
+                    className = role.className,
+                    checkable = true,
+                    checked = checked,
+                    selected = null,
+                ),
         )
         if (label != null) {
             view.contentDescription = label
@@ -133,10 +174,13 @@ object AccessibilitySemantics {
         val resolvedState = stateDescription ?: if (selected) "Selected" else "Not selected"
         updateState(
             view = view,
-            className = RadioButton::class.java.name,
-            checkable = true,
-            checked = selected,
-            selected = selected,
+            newState =
+                SemanticState(
+                    className = RadioButton::class.java.name,
+                    checkable = true,
+                    checked = selected,
+                    selected = selected,
+                ),
         )
         view.isSelected = selected
         if (label != null) {
@@ -152,10 +196,13 @@ object AccessibilitySemantics {
         view ?: return
         updateState(
             view = view,
-            className = Button::class.java.name,
-            checkable = false,
-            checked = false,
-            selected = null,
+            newState =
+                SemanticState(
+                    className = Button::class.java.name,
+                    checkable = false,
+                    checked = false,
+                    selected = null,
+                ),
         )
         view.isSelected = false
         if (label != null) {
@@ -164,33 +211,87 @@ object AccessibilitySemantics {
         setStateDescriptionSafe(view, null)
     }
 
+    fun applyTabContainer(
+        container: View?,
+        tabCount: Int,
+    ) {
+        container ?: return
+        updateState(
+            view = container,
+            newState =
+                SemanticState(
+                    className = TAB_WIDGET_CLASS_NAME,
+                    collectionTabCount = tabCount.coerceAtLeast(0),
+                ),
+        )
+        setStateDescriptionSafe(container, null)
+    }
+
+    fun applyTabRole(
+        view: View?,
+        selected: Boolean,
+        index: Int,
+        label: CharSequence? = null,
+    ) {
+        view ?: return
+        updateState(
+            view = view,
+            newState =
+                SemanticState(
+                    className = Button::class.java.name,
+                    checkable = false,
+                    checked = false,
+                    selected = selected,
+                    roleDescription = "Tab",
+                    collectionItemIndex = index.coerceAtLeast(0),
+                ),
+        )
+        view.isSelected = selected
+        if (label != null) {
+            view.contentDescription = label
+        }
+        setStateDescriptionSafe(view, if (selected) "Selected" else "Not selected")
+    }
+
+    fun applyFilterChipRole(
+        view: View?,
+        active: Boolean,
+        label: CharSequence? = null,
+        stateDescription: CharSequence? = null,
+    ) {
+        view ?: return
+        val resolvedState = stateDescription ?: if (active) "Active" else "Inactive"
+        updateState(
+            view = view,
+            newState =
+                SemanticState(
+                    className = Button::class.java.name,
+                    checkable = false,
+                    checked = false,
+                    selected = active,
+                ),
+        )
+        view.isSelected = active
+        if (label != null) {
+            view.contentDescription = label
+        }
+        setStateDescriptionSafe(view, resolvedState)
+    }
+
     private fun updateState(
         view: View,
-        className: String,
-        checkable: Boolean,
-        checked: Boolean,
-        selected: Boolean?,
+        newState: SemanticState,
     ) {
-        syncMaterialButtonState(view, checkable, checked)
+        syncMaterialButtonState(view, newState.checkable, newState.checked)
         val existing = view.getTag(R.id.tag_accessibility_semantics_state) as? SemanticState
         if (existing != null) {
-            existing.className = className
-            existing.checkable = checkable
-            existing.checked = checked
-            existing.selected = selected
+            existing.copyFrom(newState)
             return
         }
 
-        val state =
-            SemanticState(
-                className = className,
-                checkable = checkable,
-                checked = checked,
-                selected = selected,
-            )
         try {
-            ViewCompat.setAccessibilityDelegate(view, SemanticAccessibilityDelegate(state))
-            view.setTag(R.id.tag_accessibility_semantics_state, state)
+            ViewCompat.setAccessibilityDelegate(view, SemanticAccessibilityDelegate(newState))
+            view.setTag(R.id.tag_accessibility_semantics_state, newState)
         } catch (e: Exception) {
             AdbReporter.reportError(TAG, "Failed to install accessibility semantics delegate on view", e)
         }

@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.calls.CallLogEntry
 import com.teleflip.app.calls.CallLogPage
 import com.teleflip.app.calls.CallLogPagination
@@ -400,8 +401,9 @@ class CallsScreen(
     }
 
     private fun updateTabHighlight() {
-        tabAll?.isSelected = !isOnlyMissedTab
-        tabMissed?.isSelected = isOnlyMissedTab
+        AccessibilitySemantics.applyTabContainer(binding?.layoutTabs, 2)
+        AccessibilitySemantics.applyTabRole(tabAll, selected = !isOnlyMissedTab, index = 0)
+        AccessibilitySemantics.applyTabRole(tabMissed, selected = isOnlyMissedTab, index = 1)
         tabAll?.setTypeface(null, if (!isOnlyMissedTab) Typeface.BOLD else Typeface.NORMAL)
         tabMissed?.setTypeface(null, if (isOnlyMissedTab) Typeface.BOLD else Typeface.NORMAL)
     }

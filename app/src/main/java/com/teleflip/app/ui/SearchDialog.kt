@@ -11,6 +11,7 @@ import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -239,17 +240,26 @@ class SearchDialog(
 
     private fun updateFilterChips() {
         btnFilterType.text = "Type: ${currentAttachmentFilter.chipLabel}"
-        btnFilterType.isSelected = currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL
-        btnFilterType.contentDescription = "Attachment filter: ${currentAttachmentFilter.spokenLabel}"
+        AccessibilitySemantics.applyFilterChipRole(
+            view = btnFilterType,
+            active = currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL,
+            label = "Attachment filter: ${currentAttachmentFilter.spokenLabel}",
+        )
 
         btnFilterDate.text = "Date: ${currentDateBounds.chipLabel}"
-        btnFilterDate.isSelected = currentDateBounds.isActive
-        btnFilterDate.contentDescription = "Date filter: ${currentDateBounds.spokenLabel}"
+        AccessibilitySemantics.applyFilterChipRole(
+            view = btnFilterDate,
+            active = currentDateBounds.isActive,
+            label = "Date filter: ${currentDateBounds.spokenLabel}",
+        )
 
         val senderLabel = currentSenderName?.takeIf { it.isNotBlank() } ?: "Any"
         btnFilterSender.text = "Sender: $senderLabel"
-        btnFilterSender.isSelected = currentSenderUserId != null
-        btnFilterSender.contentDescription = "Sender filter: $senderLabel"
+        AccessibilitySemantics.applyFilterChipRole(
+            view = btnFilterSender,
+            active = currentSenderUserId != null,
+            label = "Sender filter: $senderLabel",
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -286,9 +296,10 @@ class SearchDialog(
         val prevFocused = currentFocus
         val effectiveTab = if (isChatScoped) SearchTab.MESSAGES else tab
         currentTab = effectiveTab
-        tabChats.isSelected = (effectiveTab == SearchTab.CHATS)
-        tabContacts.isSelected = (effectiveTab == SearchTab.CONTACTS)
-        tabMessages.isSelected = (effectiveTab == SearchTab.MESSAGES)
+        AccessibilitySemantics.applyTabContainer(layoutTabs, SearchTab.values().size)
+        AccessibilitySemantics.applyTabRole(tabChats, selected = effectiveTab == SearchTab.CHATS, index = 0)
+        AccessibilitySemantics.applyTabRole(tabContacts, selected = effectiveTab == SearchTab.CONTACTS, index = 1)
+        AccessibilitySemantics.applyTabRole(tabMessages, selected = effectiveTab == SearchTab.MESSAGES, index = 2)
 
         layoutFilters.visibility = if (effectiveTab == SearchTab.MESSAGES) View.VISIBLE else View.GONE
 

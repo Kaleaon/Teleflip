@@ -252,6 +252,7 @@ class ChatListTabFilter(
         activity.findViewById<TextView>(R.id.tab_bots)?.isSelected = (isTypeMode && filter == ChatType.BOT)
         activity.findViewById<TextView>(R.id.tab_archived)?.isSelected = archivedMode
         updateDynamicFolderTabSelections(foldersMode)
+        ChatFolderTabs.applyTabSemantics(activity.findViewById(R.id.layout_tabs))
     }
 
     private fun updateDynamicFolderTabSelections(foldersMode: Boolean) {
@@ -266,7 +267,9 @@ class ChatListTabFilter(
                 }
             }
         }
-        tabFolders?.text = if (!activeFolderFilter.isNullOrBlank()) "📁 $activeFolderFilter" else "📁 Folders"
+        val activeFilterLabel = activeFolderFilter?.takeIf { it.isNotBlank() }
+        tabFolders?.text = if (activeFilterLabel != null) "📁 $activeFilterLabel" else "📁 Folders"
+        tabFolders?.contentDescription = activeFilterLabel ?: "Folders"
     }
 
     private fun scrollSelectedTabIntoView() {

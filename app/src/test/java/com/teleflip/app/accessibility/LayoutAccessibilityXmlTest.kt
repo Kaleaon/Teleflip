@@ -261,6 +261,59 @@ class LayoutAccessibilityXmlTest {
         }
     }
 
+    @Test
+    fun testSettingsHubDecorativeChevronsAndShortcutBadgesHiddenFromAccessibility() {
+        val file = getLayoutFile("view_settings.xml")
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file)
+        val hubNode = findNodeById(doc, "@+id/layout_settings_hub")
+        assertNotNull("layout_settings_hub should exist in view_settings.xml", hubNode)
+
+        val textViews = findNodesByTagName(hubNode!!, "TextView")
+        val shortcutNumbers = setOf("1", "2", "3", "4", "5", "6", "7")
+
+        val chevronNodes =
+            textViews.filter { node ->
+                node.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue == "›"
+            }
+        val badgeNodes =
+            textViews.filter { node ->
+                node.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue in shortcutNumbers
+            }
+
+        assertEquals("Expected 7 decorative chevrons inside layout_settings_hub", 7, chevronNodes.size)
+        chevronNodes.forEach { chevron ->
+            assertEquals(
+                "Decorative chevron must set android:importantForAccessibility=\"no\"",
+                "no",
+                chevron.attributes?.getNamedItemNS(androidNs, "importantForAccessibility")?.nodeValue,
+            )
+        }
+
+        assertEquals("Expected 7 numeric shortcut badges inside layout_settings_hub", 7, badgeNodes.size)
+        badgeNodes.forEach { badge ->
+            val digit = badge.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue
+            assertEquals(
+                "Shortcut badge '$digit' must set android:importantForAccessibility=\"no\"",
+                "no",
+                badge.attributes?.getNamedItemNS(androidNs, "importantForAccessibility")?.nodeValue,
+            )
+        }
+    }
+
+    @Test
+    fun testChatListEmojiTabsHaveCleanContentDescriptions() {
+        val file = getLayoutFile("view_chat_list.xml")
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(file)
+
+        val tabFolders = findNodeById(doc, "@+id/tab_folders")
+        assertNotNull("tab_folders should exist in view_chat_list.xml", tabFolders)
+        assertEquals("Folders", tabFolders?.attributes?.getNamedItemNS(androidNs, "contentDescription")?.nodeValue)
+
+        val tabArchived = findNodeById(doc, "@+id/tab_archived")
+        assertNotNull("tab_archived should exist in view_chat_list.xml", tabArchived)
+        assertEquals("Archive", tabArchived?.attributes?.getNamedItemNS(androidNs, "contentDescription")?.nodeValue)
+    }
+
     private fun findNodesByTagName(
         node: org.w3c.dom.Node,
         tagName: String,
