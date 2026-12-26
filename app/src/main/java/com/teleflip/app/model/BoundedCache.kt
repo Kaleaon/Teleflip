@@ -114,6 +114,9 @@ class BoundedCache<K, V>(
     }
 
     @Synchronized
+    fun snapshot(): Map<K, V> = LinkedHashMap(entries)
+
+    @Synchronized
     fun size(): Int = entries.size
 }
 

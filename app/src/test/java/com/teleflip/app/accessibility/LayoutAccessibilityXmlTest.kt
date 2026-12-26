@@ -40,6 +40,7 @@ class LayoutAccessibilityXmlTest {
         val layoutFiles =
             listOf(
                 "view_settings.xml",
+                "view_settings_cat_backup.xml",
                 "view_profile.xml",
                 "dialog_diagnostics.xml",
                 "dialog_create_poll.xml",
@@ -169,7 +170,7 @@ class LayoutAccessibilityXmlTest {
                         "@+id/liv_proxy_password",
                         "@+id/liv_proxy_secret",
                     ),
-                "view_settings.xml" to
+                "view_settings_cat_developer.xml" to
                     listOf(
                         "@+id/liv_api_id",
                         "@+id/liv_api_hash",

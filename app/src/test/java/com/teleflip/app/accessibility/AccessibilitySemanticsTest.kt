@@ -664,6 +664,10 @@ class AccessibilitySemanticsTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(Screen.SETTINGS, activity.currentScreen)
 
+            activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2, 0))
+            activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2, 0))
+            shadowOf(Looper.getMainLooper()).idle()
+
             val btnBgPush = activity.findViewById<Button>(R.id.btn_toggle_bg_notifications)
             val btnSyncContacts = activity.findViewById<Button>(R.id.btn_sync_contacts)
 

@@ -470,6 +470,10 @@ class VideoNoteRecorderTest {
                 }
 
             val preview = mock(Surface::class.java)
+            val warmupLatch = CountDownLatch(1)
+            recorder.workerExecutor.execute { warmupLatch.countDown() }
+            assertTrue("Timed out warming up VideoNoteRecorder worker", warmupLatch.await(5, TimeUnit.SECONDS))
+
             val startLatch = CountDownLatch(1)
             val startDispatchNs =
                 measureNanos {
