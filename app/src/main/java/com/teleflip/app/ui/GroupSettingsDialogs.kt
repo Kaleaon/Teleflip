@@ -6,6 +6,7 @@ import com.teleflip.app.model.DirectMessagesLabels
 import com.teleflip.app.model.GroupSettingsLabels
 import com.teleflip.app.model.GroupSettingsPolicy
 import com.teleflip.app.model.PaidMessageSettingsPolicy
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -36,7 +37,11 @@ class GroupSettingsDialogs(
         telegramManager.loadGroupSettings(chat.id) { settings, error ->
             if (isActivityGone()) return@loadGroupSettings
             when {
-                settings == null -> notify(error ?: "Could not load Direct Messages settings", true)
+                settings == null ->
+                    notify(
+                        UserErrorFormatter.formatCallbackError(error, "Could not load Direct Messages settings"),
+                        true,
+                    )
                 !settings.capabilities.canManageDirectMessages ->
                     notify("You do not have permission to manage Direct Messages", true)
                 else -> showDirectMessagesMenu(chat, settings, onBack)
@@ -52,7 +57,8 @@ class GroupSettingsDialogs(
         telegramManager.loadGroupSettings(chat.id) { settings, error ->
             if (isActivityGone()) return@loadGroupSettings
             when {
-                settings == null -> notify(error ?: "Could not load group settings", true)
+                settings == null ->
+                    notify(UserErrorFormatter.formatCallbackError(error, "Could not load group settings"), true)
                 !settings.capabilities.hasAnySetting -> {
                     existingDialog?.dismiss()
                     notify("You do not have permission to change these settings", true)
@@ -142,7 +148,8 @@ class GroupSettingsDialogs(
                             chat = chat,
                             ok = ok,
                             successMessage = GroupSettingsLabels.protectedContentRowLabel(nextEnabled),
-                            errorMessage = err ?: "Could not update content protection",
+                            rawError = err,
+                            fallbackError = "Could not update content protection",
                             onBack = onBack,
                             targetDialog = dialogProvider(),
                         )
@@ -172,7 +179,8 @@ class GroupSettingsDialogs(
                             chat = chat,
                             ok = ok,
                             successMessage = GroupSettingsLabels.historyVisibilityRowLabel(nextVisible),
-                            errorMessage = err ?: "Could not update chat history visibility",
+                            rawError = err,
+                            fallbackError = "Could not update chat history visibility",
                             onBack = onBack,
                             targetDialog = dialogProvider(),
                         )
@@ -192,7 +200,8 @@ class GroupSettingsDialogs(
                             chat = chat,
                             ok = ok,
                             successMessage = GroupSettingsLabels.signMessagesRowLabel(nextSign),
-                            errorMessage = err ?: "Could not update post signatures",
+                            rawError = err,
+                            fallbackError = "Could not update post signatures",
                             onBack = onBack,
                             targetDialog = dialogProvider(),
                         )
@@ -240,7 +249,8 @@ class GroupSettingsDialogs(
                             chat = chat,
                             ok = ok,
                             successMessage = GroupSettingsLabels.topicsModeRowLabel(nextForum),
-                            errorMessage = err ?: "Could not update Topics mode",
+                            rawError = err,
+                            fallbackError = "Could not update Topics mode",
                             onBack = onBack,
                             targetDialog = dialogProvider(),
                         )
@@ -275,7 +285,7 @@ class GroupSettingsDialogs(
                     notify(msg, false)
                     reloadSettingsMenu(chat, onBack)
                 } else {
-                    notify(err ?: "Could not update username", true)
+                    notify(UserErrorFormatter.formatCallbackError(err, "Could not update username"), true)
                 }
             }
         }.show()
@@ -289,7 +299,7 @@ class GroupSettingsDialogs(
         telegramManager.loadSuitableDiscussionChats(chat.id) { candidates, error ->
             if (isActivityGone()) return@loadSuitableDiscussionChats
             if (error != null) {
-                notify(error, true)
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not load discussion groups"), true)
                 return@loadSuitableDiscussionChats
             }
             val options = mutableListOf<MenuOption>()
@@ -333,7 +343,8 @@ class GroupSettingsDialogs(
                 chat = chat,
                 ok = ok,
                 successMessage = successMessage,
-                errorMessage = err ?: "Could not update discussion group",
+                rawError = err,
+                fallbackError = "Could not update discussion group",
                 onBack = onBack,
             )
         }
@@ -421,7 +432,8 @@ class GroupSettingsDialogs(
                 chat = chat,
                 ok = ok,
                 successMessage = DirectMessagesLabels.settingsRowLabel(isEnabled, starCount),
-                errorMessage = err ?: "Could not update Direct Messages",
+                rawError = err,
+                fallbackError = "Could not update Direct Messages",
                 onBack = onBack,
             )
         }
@@ -541,17 +553,20 @@ class GroupSettingsDialogs(
                 chat = chat,
                 ok = ok,
                 successMessage = GroupSettingsLabels.allowedReactionsRowLabel(mode),
-                errorMessage = err ?: "Could not update allowed reactions",
+                rawError = err,
+                fallbackError = "Could not update allowed reactions",
                 onBack = onBack,
             )
         }
     }
 
+    @Suppress("LongParameterList")
     private fun handleToggleResult(
         chat: ChatModel,
         ok: Boolean,
         successMessage: String,
-        errorMessage: String,
+        rawError: String?,
+        fallbackError: String,
         onBack: (() -> Unit)? = null,
         targetDialog: OptionsMenuDialog? = null,
     ) {
@@ -560,7 +575,7 @@ class GroupSettingsDialogs(
             notify(successMessage, false)
             reloadSettingsMenu(chat, onBack, existingDialog = targetDialog)
         } else {
-            notify(errorMessage, true)
+            notify(UserErrorFormatter.formatCallbackError(rawError, fallbackError), true)
         }
     }
 

@@ -50,9 +50,8 @@ class DirectMessagesDialogsTest {
             unreadCount = 0,
             chatType = ChatType.CHANNEL,
             avatarLetters = "TD",
-            hasDirectMessagesGroup = true,
             paidMessageStarCount = 25L,
-        )
+        ).withSecondaryMetadata { m -> m.copy(hasDirectMessagesGroup = true) }
 
     private val adminDmChat =
         ChatModel(
@@ -63,10 +62,13 @@ class DirectMessagesDialogsTest {
             unreadCount = 3,
             chatType = ChatType.GROUP,
             avatarLetters = "TD",
-            isDirectMessagesGroup = true,
-            isAdministeredDirectMessagesGroup = true,
             paidMessageStarCount = 25L,
-        )
+        ).withSecondaryMetadata { m ->
+            m.copy(
+                isDirectMessagesGroup = true,
+                isAdministeredDirectMessagesGroup = true,
+            )
+        }
 
     private val sampleTopics =
         listOf(
@@ -212,7 +214,7 @@ class DirectMessagesDialogsTest {
             )
 
         // Channel without Direct Messages hides action
-        val noDmChannel = channelChat.copy(hasDirectMessagesGroup = false)
+        val noDmChannel = channelChat.withSecondaryMetadata { m -> m.copy(hasDirectMessagesGroup = false) }
         attachMenuDialogs.showAttachMenu(noDmChannel)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val noDmDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
@@ -220,7 +222,7 @@ class DirectMessagesDialogsTest {
         noDmDialog.dismiss()
 
         // Channel with Direct Messages shows action and opens DM chat
-        val subscriberDmChat = adminDmChat.copy(isAdministeredDirectMessagesGroup = false)
+        val subscriberDmChat = adminDmChat.withSecondaryMetadata { m -> m.copy(isAdministeredDirectMessagesGroup = false) }
         doAnswer { inv ->
             val cb = inv.getArgument<(ChatModel?, String?) -> Unit>(1)
             cb(subscriberDmChat, null)

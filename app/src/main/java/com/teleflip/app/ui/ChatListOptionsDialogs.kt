@@ -7,6 +7,7 @@ import com.teleflip.app.model.AccountListLabels
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.telegram.TelegramManager
 
@@ -126,14 +127,18 @@ class ChatListOptionsDialogs(
                         if (chat != null) {
                             hosts.nav.openConversation(chat)
                         } else {
-                            notify(err ?: "Could not open chat", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not open chat"), true)
                         }
                     }
                 }
             },
             onOpenSavedMessages = {
                 telegramManager.openSavedMessages { savedChat, error ->
-                    if (savedChat != null) hosts.nav.openConversation(savedChat) else notify(error ?: "Could not open Saved Messages", true)
+                    if (savedChat != null) {
+                        hosts.nav.openConversation(savedChat)
+                    } else {
+                        notify(UserErrorFormatter.formatCallbackError(error, "Could not open Saved Messages"), true)
+                    }
                 }
             },
             onCreateGroup = { title ->
@@ -143,7 +148,7 @@ class ChatListOptionsDialogs(
                             notify("Created group: ${groupChat.title}", false)
                             hosts.nav.openConversation(groupChat)
                         } else {
-                            notify(err ?: "Could not create group", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not create group"), true)
                         }
                     }
                 }
@@ -155,7 +160,7 @@ class ChatListOptionsDialogs(
                             notify("Created channel: ${channelChat.title}", false)
                             hosts.nav.openConversation(channelChat)
                         } else {
-                            notify(err ?: "Could not create channel", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not create channel"), true)
                         }
                     }
                 }
@@ -167,7 +172,7 @@ class ChatListOptionsDialogs(
                             notify("🔒 Secret Chat started with ${secretChat.title}", false)
                             hosts.nav.openConversation(secretChat)
                         } else {
-                            notify(err ?: "Could not start Secret Chat", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not start Secret Chat"), true)
                         }
                     }
                 }
@@ -186,7 +191,7 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🔍 Search (Chats, Contacts, Messages)") {
+            MenuOption(options.size + 1, "🔍 Search (Chats, Contacts, Messages) (shortcut: *)") {
                 showSearchDialog()
             },
         )
@@ -205,7 +210,11 @@ class ChatListOptionsDialogs(
         options.add(
             MenuOption(options.size + 1, "⭐ Saved Messages") {
                 telegramManager.openSavedMessages { savedChat, error ->
-                    if (savedChat != null) hosts.nav.openConversation(savedChat) else notify(error ?: "Could not open Saved Messages", true)
+                    if (savedChat != null) {
+                        hosts.nav.openConversation(savedChat)
+                    } else {
+                        notify(UserErrorFormatter.formatCallbackError(error, "Could not open Saved Messages"), true)
+                    }
                 }
             },
         )
@@ -263,7 +272,7 @@ class ChatListOptionsDialogs(
     private fun showFocusedChatOptionsMenu(focusedChat: ChatModel) {
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "👁 Preview Chat (*)") {
+            MenuOption(options.size + 1, "👁 Preview Chat") {
                 showChatPreviewDialog(focusedChat)
             },
         )
@@ -514,7 +523,7 @@ class ChatListOptionsDialogs(
                     if (err is java.util.concurrent.CancellationException) {
                         notify("Chat export cancelled", false)
                     } else {
-                        notify(err.message ?: "Chat export failed", true)
+                        notify(UserErrorFormatter.formatCallbackError(err, "Chat export failed"), true)
                     }
                 }
             },

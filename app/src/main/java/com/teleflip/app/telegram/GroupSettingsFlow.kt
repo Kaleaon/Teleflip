@@ -42,7 +42,7 @@ class GroupSettingsFlow(
         onResult: (GroupSettingsPolicy.Settings?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
             return
         }
         scope.launch {
@@ -72,7 +72,7 @@ class GroupSettingsFlow(
             return
         }
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
             return
         }
         scope.launch {
@@ -103,7 +103,7 @@ class GroupSettingsFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
             return
         }
         scope.launch {
@@ -129,7 +129,7 @@ class GroupSettingsFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
             return
         }
         scope.launch {
@@ -160,7 +160,7 @@ class GroupSettingsFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
             return
         }
         scope.launch {
@@ -190,7 +190,7 @@ class GroupSettingsFlow(
         onResult: (List<GroupSettingsPolicy.DiscussionChatOption>, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
             return
         }
         scope.launch {
@@ -228,7 +228,7 @@ class GroupSettingsFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
             return
         }
         scope.launch {
@@ -295,7 +295,7 @@ class GroupSettingsFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
             return
         }
         scope.launch {
@@ -340,7 +340,7 @@ class GroupSettingsFlow(
             return
         }
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
             return
         }
         scope.launch {

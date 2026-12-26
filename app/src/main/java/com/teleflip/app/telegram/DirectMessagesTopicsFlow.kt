@@ -224,17 +224,23 @@ class DirectMessagesTopicsFlow(
         val displayStarCount =
             maxOf(dmSupergroup?.paidMessageStarCount ?: 0L, outgoingStarCount).coerceAtLeast(0L)
         val updated =
-            baseModel.copy(
-                isDirectMessagesGroup = dmSupergroup?.isDirectMessagesGroup ?: true,
-                isAdministeredDirectMessagesGroup = isAdministered,
-                paidMessageStarCount = displayStarCount,
-            )
+            baseModel
+                .copy(paidMessageStarCount = displayStarCount)
+                .withSecondaryMetadata { m ->
+                    m.copy(
+                        isDirectMessagesGroup = dmSupergroup?.isDirectMessagesGroup ?: true,
+                        isAdministeredDirectMessagesGroup = isAdministered,
+                    )
+                }
         updateChat(dmTdChat.id) {
-            it.copy(
-                isDirectMessagesGroup = updated.isDirectMessagesGroup,
-                isAdministeredDirectMessagesGroup = updated.isAdministeredDirectMessagesGroup,
-                paidMessageStarCount = updated.paidMessageStarCount,
-            )
+            it
+                .copy(paidMessageStarCount = updated.paidMessageStarCount)
+                .withSecondaryMetadata { m ->
+                    m.copy(
+                        isDirectMessagesGroup = updated.isDirectMessagesGroup,
+                        isAdministeredDirectMessagesGroup = updated.isAdministeredDirectMessagesGroup,
+                    )
+                }
         }
         return updated
     }

@@ -62,12 +62,17 @@ class DirectMessagesTopicDialogs(
                 ) {
                     telegramManager.selectDirectMessagesTopic(chat.id, topic.topicId, topic.senderName)
                     val updatedChat =
-                        chat.copy(
-                            isDirectMessagesGroup = true,
-                            isAdministeredDirectMessagesGroup = true,
-                            activeTopicId = topic.topicId,
-                            activeTopicName = topic.senderName,
-                        )
+                        chat
+                            .copy(
+                                activeTopicId = topic.topicId,
+                                activeTopicName = topic.senderName,
+                            )
+                            .withSecondaryMetadata { m ->
+                                m.copy(
+                                    isDirectMessagesGroup = true,
+                                    isAdministeredDirectMessagesGroup = true,
+                                )
+                            }
                     host.openConversation(updatedChat, forceConversation = true)
                 },
             )

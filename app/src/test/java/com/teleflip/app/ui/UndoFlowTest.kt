@@ -11,6 +11,7 @@ import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MessageModel
 import com.teleflip.app.security.CredentialStore
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.TelegramManager
@@ -29,6 +30,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
@@ -86,6 +88,7 @@ class UndoFlowTest {
         var screen: Screen = Screen.CHAT_LIST
         var dialogCount: Int = 0
         var refreshChatsCount: Int = 0
+        val refreshedConversationChatIds = mutableListOf<Long>()
         val toasts = mutableListOf<String>()
 
         val telegramManager: TelegramManager = mock(TelegramManager::class.java)
@@ -121,7 +124,9 @@ class UndoFlowTest {
 
                     override fun refreshVisibleFolders() = Unit
 
-                    override fun refreshVisibleConversationMessages(chatId: Long) = Unit
+                    override fun refreshVisibleConversationMessages(chatId: Long) {
+                        refreshedConversationChatIds.add(chatId)
+                    }
                 }
 
             undoFlow =
@@ -367,5 +372,65 @@ class UndoFlowTest {
         ShadowLooper.idleMainLooper()
         assertEquals(View.VISIBLE, banner.visibility)
         assertTrue(tvRight.text.toString().startsWith("Undo"))
+    }
+
+    @Test
+    fun deleteMessageWithUndoShowsBannerRefreshesMessagesAndRestoresOnUndo() {
+        val testScope = TestScope(UnconfinedTestDispatcher())
+        val harness = UndoHarness(context, testScope)
+        harness.screen = Screen.CONVERSATION
+        val msg =
+            MessageModel(
+                id = 42L,
+                chatId = 77L,
+                senderName = "Alice",
+                text = "Hello",
+                time = "10:00",
+                isOutbound = true,
+            )
+
+        harness.undoFlow.deleteMessageWithUndo(msg)
+        harness.undoFlow.updateUndoBannerAndSoftkey()
+
+        assertTrue(harness.undoFlow.controller.isMessageHidden(77L, 42L))
+        assertEquals(listOf(77L), harness.refreshedConversationChatIds)
+        assertEquals(View.VISIBLE, harness.banner.visibility)
+        assertEquals("Deleting message in 5s", harness.tvBannerText.text.toString())
+        assertEquals("Undo (5s)", harness.tvRight.text.toString())
+        verify(harness.telegramManager, never()).deleteMessage(77L, 42L)
+
+        pressSoftRight(harness.softkeyManager)
+        harness.undoFlow.updateUndoBannerAndSoftkey()
+
+        assertFalse(harness.undoFlow.controller.isMessageHidden(77L, 42L))
+        assertEquals(listOf(77L, 77L), harness.refreshedConversationChatIds)
+        assertEquals(View.GONE, harness.banner.visibility)
+        assertTrue(harness.toasts.contains("Message deletion cancelled"))
+        verify(harness.telegramManager, never()).deleteMessage(77L, 42L)
+    }
+
+    @Test
+    fun deleteMessageWithUndoCommitsToTelegramManagerOnExpiry() {
+        val testScope = TestScope(UnconfinedTestDispatcher())
+        val harness = UndoHarness(context, testScope)
+        harness.screen = Screen.CONVERSATION
+        val msg =
+            MessageModel(
+                id = 99L,
+                chatId = 88L,
+                senderName = "Alice",
+                text = "Temporary",
+                time = "10:01",
+                isOutbound = true,
+            )
+
+        harness.undoFlow.deleteMessageWithUndo(msg)
+        verify(harness.telegramManager, never()).deleteMessage(88L, 99L)
+
+        testScope.advanceTimeBy(5_000L)
+        testScope.runCurrent()
+
+        assertNull(harness.undoFlow.controller.state.value)
+        verify(harness.telegramManager).deleteMessage(88L, 99L)
     }
 }

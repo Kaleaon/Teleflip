@@ -213,12 +213,17 @@ class DirectMessagesTopicsFlowTest {
         }
 
         val chat =
-            stubChatModel(-2002L, "Tech Daily").copy(
-                isDirectMessagesGroup = true,
-                isAdministeredDirectMessagesGroup = true,
-                activeTopicId = 777L,
-                activeTopicName = "Alex Rivera",
-            )
+            stubChatModel(-2002L, "Tech Daily")
+                .copy(
+                    activeTopicId = 777L,
+                    activeTopicName = "Alex Rivera",
+                )
+                .withSecondaryMetadata { m ->
+                    m.copy(
+                        isDirectMessagesGroup = true,
+                        isAdministeredDirectMessagesGroup = true,
+                    )
+                }
         val chatMap = mutableMapOf(-2002L to chat)
 
         val loadFlow =

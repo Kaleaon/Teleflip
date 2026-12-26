@@ -163,7 +163,9 @@ class MediaSendFlow(
     ) {
         val client = tdClient()
         if (client == null) {
-            onComplete?.invoke(Result.failure(IllegalStateException("TDLib is not connected")))
+            onComplete?.invoke(
+                Result.failure(IllegalStateException(TelegramCallbackErrors.notConnected("MediaSendFlow.sendInlineQueryResultMessage"))),
+            )
             return
         }
         try {
