@@ -29,6 +29,8 @@ class ConversationKeypadSoftkeyFlowTest {
     private var inChatSearchActive = false
     private var toggleCalls = 0
     private var toggleResult = false
+    private var quickReactCalls = 0
+    private var quickReactResult = false
     private val seekDeltas = mutableListOf<Int>()
     private var seekResult = false
     private var searchPrevCalls = 0
@@ -89,6 +91,10 @@ class ConversationKeypadSoftkeyFlowTest {
                         clearInChatSearch = {
                             searchClearCalls++
                             true
+                        },
+                        quickReactFocusedMessage = {
+                            quickReactCalls++
+                            quickReactResult
                         },
                     ),
             )
@@ -246,6 +252,60 @@ class ConversationKeypadSoftkeyFlowTest {
 
         inlineDrawerVisible = true
         assertEquals("Close", flow.conversationRightSoftkeyLabel())
+    }
+
+    @Test
+    fun starKeyQuickReactsWhenComposeUnfocusedAndSwallowsRepeatAndUp() {
+        quickReactResult = true
+
+        assertTrue(flow.handleConversationKeypadEvent(KeyEvent.KEYCODE_STAR, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(1, quickReactCalls)
+
+        // Held repeat does not double-toggle or leak into compose.
+        assertTrue(
+            flow.handleConversationKeypadEvent(
+                KeyEvent.KEYCODE_STAR,
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR, repeatCount = 1),
+            ),
+        )
+        assertEquals(1, quickReactCalls)
+
+        // Matching ACTION_UP is consumed without focusing compose or opening symbol picker.
+        assertTrue(flow.handleConversationKeypadEvent(KeyEvent.KEYCODE_STAR, keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR)))
+        verify(etComposeInput, never()).requestFocus()
+        verify(composeInputEngine, never()).handleKeyEvent(anyInt(), anyKotlin())
+    }
+
+    @Test
+    fun starKeyFallsThroughToComposeWhenComposeHasFocus() {
+        `when`(etComposeInput.hasFocus()).thenReturn(true)
+        quickReactResult = true
+
+        val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)
+        assertTrue(flow.handleConversationKeypadEvent(KeyEvent.KEYCODE_STAR, down))
+        assertEquals(0, quickReactCalls)
+        verify(composeInputEngine).handleKeyEvent(KeyEvent.KEYCODE_STAR, down)
+    }
+
+    @Test
+    fun starKeyFallsThroughToComposeWhenNoMessageFocused() {
+        quickReactResult = false
+
+        val down = keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)
+        assertTrue(flow.handleConversationKeypadEvent(KeyEvent.KEYCODE_STAR, down))
+        assertEquals(1, quickReactCalls)
+        verify(etComposeInput).requestFocus()
+        verify(composeInputEngine).handleKeyEvent(KeyEvent.KEYCODE_STAR, down)
+    }
+
+    @Test
+    fun starKeyIgnoredDuringAudioCaptureMode() {
+        captureMode = AudioCaptureMode.VOICE_RECORDING
+        quickReactResult = true
+
+        assertTrue(flow.handleConversationKeypadEvent(KeyEvent.KEYCODE_STAR, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(0, quickReactCalls)
+        verify(composeInputEngine, never()).handleKeyEvent(anyInt(), anyKotlin())
     }
 
     @Suppress("UNCHECKED_CAST")

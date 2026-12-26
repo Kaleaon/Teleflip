@@ -6,7 +6,14 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import com.teleflip.app.report.AdbReporter
+import com.teleflip.app.report.CoroutineFailureHandler
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.SecretKey
 
@@ -48,6 +55,18 @@ object CredentialStore {
     private const val ENC_API_ID = "pref_cred_api_id_enc_v1"
     private const val ENC_API_HASH = "pref_cred_api_hash_enc_v1"
     private const val ENC_PASSCODE_HASH = "pref_cred_passcode_hash_enc_v1"
+
+    internal const val KEY_LOST_RETRY_COOLDOWN_MS = 60_000L
+
+    private val warmScope =
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.IO +
+                CoroutineFailureHandler.handler("CredentialStore"),
+        )
+    private val passcodeWarmInFlight = AtomicBoolean(false)
+
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    internal var timeProviderForTesting: () -> Long = System::currentTimeMillis
 
     /** The stored Telegram API id, or null when unset or unrecoverable. */
     fun getApiId(context: Context): Int? {
@@ -94,6 +113,55 @@ object CredentialStore {
             prefs.getString(PLAIN_PASSCODE_HASH, null)
         }
 
+    /**
+     * Fast, non-blocking check for whether a passcode hash is present.
+     * Uses the in-memory cache when warm; when cold, checks whether a stored
+     * key exists in SharedPreferences and triggers async pre-warming on
+     * [dispatcher] without running Keystore IPC or AES-GCM decryption on the
+     * caller thread.
+     */
+    fun hasPasscodeHashNonBlocking(
+        context: Context,
+        dispatcher: CoroutineDispatcher = ioDispatcher,
+    ): Boolean =
+        when (CredentialStorage.peekCredentialPresence(context, ENC_PASSCODE_HASH, PLAIN_PASSCODE_HASH)) {
+            CredentialStorage.Presence.PRESENT -> true
+            CredentialStorage.Presence.ABSENT -> false
+            CredentialStorage.Presence.KEY_LOST_FRESH -> false
+            CredentialStorage.Presence.KEY_LOST_EXPIRED -> {
+                warmPasscodeHashAsync(context, dispatcher)
+                false
+            }
+            CredentialStorage.Presence.COLD_PRESENT -> {
+                warmPasscodeHashAsync(context, dispatcher)
+                true
+            }
+        }
+
+    /**
+     * Pre-warm the encrypted passcode hash off the main thread so startup
+     * lock checks and subsequent unlock verification avoid blocking UI work.
+     */
+    fun warmPasscodeHashAsync(
+        context: Context,
+        dispatcher: CoroutineDispatcher = ioDispatcher,
+    ) {
+        if (CredentialStorage.isFresh(ENC_PASSCODE_HASH) || !passcodeWarmInFlight.compareAndSet(false, true)) {
+            return
+        }
+        val appContext = context.applicationContext ?: context
+        val generation = CredentialStorage.cacheGeneration.get()
+        warmScope.launch(dispatcher) {
+            try {
+                if (CredentialStorage.cacheGeneration.get() == generation) {
+                    getPasscodeHash(appContext)
+                }
+            } finally {
+                passcodeWarmInFlight.set(false)
+            }
+        }
+    }
+
     /** Store the passcode hash, encrypted when the Keystore allows it. */
     fun setPasscodeHash(
         context: Context,
@@ -120,6 +188,7 @@ object CredentialStore {
     /** Reset in-memory caches and counters so unit tests start with clean state. */
     internal fun clearCacheForTesting() {
         CredentialStorage.clearCache()
+        passcodeWarmInFlight.set(false)
         unwrapCountForTesting.set(0)
         wrappingKeyLookupCountForTesting.set(0)
     }
@@ -136,28 +205,81 @@ object CredentialStore {
         private const val KEY_ALIAS = "teleflip_credentials_wrapping_key"
         private const val TAG = "CredentialStore"
 
+        enum class Presence {
+            PRESENT,
+            ABSENT,
+            KEY_LOST_FRESH,
+            KEY_LOST_EXPIRED,
+            COLD_PRESENT,
+        }
+
         private sealed interface CachedCredential {
             data class Present(
                 val value: String,
             ) : CachedCredential
 
             object Absent : CachedCredential
+
+            data class KeyLost(
+                val failedAtMs: Long,
+            ) : CachedCredential
         }
 
         @Volatile
         private var cachedWrappingKey: SecretKey? = null
         private val credentialCache = ConcurrentHashMap<String, CachedCredential>()
+        val cacheGeneration = AtomicInteger(0)
 
         fun clearCache() {
+            cacheGeneration.incrementAndGet()
             cachedWrappingKey = null
             credentialCache.clear()
         }
 
         fun markAbsent(encryptedKey: String) {
+            cacheGeneration.incrementAndGet()
             credentialCache[encryptedKey] = CachedCredential.Absent
         }
 
         fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        fun isFresh(encryptedKey: String): Boolean =
+            when (val cached = credentialCache[encryptedKey]) {
+                is CachedCredential.Present, CachedCredential.Absent -> true
+                is CachedCredential.KeyLost -> {
+                    val elapsed = timeProviderForTesting() - cached.failedAtMs
+                    elapsed in 0 until KEY_LOST_RETRY_COOLDOWN_MS
+                }
+                null -> false
+            }
+
+        fun peekCredentialPresence(
+            context: Context,
+            encryptedKey: String,
+            plaintextKey: String,
+        ): Presence {
+            val cached = credentialCache[encryptedKey]
+            return when (cached) {
+                is CachedCredential.Present -> Presence.PRESENT
+                CachedCredential.Absent -> Presence.ABSENT
+                is CachedCredential.KeyLost -> {
+                    val elapsed = timeProviderForTesting() - cached.failedAtMs
+                    if (elapsed in 0 until KEY_LOST_RETRY_COOLDOWN_MS) {
+                        Presence.KEY_LOST_FRESH
+                    } else {
+                        Presence.KEY_LOST_EXPIRED
+                    }
+                }
+                null -> {
+                    val prefs = getPrefs(context)
+                    if (prefs.contains(encryptedKey) || prefs.contains(plaintextKey)) {
+                        Presence.COLD_PRESENT
+                    } else {
+                        Presence.ABSENT
+                    }
+                }
+            }
+        }
 
         fun getStringCredential(
             context: Context,
@@ -165,9 +287,10 @@ object CredentialStore {
             plaintextKey: String,
             readPlaintext: (SharedPreferences) -> String?,
         ): String? {
-            credentialCache[encryptedKey]?.let { cached ->
-                return (cached as? CachedCredential.Present)?.value
+            if (isFresh(encryptedKey)) {
+                return (credentialCache[encryptedKey] as? CachedCredential.Present)?.value
             }
+            val startGeneration = cacheGeneration.get()
             val prefs = getPrefs(context)
             val wrappingKey = getOrCreateWrappingKey()
             val storedBlob = prefs.getString(encryptedKey, null)
@@ -178,45 +301,34 @@ object CredentialStore {
                 } else {
                     null
                 }
-            val plaintext =
-                try {
-                    readPlaintext(prefs)
-                } catch (_: Exception) {
-                    null
-                }
-            return when (
-                val resolution =
-                    CredentialEnvelope.resolve(decrypted, storedBlob != null, plaintext, wrappingKey != null)
-            ) {
-                is CredentialEnvelope.Resolution.UseEncrypted -> {
-                    credentialCache[encryptedKey] = CachedCredential.Present(resolution.value)
-                    resolution.value
-                }
-                is CredentialEnvelope.Resolution.MigratePlaintext -> {
-                    if (wrappingKey != null && storeEncrypted(prefs, encryptedKey, resolution.value, wrappingKey)) {
-                        prefs.edit().remove(plaintextKey).apply()
-                    } else {
-                        Log.w(TAG, "Could not persist encrypted credential; plaintext kept for retry")
+            val plaintext = runCatching { readPlaintext(prefs) }.getOrNull()
+            val resolution = CredentialEnvelope.resolve(decrypted, storedBlob != null, plaintext, wrappingKey != null)
+            val (result, cacheEntry) =
+                when (resolution) {
+                    is CredentialEnvelope.Resolution.UseEncrypted ->
+                        resolution.value to CachedCredential.Present(resolution.value)
+                    is CredentialEnvelope.Resolution.MigratePlaintext -> {
+                        if (wrappingKey != null && storeEncrypted(prefs, encryptedKey, resolution.value, wrappingKey)) {
+                            prefs.edit().remove(plaintextKey).apply()
+                        } else {
+                            Log.w(TAG, "Could not persist encrypted credential; plaintext kept for retry")
+                        }
+                        resolution.value to CachedCredential.Present(resolution.value)
                     }
-                    credentialCache[encryptedKey] = CachedCredential.Present(resolution.value)
-                    resolution.value
+                    is CredentialEnvelope.Resolution.UsePlaintext ->
+                        resolution.value to CachedCredential.Present(resolution.value)
+                    CredentialEnvelope.Resolution.KeyLost -> {
+                        cachedWrappingKey = null
+                        Log.w(TAG, "Stored credential blob ($encryptedKey) is unrecoverable; treating credential as unset")
+                        AdbReporter.reportWarning(TAG, "Stored credential ($encryptedKey) unrecoverable; treated as unset")
+                        null to CachedCredential.KeyLost(timeProviderForTesting())
+                    }
+                    CredentialEnvelope.Resolution.Absent -> null to CachedCredential.Absent
                 }
-                is CredentialEnvelope.Resolution.UsePlaintext -> {
-                    credentialCache[encryptedKey] = CachedCredential.Present(resolution.value)
-                    resolution.value
-                }
-                CredentialEnvelope.Resolution.KeyLost -> {
-                    cachedWrappingKey = null
-                    credentialCache.remove(encryptedKey)
-                    Log.w(TAG, "Stored credential blob ($encryptedKey) is unrecoverable; treating credential as unset")
-                    AdbReporter.reportWarning(TAG, "Stored credential ($encryptedKey) unrecoverable; treated as unset")
-                    null
-                }
-                CredentialEnvelope.Resolution.Absent -> {
-                    credentialCache[encryptedKey] = CachedCredential.Absent
-                    null
-                }
+            if (cacheGeneration.get() == startGeneration) {
+                credentialCache[encryptedKey] = cacheEntry
             }
+            return result
         }
 
         fun setStringCredential(
@@ -240,6 +352,7 @@ object CredentialStore {
                     .putString(plaintextKey, value)
                     .apply()
             }
+            cacheGeneration.incrementAndGet()
             credentialCache[encryptedKey] = CachedCredential.Present(value)
         }
 
@@ -262,6 +375,7 @@ object CredentialStore {
                     .putInt(plaintextKey, value)
                     .apply()
             }
+            cacheGeneration.incrementAndGet()
             credentialCache[encryptedKey] = CachedCredential.Present(encoded)
         }
 
@@ -300,13 +414,11 @@ object CredentialStore {
             wrappingKeyLookupCountForTesting.incrementAndGet()
             val key =
                 wrappingKeyProviderForTesting?.invoke()
-                    ?: loadOrGenerateKeystoreKey()
+                    ?: AndroidKeystoreWrappingKey.loadOrGenerate(KEY_ALIAS)
             if (key != null) {
                 cachedWrappingKey = key
             }
             return key
         }
-
-        private fun loadOrGenerateKeystoreKey(): SecretKey? = AndroidKeystoreWrappingKey.loadOrGenerate(KEY_ALIAS)
     }
 }

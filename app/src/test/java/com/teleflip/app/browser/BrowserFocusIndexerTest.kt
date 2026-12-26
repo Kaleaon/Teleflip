@@ -476,6 +476,107 @@ class BrowserFocusIndexerTest {
         activityController.pause().stop().destroy()
     }
 
+    @Test
+    fun testApplyReactiveDomCountSkipsHighlightWhenPreservedIndexUnchanged() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = focusWebViewContainer(activity)
+
+        RecordingShadowWebView.nextCollectCount = 3
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.LINK_JUMP, activity.controller.mode)
+
+        // Preserved index in range keeps existing highlight without calling highlight()
+        RecordingShadowWebView.evaluatedScripts.clear()
+        applyReactiveDomCount(
+            activity = activity,
+            controller = activity.controller,
+            webView = webView,
+            observerIgnored = false,
+            count = 5,
+            preservedIndex = 2,
+            onSoftkeysChanged = {},
+        )
+        assertEquals(2, activity.controller.currentIndex)
+        assertFalse(RecordingShadowWebView.evaluatedScripts.any { it.contains("highlight") })
+
+        // Lost preserved element (-1) still highlights clamped/fallback index
+        RecordingShadowWebView.evaluatedScripts.clear()
+        applyReactiveDomCount(
+            activity = activity,
+            controller = activity.controller,
+            webView = webView,
+            observerIgnored = false,
+            count = 4,
+            preservedIndex = -1,
+            onSoftkeysChanged = {},
+        )
+        assertEquals(2, activity.controller.currentIndex)
+        assertTrue(RecordingShadowWebView.evaluatedScripts.contains("window.__teleflip.highlight(2, false)"))
+
+        activityController.pause().stop().destroy()
+    }
+
+    @Test
+    fun testLinkStepperCancelsPreviousRefreshAndSkipsDuplicateReindexAfterObserverUpdate() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        webView.settings.javaScriptEnabled = true
+
+        val dpadController = DpadWebViewController().apply { onPageLoaded(3) }
+        dpadController.toggleMode()
+
+        val announcements = mutableListOf<String>()
+        val announcer = BrowserLinkAnnouncer(activity) { announcements.add(it) }
+        var reindexedCalls = 0
+        val stepper =
+            BrowserLinkStepper(
+                controller = dpadController,
+                webView = webView,
+                announcePosition = {},
+                formController = null,
+                onReindexed = { reindexedCalls++ },
+                postClickRefreshDelayMs = 150L,
+                announcer = announcer,
+            )
+
+        RecordingShadowWebView.nextHighlightMetadataJson =
+            """{"index":0,"name":"Details","role":"button","states":["collapsed"]}"""
+        stepper.highlightInitialLink()
+
+        // Rapid double click cancels the first pending refresh runnable so only one reindex runs
+        RecordingShadowWebView.nextCollectCount = 3
+        RecordingShadowWebView.nextPreservedIndex = 0
+        RecordingShadowWebView.evaluatedScripts.clear()
+        stepper.clickCurrentLink()
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        stepper.clickCurrentLink()
+        ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+        val reindexCountAfterDoubleClick =
+            RecordingShadowWebView.evaluatedScripts.count { it.contains("window.__teleflip.reindex()") }
+        assertEquals(1, reindexCountAfterDoubleClick)
+        assertEquals(1, reindexedCalls)
+
+        // When observer already reported a fresh reindex after click, skip duplicate reindex() but still describe()
+        RecordingShadowWebView.evaluatedScripts.clear()
+        RecordingShadowWebView.nextDescribeJson =
+            """{"index":0,"name":"Details","role":"button","states":["expanded"]}"""
+        stepper.clickCurrentLink()
+        dpadController.onDomReindexed(count = 4, preservedIndex = 0)
+        stepper.onObserverReindexed(count = 4, preservedIndex = 0)
+        ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+
+        assertFalse(
+            "Expected duplicate reindex() to be skipped after observer update",
+            RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip.reindex()") },
+        )
+        assertTrue(RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip.describe(0)") })
+        assertEquals("Details, expanded", announcements.last())
+
+        activityController.pause().stop().destroy()
+    }
+
     private fun focusWebViewContainer(activity: BrowserActivity): WebView {
         val container = activity.findViewById<FrameLayout>(R.id.browser_webview_container)
         container.isFocusable = true

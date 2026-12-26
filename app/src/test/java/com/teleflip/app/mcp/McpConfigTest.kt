@@ -84,6 +84,83 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsUserinfo() {
+        // Userinfo was silently dropped when the URL was rebuilt,
+        // so credentials typed into the address vanished and calls
+        // went out unauthenticated; reject instead of dropping.
+        assertNull(McpConfig.normalizeServerUrl("https://user:pass@example.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://user@example.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://@example.com"))
+        assertNull(McpConfig.normalizeServerUrl("http://user@localhost:8000"))
+    }
+
+    @Test
+    fun testNormalizeRejectsOutOfRangePort() {
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:0"))
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:65536"))
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:99999"))
+        assertEquals("https://example.com:65535", McpConfig.normalizeServerUrl("https://example.com:65535"))
+        assertEquals("https://example.com:1", McpConfig.normalizeServerUrl("https://example.com:1"))
+    }
+
+    @Test
+    fun testNormalizeAllowsHttpOnLoopbackLiterals() {
+        assertEquals("http://127.0.0.1:8000", McpConfig.normalizeServerUrl("http://127.0.0.1:8000"))
+        assertEquals("http://127.0.0.2:8000", McpConfig.normalizeServerUrl("http://127.0.0.2:8000"))
+        assertEquals("http://[::1]:8000", McpConfig.normalizeServerUrl("http://[::1]:8000"))
+        assertEquals("https://[2001:db8::1]:8443/mcp", McpConfig.normalizeServerUrl("https://[2001:db8::1]:8443/mcp"))
+        assertNull(McpConfig.normalizeServerUrl("http://[2001:db8::1]:8000"))
+    }
+
+    @Test
+    fun testNormalizeCanonicalisesTrailingDotHost() {
+        // A trailing dot is the same host (fully-qualified form):
+        // localhost. must qualify for http like localhost, and the
+        // stored address drops the dot so one server has one form.
+        assertEquals("http://localhost:8000", McpConfig.normalizeServerUrl("http://localhost.:8000"))
+        assertEquals("https://example.com/mcp", McpConfig.normalizeServerUrl("https://example.com./mcp"))
+    }
+
+    @Test
+    fun testNormalizeRejectsEmptyPortAndOverlongHost() {
+        // A bare colon promises a port that is not there; it was
+        // silently dropped. A label over 63 chars (or a host over
+        // 253) can never resolve, so it must fail at save time,
+        // not at first connect.
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:"))
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:/mcp"))
+        assertNull(McpConfig.normalizeServerUrl("https://" + "a".repeat(64) + ".example"))
+        assertEquals(
+            "https://" + "a".repeat(63) + ".example",
+            McpConfig.normalizeServerUrl("https://" + "a".repeat(63) + ".example"),
+        )
+        val longHost = List(5) { "a".repeat(63) }.joinToString(".")
+        assertNull(McpConfig.normalizeServerUrl("https://$longHost"))
+    }
+
+    @Test
+    fun testUsableBearerTokenTrimsSurroundingWhitespace() {
+        assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
+        assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))
+        assertEquals("t".repeat(8192), McpConfig.usableBearerToken("t".repeat(8192)))
+    }
+
+    @Test
+    fun testUsableBearerTokenRejectsUnsendableTokens() {
+        // The settings dialog refuses to save these and the
+        // client drops them rather than echoing them into the
+        // Authorization header.
+        assertNull(McpConfig.usableBearerToken(""))
+        assertNull(McpConfig.usableBearerToken("   "))
+        assertNull(McpConfig.usableBearerToken("tok en"))
+        assertNull(McpConfig.usableBearerToken("tok\ten"))
+        assertNull(McpConfig.usableBearerToken("tok\r\nX-Evil: 1"))
+        assertNull(McpConfig.usableBearerToken("tok\u007Fen"))
+        assertNull(McpConfig.usableBearerToken("tok\u00E9en"))
+        assertNull(McpConfig.usableBearerToken("t".repeat(8193)))
+    }
+
+    @Test
     fun testIsConfiguredNeedsEnabledAndValidUrl() {
         assertTrue(McpConfig.isConfigured(McpConfig("example.com", "", true)))
         assertFalse(McpConfig.isConfigured(McpConfig("example.com", "", false)))
