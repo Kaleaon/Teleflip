@@ -213,6 +213,7 @@ class SettingsBinding(
     var proxyLabelJob: Job? = null
     var mcpLabelJob: Job? = null
     var bugReportsJob: Job? = null
+    var defaultReactionJob: Job? = null
     var mcpControlDialog: McpControlDialog? = null
 
     override fun commitInputEngines() {
@@ -238,6 +239,8 @@ class SettingsBinding(
         mcpLabelJob = null
         bugReportsJob?.cancel()
         bugReportsJob = null
+        defaultReactionJob?.cancel()
+        defaultReactionJob = null
         settingsInputEngines.values.forEach { it.release() }
         settingsInputEngines.clear()
         settingsFocusControls = emptyList()

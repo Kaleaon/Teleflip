@@ -330,6 +330,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_translation_language,
                     R.id.btn_keypad_timeout,
                     R.id.btn_undo_timeout,
+                    R.id.btn_quick_reaction,
                     R.id.btn_keypad,
                 )
             SettingsCategory.STORAGE_MEDIA ->

@@ -799,8 +799,36 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showQuickReplies = { chat -> showQuickRepliesMenu(chat) },
                     jumpToBottom = { btnJumpToBottom?.performClick() == true },
                     toggleFocusedVoiceMessage = { voicePlaybackFlow.toggleFocusedVoiceMessage() },
+                    quickReactFocusedMessage = { quickReactFocusedMessage() },
                 ),
         )
+    }
+
+    private fun quickReactFocusedMessage(): Boolean {
+        val focused =
+            if (currentScreen == Screen.CONVERSATION && etComposeInput?.hasFocus() != true) {
+                currentFocus ?: window?.decorView?.findFocus()
+            } else {
+                null
+            }
+        val vh = focused?.let { rvMessages?.findContainingViewHolder(it) }
+        val msg = vh?.let { messageAdapter?.getItemAt(it.adapterPosition) }
+        if (msg == null) return false
+        val emoji =
+            telegramManager.defaultReactionEmoji.value.ifBlank {
+                com.teleflip.app.telegram.ReactionMapper.DEFAULT_REACTION_EMOJI
+            }
+        val wasChosen = msg.reactions.any { it.key == emoji && it.isChosen }
+        telegramManager.toggleMessageReaction(msg.chatId, msg.id, emoji)
+        val status =
+            if (wasChosen) {
+                "Quick reaction $emoji removed"
+            } else {
+                "Quick reaction $emoji added • Change in Settings"
+            }
+        showToast(status, false)
+        window?.decorView?.announceForAccessibility(status)
+        return true
     }
 
     // CODE-01 slice 51: conversation focus-zone helpers,
@@ -4231,6 +4259,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_night_mode to "Switch",
                 R.id.btn_font_size to "Switch",
                 R.id.btn_translation_language to "Select",
+                R.id.btn_quick_reaction to "Select",
                 R.id.btn_keypad to "Open",
                 R.id.btn_auto_download to "Select",
                 R.id.btn_downloads to "Open",

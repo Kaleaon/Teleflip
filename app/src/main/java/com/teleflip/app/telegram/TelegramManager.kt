@@ -72,6 +72,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -419,7 +421,14 @@ class TelegramManager(
     // evicting it would silently lose a typed draft.
     val subscriberCache = BoundedCache<Long, Boolean>(USER_SIDE_CACHE_LIMIT)
     val userSubscriberCache get() = subscriberCache
-    val chatIdToUserId = BoundedCache<Long, Long>(USER_SIDE_CACHE_LIMIT)
+    internal val userChatIndex = UserChatIndex(USER_SIDE_CACHE_LIMIT)
+    val chatIdToUserId =
+        BoundedCache<Long, Long>(
+            maxEntries = USER_SIDE_CACHE_LIMIT,
+            onEvict = { evictedChatId, evictedUserId ->
+                userChatIndex.prune(evictedUserId, evictedChatId)
+            },
+        )
     val userPhoneCache = BoundedCache<Long, String>(USER_SIDE_CACHE_LIMIT)
     val userCache = BoundedCache<Long, TdApi.User>(USER_CACHE_LIMIT)
     val chatDrafts = java.util.concurrent.ConcurrentHashMap<Long, com.teleflip.app.model.ChatDraft>()
@@ -934,6 +943,7 @@ class TelegramManager(
             downloadedFilePaths = downloadedFilePaths,
             clearCustomEmojiCache = { CustomEmojiRegistry.clear() },
             clearFileReferenceIndex = { fileReferenceIndex.clear() },
+            clearUserChatIndex = { userChatIndex.clear() },
             lastReadOutboxIds = lastReadOutboxIds,
             replacedMessageIds = replacedMessageIds,
             pollMessageIds = pollMessageIds,
@@ -1239,6 +1249,14 @@ class TelegramManager(
         hasSpoiler = hasSpoiler,
         onComplete = onComplete,
     )
+
+    val defaultReactionEmoji: StateFlow<String>
+        get() = reactionsFlow.defaultReactionEmoji
+
+    fun setDefaultReactionType(
+        emoji: String,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = reactionsFlow.setDefaultReactionType(emoji, onResult)
 
     fun toggleMessageReaction(
         chatId: Long,
@@ -2858,10 +2876,16 @@ class TelegramManager(
         totalTimeoutMs: Long = 10 * 60_000L,
     ): String? = downloadFlow.downloadFileSuspending(fileId, noProgressTimeoutMs, totalTimeoutMs)
 
+    @Deprecated(
+        message = "Buffers cloud messages in memory; use forEachCloudMessageBatch() for bounded streaming.",
+        replaceWith = ReplaceWith("forEachCloudMessageBatch(chatId) { batch, totalLoaded -> }"),
+    )
+    @Suppress("DEPRECATION")
     suspend fun fetchAllCloudMessages(
         chatId: Long,
+        maxMessages: Int = LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT,
         onProgress: ((loadedCount: Int) -> Unit)? = null,
-    ): List<TdApi.Message> = historyFlow.fetchAllCloudMessages(chatId, onProgress)
+    ): List<TdApi.Message> = historyFlow.fetchAllCloudMessages(chatId, maxMessages, onProgress)
 
     suspend fun forEachCloudMessageBatch(
         chatId: Long,
@@ -2976,6 +3000,7 @@ class TelegramManager(
             downloadedFilePaths.clear()
             subscriberCache.clear()
             chatIdToUserId.clear()
+            userChatIndex.clear()
             userPhoneCache.clear()
             forumManageRightsCache.clear()
             forumDeleteRightsCache.clear()
@@ -3687,6 +3712,7 @@ class TelegramManager(
             applyBasicGroupState = { basicGroup -> applyBasicGroupState(basicGroup) },
             applyBasicGroupFullInfo = { basicGroupId, info -> applyBasicGroupFullInfo(basicGroupId, info) },
             applySecretChatState = { secretChat -> applySecretChatState(secretChat) },
+            handleDefaultReactionTypeUpdated = { reactionType -> reactionsFlow.applyDefaultReactionType(reactionType) },
             getChatIdForSupergroup = { supergroupId -> getChatIdForSupergroup(supergroupId) },
             updateSlowModeStateFromSupergroupInfo = { chatId, delaySeconds, expiresInSeconds ->
                 updateSlowModeStateFromSupergroupInfo(chatId, delaySeconds, expiresInSeconds)
@@ -4456,6 +4482,7 @@ class TelegramManager(
             subscriberCache = subscriberCache,
             userPhoneCache = userPhoneCache,
             chatIdToUserId = chatIdToUserId,
+            userChatIndex = userChatIndex,
             chatMap = chatMap,
             pendingChats = pendingChats,
             messages = _messages,
@@ -4473,6 +4500,7 @@ class TelegramManager(
             checkedBasicGroups = checkedBasicGroups,
             lastReadOutboxIds = lastReadOutboxIds,
             chatIdToUserId = chatIdToUserId,
+            userChatIndex = userChatIndex,
             subscriberCache = subscriberCache,
             chatMap = chatMap,
             pendingChats = pendingChats,
@@ -4955,7 +4983,16 @@ class TelegramManager(
             },
             chatMap = chatMap,
             flushChatListNow = { chatListFlushFlow.flushChatListNow() },
+            mutateChats = { chatIds, transform ->
+                chatListFlushFlow.mutateChats(chatIds, needsSort = false, transform = transform)
+            },
+            sendQuery = ::sendQuery,
         )
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setChatOpsIoDispatcherForTesting(dispatcher: kotlinx.coroutines.CoroutineDispatcher) {
+        chatOpsFlow.ioDispatcher = dispatcher
     }
 
     private val messageEditFlow by lazy {
@@ -5056,6 +5093,51 @@ class TelegramManager(
         )
     }
 
+    private suspend fun awaitEphemeralDownload(
+        fileId: Int,
+        timeoutMs: Long = HistoryFlow.DEFAULT_EPHEMERAL_DOWNLOAD_TIMEOUT_MS,
+        startDownload: () -> Boolean,
+    ): Boolean {
+        val completed = CompletableDeferred<Unit>()
+        val listener: (TdApi.File) -> Unit = { file ->
+            if (file.id == fileId) {
+                val done =
+                    localFilePath(file) != null ||
+                        file.local?.isDownloadingCompleted == true ||
+                        (file.local?.isDownloadingActive == false && file.id !in pausedDownloadIds)
+                if (done) {
+                    completed.complete(Unit)
+                }
+            }
+        }
+        addFileUpdateListener(listener)
+        try {
+            if (!startDownload()) return false
+            if (downloadedFilePaths[fileId] != null || _downloadProgress.value[fileId]?.isFailed == true) {
+                return true
+            }
+            return withTimeoutOrNull(timeoutMs) {
+                val observer =
+                    launch {
+                        _downloadProgress.collect { progressMap ->
+                            val entry = progressMap[fileId]
+                            if (entry != null && !entry.isActive) {
+                                completed.complete(Unit)
+                            }
+                        }
+                    }
+                try {
+                    completed.await()
+                    true
+                } finally {
+                    observer.cancel()
+                }
+            } ?: false
+        } finally {
+            removeFileUpdateListener(listener)
+        }
+    }
+
     private val historyFlow by lazy {
         HistoryFlow(
             scope = scope,
@@ -5067,10 +5149,12 @@ class TelegramManager(
             replacedMessageIds = replacedMessageIds,
             downloadedFilePaths = downloadedFilePaths,
             sendQuery = { query -> sendQuery(query) },
-            toMessageModel = { msg -> toMessageModel(msg) },
+            toMessageModel = { msg -> mediaFileInfoFlow.withoutAutoDownload { toMessageModel(msg) } },
             getSenderDisplayName = { msg -> getSenderDisplayName(msg) },
-            extractMediaFileInfo = { content -> extractMediaFileInfo(content) },
-            requestFileDownload = { fileId, priority -> requestFileDownload(fileId, priority) },
+            inspectMediaFile = { content -> mediaFileInfoFlow.inspectMediaFile(content) },
+            requestEphemeralDownload = { fileId, priority -> downloadFlow.requestEphemeralDownload(fileId, priority) },
+            cancelEphemeralDownload = { fileId -> downloadFlow.cancelEphemeralDownload(fileId) },
+            awaitEphemeralDownload = { fileId, startDownload -> awaitEphemeralDownload(fileId, startDownload = startDownload) },
             downloadFileSuspending = { fileId -> downloadFileSuspending(fileId) },
             activeChatCacheStore = { activeChatCacheStore() },
             scheduleChatListFlush = { scheduleChatListFlush(needsSort = false) },

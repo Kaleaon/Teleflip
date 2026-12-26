@@ -125,6 +125,7 @@ class SettingsLazyInflationTest {
             assertNull("proxyLabelJob should not start on Hub open", binding.proxyLabelJob)
             assertNull("mcpLabelJob should not start on Hub open", binding.mcpLabelJob)
             assertNull("bugReportsJob should not start on Hub open", binding.bugReportsJob)
+            assertNull("defaultReactionJob should not start on Hub open", binding.defaultReactionJob)
         } finally {
             controller.destroy()
         }
@@ -225,6 +226,7 @@ class SettingsLazyInflationTest {
             assertNull(binding.proxyLabelJob)
             assertNull(binding.mcpLabelJob)
             assertNull(binding.bugReportsJob)
+            assertNotNull("defaultReactionJob should start when Appearance opens", binding.defaultReactionJob)
         } finally {
             controller.destroy()
         }
@@ -264,6 +266,7 @@ class SettingsLazyInflationTest {
             assertNull(binding.storageLabelsJob)
             assertNull(binding.proxyLabelJob)
             assertNull(binding.bugReportsJob)
+            assertNull(binding.defaultReactionJob)
         } finally {
             controller.destroy()
         }

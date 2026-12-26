@@ -389,6 +389,7 @@ class SettingsRenderFlow(
         val btnTranslationLanguage = container.findViewById<Button>(R.id.btn_translation_language)
         val btnKeypadTimeout = container.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnUndoTimeout = container.findViewById<Button>(R.id.btn_undo_timeout)
+        val btnQuickReaction = container.findViewById<Button>(R.id.btn_quick_reaction)
         val btnKeypad = container.findViewById<Button>(R.id.btn_keypad)
 
         // Theme picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)):
@@ -444,6 +445,14 @@ class SettingsRenderFlow(
         bindUndoTimeoutButton(
             activity = activity,
             btnUndoTimeout = btnUndoTimeout,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
+
+        bindQuickReactionButton(
+            activity = activity,
+            btnQuickReaction = btnQuickReaction,
+            binding = binding,
             telegramManager = stateA.telegramManager(),
             showToast = actionsA.showToast,
         )
@@ -967,6 +976,71 @@ private fun showTranslationLanguageDialog(
         title = "🌐 Translation Language",
         options = options,
         onCancel = { btnTranslationLanguage.post { btnTranslationLanguage.requestFocus() } },
+    ).show()
+}
+
+private fun bindQuickReactionButton(
+    activity: AppCompatActivity,
+    btnQuickReaction: Button?,
+    binding: SettingsBinding,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (btnQuickReaction == null) return
+
+    fun updateLabel(emoji: String) {
+        val displayEmoji = emoji.ifBlank { com.teleflip.app.telegram.ReactionMapper.DEFAULT_REACTION_EMOJI }
+        btnQuickReaction.text = "⚡ Quick Reaction: $displayEmoji"
+    }
+    updateLabel(telegramManager.defaultReactionEmoji.value)
+    binding.defaultReactionJob?.cancel()
+    binding.defaultReactionJob =
+        activity.lifecycleScope.launch {
+            telegramManager.defaultReactionEmoji.collectLatest { emoji ->
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    updateLabel(emoji)
+                }
+            }
+        }
+    btnQuickReaction.setOnClickListener {
+        showQuickReactionDialog(activity, btnQuickReaction, telegramManager, showToast) { emoji ->
+            updateLabel(emoji)
+        }
+    }
+}
+
+private fun showQuickReactionDialog(
+    activity: AppCompatActivity,
+    btnQuickReaction: Button,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+    onChanged: (String) -> Unit,
+) {
+    val activeEmoji =
+        telegramManager.defaultReactionEmoji.value.ifBlank {
+            com.teleflip.app.telegram.ReactionMapper.DEFAULT_REACTION_EMOJI
+        }
+    val menuOptions =
+        com.teleflip.app.telegram.ReactionMapper.DEFAULT_REACTION_CHOICES.mapIndexed { idx, (emoji, label) ->
+            val check = if (emoji == activeEmoji) "✓ " else ""
+            MenuOption(idx + 1, "$check$label") {
+                telegramManager.setDefaultReactionType(emoji) { ok, err ->
+                    onChanged(telegramManager.defaultReactionEmoji.value)
+                    if (ok) {
+                        showToast("Quick reaction set to $emoji", false)
+                    } else if (!err.isNullOrBlank()) {
+                        showToast(err, true)
+                    }
+                }
+                onChanged(telegramManager.defaultReactionEmoji.value)
+                btnQuickReaction.post { btnQuickReaction.requestFocus() }
+            }
+        }
+    OptionsMenuDialog(
+        context = activity,
+        title = "⚡ Quick Reaction",
+        options = menuOptions,
+        onCancel = { btnQuickReaction.post { btnQuickReaction.requestFocus() } },
     ).show()
 }
 
