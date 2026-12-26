@@ -654,6 +654,7 @@ class McpJsonRpcTest {
         assertSpeakBoundaryIdAccepted()
         assertSpeakPairedSurrogateAccepted()
         assertSpeakLongMemberNamesAndMime()
+        assertSpeakErrorTruncationSurrogateBoundary()
         // Sibling objects inside a skipped value may reuse a
         // member name; only repeats within one object fail.
         assertEquals(
@@ -952,4 +953,44 @@ private fun assertErrorDisplayTextBounded() {
         JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(longError)))
     val okResult = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(okBlock))))
     assertEquals(longError, McpJsonRpc.parseToolsCallResult(okResult).transcript)
+}
+
+// Streamed error truncation never leaves a lone high
+// surrogate behind, mirroring boundedErrorDisplay (slice
+// 758): the small-string cap (RPC message, 1024) and the
+// prefix capture (tool error text, 4096) both kept the high
+// half of a pair straddling the cap, which displays as
+// replacement text. A pair ending exactly at the cap is
+// kept whole. Top-level for detekt LargeClass headroom.
+private fun assertSpeakErrorTruncationSurrogateBoundary() {
+    val splitMessage = "x".repeat(1023) + "\uD83D\uDE00" + "y".repeat(100)
+    val splitBody =
+        """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"${McpJsonRpc.jsonEscape(splitMessage)}"}}"""
+    assertEquals(
+        SpeakStreamResponse.RpcError(-32601, "x".repeat(1023)),
+        parseSpeakStreamResponse(ByteArrayInputStream(splitBody.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+    )
+    val atCapMessage = "x".repeat(1022) + "\uD83D\uDE00"
+    val atCapBody =
+        """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"${McpJsonRpc.jsonEscape(atCapMessage)}"}}"""
+    assertEquals(
+        SpeakStreamResponse.RpcError(-32601, atCapMessage),
+        parseSpeakStreamResponse(ByteArrayInputStream(atCapBody.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+    )
+    val splitError = "e".repeat(4095) + "\uD83D\uDE00" + "y".repeat(100)
+    val splitErrorBody =
+        """{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":[{"type":"text","text":""" +
+            """"${McpJsonRpc.jsonEscape(splitError)}"}]}}"""
+    assertEquals(
+        SpeakStreamResponse.ToolError("e".repeat(4095)),
+        parseSpeakStreamResponse(ByteArrayInputStream(splitErrorBody.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+    )
+    val atCapError = "e".repeat(4094) + "\uD83D\uDE00"
+    val atCapErrorBody =
+        """{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":[{"type":"text","text":""" +
+            """"${McpJsonRpc.jsonEscape(atCapError)}"}]}}"""
+    assertEquals(
+        SpeakStreamResponse.ToolError(atCapError),
+        parseSpeakStreamResponse(ByteArrayInputStream(atCapErrorBody.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+    )
 }

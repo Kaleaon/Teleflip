@@ -263,7 +263,15 @@ private class PrefixCapturingCharSource(
         return ch
     }
 
-    fun capturedText(): String = prefix.toString()
+    // Truncation never leaves a lone high surrogate behind,
+    // mirroring boundedErrorDisplay: a pair straddling the
+    // cap kept its high half here, which displays as
+    // replacement text in the tool error. A pair ending
+    // exactly at the cap ends in its low half and is kept.
+    fun capturedText(): String {
+        val text = prefix.toString()
+        return if (text.lastOrNull()?.isHighSurrogate() == true) text.dropLast(1) else text
+    }
 }
 
 private class StreamingBase64Decoder(
@@ -915,9 +923,16 @@ private class SmallStringAccumulator {
     }
 
     fun finish(): SmallString {
-        val text = sb.toString()
+        val kept = sb.toString()
         val truncated = length > MAX_SMALL_STRING_CHARS
-        val identity = if (truncated) "$text\u0000$length:$fnvHash:$polyHash" else text
+        val identity = if (truncated) "$kept\u0000$length:$fnvHash:$polyHash" else kept
+        // Truncation never leaves a lone high surrogate
+        // behind, mirroring boundedErrorDisplay: a pair
+        // straddling the cap kept its high half in the RPC
+        // error message, which displays as replacement text.
+        // Identity above still judges the whole name.
+        val text =
+            if (truncated && kept.lastOrNull()?.isHighSurrogate() == true) kept.dropLast(1) else kept
         return SmallString(text, identity, truncated)
     }
 }
