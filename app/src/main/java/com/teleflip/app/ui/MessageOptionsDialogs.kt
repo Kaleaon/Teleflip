@@ -6,6 +6,8 @@ import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.browser.MessageEntities
+import com.teleflip.app.browser.MessageEntity
+import com.teleflip.app.browser.MessageEntityKind
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
@@ -251,16 +253,9 @@ class MessageOptionsDialogs(
                 }
             },
         )
-        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
-            options.add(
-                MenuOption(options.size + 1, "Copy Text") {
-                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val copyText = msg.text.ifBlank { msg.mediaCaption }
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Message", copyText))
-                    notify("Copied to clipboard", false)
-                },
-            )
-        }
+        val extractedEntities = MessageEntities.extract(msg)
+        val codeEntities = extractedEntities.filter { it.kind == MessageEntityKind.CODE }
+        addCopyOptions(options, msg, codeEntities)
         if (activeChat != null && activeChat.id == msg.chatId) {
             options.add(
                 MenuOption(options.size + 1, "Select Messages") {
@@ -493,7 +488,7 @@ class MessageOptionsDialogs(
             )
         }
 
-        if (MessageEntities.extract(msg).isNotEmpty()) {
+        if (extractedEntities.isNotEmpty()) {
             options.add(
                 MenuOption(options.size + 1, "Items in this message") {
                     featureMenus.entities(msg)
@@ -587,7 +582,73 @@ class MessageOptionsDialogs(
             activity,
             MessageOptionsTitlePolicy.title(msg.senderName, msg.text, msg.mediaCaption),
             options,
-        ).show()
+        ).apply {
+            subtitleBanner = codeDetectionBanner(codeEntities)
+        }.show()
+    }
+
+    private fun addCopyOptions(
+        options: MutableList<MenuOption>,
+        msg: MessageModel,
+        codeEntities: List<MessageEntity>,
+    ) {
+        val copyChunks = QuoteReplyPolicy.extractChunks(QuoteReplyPolicy.extractSourceText(msg))
+        val hasCopyPart = copyChunks.size > 1
+        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
+            options.add(
+                MenuOption(
+                    id = options.size + 1,
+                    title = "Copy Text",
+                    subtitle = if (codeEntities.isNotEmpty() || hasCopyPart) "Full message" else "",
+                ) {
+                    copyTextToClipboard(activity, "Telegram Message", msg.text.ifBlank { msg.mediaCaption }, notify, "Copied to clipboard")
+                },
+            )
+        }
+        if (codeEntities.isNotEmpty()) {
+            options.add(
+                MenuOption(id = options.size + 1, title = "Copy Code", subtitle = codeOptionSubtitle(codeEntities)) {
+                    if (codeEntities.size == 1) {
+                        copyTextToClipboard(activity, "Telegram Code", codeEntities[0].value, notify, "Copied code to clipboard")
+                    } else {
+                        showCopyCodePicker(msg, codeEntities)
+                    }
+                },
+            )
+        }
+        if (hasCopyPart) {
+            options.add(
+                MenuOption(id = options.size + 1, title = "Copy Part", subtitle = "Choose a line or sentence") {
+                    showCopyChunkPicker(msg, copyChunks)
+                },
+            )
+        }
+    }
+
+    private fun showCopyCodePicker(
+        msg: MessageModel,
+        codeEntities: List<MessageEntity>,
+    ) {
+        val options =
+            codeEntities.mapIndexed { index, entity ->
+                MenuOption(index + 1, entity.displayText, subtitle = entity.kind.actionSubtitle) {
+                    copyTextToClipboard(activity, "Telegram Code", entity.value, notify, "Copied code to clipboard")
+                }
+            }
+        OptionsMenuDialog(activity, "Copy Code", options, onCancel = { showMessageOptionsMenu(msg) }).show()
+    }
+
+    private fun showCopyChunkPicker(
+        msg: MessageModel,
+        chunks: List<QuoteChunk>,
+    ) {
+        val options =
+            chunks.mapIndexed { index, chunk ->
+                MenuOption(index + 1, QuoteReplyPolicy.formatMenuLabel(chunk)) {
+                    copyTextToClipboard(activity, "Telegram Message", chunk.text, notify, "Copied to clipboard")
+                }
+            }
+        OptionsMenuDialog(activity, "Copy Part", options, onCancel = { showMessageOptionsMenu(msg) }).show()
     }
 
     private fun showQuoteChunkPicker(msg: MessageModel) {
@@ -642,4 +703,30 @@ class MessageOptionsDialogs(
         val isDelivered = msg.status == MessageStatus.SENT || msg.status == MessageStatus.READ
         return msg.isOutbound && isDelivered && (chatType == ChatType.GROUP || chatType == ChatType.DIRECT)
     }
+}
+
+private fun codeDetectionBanner(codeEntities: List<MessageEntity>): String? =
+    when (codeEntities.size) {
+        0 -> null
+        1 -> "Code detected: ${codeEntities[0].displayText}"
+        else -> "${codeEntities.size} code items detected"
+    }
+
+private fun codeOptionSubtitle(codeEntities: List<MessageEntity>): String =
+    if (codeEntities.size == 1) {
+        "${codeEntities[0].displayText} · ${MessageEntityKind.CODE.actionSubtitle}"
+    } else {
+        "${codeEntities.size} code items"
+    }
+
+private fun copyTextToClipboard(
+    activity: AppCompatActivity,
+    label: String,
+    text: String,
+    notify: (String, Boolean) -> Unit,
+    toastMessage: String,
+) {
+    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+    notify(toastMessage, false)
 }
