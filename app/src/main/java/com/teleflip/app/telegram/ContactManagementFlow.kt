@@ -7,6 +7,9 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ContactsImportPolicy
+import com.teleflip.app.model.ListLoadErrorReason
+import com.teleflip.app.model.ListLoadOutcome
+import com.teleflip.app.model.itemsOrEmpty
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -41,30 +44,51 @@ class ContactManagementFlow(
         statuses.forEach { (userId, status) -> applyUserStatus(userId, status) }
     },
     private val maxConcurrentUserFetches: Int = UserHydration.DEFAULT_MAX_CONCURRENCY,
+    private val currentContacts: () -> List<ContactModel> = { emptyList() },
 ) {
     private val loadContactsLock = Any()
     private var contactsLoadInFlight = false
-    private val pendingContactCallbacks = mutableListOf<(List<ContactModel>) -> Unit>()
+    private var lastLoadedContacts: List<ContactModel> = emptyList()
+    private val pendingContactCallbacks = mutableListOf<(ListLoadOutcome<List<ContactModel>>) -> Unit>()
 
     // =========================================================================
     // Contact Management
     // =========================================================================
     fun loadContacts(onResult: ((List<ContactModel>) -> Unit)? = null) {
+        loadContactsOutcome(
+            onResult?.let { callback ->
+                { outcome -> callback(outcome.itemsOrEmpty()) }
+            },
+        )
+    }
+
+    fun loadContactsOutcome(onResult: ((ListLoadOutcome<List<ContactModel>>) -> Unit)? = null) {
         val client = tdClient()
         if (client == null) {
-            val fallbackContacts =
-                chats().filter { it.chatType == ChatType.DIRECT }.map {
-                    ContactModel(
-                        userId = it.id,
-                        firstName = it.title,
-                        lastName = "",
-                        phoneNumber = "",
-                        username = "",
-                        isOnline = false,
-                    )
+            val cached = cachedContactsSnapshot()
+            val outcome =
+                if (cached.isNotEmpty()) {
+                    ListLoadOutcome.StaleWithError(cached, ListLoadErrorReason.NOT_CONNECTED)
+                } else {
+                    val fallbackContacts =
+                        chats().filter { it.chatType == ChatType.DIRECT }.map {
+                            ContactModel(
+                                userId = it.id,
+                                firstName = it.title,
+                                lastName = "",
+                                phoneNumber = "",
+                                username = "",
+                                isOnline = false,
+                            )
+                        }
+                    if (fallbackContacts.isNotEmpty()) {
+                        setContacts(fallbackContacts)
+                        ListLoadOutcome.StaleWithError(fallbackContacts, ListLoadErrorReason.NOT_CONNECTED)
+                    } else {
+                        ListLoadOutcome.Failure(ListLoadErrorReason.NOT_CONNECTED)
+                    }
                 }
-            setContacts(fallbackContacts)
-            onResult?.invoke(fallbackContacts)
+            onResult?.invoke(outcome)
             return
         }
 
@@ -84,23 +108,44 @@ class ContactManagementFlow(
 
         try {
             client.send(TdApi.GetContacts()) { obj ->
-                if (obj is TdApi.Users) {
-                    val userIds = obj.userIds
-                    if (userIds.isEmpty()) {
-                        setContacts(emptyList())
-                        finishContactsLoad(emptyList())
-                        return@send
+                when (obj) {
+                    is TdApi.Users -> {
+                        val userIds = obj.userIds
+                        if (userIds.isEmpty()) {
+                            lastLoadedContacts = emptyList()
+                            setContacts(emptyList())
+                            finishContactsLoad(ListLoadOutcome.Success(emptyList()))
+                        } else {
+                            hydrateAndPublishContacts(client, userIds)
+                        }
                     }
-                    hydrateAndPublishContacts(client, userIds)
-                } else {
-                    setContacts(emptyList())
-                    finishContactsLoad(emptyList())
+                    is TdApi.Error -> {
+                        finishContactsError(ListLoadErrorReason.fromTdError(obj.code, obj.message))
+                    }
+                    else -> {
+                        finishContactsError(ListLoadErrorReason.SERVER_ERROR)
+                    }
                 }
             }
-        } catch (_: Exception) {
-            setContacts(emptyList())
-            finishContactsLoad(emptyList())
+        } catch (e: Exception) {
+            finishContactsError(ListLoadErrorReason.fromException(e))
         }
+    }
+
+    private fun cachedContactsSnapshot(): List<ContactModel> {
+        val external = currentContacts()
+        return if (external.isNotEmpty()) external else lastLoadedContacts
+    }
+
+    private fun finishContactsError(reason: ListLoadErrorReason) {
+        val cached = cachedContactsSnapshot()
+        val outcome =
+            if (cached.isNotEmpty()) {
+                ListLoadOutcome.StaleWithError(cached, reason)
+            } else {
+                ListLoadOutcome.Failure(reason)
+            }
+        finishContactsLoad(outcome)
     }
 
     private fun hydrateAndPublishContacts(
@@ -138,18 +183,22 @@ class ContactManagementFlow(
                     applyUserStatuses(statusBatch)
                 }
                 val sorted = contacts.sortedBy { "${it.firstName} ${it.lastName}".trim().lowercase() }
+                lastLoadedContacts = sorted
                 setContacts(sorted)
                 delivered = true
-                finishContactsLoad(sorted)
+                finishContactsLoad(ListLoadOutcome.Success(sorted))
+            } catch (e: Exception) {
+                delivered = true
+                finishContactsError(ListLoadErrorReason.fromException(e))
             } finally {
                 if (!delivered) {
-                    finishContactsLoad(emptyList())
+                    finishContactsError(ListLoadErrorReason.SERVER_ERROR)
                 }
             }
         }
     }
 
-    private fun finishContactsLoad(result: List<ContactModel>) {
+    private fun finishContactsLoad(result: ListLoadOutcome<List<ContactModel>>) {
         val callbacks =
             synchronized(loadContactsLock) {
                 contactsLoadInFlight = false

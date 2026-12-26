@@ -3,10 +3,13 @@ package com.teleflip.app.telegram
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.teleflip.app.model.ListLoadErrorReason
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.model.itemsOrEmpty
 import com.teleflip.app.storage.AutoDownloadMediaType
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CoroutineScope
@@ -175,37 +178,53 @@ class StickerFlow(
     }
 
     fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) {
+        loadInstalledStickersOutcome { outcome -> onResult(outcome.itemsOrEmpty()) }
+    }
+
+    fun loadInstalledStickersOutcome(onResult: (ListLoadOutcome<List<StickerSetModel>>) -> Unit) {
         val client = tdClient()
         if (client == null) {
-            onResult(emptyList())
+            onResult(ListLoadOutcome.Failure(ListLoadErrorReason.NOT_CONNECTED))
             return
         }
-        client.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular())) { obj ->
-            if (obj is TdApi.StickerSets) {
-                val setIds = obj.sets.map { it.id }.toLongArray()
-                if (setIds.isEmpty()) {
-                    scope.launch(Dispatchers.Main) { onResult(emptyList()) }
-                    return@send
+        try {
+            client.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular())) { obj ->
+                when (obj) {
+                    is TdApi.StickerSets -> {
+                        val setIds = obj.sets.map { it.id }.toLongArray()
+                        if (setIds.isEmpty()) {
+                            scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Success(emptyList())) }
+                        } else {
+                            val resultSets = mutableListOf<StickerSetModel>()
+                            fetchStickerSetsBounded(
+                                client = client,
+                                setIds = setIds,
+                                onSet = { setObj ->
+                                    synchronized(resultSets) {
+                                        resultSets.add(mapStickerSet(setObj))
+                                    }
+                                },
+                                onComplete = {
+                                    val snapshot = synchronized(resultSets) { resultSets.toList() }
+                                    scope.launch(Dispatchers.Main) {
+                                        onResult(ListLoadOutcome.Success(snapshot))
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    is TdApi.Error -> {
+                        val reason = ListLoadErrorReason.fromTdError(obj.code, obj.message)
+                        scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
+                    }
+                    else -> {
+                        scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(ListLoadErrorReason.SERVER_ERROR)) }
+                    }
                 }
-                val resultSets = mutableListOf<StickerSetModel>()
-                fetchStickerSetsBounded(
-                    client = client,
-                    setIds = setIds,
-                    onSet = { setObj ->
-                        synchronized(resultSets) {
-                            resultSets.add(mapStickerSet(setObj))
-                        }
-                    },
-                    onComplete = {
-                        val snapshot = synchronized(resultSets) { resultSets.toList() }
-                        scope.launch(Dispatchers.Main) {
-                            onResult(snapshot)
-                        }
-                    },
-                )
-            } else {
-                scope.launch(Dispatchers.Main) { onResult(emptyList()) }
             }
+        } catch (e: Exception) {
+            val reason = ListLoadErrorReason.fromException(e)
+            scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
         }
     }
 
@@ -580,10 +599,21 @@ class StickerFlow(
         query: String,
         onResult: (List<StickerItem>) -> Unit,
     ) {
-        val client = tdClient()
+        searchStickersOutcome(query) { outcome -> onResult(outcome.itemsOrEmpty()) }
+    }
+
+    fun searchStickersOutcome(
+        query: String,
+        onResult: (ListLoadOutcome<List<StickerItem>>) -> Unit,
+    ) {
         val normalized = MediaSearchPolicy.normalizeQuery(query)
-        if (client == null || normalized.isEmpty()) {
-            onResult(emptyList())
+        if (normalized.isEmpty()) {
+            onResult(ListLoadOutcome.Success(emptyList()))
+            return
+        }
+        val client = tdClient()
+        if (client == null) {
+            onResult(ListLoadOutcome.Failure(ListLoadErrorReason.NOT_CONNECTED))
             return
         }
         val request =
@@ -595,27 +625,38 @@ class StickerFlow(
                 0,
                 MediaSearchPolicy.MAX_RESULTS,
             )
-        client.send(request) { obj ->
-            val items =
-                if (obj is TdApi.Stickers) {
-                    obj.stickers.map { st ->
-                        val localPath =
-                            if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
-                                st.sticker.local.path
-                            } else {
-                                null
-                            }
-                        StickerItem(
-                            fileId = st.sticker.id,
-                            emoji = st.emoji,
-                            filePath = localPath,
-                            setName = "Search",
-                        )
+        try {
+            client.send(request) { obj ->
+                val outcome =
+                    when (obj) {
+                        is TdApi.Stickers -> {
+                            val items =
+                                obj.stickers.map { st ->
+                                    val localPath =
+                                        if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
+                                            st.sticker.local.path
+                                        } else {
+                                            null
+                                        }
+                                    StickerItem(
+                                        fileId = st.sticker.id,
+                                        emoji = st.emoji,
+                                        filePath = localPath,
+                                        setName = "Search",
+                                    )
+                                }
+                            ListLoadOutcome.Success(items)
+                        }
+                        is TdApi.Error ->
+                            ListLoadOutcome.Failure(ListLoadErrorReason.fromTdError(obj.code, obj.message))
+                        else ->
+                            ListLoadOutcome.Failure(ListLoadErrorReason.SERVER_ERROR)
                     }
-                } else {
-                    emptyList()
-                }
-            scope.launch(Dispatchers.Main) { onResult(items) }
+                scope.launch(Dispatchers.Main) { onResult(outcome) }
+            }
+        } catch (e: Exception) {
+            val reason = ListLoadErrorReason.fromException(e)
+            scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.model.ContactModel
 import com.teleflip.app.telegram.NotificationExceptionChat
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
@@ -203,25 +204,37 @@ class ChatMuteBlockedUsersDialogs(
 
     fun showBlockedUsersDialog() {
         commitInputEngines()
-        telegramManager.loadBlockedUsers { blockedList ->
-            val options = mutableListOf<MenuOption>()
+        showOutcomeMenuDialog(
+            activity = activity,
+            baseTitle = "🚫 Blocked Users",
+            loadingLabel = "⏳ Loading blocked users...",
+            staleNoun = "blocked users",
+            load = { onResult -> telegramManager.loadBlockedUsersOutcome(onResult) },
+            successTitle = { blockedList -> "🚫 Blocked Users (${blockedList.size})" },
+            buildItems = { blockedList, startId -> buildBlockedUsersOptions(blockedList, startId) },
+        )
+    }
+
+    private fun buildBlockedUsersOptions(
+        blockedList: List<ContactModel>,
+        startId: Int = 1,
+    ): List<MenuOption> {
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(startId, "🚫 Block User from Contacts...") {
+                showBlockUserSelectionDialog()
+            },
+        )
+        blockedList.forEachIndexed { index, contact ->
+            val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { "User ${contact.userId}" }
+            val handle = if (contact.username.isNotBlank()) " (@${contact.username})" else ""
             options.add(
-                MenuOption(1, "🚫 Block User from Contacts...") {
-                    showBlockUserSelectionDialog()
+                MenuOption(startId + 1 + index, "❌ Unblock $name$handle") {
+                    confirmUnblockUser(contact.userId, name)
                 },
             )
-            blockedList.forEachIndexed { index, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { "User ${contact.userId}" }
-                val handle = if (contact.username.isNotBlank()) " (@${contact.username})" else ""
-                options.add(
-                    MenuOption(index + 2, "❌ Unblock $name$handle") {
-                        confirmUnblockUser(contact.userId, name)
-                    },
-                )
-            }
-            val title = "🚫 Blocked Users (${blockedList.size})"
-            OptionsMenuDialog(activity, title, options).show()
         }
+        return options
     }
 
     private fun confirmUnblockUser(

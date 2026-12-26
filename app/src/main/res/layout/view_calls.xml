@@ -131,7 +131,29 @@
                 android:text="Press Left/Right or * to switch tabs"
                 android:textColor="?attr/tfTextHint"
                 android:textSize="13sp"
+                android:gravity="center"
                 android:layout_marginTop="6dp" />
+
+            <TextView
+                android:id="@+id/btn_calls_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:minWidth="120dp"
+                android:gravity="center"
+                android:text="Retry"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_button_selector"
+                android:focusable="true"
+                android:clickable="true"
+                android:visibility="gone" />
 
         </LinearLayout>
 

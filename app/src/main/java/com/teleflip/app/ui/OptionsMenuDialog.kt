@@ -41,8 +41,8 @@ class OptionsMenuDialog(
     private val onCancel: (() -> Unit)? = null,
     private val dismissOnSelect: Boolean = true,
     private val centerSoftkeyLabel: String = if (dismissOnSelect) "Select" else "Toggle",
-    private val leftLabel: String = "",
-    private val onLeft: (() -> Unit)? = null,
+    private var leftLabel: String = "",
+    private var onLeft: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private var options: List<MenuOption> = options
     var subtitleBanner: String? = null
@@ -56,14 +56,26 @@ class OptionsMenuDialog(
     private val pageCount get() = ((options.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
     private val visibleOptions get() = options.drop(currentPage * PAGE_SIZE).take(PAGE_SIZE)
 
+    fun setLeftSoftkey(
+        label: String,
+        action: (() -> Unit)?,
+    ) {
+        leftLabel = label
+        onLeft = action
+        if (isShowing) {
+            applySoftkeys()
+        }
+    }
+
     fun updateOptions(
         newOptions: List<MenuOption>,
         newTitle: String? = null,
         preserveFocus: Boolean = false,
+        focusPosition: Int? = null,
     ) {
         val rv = recyclerView
         val savedPosition =
-            if (preserveFocus && rv != null) {
+            focusPosition ?: if (preserveFocus && rv != null) {
                 val focused = currentFocus ?: window?.decorView?.findFocus()
                 val vh = focused?.let { rv.findContainingViewHolder(it) }
                 vh?.adapterPosition?.takeIf { it >= 0 }
@@ -76,6 +88,7 @@ class OptionsMenuDialog(
         options = newOptions
         currentPage = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (isShowing) {
+            applySoftkeys()
             updatePage(focusPosition = savedPosition, resetHeaderScroll = !preserveFocus)
         }
     }
@@ -139,6 +152,15 @@ class OptionsMenuDialog(
         rv?.adapter = MenuAdapter()
 
         updatePage()
+        applySoftkeys()
+        // Focus the first option
+        rv?.post {
+            rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+        }
+    }
+
+    private fun applySoftkeys() {
+        val rv = recyclerView
         setupSoftkeys(
             left = leftLabel,
             center = visibleOptions.firstOrNull()?.centerSoftkeyLabel ?: centerSoftkeyLabel,
@@ -160,10 +182,6 @@ class OptionsMenuDialog(
                 dismiss()
             },
         )
-        // Focus the first option
-        rv?.post {
-            rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
-        }
     }
 
     override fun onBackPressed() {

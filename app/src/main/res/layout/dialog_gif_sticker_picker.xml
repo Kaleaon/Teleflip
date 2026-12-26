@@ -60,6 +60,54 @@
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp"
             android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/layout_picker_error"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_picker_error_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_picker_error_detail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btn_picker_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:minWidth="104dp"
+                android:gravity="center"
+                android:text="Retry"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:background="@drawable/bg_button_selector"
+                android:focusable="true"
+                android:clickable="true" />
+        </LinearLayout>
     </FrameLayout>
 
     <TextView
