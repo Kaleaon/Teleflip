@@ -8,7 +8,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
@@ -312,7 +311,6 @@ class PollDialog(
                     val errorMsg = "Question cannot be empty"
                     etQuestion?.error = errorMsg
                     showDialogError("Please enter a poll question", etQuestion)
-                    Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
                     false
                 }
                 opts.size < 2 -> {
@@ -325,7 +323,6 @@ class PollDialog(
                         }
                     targetField?.error = errorMsg
                     showDialogError("Please enter at least 2 poll options", targetField ?: etOpt1)
-                    Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
                     false
                 }
                 else -> {

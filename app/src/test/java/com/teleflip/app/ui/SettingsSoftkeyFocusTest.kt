@@ -28,7 +28,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 27], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -37,6 +36,7 @@ class SettingsSoftkeyFocusTest {
 
     @Before
     fun setUp() {
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         context = ApplicationProvider.getApplicationContext()
         PasscodeManager.disablePasscode(context)
     }
@@ -251,7 +251,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals(300L, activity.telegramManager.keypadTimeoutMs)
         assertTrue("All settings input engines must update to 300L", engines.values.all { it.timeoutMs == 300L })
         assertTrue(btnTimeout.text.toString().contains("300 ms (Fast)"))
-        assertEquals("Multi-tap timeout set to 300 ms (Fast)", ShadowToast.getTextOfLatestToast())
+        assertEquals("Multi-tap timeout set to 300 ms (Fast)", StatusMessageDispatcher.latestDispatchedMessageForTesting())
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertEquals(AuthState.Ready, activity.telegramManager.authState.value)
         assertTrue("Focus must return to btn_keypad_timeout after selection", btnTimeout.hasFocus())
@@ -274,7 +274,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals(900L, activity.telegramManager.keypadTimeoutMs)
         assertTrue("All settings input engines must update to 900L", engines.values.all { it.timeoutMs == 900L })
         assertTrue(btnTimeout.text.toString().contains("900 ms (Slow)"))
-        assertEquals("Multi-tap timeout set to 900 ms (Slow)", ShadowToast.getTextOfLatestToast())
+        assertEquals("Multi-tap timeout set to 900 ms (Slow)", StatusMessageDispatcher.latestDispatchedMessageForTesting())
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertEquals(AuthState.Ready, activity.telegramManager.authState.value)
         assertTrue(btnTimeout.hasFocus())
