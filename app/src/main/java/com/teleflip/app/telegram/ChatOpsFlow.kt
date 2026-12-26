@@ -2,6 +2,8 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.util.Log
+import com.teleflip.app.model.AvailableMessageSender
+import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.ChatCacheStore
@@ -9,6 +11,7 @@ import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsageSummary
 import com.teleflip.app.storage.VideoNoteCachePruner
+import com.teleflip.app.storage.VoiceRecordingCachePruner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +54,7 @@ class ChatOpsFlow(
         anyChanged
     },
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object = TdQueryFlow(tdClient)::sendQuery,
+    private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
 ) {
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
@@ -80,6 +84,102 @@ class ChatOpsFlow(
                     onResult(false, "Unable to add member")
                 }
             }
+        }
+    }
+
+    fun getChatAvailableMessageSenders(
+        chatId: Long,
+        onResult: (List<AvailableMessageSender>?, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(null, "Not connected")
+            }
+            return
+        }
+        scope.launch(ioDispatcher) {
+            val result =
+                runCatching { sendQuery(TdApi.GetChatAvailableMessageSenders(chatId)) }
+                    .getOrNull()
+            val (senders, error) =
+                when (result) {
+                    is TdApi.ChatMessageSenders -> {
+                        val resolved =
+                            result.senders.orEmpty().mapNotNull { tdSender ->
+                                val displayName = resolveMessageSenderDisplayName(tdSender.sender)
+                                toAvailableMessageSender(chatId, tdSender, displayName)
+                            }
+                        resolved to null
+                    }
+                    is TdApi.Error -> null to result.message.ifBlank { "Unable to load message senders" }
+                    else -> null to "Unable to load message senders"
+                }
+            withContext(Dispatchers.Main) {
+                onResult(senders, error)
+            }
+        }
+    }
+
+    fun setChatMessageSender(
+        chatId: Long,
+        sender: AvailableMessageSender,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, "Not connected")
+            }
+            return
+        }
+        val tdSender: TdApi.MessageSender =
+            if (sender.isUser) {
+                TdApi.MessageSenderUser(sender.userId)
+            } else {
+                TdApi.MessageSenderChat(sender.chatId)
+            }
+        scope.launch(ioDispatcher) {
+            val result =
+                runCatching { sendQuery(TdApi.SetChatMessageSender(chatId, tdSender)) }
+                    .getOrNull()
+            val (ok, error) =
+                when (result) {
+                    is TdApi.Ok -> {
+                        mutateChat(chatId) { current ->
+                            current.copy(
+                                hasMessageSenderChoice = true,
+                                messageSenderInfo =
+                                    ChatMessageSenderInfo(
+                                        userId = sender.userId,
+                                        chatId = sender.chatId,
+                                        displayName = sender.displayName,
+                                    ),
+                            )
+                        }
+                        flushChatListNow()
+                        true to null
+                    }
+                    is TdApi.Error -> false to result.message.ifBlank { "Unable to change sender" }
+                    else -> false to "Unable to change sender"
+                }
+            withContext(Dispatchers.Main) {
+                onResult(ok, error)
+            }
+        }
+    }
+
+    private suspend fun resolveMessageSenderDisplayName(sender: TdApi.MessageSender?): String {
+        val cached = resolveCachedSenderName(sender).trim()
+        if (cached.isNotEmpty()) return cached
+        return when (sender) {
+            is TdApi.MessageSenderUser -> {
+                val user = runCatching { sendQuery(TdApi.GetUser(sender.userId)) }.getOrNull() as? TdApi.User
+                user?.let(::formatTdUserDisplayName) ?: "User ${sender.userId}"
+            }
+            is TdApi.MessageSenderChat -> {
+                val chat = runCatching { sendQuery(TdApi.GetChat(sender.chatId)) }.getOrNull() as? TdApi.Chat
+                chat?.title?.trim()?.takeIf { it.isNotEmpty() } ?: "Channel ${sender.chatId}"
+            }
+            else -> ""
         }
     }
 
@@ -160,6 +260,32 @@ class ChatOpsFlow(
         }
     }
 
+    fun pruneMediaCacheByPolicy(
+        maxBytes: Long = StorageManager.getMediaCacheMaxBytes(context),
+        ttlDays: Int = StorageManager.getKeepMediaDuration(context).days,
+        immunityDelaySeconds: Int = -1,
+        onResult: (Boolean, Long) -> Unit = { _, _ -> },
+    ) {
+        val req =
+            buildPolicyOptimizeStorageRequest(
+                maxBytes = maxBytes,
+                ttlDays = ttlDays,
+                immunityDelaySeconds = immunityDelaySeconds,
+            )
+        val client = if (req != null) tdClient() else null
+        if (req == null) {
+            scope.launch(Dispatchers.Main) { onResult(true, 0L) }
+        } else if (client == null) {
+            scope.launch(Dispatchers.Main) { onResult(false, 0L) }
+        } else {
+            client.send(req) { obj ->
+                val ok = obj is TdApi.StorageStatistics
+                val freedBytes = (obj as? TdApi.StorageStatistics)?.size?.coerceAtLeast(0L) ?: 0L
+                scope.launch(Dispatchers.Main) { onResult(ok, freedBytes) }
+            }
+        }
+    }
+
     fun getStorageStatistics(
         chatLimit: Int = DEFAULT_STORAGE_CHAT_LIMIT,
         onResult: (StorageUsageSummary?, String?) -> Unit,
@@ -197,6 +323,7 @@ class ChatOpsFlow(
     ) {
         scope.launch(ioDispatcher) {
             runCatching { VideoNoteCachePruner.pruneCache(context) }
+            runCatching { VoiceRecordingCachePruner.pruneCache(context) }
         }
         val client = tdClient()
         if (client == null) {
@@ -268,6 +395,18 @@ class ChatOpsFlow(
             }
         mutateChats(uniqueIds) { it.copy(unreadCount = 0, isMarkedUnread = false) }
         dispatchBulkMarkReadRpcs(uniqueIds, chatSnapshots)
+        return uniqueIds.size
+    }
+
+    fun markChatsAsUnread(chatIds: Collection<Long>): Int {
+        val uniqueIds = chatIds.distinct()
+        uniqueIds.forEach { chatId ->
+            tdClient()?.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, true), resultHandler)
+            mutateChat(chatId) { it.copy(isMarkedUnread = true) }
+        }
+        if (uniqueIds.isNotEmpty()) {
+            flushChatListNow()
+        }
         return uniqueIds.size
     }
 
@@ -474,5 +613,23 @@ class ChatOpsFlow(
         const val DEFAULT_STORAGE_CHAT_LIMIT: Int = 100
         const val MAX_CONCURRENT_BULK_READ_RPCS: Int = 4
         internal const val BULK_READ_RPC_TIMEOUT_MS: Long = 10_000L
+
+        internal fun buildPolicyOptimizeStorageRequest(
+            maxBytes: Long,
+            ttlDays: Int,
+            immunityDelaySeconds: Int = -1,
+            returnDeletedFileStatistics: Boolean = true,
+        ): TdApi.OptimizeStorage? {
+            val hasSizeCap = maxBytes > 0L
+            val hasTtlCap = ttlDays > 0
+            if (!hasSizeCap && !hasTtlCap) return null
+            return TdApi.OptimizeStorage().apply {
+                this.size = if (hasSizeCap) maxBytes else -1L
+                this.ttl = if (hasTtlCap) ttlDays * StorageManager.SECONDS_PER_DAY else -1
+                this.count = -1
+                this.immunityDelay = immunityDelaySeconds
+                this.returnDeletedFileStatistics = returnDeletedFileStatistics
+            }
+        }
     }
 }

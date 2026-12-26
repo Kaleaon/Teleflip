@@ -300,7 +300,7 @@ class PromptDialog(
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         if (completed) return
         completed = true
         dismiss()

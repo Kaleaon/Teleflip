@@ -537,7 +537,6 @@ class ChatFoldersDialog(
             return
         }
         val chats = telegramManager.chats.value
-        val density = context.resources.displayMetrics.density
         if (chats.isEmpty()) {
             container.addView(
                 TextView(context).apply {
@@ -561,11 +560,11 @@ class ChatFoldersDialog(
                     setBackgroundResource(R.drawable.bg_item_selector)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    layoutParams =
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            (38 * density).toInt(),
-                        ).apply { bottomMargin = (4 * density).toInt() }
+                    layoutParams = ScalableControls.fullWidthRowLayoutParams(context, bottomMarginDp = 4)
+                    ScalableControls.configureScalableButton(
+                        button = this,
+                        minHeightDp = ScalableControls.COMPACT_38_MIN_HEIGHT_DP,
+                    )
                     setOnFocusChangeListener { _, hasFocus ->
                         if (hasFocus && mode == Mode.CHAT_PICKER) {
                             updateSoftkeys()
@@ -586,7 +585,6 @@ class ChatFoldersDialog(
     }
 
     private fun renderInviteLinkChatPicker(container: LinearLayout) {
-        val density = context.resources.displayMetrics.density
         val titleById = telegramManager.chats.value.associate { it.id to it.title }
         eligibleShareChatIds.forEach { chatId ->
             val chatTitle = titleById[chatId]?.ifBlank { null } ?: "Chat #$chatId"
@@ -599,11 +597,11 @@ class ChatFoldersDialog(
                     setBackgroundResource(R.drawable.bg_item_selector)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    layoutParams =
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            (38 * density).toInt(),
-                        ).apply { bottomMargin = (4 * density).toInt() }
+                    layoutParams = ScalableControls.fullWidthRowLayoutParams(context, bottomMarginDp = 4)
+                    ScalableControls.configureScalableButton(
+                        button = this,
+                        minHeightDp = ScalableControls.COMPACT_38_MIN_HEIGHT_DP,
+                    )
                     setOnFocusChangeListener { _, hasFocus ->
                         if (hasFocus && mode == Mode.CHAT_PICKER) {
                             updateSoftkeys()
@@ -1043,8 +1041,7 @@ class ChatFoldersDialog(
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackNavigation()
     }
 
@@ -1082,7 +1079,7 @@ private fun resolveThemeColor(
     return typedValue.data
 }
 
-private fun buildActionButton(
+internal fun buildActionButton(
     context: Context,
     label: String,
     enabled: Boolean,
@@ -1090,7 +1087,6 @@ private fun buildActionButton(
     desc: String,
     onClick: () -> Unit,
 ): Button {
-    val density = context.resources.displayMetrics.density
     val colorAttr =
         when {
             !enabled -> R.attr.tfTextSecondary
@@ -1106,10 +1102,11 @@ private fun buildActionButton(
         isFocusable = enabled
         isFocusableInTouchMode = enabled
         contentDescription = desc
-        layoutParams =
-            LinearLayout.LayoutParams(0, (34 * density).toInt(), 1f).apply {
-                marginEnd = (4 * density).toInt()
-            }
+        layoutParams = ScalableControls.weightedRowLayoutParams(context, weight = 1f, marginEndDp = 4)
+        ScalableControls.configureScalableButton(
+            button = this,
+            minHeightDp = ScalableControls.COMPACT_34_MIN_HEIGHT_DP,
+        )
         setOnClickListener { onClick() }
     }
 }
