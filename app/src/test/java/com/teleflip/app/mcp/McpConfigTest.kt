@@ -307,6 +307,65 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsHyphenEdgeHostLabels() {
+        // A DNS label may not begin or end with a hyphen
+        // (RFC 1035 preferred name syntax, kept by every
+        // registrar and resolver): -example.com and
+        // example-.com can never be registered or resolved,
+        // so they saved today and only failed at first
+        // connect. Reject them at save time, in any label
+        // position; an internal hyphen is the ordinary
+        // case and keeps working, punycode included.
+        assertNull(McpConfig.normalizeServerUrl("https://-example.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://example-.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.-example.com:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.example-.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://-.example.com"))
+        assertNull(McpConfig.normalizeServerUrl("http://-localhost:8000"))
+        assertEquals(
+            "https://my-mcp.example-host.com",
+            McpConfig.normalizeServerUrl("https://my-mcp.example-host.com"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://xn--mnchen-3ya.example"),
+        )
+    }
+
+    @Test
+    fun testNormalizeRejectsInvalidPunycodeLabels() {
+        // An xn-- label is a promise that the rest is the
+        // punycode encoding of a unicode name. xn--a decodes
+        // to a lone control character and xn--abc- to plain
+        // ASCII: no resolver can ever resolve either, so
+        // they saved today and only failed at first
+        // connect. Reject a label that does not decode, or
+        // whose decoded name re-encodes to a different
+        // label, at save time. Real A-labels keep working,
+        // including xn--fa-hia: ß is the transitional-
+        // deviation character the unicode path refuses, so
+        // its punycode form is the only way to name that
+        // server and must not be judged by a round trip
+        // through the platform IDN conversion.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--abc-.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.xn--a.example:8443"))
+        assertEquals(
+            "https://xn--bcher-kva.example",
+            McpConfig.normalizeServerUrl("https://xn--bcher-kva.example"),
+        )
+        assertEquals(
+            "https://xn--fa-hia.example",
+            McpConfig.normalizeServerUrl("https://xn--fa-hia.example"),
+        )
+        assertEquals(
+            "https://xn--n3h.example",
+            McpConfig.normalizeServerUrl("https://xn--n3h.example"),
+        )
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))
