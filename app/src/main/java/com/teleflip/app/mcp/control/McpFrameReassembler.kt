@@ -1,5 +1,9 @@
 package com.teleflip.app.mcp.control
 
+import com.teleflip.app.json.JsonParseErrorKind
+import com.teleflip.app.json.JsonParseException
+import com.teleflip.app.json.JsonParser
+import com.teleflip.app.json.JsonValue
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -416,30 +420,30 @@ internal fun mcpJsonRpcReplyId(
  * on the trimmed frame, matching what the caller's object
  * parse already rejected.
  */
-internal fun mcpUnparseableFrameError(text: String): Pair<Int, String> {
-    val frame = text.trim()
-    val duplicate = mcpDuplicateJsonMember(frame)
-    return when {
-        duplicate != null -> -32700 to "parse error: duplicate member: ${mcpBoundedEcho(duplicate)}"
-        mcpHasTrailingFrameContent(frame) -> -32700 to "parse error: trailing content"
-        mcpHasNonStrictJsonSyntax(frame) -> -32700 to "parse error: invalid JSON syntax"
-        frame.startsWith("[") && frame.endsWith("]") -> -32600 to "invalid request: batch not supported"
-        mcpIsBareJsonValue(frame) -> -32600 to "invalid request: frame must be a JSON object"
-        else -> -32700 to "parse error"
+internal fun mcpUnparseableFrameError(text: String): Pair<Int, String> =
+    try {
+        when (JsonParser.parse(text)) {
+            is JsonValue.JsonArray -> -32600 to "invalid request: batch not supported"
+            is JsonValue.JsonObject -> -32700 to "parse error"
+            else -> -32600 to "invalid request: frame must be a JSON object"
+        }
+    } catch (e: JsonParseException) {
+        when (e.kind) {
+            JsonParseErrorKind.DUPLICATE_MEMBER ->
+                -32700 to "parse error: duplicate member: ${mcpBoundedEcho(e.duplicateKey.orEmpty())}"
+            JsonParseErrorKind.TRAILING_CONTENT -> {
+                val start = text.indexOfFirst { it !in " \t\r\n" }
+                if (start >= 0 && text[start] == '{') {
+                    -32700 to "parse error: trailing content"
+                } else {
+                    -32700 to "parse error: invalid JSON syntax"
+                }
+            }
+            JsonParseErrorKind.SYNTAX,
+            JsonParseErrorKind.DEPTH_EXCEEDED,
+            -> -32700 to "parse error: invalid JSON syntax"
+        }
     }
-}
-
-/** A well-formed JSON string/number/boolean/null value,
- * judged lexically on the trimmed frame. */
-private fun mcpIsBareJsonValue(frame: String): Boolean {
-    val first = frame.firstOrNull()
-    return when {
-        frame.length >= 2 && first == '"' && frame.endsWith("\"") -> true
-        frame == "true" || frame == "false" || frame == "null" -> true
-        first != null && (first.isDigit() || first == '-') && frame.all { it in "0123456789+-.eE" } -> frame.toDoubleOrNull() != null
-        else -> false
-    }
-}
 
 /**
  * True when a JSON object at the start of [text] is followed
@@ -448,37 +452,19 @@ private fun mcpIsBareJsonValue(frame: String): Boolean {
  * like `{"id":1,"method":"ping"} garbage` dispatched the
  * ping as if well-formed, and two concatenated frames in one
  * message ran the first while the second vanished with no
- * reply. The scan is string/escape-aware so braces inside
- * strings never close the object early; a frame with no
- * leading object, or one that never closes, is left for the
- * object parse (and mcpUnparseableFrameError) to reject.
+ * reply. A frame with no leading object, or one that never
+ * closes, is left for the object parse (and
+ * mcpUnparseableFrameError) to reject.
  */
 internal fun mcpHasTrailingFrameContent(text: String): Boolean {
-    val start = text.indexOfFirst { !it.isWhitespace() }
+    val start = text.indexOfFirst { it !in " \t\r\n" }
     if (start < 0 || text[start] != '{') return false
-    var depth = 0
-    var inString = false
-    var escaped = false
-    for (index in start until text.length) {
-        val ch = text[index]
-        if (escaped) {
-            escaped = false
-        } else if (inString) {
-            if (ch == '\\') {
-                escaped = true
-            } else if (ch == '"') {
-                inString = false
-            }
-        } else if (ch == '"') {
-            inString = true
-        } else if (ch == '{' || ch == '[') {
-            depth += 1
-        } else if (ch == '}' || ch == ']') {
-            depth -= 1
-            if (depth == 0) return text.substring(index + 1).any { !it.isWhitespace() }
-        }
+    return try {
+        JsonParser.parse(text)
+        false
+    } catch (e: JsonParseException) {
+        e.kind == JsonParseErrorKind.TRAILING_CONTENT
     }
-    return false
 }
 
 /**
@@ -493,125 +479,13 @@ internal fun mcpHasTrailingFrameContent(text: String): Boolean {
  * yields null and stays the object parse's rejection; the
  * caller has already bounded nesting depth.
  */
-internal fun mcpDuplicateJsonMember(text: String): String? = McpDuplicateMemberScanner(text).scan()
-
-/** Lexical JSON walk reporting a repeated object member. */
-private class McpDuplicateMemberScanner(
-    private val text: String,
-) {
-    private var index = 0
-    private var duplicate: String? = null
-
-    fun scan(): String? {
-        value(0)
-        return duplicate
+internal fun mcpDuplicateJsonMember(text: String): String? =
+    try {
+        JsonParser.parse(text)
+        null
+    } catch (e: JsonParseException) {
+        if (e.kind == JsonParseErrorKind.DUPLICATE_MEMBER) e.duplicateKey else null
     }
-
-    private fun value(depth: Int) {
-        skipWhitespace()
-        if (duplicate != null || depth > MAX_DEPTH) return
-        when (peek()) {
-            '{' -> obj(depth)
-            '[' -> array(depth)
-            '"' -> string()
-            else -> primitive()
-        }
-    }
-
-    private fun obj(depth: Int) {
-        index += 1
-        val seen = mutableSetOf<String>()
-        skipWhitespace()
-        if (peek() == '}') {
-            index += 1
-            return
-        }
-        while (duplicate == null) {
-            skipWhitespace()
-            val name = string() ?: return
-            if (!seen.add(name)) {
-                duplicate = name
-                return
-            }
-            skipWhitespace()
-            if (peek() == ':') index += 1
-            value(depth + 1)
-            skipWhitespace()
-            if (peek() != ',') break
-            index += 1
-        }
-        if (peek() == '}') index += 1
-    }
-
-    private fun array(depth: Int) {
-        index += 1
-        skipWhitespace()
-        if (peek() == ']') {
-            index += 1
-            return
-        }
-        while (duplicate == null) {
-            value(depth + 1)
-            skipWhitespace()
-            if (peek() != ',') break
-            index += 1
-        }
-        if (peek() == ']') index += 1
-    }
-
-    /** The decoded string at the cursor, or null if malformed. */
-    private fun string(): String? {
-        if (peek() != '"') return null
-        index += 1
-        val decoded = StringBuilder()
-        while (index < text.length) {
-            val ch = text[index]
-            index += 1
-            when (ch) {
-                '"' -> return decoded.toString()
-                '\\' -> if (!escape(decoded)) return null
-                else -> decoded.append(ch)
-            }
-        }
-        return null
-    }
-
-    private fun escape(decoded: StringBuilder): Boolean {
-        if (index >= text.length) return false
-        val esc = text[index]
-        index += 1
-        if (esc == 'u') return unicodeEscape(decoded)
-        val simple = SIMPLE_ESCAPES[esc] ?: return false
-        decoded.append(simple)
-        return true
-    }
-
-    private fun unicodeEscape(decoded: StringBuilder): Boolean {
-        if (index + HEX_DIGITS > text.length) return false
-        val code = text.substring(index, index + HEX_DIGITS).toIntOrNull(HEX_RADIX) ?: return false
-        index += HEX_DIGITS
-        decoded.append(code.toChar())
-        return true
-    }
-
-    private fun primitive() {
-        while (index < text.length && text[index] !in ",}]" && !text[index].isWhitespace()) index += 1
-    }
-
-    private fun skipWhitespace() {
-        while (index < text.length && text[index].isWhitespace()) index += 1
-    }
-
-    private fun peek(): Char? = text.getOrNull(index)
-
-    private companion object {
-        const val MAX_DEPTH = 64
-        const val HEX_DIGITS = 4
-        const val HEX_RADIX = 16
-        val SIMPLE_ESCAPES =
-            mapOf('"' to '"', '\\' to '\\', '/' to '/', 'b' to '\b', 'f' to '\u000C', 'n' to '\n', 'r' to '\r', 't' to '\t')
-    }
-}
 
 /**
  * True when [text] is not strict JSON. org.json's tokener is
@@ -633,176 +507,24 @@ private class McpDuplicateMemberScanner(
  * needs anywhere near 64 chars. The caller runs this walk
  * before the object parse, so the oversized token is never
  * materialized at all.
- * The walk is the strict grammar only (double-quoted strings
- * with JSON escapes, no unescaped control characters, strict
- * numbers and literals, JSON whitespace); the caller has
- * already bounded nesting depth, and duplicate members and
- * trailing content keep their own classifications.
  */
-internal fun mcpHasNonStrictJsonSyntax(text: String): Boolean = !McpStrictJsonScanner(text).isStrict()
+internal fun mcpHasNonStrictJsonSyntax(text: String): Boolean =
+    try {
+        JsonParser.parse(text)
+        false
+    } catch (e: JsonParseException) {
+        e.kind != JsonParseErrorKind.DUPLICATE_MEMBER
+    }
 
 /** Any frame shape JSONObject would silently misread: trailing
  * content, a duplicated member, or non-strict JSON syntax. */
-internal fun mcpFrameShapeRejected(text: String): Boolean {
-    return mcpHasTrailingFrameContent(text) || mcpDuplicateJsonMember(text) != null || mcpHasNonStrictJsonSyntax(text)
-}
-
-/** Lexical strict-JSON walk; see [mcpHasNonStrictJsonSyntax]. */
-private class McpStrictJsonScanner(
-    private val text: String,
-) {
-    private var index = 0
-
-    fun isStrict(): Boolean {
-        if (!value(0)) return false
-        skipWhitespace()
-        return index == text.length
+internal fun mcpFrameShapeRejected(text: String): Boolean =
+    try {
+        JsonParser.parse(text)
+        false
+    } catch (_: JsonParseException) {
+        true
     }
-
-    private fun value(depth: Int): Boolean {
-        skipWhitespace()
-        if (depth > MAX_DEPTH) return false
-        return when (peek()) {
-            '{' -> obj(depth)
-            '[' -> array(depth)
-            '"' -> string()
-            't' -> literal("true")
-            'f' -> literal("false")
-            'n' -> literal("null")
-            else -> number()
-        }
-    }
-
-    private fun obj(depth: Int): Boolean {
-        index += 1
-        skipWhitespace()
-        if (consume('}')) return true
-        while (true) {
-            skipWhitespace()
-            if (!string()) return false
-            skipWhitespace()
-            if (!consume(':')) return false
-            if (!value(depth + 1)) return false
-            skipWhitespace()
-            if (consume('}')) return true
-            if (!consume(',')) return false
-        }
-    }
-
-    private fun array(depth: Int): Boolean {
-        index += 1
-        skipWhitespace()
-        if (consume(']')) return true
-        while (true) {
-            if (!value(depth + 1)) return false
-            skipWhitespace()
-            if (consume(']')) return true
-            if (!consume(',')) return false
-        }
-    }
-
-    private fun string(): Boolean {
-        if (!consume('"')) return false
-        while (index < text.length) {
-            val ch = text[index]
-            index += 1
-            when {
-                ch == '"' -> return true
-                ch == '\\' -> if (!escape()) return false
-                ch < ' ' -> return false
-            }
-        }
-        return false
-    }
-
-    private fun escape(): Boolean {
-        if (index >= text.length) return false
-        val esc = text[index]
-        index += 1
-        if (esc != 'u') return esc in "\"\\/bfnrt"
-        val unit = unicodeEscape() ?: return false
-        return when (unit) {
-            in HIGH_SURROGATES -> pairedLowSurrogate()
-            in LOW_SURROGATES -> false
-            else -> true
-        }
-    }
-
-    /** The code unit of the `\uXXXX` escape whose hex digits
-     * start at [index], advancing past them, or null when the
-     * digits are missing or not hex. */
-    private fun unicodeEscape(): Int? {
-        if (index + HEX_DIGITS > text.length) return null
-        val hex = text.substring(index, index + HEX_DIGITS)
-        if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
-        index += HEX_DIGITS
-        return hex.toInt(HEX_RADIX)
-    }
-
-    /** Consume the `\uXXXX` low surrogate that must directly
-     * follow a high surrogate; anything else leaves the high
-     * surrogate unpaired. */
-    private fun pairedLowSurrogate(): Boolean {
-        if (!text.startsWith("\\u", index)) return false
-        index += 2
-        return unicodeEscape() in LOW_SURROGATES
-    }
-
-    private fun number(): Boolean {
-        val start = index
-        consume('-')
-        if (!integerPart()) return false
-        if (consume('.') && !digits()) return false
-        if (peek() == 'e' || peek() == 'E') {
-            index += 1
-            if (peek() == '+' || peek() == '-') index += 1
-            if (!digits()) return false
-        }
-        return index - start <= MAX_NUMBER_LENGTH
-    }
-
-    private fun integerPart(): Boolean {
-        val first = peek() ?: return false
-        if (first == '0') {
-            index += 1
-            return true
-        }
-        return first in '1'..'9' && digits()
-    }
-
-    private fun digits(): Boolean {
-        val start = index
-        while (index < text.length && text[index] in '0'..'9') index += 1
-        return index > start
-    }
-
-    private fun literal(word: String): Boolean {
-        if (!text.startsWith(word, index)) return false
-        index += word.length
-        return true
-    }
-
-    private fun consume(ch: Char): Boolean {
-        if (peek() != ch) return false
-        index += 1
-        return true
-    }
-
-    private fun skipWhitespace() {
-        while (index < text.length && text[index] in " \t\n\r") index += 1
-    }
-
-    private fun peek(): Char? = text.getOrNull(index)
-
-    private companion object {
-        const val MAX_DEPTH = 64
-        const val MAX_NUMBER_LENGTH = 64
-        const val HEX_DIGITS = 4
-        const val HEX_RADIX = 16
-        val HIGH_SURROGATES = 0xD800..0xDBFF
-        val LOW_SURROGATES = 0xDC00..0xDFFF
-    }
-}
 
 /**
  * The JSON-RPC error for malformed inner params of the two
@@ -1335,22 +1057,11 @@ internal fun mcpBoundedEcho(
  */
 internal fun mcpJsonNestingTooDeep(
     text: String,
-    maxDepth: Int = 64,
-): Boolean {
-    var depth = 0
-    var inString = false
-    var escaped = false
-    for (ch in text) {
-        when {
-            escaped -> escaped = false
-            inString && ch == '\\' -> escaped = true
-            ch == '"' -> inString = !inString
-            !inString && (ch == '{' || ch == '[') -> {
-                depth += 1
-                if (depth > maxDepth) return true
-            }
-            !inString && (ch == '}' || ch == ']') -> if (depth > 0) depth -= 1
-        }
+    maxDepth: Int = JsonParser.DEFAULT_MAX_DEPTH,
+): Boolean =
+    try {
+        JsonParser.parse(text, maxDepth = maxDepth)
+        false
+    } catch (e: JsonParseException) {
+        e.kind == JsonParseErrorKind.DEPTH_EXCEEDED
     }
-    return false
-}

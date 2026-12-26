@@ -45,6 +45,13 @@ class ScalableLayoutScaleTest {
         listOf(
             R.layout.layout_softkeys,
             R.layout.view_settings,
+            R.layout.view_settings_cat_account,
+            R.layout.view_settings_cat_notifications,
+            R.layout.view_settings_cat_privacy,
+            R.layout.view_settings_cat_appearance,
+            R.layout.view_settings_cat_storage,
+            R.layout.view_settings_cat_backup,
+            R.layout.view_settings_cat_developer,
             R.layout.view_profile,
             R.layout.view_in_call,
             R.layout.view_calls,

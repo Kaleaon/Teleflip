@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/layout_settings_cat_developer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- API ID Setting -->
+    <com.teleflip.app.ui.LabeledInputView
+        android:id="@+id/liv_api_id"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:nextFocusUp="@id/liv_api_id"
+        android:nextFocusDown="@id/liv_api_hash"
+        app:inputLabel="Telegram API ID:"
+        app:inputHint="e.g. 21724"
+        app:inputType="number"
+        app:inputSingleLine="true" />
+
+    <!-- API HASH Setting -->
+    <com.teleflip.app.ui.LabeledInputView
+        android:id="@+id/liv_api_hash"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:nextFocusUp="@id/liv_api_id"
+        android:nextFocusDown="@id/btn_save_config"
+        app:inputLabel="Telegram API Hash:"
+        app:inputHint="e.g. 3e0cb5da..."
+        app:inputType="text"
+        app:inputSingleLine="true" />
+
+    <!-- Save Button -->
+    <Button
+        android:id="@+id/btn_save_config"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Save &amp; Reconnect"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_button_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/liv_api_hash"
+        android:nextFocusDown="@id/btn_mcp_settings"
+        android:layout_marginBottom="12dp" />
+
+    <!-- MCP Speech Server Settings Button -->
+    <Button
+        android:id="@+id/btn_mcp_settings"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🎤 Speech Server: Not set up"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_save_config"
+        android:nextFocusDown="@id/btn_mcp_control"
+        android:layout_marginBottom="10dp" />
+
+    <!-- MCP Controls (Joe, Dec 18 2026): agent control of TeleFlip itself -->
+    <Button
+        android:id="@+id/btn_mcp_control"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🕹 MCP Controls: Off"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_mcp_settings"
+        android:nextFocusDown="@id/btn_mcp_control"
+        android:layout_marginBottom="16dp" />
+</LinearLayout>
