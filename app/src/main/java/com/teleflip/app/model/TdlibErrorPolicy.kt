@@ -195,6 +195,17 @@ object TdlibErrorPolicy {
                 "Already a member of this chat.",
             listOf("CHANNELS_TOO_MUCH") to
                 "You have joined the maximum number of groups and channels.",
+            // Story publishing and forwarding errors
+            listOf("STORY_PERIOD_INVALID") to
+                "Custom story expiration requires Telegram Premium.",
+            listOf("PREMIUM_ACCOUNT_REQUIRED") to
+                "This feature requires Telegram Premium.",
+            listOf("STORIES_TOO_MUCH") to
+                "Too many active stories right now.",
+            listOf("STORY_NOT_FOUND", "STORY_ID_INVALID") to
+                "Story has expired or is no longer available.",
+            listOf("CHAT_FORWARDS_RESTRICTED", "STORY_CANNOT_BE_FORWARDED") to
+                "This story cannot be forwarded.",
             // Connection & initialization errors
             listOf("TDLIB IS NOT INITIALIZED", "NOT INITIALIZED", "CLIENT IS CLOSED") to
                 "Connecting to Telegram. Try again in a moment.",

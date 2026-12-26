@@ -253,9 +253,6 @@ class StorySummaryTest {
         assertNull(defaults.areasLabel)
         assertTrue(!defaults.canBeForwarded && !defaults.canToggleIsPostedToChatPage)
         assertTrue(!defaults.canSetPrivacySettings && defaults.privacy == null && defaults.privacyExceptUserIds.isEmpty())
-        val labels = StorySummary.PostPrivacy.values().map { it.viewerLabel(if (it == StorySummary.PostPrivacy.EVERYONE) 2 else 1) }
-        assertEquals(listOf("🌍 Everyone except 2 people", "👥 Contacts only · except 1 person", "💚 Close friends only"), labels)
-        assertNull(StorySummary.PostPrivacy.EVERYONE.viewerLabel(0))
         assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
         assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
         val rich =
@@ -364,5 +361,39 @@ class StorySummaryTest {
             StoryActionsHelper.expiredStoryMessage("Story not found"),
         )
         assertEquals("Network error", StoryActionsHelper.expiredStoryMessage("Network error"))
+        assertTrue(StorySummary.PostOptions().activePeriodSeconds == StorySummary.STORY_TTL_SECONDS)
+    }
+
+    @Test
+    fun postOptionsCyclesPeriodsAndNormalizesUnknownValues() {
+        val defaultOpt = StorySummary.PostOptions()
+        assertEquals("24 hours", defaultOpt.periodLabel())
+        val p48 = defaultOpt.nextPeriod()
+        assertEquals(48 * 3600, p48.activePeriodSeconds)
+        assertEquals("48 hours", p48.periodLabel())
+        val p6 = p48.nextPeriod()
+        assertEquals(6 * 3600, p6.activePeriodSeconds)
+        assertEquals("6 hours", p6.periodLabel())
+        val p12 = p6.nextPeriod()
+        assertEquals(12 * 3600, p12.activePeriodSeconds)
+        assertEquals("12 hours", p12.periodLabel())
+        assertEquals(24 * 3600, p12.nextPeriod().activePeriodSeconds)
+        assertEquals(StorySummary.STORY_TTL_SECONDS, StorySummary.PostOptions(activePeriodSeconds = 999).normalizedPeriodSeconds())
+    }
+
+    @Test
+    fun postPrivacyViewerLabelsIncludeSelectedUsers() {
+        val labels = StorySummary.PostPrivacy.values().map { it.viewerLabel(if (it == StorySummary.PostPrivacy.EVERYONE) 2 else 1) }
+        assertEquals(
+            listOf(
+                "🌍 Everyone except 2 people",
+                "👥 Contacts only · except 1 person",
+                "💚 Close friends only",
+                "👤 Selected users",
+            ),
+            labels,
+        )
+        assertEquals("👤 Selected users (3)", StorySummary.PostPrivacy.SELECTED_USERS.viewerLabel(0, 3))
+        assertNull(StorySummary.PostPrivacy.EVERYONE.viewerLabel(0))
     }
 }
