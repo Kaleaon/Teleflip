@@ -70,6 +70,7 @@ class McpJsonRpcTest {
         val body = "event: message\ndata: {\"a\":1}\n\ndata: [DONE]\n\ndata: {\"b\":2}\n\n"
         assertEquals(listOf("{\"a\":1}", "{\"b\":2}"), McpJsonRpc.extractSseData(body))
         assertBomReplyFraming()
+        assertResponseIdCorrelation()
     }
 
     @Test
@@ -1454,4 +1455,46 @@ private fun assertInnerBomToolText() {
     )
     val audio = McpJsonRpc.parseSpeakResult(speakResult("$bom{\"audio_base64\":\"QUJD\"}", isError = false))
     assertArrayEquals(byteArrayOf(0x41, 0x42, 0x43), audio.audioBytes)
+}
+
+// The client never correlated a reply's id with the id it
+// sent: the first parseable frame won, so a frame answering
+// some other request (or carrying a string id this client
+// never sends) read as the initialize/tools-call reply, and
+// the streaming speak parser streamed its audio. Foreign-id
+// frames are now skipped like notifications in both parsers,
+// so a later frame answering this request still lands.
+// Top-level for detekt LargeClass headroom.
+private fun assertResponseIdCorrelation() {
+    val foreign = """{"jsonrpc":"2.0","id":3,"result":{"foreign":true}}"""
+    val stringId = """{"jsonrpc":"2.0","id":"2","result":{"foreign":true}}"""
+    val own = """{"jsonrpc":"2.0","id":2,"result":{"own":true}}"""
+    assertNull(parseResponseBody(foreign, 2))
+    assertNull(parseResponseBody(stringId, 2))
+    assertTrue(parseResponseBody(own, 2) is McpResponse.Success)
+    val sse = "data: $foreign\r\n\r\ndata: $stringId\r\n\r\ndata: $own\r\n\r\n"
+    val parsed = parseResponseBody(sse, 2) as McpResponse.Success
+    assertTrue(parsed.result.toString().contains("own"))
+    val foreignError = """{"jsonrpc":"2.0","id":9,"error":{"code":-32601,"message":"not yours"}}"""
+    assertNull(parseResponseBody(foreignError, 2))
+
+    val raw = byteArrayOf(0x52, 0x49, 0x46, 0x46)
+    val b64 = Base64.getEncoder().encodeToString(raw)
+    val innerText = McpJsonRpc.jsonEscape("""{"audio_base64":"$b64","mime_type":"audio/wav"}""")
+
+    val speakTemplate =
+        """{"jsonrpc":"2.0","id":ID,"result":{"content":[{"type":"text","text":"$innerText"}]}}"""
+    for (badId in listOf("3", "\"2\"")) {
+        val out = ByteArrayOutputStream()
+        val response =
+            parseSpeakStreamResponse(ByteArrayInputStream(speakTemplate.replace("ID", badId).toByteArray(Charsets.UTF_8)), out, 2)
+        assertEquals(SpeakStreamResponse.UnreadableReply, response)
+        assertEquals(0, out.size())
+    }
+    val sseSpeak = "data: ${speakTemplate.replace("ID", "3")}\r\n\r\ndata: ${speakTemplate.replace("ID", "2")}\r\n\r\n"
+    val sseOut = ByteArrayOutputStream()
+    val sseResponse =
+        parseSpeakStreamResponse(ByteArrayInputStream(sseSpeak.toByteArray(Charsets.UTF_8)), sseOut, 2)
+    assertEquals(SpeakStreamResponse.Audio("audio/wav", null), sseResponse)
+    assertArrayEquals(raw, sseOut.toByteArray())
 }

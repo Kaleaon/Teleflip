@@ -652,7 +652,7 @@ class McpClient(
         if (initResponse.status !in HTTP_OK until HTTP_MULTIPLE_CHOICES) {
             return McpFailure.Protocol("Server doesn't speak MCP here — check the address")
         }
-        val initParsed = parseBody(initResponse.body) ?: return unreadableBodyFailure(initResponse.body)
+        val initParsed = parseResponseBody(initResponse.body, INITIALIZE_ID) ?: return unreadableBodyFailure(initResponse.body)
         if (initParsed is McpResponse.Error) {
             return McpFailure.Protocol("Server doesn't speak MCP here — check the address")
         }
@@ -704,7 +704,9 @@ class McpClient(
         if (callResponse.status !in HTTP_OK until HTTP_MULTIPLE_CHOICES) {
             return ToolCallOutcome.Failure(McpFailure.ServerError(callResponse.status))
         }
-        val callParsed = parseBody(callResponse.body) ?: return ToolCallOutcome.Failure(unreadableBodyFailure(callResponse.body))
+        val callParsed =
+            parseResponseBody(callResponse.body, TOOLS_CALL_ID)
+                ?: return ToolCallOutcome.Failure(unreadableBodyFailure(callResponse.body))
         return when (callParsed) {
             is McpResponse.Error -> {
                 val text =
@@ -811,7 +813,7 @@ class McpClient(
             if (status !in HTTP_OK until HTTP_MULTIPLE_CHOICES) {
                 StreamSpeakOutcome.Failure(McpFailure.ServerError(status))
             } else {
-                mapSpeakStreamResponse(parseSpeakStreamResponse(bodyStream, audioOut))
+                mapSpeakStreamResponse(parseSpeakStreamResponse(bodyStream, audioOut, TOOLS_CALL_ID))
             }
         }
     }
@@ -905,22 +907,6 @@ class McpClient(
                 }
             }
         }
-    }
-
-    /**
-     * Parse a response body: plain JSON first, SSE `data:` lines second.
-     * Returns null when nothing in the body parses as JSON-RPC.
-     */
-    private fun parseBody(body: String): McpResponse? {
-        val candidates = McpJsonRpc.extractSseData(body)
-        for (candidate in candidates) {
-            try {
-                return McpJsonRpc.parseResponse(candidate)
-            } catch (ignored: McpProtocolException) {
-                continue
-            }
-        }
-        return null
     }
 
     private fun unreadableBodyFailure(body: String): McpFailure = McpFailure.Protocol(if (body.isBlank()) EMPTY_REPLY_MESSAGE else UNREADABLE_REPLY_MESSAGE)

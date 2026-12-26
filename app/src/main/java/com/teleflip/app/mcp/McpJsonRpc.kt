@@ -327,6 +327,39 @@ object McpJsonRpc {
 }
 
 /**
+ * Parse a response body (plain JSON or SSE `data:` frames),
+ * returning the first frame that answers [expectedId], or
+ * null when none does. A frame carrying any other id is
+ * not this request's reply (JSON-RPC 2.0 section 5: the
+ * response id must match the request id), yet the first
+ * parseable frame used to win unchecked, so a server
+ * frame answering some other request (or a string id this
+ * client never sent) read as the initialize/tools-call
+ * reply. Such frames are skipped like notifications, so a
+ * later frame answering this request still lands.
+ */
+fun parseResponseBody(
+    body: String,
+    expectedId: Int,
+): McpResponse? {
+    for (candidate in McpJsonRpc.extractSseData(body)) {
+        val parsed =
+            try {
+                McpJsonRpc.parseResponse(candidate)
+            } catch (ignored: McpProtocolException) {
+                continue
+            }
+        val id =
+            when (parsed) {
+                is McpResponse.Success -> parsed.id
+                is McpResponse.Error -> parsed.id
+            }
+        if ((id as? JsonValue.JsonNumber)?.raw?.toIntOrNull() == expectedId) return parsed
+    }
+    return null
+}
+
+/**
  * Arguments object for `describe_image` (see the tool contract).
  * Package-visible, next to [parseDescribeResult]: the object stays
  * under detekt's function-count threshold.
@@ -421,7 +454,8 @@ private const val STREAM_BUFFER_BYTES = 16 * 1024
 fun parseSpeakStreamResponse(
     input: InputStream,
     audioOut: OutputStream,
-): SpeakStreamResponse = parseSpeakStream(input, audioOut)
+    expectedId: Int? = null,
+): SpeakStreamResponse = parseSpeakStream(input, audioOut, expectedId)
 
 private fun writeBase64ToolsCall(
     out: OutputStream,

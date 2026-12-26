@@ -8,6 +8,7 @@ import java.io.Reader
 internal fun parseSpeakStream(
     input: InputStream,
     audioOut: OutputStream,
+    expectedId: Int? = null,
 ): SpeakStreamResponse {
     val source = BufferedCharSource(InputStreamReader(input, Charsets.UTF_8))
     skipWhitespaceChars(source)
@@ -23,14 +24,15 @@ internal fun parseSpeakStream(
     val first = source.peek()
     if (first == -1) return SpeakStreamResponse.EmptyReply
     if (first == '{'.code) {
-        return tryParseSpeakEnvelope(source, audioOut) ?: SpeakStreamResponse.UnreadableReply
+        return tryParseSpeakEnvelope(source, audioOut, expectedId) ?: SpeakStreamResponse.UnreadableReply
     }
-    return parseSseSpeakStream(source, audioOut)
+    return parseSseSpeakStream(source, audioOut, expectedId)
 }
 
 private fun parseSseSpeakStream(
     source: BufferedCharSource,
     audioOut: OutputStream,
+    expectedId: Int?,
 ): SpeakStreamResponse {
     while (source.peek() != -1) {
         while (source.peek() == ' '.code || source.peek() == '\t'.code) {
@@ -54,7 +56,7 @@ private fun parseSseSpeakStream(
             }
             if (source.peek() == '{'.code) {
                 val lineSource = LineCharSource(source)
-                val parsed = tryParseSpeakEnvelope(lineSource, audioOut)
+                val parsed = tryParseSpeakEnvelope(lineSource, audioOut, expectedId)
                 if (parsed != null) return parsed
                 drainCharSource(lineSource)
             }
@@ -67,9 +69,10 @@ private fun parseSseSpeakStream(
 private fun tryParseSpeakEnvelope(
     source: CharSource,
     audioOut: OutputStream,
+    expectedId: Int?,
 ): SpeakStreamResponse? =
     try {
-        SpeakEnvelopeParser(source, audioOut).parseEnvelope()
+        SpeakEnvelopeParser(source, audioOut, expectedId = expectedId).parseEnvelope()
     } catch (ignored: EnvelopeProtocolException) {
         null
     }
@@ -382,6 +385,7 @@ private class SpeakEnvelopeParser(
     private val source: CharSource,
     private val audioOut: OutputStream,
     private val isInner: Boolean = false,
+    private val expectedId: Int? = null,
 ) {
     fun parseEnvelope(): SpeakStreamResponse {
         skipWhitespaceChars(source)
@@ -484,7 +488,14 @@ private class SpeakEnvelopeParser(
     // (slice 763): any string was skipped unread here, so an
     // overlong id counted valid too. readSmallString caps its
     // kept text well past 128, so its length still judges the
-    // cap.
+    // cap. Shape alone still let a reply answering some
+    // other request stream its audio as this request's: when
+    // the caller names the id it sent, only that exact Int
+    // counts (a string id cannot be its echo), mirroring the
+    // buffered parseResponseBody correlation. An SSE frame
+    // with a foreign id is skipped for the next frame; a
+    // foreign id after the result still ends the envelope
+    // unreadable, the ordering caveat the other guards have.
     private fun readEnvelopeId(): Boolean {
         val first = source.peek()
         return when {
@@ -496,11 +507,18 @@ private class SpeakEnvelopeParser(
                 if (readSmallString().text.length > MAX_STREAM_ID_CHARS) {
                     throw EnvelopeProtocolException("Server reply id is too long")
                 }
+                if (expectedId != null) {
+                    throw EnvelopeProtocolException("Server reply id does not match the request")
+                }
                 true
             }
             first == '-'.code || first in '0'.code..'9'.code -> {
-                if (readNumberRaw().toIntOrNull() == null) {
+                val id = readNumberRaw().toIntOrNull()
+                if (id == null) {
                     throw EnvelopeProtocolException("Server reply id is not a whole number")
+                }
+                if (expectedId != null && id != expectedId) {
+                    throw EnvelopeProtocolException("Server reply id does not match the request")
                 }
                 true
             }
