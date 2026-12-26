@@ -158,10 +158,15 @@ class ChatEventLogDialogsTest {
         activity.setTheme(R.style.Theme_TeleFlip)
         val tm = mock(TelegramManager::class.java)
         doAnswer { invocation ->
-            val callback = invocation.getArgument<(List<com.teleflip.app.model.GroupMember>, String?) -> Unit>(1)
-            callback(emptyList(), null)
+            val callback = invocation.getArgument<(com.teleflip.app.model.GroupMembersPage, String?) -> Unit>(3)
+            callback(com.teleflip.app.model.GroupMembersPage(emptyList(), 0, hasMore = false, nextOffset = 0), null)
             null
-        }.`when`(tm).loadGroupMembers(org.mockito.Mockito.anyLong(), anyKotlin())
+        }.`when`(tm).loadGroupMembersPage(
+            org.mockito.Mockito.anyLong(),
+            org.mockito.Mockito.anyInt(),
+            org.mockito.Mockito.anyInt(),
+            anyKotlin(),
+        )
 
         var recentActionsOpened = false
         val host =
@@ -196,15 +201,21 @@ class ChatEventLogDialogsTest {
         groupDialogs.showGroupMembersMenu(supergroupChat())
         ShadowLooper.idleMainLooper()
 
-        val membersDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        val membersDialog = ShadowDialog.getLatestDialog() as? GroupMembersDialog
         assertNotNull(membersDialog)
-        val options = extractOptions(membersDialog!!)
+        membersDialog!!.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MENU))
+        ShadowLooper.idleMainLooper()
+
+        val toolsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(toolsDialog)
+        val options = extractOptions(toolsDialog!!)
+        assertEquals(8, options.size)
         val recentOption = options.firstOrNull { it.title.contains("Recent Actions") }
         assertNotNull(recentOption)
         recentOption!!.action.invoke()
         assertTrue(recentActionsOpened)
 
-        membersDialog.dismiss()
+        toolsDialog.dismiss()
         controller.pause().stop().destroy()
         ShadowLooper.idleMainLooper()
     }

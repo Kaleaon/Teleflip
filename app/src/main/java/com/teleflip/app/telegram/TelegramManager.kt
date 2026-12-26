@@ -30,6 +30,7 @@ import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.GroupMembersPage
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
@@ -2105,6 +2106,25 @@ class TelegramManager(
         chatId: Long,
         onResult: (List<GroupMember>, String?) -> Unit,
     ) = groupMembersFlow.loadGroupMembers(chatId, onResult)
+
+    fun loadGroupMembersPage(
+        chatId: Long,
+        offset: Int = 0,
+        limit: Int = GroupMembersFlow.DEFAULT_PAGE_LIMIT,
+        onResult: (GroupMembersPage, String?) -> Unit,
+    ) = groupMembersFlow.loadGroupMembersPage(chatId, offset, limit, onResult)
+
+    fun loadGroupAdministrators(
+        chatId: Long,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) = groupMembersFlow.loadGroupAdministrators(chatId, onResult)
+
+    fun searchGroupMembers(
+        chatId: Long,
+        query: String,
+        limit: Int = 50,
+        onResult: (List<GroupMember>, String?) -> Unit,
+    ) = groupMembersFlow.searchGroupMembers(chatId, query, limit, onResult)
 
     fun searchChatMembersForMention(
         chatId: Long,
