@@ -73,6 +73,13 @@ class McpConfigTest {
     @Test
     fun testNormalizeRejectsHttpOnPublicHost() {
         assertNull(McpConfig.normalizeServerUrl("http://example.com"))
+        // A subdomain of localhost is not localhost: the
+        // platform resolver is not bound to answer it with
+        // loopback, so the name can go to configured DNS and
+        // plaintext http there could carry the bearer token
+        // off-device. Only the bare name qualifies.
+        assertNull(McpConfig.normalizeServerUrl("http://foo.localhost:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://a.b.localhost:8000"))
     }
 
     @Test
@@ -280,6 +287,27 @@ class McpConfigTest {
         assertNull(McpConfig.normalizeServerUrl("https://ς.example"))
         assertNull(McpConfig.normalizeServerUrl("https://a\u200Db.example"))
         assertNull(McpConfig.normalizeServerUrl("https://a\u200Cb.example"))
+    }
+
+    @Test
+    fun testNormalizeRejectsIdnaIgnoredCharactersInUnicodeHost() {
+        // java.net.IDN is IDNA2003: beside the transitional
+        // mappings, it silently drops the ignored characters
+        // (soft hyphen, Mongolian hyphen, zero-width space,
+        // word joiner, BOM) wherever they sit in a label, so
+        // a host typed with one stored as a different host
+        // than the one typed — bearer token included. The
+        // modern name rules refuse those characters outright,
+        // so refuse them at save time too; the plain name
+        // they would collapse to still works typed plainly.
+        assertNull(McpConfig.normalizeServerUrl("https://\u00ADexample.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://exa\u00ADmple.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\u1806.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\u200B.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\u2060.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://\uFEFFexample.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://münchen\u200B.example"))
+        assertEquals("https://example.com", McpConfig.normalizeServerUrl("https://example.com"))
     }
 
     @Test

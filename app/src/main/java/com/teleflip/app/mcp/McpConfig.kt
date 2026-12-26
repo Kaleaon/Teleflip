@@ -70,10 +70,13 @@ data class McpConfig(
          * - a unicode (IDN) host is converted to its punycode
          *   A-label form and stored as that, except the
          *   transitional-deviation characters (ß, ς, ZWJ,
-         *   ZWNJ) → null: the platform IDN conversion maps
-         *   those to a different name than the modern one,
-         *   so converting would point the client at a host
-         *   other than the one typed
+         *   ZWNJ) and the characters the platform conversion
+         *   silently drops (soft hyphen, Mongolian hyphen,
+         *   zero-width space, word joiner, BOM) → null: the
+         *   conversion maps or drops those into a different
+         *   name than the modern one, so converting would
+         *   point the client at a host other than the one
+         *   typed
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -201,10 +204,14 @@ data class McpConfig(
 // java.net.IDN is IDNA2003-transitional: ß maps to "ss",
 // final sigma ς to σ, and ZWJ/ZWNJ are dropped, where
 // the modern UTS46 non-transitional name is a different
-// punycode label — converting those four would point
-// the client (bearer token included) at a host other
-// than the one typed, so they refuse instead and the
-// punycode form remains the way to name that server.
+// punycode label. Its ignored characters (soft hyphen,
+// Mongolian hyphen, zero-width space, word joiner, BOM)
+// are dropped wherever they sit, so a host typed with
+// one collapses onto the plain name. Converting any of
+// those would point the client (bearer token included)
+// at a host other than the one typed, so they refuse
+// instead and the punycode form remains the way to name
+// that server.
 // Only the host is touched: userinfo, port, and path
 // pass through for the caller's own judgement, and an
 // IP literal or plain ASCII host is returned as-is.
@@ -218,7 +225,7 @@ private fun withAsciiHost(url: String): String? {
     if (hostPort.startsWith("[")) return url
     val host = hostPort.substringBefore(':')
     if (host.all { it.code < 0x80 }) return url
-    if (host.any { it in "ßς\u200C\u200D" }) return null
+    if (host.any { it in "ßς\u00AD\u1806\u200B\u200C\u200D\u2060\uFEFF" }) return null
     val ascii =
         try {
             IDN.toASCII(host)
