@@ -1458,6 +1458,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     forumTopicDialogs = { forumTopicDialogs },
                     inCallScreen = { inCallScreen },
                     mediaMessageActions = { mediaMessageActions },
+                    storiesDialogs = { storiesDialogs },
                 ),
         )
     }
@@ -2506,6 +2507,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             onStepAdjacent = onStepAdjacent,
                             onOptions = onOptions,
                         )
+
+                    override fun showChatPickerDialog(config: ChatPickerConfig) {
+                        shareDeepLinkDialogs.showChatPickerDialog(config)
+                    }
                 },
         )
     }

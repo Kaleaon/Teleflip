@@ -2789,9 +2789,9 @@ class TelegramManager(
         filePath: String,
         kind: StorySummary.StoryKind,
         caption: String,
-        privacy: StorySummary.PostPrivacy,
+        options: StorySummary.PostOptions,
         callback: (Boolean, String?) -> Unit,
-    ) = storiesFlow.postStory(filePath, kind, caption, privacy, callback)
+    ) = storiesFlow.postStory(filePath, kind, caption, options, callback)
 
     fun deleteStory(
         chatId: Long,
@@ -2810,8 +2810,16 @@ class TelegramManager(
         storyId: Int,
         privacy: StorySummary.PostPrivacy,
         exceptUserIds: List<Long>,
+        selectedUserIds: List<Long> = emptyList(),
         callback: (Boolean, String?) -> Unit,
-    ) = storiesFlow.setStoryPrivacy(storyId, privacy, exceptUserIds, callback)
+    ) = storiesFlow.setStoryPrivacy(storyId, privacy, exceptUserIds, selectedUserIds, callback)
+
+    fun forwardStory(
+        targetChatId: Long,
+        storyPosterChatId: Long,
+        storyId: Int,
+        callback: (Boolean, String?) -> Unit,
+    ) = storiesFlow.forwardStory(targetChatId, storyPosterChatId, storyId, callback)
 
     fun fetchStoryAlbums(
         chatId: Long,
@@ -2830,6 +2838,13 @@ class TelegramManager(
         fromStoryId: Int = 0,
         callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
     ) = storiesFlow.fetchArchivedStories(chatId, fromStoryId, callback)
+
+    fun fetchPostedStories(
+        chatId: Long,
+        fromStoryId: Int = 0,
+        limit: Int = 100,
+        callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
+    ) = storiesFlow.fetchPostedStories(chatId, fromStoryId, limit, callback)
 
     fun togglePinnedStory(
         chatId: Long,
