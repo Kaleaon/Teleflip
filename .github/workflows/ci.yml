@@ -14,9 +14,9 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
+  static-analysis:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -34,6 +34,13 @@ jobs:
       - name: Validate Gradle wrapper
         uses: gradle/wrapper-validation-action@v3
 
+      - name: Guard — minification must stay off
+        run: |
+          if grep -q "minifyEnabled true" app/build.gradle || grep -q "shrinkResources true" app/build.gradle; then
+            echo "minifyEnabled/shrinkResources is on — R8 minification was removed permanently (Joe, Dec 7 2026): 1.1.2/1.1.3 would not launch on the Schok SC3218. Keep minifyEnabled false."
+            exit 1
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
@@ -44,24 +51,93 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Guard — minification must stay off
-        run: |
-          if grep -q "minifyEnabled true" app/build.gradle || grep -q "shrinkResources true" app/build.gradle; then
-            echo "minifyEnabled/shrinkResources is on — R8 minification was removed permanently (Joe, Dec 7 2026): 1.1.2/1.1.3 would not launch on the Schok SC3218. Keep minifyEnabled false."
-            exit 1
-          fi
-
       - name: Raise Gradle heap for CI
         run: echo "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8" >> gradle.properties
 
       - name: Static analysis (ktlint + detekt)
         run: ./gradlew ktlintCheck detekt
 
+  lint-and-assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate Gradle wrapper
+        uses: gradle/wrapper-validation-action@v3
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Raise Gradle heap for CI
+        run: echo "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8" >> gradle.properties
+
+      - name: Lint and assemble debug APK
+        run: ./gradlew lintDebug assembleDebug
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate Gradle wrapper
+        uses: gradle/wrapper-validation-action@v3
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Raise Gradle heap for CI
+        run: echo "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8" >> gradle.properties
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
-      - name: Lint
-        run: ./gradlew lintDebug
+      - name: Upload unit test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
 
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [static-analysis, lint-and-assemble, unit-tests]
+    if: ${{ !cancelled() }}
+
+    steps:
+      - name: Verify all CI jobs passed
+        run: |
+          if [ "${{ needs.static-analysis.result }}" != "success" ] || \
+             [ "${{ needs.lint-and-assemble.result }}" != "success" ] || \
+             [ "${{ needs.unit-tests.result }}" != "success" ]; then
+            echo "One or more CI verification jobs did not succeed:"
+            echo "  static-analysis: ${{ needs.static-analysis.result }}"
+            echo "  lint-and-assemble: ${{ needs.lint-and-assemble.result }}"
+            echo "  unit-tests: ${{ needs.unit-tests.result }}"
+            exit 1
+          fi
+          echo "All CI verification jobs succeeded."
