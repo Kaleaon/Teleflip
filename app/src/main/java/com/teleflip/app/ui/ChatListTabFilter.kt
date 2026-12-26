@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -244,25 +245,52 @@ class ChatListTabFilter(
         unreadMode: Boolean,
     ) {
         val isTypeMode = !archivedMode && !foldersMode && !unreadMode
-        activity.findViewById<TextView>(R.id.tab_all)?.isSelected = (isTypeMode && filter == null)
-        activity.findViewById<TextView>(R.id.tab_unread)?.isSelected = (unreadMode && !archivedMode && !foldersMode)
-        activity.findViewById<TextView>(R.id.tab_direct)?.isSelected = (isTypeMode && filter == ChatType.DIRECT)
-        activity.findViewById<TextView>(R.id.tab_groups)?.isSelected = (isTypeMode && filter == ChatType.GROUP)
-        activity.findViewById<TextView>(R.id.tab_channels)?.isSelected = (isTypeMode && filter == ChatType.CHANNEL)
-        activity.findViewById<TextView>(R.id.tab_bots)?.isSelected = (isTypeMode && filter == ChatType.BOT)
-        activity.findViewById<TextView>(R.id.tab_archived)?.isSelected = archivedMode
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_all),
+            isTypeMode && filter == null,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_unread),
+            unreadMode && !archivedMode && !foldersMode,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_direct),
+            isTypeMode && filter == ChatType.DIRECT,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_groups),
+            isTypeMode && filter == ChatType.GROUP,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_channels),
+            isTypeMode && filter == ChatType.CHANNEL,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_bots),
+            isTypeMode && filter == ChatType.BOT,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_archived),
+            archivedMode,
+        )
         updateDynamicFolderTabSelections(foldersMode)
     }
 
     private fun updateDynamicFolderTabSelections(foldersMode: Boolean) {
         val tabFolders = activity.findViewById<TextView>(R.id.tab_folders)
-        tabFolders?.isSelected = (foldersMode && activeFolderFilter.isNullOrBlank())
+        AccessibilitySemantics.applyTabSelection(
+            tabFolders,
+            foldersMode && activeFolderFilter.isNullOrBlank(),
+        )
         val layoutTabs = activity.findViewById<LinearLayout>(R.id.layout_tabs)
         if (layoutTabs != null) {
             for (i in 0 until layoutTabs.childCount) {
                 val child = layoutTabs.getChildAt(i)
                 if (child.tag == ChatFolderTabs.DYNAMIC_FOLDER_TAB_TAG && child is TextView) {
-                    child.isSelected = foldersMode && matchesActiveFolder(child)
+                    AccessibilitySemantics.applyTabSelection(
+                        child,
+                        foldersMode && matchesActiveFolder(child),
+                    )
                 }
             }
         }

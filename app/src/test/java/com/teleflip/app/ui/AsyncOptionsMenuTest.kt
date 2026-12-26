@@ -378,12 +378,12 @@ class AsyncOptionsMenuTest {
 
     @Test
     fun migratedGroupModerationAndStorageDialogs_openLoadingStateImmediatelyBeforeCallbacksFire() {
-        var membersCb: ((List<GroupMember>, String?) -> Unit)? = null
+        var bannedCb: ((List<GroupMember>, String?) -> Unit)? = null
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            membersCb = invocation.arguments[1] as (List<GroupMember>, String?) -> Unit
+            bannedCb = invocation.arguments[1] as (List<GroupMember>, String?) -> Unit
             null
-        }.`when`(telegramManager).loadGroupMembers(anyLong(), anyKotlin())
+        }.`when`(telegramManager).loadBannedMembers(anyLong(), anyKotlin())
 
         var infoCb: ((GroupInfoEditPolicy.Info?, String?) -> Unit)? = null
         doAnswer { invocation ->
@@ -438,12 +438,12 @@ class AsyncOptionsMenuTest {
                         override fun launchGroupPhotoPicker(chatId: Long): Boolean = false
                     },
             )
-        groupDialogs.showGroupMembersMenu(testChat)
-        val membersDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals(listOf("⏳ Loading group members..."), optionLabels(membersDialog))
-        membersCb!!.invoke(emptyList(), "Server unavailable")
-        assertTrue(optionLabels(membersDialog).any { it.contains("Retry") })
-        membersDialog.dismiss()
+        groupDialogs.showBannedMembersMenu(testChat)
+        val bannedDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals(listOf("⏳ Loading banned members..."), optionLabels(bannedDialog))
+        bannedCb!!.invoke(emptyList(), "Server unavailable")
+        assertTrue(optionLabels(bannedDialog).any { it.contains("Retry") })
+        bannedDialog.dismiss()
 
         groupDialogs.showGroupInfoEditMenu(testChat)
         val infoDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog

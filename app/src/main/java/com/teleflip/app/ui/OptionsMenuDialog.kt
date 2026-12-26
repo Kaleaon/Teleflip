@@ -19,6 +19,8 @@ data class MenuOption(
     val centerSoftkeyLabel: String? = null,
     val isInteractive: Boolean = true,
     val dismissOnSelect: Boolean? = null,
+    val trailingLabel: String = "",
+    val trailingActive: Boolean = false,
     val action: () -> Unit,
 ) {
     constructor(
@@ -33,6 +35,8 @@ data class MenuOption(
         centerSoftkeyLabel = null,
         isInteractive = true,
         dismissOnSelect = null,
+        trailingLabel = "",
+        trailingActive = false,
         action = action,
     )
 }
@@ -59,6 +63,14 @@ class OptionsMenuDialog(
         private set
     private val pageCount get() = ((options.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
     private val visibleOptions get() = options.drop(currentPage * PAGE_SIZE).take(PAGE_SIZE)
+
+    fun getFocusedOption(): MenuOption? {
+        val rv = recyclerView ?: return visibleOptions.firstOrNull()
+        val focused = currentFocus ?: window?.decorView?.findFocus()
+        val vh = focused?.let { rv.findContainingViewHolder(it) }
+        val pos = vh?.adapterPosition ?: 0
+        return visibleOptions.getOrNull(pos) ?: visibleOptions.firstOrNull()
+    }
 
     fun updateOptions(
         newOptions: List<MenuOption>,
@@ -192,7 +204,7 @@ class OptionsMenuDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         onCancel?.invoke()
         dismiss()
     }
@@ -312,12 +324,29 @@ class OptionsMenuDialog(
             if (opt.subtitle.isNotBlank()) {
                 holder.tvSubtitle?.text = opt.subtitle
                 holder.tvSubtitle?.visibility = View.VISIBLE
-                holder.itemView.contentDescription = "$descriptionPrefix${opt.title}, ${opt.subtitle}"
             } else {
                 holder.tvSubtitle?.text = ""
                 holder.tvSubtitle?.visibility = View.GONE
-                holder.itemView.contentDescription = "$descriptionPrefix${opt.title}"
             }
+            if (opt.trailingLabel.isNotBlank()) {
+                holder.tvTrailing?.text = opt.trailingLabel
+                holder.tvTrailing?.setTextColor(
+                    ThemeApplier.resolveColor(
+                        context,
+                        if (opt.trailingActive) R.attr.tfFocus else R.attr.tfTextSecondary,
+                    ),
+                )
+                holder.tvTrailing?.visibility = View.VISIBLE
+            } else {
+                holder.tvTrailing?.text = ""
+                holder.tvTrailing?.visibility = View.GONE
+            }
+            holder.itemView.contentDescription =
+                buildList {
+                    add("$descriptionPrefix${opt.title}")
+                    if (opt.subtitle.isNotBlank()) add(opt.subtitle)
+                    if (opt.trailingLabel.isNotBlank()) add(opt.trailingLabel)
+                }.joinToString(", ")
             holder.itemView.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
                     val focusedOpt = visibleOptions.getOrNull(holder.adapterPosition) ?: opt
@@ -344,6 +373,7 @@ class OptionsMenuDialog(
             val tvShortcut: TextView = view.findViewById(R.id.tv_option_shortcut)
             val tvLabel: TextView = view.findViewById(R.id.tv_option_label)
             val tvSubtitle: TextView? = view.findViewById(R.id.tv_option_subtitle)
+            val tvTrailing: TextView? = view.findViewById(R.id.tv_option_trailing)
         }
     }
 }

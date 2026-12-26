@@ -100,15 +100,25 @@ class SharedMediaDialogs(
         initialPage: Int,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
-        var cancelled = false
         var dialogRef: OptionsMenuDialog? = null
-        val isActive: () -> Boolean = {
-            val activeDialog = dialogRef
-            !cancelled && activeDialog != null && activeDialog.isShowing && !activity.isFinishing && !activity.isDestroyed
-        }
+        val isActive: () -> Boolean = { !activity.isFinishing && !activity.isDestroyed }
         val updateDialog: (List<MenuOption>, String?, Boolean) -> Boolean = { newOptions, newTitle, preserveFocus ->
-            if (isActive()) {
-                dialogRef?.updateOptions(newOptions, newTitle = newTitle, preserveFocus = preserveFocus)
+            val activeDialog = dialogRef
+            if (activeDialog != null && activeDialog.isShowing && isActive()) {
+                activeDialog.updateOptions(newOptions, newTitle = newTitle, preserveFocus = preserveFocus)
+                true
+            } else if (isActive()) {
+                val resolvedTitle = newTitle ?: SharedMediaPolicy.title(category, lastPage.totalCount)
+                val reopened =
+                    OptionsMenuDialog(
+                        activity,
+                        resolvedTitle,
+                        newOptions,
+                        initialPage = items.size / 9,
+                        onCancel = { showCategories(chatId, chatTitle) },
+                    )
+                dialogRef = reopened
+                reopened.show()
                 true
             } else {
                 false
@@ -123,7 +133,6 @@ class SharedMediaDialogs(
                 onCancel = { showCategories(chatId, chatTitle) },
             )
         dialogRef = dialog
-        dialog.setOnDismissListener { cancelled = true }
         dialog.show()
     }
 
@@ -268,19 +277,10 @@ class SharedMediaDialogs(
             if (!isActive()) return@loadSharedMedia
             when {
                 page == null -> {
-                    notify("No more ${category.label} could be loaded", true)
-                    val retryRow =
-                        MenuOption(
-                            id = items.size + 1,
-                            title = "🔄 Retry loading more",
-                            centerSoftkeyLabel = "Retry",
-                            dismissOnSelect = false,
-                        ) {
-                            loadMore(chatId, category, items, lastPage, isActive, updateDialog)
-                        }
+                    notify("Could not load more ${category.label} — try again when connected", true)
                     updateDialog(
-                        buildItemOptions(chatId, category, items, lastPage, isActive, updateDialog, loadMoreRow = retryRow),
-                        null,
+                        buildItemOptions(chatId, category, items, lastPage, isActive, updateDialog),
+                        SharedMediaPolicy.title(category, lastPage.totalCount),
                         true,
                     )
                 }
