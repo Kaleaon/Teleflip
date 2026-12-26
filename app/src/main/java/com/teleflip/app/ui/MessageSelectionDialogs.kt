@@ -241,18 +241,8 @@ internal fun createFallbackForwardSaveDialogs(
         notify = notify,
         host =
             object : ForwardSaveHost {
-                override fun showChatPickerDialog(
-                    title: String,
-                    chats: List<ChatModel>,
-                    onChatChosen: (ChatModel) -> Unit,
-                    onCancel: (() -> Unit)?,
-                    rowLabel: (ChatModel) -> String,
-                ) {
-                    val options =
-                        chats.mapIndexed { index, chat ->
-                            MenuOption(index + 1, rowLabel(chat)) { onChatChosen(chat) }
-                        }
-                    OptionsMenuDialog(activity, title, options, onCancel = onCancel).show()
+                override fun showChatPickerDialog(config: ChatPickerConfig) {
+                    ChatPickerDialog(activity, manager, config).show()
                 }
 
                 override fun withDownloadedMedia(

@@ -4,7 +4,9 @@ import android.content.Context
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
+import com.teleflip.app.R
 import com.teleflip.app.mcp.control.McpControl
+import com.teleflip.app.mcp.control.McpControlState
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.TelegramManager
 import org.junit.After
@@ -102,5 +104,75 @@ class McpControlLifecycleTest {
         finishController.pause().stop().destroy()
         assertTrue(finishActivity.isFinishing)
         assertFalse("Finishing onDestroy() must disable McpControl", McpControl.enabled)
+    }
+
+    @Test
+    fun normalMainActivityLaunchDoesNotInitializeMcpControlResourcesOrRegisterHost() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+
+        assertFalse("Normal launch must leave McpControlState inactive", McpControlState.isActive)
+        assertFalse("Normal launch must not register McpControl host", McpControl.hasRegisteredHostForTesting())
+        assertFalse("Normal launch must not initialize eventLogCache", McpControl.resources.isEventLogCacheInitialized())
+        assertFalse("Normal launch must not initialize closeExecutor", McpControl.resources.isCloseExecutorInitialized())
+        assertFalse("Normal launch must not initialize defaultSecureRandom", McpControl.resources.isDefaultSecureRandomInitialized())
+        assertFalse("Normal launch must not initialize mainHandler", McpControl.resources.isMainHandlerInitialized())
+
+        activity.finish()
+        controller.pause().stop().destroy()
+
+        assertFalse("Finishing normal launch must still not initialize eventLogCache", McpControl.resources.isEventLogCacheInitialized())
+        assertFalse("Finishing normal launch must still not initialize closeExecutor", McpControl.resources.isCloseExecutorInitialized())
+        assertFalse("Finishing normal launch must still not initialize defaultSecureRandom", McpControl.resources.isDefaultSecureRandomInitialized())
+        assertFalse("Finishing normal launch must still not initialize mainHandler", McpControl.resources.isMainHandlerInitialized())
+    }
+
+    @Test
+    fun enablingMcpRegistersHostAndActivityRecreationReRegistersHostWhileEnabled() {
+        val firstController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val firstActivity = firstController.get()
+        assertFalse(McpControl.hasRegisteredHostForTesting())
+
+        var hostRegistered = false
+        val dialog =
+            McpControlDialog(
+                context = firstActivity,
+                onBeforeEnable = {
+                    hostRegistered = true
+                    McpControl.registerHost(
+                        object : McpControl.Host {
+                            override fun screenName(): String = "SETTINGS"
+
+                            override fun navigate(action: String): Boolean = false
+                        },
+                    )
+                },
+            )
+        dialog.show()
+        dialog.findViewById<View>(R.id.btn_mcp_control_toggle).performClick()
+        dialog.dismiss()
+
+        assertTrue("Enabling via McpControlDialog must invoke onBeforeEnable", hostRegistered)
+        assertTrue(McpControl.enabled)
+        assertTrue(McpControlState.isActive)
+        assertTrue("Enabling MCP must register a host", McpControl.hasRegisteredHostForTesting())
+
+        // Non-finishing destroy (Activity recreation) keeps MCP enabled.
+        firstController.pause().stop().destroy()
+        assertTrue(McpControl.enabled)
+        assertTrue(McpControlState.isActive)
+
+        // Recreated Activity must automatically re-register its host in onCreate().
+        val recreatedController = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val recreatedActivity = recreatedController.get()
+        assertTrue("Recreated Activity must keep MCP enabled", McpControl.enabled)
+        assertTrue("Recreated Activity must re-register McpControl host", McpControl.hasRegisteredHostForTesting())
+
+        // Finishing destroy unregisters host and disables MCP.
+        recreatedActivity.finish()
+        recreatedController.pause().stop().destroy()
+        assertFalse(McpControl.enabled)
+        assertFalse(McpControlState.isActive)
+        assertFalse("Finishing Activity must unregister McpControl host", McpControl.hasRegisteredHostForTesting())
     }
 }

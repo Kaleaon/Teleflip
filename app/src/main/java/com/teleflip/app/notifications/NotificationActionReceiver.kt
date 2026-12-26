@@ -5,11 +5,11 @@ import android.content.Context
 import android.content.Intent
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.RemoteInput
+import com.teleflip.app.IdleTimeoutExecutors
 import com.teleflip.app.MainActivity
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.TelegramManager
 import java.util.concurrent.Executor
-import java.util.concurrent.Executors
 
 internal interface NotificationActionDispatcher {
     fun sendMessage(
@@ -209,7 +209,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val EXTRA_USER_ID = "extra_user_id"
         const val DEFAULT_MUTE_DURATION_SECONDS = 3600
 
-        private val defaultExecutor: Executor = Executors.newSingleThreadExecutor()
+        private val defaultExecutor: Executor =
+            IdleTimeoutExecutors.newSingleThreadExecutor("NotificationActionWorker")
 
         private val defaultDispatcherProvider: (Context) -> NotificationActionDispatcher = { ctx ->
             val manager = TelegramManager.getInstance(ctx.applicationContext ?: ctx)

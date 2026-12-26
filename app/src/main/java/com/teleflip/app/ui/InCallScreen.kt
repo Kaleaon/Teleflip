@@ -108,6 +108,7 @@ class InCallScreen(
         hosts.nav.markInCallScreen()
 
         activity.findViewById<View>(R.id.layout_active_call_overlay)?.visibility = View.GONE
+        activity.findViewById<View>(R.id.layout_audio_mini_player)?.visibility = View.GONE
 
         val view = LayoutInflater.from(activity).inflate(R.layout.view_in_call, hosts.nav.mainContainer(), true)
 
@@ -155,6 +156,7 @@ class InCallScreen(
                 "🔒 ${call.verificationEmojis.joinToString(" ")}\nCompare these emoji with your contact"
             }
         activity.findViewById<View>(R.id.layout_active_call_overlay)?.visibility = View.GONE
+        activity.findViewById<View>(R.id.layout_audio_mini_player)?.visibility = View.GONE
         val tvStatus = activity.findViewById<TextView>(R.id.tv_call_status) ?: return
         val tvMuteInd = activity.findViewById<TextView>(R.id.tv_call_mute_indicator)
         val tvSpeakerInd = activity.findViewById<TextView>(R.id.tv_call_speaker_indicator)

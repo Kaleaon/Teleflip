@@ -17,9 +17,9 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
+import com.teleflip.app.IdleTimeoutExecutors
 import com.teleflip.app.telegram.QrLoginLinkValidator
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -353,18 +353,10 @@ class QrCodeScanner(
         private const val NV21_BITS_PER_PIXEL = 12
 
         private val sharedWorkerExecutor: ExecutorService =
-            Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "QrCodeScannerWorker").apply {
-                    isDaemon = true
-                }
-            }
+            IdleTimeoutExecutors.newSingleThreadExecutor("QrCodeScannerWorker")
 
         private val sharedDecodeExecutor: ExecutorService =
-            Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "QrCodeScannerDecodeWorker").apply {
-                    isDaemon = true
-                }
-            }
+            IdleTimeoutExecutors.newSingleThreadExecutor("QrCodeScannerDecodeWorker")
 
         val requiredPermissions: Array<String> = arrayOf(Manifest.permission.CAMERA)
 

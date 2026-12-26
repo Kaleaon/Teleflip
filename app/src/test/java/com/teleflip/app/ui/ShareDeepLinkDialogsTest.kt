@@ -189,4 +189,222 @@ class ShareDeepLinkDialogsTest {
         assertNull(pendingShareOf(multiDialogs))
         assertEquals(ShareIntentParser.NOTHING_TO_SHARE, latestPromptMessage())
     }
+
+    @Test
+    fun sendSharedContent_multiRecipientTextShare_deliversToAllAndReportsSummary() {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        `when`(manager.authState).thenReturn(MutableStateFlow(AuthState.Ready))
+        `when`(manager.chats).thenReturn(MutableStateFlow(emptyList()))
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val opened = mutableListOf<Long>()
+        val dialogs =
+            ShareDeepLinkDialogs(
+                activity = activity,
+                telegramManager = manager,
+                notify = { msg, err -> notifications.add(msg to err) },
+                host =
+                    object : ShareDeepLinkHost {
+                        override fun holdProxyItem(item: ProxyItem) = Unit
+
+                        override fun isOnLoginScreen(): Boolean = false
+
+                        override fun refreshLoginConnection() = Unit
+
+                        override fun openTelegramLink(link: String) = Unit
+
+                        override fun openConversation(chat: ChatModel) {
+                            opened.add(chat.id)
+                        }
+                    },
+            )
+        val chatA = chat(1L, "Saved Messages")
+        val chatB = chat(2L, "Weekend Hiking")
+        dialogs.sendSharedContent(
+            parsed = ShareIntentParser.ParsedShare.TextShare("Hello world", wasTrimmed = false),
+            files = emptyList(),
+            targetChats = listOf(chatA, chatB),
+        )
+        org.mockito.Mockito.verify(manager).sendMessage(1L, "Hello world", paidMessageStarCount = 0L)
+        org.mockito.Mockito.verify(manager).sendMessage(2L, "Hello world", paidMessageStarCount = 0L)
+        assertEquals(listOf("Sent to 2 chats" to false), notifications)
+        assertEquals(listOf(1L), opened)
+    }
+
+    @Test
+    fun sendSharedContent_multiRecipientAlbum_deletesCacheFilesOnlyAfterLastTargetCompletes() {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        val features = mock(com.teleflip.app.telegram.TelegramFeatures::class.java)
+        `when`(manager.features).thenReturn(features)
+        `when`(manager.authState).thenReturn(MutableStateFlow(AuthState.Ready))
+        `when`(manager.chats).thenReturn(MutableStateFlow(emptyList()))
+
+        val pendingCallbacks = mutableListOf<(Result<org.drinkless.tdlib.TdApi.Messages>) -> Unit>()
+        org.mockito.Mockito.doAnswer { invocation ->
+            val cb = invocation.getArgument<(Result<org.drinkless.tdlib.TdApi.Messages>) -> Unit>(7)
+            pendingCallbacks.add(cb)
+            Unit
+        }.`when`(features).sendAlbum(
+            anyLongKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyLongKotlin(),
+            anyBooleanKotlin(),
+            anyNullableKotlin(),
+            anyLongKotlin(),
+            anyKotlin(),
+        )
+
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val dialogs =
+            ShareDeepLinkDialogs(
+                activity = activity,
+                telegramManager = manager,
+                notify = { msg, err -> notifications.add(msg to err) },
+                host =
+                    object : ShareDeepLinkHost {
+                        override fun holdProxyItem(item: ProxyItem) = Unit
+
+                        override fun isOnLoginScreen(): Boolean = false
+
+                        override fun refreshLoginConnection() = Unit
+
+                        override fun openTelegramLink(link: String) = Unit
+
+                        override fun openConversation(chat: ChatModel) = Unit
+                    },
+            )
+        val file1 = java.io.File.createTempFile("share_album_1_", ".jpg", activity.cacheDir).apply { writeText("img1") }
+        val file2 = java.io.File.createTempFile("share_album_2_", ".jpg", activity.cacheDir).apply { writeText("img2") }
+        val chatA = chat(1L, "Saved Messages")
+        val chatB = chat(2L, "Weekend Hiking")
+
+        dialogs.sendSharedContent(
+            parsed =
+                ShareIntentParser.ParsedShare.MultiFileShare(
+                    uris = listOf("content://1", "content://2"),
+                    mimeType = "image/jpeg",
+                    kind = ShareIntentParser.ShareFileKind.Image,
+                    caption = "Trip",
+                ),
+            files = listOf(file1, file2),
+            targetChats = listOf(chatA, chatB),
+        )
+
+        // First recipient in-flight: files must still exist
+        assertEquals(1, pendingCallbacks.size)
+        org.junit.Assert.assertTrue(file1.exists())
+        org.junit.Assert.assertTrue(file2.exists())
+
+        // Complete first recipient: second starts, files still exist
+        pendingCallbacks[0](Result.success(org.drinkless.tdlib.TdApi.Messages()))
+        ShadowLooper.idleMainLooper()
+        assertEquals(2, pendingCallbacks.size)
+        org.junit.Assert.assertTrue(file1.exists())
+        org.junit.Assert.assertTrue(file2.exists())
+
+        // Complete second recipient with failure: partial failure toast and files deleted
+        pendingCallbacks[1](Result.failure(RuntimeException("Blocked")))
+        ShadowLooper.idleMainLooper()
+        org.junit.Assert.assertFalse(file1.exists())
+        org.junit.Assert.assertFalse(file2.exists())
+        assertEquals(listOf("Sent to 1 chats, 1 failed" to true), notifications)
+    }
+
+    @Test
+    fun sendSharedContent_runsPaidConfirmationPerPaidRecipient() {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        `when`(manager.authState).thenReturn(MutableStateFlow(AuthState.Ready))
+        `when`(manager.chats).thenReturn(MutableStateFlow(emptyList()))
+        val coordinator = mock(PaidMessageSendCoordinator::class.java)
+        val confirmedChatIds = mutableListOf<Long>()
+        org.mockito.Mockito.doAnswer { invocation ->
+            val target = invocation.getArgument<ChatModel>(0)
+            val onConfirm = invocation.getArgument<(Long) -> Unit>(5)
+            confirmedChatIds.add(target.id)
+            onConfirm(if (target.id == 2L) 50L else 0L)
+            Unit
+        }.`when`(coordinator).confirmAndSend(
+            anyKotlin(),
+            anyIntKotlin(),
+            anyBooleanKotlin(),
+            anyNullableKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+        )
+
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val dialogs =
+            ShareDeepLinkDialogs(
+                activity = activity,
+                telegramManager = manager,
+                notify = { msg, err -> notifications.add(msg to err) },
+                host =
+                    object : ShareDeepLinkHost {
+                        override fun holdProxyItem(item: ProxyItem) = Unit
+
+                        override fun isOnLoginScreen(): Boolean = false
+
+                        override fun refreshLoginConnection() = Unit
+
+                        override fun openTelegramLink(link: String) = Unit
+
+                        override fun openConversation(chat: ChatModel) = Unit
+                    },
+                paidMessageSendCoordinator = { coordinator },
+            )
+
+        dialogs.sendSharedContent(
+            parsed = ShareIntentParser.ParsedShare.TextShare("Paid share", wasTrimmed = false),
+            files = emptyList(),
+            targetChats = listOf(chat(1L, "Free Chat"), chat(2L, "Paid Creator")),
+        )
+
+        assertEquals(listOf(1L, 2L), confirmedChatIds)
+        org.mockito.Mockito.verify(manager).sendMessage(1L, "Paid share", paidMessageStarCount = 0L)
+        org.mockito.Mockito.verify(manager).sendMessage(2L, "Paid share", paidMessageStarCount = 50L)
+        assertEquals(listOf("Sent to 2 chats" to false), notifications)
+    }
+
+    private fun chat(
+        id: Long,
+        title: String,
+    ): ChatModel =
+        ChatModel(
+            id = id,
+            title = title,
+            lastMessage = "",
+            time = "",
+            unreadCount = 0,
+            chatType = com.teleflip.app.model.ChatType.DIRECT,
+            avatarLetters = title.take(1),
+        )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> anyKotlin(): T {
+        org.mockito.Mockito.any<T>()
+        return null as T
+    }
+
+    private fun anyLongKotlin(): Long {
+        org.mockito.Mockito.anyLong()
+        return 0L
+    }
+
+    private fun anyBooleanKotlin(): Boolean {
+        org.mockito.Mockito.anyBoolean()
+        return false
+    }
+
+    private fun anyIntKotlin(): Int {
+        org.mockito.Mockito.anyInt()
+        return 0
+    }
+
+    private fun <T> anyNullableKotlin(): T? {
+        org.mockito.Mockito.any<T>()
+        return null
+    }
 }

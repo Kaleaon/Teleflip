@@ -19,6 +19,7 @@ import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.control.McpControl
+import com.teleflip.app.mcp.control.McpControlState
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.TranslationLanguagePolicy
@@ -93,6 +94,7 @@ class SettingsRenderActionsA(
 class SettingsRenderActionsB(
     val rebuildProfileFocusChain: (List<View>) -> Unit,
     val showMcpTestDialog: () -> Unit = {},
+    val ensureMcpControlHostRegistered: () -> Unit = {},
 )
 
 /**
@@ -697,7 +699,7 @@ class SettingsRenderFlow(
         fun updateMcpControlLabel() {
             btnMcpControl?.text =
                 when {
-                    !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
+                    !McpControlState.isActive || !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
                     McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
                     McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
                     else -> "\uD83D\uDD79 MCP Controls: On, connecting"
@@ -709,9 +711,11 @@ class SettingsRenderFlow(
                 if (existing.isShowing) existing.dismiss()
             }
             val dialog =
-                McpControlDialog(activity) {
-                    updateMcpControlLabel()
-                }
+                McpControlDialog(
+                    context = activity,
+                    onChanged = { updateMcpControlLabel() },
+                    onBeforeEnable = { actionsB.ensureMcpControlHostRegistered() },
+                )
             dialog.setOnDismissListener {
                 if (binding.mcpControlDialog == dialog) {
                     binding.mcpControlDialog = null
