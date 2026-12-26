@@ -2,23 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.storage
 
-import com.teleflip.app.model.BotInfoStateLabel
-import com.teleflip.app.model.BusinessAwayMessageLabel
-import com.teleflip.app.model.BusinessGreetingLabel
-import com.teleflip.app.model.BusinessInfoLabel
-import com.teleflip.app.model.BusinessLocationLabel
-import com.teleflip.app.model.BusinessOpeningHoursLabel
 import com.teleflip.app.model.ChatFolderPolicy
-import com.teleflip.app.model.ChatFolderPolicy.decodeFolderPositions
 import com.teleflip.app.model.ChatFolderPosition
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
-import com.teleflip.app.model.RevenueStateLabel
 import java.io.BufferedWriter
 import java.io.File
 import java.io.IOException
@@ -95,945 +88,306 @@ data class CachedChat(
     val chatType: ChatType,
     val avatarLetters: String,
     val isPinned: Boolean,
-    val avatarFileId: Int,
     val isMuted: Boolean,
-    val draftText: String,
-    val pinnedMessageIds: List<Long>,
-    val isArchived: Boolean,
-    val folderName: String,
-    val order: Long,
-    val lastMessageDate: Long,
-    val lastMessageId: Long,
-    val isMarkedUnread: Boolean,
+    val draftText: String = "",
+    val pinnedMessageIds: List<Long> = emptyList(),
+    val isArchived: Boolean = false,
+    val folderName: String = "",
+    val order: Long = 0L,
+    val lastMessageDate: Long = 0L,
+    val lastMessageId: Long = 0L,
+    val isMarkedUnread: Boolean = false,
     val avatarPath: String? = null,
+    val avatarFileId: Int = 0,
     val folderPositions: Map<Int, ChatFolderPosition> = emptyMap(),
-    // Slice 274 chat-level unread breakdown (mentions / reactions /
-    // poll votes), persisted so a cold start shows the same badges
-    // as the live list until TDLib refreshes. Display only; reading
-    // them back never marks anything read. Default 0 keeps cache
-    // lines written before these fields existed decoding as none.
     val unreadMentionCount: Int = 0,
     val unreadReactionCount: Int = 0,
     val unreadPollVoteCount: Int = 0,
-    // Slice 276 scheduled-messages marker, persisted for the
-    // same cold-start reason. Default false keeps older cache
-    // lines decoding as none.
-    val hasScheduledMessages: Boolean = false,
-    // Slice 277 protected-content marker, persisted for the
-    // same cold-start reason. Default false keeps older cache
-    // lines decoding as unprotected.
-    val hasProtectedContent: Boolean = false,
-    // Slice 278 view-as-topics marker, persisted for the
-    // same cold-start reason. Default false keeps older cache
-    // lines decoding as a plain message stream.
-    val viewAsTopics: Boolean = false,
-    // Slice 279 translatable marker, persisted for the
-    // same cold-start reason. Default false keeps older
-    // cache lines decoding as not translatable.
-    val isTranslatable: Boolean = false,
-    // Slice 280 welcome-messages marker, persisted for
-    // the same cold-start reason. Default false keeps
-    // older cache lines decoding as no welcome messages.
-    val hasWelcomeMessages: Boolean = false,
-    // Slice 491 welcome-message count,
-    // persisted for the same cold-start
-    // reason. Default 0 keeps older lines
-    // decoding as count unknown.
-    val welcomeMessageCount: Int = 0,
-    // Slice 281 silent-by-default marker, persisted
-    // for the same cold-start reason. Default false
-    // keeps older lines decoding as not silent.
-    val defaultDisableNotification: Boolean = false,
-    // Slice 282 blocked marker, persisted for the
-    // same cold-start reason. Default 0 keeps older
-    // lines decoding as not blocked.
     val blockListState: Int = 0,
-    // Slice 283 video-chat marker, persisted for
-    // the same cold-start reason. Default 0 keeps
-    // older lines decoding as no video chat.
-    val videoChatState: Int = 0,
-    // Slice 432 video-chat default-participant
-    // marker, persisted for the same cold-start
-    // reason. Default false keeps older lines
-    // decoding as no default participant.
-    val videoChatHasDefaultParticipant: Boolean = false,
-    // Slice 284 pending-join-requests marker,
-    // persisted for the same cold-start reason.
-    // Default 0 keeps older lines decoding as
-    // no pending requests.
-    val pendingJoinRequestCount: Int = 0,
-    // Slice 285 emoji-status marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as no
-    // emoji status.
-    val hasEmojiStatus: Boolean = false,
-    // Slice 479 emoji-status expiry, persisted
-    // for the same cold-start reason. Default
-    // 0 keeps older lines decoding as no
-    // expiry known.
-    val emojiStatusExpirationDate: Int = 0,
-    // Slice 286 reply-keyboard marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as no
-    // reply keyboard.
-    val hasReplyKeyboard: Boolean = false,
-    // Slice 288 gift-colors marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as no
-    // gift colors.
-    val hasGiftColors: Boolean = false,
-    // Slice 289 emoji-background marker,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding
-    // as no emoji background.
-    val hasEmojiBackground: Boolean = false,
-    // Slice 385 profile-accent-color marker,
-    // persisted for the same cold-start
-    // reason. Default false keeps older
-    // lines decoding as no profile accent
-    // color.
-    val hasProfileAccentColor: Boolean = false,
-    // Slice 291 business-bot marker,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding
-    // as no business bot.
-    val hasBusinessBotManageBar: Boolean = false,
-    // Slice 293 action-bar marker, persisted
-    // for the same cold-start reason. Default 0
-    // keeps older lines decoding as no action bar.
-    val actionBarState: Int = 0,
-    // Slice 294 text-composition marker,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding
-    // as no AI text composition.
-    val hasTextComposition: Boolean = false,
-    // Slice 295 available-reactions marker,
-    // persisted for the same cold-start reason.
-    // Default 0 keeps older lines decoding as
-    // all reactions available.
-    val availableReactionsState: Int = 0,
-    // Slice 296 send-as marker, persisted for
-    // the same cold-start reason. Default false
-    // keeps older lines decoding as no send-as
-    // choice.
-    val hasMessageSenderChoice: Boolean = false,
-    // Slice 299 read-only-group marker, persisted
-    // for the same cold-start reason. Default false
-    // keeps older lines decoding as writable.
-    val isReadOnlyGroup: Boolean = false,
-    // Slice 300 text-only-group marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as media
-    // allowed.
-    val isTextOnlyGroup: Boolean = false,
-    // Slice 301 reactions-off marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // reactions allowed.
-    val isReactionsOffGroup: Boolean = false,
-    // Slice 302 link-previews-off marker,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding
-    // as link previews allowed.
-    val isLinkPreviewsOffGroup: Boolean = false,
-    // Slice 303 pinning-off marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // pinning allowed.
-    val isPinningOffGroup: Boolean = false,
-    // Slice 304 invites-off marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // invites allowed.
-    val isInvitesOffGroup: Boolean = false,
-    // Slice 305 other-messages-off marker,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding
-    // as other messages allowed.
-    val isOtherMessagesOffGroup: Boolean = false,
-    // Slice 306 polls-off marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // polls allowed.
-    val isPollsOffGroup: Boolean = false,
-    // Slice 307 info-locked marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // info editable.
-    val isInfoLockedGroup: Boolean = false,
-    // Slice 308 topics-locked marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // topics allowed.
-    val isTopicsLockedGroup: Boolean = false,
-    val isTagEditableGroup: Boolean = false,
-    // Slice 352 secret-chat state, persisted so
-    // the pending/closed warning shows on cold
-    // start before UpdateSecretChat answers.
-    // Default 0 keeps older lines decoding as
-    // unknown or ready.
-    val secretChatState: Int = 0,
-    // Slice 412 secret-chat origin, persisted
-    // for the same cold-start reason. Default
-    // 0 keeps older lines decoding as unknown.
-    val secretChatOrigin: Int = 0,
-    // Slice 431 secret-chat layer, persisted for
-    // the same cold-start reason. Default 0
-    // keeps older lines decoding as unknown.
-    val secretChatLayer: Int = 0,
-    // Slice 353 hidden-members marker, persisted
-    // so it shows on cold start before
-    // UpdateSupergroupFullInfo answers. Default
-    // false keeps older lines decoding as
-    // members visible.
-    val hasHiddenMembers: Boolean = false,
-    // Slice 354 aggressive-anti-spam marker,
-    // persisted so it shows on cold start before
-    // UpdateSupergroupFullInfo answers. Default
-    // false keeps older lines decoding as
-    // ordinary anti-spam.
-    val hasAggressiveAntiSpamEnabled: Boolean = false,
-    // Slice 355 unofficial-app marker, persisted
-    // so it shows on cold start before
-    // UpdateUserFullInfo answers. Default false
-    // keeps older lines decoding as official.
-    val usesUnofficialApp: Boolean = false,
-    // Slice 356 groups-in-common count, persisted
-    // so it shows on cold start before
-    // UpdateUserFullInfo answers. Default 0 keeps
-    // older lines decoding as none known.
-    val groupInCommonCount: Int = 0,
-    // Slice 357 pinned-stories marker,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default false keeps older
-    // lines decoding as no pinned stories.
-    val hasPinnedStories: Boolean = false,
-    // Slice 358 profile gift count,
-    // persisted so it shows on cold start
-    // before a FullInfo update answers.
-    // Default 0 keeps older lines decoding
-    // as none known.
-    val giftCount: Int = 0,
-    // Slice 359 own-boost count, persisted
-    // so it shows on cold start before
-    // UpdateSupergroupFullInfo answers.
-    // Default 0 keeps older lines decoding
-    // as none known.
-    val myBoostCount: Int = 0,
-    // Slice 360 profile-stories marker,
-    // persisted so it shows on cold start
-    // before UpdateUserFullInfo answers.
-    // Default false keeps older lines
-    // decoding as no profile stories.
-    val hasPostedToProfileStories: Boolean = false,
-    // Slice 361 unrestrict-boost count,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default 0 keeps older lines
-    // decoding as none known.
-    val unrestrictBoostCount: Int = 0,
-    // Slice 362 restricted-member count,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default 0 keeps older lines
-    // decoding as none known.
-    val restrictedCount: Int = 0,
-    // Slice 363 banned-member count,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default 0 keeps older lines
-    // decoding as none known.
-    val bannedCount: Int = 0,
-    // Slice 364 administrator count,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default 0 keeps older lines
-    // decoding as none known.
-    val administratorCount: Int = 0,
-    // Slice 365 gift-accepted marker,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default false keeps older
-    // lines decoding as not known.
-    val canSendGift: Boolean = false,
-    // Slice 366 sponsored-messages marker,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default false keeps older
-    // lines decoding as not known.
-    val canHaveSponsoredMessages: Boolean = false,
-    // Slice 367 paid-media-allowed marker,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default false keeps older
-    // lines decoding as not known.
-    val hasPaidMediaAllowed: Boolean = false,
-    // Slice 368 guard-bot marker, persisted
-    // so it shows on cold start before
-    // UpdateSupergroupFullInfo answers.
-    // Default false keeps older lines
-    // decoding as not known.
-    val hasGuardBot: Boolean = false,
-    // Slice 483 primary-invite-link marker,
-    // persisted so it shows on cold start
-    // before the full-info update answers.
-    // Presence only, never the link text.
-    // Default false keeps older lines
-    // decoding as not known.
-    val hasPrimaryInviteLink: Boolean = false,
-    // Slice 512 paid-invite-link marker, cold-start.
-    val hasPaidInviteLink: Boolean = false,
-    // Slice 513 invite-link expiry, cold-start; 0 omitted.
-    val inviteLinkExpirationDate: Int = 0,
-    // Slice 515 expired invite members, cold-start; 0 omitted.
-    val inviteLinkExpiredMemberCount: Int = 0,
-    // Slice 369 in-community marker,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default false keeps older
-    // lines decoding as not known.
-    val isInCommunity: Boolean = false,
-    // Slice 484 hidden-in-community marker,
-    // persisted so it shows on cold start
-    // before UpdateCommunityFullInfo
-    // answers. Default false keeps older
-    // lines decoding as not known.
-    val isHiddenInCommunity: Boolean = false,
-    val communityHistoryHidden: Boolean = false,
-    val communityAddChatRequestCount: Int = 0,
-    val revenueWithdrawalEnabled: Boolean = false,
-    val hasAvailableRevenue: Boolean = false,
-    val hasRevenueBalance: Boolean = false,
-    val hasRevenueTotal: Boolean = false,
-    // Slice 370 upgraded-group marker,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default false keeps older
-    // lines decoding as not known.
-    val wasUpgradedFromBasicGroup: Boolean = false,
-    // Slice 371 can-hide-members marker,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default false keeps older
-    // lines decoding as not known.
-    val canHideMembers: Boolean = false,
-    val basicGroupCreatedByYou: Boolean = false,
-    // Slice 372 can-set-location marker,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default false keeps older
-    // lines decoding as not known.
-    val canSetLocation: Boolean = false,
-    // Slice 373 can-set-sticker-set marker,
-    // persisted so it shows on cold start
-    // before UpdateSupergroupFullInfo
-    // answers. Default false keeps older
-    // lines decoding as not known.
-    val canSetStickerSet: Boolean = false,
-    // Slice 374 can-toggle-anti-spam
-    // marker, persisted so it shows on
-    // cold start before
-    // UpdateSupergroupFullInfo answers.
-    // Default false keeps older lines
-    // decoding as not known.
-    val canToggleAggressiveAntiSpam: Boolean = false,
-    val canGetStatistics: Boolean = false,
-    val canGetRevenueStatistics: Boolean = false,
-    val canGetStarRevenueStatistics: Boolean = false,
-    val canEnablePaidReaction: Boolean = false,
-    // Slice 468 can-enable-paid-messages
-    // marker, cold-start.
-    val canEnablePaidMessages: Boolean = false,
-    // Slice 469 history-visible marker,
-    // cold-start.
-    val historyVisibleToNewMembers: Boolean = false,
-    // Slice 470 group-sticker-set marker,
-    // cold-start.
-    val hasGroupStickerSet: Boolean = false,
-    val setChatBackground: Boolean = false,
-    val hasPersonalChat: Boolean = false,
-    val hasSharedTheme: Boolean = false,
-    val botVerified: Boolean = false,
-    // Slice 494 bot-verification description, cold-start.
-    val botVerificationDescription: String = "",
-    val sponsoredMessagesEnabled: Boolean = false,
-    val voiceNotesRestricted: Boolean = false,
-    val privateForwards: Boolean = false,
-    val privateCalls: Boolean = false,
-    val phonePrivacyException: Boolean = false,
-    val cannotBeCalled: Boolean = false,
-    val memberListUnavailable: Boolean = false,
-    val cannotBeReported: Boolean = false,
-    val noVideoCalls: Boolean = false,
-    val hasProfileAudio: Boolean = false,
-    val hasTonWalletCard: Boolean = false,
-    val hasBusinessInfo: Boolean = false,
-    val hasBusinessStartPage: Boolean = false,
-    // Slice 509 business start-page sticker presence, cold-start.
-    val hasBusinessStartPageSticker: Boolean = false,
-    // Slice 495 business start-page title, cold-start.
-    val businessStartPageTitle: String = "",
-    // Slice 496 business start-page message, cold-start.
-    val businessStartPageMessage: String = "",
-    val hasBusinessOpeningHours: Boolean = false,
-    // Slice 501 business opening-hours interval count, cold-start.
-    val businessOpeningHoursIntervalCount: Int = 0,
-    // Slice 504 business opening-hours days covered, cold-start.
-    val businessOpeningHoursDaysCovered: Int = 0,
-    // Slice 508 business opening-hours weekly open quarter-hours, cold-start.
-    val businessOpeningHoursWeeklyQuarterHours: Int = 0,
-    // Slice 510 business opening-hours time zone id, cold-start.
-    val businessOpeningHoursTimeZoneId: String = "",
-    val hasBusinessLocation: Boolean = false,
-    // Slice 500 business location detail code, cold-start.
-    val businessLocationDetailCode: Int = 0,
-    val hasBusinessGreetingMessage: Boolean = false,
-    // Slice 498 greeting inactivity days, cold-start.
-    val businessGreetingInactivityDays: Int = 0,
-    // Slice 503 business greeting recipients code, cold-start.
-    val businessGreetingRecipientsCode: Int = 0,
-    // Slice 505 business greeting named-chat count, cold-start.
-    val businessGreetingNamedChats: Int = 0,
-    val hasBusinessAwayMessage: Boolean = false,
-    // Slice 497 business away offline-only, cold-start.
-    val businessAwayOfflineOnly: Boolean = false,
-    // Slice 499 business away schedule code, cold-start.
-    val businessAwayScheduleCode: Int = 0,
-    // Slice 502 business away recipients code, cold-start.
-    val businessAwayRecipientsCode: Int = 0,
-    // Slice 506 business away named-chat count, cold-start.
-    val businessAwayNamedChats: Int = 0,
-    // Slice 507 business away custom-window days, cold-start.
-    val businessAwayCustomWindowDays: Int = 0,
-    val hasPublicPhoto: Boolean = false,
-    val hasPersonalPhoto: Boolean = false,
-    val showsGiftButton: Boolean = false,
-    val acceptedGiftTypeMask: Int = 0,
-    val userRatingLevel: Int = 0,
-    val hasCustomEmojiStickerSet: Boolean = false,
-    val mentionAlertsOff: Boolean = false,
-    val pinnedAlertsOff: Boolean = false,
-    val storiesMuted: Boolean = false,
-    val previewHidden: Boolean = false,
-    val storyPosterHidden: Boolean = false,
-    val hasCustomStorySound: Boolean = false,
-    val hasCustomSound: Boolean = false,
-    val muteUntilEpochSeconds: Long = 0L,
-    val birthdateCode: Int = 0,
-    val mainProfileTabState: Int = 0,
-    // Slice 309 scam/fake warning marker,
-    // persisted so the warning shows on cold
-    // start before GetSupergroup answers.
-    // Default 0 keeps older lines decoding as
-    // unmarked.
     val verificationWarningState: Int = 0,
-    // Slice 310 restriction marker, persisted
-    // for the same cold-start reason. Default
-    // 0 keeps older lines decoding as
-    // unrestricted.
     val restrictionState: Int = 0,
-    // Slice 311 paid-messages cost, persisted
-    // for the same cold-start reason. Default
-    // 0 keeps older lines decoding as free.
     val paidMessageStarCount: Long = 0L,
-    // Slice 464 incoming paid-message price,
-    // persisted for the same cold-start
-    // reason. Default 0 keeps older lines
-    // decoding as unknown/free.
-    val incomingPaidMessageStarCount: Long = 0L,
-    // Slice 312 automatic-translation flag,
-    // persisted for the same cold-start
-    // reason. Default false keeps older lines
-    // decoding as not auto-translated.
-    val hasAutomaticTranslation: Boolean = false,
-    // Slice 313 linked-discussion flag,
-    // persisted for the same cold-start
-    // reason. Default false keeps older lines
-    // decoding as no linked chat.
-    val hasLinkedChat: Boolean = false,
-    // Slice 314 join-by-request flag,
-    // persisted for the same cold-start
-    // reason. Default false keeps older lines
-    // decoding as instant join.
-    val joinByRequest: Boolean = false,
-    // Slice 315 join-to-send flag, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // send-without-joining.
-    val joinToSendMessages: Boolean = false,
-    // Slice 316 location-group flag, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as an
-    // ordinary group.
-    val hasLocation: Boolean = false,
-    // Slice 317 direct-messages-group flag,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding
-    // as an ordinary group.
-    val isDirectMessagesGroup: Boolean = false,
-    // Slice 318 broadcast-group flag, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as an
-    // ordinary group.
-    val isBroadcastGroup: Boolean = false,
-    // Slice 319 has-direct-messages flag,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding
-    // as no direct messages group.
-    val hasDirectMessagesGroup: Boolean = false,
-    // Slice 321 forum-tabs flag, persisted for
-    // the same cold-start reason. Default false
-    // keeps older lines decoding as no forum tabs.
-    val hasForumTabs: Boolean = false,
-    // Slice 322 administered-direct-messages
-    // flag, persisted for the same cold-start
-    // reason. Default false keeps older lines
-    // decoding as not administered.
-    val isAdministeredDirectMessagesGroup: Boolean = false,
-    // Slice 323 signed-posts flag, persisted for
-    // the same cold-start reason. Default false
-    // keeps older lines decoding as unsigned.
-    val signMessages: Boolean = false,
-    // Slice 324 sender-names flag, persisted for
-    // the same cold-start reason. Default false
-    // keeps older lines decoding as unnamed.
-    val showMessageSender: Boolean = false,
-    // Slice 325 forum-sidebar flag, persisted for
-    // the same cold-start reason. Default false
-    // keeps older lines decoding as no sidebar.
-    val hasForumSidebar: Boolean = false,
-    // Slice 326 slow-mode flag, persisted for
-    // the same cold-start reason. Default false
-    // keeps older lines decoding as no slow mode.
-    val isSlowModeEnabled: Boolean = false,
-    // Slice 327 boost level, persisted for the
-    // same cold-start reason. Default 0 keeps
-    // older lines decoding as unboosted.
-    val boostLevel: Int = 0,
-    // Slice 328 member count, persisted for the
-    // same cold-start reason. Default 0 keeps
-    // older lines decoding as unknown size.
-    val memberCount: Int = 0,
-    // Slice 329 creation date, persisted for the
-    // same cold-start reason. Default 0 keeps
-    // older lines decoding as unknown date.
-    val supergroupCreatedDate: Int = 0,
-    // Slice 330 own-role state, persisted for the
-    // same cold-start reason. Default 0 keeps
-    // older lines decoding as plain member.
-    val myRoleState: Int = 0,
-    // Slice 516 membership-end, cold-start; 0 = permanent/unknown.
-    val myMemberUntilDate: Int = 0,
-    // Slice 350 basic-group state, persisted
-    // for the same cold-start reason. Default
-    // 0 keeps older lines decoding as active.
-    val basicGroupState: Int = 0,
-    // Slice 331 public username, persisted for
-    // the same cold-start reason. Default ""
-    // keeps older lines decoding as private.
-    val publicUsername: String = "",
-    // Slice 460 collectible-username flag, cold-start.
-    val hasCollectibleUsername: Boolean = false,
-    // Slice 461 disabled-username flag, cold-start.
-    val hasDisabledUsername: Boolean = false,
-    // Slice 462 secondary-username flag, cold-start.
-    val hasSecondaryUsername: Boolean = false,
-    // Slice 463 bot-verification-icon flag, cold-start.
-    val hasBotVerificationIcon: Boolean = false,
-    // Slice 348 user language tag, persisted
-    // for the same cold-start reason. Default
-    // "" keeps older lines decoding as unknown.
-    val userLanguageCode: String = "",
-    // Slice 333 close-friend flag, persisted for
-    // the same cold-start reason. Default false
-    // keeps older lines decoding as not close.
-    val isCloseFriend: Boolean = false,
-    // Slice 334 restricts-new-chats flag, persisted
-    // for the same cold-start reason. Default false
-    // keeps older lines decoding as unrestricted.
-    val restrictsNewChats: Boolean = false,
-    // Slice 335 support-account flag, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // ordinary users.
-    val isSupport: Boolean = false,
-    // Slice 336 mutual-contact flag, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // non-mutual.
-    val isMutualContact: Boolean = false,
-    // Slice 338 contact flag, persisted for the
-    // same cold-start reason. Default false keeps
-    // older lines decoding as non-contact.
-    val isContact: Boolean = false,
-    // Slice 339 inaccessible-user flag, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // accessible.
     val isInaccessibleUser: Boolean = false,
-    // Slice 340 attachment-menu flag, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as not
-    // added to the attachment menu.
-    val addedToAttachmentMenu: Boolean = false,
-    // Slice 341 deleted-account flag, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as not
-    // deleted.
     val isDeletedAccount: Boolean = false,
-    // Slice 343 verified flag, persisted for
-    // the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // unverified.
-    val isVerified: Boolean = false,
-    // Slice 344 bot flag, persisted for the same
-    // cold-start reason. Default false keeps
-    // older lines decoding as not a bot.
-    val isBot: Boolean = false,
-    // Slice 413 bot group-read marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // unknown or privacy mode on.
-    val botReadsAllGroupMessages: Boolean = false,
-    // Slice 414 bot group-join marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // unknown or direct chat only.
-    val botCanJoinGroups: Boolean = false,
-    // Slice 415 bot location marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // unknown or no location needed.
-    val botNeedsLocation: Boolean = false,
-    // Slice 416 bot business-connect marker,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding as
-    // unknown or no business connection.
-    val botConnectsToBusiness: Boolean = false,
-    // Slice 417 bot manage-bots marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // unknown or cannot manage bots.
-    val botCanManageBots: Boolean = false,
-    // Slice 418 bot topics marker, persisted
-    // for the same cold-start reason. Default
-    // false keeps older lines decoding as
-    // unknown or no topics.
-    val botHasTopics: Boolean = false,
-    // Slice 419 bot topic-creation marker,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding as
-    // unknown or topic creation not allowed.
-    val botAllowsTopicCreation: Boolean = false,
-    // Slice 420 bot guard marker, persisted for
-    // the same cold-start reason. Default false
-    // keeps older lines decoding as unknown or
-    // not a guard.
-    val botIsGuard: Boolean = false,
-    // Slice 421 bot guest-queries marker,
-    // persisted for the same cold-start reason.
-    // Default false keeps older lines decoding
-    // as unknown or no guest queries.
-    val botSupportsGuestQueries: Boolean = false,
-    // Slice 422 bot attachment-menu-capability
-    // marker, persisted for the same cold-start
-    // reason. Default false keeps older lines
-    // decoding as unknown or cannot be added.
-    val botCanJoinAttachmentMenu: Boolean = false,
-    // Slice 423 bot topic-sidebar marker,
-    // persisted for the same cold-start
-    // reason. Default false keeps older lines
-    // decoding as unknown or no topic sidebar.
-    val botHasTopicSidebar: Boolean = false,
-    // Slice 424 bot active-user count,
-    // persisted for the same cold-start
-    // reason. Default 0 keeps older lines
-    // decoding as unknown or no users.
-    val botActiveUserCount: Int = 0,
-    // Slice 426 bot inline-query placeholder,
-    // persisted for the same cold-start
-    // reason. Default empty keeps older lines
-    // decoding as unknown or no placeholder.
-    val botInlinePlaceholder: String = "",
-    // Slice 427 bot privacy-policy URL,
-    // persisted for the same cold-start
-    // reason. Default empty keeps older lines
-    // decoding as unknown or no policy.
-    val botPrivacyPolicyUrl: String = "",
-    // Slice 428 manager-bot marker, cold-start.
-    val botHasManager: Boolean = false,
-    // Slice 429 maximum-rating marker, cold-start.
-    val ratingAtMaximumLevel: Boolean = false,
-    // Slice 430 pending-rating level, cold-start.
-    val pendingRatingLevel: Int = 0,
-    // Slice 466 pending-rating date, cold-start.
-    val pendingRatingDate: Int = 0,
-    // Slice 492 rating progress percent, cold-start.
-    val ratingProgressPercent: Int = 0,
-    // Slice 467 your-note marker, cold-start.
-    val hasUserNote: Boolean = false,
-    // Slice 433 bot media-previews marker, cold-start.
-    val botHasMediaPreviews: Boolean = false,
-    // Slice 434 bot emoji-status marker, cold-start.
-    val botCanManageEmojiStatus: Boolean = false,
-    // Slice 435 bot menu-button marker, cold-start.
-    val botHasMenuButton: Boolean = false,
-    // Slice 436 bot affiliate-program marker, cold-start.
-    val botHasAffiliateProgram: Boolean = false,
-    // Slice 437 bot can-verify marker, cold-start.
-    val botCanVerifyAccounts: Boolean = false,
-    // Slice 511 bot verification-description marker, cold-start.
-    val botCanSetVerificationDescription: Boolean = false,
-    // Slice 438 bot group-admin-rights marker, cold-start.
-    val botGroupAdminRights: Boolean = false,
-    // Slice 439 bot channel-admin-rights marker, cold-start.
-    val botChannelAdminRights: Boolean = false,
-    // Slice 440 bot-you-can-edit marker, cold-start.
-    val botCanEdit: Boolean = false,
-    // Slice 441 bot short description, cold-start.
-    val botShortDescription: String = "",
-    // Slice 442 bot command count, cold-start.
-    val botCommandCount: Int = 0,
-    // Slice 443 bot long description, cold-start.
-    val botDescription: String = "",
-    // Slice 444 bot description-photo, cold-start.
-    val botHasDescriptionPhoto: Boolean = false,
-    // Slice 445 bot description-animation, cold-start.
-    val botHasDescriptionAnimation: Boolean = false,
-    // Slice 446 bot revenue statistics, cold-start.
-    val botRevenueStatistics: Boolean = false,
-    // Slice 447 bot web app colors, cold-start.
-    val botHasWebAppColors: Boolean = false,
-    // Slice 448 animated chat photo, cold-start.
-    val hasAnimatedChatPhoto: Boolean = false,
-    // Slice 465 photo set by you, cold-start.
-    val photoByYou: Boolean = false,
-    // Slice 449 business bot paused, cold-start.
-    val businessBotPaused: Boolean = false,
-    // Slice 459 business bot can't reply, cold-start.
-    val businessBotCannotReply: Boolean = false,
-    // Slice 450 AI compose fix-text, cold-start.
-    val textCompositionFixText: Boolean = false,
-    // Slice 451 AI compose add-emojis, cold-start.
-    val textCompositionAddEmojis: Boolean = false,
-    // Slice 452 AI compose translate-to, cold-start.
-    val aiTranslateLanguage: String = "",
-    // Slice 458 AI compose style, cold-start.
-    val aiStyleName: String = "",
+    val secondaryMetadata: ChatSecondaryMetadata? = null,
 ) {
-    // Slice 514: the five separately stored
-    // botInfo flags as the packed ChatModel mask.
-    private fun packedBotInfoState(): Int =
-        BotInfoStateLabel.stateOf(
-            botHasMediaPreviews,
-            botCanManageEmojiStatus,
-            botHasMenuButton,
-            botHasAffiliateProgram,
-            botCanVerifyAccounts,
-        )
+    val hasScheduledMessages: Boolean get() = secondaryMetadata?.hasScheduledMessages ?: false
+    val hasProtectedContent: Boolean get() = secondaryMetadata?.hasProtectedContent ?: false
+    val viewAsTopics: Boolean get() = secondaryMetadata?.viewAsTopics ?: false
+    val isTranslatable: Boolean get() = secondaryMetadata?.isTranslatable ?: false
+    val hasWelcomeMessages: Boolean get() = secondaryMetadata?.hasWelcomeMessages ?: false
+    val welcomeMessageCount: Int get() = secondaryMetadata?.welcomeMessageCount ?: 0
+    val defaultDisableNotification: Boolean get() = secondaryMetadata?.defaultDisableNotification ?: false
+    val videoChatState: Int get() = secondaryMetadata?.videoChatState ?: 0
+    val videoChatHasDefaultParticipant: Boolean get() = secondaryMetadata?.videoChatHasDefaultParticipant ?: false
+    val pendingJoinRequestCount: Int get() = secondaryMetadata?.pendingJoinRequestCount ?: 0
+    val hasEmojiStatus: Boolean get() = secondaryMetadata?.hasEmojiStatus ?: false
+    val emojiStatusExpirationDate: Int get() = secondaryMetadata?.emojiStatusExpirationDate ?: 0
+    val hasReplyKeyboard: Boolean get() = secondaryMetadata?.hasReplyKeyboard ?: false
+    val hasGiftColors: Boolean get() = secondaryMetadata?.hasGiftColors ?: false
+    val hasEmojiBackground: Boolean get() = secondaryMetadata?.hasEmojiBackground ?: false
+    val hasProfileAccentColor: Boolean get() = secondaryMetadata?.hasProfileAccentColor ?: false
+    val hasBusinessBotManageBar: Boolean get() = secondaryMetadata?.hasBusinessBotManageBar ?: false
+    val actionBarState: Int get() = secondaryMetadata?.actionBarState ?: 0
+    val hasTextComposition: Boolean get() = secondaryMetadata?.hasTextComposition ?: false
+    val availableReactionsState: Int get() = secondaryMetadata?.availableReactionsState ?: 0
+    val hasMessageSenderChoice: Boolean get() = secondaryMetadata?.hasMessageSenderChoice ?: false
+    val isReadOnlyGroup: Boolean get() = secondaryMetadata?.isReadOnlyGroup ?: false
+    val isTextOnlyGroup: Boolean get() = secondaryMetadata?.isTextOnlyGroup ?: false
+    val isReactionsOffGroup: Boolean get() = secondaryMetadata?.isReactionsOffGroup ?: false
+    val isLinkPreviewsOffGroup: Boolean get() = secondaryMetadata?.isLinkPreviewsOffGroup ?: false
+    val isPinningOffGroup: Boolean get() = secondaryMetadata?.isPinningOffGroup ?: false
+    val isInvitesOffGroup: Boolean get() = secondaryMetadata?.isInvitesOffGroup ?: false
+    val isOtherMessagesOffGroup: Boolean get() = secondaryMetadata?.isOtherMessagesOffGroup ?: false
+    val isPollsOffGroup: Boolean get() = secondaryMetadata?.isPollsOffGroup ?: false
+    val isInfoLockedGroup: Boolean get() = secondaryMetadata?.isInfoLockedGroup ?: false
+    val isTopicsLockedGroup: Boolean get() = secondaryMetadata?.isTopicsLockedGroup ?: false
+    val isTagEditableGroup: Boolean get() = secondaryMetadata?.isTagEditableGroup ?: false
+    val secretChatState: Int get() = secondaryMetadata?.secretChatState ?: 0
+    val secretChatOrigin: Int get() = secondaryMetadata?.secretChatOrigin ?: 0
+    val secretChatLayer: Int get() = secondaryMetadata?.secretChatLayer ?: 0
+    val hasHiddenMembers: Boolean get() = secondaryMetadata?.hasHiddenMembers ?: false
+    val hasAggressiveAntiSpamEnabled: Boolean get() = secondaryMetadata?.hasAggressiveAntiSpamEnabled ?: false
+    val usesUnofficialApp: Boolean get() = secondaryMetadata?.usesUnofficialApp ?: false
+    val groupInCommonCount: Int get() = secondaryMetadata?.groupInCommonCount ?: 0
+    val hasPinnedStories: Boolean get() = secondaryMetadata?.hasPinnedStories ?: false
+    val giftCount: Int get() = secondaryMetadata?.giftCount ?: 0
+    val myBoostCount: Int get() = secondaryMetadata?.myBoostCount ?: 0
+    val hasPostedToProfileStories: Boolean get() = secondaryMetadata?.hasPostedToProfileStories ?: false
+    val unrestrictBoostCount: Int get() = secondaryMetadata?.unrestrictBoostCount ?: 0
+    val restrictedCount: Int get() = secondaryMetadata?.restrictedCount ?: 0
+    val bannedCount: Int get() = secondaryMetadata?.bannedCount ?: 0
+    val administratorCount: Int get() = secondaryMetadata?.administratorCount ?: 0
+    val canSendGift: Boolean get() = secondaryMetadata?.canSendGift ?: false
+    val canHaveSponsoredMessages: Boolean get() = secondaryMetadata?.canHaveSponsoredMessages ?: false
+    val hasPaidMediaAllowed: Boolean get() = secondaryMetadata?.hasPaidMediaAllowed ?: false
+    val hasGuardBot: Boolean get() = secondaryMetadata?.hasGuardBot ?: false
+    val hasPrimaryInviteLink: Boolean get() = secondaryMetadata?.hasPrimaryInviteLink ?: false
+    val hasPaidInviteLink: Boolean get() = secondaryMetadata?.hasPaidInviteLink ?: false
+    val inviteLinkExpirationDate: Int get() = secondaryMetadata?.inviteLinkExpirationDate ?: 0
+    val inviteLinkExpiredMemberCount: Int get() = secondaryMetadata?.inviteLinkExpiredMemberCount ?: 0
+    val isInCommunity: Boolean get() = secondaryMetadata?.isInCommunity ?: false
+    val isHiddenInCommunity: Boolean get() = secondaryMetadata?.isHiddenInCommunity ?: false
+    val communityHistoryHidden: Boolean get() = secondaryMetadata?.communityHistoryHidden ?: false
+    val communityAddChatRequestCount: Int get() = secondaryMetadata?.communityAddChatRequestCount ?: 0
+    val revenueWithdrawalEnabled: Boolean get() = secondaryMetadata?.revenueWithdrawalEnabled ?: false
+    val hasAvailableRevenue: Boolean get() = secondaryMetadata?.hasAvailableRevenue ?: false
+    val hasRevenueBalance: Boolean get() = secondaryMetadata?.hasRevenueBalance ?: false
+    val hasRevenueTotal: Boolean get() = secondaryMetadata?.hasRevenueTotal ?: false
+    val wasUpgradedFromBasicGroup: Boolean get() = secondaryMetadata?.wasUpgradedFromBasicGroup ?: false
+    val canHideMembers: Boolean get() = secondaryMetadata?.canHideMembers ?: false
+    val basicGroupCreatedByYou: Boolean get() = secondaryMetadata?.basicGroupCreatedByYou ?: false
+    val canSetLocation: Boolean get() = secondaryMetadata?.canSetLocation ?: false
+    val canSetStickerSet: Boolean get() = secondaryMetadata?.canSetStickerSet ?: false
+    val canToggleAggressiveAntiSpam: Boolean get() = secondaryMetadata?.canToggleAggressiveAntiSpam ?: false
+    val canGetStatistics: Boolean get() = secondaryMetadata?.canGetStatistics ?: false
+    val canGetRevenueStatistics: Boolean get() = secondaryMetadata?.canGetRevenueStatistics ?: false
+    val canGetStarRevenueStatistics: Boolean get() = secondaryMetadata?.canGetStarRevenueStatistics ?: false
+    val canEnablePaidReaction: Boolean get() = secondaryMetadata?.canEnablePaidReaction ?: false
+    val canEnablePaidMessages: Boolean get() = secondaryMetadata?.canEnablePaidMessages ?: false
+    val historyVisibleToNewMembers: Boolean get() = secondaryMetadata?.historyVisibleToNewMembers ?: false
+    val hasGroupStickerSet: Boolean get() = secondaryMetadata?.hasGroupStickerSet ?: false
+    val setChatBackground: Boolean get() = secondaryMetadata?.setChatBackground ?: false
+    val hasPersonalChat: Boolean get() = secondaryMetadata?.hasPersonalChat ?: false
+    val hasSharedTheme: Boolean get() = secondaryMetadata?.hasSharedTheme ?: false
+    val botVerified: Boolean get() = secondaryMetadata?.botVerified ?: false
+    val botVerificationDescription: String get() = secondaryMetadata?.botVerificationDescription ?: ""
+    val sponsoredMessagesEnabled: Boolean get() = secondaryMetadata?.sponsoredMessagesEnabled ?: false
+    val voiceNotesRestricted: Boolean get() = secondaryMetadata?.voiceNotesRestricted ?: false
+    val privateForwards: Boolean get() = secondaryMetadata?.privateForwards ?: false
+    val privateCalls: Boolean get() = secondaryMetadata?.privateCalls ?: false
+    val phonePrivacyException: Boolean get() = secondaryMetadata?.phonePrivacyException ?: false
+    val cannotBeCalled: Boolean get() = secondaryMetadata?.cannotBeCalled ?: false
+    val memberListUnavailable: Boolean get() = secondaryMetadata?.memberListUnavailable ?: false
+    val cannotBeReported: Boolean get() = secondaryMetadata?.cannotBeReported ?: false
+    val noVideoCalls: Boolean get() = secondaryMetadata?.noVideoCalls ?: false
+    val hasProfileAudio: Boolean get() = secondaryMetadata?.hasProfileAudio ?: false
+    val hasTonWalletCard: Boolean get() = secondaryMetadata?.hasTonWalletCard ?: false
+    val hasBusinessInfo: Boolean get() = secondaryMetadata?.hasBusinessInfo ?: false
+    val hasBusinessStartPage: Boolean get() = secondaryMetadata?.hasBusinessStartPage ?: false
+    val hasBusinessStartPageSticker: Boolean get() = secondaryMetadata?.hasBusinessStartPageSticker ?: false
+    val businessStartPageTitle: String get() = secondaryMetadata?.businessStartPageTitle ?: ""
+    val businessStartPageMessage: String get() = secondaryMetadata?.businessStartPageMessage ?: ""
+    val hasBusinessOpeningHours: Boolean get() = secondaryMetadata?.hasBusinessOpeningHours ?: false
+    val businessOpeningHoursIntervalCount: Int get() = secondaryMetadata?.businessOpeningHoursIntervalCount ?: 0
+    val businessOpeningHoursDaysCovered: Int get() = secondaryMetadata?.businessOpeningHoursDaysCovered ?: 0
+    val businessOpeningHoursWeeklyQuarterHours: Int get() = secondaryMetadata?.businessOpeningHoursWeeklyQuarterHours ?: 0
+    val businessOpeningHoursTimeZoneId: String get() = secondaryMetadata?.businessOpeningHoursTimeZoneId ?: ""
+    val hasBusinessLocation: Boolean get() = secondaryMetadata?.hasBusinessLocation ?: false
+    val businessLocationDetailCode: Int get() = secondaryMetadata?.businessLocationDetailCode ?: 0
+    val hasBusinessGreetingMessage: Boolean get() = secondaryMetadata?.hasBusinessGreetingMessage ?: false
+    val businessGreetingInactivityDays: Int get() = secondaryMetadata?.businessGreetingInactivityDays ?: 0
+    val businessGreetingRecipientsCode: Int get() = secondaryMetadata?.businessGreetingRecipientsCode ?: 0
+    val businessGreetingNamedChats: Int get() = secondaryMetadata?.businessGreetingNamedChats ?: 0
+    val hasBusinessAwayMessage: Boolean get() = secondaryMetadata?.hasBusinessAwayMessage ?: false
+    val businessAwayOfflineOnly: Boolean get() = secondaryMetadata?.businessAwayOfflineOnly ?: false
+    val businessAwayScheduleCode: Int get() = secondaryMetadata?.businessAwayScheduleCode ?: 0
+    val businessAwayRecipientsCode: Int get() = secondaryMetadata?.businessAwayRecipientsCode ?: 0
+    val businessAwayNamedChats: Int get() = secondaryMetadata?.businessAwayNamedChats ?: 0
+    val businessAwayCustomWindowDays: Int get() = secondaryMetadata?.businessAwayCustomWindowDays ?: 0
+    val hasPublicPhoto: Boolean get() = secondaryMetadata?.hasPublicPhoto ?: false
+    val hasPersonalPhoto: Boolean get() = secondaryMetadata?.hasPersonalPhoto ?: false
+    val showsGiftButton: Boolean get() = secondaryMetadata?.showsGiftButton ?: false
+    val acceptedGiftTypeMask: Int get() = secondaryMetadata?.acceptedGiftTypeMask ?: 0
+    val userRatingLevel: Int get() = secondaryMetadata?.userRatingLevel ?: 0
+    val hasCustomEmojiStickerSet: Boolean get() = secondaryMetadata?.hasCustomEmojiStickerSet ?: false
+    val mentionAlertsOff: Boolean get() = secondaryMetadata?.mentionAlertsOff ?: false
+    val pinnedAlertsOff: Boolean get() = secondaryMetadata?.pinnedAlertsOff ?: false
+    val storiesMuted: Boolean get() = secondaryMetadata?.storiesMuted ?: false
+    val previewHidden: Boolean get() = secondaryMetadata?.previewHidden ?: false
+    val storyPosterHidden: Boolean get() = secondaryMetadata?.storyPosterHidden ?: false
+    val hasCustomStorySound: Boolean get() = secondaryMetadata?.hasCustomStorySound ?: false
+    val hasCustomSound: Boolean get() = secondaryMetadata?.hasCustomSound ?: false
+    val muteUntilEpochSeconds: Long get() = secondaryMetadata?.muteUntilEpochSeconds ?: 0L
+    val birthdateCode: Int get() = secondaryMetadata?.birthdateCode ?: 0
+    val mainProfileTabState: Int get() = secondaryMetadata?.mainProfileTabState ?: 0
+    val incomingPaidMessageStarCount: Long get() = secondaryMetadata?.incomingPaidMessageStarCount ?: 0L
+    val hasAutomaticTranslation: Boolean get() = secondaryMetadata?.hasAutomaticTranslation ?: false
+    val hasLinkedChat: Boolean get() = secondaryMetadata?.hasLinkedChat ?: false
+    val joinByRequest: Boolean get() = secondaryMetadata?.joinByRequest ?: false
+    val joinToSendMessages: Boolean get() = secondaryMetadata?.joinToSendMessages ?: false
+    val hasLocation: Boolean get() = secondaryMetadata?.hasLocation ?: false
+    val isDirectMessagesGroup: Boolean get() = secondaryMetadata?.isDirectMessagesGroup ?: false
+    val isBroadcastGroup: Boolean get() = secondaryMetadata?.isBroadcastGroup ?: false
+    val hasDirectMessagesGroup: Boolean get() = secondaryMetadata?.hasDirectMessagesGroup ?: false
+    val hasForumTabs: Boolean get() = secondaryMetadata?.hasForumTabs ?: false
+    val isAdministeredDirectMessagesGroup: Boolean get() = secondaryMetadata?.isAdministeredDirectMessagesGroup ?: false
+    val signMessages: Boolean get() = secondaryMetadata?.signMessages ?: false
+    val showMessageSender: Boolean get() = secondaryMetadata?.showMessageSender ?: false
+    val hasForumSidebar: Boolean get() = secondaryMetadata?.hasForumSidebar ?: false
+    val isSlowModeEnabled: Boolean get() = secondaryMetadata?.isSlowModeEnabled ?: false
+    val boostLevel: Int get() = secondaryMetadata?.boostLevel ?: 0
+    val memberCount: Int get() = secondaryMetadata?.memberCount ?: 0
+    val supergroupCreatedDate: Int get() = secondaryMetadata?.supergroupCreatedDate ?: 0
+    val myRoleState: Int get() = secondaryMetadata?.myRoleState ?: 0
+    val myMemberUntilDate: Int get() = secondaryMetadata?.myMemberUntilDate ?: 0
+    val basicGroupState: Int get() = secondaryMetadata?.basicGroupState ?: 0
+    val publicUsername: String get() = secondaryMetadata?.publicUsername ?: ""
+    val hasCollectibleUsername: Boolean get() = secondaryMetadata?.hasCollectibleUsername ?: false
+    val hasDisabledUsername: Boolean get() = secondaryMetadata?.hasDisabledUsername ?: false
+    val hasSecondaryUsername: Boolean get() = secondaryMetadata?.hasSecondaryUsername ?: false
+    val hasBotVerificationIcon: Boolean get() = secondaryMetadata?.hasBotVerificationIcon ?: false
+    val userLanguageCode: String get() = secondaryMetadata?.userLanguageCode ?: ""
+    val isCloseFriend: Boolean get() = secondaryMetadata?.isCloseFriend ?: false
+    val restrictsNewChats: Boolean get() = secondaryMetadata?.restrictsNewChats ?: false
+    val isSupport: Boolean get() = secondaryMetadata?.isSupport ?: false
+    val isMutualContact: Boolean get() = secondaryMetadata?.isMutualContact ?: false
+    val isContact: Boolean get() = secondaryMetadata?.isContact ?: false
+    val addedToAttachmentMenu: Boolean get() = secondaryMetadata?.addedToAttachmentMenu ?: false
+    val isVerified: Boolean get() = secondaryMetadata?.isVerified ?: false
+    val isBot: Boolean get() = secondaryMetadata?.isBot ?: false
+    val botReadsAllGroupMessages: Boolean get() = secondaryMetadata?.botReadsAllGroupMessages ?: false
+    val botCanJoinGroups: Boolean get() = secondaryMetadata?.botCanJoinGroups ?: false
+    val botNeedsLocation: Boolean get() = secondaryMetadata?.botNeedsLocation ?: false
+    val botConnectsToBusiness: Boolean get() = secondaryMetadata?.botConnectsToBusiness ?: false
+    val botCanManageBots: Boolean get() = secondaryMetadata?.botCanManageBots ?: false
+    val botHasTopics: Boolean get() = secondaryMetadata?.botHasTopics ?: false
+    val botAllowsTopicCreation: Boolean get() = secondaryMetadata?.botAllowsTopicCreation ?: false
+    val botIsGuard: Boolean get() = secondaryMetadata?.botIsGuard ?: false
+    val botSupportsGuestQueries: Boolean get() = secondaryMetadata?.botSupportsGuestQueries ?: false
+    val botCanJoinAttachmentMenu: Boolean get() = secondaryMetadata?.botCanJoinAttachmentMenu ?: false
+    val botHasTopicSidebar: Boolean get() = secondaryMetadata?.botHasTopicSidebar ?: false
+    val botActiveUserCount: Int get() = secondaryMetadata?.botActiveUserCount ?: 0
+    val botInlinePlaceholder: String get() = secondaryMetadata?.botInlinePlaceholder ?: ""
+    val botPrivacyPolicyUrl: String get() = secondaryMetadata?.botPrivacyPolicyUrl ?: ""
+    val botHasManager: Boolean get() = secondaryMetadata?.botHasManager ?: false
+    val ratingAtMaximumLevel: Boolean get() = secondaryMetadata?.ratingAtMaximumLevel ?: false
+    val pendingRatingLevel: Int get() = secondaryMetadata?.pendingRatingLevel ?: 0
+    val pendingRatingDate: Int get() = secondaryMetadata?.pendingRatingDate ?: 0
+    val ratingProgressPercent: Int get() = secondaryMetadata?.ratingProgressPercent ?: 0
+    val hasUserNote: Boolean get() = secondaryMetadata?.hasUserNote ?: false
+    val botHasMediaPreviews: Boolean get() = secondaryMetadata?.botHasMediaPreviews ?: false
+    val botCanManageEmojiStatus: Boolean get() = secondaryMetadata?.botCanManageEmojiStatus ?: false
+    val botHasMenuButton: Boolean get() = secondaryMetadata?.botHasMenuButton ?: false
+    val botHasAffiliateProgram: Boolean get() = secondaryMetadata?.botHasAffiliateProgram ?: false
+    val botCanVerifyAccounts: Boolean get() = secondaryMetadata?.botCanVerifyAccounts ?: false
+    val botCanSetVerificationDescription: Boolean get() = secondaryMetadata?.botCanSetVerificationDescription ?: false
+    val botGroupAdminRights: Boolean get() = secondaryMetadata?.botGroupAdminRights ?: false
+    val botChannelAdminRights: Boolean get() = secondaryMetadata?.botChannelAdminRights ?: false
+    val botCanEdit: Boolean get() = secondaryMetadata?.botCanEdit ?: false
+    val botShortDescription: String get() = secondaryMetadata?.botShortDescription ?: ""
+    val botCommandCount: Int get() = secondaryMetadata?.botCommandCount ?: 0
+    val botDescription: String get() = secondaryMetadata?.botDescription ?: ""
+    val botHasDescriptionPhoto: Boolean get() = secondaryMetadata?.botHasDescriptionPhoto ?: false
+    val botHasDescriptionAnimation: Boolean get() = secondaryMetadata?.botHasDescriptionAnimation ?: false
+    val botRevenueStatistics: Boolean get() = secondaryMetadata?.botRevenueStatistics ?: false
+    val botHasWebAppColors: Boolean get() = secondaryMetadata?.botHasWebAppColors ?: false
+    val hasAnimatedChatPhoto: Boolean get() = secondaryMetadata?.hasAnimatedChatPhoto ?: false
+    val photoByYou: Boolean get() = secondaryMetadata?.photoByYou ?: false
+    val businessBotPaused: Boolean get() = secondaryMetadata?.businessBotPaused ?: false
+    val businessBotCannotReply: Boolean get() = secondaryMetadata?.businessBotCannotReply ?: false
+    val textCompositionFixText: Boolean get() = secondaryMetadata?.textCompositionFixText ?: false
+    val textCompositionAddEmojis: Boolean get() = secondaryMetadata?.textCompositionAddEmojis ?: false
+    val aiTranslateLanguage: String get() = secondaryMetadata?.aiTranslateLanguage ?: ""
+    val aiStyleName: String get() = secondaryMetadata?.aiStyleName ?: ""
 
     fun toModel(): ChatModel =
         ChatModel(
-            id = id, title = title, botVerificationDescription = botVerificationDescription, businessStartPageTitle = businessStartPageTitle,
-            lastMessage = lastMessage, businessStartPageMessage = businessStartPageMessage, time = time,
-            businessOpeningHoursState =
-                BusinessOpeningHoursLabel.stateOf(
-                    hasBusinessOpeningHours,
-                    businessOpeningHoursIntervalCount,
-                    businessOpeningHoursDaysCovered,
-                    businessOpeningHoursWeeklyQuarterHours,
-                ),
-            businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation, businessLocationDetailCode), unreadCount = unreadCount,
-            businessGreetingState =
-                BusinessGreetingLabel.stateOf(
-                    hasBusinessGreetingMessage,
-                    businessGreetingInactivityDays,
-                    businessGreetingRecipientsCode,
-                    businessGreetingNamedChats,
-                ),
-            chatType = chatType, ratingProgressPercent = ratingProgressPercent, avatarLetters = avatarLetters, isPinned = isPinned,
-            businessAwayState =
-                BusinessAwayMessageLabel.stateOf(
-                    hasBusinessAwayMessage,
-                    businessAwayOfflineOnly,
-                    businessAwayScheduleCode,
-                    businessAwayRecipientsCode,
-                    businessAwayNamedChats,
-                    businessAwayCustomWindowDays,
-                ),
-            hasPrimaryInviteLink = hasPrimaryInviteLink, hasPaidInviteLink = hasPaidInviteLink, inviteLinkExpirationDate = inviteLinkExpirationDate,
-            inviteLinkExpiredMemberCount = inviteLinkExpiredMemberCount,
-            isHiddenInCommunity = isHiddenInCommunity, avatarFileId = avatarFileId, communityHistoryHidden = communityHistoryHidden,
-            communityAddChatRequestCount = communityAddChatRequestCount, isMuted = isMuted, draftText = draftText,
-            revenueState = RevenueStateLabel.stateOf(revenueWithdrawalEnabled, hasAvailableRevenue, hasRevenueBalance, hasRevenueTotal),
-            botCanSetVerificationDescription = botCanSetVerificationDescription, pinnedMessageIds = pinnedMessageIds,
-            basicGroupCreatedByYou = basicGroupCreatedByYou, isArchived = isArchived, folderName = folderName, folderPositions = folderPositions,
-            order = order, incomingPaidMessageStarCount = incomingPaidMessageStarCount, lastMessageDate = lastMessageDate, lastMessageId = lastMessageId,
-            isMarkedUnread = isMarkedUnread, avatarPath = avatarPath, businessOpeningHoursTimeZoneId = businessOpeningHoursTimeZoneId,
-            unreadMentionCount = unreadMentionCount, unreadReactionCount = unreadReactionCount, unreadPollVoteCount = unreadPollVoteCount,
-            hasScheduledMessages = hasScheduledMessages, hasProtectedContent = hasProtectedContent, viewAsTopics = viewAsTopics,
-            isTranslatable = isTranslatable, hasWelcomeMessages = hasWelcomeMessages, welcomeMessageCount = welcomeMessageCount,
-            defaultDisableNotification = defaultDisableNotification, blockListState = blockListState,
-            videoChatState = videoChatState, videoChatHasDefaultParticipant = videoChatHasDefaultParticipant,
-            pendingJoinRequestCount = pendingJoinRequestCount, hasEmojiStatus = hasEmojiStatus, emojiStatusExpirationDate = emojiStatusExpirationDate,
-            hasReplyKeyboard = hasReplyKeyboard, hasGiftColors = hasGiftColors, hasProfileAccentColor = hasProfileAccentColor,
-            hasEmojiBackground = hasEmojiBackground, hasBusinessBotManageBar = hasBusinessBotManageBar, actionBarState = actionBarState,
-            hasTextComposition = hasTextComposition, textCompositionFixText = textCompositionFixText,
-            availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis, aiTranslateLanguage = aiTranslateLanguage,
-            aiStyleName = aiStyleName, hasMessageSenderChoice = hasMessageSenderChoice, isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
-            isTextOnlyGroup = isTextOnlyGroup, isReactionsOffGroup = isReactionsOffGroup, isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
-            isPinningOffGroup = isPinningOffGroup, isInvitesOffGroup = isInvitesOffGroup, isOtherMessagesOffGroup = isOtherMessagesOffGroup,
-            isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
-            isInfoLockedGroup = isInfoLockedGroup, botHasWebAppColors = botHasWebAppColors,
-            isTopicsLockedGroup = isTopicsLockedGroup, hasAnimatedChatPhoto = hasAnimatedChatPhoto, businessBotPaused = businessBotPaused,
-            isTagEditableGroup = isTagEditableGroup, businessBotCannotReply = businessBotCannotReply,
-            secretChatState = secretChatState, secretChatOrigin = secretChatOrigin, secretChatLayer = secretChatLayer,
-            hasHiddenMembers = hasHiddenMembers, canHideMembers = canHideMembers, canSetLocation = canSetLocation, canSetStickerSet = canSetStickerSet,
-            hasAggressiveAntiSpamEnabled = hasAggressiveAntiSpamEnabled,
-            usesUnofficialApp = usesUnofficialApp, canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam, canGetStatistics = canGetStatistics,
-            groupInCommonCount = groupInCommonCount, canGetRevenueStatistics = canGetRevenueStatistics,
-            hasPinnedStories = hasPinnedStories, canGetStarRevenueStatistics = canGetStarRevenueStatistics, canEnablePaidReaction = canEnablePaidReaction,
-            giftCount = giftCount, myBoostCount = myBoostCount, setChatBackground = setChatBackground, hasPersonalChat = hasPersonalChat,
-            hasPostedToProfileStories = hasPostedToProfileStories, hasSharedTheme = hasSharedTheme, sponsoredMessagesEnabled = sponsoredMessagesEnabled,
-            unrestrictBoostCount = unrestrictBoostCount, canSendGift = canSendGift, botVerified = botVerified, acceptedGiftTypeMask = acceptedGiftTypeMask,
-            restrictedCount = restrictedCount, bannedCount = bannedCount, administratorCount = administratorCount,
-            verificationWarningState = verificationWarningState, canHaveSponsoredMessages = canHaveSponsoredMessages,
-            restrictionState = restrictionState, hasPaidMediaAllowed = hasPaidMediaAllowed, showsGiftButton = showsGiftButton,
-            paidMessageStarCount = paidMessageStarCount, hasGuardBot = hasGuardBot, hasTonWalletCard = hasTonWalletCard,
-            businessInfoState = BusinessInfoLabel.stateOf(hasBusinessInfo, hasBusinessStartPage, hasBusinessStartPageSticker),
-            hasAutomaticTranslation = hasAutomaticTranslation, isInCommunity = isInCommunity, hasPublicPhoto = hasPublicPhoto,
-            hasLinkedChat = hasLinkedChat, wasUpgradedFromBasicGroup = wasUpgradedFromBasicGroup, hasPersonalPhoto = hasPersonalPhoto,
-            joinByRequest = joinByRequest, mainProfileTabState = mainProfileTabState, voiceNotesRestricted = voiceNotesRestricted,
-            joinToSendMessages = joinToSendMessages, privateForwards = privateForwards, privateCalls = privateCalls,
-            hasLocation = hasLocation, phonePrivacyException = phonePrivacyException, cannotBeCalled = cannotBeCalled,
-            isDirectMessagesGroup = isDirectMessagesGroup, memberListUnavailable = memberListUnavailable, userRatingLevel = userRatingLevel,
-            isBroadcastGroup = isBroadcastGroup, cannotBeReported = cannotBeReported, noVideoCalls = noVideoCalls, hasProfileAudio = hasProfileAudio,
-            hasDirectMessagesGroup = hasDirectMessagesGroup, hasCustomEmojiStickerSet = hasCustomEmojiStickerSet,
-            hasForumTabs = hasForumTabs, mentionAlertsOff = mentionAlertsOff, pinnedAlertsOff = pinnedAlertsOff, storiesMuted = storiesMuted,
-            isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup, previewHidden = previewHidden,
-            signMessages = signMessages, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound, hasCustomSound = hasCustomSound,
-            showMessageSender = showMessageSender, muteUntilEpochSeconds = muteUntilEpochSeconds,
-            hasForumSidebar = hasForumSidebar, birthdateCode = birthdateCode, pendingRatingDate = pendingRatingDate, hasUserNote = hasUserNote,
-            isSlowModeEnabled = isSlowModeEnabled, botHasDescriptionPhoto = botHasDescriptionPhoto, botHasDescriptionAnimation = botHasDescriptionAnimation,
-            boostLevel = boostLevel, botHasManager = botHasManager, ratingAtMaximumLevel = ratingAtMaximumLevel, pendingRatingLevel = pendingRatingLevel,
-            memberCount = memberCount, botInfoState = packedBotInfoState(), botGroupAdminRights = botGroupAdminRights,
-            supergroupCreatedDate = supergroupCreatedDate, myRoleState = myRoleState, myMemberUntilDate = myMemberUntilDate, basicGroupState = basicGroupState,
-            publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername, botInlinePlaceholder = botInlinePlaceholder,
-            hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername, hasBotVerificationIcon = hasBotVerificationIcon,
-            userLanguageCode = userLanguageCode, canEnablePaidMessages = canEnablePaidMessages, historyVisibleToNewMembers = historyVisibleToNewMembers,
-            isCloseFriend = isCloseFriend, botChannelAdminRights = botChannelAdminRights, botCanEdit = botCanEdit, botShortDescription = botShortDescription,
-            restrictsNewChats = restrictsNewChats, botCommandCount = botCommandCount, botDescription = botDescription,
-            isSupport = isSupport, botCanJoinAttachmentMenu = botCanJoinAttachmentMenu, hasGroupStickerSet = hasGroupStickerSet,
-            isMutualContact = isMutualContact, botHasTopicSidebar = botHasTopicSidebar, botActiveUserCount = botActiveUserCount,
-            isContact = isContact, botCanManageBots = botCanManageBots, botHasTopics = botHasTopics,
-            isInaccessibleUser = isInaccessibleUser, botAllowsTopicCreation = botAllowsTopicCreation, botIsGuard = botIsGuard,
-            addedToAttachmentMenu = addedToAttachmentMenu, botSupportsGuestQueries = botSupportsGuestQueries,
-            isDeletedAccount = isDeletedAccount, botPrivacyPolicyUrl = botPrivacyPolicyUrl,
-            isVerified = isVerified, botCanJoinGroups = botCanJoinGroups, botConnectsToBusiness = botConnectsToBusiness,
-            isBot = isBot, botReadsAllGroupMessages = botReadsAllGroupMessages, botNeedsLocation = botNeedsLocation,
+            id = id,
+            title = title,
+            lastMessage = lastMessage,
+            time = time,
+            unreadCount = unreadCount,
+            chatType = chatType,
+            avatarLetters = avatarLetters,
+            isPinned = isPinned,
+            isMuted = isMuted,
+            draftText = draftText,
+            pinnedMessageIds = pinnedMessageIds,
+            isArchived = isArchived,
+            folderName = folderName,
+            order = order,
+            lastMessageDate = lastMessageDate,
+            lastMessageId = lastMessageId,
+            isMarkedUnread = isMarkedUnread,
+            avatarPath = avatarPath,
+            avatarFileId = avatarFileId,
+            folderPositions = folderPositions,
+            unreadMentionCount = unreadMentionCount,
+            unreadReactionCount = unreadReactionCount,
+            unreadPollVoteCount = unreadPollVoteCount,
+            blockListState = blockListState,
+            verificationWarningState = verificationWarningState,
+            restrictionState = restrictionState,
+            paidMessageStarCount = paidMessageStarCount,
+            isInaccessibleUser = isInaccessibleUser,
+            isDeletedAccount = isDeletedAccount,
+            secondaryMetadata = secondaryMetadata?.orNullIfEmpty(),
         )
 
     companion object {
         fun fromModel(model: ChatModel): CachedChat =
             CachedChat(
-                id = model.id, botRevenueStatistics = model.botRevenueStatistics, title = model.title, botHasWebAppColors = model.botHasWebAppColors,
-                lastMessage = model.lastMessage, hasAnimatedChatPhoto = model.hasAnimatedChatPhoto, businessBotPaused = model.businessBotPaused,
-                time = model.time, businessBotCannotReply = model.businessBotCannotReply, avatarFileId = model.avatarFileId, hasUserNote = model.hasUserNote,
-                unreadCount = model.unreadCount, hasDisabledUsername = model.hasDisabledUsername, hasSecondaryUsername = model.hasSecondaryUsername,
-                hasBotVerificationIcon = model.hasBotVerificationIcon, incomingPaidMessageStarCount = model.incomingPaidMessageStarCount,
-                chatType = model.chatType, avatarLetters = model.avatarLetters, isPinned = model.isPinned, photoByYou = model.photoByYou,
-                isMuted = model.isMuted, historyVisibleToNewMembers = model.historyVisibleToNewMembers,
-                draftText = model.draftText, hasGroupStickerSet = model.hasGroupStickerSet, pinnedMessageIds = model.pinnedMessageIds,
-                botVerificationDescription = model.botVerificationDescription, isArchived = model.isArchived, acceptedGiftTypeMask = model.acceptedGiftTypeMask,
-                folderName = model.folderName, hasPrimaryInviteLink = model.hasPrimaryInviteLink, isHiddenInCommunity = model.isHiddenInCommunity,
-                order = model.order, hasBusinessOpeningHours = model.hasBusinessOpeningHours, hasBusinessLocation = model.hasBusinessLocation,
-                businessOpeningHoursIntervalCount = model.businessOpeningHoursIntervalCount,
-                businessOpeningHoursDaysCovered = model.businessOpeningHoursDaysCovered,
-                businessOpeningHoursWeeklyQuarterHours = model.businessOpeningHoursWeeklyQuarterHours,
-                lastMessageDate = model.lastMessageDate, businessGreetingNamedChats = model.businessGreetingNamedChats, lastMessageId = model.lastMessageId,
-                hasBusinessGreetingMessage = model.hasBusinessGreetingMessage, businessGreetingRecipientsCode = model.businessGreetingRecipientsCode,
-                hasBusinessAwayMessage = model.hasBusinessAwayMessage, businessOpeningHoursTimeZoneId = model.businessOpeningHoursTimeZoneId,
-                businessGreetingInactivityDays = model.businessGreetingInactivityDays, isMarkedUnread = model.isMarkedUnread,
-                communityAddChatRequestCount = model.communityAddChatRequestCount, businessLocationDetailCode = model.businessLocationDetailCode,
-                avatarPath = model.avatarPath, communityHistoryHidden = model.communityHistoryHidden,
-                folderPositions = model.folderPositions, revenueWithdrawalEnabled = model.revenueWithdrawalEnabled,
-                unreadMentionCount = model.unreadMentionCount, hasAvailableRevenue = model.hasAvailableRevenue,
-                unreadReactionCount = model.unreadReactionCount, unreadPollVoteCount = model.unreadPollVoteCount,
-                hasScheduledMessages = model.hasScheduledMessages, hasProtectedContent = model.hasProtectedContent,
-                viewAsTopics = model.viewAsTopics, botHasDescriptionPhoto = model.botHasDescriptionPhoto,
-                isTranslatable = model.isTranslatable, botHasDescriptionAnimation = model.botHasDescriptionAnimation,
-                hasWelcomeMessages = model.hasWelcomeMessages, welcomeMessageCount = model.welcomeMessageCount,
-                defaultDisableNotification = model.defaultDisableNotification,
-                blockListState = model.blockListState, hasRevenueBalance = model.hasRevenueBalance, hasRevenueTotal = model.hasRevenueTotal,
-                videoChatState = model.videoChatState, videoChatHasDefaultParticipant = model.videoChatHasDefaultParticipant,
-                pendingJoinRequestCount = model.pendingJoinRequestCount, hasEmojiStatus = model.hasEmojiStatus,
-                emojiStatusExpirationDate = model.emojiStatusExpirationDate, hasPaidInviteLink = model.hasPaidInviteLink,
-                inviteLinkExpirationDate = model.inviteLinkExpirationDate, inviteLinkExpiredMemberCount = model.inviteLinkExpiredMemberCount,
-                hasReplyKeyboard = model.hasReplyKeyboard, businessStartPageTitle = model.businessStartPageTitle,
-                hasGiftColors = model.hasGiftColors, hasProfileAccentColor = model.hasProfileAccentColor,
-                hasEmojiBackground = model.hasEmojiBackground, businessStartPageMessage = model.businessStartPageMessage,
-                hasBusinessBotManageBar = model.hasBusinessBotManageBar, actionBarState = model.actionBarState,
-                ratingProgressPercent = model.ratingProgressPercent, botCanSetVerificationDescription = model.botCanSetVerificationDescription,
-                hasTextComposition = model.hasTextComposition, textCompositionFixText = model.textCompositionFixText,
-                availableReactionsState = model.availableReactionsState, textCompositionAddEmojis = model.textCompositionAddEmojis,
-                hasMessageSenderChoice = model.hasMessageSenderChoice, aiTranslateLanguage = model.aiTranslateLanguage,
-                aiStyleName = model.aiStyleName, isReadOnlyGroup = model.isReadOnlyGroup,
-                isTextOnlyGroup = model.isTextOnlyGroup, hasBusinessStartPage = model.hasBusinessStartPage,
-                hasBusinessStartPageSticker = model.hasBusinessStartPageSticker,
-                isReactionsOffGroup = model.isReactionsOffGroup, isLinkPreviewsOffGroup = model.isLinkPreviewsOffGroup,
-                isPinningOffGroup = model.isPinningOffGroup, businessAwayOfflineOnly = model.businessAwayOfflineOnly,
-                businessAwayScheduleCode = model.businessAwayScheduleCode, businessAwayRecipientsCode = model.businessAwayRecipientsCode,
-                businessAwayNamedChats = model.businessAwayNamedChats, businessAwayCustomWindowDays = model.businessAwayCustomWindowDays,
-                isInvitesOffGroup = model.isInvitesOffGroup, isOtherMessagesOffGroup = model.isOtherMessagesOffGroup,
-                isPollsOffGroup = model.isPollsOffGroup, canEnablePaidMessages = model.canEnablePaidMessages,
-                isInfoLockedGroup = model.isInfoLockedGroup, isTopicsLockedGroup = model.isTopicsLockedGroup,
-                isTagEditableGroup = model.isTagEditableGroup, basicGroupCreatedByYou = model.basicGroupCreatedByYou,
-                secretChatState = model.secretChatState, secretChatOrigin = model.secretChatOrigin, secretChatLayer = model.secretChatLayer,
-                hasHiddenMembers = model.hasHiddenMembers, canHideMembers = model.canHideMembers, canSetLocation = model.canSetLocation,
-                hasAggressiveAntiSpamEnabled = model.hasAggressiveAntiSpamEnabled, canGetRevenueStatistics = model.canGetRevenueStatistics,
-                usesUnofficialApp = model.usesUnofficialApp, canToggleAggressiveAntiSpam = model.canToggleAggressiveAntiSpam,
-                groupInCommonCount = model.groupInCommonCount, canGetStatistics = model.canGetStatistics, hasBusinessInfo = model.hasBusinessInfo,
-                hasPinnedStories = model.hasPinnedStories, canSetStickerSet = model.canSetStickerSet, canEnablePaidReaction = model.canEnablePaidReaction,
-                giftCount = model.giftCount, myBoostCount = model.myBoostCount, setChatBackground = model.setChatBackground,
-                hasPostedToProfileStories = model.hasPostedToProfileStories, hasPersonalChat = model.hasPersonalChat,
-                unrestrictBoostCount = model.unrestrictBoostCount, canSendGift = model.canSendGift, hasSharedTheme = model.hasSharedTheme,
-                restrictedCount = model.restrictedCount, bannedCount = model.bannedCount, administratorCount = model.administratorCount,
-                verificationWarningState = model.verificationWarningState, canHaveSponsoredMessages = model.canHaveSponsoredMessages,
-                restrictionState = model.restrictionState, hasPaidMediaAllowed = model.hasPaidMediaAllowed, showsGiftButton = model.showsGiftButton,
-                paidMessageStarCount = model.paidMessageStarCount, hasGuardBot = model.hasGuardBot, hasTonWalletCard = model.hasTonWalletCard,
-                hasAutomaticTranslation = model.hasAutomaticTranslation, isInCommunity = model.isInCommunity, hasPersonalPhoto = model.hasPersonalPhoto,
-                hasLinkedChat = model.hasLinkedChat, wasUpgradedFromBasicGroup = model.wasUpgradedFromBasicGroup, botVerified = model.botVerified,
-                joinByRequest = model.joinByRequest, sponsoredMessagesEnabled = model.sponsoredMessagesEnabled, userRatingLevel = model.userRatingLevel,
-                joinToSendMessages = model.joinToSendMessages, mainProfileTabState = model.mainProfileTabState, hasPublicPhoto = model.hasPublicPhoto,
-                hasLocation = model.hasLocation, voiceNotesRestricted = model.voiceNotesRestricted, hasProfileAudio = model.hasProfileAudio,
-                isDirectMessagesGroup = model.isDirectMessagesGroup, privateForwards = model.privateForwards, privateCalls = model.privateCalls,
-                isBroadcastGroup = model.isBroadcastGroup, phonePrivacyException = model.phonePrivacyException, cannotBeCalled = model.cannotBeCalled,
-                hasDirectMessagesGroup = model.hasDirectMessagesGroup, memberListUnavailable = model.memberListUnavailable,
-                hasForumTabs = model.hasForumTabs, cannotBeReported = model.cannotBeReported, noVideoCalls = model.noVideoCalls,
-                hasCustomEmojiStickerSet = model.hasCustomEmojiStickerSet, mentionAlertsOff = model.mentionAlertsOff, pinnedAlertsOff = model.pinnedAlertsOff,
-                isAdministeredDirectMessagesGroup = model.isAdministeredDirectMessagesGroup, storiesMuted = model.storiesMuted,
-                signMessages = model.signMessages, previewHidden = model.previewHidden, hasCustomSound = model.hasCustomSound,
-                showMessageSender = model.showMessageSender, storyPosterHidden = model.storyPosterHidden, hasCustomStorySound = model.hasCustomStorySound,
-                hasForumSidebar = model.hasForumSidebar, muteUntilEpochSeconds = model.muteUntilEpochSeconds,
-                isSlowModeEnabled = model.isSlowModeEnabled, birthdateCode = model.birthdateCode, pendingRatingDate = model.pendingRatingDate,
-                boostLevel = model.boostLevel, botHasManager = model.botHasManager, ratingAtMaximumLevel = model.ratingAtMaximumLevel,
-                memberCount = model.memberCount, pendingRatingLevel = model.pendingRatingLevel, botHasMediaPreviews = model.botHasMediaPreviews,
-                supergroupCreatedDate = model.supergroupCreatedDate, botCanManageEmojiStatus = model.botCanManageEmojiStatus,
-                myRoleState = model.myRoleState, myMemberUntilDate = model.myMemberUntilDate, botHasMenuButton = model.botHasMenuButton,
-                botGroupAdminRights = model.botGroupAdminRights, basicGroupState = model.basicGroupState, botHasAffiliateProgram = model.botHasAffiliateProgram,
-                publicUsername = model.publicUsername, hasCollectibleUsername = model.hasCollectibleUsername, botPrivacyPolicyUrl = model.botPrivacyPolicyUrl,
-                userLanguageCode = model.userLanguageCode, botInlinePlaceholder = model.botInlinePlaceholder, botCanVerifyAccounts = model.botCanVerifyAccounts,
-                isCloseFriend = model.isCloseFriend, botChannelAdminRights = model.botChannelAdminRights, botCanEdit = model.botCanEdit,
-                restrictsNewChats = model.restrictsNewChats, botShortDescription = model.botShortDescription, botCommandCount = model.botCommandCount,
-                isSupport = model.isSupport, botCanJoinAttachmentMenu = model.botCanJoinAttachmentMenu, botDescription = model.botDescription,
-                isMutualContact = model.isMutualContact, botHasTopicSidebar = model.botHasTopicSidebar, botActiveUserCount = model.botActiveUserCount,
-                isContact = model.isContact, botCanManageBots = model.botCanManageBots, botHasTopics = model.botHasTopics,
-                isInaccessibleUser = model.isInaccessibleUser, botAllowsTopicCreation = model.botAllowsTopicCreation, botIsGuard = model.botIsGuard,
-                addedToAttachmentMenu = model.addedToAttachmentMenu, botSupportsGuestQueries = model.botSupportsGuestQueries,
-                isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
-                isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages, botConnectsToBusiness = model.botConnectsToBusiness,
-                isBot = model.isBot, botNeedsLocation = model.botNeedsLocation, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
+                id = model.id,
+                title = model.title,
+                lastMessage = model.lastMessage,
+                time = model.time,
+                unreadCount = model.unreadCount,
+                chatType = model.chatType,
+                avatarLetters = model.avatarLetters,
+                isPinned = model.isPinned,
+                isMuted = model.isMuted,
+                draftText = model.draftText,
+                pinnedMessageIds = model.pinnedMessageIds,
+                isArchived = model.isArchived,
+                folderName = model.folderName,
+                order = model.order,
+                lastMessageDate = model.lastMessageDate,
+                lastMessageId = model.lastMessageId,
+                isMarkedUnread = model.isMarkedUnread,
+                avatarPath = model.avatarPath,
+                avatarFileId = model.avatarFileId,
+                folderPositions = model.folderPositions,
+                unreadMentionCount = model.unreadMentionCount,
+                unreadReactionCount = model.unreadReactionCount,
+                unreadPollVoteCount = model.unreadPollVoteCount,
+                blockListState = model.blockListState,
+                verificationWarningState = model.verificationWarningState,
+                restrictionState = model.restrictionState,
+                paidMessageStarCount = model.paidMessageStarCount,
+                isInaccessibleUser = model.isInaccessibleUser,
+                isDeletedAccount = model.isDeletedAccount,
+                secondaryMetadata = model.secondaryMetadata?.withoutLiveOnlyFields(),
             )
     }
 }
@@ -1790,432 +1144,90 @@ object ChatCacheCodec {
         out: Appendable,
     ) {
         val w = JsonObjectWriter(out)
-        w.longField("id", chat.id)
-        w.stringField("title", chat.title)
-        w.stringField("lastMessage", chat.lastMessage)
-        w.stringField("time", chat.time)
-        w.nonZeroIntField("unreadCount", chat.unreadCount)
-        writeOptionalChatMetadata(w, chat)
-        w.trueBooleanField("hasCollectibleUsername", chat.hasCollectibleUsername)
-        w.trueBooleanField("hasDisabledUsername", chat.hasDisabledUsername)
-        w.trueBooleanField("hasSecondaryUsername", chat.hasSecondaryUsername)
-        w.trueBooleanField("hasBotVerificationIcon", chat.hasBotVerificationIcon)
-        w.nonZeroLongField("incomingPaidMessageStarCount", chat.incomingPaidMessageStarCount)
-        writePermissionFlags(w, chat)
-        w.stringField("chatType", chat.chatType.name)
-        w.stringField("avatarLetters", chat.avatarLetters)
-        w.trueBooleanField("isPinned", chat.isPinned)
-        w.nonZeroIntField("avatarFileId", chat.avatarFileId)
-        w.trueBooleanField("isMuted", chat.isMuted)
-        w.nonEmptyStringField("draftText", chat.draftText)
-        w.nonEmptyLongListField("pinnedMessageIds", chat.pinnedMessageIds)
-        w.trueBooleanField("isArchived", chat.isArchived)
-        w.nonEmptyStringField("folderName", chat.folderName)
-        w.nonZeroLongField("order", chat.order)
-        w.nonZeroLongField("lastMessageDate", chat.lastMessageDate)
-        w.nonZeroLongField("lastMessageId", chat.lastMessageId)
-        w.trueBooleanField("isMarkedUnread", chat.isMarkedUnread)
-        w.trueBooleanField("memberListUnavailable", chat.memberListUnavailable)
-        w.trueBooleanField("cannotBeReported", chat.cannotBeReported)
-        w.trueBooleanField("noVideoCalls", chat.noVideoCalls)
-        w.trueBooleanField("hasProfileAudio", chat.hasProfileAudio)
-        w.trueBooleanField("hasTonWalletCard", chat.hasTonWalletCard)
-        w.trueBooleanField("hasBusinessInfo", chat.hasBusinessInfo)
-        w.trueBooleanField("hasBusinessStartPage", chat.hasBusinessStartPage)
-        w.trueBooleanField("hasBusinessOpeningHours", chat.hasBusinessOpeningHours)
-        w.trueBooleanField("hasBusinessLocation", chat.hasBusinessLocation)
-        w.trueBooleanField("hasBusinessGreetingMessage", chat.hasBusinessGreetingMessage)
-        w.trueBooleanField("hasPublicPhoto", chat.hasPublicPhoto)
-        w.trueBooleanField("hasPersonalPhoto", chat.hasPersonalPhoto)
-        w.trueBooleanField("showsGiftButton", chat.showsGiftButton)
-        w.trueBooleanField("botReadsAllGroupMessages", chat.botReadsAllGroupMessages)
-        w.trueBooleanField("botCanJoinGroups", chat.botCanJoinGroups)
-        w.trueBooleanField("botNeedsLocation", chat.botNeedsLocation)
-        w.trueBooleanField("botConnectsToBusiness", chat.botConnectsToBusiness)
-        w.trueBooleanField("botCanManageBots", chat.botCanManageBots)
-        w.trueBooleanField("botHasTopics", chat.botHasTopics)
-        w.trueBooleanField("botAllowsTopicCreation", chat.botAllowsTopicCreation)
-        w.trueBooleanField("botIsGuard", chat.botIsGuard)
-        w.trueBooleanField("botSupportsGuestQueries", chat.botSupportsGuestQueries)
-        w.trueBooleanField("botCanJoinAttachmentMenu", chat.botCanJoinAttachmentMenu)
-        w.trueBooleanField("botHasTopicSidebar", chat.botHasTopicSidebar)
-        w.nonZeroIntField("botActiveUserCount", chat.botActiveUserCount.coerceAtLeast(0))
-        w.nonEmptyStringField("botInlinePlaceholder", chat.botInlinePlaceholder.trim())
-        w.nonEmptyStringField("botPrivacyPolicyUrl", chat.botPrivacyPolicyUrl.trim())
-        w.trueBooleanField("botHasManager", chat.botHasManager)
-        w.trueBooleanField("botHasMediaPreviews", chat.botHasMediaPreviews)
-        w.trueBooleanField("botCanManageEmojiStatus", chat.botCanManageEmojiStatus)
-        w.trueBooleanField("botHasMenuButton", chat.botHasMenuButton)
-        w.trueBooleanField("botHasAffiliateProgram", chat.botHasAffiliateProgram)
-        w.trueBooleanField("botCanVerifyAccounts", chat.botCanVerifyAccounts)
-        w.trueBooleanField("botGroupAdminRights", chat.botGroupAdminRights)
-        w.trueBooleanField("botChannelAdminRights", chat.botChannelAdminRights)
-        w.trueBooleanField("botCanEdit", chat.botCanEdit)
-        w.nonEmptyStringField("botShortDescription", chat.botShortDescription.trim())
-        w.nonZeroIntField("botCommandCount", chat.botCommandCount.coerceAtLeast(0))
-        w.nonEmptyStringField("botDescription", chat.botDescription.trim())
-        w.trueBooleanField("botHasDescriptionPhoto", chat.botHasDescriptionPhoto)
-        w.trueBooleanField("botHasDescriptionAnimation", chat.botHasDescriptionAnimation)
-        w.trueBooleanField("botRevenueStatistics", chat.botRevenueStatistics)
-        w.trueBooleanField("botHasWebAppColors", chat.botHasWebAppColors)
-        w.trueBooleanField("hasAnimatedChatPhoto", chat.hasAnimatedChatPhoto)
-        w.trueBooleanField("photoByYou", chat.photoByYou)
-        w.trueBooleanField("businessBotPaused", chat.businessBotPaused)
-        w.trueBooleanField("businessBotCannotReply", chat.businessBotCannotReply)
-        w.trueBooleanField("textCompositionFixText", chat.textCompositionFixText)
-        w.trueBooleanField("textCompositionAddEmojis", chat.textCompositionAddEmojis)
-        w.nonEmptyStringField("aiTranslateLanguage", chat.aiTranslateLanguage.trim())
-        w.nonEmptyStringField("aiStyleName", chat.aiStyleName.trim())
-        w.nonZeroIntField("userRatingLevel", chat.userRatingLevel)
-        w.trueBooleanField("ratingAtMaximumLevel", chat.ratingAtMaximumLevel)
-        w.nonZeroIntField("pendingRatingLevel", chat.pendingRatingLevel.coerceAtLeast(0))
-        w.nonZeroIntField("pendingRatingDate", chat.pendingRatingDate.coerceAtLeast(0))
-        w.trueBooleanField("hasUserNote", chat.hasUserNote)
-        w.trueBooleanField("hasCustomEmojiStickerSet", chat.hasCustomEmojiStickerSet)
-        w.trueBooleanField("mentionAlertsOff", chat.mentionAlertsOff)
-        w.trueBooleanField("pinnedAlertsOff", chat.pinnedAlertsOff)
-        w.trueBooleanField("storiesMuted", chat.storiesMuted)
-        w.trueBooleanField("previewHidden", chat.previewHidden)
-        w.trueBooleanField("storyPosterHidden", chat.storyPosterHidden)
-        w.trueBooleanField("hasCustomStorySound", chat.hasCustomStorySound)
-        w.trueBooleanField("hasCustomSound", chat.hasCustomSound)
-        w.nonZeroLongField("muteUntilEpochSeconds", chat.muteUntilEpochSeconds)
-        w.nonZeroIntField("birthdateCode", chat.birthdateCode)
-        w.nonBlankStringField("avatarPath", chat.avatarPath)
-        if (chat.folderPositions.isNotEmpty()) {
-            w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(chat.folderPositions))
-        }
+        writeCoreChatFields(
+            w = w,
+            id = chat.id,
+            title = chat.title,
+            lastMessage = chat.lastMessage,
+            time = chat.time,
+            unreadCount = chat.unreadCount,
+            chatType = chat.chatType,
+            avatarLetters = chat.avatarLetters,
+            isPinned = chat.isPinned,
+            avatarFileId = chat.avatarFileId,
+            isMuted = chat.isMuted,
+            draftText = chat.draftText,
+            pinnedMessageIds = chat.pinnedMessageIds,
+            isArchived = chat.isArchived,
+            folderName = chat.folderName,
+            order = chat.order,
+            lastMessageDate = chat.lastMessageDate,
+            lastMessageId = chat.lastMessageId,
+            isMarkedUnread = chat.isMarkedUnread,
+            avatarPath = chat.avatarPath,
+            folderPositions = chat.folderPositions,
+            unreadMentionCount = chat.unreadMentionCount,
+            unreadReactionCount = chat.unreadReactionCount,
+            unreadPollVoteCount = chat.unreadPollVoteCount,
+            blockListState = chat.blockListState,
+            verificationWarningState = chat.verificationWarningState,
+            restrictionState = chat.restrictionState,
+            paidMessageStarCount = chat.paidMessageStarCount,
+            isInaccessibleUser = chat.isInaccessibleUser,
+            isDeletedAccount = chat.isDeletedAccount,
+        )
+        chat.secondaryMetadata?.let { writeSecondaryMetadataFields(w, it) }
         w.finish()
     }
 
-    private fun writeOptionalChatMetadata(
-        w: JsonObjectWriter,
-        chat: CachedChat,
+    fun encodeChatModel(chat: ChatModel): String {
+        val sb = StringBuilder(256)
+        encodeChatModelTo(chat, sb)
+        return sb.toString()
+    }
+
+    fun encodeChatModelTo(
+        chat: ChatModel,
+        out: Appendable,
     ) {
-        w.nonZeroIntField("unreadMentionCount", chat.unreadMentionCount)
-        w.nonZeroIntField("unreadReactionCount", chat.unreadReactionCount)
-        w.nonZeroIntField("unreadPollVoteCount", chat.unreadPollVoteCount)
-        w.trueBooleanField("hasScheduledMessages", chat.hasScheduledMessages)
-        w.trueBooleanField("hasProtectedContent", chat.hasProtectedContent)
-        w.trueBooleanField("viewAsTopics", chat.viewAsTopics)
-        w.trueBooleanField("isTranslatable", chat.isTranslatable)
-        w.trueBooleanField("hasWelcomeMessages", chat.hasWelcomeMessages)
-        w.trueBooleanField("defaultDisableNotification", chat.defaultDisableNotification)
-        w.nonZeroIntField("blockListState", chat.blockListState)
-        w.nonZeroIntField("videoChatState", chat.videoChatState)
-        w.trueBooleanField("videoChatHasDefaultParticipant", chat.videoChatHasDefaultParticipant)
-        w.nonZeroIntField("pendingJoinRequestCount", chat.pendingJoinRequestCount)
-        w.trueBooleanField("hasEmojiStatus", chat.hasEmojiStatus)
-        w.trueBooleanField("hasReplyKeyboard", chat.hasReplyKeyboard)
-        w.trueBooleanField("hasGiftColors", chat.hasGiftColors)
-        w.trueBooleanField("hasEmojiBackground", chat.hasEmojiBackground)
-        w.trueBooleanField("hasProfileAccentColor", chat.hasProfileAccentColor)
-        w.trueBooleanField("hasBusinessBotManageBar", chat.hasBusinessBotManageBar)
-        w.nonZeroIntField("actionBarState", chat.actionBarState)
-        w.trueBooleanField("hasTextComposition", chat.hasTextComposition)
-        w.nonZeroIntField("availableReactionsState", chat.availableReactionsState)
-        w.trueBooleanField("hasMessageSenderChoice", chat.hasMessageSenderChoice)
-        w.nonZeroIntField("secretChatState", chat.secretChatState)
-        w.nonZeroIntField("secretChatOrigin", chat.secretChatOrigin)
-        w.nonZeroIntField("secretChatLayer", chat.secretChatLayer.coerceAtLeast(0))
-        w.trueBooleanField("hasHiddenMembers", chat.hasHiddenMembers)
-        w.trueBooleanField("hasAggressiveAntiSpamEnabled", chat.hasAggressiveAntiSpamEnabled)
-        w.trueBooleanField("usesUnofficialApp", chat.usesUnofficialApp)
-        w.nonZeroIntField("groupInCommonCount", chat.groupInCommonCount)
-        w.trueBooleanField("hasPinnedStories", chat.hasPinnedStories)
-        w.nonZeroIntField("giftCount", chat.giftCount)
-        w.nonZeroIntField("myBoostCount", chat.myBoostCount)
-        w.trueBooleanField("hasPostedToProfileStories", chat.hasPostedToProfileStories)
-        w.nonZeroIntField("unrestrictBoostCount", chat.unrestrictBoostCount)
-        w.nonZeroIntField("restrictedCount", chat.restrictedCount)
-        w.nonZeroIntField("bannedCount", chat.bannedCount)
-        w.nonZeroIntField("administratorCount", chat.administratorCount)
-        w.trueBooleanField("canSendGift", chat.canSendGift)
-        w.trueBooleanField("canHaveSponsoredMessages", chat.canHaveSponsoredMessages)
-        w.trueBooleanField("hasPaidMediaAllowed", chat.hasPaidMediaAllowed)
-        w.trueBooleanField("hasGuardBot", chat.hasGuardBot)
-        w.trueBooleanField("isInCommunity", chat.isInCommunity)
-        w.trueBooleanField("wasUpgradedFromBasicGroup", chat.wasUpgradedFromBasicGroup)
-        w.trueBooleanField("canHideMembers", chat.canHideMembers)
-        w.trueBooleanField("canSetLocation", chat.canSetLocation)
-        w.trueBooleanField("canSetStickerSet", chat.canSetStickerSet)
-        w.trueBooleanField("canToggleAggressiveAntiSpam", chat.canToggleAggressiveAntiSpam)
-        w.trueBooleanField("canGetStatistics", chat.canGetStatistics)
-        w.trueBooleanField("canGetRevenueStatistics", chat.canGetRevenueStatistics)
-        w.trueBooleanField("canGetStarRevenueStatistics", chat.canGetStarRevenueStatistics)
-        w.trueBooleanField("canEnablePaidReaction", chat.canEnablePaidReaction)
-        w.trueBooleanField("setChatBackground", chat.setChatBackground)
-        w.trueBooleanField("hasPersonalChat", chat.hasPersonalChat)
-        w.trueBooleanField("hasSharedTheme", chat.hasSharedTheme)
-        w.trueBooleanField("botVerified", chat.botVerified)
-        w.trueBooleanField("sponsoredMessagesEnabled", chat.sponsoredMessagesEnabled)
-        w.trueBooleanField("voiceNotesRestricted", chat.voiceNotesRestricted)
-        w.trueBooleanField("privateForwards", chat.privateForwards)
-        w.trueBooleanField("privateCalls", chat.privateCalls)
-        w.trueBooleanField("phonePrivacyException", chat.phonePrivacyException)
-        w.trueBooleanField("cannotBeCalled", chat.cannotBeCalled)
-        w.nonZeroIntField("mainProfileTabState", chat.mainProfileTabState)
-        w.nonZeroIntField("verificationWarningState", chat.verificationWarningState)
-        w.nonZeroIntField("restrictionState", chat.restrictionState)
-        w.nonZeroLongField("paidMessageStarCount", chat.paidMessageStarCount)
-        w.trueBooleanField("hasAutomaticTranslation", chat.hasAutomaticTranslation)
-        w.trueBooleanField("hasLinkedChat", chat.hasLinkedChat)
-        w.trueBooleanField("joinByRequest", chat.joinByRequest)
-        w.trueBooleanField("joinToSendMessages", chat.joinToSendMessages)
-        w.trueBooleanField("hasLocation", chat.hasLocation)
-        w.trueBooleanField("isDirectMessagesGroup", chat.isDirectMessagesGroup)
-        w.trueBooleanField("isBroadcastGroup", chat.isBroadcastGroup)
-        w.trueBooleanField("hasDirectMessagesGroup", chat.hasDirectMessagesGroup)
-        w.trueBooleanField("hasForumTabs", chat.hasForumTabs)
-        w.trueBooleanField("isAdministeredDirectMessagesGroup", chat.isAdministeredDirectMessagesGroup)
-        w.trueBooleanField("signMessages", chat.signMessages)
-        w.trueBooleanField("showMessageSender", chat.showMessageSender)
-        w.trueBooleanField("hasForumSidebar", chat.hasForumSidebar)
-        w.trueBooleanField("isSlowModeEnabled", chat.isSlowModeEnabled)
-        w.nonZeroIntField("boostLevel", chat.boostLevel)
-        w.nonZeroIntField("memberCount", chat.memberCount)
-        w.nonZeroIntField("supergroupCreatedDate", chat.supergroupCreatedDate)
-        w.nonZeroIntField("myRoleState", chat.myRoleState)
-        w.nonZeroIntField("basicGroupState", chat.basicGroupState)
-        w.nonEmptyStringField("publicUsername", chat.publicUsername)
-        w.nonEmptyStringField("userLanguageCode", chat.userLanguageCode)
-        w.trueBooleanField("isCloseFriend", chat.isCloseFriend)
-        w.trueBooleanField("restrictsNewChats", chat.restrictsNewChats)
-        w.trueBooleanField("isSupport", chat.isSupport)
-        w.trueBooleanField("isMutualContact", chat.isMutualContact)
-        w.trueBooleanField("isContact", chat.isContact)
-        w.trueBooleanField("isInaccessibleUser", chat.isInaccessibleUser)
-        w.trueBooleanField("addedToAttachmentMenu", chat.addedToAttachmentMenu)
-        w.trueBooleanField("isDeletedAccount", chat.isDeletedAccount)
-        w.trueBooleanField("isVerified", chat.isVerified)
-        w.trueBooleanField("isBot", chat.isBot)
-    }
-
-    private fun writePermissionFlags(
-        w: JsonObjectWriter,
-        chat: CachedChat,
-    ) {
-        // Slice 509: here, not encodeChatTo (detekt LongMethod budget).
-        w.nonZeroIntField("myMemberUntilDate", chat.myMemberUntilDate)
-        w.trueBooleanField("hasBusinessStartPageSticker", chat.hasBusinessStartPageSticker)
-        // Slice 510: here for the same ceiling; empty omitted.
-        w.nonEmptyStringField("businessOpeningHoursTimeZoneId", chat.businessOpeningHoursTimeZoneId.trim())
-        // Slice 511: here for the same ceiling; false omitted.
-        w.trueBooleanField("botCanSetVerificationDescription", chat.botCanSetVerificationDescription)
-        w.nonZeroIntField("businessGreetingInactivityDays", chat.businessGreetingInactivityDays.coerceAtLeast(0))
-        w.trueBooleanField("isReadOnlyGroup", chat.isReadOnlyGroup)
-        w.trueBooleanField("isTextOnlyGroup", chat.isTextOnlyGroup)
-        w.trueBooleanField("isReactionsOffGroup", chat.isReactionsOffGroup)
-        w.trueBooleanField("isLinkPreviewsOffGroup", chat.isLinkPreviewsOffGroup)
-        w.trueBooleanField("isPinningOffGroup", chat.isPinningOffGroup)
-        w.trueBooleanField("isInvitesOffGroup", chat.isInvitesOffGroup)
-        w.trueBooleanField("isOtherMessagesOffGroup", chat.isOtherMessagesOffGroup)
-        w.trueBooleanField("isPollsOffGroup", chat.isPollsOffGroup)
-        w.trueBooleanField("isInfoLockedGroup", chat.isInfoLockedGroup)
-        w.trueBooleanField("isTopicsLockedGroup", chat.isTopicsLockedGroup)
-        w.trueBooleanField("isTagEditableGroup", chat.isTagEditableGroup)
-        w.trueBooleanField("canEnablePaidMessages", chat.canEnablePaidMessages)
-        w.trueBooleanField("historyVisibleToNewMembers", chat.historyVisibleToNewMembers)
-        w.trueBooleanField("hasGroupStickerSet", chat.hasGroupStickerSet)
-        // Slice 477: here because encodeChatTo is at the detekt LongMethod ceiling.
-        w.trueBooleanField("hasBusinessAwayMessage", chat.hasBusinessAwayMessage)
-        // Slice 478: here for the same LongMethod ceiling; 0 omitted.
-        w.nonZeroIntField("acceptedGiftTypeMask", chat.acceptedGiftTypeMask)
-        // Slice 479: here for the same LongMethod ceiling; 0 omitted.
-        w.nonZeroIntField("emojiStatusExpirationDate", chat.emojiStatusExpirationDate)
-        w.trueBooleanField("hasPrimaryInviteLink", chat.hasPrimaryInviteLink)
-        // Slice 512: here for the same ceiling; false omitted.
-        w.trueBooleanField("hasPaidInviteLink", chat.hasPaidInviteLink)
-        // Slice 513: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("inviteLinkExpirationDate", chat.inviteLinkExpirationDate)
-        // Slice 515: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("inviteLinkExpiredMemberCount", chat.inviteLinkExpiredMemberCount)
-        // Slices 484-486: here for the same ceiling; false/0 omitted.
-        w.trueBooleanField("isHiddenInCommunity", chat.isHiddenInCommunity)
-        w.trueBooleanField("communityHistoryHidden", chat.communityHistoryHidden)
-        w.nonZeroIntField("communityAddChatRequestCount", chat.communityAddChatRequestCount)
-        // Slice 487: here for the same ceiling; false omitted.
-        w.trueBooleanField("revenueWithdrawalEnabled", chat.revenueWithdrawalEnabled)
-        w.trueBooleanField("hasAvailableRevenue", chat.hasAvailableRevenue)
-        w.trueBooleanField("hasRevenueBalance", chat.hasRevenueBalance)
-        w.trueBooleanField("hasRevenueTotal", chat.hasRevenueTotal)
-        // Slice 491: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("welcomeMessageCount", chat.welcomeMessageCount.coerceAtLeast(0))
-        // Slice 492: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("ratingProgressPercent", chat.ratingProgressPercent.coerceIn(0, 99))
-        // Slice 493: here for the same ceiling; false omitted.
-        w.trueBooleanField("basicGroupCreatedByYou", chat.basicGroupCreatedByYou)
-        // Slice 494: here for the same ceiling; empty omitted.
-        w.nonEmptyStringField("botVerificationDescription", chat.botVerificationDescription.trim())
-        // Slice 495: here for the same ceiling; empty omitted.
-        w.nonEmptyStringField("businessStartPageTitle", chat.businessStartPageTitle.trim())
-        // Slice 496: here for the same ceiling; empty omitted.
-        w.nonEmptyStringField("businessStartPageMessage", chat.businessStartPageMessage.trim())
-        // Slice 497: here for the same ceiling; false omitted.
-        w.trueBooleanField("businessAwayOfflineOnly", chat.businessAwayOfflineOnly)
-        // Slice 499: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessAwayScheduleCode", chat.businessAwayScheduleCode.coerceIn(0, 3))
-        // Slice 500: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessLocationDetailCode", chat.businessLocationDetailCode.coerceIn(0, 3))
-        // Slice 501: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessOpeningHoursIntervalCount", chat.businessOpeningHoursIntervalCount.coerceAtLeast(0))
-        // Slice 502: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessAwayRecipientsCode", chat.businessAwayRecipientsCode.coerceIn(0, 32))
-        // Slice 503: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessGreetingRecipientsCode", chat.businessGreetingRecipientsCode.coerceIn(0, 32))
-        // Slice 504: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessOpeningHoursDaysCovered", chat.businessOpeningHoursDaysCovered.coerceIn(0, 7))
-        // Slice 505: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessGreetingNamedChats", chat.businessGreetingNamedChats.coerceIn(0, 1000))
-        // Slice 506: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessAwayNamedChats", chat.businessAwayNamedChats.coerceIn(0, 1000))
-        // Slice 507: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessAwayCustomWindowDays", chat.businessAwayCustomWindowDays.coerceIn(0, 1000))
-        // Slice 508: here for the same ceiling; 0 omitted.
-        w.nonZeroIntField("businessOpeningHoursWeeklyQuarterHours", chat.businessOpeningHoursWeeklyQuarterHours.coerceIn(0, 672))
-    }
-
-    fun decodeChat(line: String): CachedChat? {
-        val fields = JsonParser(line).parseObject() ?: return null
-        return CachedChat(
-            id = fieldLong(fields, "id", 0L), secretChatLayer = fieldInt(fields, "secretChatLayer", 0), aiStyleName = fields["aiStyleName"] as? String ?: "",
-            title = fieldString(fields, "title", ""), botCanJoinAttachmentMenu = fieldBoolean(fields, "botCanJoinAttachmentMenu", false),
-            lastMessage = fieldString(fields, "lastMessage", ""), botHasTopicSidebar = fieldBoolean(fields, "botHasTopicSidebar", false),
-            time = fieldString(fields, "time", ""), photoByYou = fields["photoByYou"] == true, botActiveUserCount = fieldInt(fields, "botActiveUserCount", 0),
-            unreadCount = fieldInt(fields, "unreadCount", 0), botSupportsGuestQueries = fieldBoolean(fields, "botSupportsGuestQueries", false),
-            unreadMentionCount = fieldInt(fields, "unreadMentionCount", 0), botInlinePlaceholder = fieldString(fields, "botInlinePlaceholder", ""),
-            unreadReactionCount = fieldInt(fields, "unreadReactionCount", 0), botPrivacyPolicyUrl = fieldString(fields, "botPrivacyPolicyUrl", ""),
-            unreadPollVoteCount = fieldInt(fields, "unreadPollVoteCount", 0), botHasManager = fieldBoolean(fields, "botHasManager", false),
-            hasScheduledMessages = fieldBoolean(fields, "hasScheduledMessages", false), pendingRatingLevel = fieldInt(fields, "pendingRatingLevel", 0),
-            hasProtectedContent = fieldBoolean(fields, "hasProtectedContent", false), botHasMediaPreviews = fieldBoolean(fields, "botHasMediaPreviews", false),
-            videoChatHasDefaultParticipant = fields["videoChatHasDefaultParticipant"] == true, canGetStatistics = fields["canGetStatistics"] == true,
-            viewAsTopics = fieldBoolean(fields, "viewAsTopics", false), botConnectsToBusiness = fieldBoolean(fields, "botConnectsToBusiness", false),
-            isTranslatable = fieldBoolean(fields, "isTranslatable", false), botAllowsTopicCreation = fieldBoolean(fields, "botAllowsTopicCreation", false),
-            hasWelcomeMessages = fieldBoolean(fields, "hasWelcomeMessages", false), botIsGuard = fieldBoolean(fields, "botIsGuard", false),
-            defaultDisableNotification = fields["defaultDisableNotification"] == true, textCompositionAddEmojis = fields["textCompositionAddEmojis"] == true,
-            blockListState = fieldInt(fields, "blockListState", 0), pinnedAlertsOff = fieldBoolean(fields, "pinnedAlertsOff", false),
-            videoChatState = fieldInt(fields, "videoChatState", 0), botReadsAllGroupMessages = fieldBoolean(fields, "botReadsAllGroupMessages", false),
-            pendingJoinRequestCount = fieldInt(fields, "pendingJoinRequestCount", 0), botCanJoinGroups = fieldBoolean(fields, "botCanJoinGroups", false),
-            hasEmojiStatus = fieldBoolean(fields, "hasEmojiStatus", false), botNeedsLocation = fieldBoolean(fields, "botNeedsLocation", false),
-            hasReplyKeyboard = fieldBoolean(fields, "hasReplyKeyboard", false), botCanManageBots = fieldBoolean(fields, "botCanManageBots", false),
-            hasGiftColors = fieldBoolean(fields, "hasGiftColors", false), hasProfileAccentColor = fieldBoolean(fields, "hasProfileAccentColor", false),
-            hasEmojiBackground = fieldBoolean(fields, "hasEmojiBackground", false), botHasTopics = fieldBoolean(fields, "botHasTopics", false),
-            hasBusinessBotManageBar = fieldBoolean(fields, "hasBusinessBotManageBar", false), hasAnimatedChatPhoto = fields["hasAnimatedChatPhoto"] == true,
-            actionBarState = fieldInt(fields, "actionBarState", 0), storyPosterHidden = fieldBoolean(fields, "storyPosterHidden", false),
-            hasTextComposition = fieldBoolean(fields, "hasTextComposition", false), hasCustomStorySound = fieldBoolean(fields, "hasCustomStorySound", false),
-            hasMessageSenderChoice = fields["hasMessageSenderChoice"] == true, botHasDescriptionAnimation = fields["botHasDescriptionAnimation"] == true,
-            isReadOnlyGroup = fieldBoolean(fields, "isReadOnlyGroup", false), isTextOnlyGroup = fieldBoolean(fields, "isTextOnlyGroup", false),
-            isReactionsOffGroup = fieldBoolean(fields, "isReactionsOffGroup", false), botHasDescriptionPhoto = fields["botHasDescriptionPhoto"] == true,
-            isLinkPreviewsOffGroup = fieldBoolean(fields, "isLinkPreviewsOffGroup", false), botRevenueStatistics = fields["botRevenueStatistics"] == true,
-            isPinningOffGroup = fieldBoolean(fields, "isPinningOffGroup", false), botHasWebAppColors = fields["botHasWebAppColors"] == true,
-            isInvitesOffGroup = fields["isInvitesOffGroup"] == true, isOtherMessagesOffGroup = fields["isOtherMessagesOffGroup"] == true,
-            isPollsOffGroup = fieldBoolean(fields, "isPollsOffGroup", false), botCanManageEmojiStatus = fieldBoolean(fields, "botCanManageEmojiStatus", false),
-            isInfoLockedGroup = fieldBoolean(fields, "isInfoLockedGroup", false), botHasMenuButton = fieldBoolean(fields, "botHasMenuButton", false),
-            botHasAffiliateProgram = fieldBoolean(fields, "botHasAffiliateProgram", false), botDescription = fieldString(fields, "botDescription", ""),
-            isTopicsLockedGroup = fieldBoolean(fields, "isTopicsLockedGroup", false), availableReactionsState = fieldInt(fields, "availableReactionsState", 0),
-            isTagEditableGroup = fieldBoolean(fields, "isTagEditableGroup", false), botCanVerifyAccounts = fieldBoolean(fields, "botCanVerifyAccounts", false),
-            secretChatState = fieldInt(fields, "secretChatState", 0), secretChatOrigin = fieldInt(fields, "secretChatOrigin", 0),
-            hasHiddenMembers = fieldBoolean(fields, "hasHiddenMembers", false), previewHidden = fieldBoolean(fields, "previewHidden", false),
-            hasAggressiveAntiSpamEnabled = fields["hasAggressiveAntiSpamEnabled"] == true, botCanEdit = fields["botCanEdit"] == true,
-            botChannelAdminRights = fields["botChannelAdminRights"] == true, aiTranslateLanguage = fields["aiTranslateLanguage"] as? String ?: "",
-            usesUnofficialApp = fieldBoolean(fields, "usesUnofficialApp", false), botGroupAdminRights = fieldBoolean(fields, "botGroupAdminRights", false),
-            groupInCommonCount = fieldInt(fields, "groupInCommonCount", 0), ratingAtMaximumLevel = fieldBoolean(fields, "ratingAtMaximumLevel", false),
-            hasPinnedStories = fieldBoolean(fields, "hasPinnedStories", false), storiesMuted = fieldBoolean(fields, "storiesMuted", false),
-            hasDisabledUsername = fields["hasDisabledUsername"] == true, incomingPaidMessageStarCount = fieldLong(fields, "incomingPaidMessageStarCount", 0L),
-            hasPostedToProfileStories = fields["hasPostedToProfileStories"] == true, textCompositionFixText = fields["textCompositionFixText"] == true,
-            unrestrictBoostCount = fieldInt(fields, "unrestrictBoostCount", 0), restrictedCount = fieldInt(fields, "restrictedCount", 0),
-            bannedCount = fieldInt(fields, "bannedCount", 0), administratorCount = fieldInt(fields, "administratorCount", 0),
-            verificationWarningState = fieldInt(fields, "verificationWarningState", 0), restrictionState = fieldInt(fields, "restrictionState", 0),
-            paidMessageStarCount = fieldLong(fields, "paidMessageStarCount", 0L), canSendGift = fieldBoolean(fields, "canSendGift", false),
-            hasAutomaticTranslation = fieldBoolean(fields, "hasAutomaticTranslation", false), businessBotPaused = fields["businessBotPaused"] == true,
-            hasLinkedChat = fieldBoolean(fields, "hasLinkedChat", false), canHaveSponsoredMessages = fieldBoolean(fields, "canHaveSponsoredMessages", false),
-            joinByRequest = fieldBoolean(fields, "joinByRequest", false), hasPaidMediaAllowed = fieldBoolean(fields, "hasPaidMediaAllowed", false),
-            joinToSendMessages = fieldBoolean(fields, "joinToSendMessages", false), hasGuardBot = fieldBoolean(fields, "hasGuardBot", false),
-            hasLocation = fieldBoolean(fields, "hasLocation", false), isInCommunity = fieldBoolean(fields, "isInCommunity", false),
-            isDirectMessagesGroup = fieldBoolean(fields, "isDirectMessagesGroup", false), botShortDescription = fieldString(fields, "botShortDescription", ""),
-            isBroadcastGroup = fieldBoolean(fields, "isBroadcastGroup", false), userRatingLevel = fieldInt(fields, "userRatingLevel", 0),
-            hasDirectMessagesGroup = fieldBoolean(fields, "hasDirectMessagesGroup", false), botCommandCount = fieldInt(fields, "botCommandCount", 0),
-            hasForumTabs = fieldBoolean(fields, "hasForumTabs", false), showsGiftButton = fieldBoolean(fields, "showsGiftButton", false),
-            isAdministeredDirectMessagesGroup = fields["isAdministeredDirectMessagesGroup"] == true, myBoostCount = fieldInt(fields, "myBoostCount", 0),
-            signMessages = fieldBoolean(fields, "signMessages", false), hasCustomEmojiStickerSet = fieldBoolean(fields, "hasCustomEmojiStickerSet", false),
-            showMessageSender = fieldBoolean(fields, "showMessageSender", false), hasCustomSound = fieldBoolean(fields, "hasCustomSound", false),
-            hasForumSidebar = fieldBoolean(fields, "hasForumSidebar", false), muteUntilEpochSeconds = fieldLong(fields, "muteUntilEpochSeconds", 0L),
-            isSlowModeEnabled = fieldBoolean(fields, "isSlowModeEnabled", false), birthdateCode = fieldInt(fields, "birthdateCode", 0),
-            boostLevel = fieldInt(fields, "boostLevel", 0), wasUpgradedFromBasicGroup = fieldBoolean(fields, "wasUpgradedFromBasicGroup", false),
-            memberCount = fieldInt(fields, "memberCount", 0), canHideMembers = fieldBoolean(fields, "canHideMembers", false),
-            supergroupCreatedDate = fieldInt(fields, "supergroupCreatedDate", 0), canSetLocation = fieldBoolean(fields, "canSetLocation", false),
-            myRoleState = fieldInt(fields, "myRoleState", 0), canSetStickerSet = fieldBoolean(fields, "canSetStickerSet", false),
-            basicGroupState = fieldInt(fields, "basicGroupState", 0), canToggleAggressiveAntiSpam = fieldBoolean(fields, "canToggleAggressiveAntiSpam", false),
-            publicUsername = fieldString(fields, "publicUsername", ""), hasCollectibleUsername = fields["hasCollectibleUsername"] == true,
-            userLanguageCode = fieldString(fields, "userLanguageCode", ""), canGetRevenueStatistics = fieldBoolean(fields, "canGetRevenueStatistics", false),
-            isCloseFriend = fieldBoolean(fields, "isCloseFriend", false), canEnablePaidReaction = fieldBoolean(fields, "canEnablePaidReaction", false),
-            restrictsNewChats = fieldBoolean(fields, "restrictsNewChats", false), setChatBackground = fieldBoolean(fields, "setChatBackground", false),
-            isSupport = fieldBoolean(fields, "isSupport", false), canGetStarRevenueStatistics = fieldBoolean(fields, "canGetStarRevenueStatistics", false),
-            isMutualContact = fieldBoolean(fields, "isMutualContact", false), hasPublicPhoto = fieldBoolean(fields, "hasPublicPhoto", false),
-            isContact = fieldBoolean(fields, "isContact", false), hasPersonalChat = fieldBoolean(fields, "hasPersonalChat", false),
-            isInaccessibleUser = fieldBoolean(fields, "isInaccessibleUser", false), hasSharedTheme = fieldBoolean(fields, "hasSharedTheme", false),
-            addedToAttachmentMenu = fieldBoolean(fields, "addedToAttachmentMenu", false), hasPersonalPhoto = fieldBoolean(fields, "hasPersonalPhoto", false),
-            isDeletedAccount = fieldBoolean(fields, "isDeletedAccount", false), botVerified = fieldBoolean(fields, "botVerified", false),
-            isVerified = fields["isVerified"] == true, isBot = fields["isBot"] == true, businessBotCannotReply = fields["businessBotCannotReply"] == true,
-            chatType = runCatching { ChatType.valueOf(fieldString(fields, "chatType", ChatType.DIRECT.name)) }.getOrNull() ?: return null,
-            avatarLetters = fieldString(fields, "avatarLetters", ""), sponsoredMessagesEnabled = fieldBoolean(fields, "sponsoredMessagesEnabled", false),
-            isPinned = fieldBoolean(fields, "isPinned", false), mainProfileTabState = fieldInt(fields, "mainProfileTabState", 0),
-            avatarFileId = fieldInt(fields, "avatarFileId", 0), hasBusinessInfo = fieldBoolean(fields, "hasBusinessInfo", false),
-            isMuted = fieldBoolean(fields, "isMuted", false), voiceNotesRestricted = fieldBoolean(fields, "voiceNotesRestricted", false),
-            draftText = fieldString(fields, "draftText", ""), privateForwards = fieldBoolean(fields, "privateForwards", false),
-            pinnedMessageIds = fieldLongList(fields, "pinnedMessageIds"), privateCalls = fieldBoolean(fields, "privateCalls", false),
-            isArchived = fieldBoolean(fields, "isArchived", false), phonePrivacyException = fieldBoolean(fields, "phonePrivacyException", false),
-            order = fieldLong(fields, "order", 0L), folderName = fieldString(fields, "folderName", ""), lastMessageId = fieldLong(fields, "lastMessageId", 0L),
-            cannotBeCalled = fieldBoolean(fields, "cannotBeCalled", false), memberListUnavailable = fieldBoolean(fields, "memberListUnavailable", false),
-            lastMessageDate = fieldLong(fields, "lastMessageDate", 0L), cannotBeReported = fieldBoolean(fields, "cannotBeReported", false),
-            noVideoCalls = fieldBoolean(fields, "noVideoCalls", false), isMarkedUnread = fieldBoolean(fields, "isMarkedUnread", false),
-            hasProfileAudio = fieldBoolean(fields, "hasProfileAudio", false), hasTonWalletCard = fieldBoolean(fields, "hasTonWalletCard", false),
-            avatarPath = fieldString(fields, "avatarPath", "").ifBlank { null }, mentionAlertsOff = fieldBoolean(fields, "mentionAlertsOff", false),
-            folderPositions = decodeFolderPositions(fieldStringList(fields, "folderPositions")), giftCount = fieldInt(fields, "giftCount", 0),
-        ).withDecodedExtras(fields)
-    }
-
-    // Slice 466: decode extras that no longer fit decodeChat's
-    // detekt LongMethod budget; add future fields here.
-    private fun CachedChat.withDecodedExtras(fields: Map<String, Any?>): CachedChat =
-        copy(
-            hasSecondaryUsername = fields["hasSecondaryUsername"] == true, myMemberUntilDate = fieldInt(fields, "myMemberUntilDate", 0),
-            hasBotVerificationIcon = fields["hasBotVerificationIcon"] == true,
-            pendingRatingDate = fieldInt(fields, "pendingRatingDate", 0),
-            hasUserNote = fields["hasUserNote"] == true, hasAvailableRevenue = fields["hasAvailableRevenue"] == true,
-            hasGroupStickerSet = fields["hasGroupStickerSet"] == true, hasRevenueBalance = fields["hasRevenueBalance"] == true,
-            hasRevenueTotal = fields["hasRevenueTotal"] == true, botCanSetVerificationDescription = fields["botCanSetVerificationDescription"] == true,
-            canEnablePaidMessages = fields["canEnablePaidMessages"] == true,
-            historyVisibleToNewMembers = fields["historyVisibleToNewMembers"] == true,
-            hasBusinessStartPage = fields["hasBusinessStartPage"] == true,
-            hasBusinessStartPageSticker = fields["hasBusinessStartPageSticker"] == true,
-            hasPrimaryInviteLink = fields["hasPrimaryInviteLink"] == true, hasPaidInviteLink = fields["hasPaidInviteLink"] == true,
-            inviteLinkExpirationDate = fieldInt(fields, "inviteLinkExpirationDate", 0),
-            inviteLinkExpiredMemberCount = fieldInt(fields, "inviteLinkExpiredMemberCount", 0),
-            revenueWithdrawalEnabled = fields["revenueWithdrawalEnabled"] == true,
-            isHiddenInCommunity = fields["isHiddenInCommunity"] == true, communityHistoryHidden = fields["communityHistoryHidden"] == true,
-            communityAddChatRequestCount = fieldInt(fields, "communityAddChatRequestCount", 0),
-            hasBusinessOpeningHours = fields["hasBusinessOpeningHours"] == true, hasBusinessLocation = fields["hasBusinessLocation"] == true,
-            hasBusinessGreetingMessage = fields["hasBusinessGreetingMessage"] == true, hasBusinessAwayMessage = fields["hasBusinessAwayMessage"] == true,
-            acceptedGiftTypeMask = fieldInt(fields, "acceptedGiftTypeMask", 0), emojiStatusExpirationDate = fieldInt(fields, "emojiStatusExpirationDate", 0),
-            welcomeMessageCount = fieldInt(fields, "welcomeMessageCount", 0), basicGroupCreatedByYou = fields["basicGroupCreatedByYou"] == true,
-            ratingProgressPercent = fieldInt(fields, "ratingProgressPercent", 0), businessAwayOfflineOnly = fields["businessAwayOfflineOnly"] == true,
-            botVerificationDescription = fieldString(fields, "botVerificationDescription", ""),
-            businessStartPageTitle = fieldString(fields, "businessStartPageTitle", ""),
-            businessStartPageMessage = fieldString(fields, "businessStartPageMessage", ""),
-            businessGreetingRecipientsCode = fieldInt(fields, "businessGreetingRecipientsCode", 0).coerceIn(0, 32),
-            businessGreetingNamedChats = fieldInt(fields, "businessGreetingNamedChats", 0).coerceIn(0, 1000),
-            businessAwayScheduleCode = fieldInt(fields, "businessAwayScheduleCode", 0).coerceIn(0, 3),
-            businessGreetingInactivityDays = fieldInt(fields, "businessGreetingInactivityDays", 0).coerceAtLeast(0),
-            businessLocationDetailCode = fieldInt(fields, "businessLocationDetailCode", 0).coerceIn(0, 3),
-            businessOpeningHoursIntervalCount = fieldInt(fields, "businessOpeningHoursIntervalCount", 0).coerceAtLeast(0),
-            businessOpeningHoursDaysCovered = fieldInt(fields, "businessOpeningHoursDaysCovered", 0).coerceIn(0, 7),
-            businessAwayRecipientsCode = fieldInt(fields, "businessAwayRecipientsCode", 0).coerceIn(0, 32),
-            businessAwayNamedChats = fieldInt(fields, "businessAwayNamedChats", 0).coerceIn(0, 1000),
-            businessAwayCustomWindowDays = fieldInt(fields, "businessAwayCustomWindowDays", 0).coerceIn(0, 1000),
-            businessOpeningHoursWeeklyQuarterHours = fieldInt(fields, "businessOpeningHoursWeeklyQuarterHours", 0).coerceIn(0, 672),
-            businessOpeningHoursTimeZoneId = fieldString(fields, "businessOpeningHoursTimeZoneId", ""),
+        val w = JsonObjectWriter(out)
+        writeCoreChatFields(
+            w = w,
+            id = chat.id,
+            title = chat.title,
+            lastMessage = chat.lastMessage,
+            time = chat.time,
+            unreadCount = chat.unreadCount,
+            chatType = chat.chatType,
+            avatarLetters = chat.avatarLetters,
+            isPinned = chat.isPinned,
+            avatarFileId = chat.avatarFileId,
+            isMuted = chat.isMuted,
+            draftText = chat.draftText,
+            pinnedMessageIds = chat.pinnedMessageIds,
+            isArchived = chat.isArchived,
+            folderName = chat.folderName,
+            order = chat.order,
+            lastMessageDate = chat.lastMessageDate,
+            lastMessageId = chat.lastMessageId,
+            isMarkedUnread = chat.isMarkedUnread,
+            avatarPath = chat.avatarPath,
+            folderPositions = chat.folderPositions,
+            unreadMentionCount = chat.unreadMentionCount,
+            unreadReactionCount = chat.unreadReactionCount,
+            unreadPollVoteCount = chat.unreadPollVoteCount,
+            blockListState = chat.blockListState,
+            verificationWarningState = chat.verificationWarningState,
+            restrictionState = chat.restrictionState,
+            paidMessageStarCount = chat.paidMessageStarCount,
+            isInaccessibleUser = chat.isInaccessibleUser,
+            isDeletedAccount = chat.isDeletedAccount,
         )
+        chat.secondaryMetadata?.let { writeSecondaryMetadataFields(w, it) }
+        w.finish()
+    }
+
+    fun decodeChat(line: String): CachedChat? = ChatCacheStreamDecoder.decodeChat(line)
 
     fun encodeMessage(message: CachedMessage): String {
         val sb = StringBuilder(256)
@@ -2418,6 +1430,17 @@ open class ChatCacheStore(
         writeAtomically(chatsFile) { writer ->
             for (chat in chats) {
                 ChatCacheCodec.encodeChatTo(chat, writer)
+                writer.newLine()
+            }
+        }
+    }
+
+    /** Stream-snapshot [ChatModel]s directly to `chats.jsonl` without intermediate [CachedChat] wrappers. */
+    open fun saveChatModels(chats: Iterable<ChatModel>) {
+        if (!canWriteSnapshot()) throw IOException("Selected SD cache unavailable; snapshot left unchanged")
+        writeAtomically(chatsFile) { writer ->
+            for (chat in chats) {
+                ChatCacheCodec.encodeChatModelTo(chat, writer)
                 writer.newLine()
             }
         }
@@ -2723,4 +1746,313 @@ open class ChatCacheStore(
                 name == "chatcache-acct2" ||
                 name == "chatcache-acct3"
     }
+}
+
+@Suppress("LongParameterList")
+private fun writeCoreChatFields(
+    w: JsonObjectWriter,
+    id: Long,
+    title: String,
+    lastMessage: String,
+    time: String,
+    unreadCount: Int,
+    chatType: ChatType,
+    avatarLetters: String,
+    isPinned: Boolean,
+    avatarFileId: Int,
+    isMuted: Boolean,
+    draftText: String,
+    pinnedMessageIds: List<Long>,
+    isArchived: Boolean,
+    folderName: String,
+    order: Long,
+    lastMessageDate: Long,
+    lastMessageId: Long,
+    isMarkedUnread: Boolean,
+    avatarPath: String?,
+    folderPositions: Map<Int, ChatFolderPosition>,
+    unreadMentionCount: Int,
+    unreadReactionCount: Int,
+    unreadPollVoteCount: Int,
+    blockListState: Int,
+    verificationWarningState: Int,
+    restrictionState: Int,
+    paidMessageStarCount: Long,
+    isInaccessibleUser: Boolean,
+    isDeletedAccount: Boolean,
+) {
+    w.longField("id", id)
+    w.stringField("title", title)
+    w.stringField("lastMessage", lastMessage)
+    w.stringField("time", time)
+    w.nonZeroIntField("unreadCount", unreadCount)
+    w.nonZeroIntField("unreadMentionCount", unreadMentionCount)
+    w.nonZeroIntField("unreadReactionCount", unreadReactionCount)
+    w.nonZeroIntField("unreadPollVoteCount", unreadPollVoteCount)
+    w.nonZeroIntField("blockListState", blockListState)
+    w.nonZeroIntField("verificationWarningState", verificationWarningState)
+    w.nonZeroIntField("restrictionState", restrictionState)
+    w.nonZeroLongField("paidMessageStarCount", paidMessageStarCount)
+    w.trueBooleanField("isInaccessibleUser", isInaccessibleUser)
+    w.trueBooleanField("isDeletedAccount", isDeletedAccount)
+    w.stringField("chatType", chatType.name)
+    w.stringField("avatarLetters", avatarLetters)
+    w.trueBooleanField("isPinned", isPinned)
+    w.nonZeroIntField("avatarFileId", avatarFileId)
+    w.trueBooleanField("isMuted", isMuted)
+    w.nonEmptyStringField("draftText", draftText)
+    w.nonEmptyLongListField("pinnedMessageIds", pinnedMessageIds)
+    w.trueBooleanField("isArchived", isArchived)
+    w.nonEmptyStringField("folderName", folderName)
+    w.nonZeroLongField("order", order)
+    w.nonZeroLongField("lastMessageDate", lastMessageDate)
+    w.nonZeroLongField("lastMessageId", lastMessageId)
+    w.trueBooleanField("isMarkedUnread", isMarkedUnread)
+    w.nonBlankStringField("avatarPath", avatarPath)
+    if (folderPositions.isNotEmpty()) {
+        w.stringListField("folderPositions", ChatFolderPolicy.encodeFolderPositions(folderPositions))
+    }
+}
+
+private fun writeSecondaryMetadataFields(
+    w: JsonObjectWriter,
+    meta: ChatSecondaryMetadata,
+) {
+    writeSecondaryMetadataGroup1(w, meta)
+    writeSecondaryMetadataGroup2(w, meta)
+    writeSecondaryMetadataGroup3(w, meta)
+    writeSecondaryMetadataGroup4(w, meta)
+}
+
+private fun writeSecondaryMetadataGroup1(
+    w: JsonObjectWriter,
+    meta: ChatSecondaryMetadata,
+) {
+    w.trueBooleanField("hasCollectibleUsername", meta.hasCollectibleUsername)
+    w.trueBooleanField("hasDisabledUsername", meta.hasDisabledUsername)
+    w.trueBooleanField("hasSecondaryUsername", meta.hasSecondaryUsername)
+    w.trueBooleanField("hasBotVerificationIcon", meta.hasBotVerificationIcon)
+    w.nonZeroLongField("incomingPaidMessageStarCount", meta.incomingPaidMessageStarCount)
+    w.trueBooleanField("memberListUnavailable", meta.memberListUnavailable)
+    w.trueBooleanField("cannotBeReported", meta.cannotBeReported)
+    w.trueBooleanField("noVideoCalls", meta.noVideoCalls)
+    w.trueBooleanField("hasProfileAudio", meta.hasProfileAudio)
+    w.trueBooleanField("hasTonWalletCard", meta.hasTonWalletCard)
+    w.trueBooleanField("hasBusinessInfo", meta.hasBusinessInfo)
+    w.trueBooleanField("hasBusinessStartPage", meta.hasBusinessStartPage)
+    w.trueBooleanField("hasBusinessOpeningHours", meta.hasBusinessOpeningHours)
+    w.trueBooleanField("hasBusinessLocation", meta.hasBusinessLocation)
+    w.trueBooleanField("hasBusinessGreetingMessage", meta.hasBusinessGreetingMessage)
+    w.trueBooleanField("hasPublicPhoto", meta.hasPublicPhoto)
+    w.trueBooleanField("hasPersonalPhoto", meta.hasPersonalPhoto)
+    w.trueBooleanField("showsGiftButton", meta.showsGiftButton)
+    w.trueBooleanField("botReadsAllGroupMessages", meta.botReadsAllGroupMessages)
+    w.trueBooleanField("botCanJoinGroups", meta.botCanJoinGroups)
+    w.trueBooleanField("botNeedsLocation", meta.botNeedsLocation)
+    w.trueBooleanField("botConnectsToBusiness", meta.botConnectsToBusiness)
+    w.trueBooleanField("botCanManageBots", meta.botCanManageBots)
+    w.trueBooleanField("botHasTopics", meta.botHasTopics)
+    w.trueBooleanField("botAllowsTopicCreation", meta.botAllowsTopicCreation)
+    w.trueBooleanField("botIsGuard", meta.botIsGuard)
+    w.trueBooleanField("botSupportsGuestQueries", meta.botSupportsGuestQueries)
+    w.trueBooleanField("botCanJoinAttachmentMenu", meta.botCanJoinAttachmentMenu)
+    w.trueBooleanField("botHasTopicSidebar", meta.botHasTopicSidebar)
+    w.nonZeroIntField("botActiveUserCount", meta.botActiveUserCount.coerceAtLeast(0))
+    w.nonEmptyStringField("botInlinePlaceholder", meta.botInlinePlaceholder.trim())
+    w.nonEmptyStringField("botPrivacyPolicyUrl", meta.botPrivacyPolicyUrl.trim())
+    w.trueBooleanField("botHasManager", meta.botHasManager)
+    w.trueBooleanField("botHasMediaPreviews", meta.botHasMediaPreviews)
+    w.trueBooleanField("botCanManageEmojiStatus", meta.botCanManageEmojiStatus)
+    w.trueBooleanField("botHasMenuButton", meta.botHasMenuButton)
+    w.trueBooleanField("botHasAffiliateProgram", meta.botHasAffiliateProgram)
+    w.trueBooleanField("botCanVerifyAccounts", meta.botCanVerifyAccounts)
+    w.trueBooleanField("botGroupAdminRights", meta.botGroupAdminRights)
+    w.trueBooleanField("botChannelAdminRights", meta.botChannelAdminRights)
+    w.trueBooleanField("botCanEdit", meta.botCanEdit)
+    w.nonEmptyStringField("botShortDescription", meta.botShortDescription.trim())
+    w.nonZeroIntField("botCommandCount", meta.botCommandCount.coerceAtLeast(0))
+    w.nonEmptyStringField("botDescription", meta.botDescription.trim())
+    w.trueBooleanField("botHasDescriptionPhoto", meta.botHasDescriptionPhoto)
+    w.trueBooleanField("botHasDescriptionAnimation", meta.botHasDescriptionAnimation)
+    w.trueBooleanField("botRevenueStatistics", meta.botRevenueStatistics)
+    w.trueBooleanField("botHasWebAppColors", meta.botHasWebAppColors)
+    w.trueBooleanField("hasAnimatedChatPhoto", meta.hasAnimatedChatPhoto)
+    w.trueBooleanField("photoByYou", meta.photoByYou)
+    w.trueBooleanField("businessBotPaused", meta.businessBotPaused)
+    w.trueBooleanField("businessBotCannotReply", meta.businessBotCannotReply)
+    w.trueBooleanField("textCompositionFixText", meta.textCompositionFixText)
+    w.trueBooleanField("textCompositionAddEmojis", meta.textCompositionAddEmojis)
+    w.nonEmptyStringField("aiTranslateLanguage", meta.aiTranslateLanguage.trim())
+}
+
+private fun writeSecondaryMetadataGroup2(
+    w: JsonObjectWriter,
+    meta: ChatSecondaryMetadata,
+) {
+    w.nonEmptyStringField("aiStyleName", meta.aiStyleName.trim())
+    w.nonZeroIntField("userRatingLevel", meta.userRatingLevel)
+    w.trueBooleanField("ratingAtMaximumLevel", meta.ratingAtMaximumLevel)
+    w.nonZeroIntField("pendingRatingLevel", meta.pendingRatingLevel.coerceAtLeast(0))
+    w.nonZeroIntField("pendingRatingDate", meta.pendingRatingDate.coerceAtLeast(0))
+    w.trueBooleanField("hasUserNote", meta.hasUserNote)
+    w.trueBooleanField("hasCustomEmojiStickerSet", meta.hasCustomEmojiStickerSet)
+    w.trueBooleanField("mentionAlertsOff", meta.mentionAlertsOff)
+    w.trueBooleanField("pinnedAlertsOff", meta.pinnedAlertsOff)
+    w.trueBooleanField("storiesMuted", meta.storiesMuted)
+    w.trueBooleanField("previewHidden", meta.previewHidden)
+    w.trueBooleanField("storyPosterHidden", meta.storyPosterHidden)
+    w.trueBooleanField("hasCustomStorySound", meta.hasCustomStorySound)
+    w.trueBooleanField("hasCustomSound", meta.hasCustomSound)
+    w.nonZeroLongField("muteUntilEpochSeconds", meta.muteUntilEpochSeconds)
+    w.nonZeroIntField("birthdateCode", meta.birthdateCode)
+    w.trueBooleanField("hasScheduledMessages", meta.hasScheduledMessages)
+    w.trueBooleanField("hasProtectedContent", meta.hasProtectedContent)
+    w.trueBooleanField("viewAsTopics", meta.viewAsTopics)
+    w.trueBooleanField("isTranslatable", meta.isTranslatable)
+    w.trueBooleanField("hasWelcomeMessages", meta.hasWelcomeMessages)
+    w.trueBooleanField("defaultDisableNotification", meta.defaultDisableNotification)
+    w.nonZeroIntField("videoChatState", meta.videoChatState)
+    w.trueBooleanField("videoChatHasDefaultParticipant", meta.videoChatHasDefaultParticipant)
+    w.nonZeroIntField("pendingJoinRequestCount", meta.pendingJoinRequestCount)
+    w.trueBooleanField("hasEmojiStatus", meta.hasEmojiStatus)
+    w.trueBooleanField("hasReplyKeyboard", meta.hasReplyKeyboard)
+    w.trueBooleanField("hasGiftColors", meta.hasGiftColors)
+    w.trueBooleanField("hasEmojiBackground", meta.hasEmojiBackground)
+    w.trueBooleanField("hasProfileAccentColor", meta.hasProfileAccentColor)
+    w.trueBooleanField("hasBusinessBotManageBar", meta.hasBusinessBotManageBar)
+    w.nonZeroIntField("actionBarState", meta.actionBarState)
+    w.trueBooleanField("hasTextComposition", meta.hasTextComposition)
+    w.nonZeroIntField("availableReactionsState", meta.availableReactionsState)
+    w.trueBooleanField("hasMessageSenderChoice", meta.hasMessageSenderChoice)
+    w.nonZeroIntField("secretChatState", meta.secretChatState)
+    w.nonZeroIntField("secretChatOrigin", meta.secretChatOrigin)
+    w.nonZeroIntField("secretChatLayer", meta.secretChatLayer.coerceAtLeast(0))
+    w.trueBooleanField("hasHiddenMembers", meta.hasHiddenMembers)
+    w.trueBooleanField("hasAggressiveAntiSpamEnabled", meta.hasAggressiveAntiSpamEnabled)
+    w.trueBooleanField("usesUnofficialApp", meta.usesUnofficialApp)
+    w.nonZeroIntField("groupInCommonCount", meta.groupInCommonCount)
+    w.trueBooleanField("hasPinnedStories", meta.hasPinnedStories)
+    w.nonZeroIntField("giftCount", meta.giftCount)
+    w.nonZeroIntField("myBoostCount", meta.myBoostCount)
+    w.trueBooleanField("hasPostedToProfileStories", meta.hasPostedToProfileStories)
+    w.nonZeroIntField("unrestrictBoostCount", meta.unrestrictBoostCount)
+    w.nonZeroIntField("restrictedCount", meta.restrictedCount)
+    w.nonZeroIntField("bannedCount", meta.bannedCount)
+    w.nonZeroIntField("administratorCount", meta.administratorCount)
+    w.trueBooleanField("canSendGift", meta.canSendGift)
+    w.trueBooleanField("canHaveSponsoredMessages", meta.canHaveSponsoredMessages)
+    w.trueBooleanField("hasPaidMediaAllowed", meta.hasPaidMediaAllowed)
+    w.trueBooleanField("hasGuardBot", meta.hasGuardBot)
+    w.trueBooleanField("isInCommunity", meta.isInCommunity)
+}
+
+private fun writeSecondaryMetadataGroup3(
+    w: JsonObjectWriter,
+    meta: ChatSecondaryMetadata,
+) {
+    w.trueBooleanField("wasUpgradedFromBasicGroup", meta.wasUpgradedFromBasicGroup)
+    w.trueBooleanField("canHideMembers", meta.canHideMembers)
+    w.trueBooleanField("canSetLocation", meta.canSetLocation)
+    w.trueBooleanField("canSetStickerSet", meta.canSetStickerSet)
+    w.trueBooleanField("canToggleAggressiveAntiSpam", meta.canToggleAggressiveAntiSpam)
+    w.trueBooleanField("canGetStatistics", meta.canGetStatistics)
+    w.trueBooleanField("canGetRevenueStatistics", meta.canGetRevenueStatistics)
+    w.trueBooleanField("canGetStarRevenueStatistics", meta.canGetStarRevenueStatistics)
+    w.trueBooleanField("canEnablePaidReaction", meta.canEnablePaidReaction)
+    w.trueBooleanField("setChatBackground", meta.setChatBackground)
+    w.trueBooleanField("hasPersonalChat", meta.hasPersonalChat)
+    w.trueBooleanField("hasSharedTheme", meta.hasSharedTheme)
+    w.trueBooleanField("botVerified", meta.botVerified)
+    w.trueBooleanField("sponsoredMessagesEnabled", meta.sponsoredMessagesEnabled)
+    w.trueBooleanField("voiceNotesRestricted", meta.voiceNotesRestricted)
+    w.trueBooleanField("privateForwards", meta.privateForwards)
+    w.trueBooleanField("privateCalls", meta.privateCalls)
+    w.trueBooleanField("phonePrivacyException", meta.phonePrivacyException)
+    w.trueBooleanField("cannotBeCalled", meta.cannotBeCalled)
+    w.nonZeroIntField("mainProfileTabState", meta.mainProfileTabState)
+    w.trueBooleanField("hasAutomaticTranslation", meta.hasAutomaticTranslation)
+    w.trueBooleanField("hasLinkedChat", meta.hasLinkedChat)
+    w.trueBooleanField("joinByRequest", meta.joinByRequest)
+    w.trueBooleanField("joinToSendMessages", meta.joinToSendMessages)
+    w.trueBooleanField("hasLocation", meta.hasLocation)
+    w.trueBooleanField("isDirectMessagesGroup", meta.isDirectMessagesGroup)
+    w.trueBooleanField("isBroadcastGroup", meta.isBroadcastGroup)
+    w.trueBooleanField("hasDirectMessagesGroup", meta.hasDirectMessagesGroup)
+    w.trueBooleanField("hasForumTabs", meta.hasForumTabs)
+    w.trueBooleanField("isAdministeredDirectMessagesGroup", meta.isAdministeredDirectMessagesGroup)
+    w.trueBooleanField("signMessages", meta.signMessages)
+    w.trueBooleanField("showMessageSender", meta.showMessageSender)
+    w.trueBooleanField("hasForumSidebar", meta.hasForumSidebar)
+    w.trueBooleanField("isSlowModeEnabled", meta.isSlowModeEnabled)
+    w.nonZeroIntField("boostLevel", meta.boostLevel)
+    w.nonZeroIntField("memberCount", meta.memberCount)
+    w.nonZeroIntField("supergroupCreatedDate", meta.supergroupCreatedDate)
+    w.nonZeroIntField("myRoleState", meta.myRoleState)
+    w.nonZeroIntField("basicGroupState", meta.basicGroupState)
+    w.nonEmptyStringField("publicUsername", meta.publicUsername)
+    w.nonEmptyStringField("userLanguageCode", meta.userLanguageCode)
+    w.trueBooleanField("isCloseFriend", meta.isCloseFriend)
+    w.trueBooleanField("restrictsNewChats", meta.restrictsNewChats)
+    w.trueBooleanField("isSupport", meta.isSupport)
+    w.trueBooleanField("isMutualContact", meta.isMutualContact)
+    w.trueBooleanField("isContact", meta.isContact)
+    w.trueBooleanField("addedToAttachmentMenu", meta.addedToAttachmentMenu)
+    w.trueBooleanField("isVerified", meta.isVerified)
+    w.trueBooleanField("isBot", meta.isBot)
+    w.nonZeroIntField("myMemberUntilDate", meta.myMemberUntilDate)
+    w.trueBooleanField("hasBusinessStartPageSticker", meta.hasBusinessStartPageSticker)
+    w.nonEmptyStringField("businessOpeningHoursTimeZoneId", meta.businessOpeningHoursTimeZoneId.trim())
+    w.trueBooleanField("botCanSetVerificationDescription", meta.botCanSetVerificationDescription)
+    w.nonZeroIntField("businessGreetingInactivityDays", meta.businessGreetingInactivityDays.coerceAtLeast(0))
+    w.trueBooleanField("isReadOnlyGroup", meta.isReadOnlyGroup)
+}
+
+private fun writeSecondaryMetadataGroup4(
+    w: JsonObjectWriter,
+    meta: ChatSecondaryMetadata,
+) {
+    w.trueBooleanField("isTextOnlyGroup", meta.isTextOnlyGroup)
+    w.trueBooleanField("isReactionsOffGroup", meta.isReactionsOffGroup)
+    w.trueBooleanField("isLinkPreviewsOffGroup", meta.isLinkPreviewsOffGroup)
+    w.trueBooleanField("isPinningOffGroup", meta.isPinningOffGroup)
+    w.trueBooleanField("isInvitesOffGroup", meta.isInvitesOffGroup)
+    w.trueBooleanField("isOtherMessagesOffGroup", meta.isOtherMessagesOffGroup)
+    w.trueBooleanField("isPollsOffGroup", meta.isPollsOffGroup)
+    w.trueBooleanField("isInfoLockedGroup", meta.isInfoLockedGroup)
+    w.trueBooleanField("isTopicsLockedGroup", meta.isTopicsLockedGroup)
+    w.trueBooleanField("isTagEditableGroup", meta.isTagEditableGroup)
+    w.trueBooleanField("canEnablePaidMessages", meta.canEnablePaidMessages)
+    w.trueBooleanField("historyVisibleToNewMembers", meta.historyVisibleToNewMembers)
+    w.trueBooleanField("hasGroupStickerSet", meta.hasGroupStickerSet)
+    w.trueBooleanField("hasBusinessAwayMessage", meta.hasBusinessAwayMessage)
+    w.nonZeroIntField("acceptedGiftTypeMask", meta.acceptedGiftTypeMask)
+    w.nonZeroIntField("emojiStatusExpirationDate", meta.emojiStatusExpirationDate)
+    w.trueBooleanField("hasPrimaryInviteLink", meta.hasPrimaryInviteLink)
+    w.trueBooleanField("hasPaidInviteLink", meta.hasPaidInviteLink)
+    w.nonZeroIntField("inviteLinkExpirationDate", meta.inviteLinkExpirationDate)
+    w.nonZeroIntField("inviteLinkExpiredMemberCount", meta.inviteLinkExpiredMemberCount)
+    w.trueBooleanField("isHiddenInCommunity", meta.isHiddenInCommunity)
+    w.trueBooleanField("communityHistoryHidden", meta.communityHistoryHidden)
+    w.nonZeroIntField("communityAddChatRequestCount", meta.communityAddChatRequestCount)
+    w.trueBooleanField("revenueWithdrawalEnabled", meta.revenueWithdrawalEnabled)
+    w.trueBooleanField("hasAvailableRevenue", meta.hasAvailableRevenue)
+    w.trueBooleanField("hasRevenueBalance", meta.hasRevenueBalance)
+    w.trueBooleanField("hasRevenueTotal", meta.hasRevenueTotal)
+    w.nonZeroIntField("welcomeMessageCount", meta.welcomeMessageCount.coerceAtLeast(0))
+    w.nonZeroIntField("ratingProgressPercent", meta.ratingProgressPercent.coerceIn(0, 99))
+    w.trueBooleanField("basicGroupCreatedByYou", meta.basicGroupCreatedByYou)
+    w.nonEmptyStringField("botVerificationDescription", meta.botVerificationDescription.trim())
+    w.nonEmptyStringField("businessStartPageTitle", meta.businessStartPageTitle.trim())
+    w.nonEmptyStringField("businessStartPageMessage", meta.businessStartPageMessage.trim())
+    w.trueBooleanField("businessAwayOfflineOnly", meta.businessAwayOfflineOnly)
+    w.nonZeroIntField("businessAwayScheduleCode", meta.businessAwayScheduleCode.coerceIn(0, 3))
+    w.nonZeroIntField("businessLocationDetailCode", meta.businessLocationDetailCode.coerceIn(0, 3))
+    w.nonZeroIntField("businessOpeningHoursIntervalCount", meta.businessOpeningHoursIntervalCount.coerceAtLeast(0))
+    w.nonZeroIntField("businessAwayRecipientsCode", meta.businessAwayRecipientsCode.coerceIn(0, 32))
+    w.nonZeroIntField("businessGreetingRecipientsCode", meta.businessGreetingRecipientsCode.coerceIn(0, 32))
+    w.nonZeroIntField("businessOpeningHoursDaysCovered", meta.businessOpeningHoursDaysCovered.coerceIn(0, 7))
+    w.nonZeroIntField("businessGreetingNamedChats", meta.businessGreetingNamedChats.coerceIn(0, 1000))
+    w.nonZeroIntField("businessAwayNamedChats", meta.businessAwayNamedChats.coerceIn(0, 1000))
+    w.nonZeroIntField("businessAwayCustomWindowDays", meta.businessAwayCustomWindowDays.coerceIn(0, 1000))
+    w.nonZeroIntField("businessOpeningHoursWeeklyQuarterHours", meta.businessOpeningHoursWeeklyQuarterHours.coerceIn(0, 672))
 }

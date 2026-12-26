@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatActionBarInfo
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.telegram.TelegramManager
 import org.junit.After
@@ -118,8 +119,8 @@ class ChatActionBannerFlowTest {
             unreadCount = 1,
             chatType = ChatType.DIRECT,
             avatarLetters = "AR",
-            actionBarState = state,
             actionBarInfo = info,
+            secondaryMetadata = ChatSecondaryMetadata(actionBarState = state),
         )
 
     @Test

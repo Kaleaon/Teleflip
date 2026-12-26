@@ -311,20 +311,73 @@ class NotificationMuteFlow(
         if (isMuted) {
             NotificationHelper.cancelMessageNotification(context, chatId)
         }
+        val mentionAlertsOff = MentionNotificationsLabel.isOff(notificationSettings)
+        val pinnedAlertsOff = PinnedNotificationsLabel.isOff(notificationSettings)
+        val storiesMuted = MutedStoriesLabel.isMuted(notificationSettings)
+        val previewHidden = PreviewHiddenLabel.isHidden(notificationSettings)
+        val storyPosterHidden = StoryPosterHiddenLabel.isHidden(notificationSettings)
+        val hasCustomStorySound = CustomStorySoundLabel.isCustom(notificationSettings)
+        val hasCustomSound = CustomSoundLabel.isCustom(notificationSettings)
+        val muteUntilEpochSeconds = MuteDurationLabel.untilEpochSeconds(notificationSettings)
         mutateChat(chatId) {
-            it.copy(
-                isMuted = isMuted,
-                mentionAlertsOff = MentionNotificationsLabel.isOff(notificationSettings),
-                pinnedAlertsOff = PinnedNotificationsLabel.isOff(notificationSettings),
-                storiesMuted = MutedStoriesLabel.isMuted(notificationSettings),
-                previewHidden = PreviewHiddenLabel.isHidden(notificationSettings),
-                storyPosterHidden = StoryPosterHiddenLabel.isHidden(notificationSettings),
-                hasCustomStorySound = CustomStorySoundLabel.isCustom(notificationSettings),
-                hasCustomSound = CustomSoundLabel.isCustom(notificationSettings),
-                muteUntilEpochSeconds = MuteDurationLabel.untilEpochSeconds(notificationSettings),
-            )
+            val secondaryChanged =
+                hasNotificationSecondaryChange(
+                    it,
+                    mentionAlertsOff,
+                    pinnedAlertsOff,
+                    storiesMuted,
+                    previewHidden,
+                    storyPosterHidden,
+                    hasCustomStorySound,
+                    hasCustomSound,
+                    muteUntilEpochSeconds,
+                )
+            if (it.isMuted == isMuted && !secondaryChanged) {
+                it
+            } else {
+                val updatedSecondary =
+                    if (secondaryChanged) {
+                        (it.secondaryMetadata ?: com.teleflip.app.model.ChatSecondaryMetadata.EMPTY).copy(
+                            mentionAlertsOff = mentionAlertsOff,
+                            pinnedAlertsOff = pinnedAlertsOff,
+                            storiesMuted = storiesMuted,
+                            previewHidden = previewHidden,
+                            storyPosterHidden = storyPosterHidden,
+                            hasCustomStorySound = hasCustomStorySound,
+                            hasCustomSound = hasCustomSound,
+                            muteUntilEpochSeconds = muteUntilEpochSeconds,
+                        ).orNullIfEmpty()
+                    } else {
+                        it.secondaryMetadata
+                    }
+                it.copy(
+                    isMuted = isMuted,
+                    secondaryMetadata = updatedSecondary,
+                )
+            }
         }
     }
+
+    @Suppress("LongParameterList")
+    private fun hasNotificationSecondaryChange(
+        chat: ChatModel,
+        mentionAlertsOff: Boolean,
+        pinnedAlertsOff: Boolean,
+        storiesMuted: Boolean,
+        previewHidden: Boolean,
+        storyPosterHidden: Boolean,
+        hasCustomStorySound: Boolean,
+        hasCustomSound: Boolean,
+        muteUntilEpochSeconds: Long,
+    ): Boolean =
+        chat.mentionAlertsOff != mentionAlertsOff ||
+            chat.pinnedAlertsOff != pinnedAlertsOff ||
+            chat.storiesMuted != storiesMuted ||
+            chat.previewHidden != previewHidden ||
+            chat.storyPosterHidden != storyPosterHidden ||
+            chat.hasCustomStorySound != hasCustomStorySound ||
+            chat.hasCustomSound != hasCustomSound ||
+            chat.muteUntilEpochSeconds != muteUntilEpochSeconds
 
     private fun applyScopeNotificationSettings(
         scopeType: TdApi.NotificationSettingsScope,

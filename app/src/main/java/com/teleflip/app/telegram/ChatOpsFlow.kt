@@ -84,7 +84,14 @@ class ChatOpsFlow(
         client.send(req) { obj ->
             if (obj is TdApi.Ok) {
                 mutateChat(chatId) {
-                    it.copy(actionBarState = 0, actionBarInfo = null)
+                    if (it.actionBarState == 0 && it.actionBarInfo == null) {
+                        it
+                    } else {
+                        it.copy(
+                            actionBarInfo = null,
+                            secondaryMetadata = it.secondaryMetadata?.copy(actionBarState = 0)?.orNullIfEmpty(),
+                        )
+                    }
                 }
             }
             scope.launch(Dispatchers.Main) {

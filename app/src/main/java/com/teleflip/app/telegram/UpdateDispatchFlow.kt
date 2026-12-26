@@ -1,43 +1,22 @@
 package com.teleflip.app.telegram
 
-import com.teleflip.app.model.AcceptedGiftTypesLabel
 import com.teleflip.app.model.ActiveStoryLabel
-import com.teleflip.app.model.BirthdateLabel
-import com.teleflip.app.model.BotCommandCountLabel
-import com.teleflip.app.model.BotDescriptionLabel
-import com.teleflip.app.model.BotInfoStateLabel
-import com.teleflip.app.model.BotPrivacyPolicyLabel
-import com.teleflip.app.model.BotShortDescriptionLabel
-import com.teleflip.app.model.BotVerificationDescriptionLabel
-import com.teleflip.app.model.BotWebAppColorsLabel
 import com.teleflip.app.model.BoundedCache
-import com.teleflip.app.model.BusinessAwayMessageLabel
-import com.teleflip.app.model.BusinessGreetingLabel
-import com.teleflip.app.model.BusinessInfoLabel
-import com.teleflip.app.model.BusinessLocationLabel
-import com.teleflip.app.model.BusinessOpeningHoursLabel
-import com.teleflip.app.model.BusinessStartPageLabel
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatThemeOption
 import com.teleflip.app.model.ChatThemePolicy
-import com.teleflip.app.model.InviteLinkExpiredMembersLabel
-import com.teleflip.app.model.InviteLinkExpiryLabel
-import com.teleflip.app.model.MainProfileTabLabel
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
-import com.teleflip.app.model.PaidInviteLinkLabel
 import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PollVoteRestrictionLabel
-import com.teleflip.app.model.PrimaryInviteLinkLabel
 import com.teleflip.app.model.RevenueStateLabel
 import com.teleflip.app.model.TdlibErrorPolicy
 import com.teleflip.app.model.TextCompositionLabel
-import com.teleflip.app.model.UserRatingLabel
 import com.teleflip.app.model.normalizeAiStyleName
-import com.teleflip.app.model.normalizeBusinessTimeZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -180,22 +159,7 @@ class UpdateDispatchFlow(
                 applySecretChatState(obj as TdApi.SecretChat)
             }
             TdApi.UpdateCommunityFullInfo.CONSTRUCTOR -> {
-                // Slice 484: per-chat community listing;
-                // display only, never marks read.
-                val update = obj as TdApi.UpdateCommunityFullInfo
-                val addChatRequestCount = (update.communityFullInfo?.addChatRequestCount ?: 0).coerceAtLeast(0)
-                update.communityFullInfo?.chats?.forEach { communityChat ->
-                    if (communityChat.chatId != 0L) {
-                        mutateChat(communityChat.chatId) {
-                            it.copy(
-                                isInCommunity = true,
-                                isHiddenInCommunity = communityChat.isHidden,
-                                communityHistoryHidden = !communityChat.canViewHistory,
-                                communityAddChatRequestCount = addChatRequestCount,
-                            )
-                        }
-                    }
-                }
+                applyCommunityFullInfo(mutateChat, obj as TdApi.UpdateCommunityFullInfo)
             }
             TdApi.UpdateSupergroupFullInfo.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateSupergroupFullInfo
@@ -205,33 +169,7 @@ class UpdateDispatchFlow(
                     if (chatId != 0L) {
                         updateSlowModeStateFromSupergroupInfo(chatId, fullInfo.slowModeDelay, fullInfo.slowModeDelayExpiresIn)
                         updateOutgoingPaidMessageStarCount(chatId, fullInfo.outgoingPaidMessageStarCount)
-                        mutateChat(chatId) {
-                            it.copy(
-                                hasHiddenMembers = fullInfo.hasHiddenMembers, canGetStarRevenueStatistics = fullInfo.canGetStarRevenueStatistics,
-                                canSetLocation = fullInfo.canSetLocation, hasAggressiveAntiSpamEnabled = fullInfo.hasAggressiveAntiSpamEnabled,
-                                canSetStickerSet = fullInfo.canSetStickerSet, canHideMembers = fullInfo.canHideMembers,
-                                botVerified = fullInfo.botVerification != null,
-                                botVerificationDescription =
-                                    BotVerificationDescriptionLabel.normalize(fullInfo.botVerification?.customDescription?.text),
-                                hasCustomEmojiStickerSet = fullInfo.customEmojiStickerSetId != 0L,
-                                canEnablePaidReaction = fullInfo.canEnablePaidReaction, canEnablePaidMessages = fullInfo.canEnablePaidMessages,
-                                hasSharedTheme = fullInfo.shareTheme != null, historyVisibleToNewMembers = fullInfo.isAllHistoryAvailable,
-                                hasGroupStickerSet = fullInfo.stickerSetId != 0L,
-                                hasPinnedStories = fullInfo.hasPinnedStories, canToggleAggressiveAntiSpam = fullInfo.canToggleAggressiveAntiSpam,
-                                canGetStatistics = fullInfo.canGetStatistics, canGetRevenueStatistics = fullInfo.canGetRevenueStatistics,
-                                giftCount = fullInfo.giftCount, myBoostCount = fullInfo.myBoostCount, hasGuardBot = fullInfo.guardBotUserId != 0L,
-                                hasPaidMediaAllowed = fullInfo.hasPaidMediaAllowed, unrestrictBoostCount = fullInfo.unrestrictBoostCount,
-                                restrictedCount = fullInfo.restrictedCount, isInCommunity = fullInfo.communityId != 0L, canSendGift = fullInfo.canSendGift,
-                                bannedCount = fullInfo.bannedCount, wasUpgradedFromBasicGroup = fullInfo.upgradedFromBasicGroupId != 0L,
-                                administratorCount = fullInfo.administratorCount, canHaveSponsoredMessages = fullInfo.canHaveSponsoredMessages,
-                                mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab), memberListUnavailable = !fullInfo.canGetMembers,
-                                botCommandCount = BotCommandCountLabel.groupCount(fullInfo.botCommands),
-                                hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(fullInfo.inviteLink),
-                                hasPaidInviteLink = PaidInviteLinkLabel.isPaid(fullInfo.inviteLink),
-                                inviteLinkExpirationDate = InviteLinkExpiryLabel.expiryOf(fullInfo.inviteLink),
-                                inviteLinkExpiredMemberCount = InviteLinkExpiredMembersLabel.countOf(fullInfo.inviteLink),
-                            )
-                        }
+                        applySupergroupFullInfo(mutateChat, chatId, fullInfo)
                     }
                 }
             }
@@ -240,131 +178,7 @@ class UpdateDispatchFlow(
                 val fullInfo = update.userFullInfo
                 if (fullInfo != null && update.userId != 0L) {
                     updateOutgoingPaidMessageStarCount(update.userId, fullInfo.outgoingPaidMessageStarCount)
-                    // Private chat id == user id, the
-                    // same assumption the paid-star
-                    // fold above already makes.
-                    mutateChat(update.userId) {
-                        it.copy(
-                            usesUnofficialApp = fullInfo.usesUnofficialApp,
-                            groupInCommonCount = fullInfo.groupInCommonCount, botHasManager = (fullInfo.botInfo?.managerBotUserId ?: 0L) != 0L,
-                            giftCount = fullInfo.giftCount, botPrivacyPolicyUrl = BotPrivacyPolicyLabel.normalize(fullInfo.botInfo?.privacyPolicyUrl),
-                            setChatBackground = fullInfo.setChatBackground,
-                            botInfoState =
-                                BotInfoStateLabel.stateOf(
-                                    fullInfo.botInfo?.hasMediaPreviews ?: false,
-                                    fullInfo.botInfo?.canManageEmojiStatus ?: false,
-                                    fullInfo.botInfo?.menuButton != null,
-                                    fullInfo.botInfo?.affiliateProgram != null,
-                                    fullInfo.botInfo?.verificationParameters != null,
-                                ),
-                            hasPersonalChat = fullInfo.personalChatId != 0L,
-                            hasSharedTheme = fullInfo.shareTheme != null,
-                            botCanSetVerificationDescription = fullInfo.botInfo?.verificationParameters?.canSetCustomDescription == true,
-                            botVerified = fullInfo.botVerification != null,
-                            botVerificationDescription =
-                                BotVerificationDescriptionLabel.normalize(fullInfo.botVerification?.customDescription?.text),
-                            botGroupAdminRights = fullInfo.botInfo?.defaultGroupAdministratorRights != null,
-                            sponsoredMessagesEnabled = fullInfo.hasSponsoredMessagesEnabled,
-                            voiceNotesRestricted = fullInfo.hasRestrictedVoiceAndVideoNoteMessages,
-                            privateForwards = fullInfo.hasPrivateForwards,
-                            privateCalls = fullInfo.hasPrivateCalls, botChannelAdminRights = fullInfo.botInfo?.defaultChannelAdministratorRights != null,
-                            botCanEdit =
-                                fullInfo.botInfo?.let {
-                                    it.editCommandsLink != null || it.editDescriptionLink != null ||
-                                        it.editDescriptionMediaLink != null || it.editSettingsLink != null
-                                } ?: false,
-                            botShortDescription = BotShortDescriptionLabel.normalize(fullInfo.botInfo?.shortDescription),
-                            botDescription = BotDescriptionLabel.normalize(fullInfo.botInfo?.description),
-                            phonePrivacyException = fullInfo.needPhoneNumberPrivacyException, botCommandCount = fullInfo.botInfo?.commands?.size ?: 0,
-                            cannotBeCalled = !fullInfo.canBeCalled, botHasDescriptionPhoto = fullInfo.botInfo?.photo != null,
-                            noVideoCalls = !fullInfo.supportsVideoCalls, botHasDescriptionAnimation = fullInfo.botInfo?.animation != null,
-                            hasProfileAudio = fullInfo.firstProfileAudio != null,
-                            businessLocationState =
-                                BusinessLocationLabel.stateOf(
-                                    fullInfo.businessInfo?.location != null,
-                                    !fullInfo.businessInfo?.location?.address.isNullOrBlank(),
-                                    fullInfo.businessInfo?.location?.location != null,
-                                ),
-                            hasTonWalletCard = fullInfo.tonWalletCard != null,
-                            businessInfoState =
-                                BusinessInfoLabel.stateOf(
-                                    fullInfo.businessInfo != null,
-                                    fullInfo.businessInfo?.startPage != null,
-                                    fullInfo.businessInfo?.startPage?.sticker != null,
-                                ),
-                            businessStartPageTitle = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.title),
-                            businessStartPageMessage = BusinessStartPageLabel.normalize(fullInfo.businessInfo?.startPage?.message),
-                            businessOpeningHoursState =
-                                fullInfo.businessInfo?.let { it.openingHours?.openingHours ?: it.localOpeningHours?.openingHours }?.let { intervals ->
-                                    val spans = intervals.map { it.startMinute to it.endMinute }
-                                    BusinessOpeningHoursLabel.stateOf(
-                                        true, intervals.size, BusinessOpeningHoursLabel.daysCoveredOf(spans),
-                                        BusinessOpeningHoursLabel.weeklyQuarterHoursOf(spans),
-                                    )
-                                } ?: BusinessOpeningHoursLabel.stateOf(
-                                    fullInfo.businessInfo?.let { it.openingHours != null || it.localOpeningHours != null } ?: false, 0,
-                                ),
-                            businessOpeningHoursTimeZoneId =
-                                normalizeBusinessTimeZoneId(fullInfo.businessInfo?.openingHours?.timeZoneId),
-                            botRevenueStatistics = fullInfo.botInfo?.canGetRevenueStatistics ?: false,
-                            hasPublicPhoto = fullInfo.publicPhoto != null, botHasWebAppColors = BotWebAppColorsLabel.hasCustomColors(fullInfo.botInfo),
-                            hasPersonalPhoto = fullInfo.personalPhoto != null,
-                            showsGiftButton = fullInfo.giftSettings?.showGiftButton ?: false,
-                            businessAwayState =
-                                BusinessAwayMessageLabel.stateOf(
-                                    fullInfo.businessInfo?.awayMessageSettings != null,
-                                    fullInfo.businessInfo?.awayMessageSettings?.offlineOnly == true,
-                                    when (fullInfo.businessInfo?.awayMessageSettings?.schedule) {
-                                        is TdApi.BusinessAwayMessageScheduleAlways -> 1
-                                        is TdApi.BusinessAwayMessageScheduleOutsideOfOpeningHours -> 2
-                                        is TdApi.BusinessAwayMessageScheduleCustom -> 3
-                                        else -> 0
-                                    },
-                                    fullInfo.businessInfo?.awayMessageSettings?.recipients?.let {
-                                        BusinessAwayMessageLabel.recipientsCodeOf(
-                                            it.selectExistingChats, it.selectNewChats, it.selectContacts, it.selectNonContacts, it.excludeSelected,
-                                        )
-                                    } ?: 0,
-                                    fullInfo.businessInfo?.awayMessageSettings?.recipients?.let {
-                                        ((it.chatIds?.size ?: 0) + (it.excludedChatIds?.size ?: 0)).coerceAtMost(1000)
-                                    } ?: 0,
-                                    (fullInfo.businessInfo?.awayMessageSettings?.schedule as? TdApi.BusinessAwayMessageScheduleCustom)?.let {
-                                        val span = it.endDate.toLong() - it.startDate
-                                        if (span <= 0) 0 else ((span + 86399) / 86400).coerceAtMost(1000).toInt()
-                                    } ?: 0,
-                                ),
-                            acceptedGiftTypeMask =
-                                fullInfo.giftSettings?.acceptedGiftTypes?.let {
-                                    AcceptedGiftTypesLabel.maskOf(
-                                        it.unlimitedGifts, it.limitedGifts, it.upgradedGifts, it.giftsFromChannels, it.premiumSubscription,
-                                    )
-                                } ?: 0,
-                            userRatingLevel = fullInfo.rating?.level ?: 0, ratingAtMaximumLevel = fullInfo.rating?.isMaximumLevelReached ?: false,
-                            birthdateCode = BirthdateLabel.codeOf(fullInfo.birthdate), pendingRatingLevel = fullInfo.pendingRating?.level ?: 0,
-                            pendingRatingDate = fullInfo.pendingRatingDate.coerceAtLeast(0), hasUserNote = !fullInfo.note?.text.isNullOrBlank(),
-                            ratingProgressPercent =
-                                fullInfo.rating?.let {
-                                    UserRatingLabel.progressPercentOf(it.rating, it.currentLevelRating, it.nextLevelRating, it.isMaximumLevelReached)
-                                } ?: 0,
-                            mainProfileTabState = MainProfileTabLabel.stateOf(fullInfo.mainProfileTab),
-                            hasPostedToProfileStories = fullInfo.hasPostedToProfileStories,
-                            incomingPaidMessageStarCount = fullInfo.incomingPaidMessageStarCount.coerceAtLeast(0L),
-                            isInCommunity = fullInfo.communityId != 0L,
-                            businessGreetingState =
-                                BusinessGreetingLabel.stateOf(
-                                    fullInfo.businessInfo?.greetingMessageSettings != null,
-                                    fullInfo.businessInfo?.greetingMessageSettings?.inactivityDays ?: 0,
-                                    fullInfo.businessInfo?.greetingMessageSettings?.recipients?.let {
-                                        BusinessGreetingLabel.recipientsCodeOf(
-                                            it.selectExistingChats, it.selectNewChats, it.selectContacts, it.selectNonContacts, it.excludeSelected,
-                                        )
-                                    } ?: 0,
-                                    fullInfo.businessInfo?.greetingMessageSettings?.recipients?.let {
-                                        ((it.chatIds?.size ?: 0) + (it.excludedChatIds?.size ?: 0)).coerceAtMost(1000)
-                                    } ?: 0,
-                                ),
-                        )
-                    }
+                    applyUserFullInfo(mutateChat, update.userId, fullInfo)
                 }
             }
             TdApi.UpdateForumTopicInfo.CONSTRUCTOR -> {
@@ -1057,7 +871,11 @@ private fun applyChatRevenueAmount(
     val revenueState =
         RevenueStateLabel.stateOf(revenueWithdrawalEnabled, hasAvailableRevenue, hasRevenueBalance, hasRevenueTotal)
     mutateChat(update.chatId) {
-        if (it.revenueState != revenueState) it.copy(revenueState = revenueState) else it
+        if (it.revenueState != revenueState) {
+            it.withSecondaryMetadata { meta -> meta.copy(revenueState = revenueState) }
+        } else {
+            it
+        }
     }
 }
 
@@ -1127,7 +945,7 @@ private fun applyHasScheduledMessages(
 ) {
     mutateChat(update.chatId) {
         if (it.hasScheduledMessages != update.hasScheduledMessages) {
-            it.copy(hasScheduledMessages = update.hasScheduledMessages)
+            it.withSecondaryMetadata { meta -> meta.copy(hasScheduledMessages = update.hasScheduledMessages) }
         } else {
             it
         }
@@ -1140,7 +958,7 @@ private fun applyHasProtectedContent(
 ) {
     mutateChat(update.chatId) {
         if (it.hasProtectedContent != update.hasProtectedContent) {
-            it.copy(hasProtectedContent = update.hasProtectedContent)
+            it.withSecondaryMetadata { meta -> meta.copy(hasProtectedContent = update.hasProtectedContent) }
         } else {
             it
         }
@@ -1153,7 +971,7 @@ private fun applyViewAsTopics(
 ) {
     mutateChat(update.chatId) {
         if (it.viewAsTopics != update.viewAsTopics) {
-            it.copy(viewAsTopics = update.viewAsTopics)
+            it.withSecondaryMetadata { meta -> meta.copy(viewAsTopics = update.viewAsTopics) }
         } else {
             it
         }
@@ -1166,7 +984,7 @@ private fun applyIsTranslatable(
 ) {
     mutateChat(update.chatId) {
         if (it.isTranslatable != update.isTranslatable) {
-            it.copy(isTranslatable = update.isTranslatable)
+            it.withSecondaryMetadata { meta -> meta.copy(isTranslatable = update.isTranslatable) }
         } else {
             it
         }
@@ -1180,7 +998,9 @@ private fun applyHasWelcomeMessages(
     mutateChat(update.chatId) {
         val count = if (update.hasWelcomeMessages) it.welcomeMessageCount else 0
         if (it.hasWelcomeMessages != update.hasWelcomeMessages || it.welcomeMessageCount != count) {
-            it.copy(hasWelcomeMessages = update.hasWelcomeMessages, welcomeMessageCount = count)
+            it.withSecondaryMetadata { meta ->
+                meta.copy(hasWelcomeMessages = update.hasWelcomeMessages, welcomeMessageCount = count)
+            }
         } else {
             it
         }
@@ -1194,7 +1014,9 @@ private fun applyWelcomeMessages(
     val count = (update.messages?.size ?: 0).coerceAtLeast(0)
     mutateChat(update.chatId) {
         if (it.welcomeMessageCount != count || it.hasWelcomeMessages != (count > 0)) {
-            it.copy(hasWelcomeMessages = count > 0, welcomeMessageCount = count)
+            it.withSecondaryMetadata { meta ->
+                meta.copy(hasWelcomeMessages = count > 0, welcomeMessageCount = count)
+            }
         } else {
             it
         }
@@ -1207,9 +1029,9 @@ private fun applyDefaultDisableNotification(
 ) {
     mutateChat(update.chatId) {
         if (it.defaultDisableNotification != update.defaultDisableNotification) {
-            it.copy(
-                defaultDisableNotification = update.defaultDisableNotification,
-            )
+            it.withSecondaryMetadata { meta ->
+                meta.copy(defaultDisableNotification = update.defaultDisableNotification)
+            }
         } else {
             it
         }
@@ -1238,7 +1060,9 @@ private fun applyVideoChat(
     val hasDefaultParticipant = videoChatHasDefaultParticipantOf(update.videoChat)
     mutateChat(update.chatId) {
         if (it.videoChatState != state || it.videoChatHasDefaultParticipant != hasDefaultParticipant) {
-            it.copy(videoChatState = state, videoChatHasDefaultParticipant = hasDefaultParticipant)
+            it.withSecondaryMetadata { meta ->
+                meta.copy(videoChatState = state, videoChatHasDefaultParticipant = hasDefaultParticipant)
+            }
         } else {
             it
         }
@@ -1252,7 +1076,7 @@ private fun applyPendingJoinRequests(
     val count = update.pendingJoinRequests?.totalCount ?: 0
     mutateChat(update.chatId) {
         if (it.pendingJoinRequestCount != count) {
-            it.copy(pendingJoinRequestCount = count)
+            it.withSecondaryMetadata { meta -> meta.copy(pendingJoinRequestCount = count) }
         } else {
             it
         }
@@ -1267,7 +1091,9 @@ private fun applyEmojiStatus(
     val expirationDate = update.emojiStatus?.expirationDate ?: 0
     mutateChat(update.chatId) {
         if (it.hasEmojiStatus != hasEmojiStatus || it.emojiStatusExpirationDate != expirationDate) {
-            it.copy(hasEmojiStatus = hasEmojiStatus, emojiStatusExpirationDate = expirationDate)
+            it.withSecondaryMetadata { meta ->
+                meta.copy(hasEmojiStatus = hasEmojiStatus, emojiStatusExpirationDate = expirationDate)
+            }
         } else {
             it
         }
@@ -1282,7 +1108,7 @@ private fun applyReplyMarkup(
         update.replyMarkupMessage != null
     mutateChat(update.chatId) {
         if (it.hasReplyKeyboard != hasReplyKeyboard) {
-            it.copy(hasReplyKeyboard = hasReplyKeyboard)
+            it.withSecondaryMetadata { meta -> meta.copy(hasReplyKeyboard = hasReplyKeyboard) }
         } else {
             it
         }
@@ -1305,11 +1131,13 @@ private fun applyAccentColors(
             it.hasEmojiBackground != hasEmojiBackground ||
             it.hasProfileAccentColor != hasProfileAccentColor
         ) {
-            it.copy(
-                hasGiftColors = hasGiftColors,
-                hasEmojiBackground = hasEmojiBackground,
-                hasProfileAccentColor = hasProfileAccentColor,
-            )
+            it.withSecondaryMetadata { meta ->
+                meta.copy(
+                    hasGiftColors = hasGiftColors,
+                    hasEmojiBackground = hasEmojiBackground,
+                    hasProfileAccentColor = hasProfileAccentColor,
+                )
+            }
         } else {
             it
         }
@@ -1330,11 +1158,13 @@ private fun applyBusinessBotManageBar(
         if (it.hasBusinessBotManageBar != hasBusinessBotManageBar || it.businessBotPaused != businessBotPaused ||
             it.businessBotCannotReply != businessBotCannotReply
         ) {
-            it.copy(
-                hasBusinessBotManageBar = hasBusinessBotManageBar,
-                businessBotPaused = businessBotPaused,
-                businessBotCannotReply = businessBotCannotReply,
-            )
+            it.withSecondaryMetadata { meta ->
+                meta.copy(
+                    hasBusinessBotManageBar = hasBusinessBotManageBar,
+                    businessBotPaused = businessBotPaused,
+                    businessBotCannotReply = businessBotCannotReply,
+                )
+            }
         } else {
             it
         }
@@ -1349,9 +1179,17 @@ private fun applyChatActionBar(
     val actionBarState = actionBarInfo?.state ?: 0
     mutateChat(update.chatId) {
         if (it.actionBarState != actionBarState || it.actionBarInfo != actionBarInfo) {
+            val nextSecondary =
+                if (it.actionBarState != actionBarState) {
+                    (it.secondaryMetadata ?: ChatSecondaryMetadata.EMPTY).copy(
+                        actionBarState = actionBarState,
+                    ).orNullIfEmpty()
+                } else {
+                    it.secondaryMetadata
+                }
             it.copy(
-                actionBarState = actionBarState,
                 actionBarInfo = actionBarInfo,
+                secondaryMetadata = nextSecondary,
             )
         } else {
             it
@@ -1367,9 +1205,9 @@ private fun applyAvailableReactions(
         availableReactionsStateOf(update.availableReactions)
     mutateChat(update.chatId) {
         if (it.availableReactionsState != availableReactionsState) {
-            it.copy(
-                availableReactionsState = availableReactionsState,
-            )
+            it.withSecondaryMetadata { meta ->
+                meta.copy(availableReactionsState = availableReactionsState)
+            }
         } else {
             it
         }
@@ -1395,15 +1233,44 @@ private fun applyTextCompositionParameters(
             update.textCompositionParameters?.styleName,
         )
     mutateChat(update.chatId) {
-        it.copy(
-            hasTextComposition = hasTextComposition,
-            textCompositionFixText = textCompositionFixText,
-            textCompositionAddEmojis = textCompositionAddEmojis,
-            aiTranslateLanguage = aiTranslateLanguage,
-            aiStyleName = aiStyleName,
-        )
+        if (matchesTextComposition(
+                it,
+                hasTextComposition,
+                textCompositionFixText,
+                textCompositionAddEmojis,
+                aiTranslateLanguage,
+                aiStyleName,
+            )
+        ) {
+            it
+        } else {
+            it.withSecondaryMetadata { meta ->
+                meta.copy(
+                    hasTextComposition = hasTextComposition,
+                    textCompositionFixText = textCompositionFixText,
+                    textCompositionAddEmojis = textCompositionAddEmojis,
+                    aiTranslateLanguage = aiTranslateLanguage,
+                    aiStyleName = aiStyleName,
+                )
+            }
+        }
     }
 }
+
+@Suppress("LongParameterList")
+private fun matchesTextComposition(
+    chat: ChatModel,
+    hasTextComposition: Boolean,
+    textCompositionFixText: Boolean,
+    textCompositionAddEmojis: Boolean,
+    aiTranslateLanguage: String,
+    aiStyleName: String,
+): Boolean =
+    chat.hasTextComposition == hasTextComposition &&
+        chat.textCompositionFixText == textCompositionFixText &&
+        chat.textCompositionAddEmojis == textCompositionAddEmojis &&
+        chat.aiTranslateLanguage == aiTranslateLanguage &&
+        chat.aiStyleName == aiStyleName
 
 private fun applyMessageSender(
     mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
@@ -1413,9 +1280,9 @@ private fun applyMessageSender(
         update.messageSenderId != null
     mutateChat(update.chatId) {
         if (it.hasMessageSenderChoice != hasMessageSenderChoice) {
-            it.copy(
-                hasMessageSenderChoice = hasMessageSenderChoice,
-            )
+            it.withSecondaryMetadata { meta ->
+                meta.copy(hasMessageSenderChoice = hasMessageSenderChoice)
+            }
         } else {
             it
         }
@@ -1428,9 +1295,9 @@ private fun applyOnlineMemberCount(
 ) {
     mutateChat(update.chatId) {
         if (it.onlineMemberCount != update.onlineMemberCount) {
-            it.copy(
-                onlineMemberCount = update.onlineMemberCount,
-            )
+            it.withSecondaryMetadata { meta ->
+                meta.copy(onlineMemberCount = update.onlineMemberCount)
+            }
         } else {
             it
         }
@@ -1449,7 +1316,11 @@ private fun applyChatActiveStories(
             hasLive = stories.any { it.isLive },
         )
     mutateChat(update.activeStories.chatId) {
-        if (it.activeStoryState != state) it.copy(activeStoryState = state) else it
+        if (it.activeStoryState != state) {
+            it.withSecondaryMetadata { meta -> meta.copy(activeStoryState = state) }
+        } else {
+            it
+        }
     }
 }
 
@@ -1458,46 +1329,77 @@ private fun applyChatPermissions(
     update: TdApi.UpdateChatPermissions,
 ) {
     mutateChat(update.chatId) {
-        val isReadOnlyGroup =
-            readOnlyGroupOf(it.chatType, update.permissions)
-        val isTextOnlyGroup =
-            textOnlyGroupOf(it.chatType, update.permissions)
-        val isReactionsOffGroup =
-            reactionsOffGroupOf(it.chatType, update.permissions)
-        val isLinkPreviewsOffGroup =
-            linkPreviewsOffGroupOf(it.chatType, update.permissions)
-        val isPinningOffGroup =
-            pinningOffGroupOf(it.chatType, update.permissions)
-        val isInvitesOffGroup =
-            invitesOffGroupOf(it.chatType, update.permissions)
-        val isOtherMessagesOffGroup =
-            otherMessagesOffGroupOf(it.chatType, update.permissions)
-        val isPollsOffGroup =
-            pollsOffGroupOf(it.chatType, update.permissions)
-        val isInfoLockedGroup =
-            infoLockedGroupOf(it.chatType, update.permissions)
+        val isReadOnlyGroup = readOnlyGroupOf(it.chatType, update.permissions)
+        val isTextOnlyGroup = textOnlyGroupOf(it.chatType, update.permissions)
+        val isReactionsOffGroup = reactionsOffGroupOf(it.chatType, update.permissions)
+        val isLinkPreviewsOffGroup = linkPreviewsOffGroupOf(it.chatType, update.permissions)
+        val isPinningOffGroup = pinningOffGroupOf(it.chatType, update.permissions)
+        val isInvitesOffGroup = invitesOffGroupOf(it.chatType, update.permissions)
+        val isOtherMessagesOffGroup = otherMessagesOffGroupOf(it.chatType, update.permissions)
+        val isPollsOffGroup = pollsOffGroupOf(it.chatType, update.permissions)
+        val isInfoLockedGroup = infoLockedGroupOf(it.chatType, update.permissions)
         val isTopicsLockedGroup =
-            topicsLockedGroupOf(
-                it.chatType,
-                it.isForum || it.viewAsTopics,
-                update.permissions,
+            topicsLockedGroupOf(it.chatType, it.isForum || it.viewAsTopics, update.permissions)
+        val isTagEditableGroup = tagEditableGroupOf(it.chatType, update.permissions)
+        if (matchesChatPermissions(
+                it,
+                isReadOnlyGroup,
+                isTextOnlyGroup,
+                isReactionsOffGroup,
+                isLinkPreviewsOffGroup,
+                isPinningOffGroup,
+                isInvitesOffGroup,
+                isOtherMessagesOffGroup,
+                isPollsOffGroup,
+                isInfoLockedGroup,
+                isTopicsLockedGroup,
+                isTagEditableGroup,
             )
-        val isTagEditableGroup =
-            tagEditableGroupOf(it.chatType, update.permissions)
-        val updated =
-            it.copy(
-                isReadOnlyGroup = isReadOnlyGroup,
-                isTextOnlyGroup = isTextOnlyGroup,
-                isReactionsOffGroup = isReactionsOffGroup,
-                isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
-                isPinningOffGroup = isPinningOffGroup,
-                isInvitesOffGroup = isInvitesOffGroup,
-                isOtherMessagesOffGroup = isOtherMessagesOffGroup,
-                isPollsOffGroup = isPollsOffGroup,
-                isInfoLockedGroup = isInfoLockedGroup,
-                isTopicsLockedGroup = isTopicsLockedGroup,
-                isTagEditableGroup = isTagEditableGroup,
-            )
-        if (updated != it) updated else it
+        ) {
+            it
+        } else {
+            it.withSecondaryMetadata { meta ->
+                meta.copy(
+                    isReadOnlyGroup = isReadOnlyGroup,
+                    isTextOnlyGroup = isTextOnlyGroup,
+                    isReactionsOffGroup = isReactionsOffGroup,
+                    isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
+                    isPinningOffGroup = isPinningOffGroup,
+                    isInvitesOffGroup = isInvitesOffGroup,
+                    isOtherMessagesOffGroup = isOtherMessagesOffGroup,
+                    isPollsOffGroup = isPollsOffGroup,
+                    isInfoLockedGroup = isInfoLockedGroup,
+                    isTopicsLockedGroup = isTopicsLockedGroup,
+                    isTagEditableGroup = isTagEditableGroup,
+                )
+            }
+        }
     }
 }
+
+@Suppress("LongParameterList")
+private fun matchesChatPermissions(
+    chat: ChatModel,
+    isReadOnlyGroup: Boolean,
+    isTextOnlyGroup: Boolean,
+    isReactionsOffGroup: Boolean,
+    isLinkPreviewsOffGroup: Boolean,
+    isPinningOffGroup: Boolean,
+    isInvitesOffGroup: Boolean,
+    isOtherMessagesOffGroup: Boolean,
+    isPollsOffGroup: Boolean,
+    isInfoLockedGroup: Boolean,
+    isTopicsLockedGroup: Boolean,
+    isTagEditableGroup: Boolean,
+): Boolean =
+    chat.isReadOnlyGroup == isReadOnlyGroup &&
+        chat.isTextOnlyGroup == isTextOnlyGroup &&
+        chat.isReactionsOffGroup == isReactionsOffGroup &&
+        chat.isLinkPreviewsOffGroup == isLinkPreviewsOffGroup &&
+        chat.isPinningOffGroup == isPinningOffGroup &&
+        chat.isInvitesOffGroup == isInvitesOffGroup &&
+        chat.isOtherMessagesOffGroup == isOtherMessagesOffGroup &&
+        chat.isPollsOffGroup == isPollsOffGroup &&
+        chat.isInfoLockedGroup == isInfoLockedGroup &&
+        chat.isTopicsLockedGroup == isTopicsLockedGroup &&
+        chat.isTagEditableGroup == isTagEditableGroup
