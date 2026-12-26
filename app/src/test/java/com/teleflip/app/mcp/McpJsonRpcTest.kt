@@ -166,6 +166,7 @@ class McpJsonRpcTest {
         val error = parsed as McpResponse.Error
         assertEquals(-32601, error.code)
         assertEquals("Method not found", error.message)
+        assertErrorDisplayTextBounded()
         // A reply carrying both result and error is malformed
         // (JSON-RPC 2.0 section 5); neither side may silently win,
         // including when one side is null.
@@ -914,4 +915,41 @@ private fun assertSpeakLongMemberNamesAndMime() {
         )
         assertEquals(4, out.size())
     }
+}
+
+// Error text bound for display is capped like the streaming
+// parser caps it (RPC message 1024 chars, tool error text
+// 4096): the plain parser returned the whole string, so a
+// server could put megabytes of error into the failure
+// dialog. Non-error text is not capped. Top-level for detekt
+// LargeClass headroom.
+private fun assertErrorDisplayTextBounded() {
+    val longMessage = "x".repeat(5000)
+    val rpcBody = """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"$longMessage"}}"""
+    val rpcError = McpJsonRpc.parseResponse(rpcBody) as McpResponse.Error
+    assertEquals("x".repeat(1024), rpcError.message)
+    val atCap = "x".repeat(1024)
+    val atCapBody = """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"$atCap"}}"""
+    assertEquals(atCap, (McpJsonRpc.parseResponse(atCapBody) as McpResponse.Error).message)
+    // Truncation never leaves a lone high surrogate behind.
+    val splitPair = "x".repeat(1023) + "\uD83D\uDE00" + "y".repeat(100)
+    val splitBody =
+        """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"${McpJsonRpc.jsonEscape(splitPair)}"}}"""
+    assertEquals("x".repeat(1023), (McpJsonRpc.parseResponse(splitBody) as McpResponse.Error).message)
+    val longError = "e".repeat(5000)
+    val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(longError)))
+    val result =
+        JsonValue.JsonObject(
+            mapOf("content" to JsonValue.JsonArray(listOf(block)), "isError" to JsonValue.JsonBoolean(true)),
+        )
+    val capped = "e".repeat(4096)
+    assertEquals(capped, McpJsonRpc.parseToolsCallResult(result).errorText)
+    assertEquals(capped, McpJsonRpc.parseSpeakResult(result).errorText)
+    assertEquals(capped, parseDescribeResult(result).errorText)
+    assertEquals(capped, parseTranslateResult(result).errorText)
+    assertEquals(capped, parseSummarizeResult(result).errorText)
+    val okBlock =
+        JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(longError)))
+    val okResult = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(okBlock))))
+    assertEquals(longError, McpJsonRpc.parseToolsCallResult(okResult).transcript)
 }

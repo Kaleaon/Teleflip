@@ -224,7 +224,7 @@ object McpJsonRpc {
             val message =
                 (errorObj.entries["message"] as? JsonValue.JsonString)?.value
                     ?: throw McpProtocolException("Server error has no message")
-            return McpResponse.Error(id, code, message)
+            return McpResponse.Error(id, code, boundedErrorDisplay(message, MAX_RPC_ERROR_MESSAGE_CHARS))
         }
         val result = obj.entries["result"] ?: throw McpProtocolException("Server reply has neither result nor error")
         if (result !is JsonValue.JsonObject) throw McpProtocolException("Server result is not an object")
@@ -268,7 +268,7 @@ object McpJsonRpc {
         val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
         val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
         val text = extractToolText(obj)
-        if (isError) return SttResult(transcript = "", language = null, isError = true, errorText = text)
+        if (isError) return SttResult(transcript = "", language = null, isError = true, errorText = boundedToolErrorText(text))
         return parseTranscriptText(text)
     }
 
@@ -281,7 +281,15 @@ object McpJsonRpc {
         val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
         val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
         val text = extractToolText(obj)
-        if (isError) return TtsResult(audioBytes = byteArrayOf(), mimeType = null, durationSeconds = null, isError = true, errorText = text)
+        if (isError) {
+            return TtsResult(
+                audioBytes = byteArrayOf(),
+                mimeType = null,
+                durationSeconds = null,
+                isError = true,
+                errorText = boundedToolErrorText(text),
+            )
+        }
         return parseSpeakText(text)
     }
 }
@@ -422,7 +430,7 @@ fun parseDescribeResult(result: JsonValue): VisionResult {
     val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
     val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
     val text = extractToolText(obj)
-    if (isError) return VisionResult(description = "", isError = true, errorText = text)
+    if (isError) return VisionResult(description = "", isError = true, errorText = boundedToolErrorText(text))
     return parseDescribeText(text)
 }
 
@@ -449,7 +457,7 @@ fun parseTranslateResult(result: JsonValue): TranslationResult {
     val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
     val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
     val text = extractToolText(obj)
-    if (isError) return TranslationResult(translation = "", sourceLanguage = null, isError = true, errorText = text)
+    if (isError) return TranslationResult(translation = "", sourceLanguage = null, isError = true, errorText = boundedToolErrorText(text))
     return parseTranslateText(text)
 }
 
@@ -472,7 +480,7 @@ fun parseSummarizeResult(result: JsonValue): SummaryResult {
     val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
     val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
     val text = extractToolText(obj)
-    if (isError) return SummaryResult(summary = "", isError = true, errorText = text)
+    if (isError) return SummaryResult(summary = "", isError = true, errorText = boundedToolErrorText(text))
     return parseSummarizeText(text)
 }
 
@@ -483,6 +491,28 @@ private fun isTextBlock(value: JsonValue): Boolean {
 
 /** A JSON string literal for [value], with escaping. File-private: only the builders above use it. */
 private fun jsonString(value: String): String = "\"${McpJsonRpc.jsonEscape(value)}\""
+
+// Error text is bound for a failure dialog, so it is capped
+// the way the streaming parser caps it (RPC message at its
+// small-string limit, tool error text at its error-text
+// limit): this parser returned the whole string, so a server
+// could put megabytes of error in front of the user. Only
+// error display text is capped; transcripts, descriptions,
+// translations, and summaries pass through whole. Truncation
+// never leaves a lone high surrogate behind.
+private const val MAX_RPC_ERROR_MESSAGE_CHARS = 1024
+private const val MAX_TOOL_ERROR_TEXT_CHARS = 4096
+
+private fun boundedToolErrorText(text: String): String = boundedErrorDisplay(text, MAX_TOOL_ERROR_TEXT_CHARS)
+
+private fun boundedErrorDisplay(
+    text: String,
+    maxChars: Int,
+): String {
+    if (text.length <= maxChars) return text
+    val capped = text.take(maxChars)
+    return if (capped.last().isHighSurrogate()) capped.dropLast(1) else capped
+}
 
 /** The `text` of the first `text` content block in a `tools/call` result. */
 private fun extractToolText(result: JsonValue.JsonObject): String {
