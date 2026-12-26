@@ -84,6 +84,13 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/view_passcode_lock.xml",
             "app/src/main/res/layout/view_profile.xml",
             "app/src/main/res/layout/view_settings.xml",
+            "app/src/main/res/layout/view_settings_cat_account.xml",
+            "app/src/main/res/layout/view_settings_cat_notifications.xml",
+            "app/src/main/res/layout/view_settings_cat_privacy.xml",
+            "app/src/main/res/layout/view_settings_cat_appearance.xml",
+            "app/src/main/res/layout/view_settings_cat_storage.xml",
+            "app/src/main/res/layout/view_settings_cat_backup.xml",
+            "app/src/main/res/layout/view_settings_cat_developer.xml",
             // Step 5 adds the last 14 files: activity_browser,
             // activity_main (no textSize at all), dialog_export_progress,
             // dialog_mcp_image_description, dialog_mcp_summary,
@@ -134,11 +141,14 @@ class TextSizeDriftTest {
             // QR scanner dialog (CI #1746 drift): badge/hint raised
             // to the 12sp metadata floor, status to 14sp primary.
             "app/src/main/res/layout/dialog_qr_scanner.xml",
+            "app/src/main/res/layout/dialog_chat_preview.xml",
+            "app/src/main/res/layout/item_chat_preview_message.xml",
             "app/src/main/res/layout/dialog_chat_picker.xml",
             "app/src/main/res/layout/item_chat_picker_row.xml",
             "app/src/main/res/layout/dialog_contacts.xml",
             "app/src/main/res/layout/item_contact_row.xml",
             "app/src/main/res/layout/dialog_profile_qr.xml",
+            "app/src/main/res/layout/view_audio_mini_player.xml",
         )
 
     /**
@@ -360,6 +370,10 @@ class TextSizeDriftTest {
                     "@+id/tv_profile_qr_title" to minPrimarySp,
                     "@+id/btn_profile_qr_edit_profile" to minPrimarySp,
                 ),
+            "app/src/main/res/layout/dialog_chat_preview.xml" to
+                listOf("@+id/tv_preview_title" to minPrimarySp),
+            "app/src/main/res/layout/item_chat_preview_message.xml" to
+                listOf("@+id/tv_preview_body" to minPrimarySp),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */
