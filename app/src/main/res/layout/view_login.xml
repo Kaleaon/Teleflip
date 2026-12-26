@@ -305,21 +305,6 @@
             android:visibility="visible"
             android:layout_marginBottom="12dp" />
 
-        <!-- Proxy Settings Button -->
-        <Button
-            android:id="@+id/btn_login_proxy"
-            style="@style/Widget.TeleFlip.Button.Action40"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Proxy Settings"
-            android:textColor="?attr/tfAccent"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:visibility="visible"
-            android:layout_marginBottom="12dp" />
-
         <!-- Switch Account Button (visible when another occupied account slot exists) -->
         <Button
             android:id="@+id/btn_switch_account"
@@ -334,19 +319,6 @@
             android:focusable="true"
             android:visibility="gone"
             android:layout_marginBottom="12dp" />
-
-        <!-- Configure API Credentials Button -->
-        <Button
-            android:id="@+id/btn_config_credentials"
-            style="@style/Widget.TeleFlip.Button.Action40"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="API Credentials &amp; Settings"
-            android:textColor="?attr/tfTextSecondary"
-            android:textSize="14sp"
-            android:background="@drawable/bg_item_selector"
-            android:focusable="true"
-            android:layout_marginBottom="16dp" />
 
         <!-- Progress Spinner -->
         <ProgressBar

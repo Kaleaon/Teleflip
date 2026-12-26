@@ -1609,6 +1609,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     pendingUnreadAnchorFetch = { pendingUnreadAnchorFetch },
                     setPendingUnreadAnchorFetch = { pendingUnreadAnchorFetch = it },
                     setFocusedMessageId = { focusedMessageId = it },
+                    notificationPermRequestCode = REQ_NOTIFICATION_PERM,
                 ),
             actionsA =
                 TelegramStateActionsA(
@@ -2947,6 +2948,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     collectLoginFocusControls = { collectLoginFocusControls() },
                     isLoginControlVisible = { isLoginControlVisible(it) },
                     updateLoginFocusChain = { updateLoginFocusChain() },
+                    requestSimPhonePrefill = {
+                        loginCountryPhoneFlow.requestSimPhonePrefill(REQ_PHONE_PERM) { msg, isError ->
+                            showToast(msg, isError)
+                        }
+                    },
                 ),
         )
     }

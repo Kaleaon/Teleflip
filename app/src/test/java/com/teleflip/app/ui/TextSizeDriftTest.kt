@@ -279,7 +279,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/view_active_call_overlay.xml" to
                 listOf("@+id/tv_overlay_name" to minPrimarySp),
             "app/src/main/res/layout/view_login.xml" to
-                listOf("@+id/btn_config_credentials" to minPrimarySp),
+                listOf("@+id/btn_login_submit" to minPrimarySp),
             "app/src/main/res/layout/view_passcode_lock.xml" to
                 listOf("@+id/btn_passcode_forgot" to minPrimarySp),
             "app/src/main/res/layout/dialog_add_contact.xml" to

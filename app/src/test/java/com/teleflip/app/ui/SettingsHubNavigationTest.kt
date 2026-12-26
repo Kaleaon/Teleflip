@@ -171,9 +171,21 @@ class SettingsHubNavigationTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(Screen.LOGIN, activity.currentScreen)
 
-        val btnConfig = activity.findViewById<Button>(R.id.btn_config_credentials)
-        assertNotNull("btn_config_credentials must exist on Login screen", btnConfig)
-        btnConfig.performClick()
+        val tvLeftLogin = activity.findViewById<TextView>(R.id.tv_softkey_left)
+        assertEquals("Options", tvLeftLogin.text.toString())
+        tvLeftLogin.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val optionsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Options softkey must open OptionsMenuDialog", optionsDialog)
+        val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
+        optionsField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val options = optionsField.get(optionsDialog) as List<MenuOption>
+        val apiOption = options.firstOrNull { it.title == "API Credentials & Settings" }
+        assertNotNull("Login Options menu must include API Credentials & Settings", apiOption)
+        optionsDialog?.dismiss()
+        apiOption!!.action()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(Screen.SETTINGS, activity.currentScreen)
