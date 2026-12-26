@@ -337,14 +337,7 @@ private class SpeakEnvelopeParser(
                         throw EnvelopeProtocolException("Server reply is not JSON-RPC 2.0")
                     }
                 }
-                "id" -> {
-                    if (source.peek() == 'n'.code) {
-                        skipLiteral("null")
-                    } else {
-                        skipValue(1)
-                        hasValidId = true
-                    }
-                }
+                "id" -> hasValidId = readEnvelopeId() || hasValidId
                 "error" -> rpcError = parseErrorObject()
                 "result" -> resultResponse = parseResultObject()
                 else -> skipValue(1)
@@ -356,6 +349,27 @@ private class SpeakEnvelopeParser(
         val finalRpcError = rpcError
         if (finalRpcError != null) return finalRpcError
         return resultResponse ?: throw EnvelopeProtocolException("Server reply has neither result nor error")
+    }
+
+    // Only a string or number can be the id this client sent
+    // (JSON-RPC 2.0 section 5), mirroring parseResponse (slice
+    // 740): a boolean, object, or array id previously counted as
+    // valid here, so such a frame streamed audio (or read as an
+    // RPC error) as if it answered this request. Null keeps the
+    // existing no-id outcome.
+    private fun readEnvelopeId(): Boolean {
+        val first = source.peek()
+        return when {
+            first == 'n'.code -> {
+                skipLiteral("null")
+                false
+            }
+            first == '"'.code || first == '-'.code || first in '0'.code..'9'.code -> {
+                skipValue(1)
+                true
+            }
+            else -> throw EnvelopeProtocolException("Server reply id is not a string or number")
+        }
     }
 
     private fun parseErrorObject(): SpeakStreamResponse.RpcError {

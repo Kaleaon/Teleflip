@@ -599,6 +599,43 @@ class McpJsonRpcTest {
             )
             assertEquals(0, out.size())
         }
+        // Only a string or number id can answer this request
+        // (parseResponse slice 740); a boolean, object, or array id
+        // previously counted as valid in the streaming envelope.
+        val badIdBodies =
+            listOf(
+                """{"jsonrpc":"2.0","id":true,"result":{"content":[{"type":"text","text":"x"}]}}""",
+                """{"jsonrpc":"2.0","id":{},"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":[2],"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"x"}}""",
+            )
+        for (body in badIdBodies) {
+            val out = ByteArrayOutputStream()
+            assertEquals(
+                SpeakStreamResponse.UnreadableReply,
+                parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out),
+            )
+            assertEquals(0, out.size())
+        }
+        // A string id stays valid, and an SSE frame with a bad id is
+        // skipped for the next data frame.
+        assertEquals(
+            SpeakStreamResponse.RpcError(-32601, "Method not found"),
+            parseSpeakStreamResponse(
+                ByteArrayInputStream(
+                    """{"jsonrpc":"2.0","id":"2","error":{"code":-32601,"message":"Method not found"}}"""
+                        .toByteArray(Charsets.UTF_8),
+                ),
+                ByteArrayOutputStream(),
+            ),
+        )
+        val sseBadIdThenGood =
+            "data: {\"jsonrpc\":\"2.0\",\"id\":true,\"error\":{\"code\":-1,\"message\":\"old\"}}\r\n" +
+                "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\r\n\r\n"
+        assertEquals(
+            SpeakStreamResponse.RpcError(-32601, "Method not found"),
+            parseSpeakStreamResponse(ByteArrayInputStream(sseBadIdThenGood.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+        )
         // A missing jsonrpc member stays tolerated, and an SSE frame
         // with a bad version is skipped for the next data frame.
         assertEquals(
