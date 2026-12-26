@@ -658,7 +658,7 @@ private class JsonParser(
                 ch == '"' -> {
                     val value = text.substring(start, pos)
                     pos++
-                    return value
+                    return requirePairedSurrogates(value)
                 }
                 ch == '\\' -> return parseEscapedString(start, pos)
                 ch.code < 0x20 -> throw McpProtocolException("Unescaped control character in JSON string")
@@ -693,7 +693,7 @@ private class JsonParser(
         }
         if (pos > runStart) out.append(text, runStart, pos)
         pos = endQuote + 1
-        return out.toString()
+        return requirePairedSurrogates(out.toString())
     }
 
     private fun findClosingQuote(from: Int): Int {
@@ -730,6 +730,33 @@ private class JsonParser(
             }
             else -> throw McpProtocolException("Bad escape in JSON string: \\$esc")
         }
+    }
+
+    /**
+     * A lone surrogate (from a `\uD800`-style escape with no following
+     * low-surrogate escape, or a raw unpaired code unit) is not a
+     * character: it cannot be encoded as UTF-8, so it would surface
+     * downstream as replacement text in a transcript or summary. The
+     * server-side relay guard rejects this in slice 729; the client
+     * parser accepted any `\uXXXX` escape. Validate the decoded string
+     * so raw/escaped combinations pair up the same way.
+     */
+    private fun requirePairedSurrogates(value: String): String {
+        var i = 0
+        while (i < value.length) {
+            val ch = value[i]
+            when {
+                ch.isHighSurrogate() -> {
+                    if (i + 1 >= value.length || !value[i + 1].isLowSurrogate()) {
+                        throw McpProtocolException("Unpaired surrogate in JSON string")
+                    }
+                    i += 2
+                }
+                ch.isLowSurrogate() -> throw McpProtocolException("Unpaired surrogate in JSON string")
+                else -> i++
+            }
+        }
+        return value
     }
 
     /**

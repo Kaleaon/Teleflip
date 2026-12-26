@@ -152,6 +152,31 @@ class McpJsonRpcTest {
                 """{"jsonrpc":"2.0","id":1,"result":{"a":{"x":1},"b":{"x":2}}}""",
             )
         assertTrue(parsed is McpResponse.Success)
+        // Unpaired surrogates are not characters and cannot be encoded
+        // as UTF-8; a proper pair still decodes.
+        val unpaired =
+            listOf(
+                """{"jsonrpc":"2.0","id":1,"result":{"text":"\uD800"}}""",
+                """{"jsonrpc":"2.0","id":1,"result":{"text":"\uDC00"}}""",
+                """{"jsonrpc":"2.0","id":1,"result":{"text":"\uD800x"}}""",
+                """{"jsonrpc":"2.0","id":1,"result":{"text":"\uD800\u0041"}}""",
+                """{"jsonrpc":"2.0","id":1,"result":{"\uD800":1}}""",
+            )
+        for (body in unpaired) {
+            try {
+                McpJsonRpc.parseResponse(body)
+                throw AssertionError("accepted unpaired surrogate: $body")
+            } catch (expected: McpProtocolException) {
+                // Unpaired surrogates are rejected, never replacement text.
+            }
+        }
+        val paired =
+            McpJsonRpc.parseResponse(
+                """{"jsonrpc":"2.0","id":1,"result":{"text":"\uD83D\uDE00"}}""",
+            ) as McpResponse.Success
+        val text =
+            ((paired.result as JsonValue.JsonObject).entries["text"] as JsonValue.JsonString).value
+        assertEquals("\uD83D\uDE00", text)
     }
 
     @Test
