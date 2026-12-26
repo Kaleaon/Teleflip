@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class McpClientTest {
     private val config = McpConfig("https://example.com", "token-1", true)
@@ -13,7 +14,7 @@ class McpClientTest {
     fun testRoundTripReturnsTranscript() {
         runBlocking {
             val transport = successTransport("hello world")
-            val outcome = McpClient(transport, config).transcribeAudio("fake-audio".toByteArray(), "audio/mp4", "en")
+            val outcome = McpClient(transport, config).transcribeAudioFile(tempAudioFile("fake-audio"), "audio/mp4", "en")
             val success = outcome as TranscribeOutcome.Success
             assertEquals("hello world", success.result.transcript)
             assertEquals("en", success.result.language)
@@ -30,8 +31,9 @@ class McpClientTest {
     @Test
     fun testSessionIdIsCarriedAfterInitialize() {
         runBlocking {
+            val audioFile = tempAudioFile()
             val transport = successTransport()
-            McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            McpClient(transport, config).transcribeAudioFile(audioFile, "audio/mp4", null)
             assertFalse(transport.requests[0].headers.containsKey("Mcp-Session-Id"))
             assertEquals("sess-1", transport.requests[1].headers["Mcp-Session-Id"])
             assertEquals("sess-1", transport.requests[2].headers["Mcp-Session-Id"])
@@ -70,7 +72,7 @@ class McpClientTest {
                         }
                     }
                 val outcome =
-                    McpClient(caseTransport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+                    McpClient(caseTransport, config).transcribeAudioFile(audioFile, "audio/mp4", null)
                 assertTrue(outcome is TranscribeOutcome.Success)
                 assertFalse(caseTransport.requests[0].headers.containsKey("Mcp-Session-Id"))
                 assertEquals(expected, caseTransport.requests[1].headers["Mcp-Session-Id"])
@@ -82,6 +84,7 @@ class McpClientTest {
     @Test
     fun testProtocolVersionHeaderCarriedAfterInitialize() {
         runBlocking {
+            val audioFile = tempAudioFile()
             // Streamable HTTP servers from the 2025-06-18
             // revision on require an MCP-Protocol-Version
             // header on every request after initialize,
@@ -112,7 +115,7 @@ class McpClientTest {
                             else -> transcribeSuccessResponse()
                         }
                     }
-                McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+                McpClient(transport, config).transcribeAudioFile(audioFile, "audio/mp4", null)
                 assertFalse(transport.requests[0].headers.containsKey("MCP-Protocol-Version"))
                 assertEquals(expected, transport.requests[1].headers["MCP-Protocol-Version"])
                 assertEquals(expected, transport.requests[2].headers["MCP-Protocol-Version"])
@@ -123,12 +126,13 @@ class McpClientTest {
     @Test
     fun testBearerTokenSentOnlyWhenNonBlank() {
         runBlocking {
+            val audioFile = tempAudioFile()
             val withToken = successTransport()
-            McpClient(withToken, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            McpClient(withToken, config).transcribeAudioFile(audioFile, "audio/mp4", null)
             assertEquals("Bearer token-1", withToken.requests[0].headers["Authorization"])
 
             val withoutToken = successTransport()
-            McpClient(withoutToken, config.copy(bearerToken = "")).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            McpClient(withoutToken, config.copy(bearerToken = "")).transcribeAudioFile(audioFile, "audio/mp4", null)
             assertFalse(withoutToken.requests[0].headers.containsKey("Authorization"))
 
             // The saved token is echoed in the Authorization
@@ -159,7 +163,7 @@ class McpClientTest {
                 val caseTransport = successTransport()
                 val outcome =
                     McpClient(caseTransport, config.copy(bearerToken = token))
-                        .transcribeAudio("x".toByteArray(), "audio/mp4", null)
+                        .transcribeAudioFile(audioFile, "audio/mp4", null)
                 assertTrue(outcome is TranscribeOutcome.Success)
                 for (request in caseTransport.requests) {
                     assertEquals(expected, request.headers["Authorization"])
@@ -172,7 +176,7 @@ class McpClientTest {
     fun testNotConfiguredShortCircuits() {
         runBlocking {
             val transport = successTransport()
-            val outcome = McpClient(transport, config.copy(enabled = false)).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            val outcome = McpClient(transport, config.copy(enabled = false)).transcribeAudioFile(tempAudioFile(), "audio/mp4", null)
             assertEquals(TranscribeOutcome.Failure(McpFailure.NotConfigured), outcome)
             assertTrue(transport.requests.isEmpty())
         }
@@ -182,7 +186,7 @@ class McpClientTest {
     fun testInitializeNon2xxIsProtocolFailure() {
         runBlocking {
             val transport = FakeMcpTransport { McpHttpResponse(404, emptyMap(), "not found") }
-            val outcome = McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            val outcome = McpClient(transport, config).transcribeAudioFile(tempAudioFile(), "audio/mp4", null)
             val failure = (outcome as TranscribeOutcome.Failure).failure as McpFailure.Protocol
             assertTrue(failure.message.contains("doesn't speak MCP"))
         }
@@ -191,6 +195,7 @@ class McpClientTest {
     @Test
     fun testInitializeMalformedResultIsProtocolFailure() {
         runBlocking {
+            val audioFile = tempAudioFile()
             // A success-shaped initialize reply whose result is
             // not an MCP initialize result (numeric/null
             // protocolVersion, non-object capabilities or
@@ -223,7 +228,7 @@ class McpClientTest {
                             else -> transcribeSuccessResponse()
                         }
                     }
-                val outcome = McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+                val outcome = McpClient(transport, config).transcribeAudioFile(audioFile, "audio/mp4", null)
                 val failure = (outcome as TranscribeOutcome.Failure).failure as McpFailure.Protocol
                 assertTrue(failure.message.contains("doesn't speak MCP"))
                 assertEquals(1, transport.requests.size)
@@ -238,7 +243,7 @@ class McpClientTest {
                 FakeMcpTransport { request ->
                     if (request.body.contains("\"method\":\"initialize\"")) initializeResponse() else McpHttpResponse(500, emptyMap(), "boom")
                 }
-            val outcome = McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            val outcome = McpClient(transport, config).transcribeAudioFile(tempAudioFile(), "audio/mp4", null)
             assertEquals(TranscribeOutcome.Failure(McpFailure.ServerError(500)), outcome)
         }
     }
@@ -256,7 +261,7 @@ class McpClientTest {
                         else -> McpHttpResponse(200, emptyMap(), errorBody)
                     }
                 }
-            val outcome = McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            val outcome = McpClient(transport, config).transcribeAudioFile(tempAudioFile(), "audio/mp4", null)
             assertEquals(TranscribeOutcome.Failure(McpFailure.ToolError("audio too quiet")), outcome)
         }
     }
@@ -273,7 +278,7 @@ class McpClientTest {
                         else -> McpHttpResponse(200, emptyMap(), errorBody)
                     }
                 }
-            val outcome = McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            val outcome = McpClient(transport, config).transcribeAudioFile(tempAudioFile(), "audio/mp4", null)
             val failure = (outcome as TranscribeOutcome.Failure).failure as McpFailure.ToolError
             assertTrue(failure.text.contains("transcribe_audio"))
         }
@@ -290,7 +295,7 @@ class McpClientTest {
                         else -> transcribeSuccessResponse("still works")
                     }
                 }
-            val outcome = McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            val outcome = McpClient(transport, config).transcribeAudioFile(tempAudioFile(), "audio/mp4", null)
             assertEquals("still works", (outcome as TranscribeOutcome.Success).result.transcript)
         }
     }
@@ -311,7 +316,7 @@ class McpClientTest {
                         else -> McpHttpResponse(200, mapOf("Content-Type" to "text/event-stream"), sseBody)
                     }
                 }
-            val outcome = McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            val outcome = McpClient(transport, config).transcribeAudioFile(tempAudioFile(), "audio/mp4", null)
             assertEquals("via sse", (outcome as TranscribeOutcome.Success).result.transcript)
         }
     }
@@ -320,7 +325,7 @@ class McpClientTest {
     fun testTransportIOExceptionIsUnreachable() {
         runBlocking {
             val transport = FakeMcpTransport { throw java.io.IOException("down") }
-            val outcome = McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+            val outcome = McpClient(transport, config).transcribeAudioFile(tempAudioFile(), "audio/mp4", null)
             assertEquals(TranscribeOutcome.Failure(McpFailure.Unreachable), outcome)
         }
     }
@@ -337,9 +342,10 @@ class McpClientTest {
                         else -> speakSuccessResponse(audio, 1.5)
                     }
                 }
-            val outcome = McpClient(transport, config).speakText("hello world")
-            val success = outcome as TtsOutcome.Success
-            assertEquals(audio.toList(), success.result.audioBytes.toList())
+            val outputFile = tempOutputFile()
+            val outcome = McpClient(transport, config).speakTextToFile("hello world", outputFile)
+            val success = outcome as TtsFileOutcome.Success
+            assertEquals(audio.toList(), outputFile.readBytes().toList())
             assertEquals("audio/wav", success.result.mimeType)
             assertEquals(1.5, success.result.durationSeconds!!, 0.001)
 
@@ -363,8 +369,8 @@ class McpClientTest {
                         else -> McpHttpResponse(200, emptyMap(), errorBody)
                     }
                 }
-            val outcome = McpClient(transport, config).speakText("hello")
-            val failure = (outcome as TtsOutcome.Failure).failure as McpFailure.ToolError
+            val outcome = McpClient(transport, config).speakTextToFile("hello", tempOutputFile())
+            val failure = (outcome as TtsFileOutcome.Failure).failure as McpFailure.ToolError
             assertTrue(failure.text.contains("speak_text"))
         }
     }
@@ -373,8 +379,8 @@ class McpClientTest {
     fun testSpeakTextNotConfiguredShortCircuits() {
         runBlocking {
             val transport = successTransport()
-            val outcome = McpClient(transport, config.copy(enabled = false)).speakText("hello")
-            assertEquals(TtsOutcome.Failure(McpFailure.NotConfigured), outcome)
+            val outcome = McpClient(transport, config.copy(enabled = false)).speakTextToFile("hello", tempOutputFile())
+            assertEquals(TtsFileOutcome.Failure(McpFailure.NotConfigured), outcome)
             assertTrue(transport.requests.isEmpty())
         }
     }
@@ -383,8 +389,8 @@ class McpClientTest {
     fun testSpeakTextTransportIOExceptionIsUnreachable() {
         runBlocking {
             val transport = FakeMcpTransport { throw java.io.IOException("down") }
-            val outcome = McpClient(transport, config).speakText("hello")
-            assertEquals(TtsOutcome.Failure(McpFailure.Unreachable), outcome)
+            val outcome = McpClient(transport, config).speakTextToFile("hello", tempOutputFile())
+            assertEquals(TtsFileOutcome.Failure(McpFailure.Unreachable), outcome)
         }
     }
 
@@ -401,8 +407,8 @@ class McpClientTest {
                         else -> McpHttpResponse(200, emptyMap(), errorBody)
                     }
                 }
-            val outcome = McpClient(transport, config).speakText("hello")
-            assertEquals(TtsOutcome.Failure(McpFailure.ToolError("synthesis failed")), outcome)
+            val outcome = McpClient(transport, config).speakTextToFile("hello", tempOutputFile())
+            assertEquals(TtsFileOutcome.Failure(McpFailure.ToolError("synthesis failed")), outcome)
         }
     }
 
@@ -597,3 +603,11 @@ class McpClientTest {
         }
     }
 }
+
+private fun tempAudioFile(content: String = "x"): File =
+    File.createTempFile("mcp_test_audio", ".m4a").apply {
+        deleteOnExit()
+        writeBytes(content.toByteArray())
+    }
+
+private fun tempOutputFile(): File = File.createTempFile("mcp_test_tts", ".wav").apply { deleteOnExit() }
