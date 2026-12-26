@@ -75,7 +75,18 @@ class McpConfigTest {
         assertNull(McpConfig.normalizeServerUrl("http://10.0.0"))
         assertNull(McpConfig.normalizeServerUrl("http://010.0.0.1"))
         assertNull(McpConfig.normalizeServerUrl("http://192.168.1"))
-        assertNull(McpConfig.normalizeServerUrl("http://172.16.0.5"))
+    }
+
+    @Test
+    fun testNormalizeAllowsHttpOn172PrivateRange() {
+        // 172.16.0.0/12 is the third RFC 1918 private range,
+        // beside 10/8 and 192.168/16: a dev server on that LAN
+        // range must qualify for http like the other two, while
+        // the public addresses either side of it must not.
+        assertEquals("http://172.16.0.5:8000", McpConfig.normalizeServerUrl("http://172.16.0.5:8000"))
+        assertEquals("http://172.31.255.1:8000", McpConfig.normalizeServerUrl("http://172.31.255.1:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://172.15.0.5:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://172.32.0.5:8000"))
     }
 
     @Test

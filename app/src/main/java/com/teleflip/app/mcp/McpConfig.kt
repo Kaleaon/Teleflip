@@ -25,8 +25,9 @@ data class McpConfig(
          * - blank → null
          * - no scheme → `https://` is prepended (never silently `http://`)
          * - `http://` is allowed only for a local host (`localhost`,
-         *   loopback, `10.0.0.0/8`, `192.168.0.0/16` as literals) —
-         *   the dev-server case
+         *   loopback, and the RFC 1918 private ranges `10.0.0.0/8`,
+         *   `172.16.0.0/12`, `192.168.0.0/16` as literals) — the
+         *   dev-server case
          * - userinfo (`user:pass@`) → null: it would be silently
          *   dropped when the URL is rebuilt, so credentials typed
          *   into the address must not vanish unnoticed (the bearer
@@ -141,7 +142,13 @@ data class McpConfig(
             val bare = host.removeSurrounding("[", "]")
             if (bare == "::1" || bare == "0:0:0:0:0:0:0:1") return true
             val octets = parseIpv4Octets(host) ?: return false
-            return octets[0] == 127 || octets[0] == 10 || (octets[0] == 192 && octets[1] == 168)
+            // Loopback plus all three RFC 1918 private ranges;
+            // 172.16.0.0/12 is only 172.16-172.31 in the second
+            // octet, the rest of 172/8 is public.
+            return octets[0] == 127 ||
+                octets[0] == 10 ||
+                (octets[0] == 172 && octets[1] in 16..31) ||
+                (octets[0] == 192 && octets[1] == 168)
         }
 
         private fun parseIpv4Octets(host: String): List<Int>? {
