@@ -384,7 +384,9 @@ class CallsScreen(
         return currentAdapter.getItemAt(pos)
     }
 
-    private fun isActiveCallOverlayFocused(): Boolean = activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() == true
+    private fun isActiveCallOverlayFocused(): Boolean =
+        activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() == true ||
+            activity.findViewById<View>(R.id.layout_audio_mini_player)?.hasFocus() == true
 
     private fun hasOpenDialog(): Boolean = activeDialogCount() > 0
 

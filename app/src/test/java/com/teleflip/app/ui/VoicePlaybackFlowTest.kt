@@ -80,6 +80,8 @@ class VoicePlaybackFlowTest {
         val softkeyUpdates = mutableListOf<Pair<Long, Long>>()
         val toasts = mutableListOf<Pair<String, Boolean>>()
         val pendingDownloads = mutableListOf<Pair<MessageModel, (MessageModel) -> Unit>>()
+        val playbackStateUpdates = mutableListOf<ActiveAudioPlaybackState?>()
+        var chatMessagesById: Map<Long, List<MessageModel>> = emptyMap()
 
         override fun currentScreen(): Screen = screen
 
@@ -108,6 +110,12 @@ class VoicePlaybackFlowTest {
             isError: Boolean,
         ) {
             toasts.add(msg to isError)
+        }
+
+        override fun messagesForChat(chatId: Long): List<MessageModel> = chatMessagesById[chatId].orEmpty()
+
+        override fun onAudioPlaybackStateChanged(state: ActiveAudioPlaybackState?) {
+            playbackStateUpdates.add(state)
         }
     }
 
@@ -542,6 +550,82 @@ class VoicePlaybackFlowTest {
         setFocusedRow(0)
         assertFalse(flow.toggleFocusedVoiceMessage())
         assertEquals(f1.absolutePath, activePath)
+    }
+
+    @Test
+    fun retainsPlaybackStateAcrossCancelPendingPlaybackAndAutoAdvancesCrossScreen() {
+        val f1 = newAudioFile("v1.ogg")
+        val f2 = newAudioFile("v2.ogg")
+        val m1 = mediaMsg(1L, MediaType.VOICE, f1.absolutePath).copy(durationSeconds = 90)
+        val m2 = mediaMsg(2L, MediaType.VOICE, f2.absolutePath).copy(durationSeconds = 45)
+        messages = listOf(m1, m2)
+        host.chatMessagesById = mapOf(chat1.id to messages)
+
+        flow.handlePlayVoiceMessage(m1)
+        val initialState = flow.activePlaybackState
+        assertEquals(chat1.id, initialState?.chatId)
+        assertEquals(chat1.title, initialState?.chatTitle)
+        assertEquals(1L, initialState?.messageId)
+        assertEquals(90_000, initialState?.durationMs)
+        assertFalse(initialState?.isPaused ?: true)
+
+        // Leaving conversation triggers cancelPendingPlayback(); active metadata must stay intact.
+        host.screen = Screen.CHAT_LIST
+        host.chat = null
+        flow.cancelPendingPlayback()
+        assertEquals(1L, flow.activePlaybackState?.messageId)
+
+        // Completion while on another screen auto-advances to the next consecutive voice note.
+        completeCurrentTrack()
+        assertEquals(listOf(f1.absolutePath, f2.absolutePath), playedPaths)
+        assertEquals(2L, flow.activePlaybackState?.messageId)
+        assertEquals(chat1.title, flow.activePlaybackState?.chatTitle)
+
+        // Final completion clears playback state cleanly.
+        completeCurrentTrack()
+        assertEquals(null, flow.activePlaybackState)
+        assertEquals(null, host.playbackStateUpdates.last())
+    }
+
+    @Test
+    fun miniPlayerControlsToggleSeekCycleSpeedStopAndSyncAdapter() {
+        val f1 = newAudioFile("v1.ogg")
+        val m1 = mediaMsg(1L, MediaType.VOICE, f1.absolutePath).copy(durationSeconds = 120)
+        messages = listOf(m1)
+        `when`(voicePlayer.seekBy(anyInt())).thenReturn(25_000)
+        `when`(voicePlayer.cyclePlaybackSpeed()).thenAnswer {
+            playerSpeed =
+                when (playerSpeed) {
+                    1.0f -> 1.5f
+                    1.5f -> 2.0f
+                    else -> 1.0f
+                }
+            playerSpeed
+        }
+
+        flow.handlePlayVoiceMessage(m1)
+        assertTrue(flow.seekActivePlayback(5_000))
+        assertEquals(25_000, flow.activePlaybackState?.elapsedMs)
+
+        assertEquals(1.5f, flow.cycleActivePlaybackSpeed())
+        assertEquals(1.5f, flow.activePlaybackState?.speed)
+
+        // Pause via mini-player control
+        flow.toggleActivePlayback()
+        assertTrue(flow.activePlaybackState?.isPaused == true)
+
+        // Re-entering source chat restores paused state, speed, and progress on a fresh adapter
+        val freshAdapter = mock(MessageAdapter::class.java)
+        flow.syncToMessageAdapter(chat1.id, freshAdapter)
+        org.mockito.Mockito.verify(freshAdapter).setPausedMessageId(1L)
+        org.mockito.Mockito.verify(freshAdapter).setPlaybackSpeed(1.5f)
+        org.mockito.Mockito.verify(freshAdapter).setPlaybackProgress(1L, 25_000, 120_000)
+
+        // Resume and stop via mini-player controls
+        flow.toggleActivePlayback()
+        assertFalse(flow.activePlaybackState?.isPaused ?: true)
+        flow.stopActivePlayback()
+        assertEquals(null, flow.activePlaybackState)
     }
 
     @Suppress("UNCHECKED_CAST")

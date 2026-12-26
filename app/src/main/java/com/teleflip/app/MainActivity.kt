@@ -45,6 +45,7 @@ import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.AccessibilityActions
 import com.teleflip.app.ui.AccessibilityActionsHost
 import com.teleflip.app.ui.AccountSwitchDialogs
+import com.teleflip.app.ui.ActiveAudioPlaybackState
 import com.teleflip.app.ui.ActivityCreateActions
 import com.teleflip.app.ui.ActivityCreateConstants
 import com.teleflip.app.ui.ActivityCreateDialogs
@@ -58,6 +59,8 @@ import com.teleflip.app.ui.AttachHistoryHost
 import com.teleflip.app.ui.AttachMenuDialogs
 import com.teleflip.app.ui.AttachMenuMenus
 import com.teleflip.app.ui.AudioCaptureMode
+import com.teleflip.app.ui.AudioMiniPlayerActions
+import com.teleflip.app.ui.AudioMiniPlayerDpadActions
 import com.teleflip.app.ui.BrowserImageMcpLaunchers
 import com.teleflip.app.ui.CallsBinding
 import com.teleflip.app.ui.CallsScreen
@@ -568,7 +571,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // focus sync, extracted into ui/OverlaySoftkeySync (same
     // lazy-holder pattern as above). State, views, and sibling
     // holders arrive as providers so nothing is forced early.
-    private val overlaySoftkeySync by lazy {
+    private val overlaySoftkeySync: OverlaySoftkeySync by lazy {
         OverlaySoftkeySync(
             activity = this,
             telegramManager = { telegramManager },
@@ -577,6 +580,29 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     softkeyManager = { softkeyManager },
                     inCallScreen = { inCallScreen },
                     callsScreen = { callsScreen },
+                    audioMiniPlayerActions = {
+                        object : AudioMiniPlayerActions {
+                            override fun activePlaybackState(): ActiveAudioPlaybackState? {
+                                return if (voicePlaybackFlowLazy.isInitialized()) voicePlaybackFlow.activePlaybackState else null
+                            }
+
+                            override fun togglePlayback() {
+                                if (voicePlaybackFlowLazy.isInitialized()) {
+                                    voicePlaybackFlow.toggleActivePlayback()
+                                }
+                            }
+
+                            override fun stopPlayback() {
+                                if (voicePlaybackFlowLazy.isInitialized()) {
+                                    voicePlaybackFlow.stopActivePlayback()
+                                }
+                            }
+
+                            override fun goToChat(state: ActiveAudioPlaybackState) {
+                                navigateToActiveAudioMessage(state)
+                            }
+                        }
+                    },
                 ),
             voicePlayer = { voicePlayer },
             state =
@@ -603,6 +629,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     profileFocusControls = { profileFocusControls },
                     settingsFocusControls = { settingsFocusControls },
                     focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
+                    rvMessages = { rvMessages },
                 ),
             host =
                 object : OverlaySoftkeyHost {
@@ -744,7 +771,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ConversationDpadActions(
                     messageCount = { messageAdapter?.itemCount ?: 0 },
                     composeHasPendingInput = { composeInputEngine?.hasPendingInput == true },
-                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    focusActiveCallOverlayIfVisible = { overlaySoftkeySync.focusTopOverlayIfVisible() },
                     focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
                     focusConversationZoneBelowMessages = { focusConversationZoneBelowMessages() },
                     focusConversationZoneAboveCompose = { count, reply, jump, drawer ->
@@ -844,7 +871,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     handleConversationRightSoftkey = { handleConversationRightSoftkey() },
                     showAttachMenu = { chat -> showAttachMenu(chat) },
                     focusMessageAt = { position, fromDirection -> focusMessageAt(position, fromDirection) },
-                    focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
+                    focusActiveCallOverlayIfVisible = { overlaySoftkeySync.focusTopOverlayIfVisible() },
                     focusActionBannerIfVisible = { chatActionBannerFlow.focusBannerPrimary() },
                     isChatTranslationActive = { chatId -> chatTranslationCoordinator.isChatTranslated(chatId) },
                     showTranslationOptionsMenu = { chat -> translationBannerFlow.showTranslationOptionsMenu(chat) },
@@ -899,6 +926,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     applyChatFilterAndDebounce = { filter, archivedMode, foldersMode, unreadMode ->
                         applyChatFilterAndDebounce(filter, archivedMode, foldersMode, unreadMode)
                     },
+                    audioMiniPlayer =
+                        AudioMiniPlayerDpadActions(
+                            isFocused = { overlaySoftkeySync.isAudioMiniPlayerFocused() },
+                            focusIfVisible = { overlaySoftkeySync.focusAudioMiniPlayerIfVisible() },
+                            seekActiveAudio = { deltaMs ->
+                                voicePlaybackFlowLazy.isInitialized() && voicePlaybackFlow.seekActivePlayback(deltaMs)
+                            },
+                            cycleActiveAudioSpeed = {
+                                voicePlaybackFlowLazy.isInitialized() && voicePlaybackFlow.cycleActivePlaybackSpeed() != null
+                            },
+                        ),
                 ),
             isUnreadTabSelected = { isUnreadTabSelected },
         )
@@ -1204,7 +1242,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ),
             focusActions =
                 LifecycleFocusActions(
-                    isActiveCallOverlayFocused = { isActiveCallOverlayFocused() },
+                    isActiveCallOverlayFocused = {
+                        isActiveCallOverlayFocused() || overlaySoftkeySync.isAudioMiniPlayerFocused()
+                    },
                     isTabViewFocused = { isTabViewFocused() },
                     focusChatAt = { pos -> focusChatAt(pos) },
                     restoreCallsFocus = { callsScreen.restoreFocusIfNeeded() },
@@ -1452,6 +1492,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     onConversationScrolledForTranslation = { chat ->
                         translationBannerFlow.requestVisibleTranslationsIfActive(chat)
                     },
+                    syncActivePlaybackToAdapter = { chatId, adapter ->
+                        if (voicePlaybackFlowLazy.isInitialized()) {
+                            voicePlaybackFlow.syncToMessageAdapter(chatId, adapter)
+                        }
+                    },
                 ),
             siblingsA =
                 ConversationRenderSiblingsA(
@@ -1681,7 +1726,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     }
 
                     override fun cancelActiveVoiceOperations() {
-                        this@MainActivity.cancelActiveVoiceOperations(targetChat = null)
+                        this@MainActivity.cancelActiveVoiceOperations(
+                            targetChat = null,
+                            stopMessagePlayback = false,
+                        )
                     }
 
                     override fun openConversation(chat: ChatModel) {
@@ -2448,6 +2496,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             ) {
                                 voicePlayer.setPlaybackSpeed(speed)
                                 messageAdapter?.setPlaybackSpeed(speed)
+                                if (voicePlaybackFlowLazy.isInitialized()) {
+                                    voicePlaybackFlow.syncSpeed(speed)
+                                }
                                 activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
                             }
 
@@ -2589,7 +2640,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     // CODE-01 slice 26: voice/audio playback + 4/6 seek, extracted
     // into ui/VoicePlaybackFlow (same lazy-holder pattern).
-    private val voicePlaybackFlowLazy =
+    private val voicePlaybackFlowLazy: Lazy<VoicePlaybackFlow> =
         lazy {
             VoicePlaybackFlow(
                 activity = this,
@@ -2622,6 +2673,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             chatId: Long,
                             messageId: Long,
                         ) = telegramManager.openMessageContent(chatId, messageId)
+
+                        override fun messagesForChat(chatId: Long): List<MessageModel> =
+                            if (::telegramManager.isInitialized) {
+                                telegramManager.messages.value[chatId].orEmpty()
+                            } else {
+                                emptyList()
+                            }
+
+                        override fun onAudioPlaybackStateChanged(state: ActiveAudioPlaybackState?) {
+                            overlaySoftkeySync.updateAudioMiniPlayerOverlay()
+                        }
                     },
                 views =
                     VoicePlaybackViews(
@@ -3600,7 +3662,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
             host =
                 object : CallsScreenHost {
                     override fun navigateToCalls(render: () -> Unit) {
-                        navigateTo(Screen.CALLS, render)
+                        navigateTo(Screen.CALLS) {
+                            render()
+                            updateActiveCallOverlay()
+                        }
                     }
 
                     override fun setCurrentScreen(screen: Screen) {
@@ -4685,7 +4750,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
         showDiscardToast: Boolean = true,
     ): Unit = voiceRecordingFlow.discardPendingVoiceRecording(chat, showDiscardToast)
 
-    internal fun cancelActiveVoiceOperations(targetChat: ChatModel? = activeChat): Unit = voiceRecordingFlow.cancelActiveVoiceOperations(targetChat)
+    internal fun cancelActiveVoiceOperations(
+        targetChat: ChatModel? = activeChat,
+        stopMessagePlayback: Boolean = true,
+    ): Unit = voiceRecordingFlow.cancelActiveVoiceOperations(targetChat, stopMessagePlayback)
 
     private fun cancelVoiceRecordingUI(chat: ChatModel): Unit = voiceRecordingFlow.cancelVoiceRecordingUI(chat)
 
@@ -5084,6 +5152,31 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     private fun restoreCurrentScreenSoftkeys(): Unit = overlaySoftkeySync.restoreCurrentScreenSoftkeys()
 
+    private fun navigateToActiveAudioMessage(state: ActiveAudioPlaybackState) {
+        if (currentScreen == Screen.CONVERSATION && activeChat?.id == state.chatId) {
+            val pos = messageAdapter?.getPositionForMessageId(state.messageId) ?: -1
+            if (pos >= 0) {
+                focusMessageAt(pos)
+                return
+            }
+            if (jumpToQuotedMessage(state.messageId)) {
+                return
+            }
+        }
+        val existing = telegramManager.chats.value.firstOrNull { it.id == state.chatId }
+        val targetChat =
+            existing ?: ChatModel(
+                id = state.chatId,
+                title = state.chatTitle,
+                lastMessage = "",
+                time = "",
+                unreadCount = 0,
+                chatType = ChatType.DIRECT,
+                avatarLetters = state.chatTitle.take(2).uppercase().ifBlank { "TG" },
+            )
+        openConversation(targetChat, targetMessageId = state.messageId, forceConversation = true)
+    }
+
     // =========================================================================
     // SCREEN 5: PROFILE & CHAT INFO (FLIP PHONE OPTIMIZED)
     // =========================================================================
@@ -5095,6 +5188,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     private fun rebuildProfileFocusChain(allViews: List<View>) {
         val visibleViews = allViews.filter { it.visibility == View.VISIBLE }
+        val audioMiniVisible = overlaySoftkeySync.isAudioMiniPlayerVisible()
         val overlayVisible = isActiveCallOverlayVisible()
         for (i in visibleViews.indices) {
             val curr = visibleViews[i]
@@ -5103,6 +5197,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             curr.nextFocusUpId =
                 when {
                     prev != null -> prev.id
+                    audioMiniVisible -> R.id.layout_audio_mini_player
                     overlayVisible -> R.id.layout_active_call_overlay
                     else -> curr.id
                 }
