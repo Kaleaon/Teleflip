@@ -598,6 +598,13 @@ class McpJsonRpcTest {
                 """{"jsonrpc":"2.0","id":2,"method":"tools/call","result":{"content":[]}}""",
                 """{"jsonrpc":"2.0","id":2,"params":{},"error":{"code":-32601,"message":"x"}}""",
                 """{"jsonrpc":"2.0","id":2,"type":"relay_peer","error":{"code":-32601,"message":"x"}}""",
+                // Both result and error (either order), or either
+                // repeated, is not a response: envelope read both as
+                // the RPC error, repeated result streamed twice.
+                """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"x"}]},"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x"},"result":{"content":[]}}""",
+                """{"jsonrpc":"2.0","id":2,"result":{"content":[]},"result":{"content":[]}}""",
+                """{"jsonrpc":"2.0","id":2,"error":{"code":-1,"message":"x"},"error":{"code":-32601,"message":"y"}}""",
             )
         for (body in badEnvelopeBodies) {
             val out = ByteArrayOutputStream()
@@ -653,6 +660,17 @@ class McpJsonRpcTest {
             SpeakStreamResponse.RpcError(-32601, "Method not found"),
             parseSpeakStreamResponse(ByteArrayInputStream(sseUnknownThenGood.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
         )
+        // An SSE frame carrying both error and result is skipped
+        // for the next data frame, streaming nothing.
+        val sseBothThenGood =
+            "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"},\"result\":{\"content\":[]}}\r\n" +
+                "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\r\n\r\n"
+        val bothOut = ByteArrayOutputStream()
+        assertEquals(
+            SpeakStreamResponse.RpcError(-32601, "Method not found"),
+            parseSpeakStreamResponse(ByteArrayInputStream(sseBothThenGood.toByteArray(Charsets.UTF_8)), bothOut),
+        )
+        assertEquals(0, bothOut.size())
     }
 
     private fun speakResult(

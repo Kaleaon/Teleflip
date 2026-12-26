@@ -320,6 +320,7 @@ private class SpeakEnvelopeParser(
         var hasValidId = false
         var rpcError: SpeakStreamResponse.RpcError? = null
         var resultResponse: SpeakStreamResponse? = null
+        var sawResultOrError = false
         forEachObjectEntry { key ->
             when (key) {
                 // A present jsonrpc member must name exactly "2.0",
@@ -338,8 +339,23 @@ private class SpeakEnvelopeParser(
                     }
                 }
                 "id" -> hasValidId = readEnvelopeId() || hasValidId
-                "error" -> rpcError = parseErrorObject()
-                "result" -> resultResponse = parseResultObject()
+                // Exactly one of result/error, once, mirroring
+                // parseResponse: this envelope let a reply carrying
+                // both read as the RPC error (audio already streamed
+                // when result came first), and a repeated result
+                // streamed its audio again over the first. The guard
+                // fires before the second member is parsed, so an
+                // error-then-result frame streams nothing; a
+                // result-then-error frame still ends unreadable
+                // instead of RpcError, the same ordering caveat the
+                // jsonrpc/id/unknown-member guards already have.
+                "error", "result" -> {
+                    if (sawResultOrError) {
+                        throw EnvelopeProtocolException("Server reply has both result and error")
+                    }
+                    sawResultOrError = true
+                    if (key == "error") rpcError = parseErrorObject() else resultResponse = parseResultObject()
+                }
                 // Any other top-level member is not part of a
                 // JSON-RPC response, mirroring parseResponse (slice
                 // 742): this envelope previously skipped unknown
