@@ -191,7 +191,10 @@ object McpJsonRpc {
      * request guard, slice 707), a request-shaped reply carrying a
      * `method` or `params` member (a request or notification is not
      * a response, however result-shaped the rest looks; mirroring the
-     * server-side unknown-member guard, slice 722), a reply that is
+     * server-side unknown-member guard, slice 722), any other
+     * unknown top-level member (only jsonrpc/id/result/error belong
+     * in a response; a typo'd "reslt" alongside a result, or a
+     * stray relay field, is not this protocol), a reply that is
      * neither a result nor an error, a reply carrying both (JSON-RPC
      * 2.0 section 5 forbids it; the error must not silently win over
      * a result), or a
@@ -208,9 +211,7 @@ object McpJsonRpc {
             throw McpProtocolException("Server reply is not JSON-RPC 2.0")
         }
         val id = requireResponseId(obj)
-        if (obj.entries.containsKey("method") || obj.entries.containsKey("params")) {
-            throw McpProtocolException("Server reply is request-shaped")
-        }
+        requireResponseMembers(obj)
         if (obj.entries.containsKey("result") && obj.entries.containsKey("error")) {
             throw McpProtocolException("Server reply has both result and error")
         }
@@ -290,6 +291,17 @@ object McpJsonRpc {
  * Package-visible, next to [parseDescribeResult]: the object stays
  * under detekt's function-count threshold.
  */
+private val RESPONSE_MEMBERS = setOf("jsonrpc", "id", "result", "error")
+
+private fun requireResponseMembers(obj: JsonValue.JsonObject) {
+    if (obj.entries.containsKey("method") || obj.entries.containsKey("params")) {
+        throw McpProtocolException("Server reply is request-shaped")
+    }
+    if (obj.entries.keys.any { it !in RESPONSE_MEMBERS }) {
+        throw McpProtocolException("Server reply has an unknown member")
+    }
+}
+
 fun buildDescribeArguments(
     imageBase64: String,
     mimeType: String,

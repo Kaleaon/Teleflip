@@ -142,6 +142,22 @@ class McpJsonRpcTest {
                 // method/params member is rejected.
             }
         }
+        // Only jsonrpc/id/result/error belong in a response; any
+        // other top-level member is rejected on either shape.
+        val unknownMembers =
+            listOf(
+                """{"jsonrpc":"2.0","id":1,"result":{},"reslt":{}}""",
+                """{"jsonrpc":"2.0","id":1,"type":"relay_peer","result":{}}""",
+                """{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"x"},"extra":1}""",
+            )
+        for (body in unknownMembers) {
+            try {
+                McpJsonRpc.parseResponse(body)
+                throw AssertionError("accepted unknown-member reply: $body")
+            } catch (expected: McpProtocolException) {
+                // Unknown top-level member is rejected.
+            }
+        }
     }
 
     @Test
