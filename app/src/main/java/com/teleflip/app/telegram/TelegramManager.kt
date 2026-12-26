@@ -4962,7 +4962,16 @@ class TelegramManager(
             },
             chatMap = chatMap,
             flushChatListNow = { chatListFlushFlow.flushChatListNow() },
+            mutateChats = { chatIds, transform ->
+                chatListFlushFlow.mutateChats(chatIds, needsSort = false, transform = transform)
+            },
+            sendQuery = ::sendQuery,
         )
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setChatOpsIoDispatcherForTesting(dispatcher: kotlinx.coroutines.CoroutineDispatcher) {
+        chatOpsFlow.ioDispatcher = dispatcher
     }
 
     private val messageEditFlow by lazy {

@@ -13,12 +13,20 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.SharedMediaPolicy
+import com.teleflip.app.telegram.DownloadProgress
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -271,5 +279,193 @@ class MediaViewerUnifiedSteppingTest {
         val fileItem = SharedMediaPolicy.Item(99L, "report.pdf", "Alice", "2026-12-10")
         dialogs.handleItemSelection(100L, SharedMediaPolicy.Category.FILES, listOf(fileItem), fileItem)
         assertEquals(listOf(100L to 99L), jumped)
+    }
+
+    @Test
+    fun applyPlaylistChatUpdates_reconcilesMultiItemPlaylistInOnePassAndReusesListWhenUnchanged() {
+        val first = mediaMessage(10L, MediaType.PHOTO, filePath = samplePhotoFile.absolutePath, fileId = 101)
+        val secondUncached = mediaMessage(11L, MediaType.PHOTO, filePath = null, fileId = 102)
+        val thirdUncached = mediaMessage(12L, MediaType.VIDEO, filePath = null, fileId = 103)
+        val unrelated = mediaMessage(99L, MediaType.PHOTO, filePath = "/tmp/other.jpg", fileId = 999)
+        val playlist = listOf(first, secondUncached, thirdUncached)
+
+        val unchanged =
+            MediaViewerGalleryOverlay.applyPlaylistChatUpdates(
+                messages = listOf(first, secondUncached, thirdUncached, unrelated),
+                playlist = playlist,
+                playlistIndex = 0,
+                currentMessage = first,
+            )
+        assertSame(playlist, unchanged.playlist)
+        assertTrue(unchanged.shouldApplyToCurrent)
+        assertEquals(first, unchanged.matchedActiveMessage)
+
+        val unchangedSingle =
+            MediaViewerGalleryOverlay.applyPlaylistFileUpdate(
+                playlist = playlist,
+                playlistIndex = 0,
+                currentMessage = first,
+                updated = first,
+            )
+        assertSame(playlist, unchangedSingle.playlist)
+
+        val secondDownloaded = secondUncached.copy(mediaFilePath = "/tmp/second.jpg")
+        val thirdDownloaded = thirdUncached.copy(mediaFilePath = "/tmp/third.mp4")
+        val batchUpdated =
+            MediaViewerGalleryOverlay.applyPlaylistChatUpdates(
+                messages = listOf(unrelated, thirdDownloaded, secondDownloaded, first),
+                playlist = playlist,
+                playlistIndex = 0,
+                currentMessage = first,
+            )
+        assertNotSame(playlist, batchUpdated.playlist)
+        assertEquals(samplePhotoFile.absolutePath, batchUpdated.playlist[0].mediaFilePath)
+        assertEquals("/tmp/second.jpg", batchUpdated.playlist[1].mediaFilePath)
+        assertEquals("/tmp/third.mp4", batchUpdated.playlist[2].mediaFilePath)
+        assertTrue(batchUpdated.shouldApplyToCurrent)
+        assertEquals(first, batchUpdated.currentTarget)
+        assertEquals(first, batchUpdated.matchedActiveMessage)
+    }
+
+    @Test
+    fun observeViewerFlows_skipsUnrelatedChatAndDownloadProgressEmissions() {
+        val activeMsg = mediaMessage(10L, MediaType.PHOTO, filePath = null, fileId = 102)
+        val otherChatMsg1 = mediaMessage(20L, MediaType.PHOTO, filePath = null, fileId = 201).copy(chatId = 999L)
+        val otherChatMsg2 = otherChatMsg1.copy(mediaFilePath = "/tmp/other.jpg")
+
+        val activeChatList1 = listOf(activeMsg)
+        val activeChatList2 = listOf(activeMsg.copy(mediaFilePath = samplePhotoFile.absolutePath))
+
+        val messageUpdates = MutableStateFlow<Map<Long, List<MessageModel>>>(mapOf(999L to listOf(otherChatMsg1)))
+        val downloadProgress = MutableStateFlow<Map<Int, DownloadProgress>>(emptyMap())
+
+        var current = activeMsg
+        var downloaded = false
+        var label = "photo"
+        val receivedBatches = mutableListOf<List<MessageModel>>()
+        val receivedStates = mutableListOf<ViewerDownloadState>()
+
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        try {
+            observeViewerFlows(
+                scope = scope,
+                bindings =
+                    ViewerFlowBindings(
+                        messageUpdates = messageUpdates,
+                        downloadProgress = downloadProgress,
+                        currentMessage = { current },
+                        isDownloaded = { downloaded },
+                        mediaLabelProvider = { label },
+                        onChatMessagesUpdated = { receivedBatches.add(it) },
+                        onDownloadState = { receivedStates.add(it) },
+                    ),
+            )
+
+            // Initial unrelated chat emission and subsequent unrelated chat updates produce zero batch callbacks.
+            messageUpdates.value = mapOf(999L to listOf(otherChatMsg2))
+            assertEquals(0, receivedBatches.size)
+
+            // Active chat appears once, then an unrelated chat updates while active chat list reference is unchanged.
+            messageUpdates.value = mapOf(100L to activeChatList1, 999L to listOf(otherChatMsg2))
+            assertEquals(1, receivedBatches.size)
+            messageUpdates.value = mapOf(100L to activeChatList1, 999L to listOf(otherChatMsg1))
+            assertEquals(1, receivedBatches.size)
+
+            // Active chat list changes -> delivered once.
+            messageUpdates.value = mapOf(100L to activeChatList2, 999L to listOf(otherChatMsg1))
+            assertEquals(2, receivedBatches.size)
+
+            // Initial downloadProgress emission resolves pending state once; unrelated file emissions do not redraw.
+            assertEquals(1, receivedStates.size)
+            downloadProgress.value =
+                mapOf(999 to DownloadProgress(fileId = 999, downloadedBytes = 50L, totalBytes = 100L, isActive = true))
+            downloadProgress.value =
+                mapOf(999 to DownloadProgress(fileId = 999, downloadedBytes = 90L, totalBytes = 100L, isActive = true))
+            assertEquals(1, receivedStates.size)
+
+            // Active file progress delivers once and deduplicates identical progress/state.
+            val activeProgress = DownloadProgress(fileId = 102, downloadedBytes = 2048L, totalBytes = 4096L, isActive = true)
+            downloadProgress.value = mapOf(102 to activeProgress)
+            assertEquals(2, receivedStates.size)
+            assertEquals(50, receivedStates.last().progressPercent)
+
+            downloadProgress.value =
+                mapOf(
+                    102 to activeProgress,
+                    999 to DownloadProgress(fileId = 999, downloadedBytes = 100L, totalBytes = 100L, isActive = true),
+                )
+            assertEquals(2, receivedStates.size)
+
+            // Stepping to a downloaded item resets cache so stepping back to an undownloaded item receives fresh state.
+            downloaded = true
+            downloadProgress.value = mapOf(102 to activeProgress)
+            assertEquals(2, receivedStates.size)
+
+            downloaded = false
+            downloadProgress.value =
+                mapOf(
+                    102 to activeProgress,
+                    777 to DownloadProgress(fileId = 777, downloadedBytes = 10L, totalBytes = 100L, isActive = true),
+                )
+            assertEquals(3, receivedStates.size)
+            assertEquals(50, receivedStates.last().progressPercent)
+
+            // Changing mediaLabel (e.g. stepping to video/GIF) also refreshes state.
+            label = "video/GIF"
+            downloadProgress.value = mapOf(102 to activeProgress)
+            assertEquals(4, receivedStates.size)
+            assertTrue(receivedStates.last().title.contains("video/GIF"))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun messageUpdates_preservesMultiItemPaidMediaUnlockHandling() {
+        val secondPhoto = tempFolder.newFile("paid_batch_second.jpg")
+        val bitmap = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        FileOutputStream(secondPhoto).use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out) }
+
+        val initialBundle =
+            mediaMessage(60L, MediaType.PAID_MEDIA, filePath = samplePhotoFile.absolutePath, fileId = 201).copy(
+                isPaidMediaLocked = false,
+                paidMediaCount = 2,
+                paidMediaItems =
+                    listOf(
+                        PaidMediaItem(fileId = 201, filePath = samplePhotoFile.absolutePath, mimeType = "", isVideo = false),
+                        PaidMediaItem(fileId = 202, filePath = null, mimeType = "", isVideo = false),
+                    ),
+            )
+        val updates = MutableStateFlow<Map<Long, List<MessageModel>>>(mapOf(100L to listOf(initialBundle)))
+        val dialog =
+            MediaViewerDialog(
+                context = context,
+                message = initialBundle,
+                onSaveMedia = {},
+                onRequestDownload = {},
+                messageUpdates = updates,
+                playlist = buildPaidMediaPlaylist(initialBundle),
+                playlistPosition = 0,
+            )
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(dialog.stepPicture(1))
+        assertEquals(1, dialog.playlistIndex)
+
+        val updatedBundle =
+            initialBundle.copy(
+                paidMediaItems =
+                    listOf(
+                        initialBundle.paidMediaItems[0],
+                        initialBundle.paidMediaItems[1].copy(filePath = secondPhoto.absolutePath),
+                    ),
+            )
+        updates.value = mapOf(100L to listOf(updatedBundle))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, dialog.playlistIndex)
+        assertEquals(secondPhoto.absolutePath, dialog.currentMessage.mediaFilePath)
+        dialog.dismiss()
     }
 }

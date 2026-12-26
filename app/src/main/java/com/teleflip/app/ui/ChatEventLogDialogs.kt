@@ -24,18 +24,26 @@ class ChatEventLogDialogs(
         val events: List<ChatEventLogPolicy.EventItem> = emptyList(),
         val oldestEventId: Long = 0L,
         val hasMore: Boolean = false,
+        val hasTrimmedNewer: Boolean = false,
     )
+
+    private var activeChat: ChatModel? = null
+    private var currentState: LogState? = null
+    private var requestGeneration: Long = 0L
 
     fun showRecentActionsMenu(chat: ChatModel) {
         commitInputEngines()
-        reloadLog(chat, LogState(), targetPage = 0)
+        if (isActivityGone()) return
+        activeChat = chat
+        currentState = LogState()
+        reloadLog(targetPage = 0)
     }
 
-    private fun reloadLog(
-        chat: ChatModel,
-        state: LogState,
-        targetPage: Int,
-    ) {
+    private fun reloadLog(targetPage: Int) {
+        if (isActivityGone()) return
+        val chat = activeChat ?: return
+        val state = currentState ?: return
+        val generation = nextGeneration()
         val request =
             ChatEventLogPolicy.Request(
                 query = state.searchQuery,
@@ -45,30 +53,38 @@ class ChatEventLogDialogs(
                 userIds = state.selectedAdmin?.let { listOf(it.userId) } ?: emptyList(),
             )
         telegramManager.loadChatEventLog(chat.id, request) { page, error ->
+            if (isStaleCallback(generation)) return@loadChatEventLog
             if (error != null) {
                 notify(error, true)
                 return@loadChatEventLog
             }
+            val latestState = currentState ?: return@loadChatEventLog
             val loaded = page ?: ChatEventLogPolicy.Page(emptyList(), 0L, false)
-            val updated =
-                state.copy(
-                    events = loaded.events,
-                    oldestEventId = loaded.oldestEventId,
-                    hasMore = loaded.hasMore,
+            val truncated = loaded.events.size > MAX_RETAINED_EVENTS
+            val retained = if (truncated) loaded.events.take(MAX_RETAINED_EVENTS) else loaded.events
+            val oldestId = if (truncated) retained.last().id else loaded.oldestEventId
+            currentState =
+                latestState.copy(
+                    events = retained,
+                    oldestEventId = oldestId,
+                    hasMore = loaded.hasMore || truncated,
+                    hasTrimmedNewer = false,
                 )
-            renderLogDialog(chat, updated, initialPage = targetPage)
+            renderLogDialog(initialPage = targetPage)
         }
     }
 
-    private fun loadOlderEvents(
-        chat: ChatModel,
-        state: LogState,
-    ) {
+    private fun loadOlderEvents() {
+        if (isActivityGone()) return
+        val chat = activeChat ?: return
+        val state = currentState ?: return
         if (state.oldestEventId == 0L) {
             notify("No older events in the last 48 hours", false)
-            renderLogDialog(chat, state.copy(hasMore = false), initialPage = 0)
+            currentState = state.copy(hasMore = false)
+            renderLogDialog(initialPage = 0)
             return
         }
+        val generation = nextGeneration()
         val request =
             ChatEventLogPolicy.Request(
                 query = state.searchQuery,
@@ -78,73 +94,90 @@ class ChatEventLogDialogs(
                 userIds = state.selectedAdmin?.let { listOf(it.userId) } ?: emptyList(),
             )
         telegramManager.loadChatEventLog(chat.id, request) { page, error ->
+            if (isStaleCallback(generation)) return@loadChatEventLog
+            val latestState = currentState ?: return@loadChatEventLog
             if (error != null) {
                 notify(error, true)
-                renderLogDialog(chat, state, initialPage = lastPageIndex(state))
+                renderLogDialog(initialPage = lastPageIndex(latestState))
                 return@loadChatEventLog
             }
             val older = page?.events.orEmpty()
-            val existingIds = state.events.map { it.id }.toHashSet()
+            val existingIds = latestState.events.mapTo(HashSet(latestState.events.size)) { it.id }
             val appended = older.filterNot { it.id in existingIds }
             if (appended.isEmpty()) {
                 notify("No older events in the last 48 hours", false)
-                val finished = state.copy(hasMore = false)
-                renderLogDialog(chat, finished, initialPage = lastPageIndex(finished))
+                val finished = latestState.copy(hasMore = false)
+                currentState = finished
+                renderLogDialog(initialPage = lastPageIndex(finished))
                 return@loadChatEventLog
             }
-            val previousCount = state.events.size
-            val combined = state.events + appended
+            val combined = latestState.events + appended
+            val trimmedCount = (combined.size - MAX_RETAINED_EVENTS).coerceAtLeast(0)
+            val retained = if (trimmedCount > 0) combined.drop(trimmedCount) else combined
+            val hasTrimmedNewer = latestState.hasTrimmedNewer || trimmedCount > 0
             val updated =
-                state.copy(
-                    events = combined,
+                latestState.copy(
+                    events = retained,
                     oldestEventId = appended.last().id,
                     hasMore = page?.hasMore == true,
+                    hasTrimmedNewer = hasTrimmedNewer,
                 )
-            val firstNewRowIndex = TOP_CONTROL_COUNT + previousCount
-            renderLogDialog(chat, updated, initialPage = firstNewRowIndex / PAGE_SIZE)
+            currentState = updated
+            val reloadRowOffset = if (updated.hasTrimmedNewer) 1 else 0
+            val firstNewIndexInRetained = (retained.size - appended.size).coerceAtLeast(0)
+            val firstNewRowIndex = TOP_CONTROL_COUNT + reloadRowOffset + firstNewIndexInRetained
+            renderLogDialog(initialPage = firstNewRowIndex / PAGE_SIZE)
         }
     }
 
-    private fun renderLogDialog(
-        chat: ChatModel,
-        state: LogState,
-        initialPage: Int,
-    ) {
+    private fun renderLogDialog(initialPage: Int) {
+        if (isActivityGone()) return
+        if (activeChat == null) return
+        val state = currentState ?: return
         val options = mutableListOf<MenuOption>()
         options.add(
             MenuOption(options.size + 1, ChatEventLogPolicy.filterEventsRowLabel(state.filters)) {
-                showFilterEventsMenu(chat, state, draft = state.filters, page = 0)
+                showFilterEventsMenu(page = 0)
             },
         )
         options.add(
             MenuOption(options.size + 1, ChatEventLogPolicy.filterAdminRowLabel(state.selectedAdmin)) {
-                showFilterAdminMenu(chat, state)
+                showFilterAdminMenu()
             },
         )
         options.add(
             MenuOption(options.size + 1, ChatEventLogPolicy.searchRowLabel(state.searchQuery)) {
-                showSearchLogDialog(chat, state)
+                showSearchLogDialog()
             },
         )
         if (state.events.isEmpty()) {
             options.add(
                 MenuOption(options.size + 1, "No matching events in the last 48 hours") {
-                    renderLogDialog(chat, state, initialPage = 0)
+                    renderLogDialog(initialPage = 0)
                 },
             )
         } else {
+            if (state.hasTrimmedNewer) {
+                options.add(
+                    MenuOption(options.size + 1, BACK_TO_LATEST_LABEL) {
+                        reloadLog(targetPage = 0)
+                    },
+                )
+            }
             state.events.forEach { event ->
                 val rowIndex = options.size
+                val eventId = event.id
+                val returnPage = rowIndex / PAGE_SIZE
                 options.add(
                     MenuOption(rowIndex + 1, ChatEventLogPolicy.formatRowLabel(event)) {
-                        showEventDetailDialog(chat, state, event, returnPage = rowIndex / PAGE_SIZE)
+                        showEventDetailDialog(eventId = eventId, returnPage = returnPage)
                     },
                 )
             }
             if (state.hasMore) {
                 options.add(
                     MenuOption(options.size + 1, "Load Older Events...") {
-                        loadOlderEvents(chat, state)
+                        loadOlderEvents()
                     },
                 )
             }
@@ -160,16 +193,14 @@ class ChatEventLogDialogs(
             title = title,
             options = options,
             initialPage = initialPage,
+            onCancel = { clearSessionState() },
         ).show()
     }
 
-    private fun showFilterEventsMenu(
-        chat: ChatModel,
-        state: LogState,
-        draft: ChatEventLogPolicy.FilterState,
-        page: Int,
-    ) {
-        var currentDraft = draft
+    private fun showFilterEventsMenu(page: Int) {
+        if (isActivityGone()) return
+        val state = currentState ?: return
+        var currentDraft = state.filters
         lateinit var dialog: OptionsMenuDialog
 
         fun saveAndReload() {
@@ -178,7 +209,9 @@ class ChatEventLogDialogs(
                 return
             }
             dialog.dismiss()
-            reloadLog(chat, state.copy(filters = currentDraft), targetPage = 0)
+            val latestState = currentState ?: return
+            currentState = latestState.copy(filters = currentDraft)
+            reloadLog(targetPage = 0)
         }
 
         fun buildOptions(): List<MenuOption> {
@@ -226,7 +259,7 @@ class ChatEventLogDialogs(
                 title = filterDialogTitle(currentDraft),
                 options = buildOptions(),
                 initialPage = page,
-                onCancel = { renderLogDialog(chat, state, initialPage = 0) },
+                onCancel = { renderLogDialog(initialPage = 0) },
                 dismissOnSelect = false,
                 centerSoftkeyLabel = "Toggle",
                 leftLabel = "Save",
@@ -240,28 +273,34 @@ class ChatEventLogDialogs(
         return "Filter Events (${draft.enabledCount()}/$total)"
     }
 
-    private fun showFilterAdminMenu(
-        chat: ChatModel,
-        state: LogState,
-    ) {
+    private fun showFilterAdminMenu() {
+        if (isActivityGone()) return
+        val chat = activeChat ?: return
+        val generation = nextGeneration()
         telegramManager.loadChatEventLogAdmins(chat.id) { admins, error ->
+            if (isStaleCallback(generation)) return@loadChatEventLogAdmins
+            val state = currentState ?: return@loadChatEventLogAdmins
             if (error != null) {
                 notify(error, true)
-                renderLogDialog(chat, state, initialPage = 0)
+                renderLogDialog(initialPage = 0)
                 return@loadChatEventLogAdmins
             }
             val options = mutableListOf<MenuOption>()
             val allMarker = if (state.selectedAdmin == null) "✅ " else ""
             options.add(
                 MenuOption(options.size + 1, "${allMarker}All Admins") {
-                    reloadLog(chat, state.copy(selectedAdmin = null), targetPage = 0)
+                    val latestState = currentState ?: return@MenuOption
+                    currentState = latestState.copy(selectedAdmin = null)
+                    reloadLog(targetPage = 0)
                 },
             )
             admins.forEach { admin ->
                 val marker = if (state.selectedAdmin?.userId == admin.userId) "✅ " else ""
                 options.add(
                     MenuOption(options.size + 1, "$marker${admin.displayName} (${admin.roleLabel})") {
-                        reloadLog(chat, state.copy(selectedAdmin = admin), targetPage = 0)
+                        val latestState = currentState ?: return@MenuOption
+                        currentState = latestState.copy(selectedAdmin = admin)
+                        reloadLog(targetPage = 0)
                     },
                 )
             }
@@ -269,54 +308,82 @@ class ChatEventLogDialogs(
                 context = activity,
                 title = "Filter by Admin",
                 options = options,
-                onCancel = { renderLogDialog(chat, state, initialPage = 0) },
+                onCancel = { renderLogDialog(initialPage = 0) },
             ).show()
         }
     }
 
-    private fun showSearchLogDialog(
-        chat: ChatModel,
-        state: LogState,
-    ) {
+    private fun showSearchLogDialog() {
+        if (isActivityGone()) return
+        val state = currentState ?: return
         KeypadTextDialog(
             context = activity,
             title = "Search Recent Actions (empty clears)",
             initial = state.searchQuery,
             submitLabel = "Search",
-            onCancel = { renderLogDialog(chat, state, initialPage = 0) },
+            onCancel = { renderLogDialog(initialPage = 0) },
         ) { rawQuery ->
-            reloadLog(chat, state.copy(searchQuery = rawQuery.trim()), targetPage = 0)
+            val latestState = currentState ?: return@KeypadTextDialog
+            currentState = latestState.copy(searchQuery = rawQuery.trim())
+            reloadLog(targetPage = 0)
         }.show()
     }
 
     private fun showEventDetailDialog(
-        chat: ChatModel,
-        state: LogState,
-        event: ChatEventLogPolicy.EventItem,
+        eventId: Long,
         returnPage: Int,
     ) {
+        if (isActivityGone()) return
+        val state = currentState ?: return
+        val event = state.events.firstOrNull { it.id == eventId }
+        if (event == null) {
+            renderLogDialog(initialPage = returnPage.coerceIn(0, lastPageIndex(state)))
+            return
+        }
         val header = ChatEventLogPolicy.formatDetailHeader(event)
         val options =
             listOf(
                 MenuOption(1, "Back to Recent Actions") {
-                    renderLogDialog(chat, state, initialPage = returnPage)
+                    renderLogDialog(initialPage = returnPage)
                 },
             )
         OptionsMenuDialog(
             context = activity,
             title = header,
             options = options,
-            onCancel = { renderLogDialog(chat, state, initialPage = returnPage) },
+            onCancel = { renderLogDialog(initialPage = returnPage) },
         ).show()
     }
 
+    private fun clearSessionState() {
+        activeChat = null
+        currentState = null
+        requestGeneration++
+    }
+
+    private fun nextGeneration(): Long {
+        requestGeneration++
+        return requestGeneration
+    }
+
+    private fun isStaleCallback(generation: Long): Boolean {
+        if (isActivityGone()) return true
+        return generation != requestGeneration || activeChat == null || currentState == null
+    }
+
+    private fun isActivityGone(): Boolean = activity.isFinishing || activity.isDestroyed
+
     private fun lastPageIndex(state: LogState): Int {
-        val totalRows = TOP_CONTROL_COUNT + state.events.size.coerceAtLeast(1) + if (state.hasMore && state.events.isNotEmpty()) 1 else 0
+        val reloadRow = if (state.hasTrimmedNewer && state.events.isNotEmpty()) 1 else 0
+        val loadMoreRow = if (state.hasMore && state.events.isNotEmpty()) 1 else 0
+        val totalRows = TOP_CONTROL_COUNT + reloadRow + state.events.size.coerceAtLeast(1) + loadMoreRow
         return ((totalRows - 1) / PAGE_SIZE).coerceAtLeast(0)
     }
 
     companion object {
         private const val PAGE_SIZE = 9
         private const val TOP_CONTROL_COUNT = 3
+        internal const val MAX_RETAINED_EVENTS = 100
+        internal const val BACK_TO_LATEST_LABEL = "Back to Latest Events"
     }
 }

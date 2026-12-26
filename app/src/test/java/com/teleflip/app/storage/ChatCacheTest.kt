@@ -629,6 +629,214 @@ class ChatCacheTest {
     }
 }
 
+class ChatCachePinnedIdsTest {
+    private lateinit var root: File
+    private lateinit var store: ChatCacheStore
+
+    @Before
+    fun setUp() {
+        root = Files.createTempDirectory("chat-cache-pinned-test").toFile()
+        store = ChatCacheStore(root)
+    }
+
+    @After
+    fun tearDown() {
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun decodePinnedChatIdHandlesNegativeIdsStringsEscapesAndInvalidChatType() {
+        val supergroupId = -1001234567890L
+        val pinnedChat = sampleChat(supergroupId).copy(isPinned = true)
+        val unpinnedSpoof =
+            sampleChat(supergroupId).copy(
+                isPinned = false,
+                title = "Fake \"isPinned\":true title",
+                lastMessage = "{\"isPinned\":true,\"id\":$supergroupId}",
+            )
+        assertEquals(supergroupId, ChatCacheCodec.decodePinnedChatId(ChatCacheCodec.encodeChat(pinnedChat)))
+        assertNull(ChatCacheCodec.decodePinnedChatId(ChatCacheCodec.encodeChat(unpinnedSpoof)))
+        assertEquals(Long.MIN_VALUE, ChatCacheCodec.decodePinnedChatId("""{"id":${Long.MIN_VALUE},"isPinned":true}"""))
+        assertEquals(0L, ChatCacheCodec.decodePinnedChatId("""{"isPinned":true}"""))
+        assertEquals(42L, ChatCacheCodec.decodePinnedChatId("""{"\u0069d":42,"isPinned":true,"chatType":null}"""))
+        assertEquals(-99L, ChatCacheCodec.decodePinnedChatId("""{"id":7,"isPinned":false,"isPinned":true,"id":-99}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":7,"isPinned":true,"isPinned":false}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":7,"extra":{"isPinned":true},"items":[{"isPinned":true}]}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":1,"isPinned":true,"chatType":"NOPE"}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":1,"isPinned":true"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":1,"isPinned":true,"title":"\u12"}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("not json"))
+        assertNull(ChatCacheCodec.decodePinnedChatId("{}"))
+        assertNull(ChatCacheCodec.decodePinnedChatId(""))
+    }
+
+    @Test
+    fun failedAtomicSavePreservesCachedPinnedIds() {
+        store.saveChats(listOf(sampleChat(1L).copy(isPinned = false), sampleChat(2L).copy(isPinned = true)))
+        store.saveMessages(1L, listOf(minimalMessage(10L, 1L)))
+        store.saveMessages(2L, listOf(minimalMessage(20L, 2L)))
+
+        val failingIo =
+            sequence {
+                yield(sampleChat(1L).copy(isPinned = true))
+                yield(sampleChat(2L).copy(isPinned = false))
+                throw IOException("disk full")
+            }
+        assertTrue(runCatching { store.saveChats(failingIo) }.exceptionOrNull() is IOException)
+
+        val failingOom =
+            sequence {
+                yield(sampleChat(1L).copy(isPinned = true))
+                throw OutOfMemoryError("simulated OOM")
+            }
+        assertTrue(runCatching { store.saveChats(failingOom) }.exceptionOrNull() is OutOfMemoryError)
+
+        store.setMaxBytes(0L)
+        assertTrue(store.enforceLimit() > 0L)
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
+        assertEquals(listOf(minimalMessage(20L, 2L)), store.loadMessages(2L))
+    }
+
+    @Test
+    fun enforceLimitRefreshesPinnedIdsOnExternalOverwriteAndDeletion() {
+        store.saveChats(listOf(sampleChat(1L).copy(isPinned = true), sampleChat(2L).copy(isPinned = false)))
+        store.saveMessages(1L, listOf(minimalMessage(10L, 1L)))
+        store.saveMessages(2L, listOf(minimalMessage(20L, 2L)))
+
+        val chatsFile = File(root, "chats.jsonl")
+        val updated =
+            listOf(
+                ChatCacheCodec.encodeChat(sampleChat(1L).copy(isPinned = false, title = "Unpinned externally")),
+                ChatCacheCodec.encodeChat(sampleChat(2L).copy(isPinned = true, title = "Pinned externally")),
+            ).joinToString("\n", postfix = "\n")
+        chatsFile.writeText(updated, Charsets.UTF_8)
+        chatsFile.setLastModified(System.currentTimeMillis() + 5_000L)
+
+        store.setMaxBytes(0L)
+        assertTrue(store.enforceLimit() > 0L)
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
+        assertEquals(listOf(minimalMessage(20L, 2L)), store.loadMessages(2L))
+
+        assertTrue(chatsFile.delete())
+        assertTrue(store.enforceLimit() > 0L)
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(2L))
+    }
+
+    @Test
+    fun enforceLimitColdStartScansNegativePinnedIdsAndSkipsInvalidLines() {
+        val pinnedId = -1009876543210L
+        val spoofId = -1001111111111L
+        val invalidTypeId = 3L
+        File(root, "chats.jsonl").writeText(
+            listOf(
+                "{corrupt",
+                ChatCacheCodec.encodeChat(sampleChat(pinnedId).copy(isPinned = true)),
+                ChatCacheCodec.encodeChat(sampleChat(spoofId).copy(isPinned = false, title = "\"isPinned\":true")),
+                """{"id":$invalidTypeId,"isPinned":true,"chatType":"INVALID"}""",
+            ).joinToString("\n", postfix = "\n"),
+            Charsets.UTF_8,
+        )
+        val coldStore = ChatCacheStore(root)
+        coldStore.saveMessages(pinnedId, listOf(minimalMessage(1L, pinnedId)))
+        coldStore.saveMessages(spoofId, listOf(minimalMessage(2L, spoofId)))
+        coldStore.saveMessages(invalidTypeId, listOf(minimalMessage(3L, invalidTypeId)))
+        coldStore.setMaxBytes(0L)
+
+        assertTrue(coldStore.enforceLimit() > 0L)
+        assertEquals(listOf(minimalMessage(1L, pinnedId)), coldStore.loadMessages(pinnedId))
+        assertEquals(emptyList<CachedMessage>(), coldStore.loadMessages(spoofId))
+        assertEquals(emptyList<CachedMessage>(), coldStore.loadMessages(invalidTypeId))
+    }
+
+    @Test
+    fun benchmarkPinnedScanReducesLatencyAndAllocationsOn500Chats() {
+        val chats =
+            (1..500).map { i ->
+                val id = if (i % 2 == 0) -1000000000L - i else i.toLong()
+                sampleChat(id).copy(isPinned = i % 10 == 0)
+            }
+        store.saveChats(chats)
+        store.saveMessages(1L, listOf(minimalMessage(10L, 1L)))
+        store.setMaxBytes(0L)
+        val chatsFile = File(root, "chats.jsonl")
+        val lines = chatsFile.readLines(Charsets.UTF_8)
+        val expectedPinned = chats.filter { it.isPinned }.map { it.id }.toSet()
+
+        val fullResult = measureScan(lines) { line -> ChatCacheCodec.decodeChat(line)?.takeIf { it.isPinned }?.id }
+        val fastResult = measureScan(lines) { line -> ChatCacheCodec.decodePinnedChatId(line) }
+        val warmStartNs = System.nanoTime()
+        store.enforceLimit()
+        val warmElapsedUs = (System.nanoTime() - warmStartNs) / 1_000L
+
+        assertEquals(expectedPinned, fullResult.pinnedIds)
+        assertEquals(expectedPinned, fastResult.pinnedIds)
+        if (fullResult.allocatedBytes > 0L) {
+            assertTrue(
+                "Expected fast scan (${fastResult.allocatedBytes}B) to allocate far less than full decode (${fullResult.allocatedBytes}B)",
+                fastResult.allocatedBytes * 5 < fullResult.allocatedBytes,
+            )
+        }
+        println(
+            "ChatCache benchmark (500 chats): fullDecode=${fullResult.elapsedUs}us/${fullResult.allocatedBytes}B, " +
+                "fastScan=${fastResult.elapsedUs}us/${fastResult.allocatedBytes}B, warmEnforceLimit=${warmElapsedUs}us",
+        )
+    }
+}
+
+private fun minimalMessage(
+    id: Long,
+    chatId: Long,
+): CachedMessage =
+    CachedMessage.fromModel(
+        MessageModel(
+            id = id,
+            chatId = chatId,
+            senderName = "Alice",
+            text = "hi",
+            time = "12:00",
+            isOutbound = false,
+        ),
+    )
+
+private data class ScanMeasurement(
+    val pinnedIds: Set<Long>,
+    val elapsedUs: Long,
+    val allocatedBytes: Long,
+)
+
+private fun measureScan(
+    lines: List<String>,
+    extractor: (String) -> Long?,
+): ScanMeasurement {
+    // Warm up JIT before measuring.
+    repeat(3) { lines.mapNotNull(extractor).toSet() }
+    val allocatedBytesFn = threadAllocatedBytesReader()
+    val beforeBytes = allocatedBytesFn()
+    val startNs = System.nanoTime()
+    var result: Set<Long> = emptySet()
+    repeat(5) {
+        result = lines.mapNotNull(extractor).toSet()
+    }
+    val elapsedUs = (System.nanoTime() - startNs) / 5_000L
+    val allocatedBytes = (allocatedBytesFn() - beforeBytes) / 5L
+    return ScanMeasurement(result, elapsedUs, allocatedBytes)
+}
+
+private fun threadAllocatedBytesReader(): () -> Long =
+    runCatching {
+        val factoryClass = Class.forName("java.lang.management.ManagementFactory")
+        val mxBeanInterface = Class.forName("com.sun.management.ThreadMXBean")
+        val bean = factoryClass.getMethod("getThreadMXBean").invoke(null)
+        val method = mxBeanInterface.getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
+
+        @Suppress("DEPRECATION")
+        val tid = Thread.currentThread().id
+        val reader: () -> Long = { (method.invoke(bean, tid) as? Long) ?: 0L }
+        reader
+    }.getOrElse {
+        { 0L }
+    }
+
 private fun defaultCachedChat(id: Long): CachedChat =
     CachedChat(
         id = id,

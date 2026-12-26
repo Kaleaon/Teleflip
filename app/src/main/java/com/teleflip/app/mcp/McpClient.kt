@@ -634,7 +634,11 @@ class McpClient(
                 "Content-Type" to "application/json",
                 "Accept" to "application/json, text/event-stream",
             )
-        if (config.bearerToken.isNotBlank()) headers["Authorization"] = "Bearer ${config.bearerToken}"
+        // Send the saved token only when it is usable as a
+        // header value (see McpConfig.usableBearerToken):
+        // surrounding whitespace from a paste is trimmed, an
+        // unusable token is dropped rather than echoed.
+        McpConfig.usableBearerToken(config.bearerToken)?.let { headers["Authorization"] = "Bearer $it" }
         return endpoint to headers
     }
 

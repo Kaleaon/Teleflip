@@ -350,7 +350,15 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         scrollController = BrowserScrollController(webView, miniAppSession, ::focusAddressBar)
         miniAppBridge = createMiniAppBridge(this, webView, miniAppSession, ::updateSoftkeys)
         domObserverBridge =
-            createDomObserverBridge(this, controller, webView, { lightModeController.isLightMode() || readerMode }, ::updateSoftkeys)
+            createDomObserverBridge(
+                this,
+                controller,
+                webView,
+                { lightModeController.isLightMode() || readerMode },
+                ::updateSoftkeys,
+            ) { count, preservedIndex ->
+                if (::linkStepper.isInitialized) linkStepper.onObserverReindexed(count, preservedIndex)
+            }
         val forms = BrowserFormController(this, webView, ::focusWebView)
         val linkAnnouncer = BrowserLinkAnnouncer(this, ::announce)
         linkStepper =
@@ -1291,9 +1299,12 @@ private fun createDomObserverBridge(
     webView: WebView,
     isObserverIgnored: () -> Boolean,
     onSoftkeysChanged: () -> Unit,
+    onObserverReindexed: (Int, Int) -> Unit,
 ): BrowserDomObserverBridge =
     BrowserDomObserverBridge(webView) { count, preservedIndex ->
-        applyReactiveDomCount(activity, controller, webView, isObserverIgnored(), count, preservedIndex, onSoftkeysChanged)
+        if (applyReactiveDomCount(activity, controller, webView, isObserverIgnored(), count, preservedIndex, onSoftkeysChanged)) {
+            onObserverReindexed(count, preservedIndex)
+        }
     }.also { it.attach() }
 
 internal fun applyReactiveDomCount(
@@ -1304,17 +1315,20 @@ internal fun applyReactiveDomCount(
     count: Int,
     preservedIndex: Int = -1,
     onSoftkeysChanged: () -> Unit,
-) {
-    if (activity.isFinishing || activity.isDestroyed) return
-    if (observerIgnored || controller.mode != BrowserMode.LINK_JUMP) return
+): Boolean {
+    if (activity.isFinishing || activity.isDestroyed) return false
+    if (observerIgnored || controller.mode != BrowserMode.LINK_JUMP) return false
     val updatedIndex = controller.onDomReindexed(count, preservedIndex)
     if (controller.mode == BrowserMode.LINK_JUMP && updatedIndex >= 0) {
-        BrowserFocusIndexer.highlight(webView, updatedIndex, scrollIntoView = false)
+        if (preservedIndex < 0 || updatedIndex != preservedIndex) {
+            BrowserFocusIndexer.highlight(webView, updatedIndex, scrollIntoView = false)
+        }
     } else if (count == 0) {
         if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
         BrowserFocusIndexer.highlight(webView, -1, scrollIntoView = false)
         onSoftkeysChanged()
     }
+    return true
 }
 
 private fun resolveBrowserDownloadDirectory(activity: BrowserActivity): File {
