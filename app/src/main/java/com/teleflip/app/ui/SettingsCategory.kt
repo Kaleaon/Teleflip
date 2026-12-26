@@ -6,6 +6,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 
 /**
  * Top-level Settings Hub categories. Each category maps a keypad
@@ -113,8 +114,11 @@ internal class SettingsHubNavigator(
     ) {
         attachFocusListeners(controlsByCategory[null].orEmpty())
         SettingsCategory.values().forEach { category ->
-            view.findViewById<View>(category.hubRowId)?.setOnClickListener {
-                showCategory(category, null)
+            view.findViewById<View>(category.hubRowId)?.let { row ->
+                AccessibilitySemantics.applyButtonRole(row)
+                row.setOnClickListener {
+                    showCategory(category, null)
+                }
             }
         }
         binding.settingsSoftkeyUpdater = ::updateSoftkeysForView
@@ -330,6 +334,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_theme,
                     R.id.btn_night_mode,
                     R.id.btn_font_size,
+                    R.id.btn_reduce_motion,
                     R.id.btn_translation_language,
                     R.id.btn_keypad_timeout,
                     R.id.btn_undo_timeout,

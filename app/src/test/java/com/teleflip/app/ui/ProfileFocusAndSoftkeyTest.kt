@@ -42,6 +42,7 @@ class ProfileFocusAndSoftkeyTest {
                 "@+id/btn_profile_edit_contact",
                 "@+id/btn_profile_delete_contact",
                 "@+id/btn_profile_block_user",
+                "@+id/btn_profile_posted_stories",
                 "@+id/btn_profile_search",
                 "@+id/btn_profile_export_history",
             )

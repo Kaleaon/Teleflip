@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.telegram.TelegramManager
 
@@ -82,6 +83,7 @@ internal class SearchRecentsViewHelper(
                         )
                     ScalableControls.configureScalableChip(chip = this)
                 }
+            AccessibilitySemantics.applyButtonRole(chip, label = "Recent search: $query")
             recentChipsRow.addView(chip)
         }
         recentQueriesContainer.visibility = View.VISIBLE

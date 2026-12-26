@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.text.format.DateFormat
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +28,7 @@ class ContactsDialog(
     context: Context,
     private val allContacts: List<ContactModel>,
     private val timeoutMs: Long = KeypadInputEngine.readTimeoutMs(context),
+    private val is24Hour: Boolean = DateFormat.is24HourFormat(context),
     private val onAddContact: () -> Unit,
     private val onMyQrCode: () -> Unit,
     private val onContactSelected: (ContactModel, String) -> Unit,
@@ -76,7 +78,7 @@ class ContactsDialog(
         rvContacts.layoutManager = LinearLayoutManager(context)
         rvContacts.itemAnimator = null
         adapter =
-            ContactsDialogAdapter { contact, displayName ->
+            ContactsDialogAdapter(is24Hour = is24Hour) { contact, displayName ->
                 commitAllKeypadEngines()
                 dismiss()
                 onContactSelected(contact, displayName)

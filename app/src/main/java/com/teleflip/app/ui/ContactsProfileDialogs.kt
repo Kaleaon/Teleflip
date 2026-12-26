@@ -58,6 +58,7 @@ class ContactsProfileDialogs(
                 context = activity,
                 allContacts = contacts,
                 timeoutMs = telegramManager.keypadTimeoutMs,
+                is24Hour = telegramManager.is24HourClock(),
                 onAddContact = { showAddContactDialog() },
                 onMyQrCode = { showProfileQrDialog() },
                 onContactSelected = { contact, displayName ->
@@ -642,7 +643,7 @@ class ContactsProfileDialogs(
     private fun openQrScannerDialog() {
         QrScannerDialog(
             context = activity,
-            onQrDecoded = { link -> confirmQrLoginLink(link) },
+            onQrDecoded = { link -> confirmQrLoginLink(telegramManager, link, notify, ::showActiveSessionsMenu) },
             onPasteLink = { showManualQrLinkDialog() },
             onCameraUnavailable = { showManualQrLinkDialog() },
             onStatus = { message, isError -> notify(message, isError) },
@@ -651,7 +652,7 @@ class ContactsProfileDialogs(
 
     fun showManualQrLinkDialog() {
         commitInputEngines()
-        val initialLink = readClipboardQrLoginLink()
+        val initialLink = readClipboardQrLoginLink(activity)
         KeypadTextDialog(
             context = activity,
             title = "Link Desktop Device",
@@ -665,28 +666,33 @@ class ContactsProfileDialogs(
             if (normalized == null) {
                 notify("Invalid login link. Expected a tg://login?token=... link.", true)
             } else {
-                confirmQrLoginLink(normalized)
+                confirmQrLoginLink(telegramManager, normalized, notify, ::showActiveSessionsMenu)
             }
         }.show()
     }
+}
 
-    private fun readClipboardQrLoginLink(): String {
-        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
-        val clip = clipboard.primaryClip ?: return ""
-        if (clip.itemCount <= 0) return ""
-        val candidate = clip.getItemAt(0)?.coerceToText(activity)?.toString()
-        return QrLoginLinkValidator.normalize(candidate).orEmpty()
-    }
-
-    private fun confirmQrLoginLink(link: String) {
-        telegramManager.confirmQrCodeAuthentication(link) { session, err ->
-            if (session != null) {
-                val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
-                notify("Linked $summary", false)
-                showActiveSessionsMenu()
-            } else {
-                notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
-            }
+private fun confirmQrLoginLink(
+    telegramManager: TelegramManager,
+    link: String,
+    notify: (String, Boolean) -> Unit,
+    onLinked: () -> Unit,
+) {
+    telegramManager.confirmQrCodeAuthentication(link) { session, err ->
+        if (session != null) {
+            val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
+            notify("Linked $summary", false)
+            onLinked()
+        } else {
+            notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
         }
     }
+}
+
+private fun readClipboardQrLoginLink(activity: Context): String {
+    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+    val clip = clipboard.primaryClip ?: return ""
+    if (clip.itemCount <= 0) return ""
+    val candidate = clip.getItemAt(0)?.coerceToText(activity)?.toString()
+    return QrLoginLinkValidator.normalize(candidate).orEmpty()
 }

@@ -38,6 +38,7 @@ import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 27], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
+@Suppress("LargeClass")
 class SettingsSoftkeyFocusTest {
     private lateinit var context: Context
 
@@ -695,6 +696,7 @@ private fun expectedCategoryControls(
                 R.id.btn_theme,
                 R.id.btn_night_mode,
                 R.id.btn_font_size,
+                R.id.btn_reduce_motion,
                 R.id.btn_translation_language,
                 R.id.btn_keypad_timeout,
                 R.id.btn_undo_timeout,

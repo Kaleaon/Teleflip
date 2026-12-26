@@ -1458,6 +1458,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     forumTopicDialogs = { forumTopicDialogs },
                     inCallScreen = { inCallScreen },
                     mediaMessageActions = { mediaMessageActions },
+                    storiesDialogs = { storiesDialogs },
                 ),
         )
     }
@@ -2506,6 +2507,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             onStepAdjacent = onStepAdjacent,
                             onOptions = onOptions,
                         )
+
+                    override fun showChatPickerDialog(config: ChatPickerConfig) {
+                        shareDeepLinkDialogs.showChatPickerDialog(config)
+                    }
                 },
         )
     }
@@ -4509,6 +4514,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_theme to "Switch",
                 R.id.btn_night_mode to "Switch",
                 R.id.btn_font_size to "Switch",
+                R.id.btn_reduce_motion to "Toggle",
                 R.id.btn_translation_language to "Select",
                 R.id.btn_quick_reaction to "Select",
                 R.id.btn_single_key_shortcuts to "Toggle",
