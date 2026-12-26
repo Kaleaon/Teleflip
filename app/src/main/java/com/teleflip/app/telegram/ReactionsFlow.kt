@@ -61,7 +61,7 @@ class ReactionsFlow(
             }
             client == null -> {
                 reportOperationError("TDLib is not initialized")
-                onResult?.invoke(false, "TDLib is not initialized")
+                onResult?.invoke(false, TelegramCallbackErrors.notInitialized("ReactionsFlow"))
             }
             else -> {
                 val previous = _defaultReactionEmoji.value
@@ -278,7 +278,7 @@ class ReactionsFlow(
         }
         if (tdClient() == null || connectionState.value == "Offline") {
             scope.launch(Dispatchers.Main) {
-                onResult(false, "TDLib is not initialized")
+                onResult(false, TelegramCallbackErrors.notInitialized("ReactionsFlow"))
             }
             return
         }
@@ -334,7 +334,7 @@ class ReactionsFlow(
     ) {
         if (tdClient() == null || connectionState.value == "Offline") {
             scope.launch(Dispatchers.Main) {
-                onResult(false, "TDLib is not initialized")
+                onResult(false, TelegramCallbackErrors.notInitialized("ReactionsFlow"))
             }
             return
         }

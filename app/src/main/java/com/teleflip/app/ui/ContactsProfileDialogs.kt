@@ -9,6 +9,7 @@ import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ProfilePhotoPolicy
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.QrLoginLinkValidator
 import com.teleflip.app.telegram.TelegramManager
@@ -234,7 +235,7 @@ class ContactsProfileDialogs(
                     notify("Contact updated: $updatedName", false)
                     showContactsMenu()
                 } else {
-                    notify("Error updating contact: ${err ?: "Unknown"}", true)
+                    notify(UserErrorFormatter.formatCallbackError(err, "Could not update contact."), true)
                 }
             }
         }.show()
@@ -257,7 +258,7 @@ class ContactsProfileDialogs(
                                 notify("Contact deleted: $displayName", false)
                                 showContactsMenu()
                             } else {
-                                notify("Error deleting contact: ${err ?: "Unknown"}", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Could not delete contact."), true)
                             }
                         }
                     },
@@ -277,7 +278,7 @@ class ContactsProfileDialogs(
                         if (directChat != null) host.openConversation(directChat)
                     }
                 } else {
-                    notify("Error adding contact: ${err ?: "Unknown"}", true)
+                    notify(UserErrorFormatter.formatCallbackError(err, "Could not add contact."), true)
                 }
             }
         }.show()
@@ -313,7 +314,10 @@ class ContactsProfileDialogs(
                                             notify("Profile photo removed", false)
                                         } else {
                                             notify(
-                                                err ?: "Could not remove the profile photo",
+                                                UserErrorFormatter.formatCallbackError(
+                                                    err,
+                                                    "Could not remove the profile photo",
+                                                ),
                                                 true,
                                             )
                                         }
@@ -395,7 +399,13 @@ class ContactsProfileDialogs(
                             if (ok) {
                                 promptChangePhoneCode(newNumber)
                             } else {
-                                notify(err ?: "Telegram could not send a code.", true)
+                                notify(
+                                    UserErrorFormatter.formatCallbackError(
+                                        err,
+                                        "Telegram could not send a code.",
+                                    ),
+                                    true,
+                                )
                             }
                         }
                     },
@@ -444,7 +454,13 @@ class ContactsProfileDialogs(
                             notify("A new code is on its way to the new number.", false)
                             promptChangePhoneCode(newNumber)
                         } else {
-                            notify(err ?: "Telegram could not send a new code.", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(
+                                    err,
+                                    "Telegram could not send a new code.",
+                                ),
+                                true,
+                            )
                         }
                     }
                 },
@@ -452,7 +468,7 @@ class ContactsProfileDialogs(
             )
         OptionsMenuDialog(
             activity,
-            error ?: "That code did not work.",
+            UserErrorFormatter.formatCallbackError(error, "That code did not work."),
             options,
         ).show()
     }
@@ -499,7 +515,13 @@ class ContactsProfileDialogs(
                             notify("All other sessions terminated", false)
                             showActiveSessionsMenu()
                         } else {
-                            notify("Error: ${err ?: "Failed"}", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(
+                                    err,
+                                    "Could not terminate other sessions.",
+                                ),
+                                true,
+                            )
                         }
                     }
                 },
@@ -538,7 +560,13 @@ class ContactsProfileDialogs(
                                 notify("Session terminated", false)
                                 showActiveSessionsMenu()
                             } else {
-                                notify("Error: ${err ?: "Failed"}", true)
+                                notify(
+                                    UserErrorFormatter.formatCallbackError(
+                                        err,
+                                        "Could not terminate session.",
+                                    ),
+                                    true,
+                                )
                             }
                         }
                     },
@@ -560,7 +588,10 @@ class ContactsProfileDialogs(
                             notify("Auto-terminate set to $label", false)
                             showActiveSessionsMenu()
                         } else {
-                            notify("Error: ${err ?: "Failed to update timeout"}", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(err, "Failed to update timeout"),
+                                true,
+                            )
                         }
                     }
                 }
@@ -641,7 +672,7 @@ class ContactsProfileDialogs(
                 notify("Linked $summary", false)
                 showActiveSessionsMenu()
             } else {
-                notify("Error: ${err ?: "Failed to link device"}", true)
+                notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
             }
         }
     }

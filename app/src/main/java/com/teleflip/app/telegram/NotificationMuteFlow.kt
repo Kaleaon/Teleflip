@@ -358,9 +358,8 @@ class NotificationMuteFlow(
     ) {
         val client = tdClient()
         if (client == null) {
-            val errMsg = "TDLib is not initialized"
-            reportOperationError(errMsg)
-            onResult?.invoke(false, errMsg)
+            reportOperationError("TDLib is not initialized")
+            onResult?.invoke(false, TelegramCallbackErrors.notInitialized("NotificationMuteFlow.setScopeNotificationSettings"))
             return
         }
         val previousCached = scopeSettingsCache[scopeType.constructor]?.let { copyScopeSettings(it) }
@@ -432,9 +431,8 @@ class NotificationMuteFlow(
     ) {
         val client = tdClient()
         if (client == null) {
-            val errMsg = "TDLib is not initialized"
-            reportOperationError(errMsg)
-            onResult(emptyList(), errMsg)
+            reportOperationError("TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("NotificationMuteFlow.getChatNotificationSettingsExceptions"))
             return
         }
         client.send(TdApi.GetChatNotificationSettingsExceptions(scopeType, compareSound)) { obj ->
@@ -550,9 +548,8 @@ class NotificationMuteFlow(
     fun resetAllNotificationSettings(onResult: ((Boolean, String?) -> Unit)? = null) {
         val client = tdClient()
         if (client == null) {
-            val errMsg = "TDLib is not initialized"
-            reportOperationError(errMsg)
-            onResult?.invoke(false, errMsg)
+            reportOperationError("TDLib is not initialized")
+            onResult?.invoke(false, TelegramCallbackErrors.notInitialized("NotificationMuteFlow.resetAllNotificationSettings"))
             return
         }
         client.send(TdApi.ResetAllNotificationSettings()) { obj ->

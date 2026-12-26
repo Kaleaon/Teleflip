@@ -549,7 +549,7 @@ class StoriesFlowTest {
         }
 
         assertFalse(posted)
-        assertEquals("TDLib is not initialized", error)
+        assertEquals("Connecting to Telegram. Try again in a moment.", error)
         assertFalse("Temp story file must be deleted when client is uninitialized", storyFile.exists())
     }
 
