@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -18,6 +19,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.tabs.TabLayout
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
@@ -44,6 +46,8 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private lateinit var rvMediaGrid: RecyclerView
     private lateinit var pbMediaLoading: ProgressBar
     private lateinit var tvEmptyState: TextView
+    private lateinit var tvEmptyHint: TextView
+    private lateinit var btnShowSavedGifs: Button
     private var softkeyManager: SoftkeyManager? = null
     private var searchInputEngine: KeypadInputEngine? = null
 
@@ -63,6 +67,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private var savedGifs: List<SavedGifItem> = emptyList()
     private var searchGifs: List<SavedGifItem> = emptyList()
     private var searchJob: Job? = null
+    private var gifSearchGeneration: Int = 0
     private val activeGridFileIds = ConcurrentHashMap.newKeySet<Int>()
     private val activeDownloadIds = ConcurrentHashMap.newKeySet<Int>()
 
@@ -101,12 +106,17 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         rvMediaGrid = view.findViewById(R.id.rv_media_grid)
         pbMediaLoading = view.findViewById(R.id.pb_media_loading)
         tvEmptyState = view.findViewById(R.id.tv_empty_state)
+        tvEmptyHint = view.findViewById(R.id.tv_empty_hint)
+        btnShowSavedGifs = view.findViewById(R.id.btn_show_saved_gifs)
         rvMediaGrid.itemAnimator = null
 
         setupSoftkeys(view)
         setupMainTabs()
         setupSecondaryTabs()
         setupSearchInput()
+        btnShowSavedGifs.setOnClickListener {
+            resetGifSearchToSaved()
+        }
         telegramManager?.addFileUpdateListener(fileUpdateListener)
 
         tabLayoutMedia.getTabAt(initialTab)?.select()
@@ -125,6 +135,8 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     override fun onDestroyView() {
         telegramManager?.removeFileUpdateListener(fileUpdateListener)
         searchJob?.cancel()
+        gifSearchGeneration++
+        emojiSearchGeneration++
         searchInputEngine?.commitCurrentChar()
         searchInputEngine = null
         cancelPendingDownloads()
@@ -147,62 +159,29 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
 
     private fun updateSoftkeys() {
         val manager = softkeyManager ?: return
-        when (currentTabPosition) {
-            TAB_EMOJIS ->
-                manager.update(
-                    left = "Packs",
-                    center = "Insert",
-                    right = "Back",
-                    onLeft = { cycleSecondaryTab() },
-                    onCenter = { triggerFocusedGridItem() },
-                    onRight = { dismiss() },
-                )
-            TAB_GIFS ->
-                manager.update(
-                    left = "Search",
-                    center = "Send",
-                    right = "Back",
-                    onLeft = { etGifSearch.requestFocus() },
-                    onCenter = { triggerFocusedGridItem() },
-                    onRight = { dismiss() },
-                )
-            else ->
-                manager.update(
-                    left = "Packs",
-                    center = "Send",
-                    right = "Back",
-                    onLeft = { cycleSecondaryTab() },
-                    onCenter = { triggerFocusedGridItem() },
-                    onRight = { dismiss() },
-                )
-        }
+        applyMediaPickerSoftkeys(
+            manager = manager,
+            tabPosition = currentTabPosition,
+            onCyclePacks = { cycleSecondaryTab() },
+            onFocusSearch = { etGifSearch.requestFocus() },
+            onTriggerItem = { triggerFocusedGridItem() },
+            onDismiss = { dismiss() },
+        )
     }
 
     private fun handleDialogKeyDown(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean {
-        if (etGifSearch.visibility == View.VISIBLE && etGifSearch.hasFocus()) {
-            val isKeypad =
-                (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
-                    keyCode == KeyEvent.KEYCODE_STAR ||
-                    keyCode == KeyEvent.KEYCODE_POUND ||
-                    keyCode == KeyEvent.KEYCODE_DEL
-            if (isKeypad && searchInputEngine?.handleKeyEvent(keyCode, event) == true) {
-                return true
-            }
-            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-                searchInputEngine?.commitCurrentChar()
-                focusFirstGridTile()
-                return true
-            }
-        }
-        if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT || keyCode == KeyEvent.KEYCODE_BACK) {
-            dismiss()
-            return true
-        }
-        return softkeyManager?.handleKeyEvent(keyCode, event) == true
-    }
+    ): Boolean =
+        dispatchMediaPickerKeyDown(
+            keyCode = keyCode,
+            event = event,
+            searchView = etGifSearch,
+            searchInputEngine = searchInputEngine,
+            softkeyManager = softkeyManager,
+            onFocusFirstGridTile = { focusFirstGridTile() },
+            onDismiss = { dismiss() },
+        )
 
     private fun cycleSecondaryTab() {
         val count = tabLayoutStickerPacks.tabCount
@@ -250,7 +229,9 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private fun activateTab(position: Int) {
         currentTabPosition = position
         searchJob?.cancel()
+        gifSearchGeneration++
         emojiSearchGeneration++
+        hideGifSearchEmptyRecovery()
         cancelPendingDownloads()
         clearSearchTextSilently()
         updateSoftkeys()
@@ -320,17 +301,24 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
             )
         etGifSearch.doAfterTextChanged { s ->
             if (suppressSearchListener) return@doAfterTextChanged
-            val query = s?.toString()?.trim().orEmpty()
+            val raw = s?.toString().orEmpty()
             searchJob?.cancel()
             when (currentTabPosition) {
                 TAB_GIFS -> {
-                    searchJob =
-                        lifecycleScope.launch {
-                            delay(SEARCH_DEBOUNCE_MS)
-                            performGifSearch(query)
-                        }
+                    val query = MediaSearchPolicy.normalizeQuery(raw)
+                    gifSearchGeneration++
+                    if (query.isEmpty()) {
+                        loadSavedGifs()
+                    } else {
+                        searchJob =
+                            lifecycleScope.launch {
+                                delay(SEARCH_DEBOUNCE_MS)
+                                performGifSearch(query)
+                            }
+                    }
                 }
                 TAB_EMOJIS -> {
+                    val query = raw.trim()
                     emojiSearchGeneration++
                     val generation = emojiSearchGeneration
                     if (query.isEmpty()) {
@@ -347,9 +335,26 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         }
     }
 
+    private fun resetGifSearchToSaved() {
+        searchJob?.cancel()
+        gifSearchGeneration++
+        hideGifSearchEmptyRecovery()
+        if (etGifSearch.text.isNullOrEmpty()) {
+            loadSavedGifs()
+        } else {
+            etGifSearch.setText("")
+        }
+    }
+
+    private fun hideGifSearchEmptyRecovery() {
+        tvEmptyHint.visibility = View.GONE
+        btnShowSavedGifs.visibility = View.GONE
+    }
+
     private fun loadStickersTab() {
         pbMediaLoading.visibility = View.VISIBLE
         tvEmptyState.visibility = View.GONE
+        hideGifSearchEmptyRecovery()
 
         telegramManager?.loadInstalledStickers { sets ->
             if (view == null || !isAdded || currentTabPosition != TAB_STICKERS) return@loadInstalledStickers
@@ -401,7 +406,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     }
 
     private fun loadGifsTab() {
-        val query = etGifSearch.text.toString().trim()
+        val query = MediaSearchPolicy.normalizeQuery(etGifSearch.text?.toString().orEmpty())
         if (query.isNotEmpty()) {
             performGifSearch(query)
         } else {
@@ -409,12 +414,19 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         }
     }
 
+    private fun isStaleGifResult(generation: Int): Boolean {
+        if (view == null || !isAdded) return true
+        return generation != gifSearchGeneration || currentTabPosition != TAB_GIFS
+    }
+
     private fun loadSavedGifs() {
+        val generation = ++gifSearchGeneration
         pbMediaLoading.visibility = View.VISIBLE
         tvEmptyState.visibility = View.GONE
+        hideGifSearchEmptyRecovery()
 
         telegramManager?.loadSavedGifs { gifs ->
-            if (view != null && isAdded && currentTabPosition == TAB_GIFS) {
+            if (!isStaleGifResult(generation)) {
                 pbMediaLoading.visibility = View.GONE
                 savedGifs = gifs
                 if (gifs.isEmpty()) {
@@ -426,24 +438,35 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         }
     }
 
-    private fun performGifSearch(query: String) {
+    private fun performGifSearch(rawQuery: String) {
+        val query = MediaSearchPolicy.normalizeQuery(rawQuery)
         if (query.isEmpty()) {
             loadSavedGifs()
             return
         }
 
+        val generation = ++gifSearchGeneration
         pbMediaLoading.visibility = View.VISIBLE
         tvEmptyState.visibility = View.GONE
+        hideGifSearchEmptyRecovery()
 
         telegramManager?.searchInlineGifs(query, chatId) { results ->
-            if (view == null || !isAdded || currentTabPosition != TAB_GIFS) return@searchInlineGifs
+            if (isStaleGifResult(generation)) {
+                return@searchInlineGifs
+            }
             pbMediaLoading.visibility = View.GONE
             searchGifs = results
             if (results.isEmpty()) {
-                if (savedGifs.isNotEmpty()) {
-                    displayGifGrid(savedGifs)
-                } else {
-                    loadReactionGifsFallback()
+                activeGridFileIds.clear()
+                rvMediaGrid.adapter = null
+                tvEmptyState.text = MediaSearchPolicy.emptyText(isGif = true, query = query)
+                tvEmptyState.visibility = View.VISIBLE
+                tvEmptyHint.visibility = View.VISIBLE
+                btnShowSavedGifs.visibility = View.VISIBLE
+                btnShowSavedGifs.post {
+                    if (view != null && isAdded && btnShowSavedGifs.visibility == View.VISIBLE) {
+                        btnShowSavedGifs.requestFocus()
+                    }
                 }
             } else {
                 displayGifGrid(results)
@@ -452,21 +475,11 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     }
 
     private fun loadReactionGifsFallback() {
-        val reactions =
-            listOf(
-                SavedGifItem(fileId = 1, caption = "🎉 Celebration"),
-                SavedGifItem(fileId = 2, caption = "👋 Wave / Hello"),
-                SavedGifItem(fileId = 3, caption = "👏 Applause"),
-                SavedGifItem(fileId = 4, caption = "🤣 Laughter"),
-                SavedGifItem(fileId = 5, caption = "👍 Thumbs Up"),
-                SavedGifItem(fileId = 6, caption = "🔥 Fire"),
-                SavedGifItem(fileId = 7, caption = "💃 Dance"),
-                SavedGifItem(fileId = 8, caption = "🤝 Deal"),
-            )
-        displayGifGrid(reactions)
+        displayGifGrid(DEFAULT_REACTION_GIFS)
     }
 
     private fun displayGifGrid(gifs: List<SavedGifItem>) {
+        hideGifSearchEmptyRecovery()
         if (gifs.isEmpty()) {
             tvEmptyState.text = "No GIFs found"
             tvEmptyState.visibility = View.VISIBLE
@@ -509,6 +522,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private fun loadEmojisTab() {
         pbMediaLoading.visibility = View.GONE
         tvEmptyState.visibility = View.GONE
+        hideGifSearchEmptyRecovery()
         val hasRecent = recentEmojiStore?.loadRecent().orEmpty().isNotEmpty()
         activeEmojiTabIndex = if (hasRecent) 0 else 1
         rebuildEmojiPackTabs()
@@ -669,28 +683,18 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     ) {
         when (currentTabPosition) {
             TAB_STICKERS -> {
-                if (activeStickerPackIndex in installedStickerSets.indices) {
-                    val pack = installedStickerSets[activeStickerPackIndex]
-                    val updatedStickers = pack.stickers.map { if (it.fileId == fileId) it.copy(filePath = filePath) else it }
-                    installedStickerSets =
-                        installedStickerSets.toMutableList().apply {
-                            this[activeStickerPackIndex] = pack.copy(stickers = updatedStickers)
-                        }
-                }
+                installedStickerSets =
+                    updateStickerSetAt(installedStickerSets, activeStickerPackIndex, fileId, filePath)
                 (rvMediaGrid.adapter as? StickerGridAdapter)?.updateFilePath(fileId, filePath)
             }
             TAB_GIFS -> {
-                savedGifs = savedGifs.map { if (it.fileId == fileId) it.copy(filePath = filePath) else it }
-                searchGifs = searchGifs.map { if (it.fileId == fileId) it.copy(filePath = filePath) else it }
+                savedGifs = updateGifListFilePath(savedGifs, fileId, filePath)
+                searchGifs = updateGifListFilePath(searchGifs, fileId, filePath)
                 (rvMediaGrid.adapter as? GifGridAdapter)?.updateFilePath(fileId, filePath)
             }
             TAB_EMOJIS -> {
                 installedCustomEmojiSets =
-                    installedCustomEmojiSets.map { set ->
-                        set.copy(
-                            stickers = set.stickers.map { if (it.fileId == fileId) it.copy(filePath = filePath) else it },
-                        )
-                    }
+                    updateAllStickerSetsFilePath(installedCustomEmojiSets, fileId, filePath)
                 (rvMediaGrid.adapter as? EmojiGridAdapter)?.updateFilePath(fileId, filePath)
             }
         }
@@ -858,3 +862,112 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         }
     }
 }
+
+private val DEFAULT_REACTION_GIFS =
+    listOf(
+        SavedGifItem(fileId = 1, caption = "🎉 Celebration"),
+        SavedGifItem(fileId = 2, caption = "👋 Wave / Hello"),
+        SavedGifItem(fileId = 3, caption = "👏 Applause"),
+        SavedGifItem(fileId = 4, caption = "🤣 Laughter"),
+        SavedGifItem(fileId = 5, caption = "👍 Thumbs Up"),
+        SavedGifItem(fileId = 6, caption = "🔥 Fire"),
+        SavedGifItem(fileId = 7, caption = "💃 Dance"),
+        SavedGifItem(fileId = 8, caption = "🤝 Deal"),
+    )
+
+private fun applyMediaPickerSoftkeys(
+    manager: SoftkeyManager,
+    tabPosition: Int,
+    onCyclePacks: () -> Unit,
+    onFocusSearch: () -> Unit,
+    onTriggerItem: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    when (tabPosition) {
+        MediaPickerBottomSheetDialog.TAB_EMOJIS ->
+            manager.update(
+                left = "Packs",
+                center = "Insert",
+                right = "Back",
+                onLeft = onCyclePacks,
+                onCenter = onTriggerItem,
+                onRight = onDismiss,
+            )
+        MediaPickerBottomSheetDialog.TAB_GIFS ->
+            manager.update(
+                left = "Search",
+                center = "Send",
+                right = "Back",
+                onLeft = onFocusSearch,
+                onCenter = onTriggerItem,
+                onRight = onDismiss,
+            )
+        else ->
+            manager.update(
+                left = "Packs",
+                center = "Send",
+                right = "Back",
+                onLeft = onCyclePacks,
+                onCenter = onTriggerItem,
+                onRight = onDismiss,
+            )
+    }
+}
+
+private fun dispatchMediaPickerKeyDown(
+    keyCode: Int,
+    event: KeyEvent,
+    searchView: EditText,
+    searchInputEngine: KeypadInputEngine?,
+    softkeyManager: SoftkeyManager?,
+    onFocusFirstGridTile: () -> Unit,
+    onDismiss: () -> Unit,
+): Boolean {
+    if (searchView.visibility == View.VISIBLE && searchView.hasFocus()) {
+        val isKeypad =
+            (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
+                keyCode == KeyEvent.KEYCODE_STAR ||
+                keyCode == KeyEvent.KEYCODE_POUND ||
+                keyCode == KeyEvent.KEYCODE_DEL
+        if (isKeypad && searchInputEngine?.handleKeyEvent(keyCode, event) == true) {
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+            searchInputEngine?.commitCurrentChar()
+            onFocusFirstGridTile()
+            return true
+        }
+    }
+    if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT || keyCode == KeyEvent.KEYCODE_BACK) {
+        onDismiss()
+        return true
+    }
+    return softkeyManager?.handleKeyEvent(keyCode, event) == true
+}
+
+private fun updateStickerSetAt(
+    sets: List<StickerSetModel>,
+    index: Int,
+    fileId: Int,
+    filePath: String,
+): List<StickerSetModel> {
+    if (index !in sets.indices) return sets
+    val pack = sets[index]
+    val updated = pack.stickers.map { if (it.fileId == fileId) it.copy(filePath = filePath) else it }
+    return sets.toMutableList().apply { this[index] = pack.copy(stickers = updated) }
+}
+
+private fun updateAllStickerSetsFilePath(
+    sets: List<StickerSetModel>,
+    fileId: Int,
+    filePath: String,
+): List<StickerSetModel> =
+    sets.map { set ->
+        set.copy(stickers = set.stickers.map { if (it.fileId == fileId) it.copy(filePath = filePath) else it })
+    }
+
+private fun updateGifListFilePath(
+    gifs: List<SavedGifItem>,
+    fileId: Int,
+    filePath: String,
+): List<SavedGifItem> = gifs.map { if (it.fileId == fileId) it.copy(filePath = filePath) else it }

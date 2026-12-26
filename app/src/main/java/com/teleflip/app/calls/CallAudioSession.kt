@@ -134,23 +134,20 @@ class AndroidCallAudioSession(private val context: Context) : CallAudioSession {
                 }
             }.build()
 
-    @Suppress("DEPRECATION")
     private fun savePreviousAudioState() {
         previousMode = audio.mode
         previousMute = audio.isMicrophoneMute
-        previousSpeaker = audio.isSpeakerphoneOn
-        previousBluetoothScoOn = audio.isBluetoothScoOn
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            saveAudioStateLegacy()
+        }
     }
 
-    @Suppress("DEPRECATION")
     private fun restoreAudioState() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             clearCommunicationDeviceApi31()
         } else {
-            stopBluetoothScoLegacy()
+            restoreAudioStateLegacy()
         }
-        audio.isSpeakerphoneOn = previousSpeaker
-        audio.isBluetoothScoOn = previousBluetoothScoOn
         audio.isMicrophoneMute = previousMute
         audio.mode = previousMode
     }
@@ -415,6 +412,19 @@ class AndroidCallAudioSession(private val context: Context) : CallAudioSession {
     @RequiresApi(Build.VERSION_CODES.S)
     private fun clearCommunicationDeviceApi31() {
         runCatching { audio.clearCommunicationDevice() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun saveAudioStateLegacy() {
+        previousSpeaker = audio.isSpeakerphoneOn
+        previousBluetoothScoOn = audio.isBluetoothScoOn
+    }
+
+    @Suppress("DEPRECATION")
+    private fun restoreAudioStateLegacy() {
+        stopBluetoothScoLegacy()
+        audio.isSpeakerphoneOn = previousSpeaker
+        audio.isBluetoothScoOn = previousBluetoothScoOn
     }
 
     @Suppress("DEPRECATION")

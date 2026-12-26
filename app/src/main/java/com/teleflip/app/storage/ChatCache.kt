@@ -13,6 +13,7 @@ import com.teleflip.app.model.BusinessOpeningHoursLabel
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatFolderPolicy.decodeFolderPositions
 import com.teleflip.app.model.ChatFolderPosition
+import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
@@ -824,6 +825,22 @@ data class CachedChat(
     // Slice 458 AI compose style, cold-start.
     val aiStyleName: String = "",
 ) {
+    /**
+     * Active Send-As sender identity & resolved display name. Kept in the body
+     * rather than the primary constructor because [CachedChat]'s generated
+     * default-arg constructor is already at the JVM 255-slot signature limit.
+     */
+    var messageSenderInfo: ChatMessageSenderInfo? = null
+
+    val messageSenderUserId: Long
+        get() = messageSenderInfo?.userId ?: 0L
+
+    val messageSenderChatId: Long
+        get() = messageSenderInfo?.chatId ?: 0L
+
+    val messageSenderName: String
+        get() = messageSenderInfo?.displayName.orEmpty()
+
     // Slice 514: the five separately stored
     // botInfo flags as the packed ChatModel mask.
     private fun packedBotInfoState(): Int =
@@ -883,10 +900,10 @@ data class CachedChat(
             hasEmojiBackground = hasEmojiBackground, hasBusinessBotManageBar = hasBusinessBotManageBar, actionBarState = actionBarState,
             hasTextComposition = hasTextComposition, textCompositionFixText = textCompositionFixText,
             availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis, aiTranslateLanguage = aiTranslateLanguage,
-            aiStyleName = aiStyleName, hasMessageSenderChoice = hasMessageSenderChoice, isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
-            isTextOnlyGroup = isTextOnlyGroup, isReactionsOffGroup = isReactionsOffGroup, isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
-            isPinningOffGroup = isPinningOffGroup, isInvitesOffGroup = isInvitesOffGroup, isOtherMessagesOffGroup = isOtherMessagesOffGroup,
-            isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
+            aiStyleName = aiStyleName, hasMessageSenderChoice = hasMessageSenderChoice, isReadOnlyGroup = isReadOnlyGroup,
+            photoByYou = photoByYou, messageSenderInfo = messageSenderInfo, isTextOnlyGroup = isTextOnlyGroup, isReactionsOffGroup = isReactionsOffGroup,
+            isLinkPreviewsOffGroup = isLinkPreviewsOffGroup, isPinningOffGroup = isPinningOffGroup, isInvitesOffGroup = isInvitesOffGroup,
+            isOtherMessagesOffGroup = isOtherMessagesOffGroup, isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
             isInfoLockedGroup = isInfoLockedGroup, botHasWebAppColors = botHasWebAppColors,
             isTopicsLockedGroup = isTopicsLockedGroup, hasAnimatedChatPhoto = hasAnimatedChatPhoto, businessBotPaused = businessBotPaused,
             isTagEditableGroup = isTagEditableGroup, businessBotCannotReply = businessBotCannotReply,
@@ -1036,7 +1053,7 @@ data class CachedChat(
                 isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
                 isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages, botConnectsToBusiness = model.botConnectsToBusiness,
                 isBot = model.isBot, botNeedsLocation = model.botNeedsLocation, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
-            )
+            ).apply { messageSenderInfo = model.messageSenderInfo }
     }
 }
 
@@ -2276,6 +2293,9 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessAwayCustomWindowDays", chat.businessAwayCustomWindowDays.coerceIn(0, 1000))
         // Slice 508: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessOpeningHoursWeeklyQuarterHours", chat.businessOpeningHoursWeeklyQuarterHours.coerceIn(0, 672))
+        w.nonZeroLongField("messageSenderUserId", chat.messageSenderUserId)
+        w.nonZeroLongField("messageSenderChatId", chat.messageSenderChatId)
+        w.nonEmptyStringField("messageSenderName", chat.messageSenderName.trim())
     }
 
     fun decodeChat(line: String): CachedChat? {
@@ -2418,7 +2438,14 @@ object ChatCacheCodec {
             businessAwayCustomWindowDays = fieldInt(fields, "businessAwayCustomWindowDays", 0).coerceIn(0, 1000),
             businessOpeningHoursWeeklyQuarterHours = fieldInt(fields, "businessOpeningHoursWeeklyQuarterHours", 0).coerceIn(0, 672),
             businessOpeningHoursTimeZoneId = fieldString(fields, "businessOpeningHoursTimeZoneId", ""),
-        )
+        ).apply {
+            val uid = fieldLong(fields, "messageSenderUserId", 0L)
+            val cid = fieldLong(fields, "messageSenderChatId", 0L)
+            val name = fieldString(fields, "messageSenderName", "")
+            if (uid != 0L || cid != 0L || name.isNotEmpty()) {
+                messageSenderInfo = ChatMessageSenderInfo(userId = uid, chatId = cid, displayName = name)
+            }
+        }
 
     fun decodePinnedChatId(line: String): Long? = PinnedChatIdScanner(line).scanPinnedChatId()
 

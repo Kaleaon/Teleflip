@@ -120,6 +120,7 @@ class McpControlDialogTest {
         val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
         val btnToggle = dialog.findViewById<Button>(R.id.btn_mcp_control_toggle)
         val btnCopy = dialog.findViewById<Button>(R.id.btn_mcp_control_copy)
+        val btnAutoRefresh = dialog.findViewById<Button>(R.id.btn_mcp_control_auto_refresh)
         val btnClear = dialog.findViewById<Button>(R.id.btn_mcp_control_clear)
         val btnClose = dialog.findViewById<Button>(R.id.btn_mcp_control_close)
 
@@ -134,6 +135,13 @@ class McpControlDialogTest {
 
         assertTrue(btnCopy.requestFocus())
         assertEquals("Copy", tvCenter.text.toString())
+
+        assertTrue(btnAutoRefresh.requestFocus())
+        assertEquals("Pause", tvCenter.text.toString())
+        pressKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("Resume", tvCenter.text.toString())
+        pressKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("Pause", tvCenter.text.toString())
 
         assertTrue(btnClear.requestFocus())
         assertEquals("Clear", tvCenter.text.toString())
@@ -185,17 +193,20 @@ class McpControlDialogTest {
 
         val btnToggle = dialog.findViewById<Button>(R.id.btn_mcp_control_toggle)
         val btnCopy = dialog.findViewById<Button>(R.id.btn_mcp_control_copy)
+        val btnAutoRefresh = dialog.findViewById<Button>(R.id.btn_mcp_control_auto_refresh)
         val btnClear = dialog.findViewById<Button>(R.id.btn_mcp_control_clear)
         val btnClose = dialog.findViewById<Button>(R.id.btn_mcp_control_close)
 
-        // When disabled, btnCopy is non-focusable and skipped between btnToggle and btnClear.
+        // When disabled, btnCopy is non-focusable and skipped between btnToggle and btnAutoRefresh.
         assertFalse(btnCopy.isEnabled)
         assertFalse(btnCopy.isFocusable)
         assertFalse(btnCopy.isFocusableInTouchMode)
-        assertEquals(R.id.btn_mcp_control_clear, btnToggle.nextFocusDownId)
-        assertEquals(R.id.btn_mcp_control_toggle, btnClear.nextFocusUpId)
-        assertEquals(btnClear, btnToggle.focusSearch(View.FOCUS_DOWN))
-        assertEquals(btnToggle, btnClear.focusSearch(View.FOCUS_UP))
+        assertEquals(R.id.btn_mcp_control_auto_refresh, btnToggle.nextFocusDownId)
+        assertEquals(R.id.btn_mcp_control_toggle, btnAutoRefresh.nextFocusUpId)
+        assertEquals(btnAutoRefresh, btnToggle.focusSearch(View.FOCUS_DOWN))
+        assertEquals(btnToggle, btnAutoRefresh.focusSearch(View.FOCUS_UP))
+        assertEquals(btnClear, btnAutoRefresh.focusSearch(View.FOCUS_DOWN))
+        assertEquals(btnAutoRefresh, btnClear.focusSearch(View.FOCUS_UP))
 
         // Top-to-bottom and bottom-to-top focus wrapping.
         assertEquals(R.id.btn_mcp_control_close, btnToggle.nextFocusUpId)
@@ -210,10 +221,10 @@ class McpControlDialogTest {
         assertTrue(btnCopy.isFocusable)
         assertTrue(btnCopy.isFocusableInTouchMode)
         assertEquals(R.id.btn_mcp_control_copy, btnToggle.nextFocusDownId)
-        assertEquals(R.id.btn_mcp_control_copy, btnClear.nextFocusUpId)
+        assertEquals(R.id.btn_mcp_control_copy, btnAutoRefresh.nextFocusUpId)
         assertEquals(btnCopy, btnToggle.focusSearch(View.FOCUS_DOWN))
-        assertEquals(btnCopy, btnClear.focusSearch(View.FOCUS_UP))
-        assertEquals(btnClear, btnCopy.focusSearch(View.FOCUS_DOWN))
+        assertEquals(btnCopy, btnAutoRefresh.focusSearch(View.FOCUS_UP))
+        assertEquals(btnAutoRefresh, btnCopy.focusSearch(View.FOCUS_DOWN))
         assertEquals(btnToggle, btnCopy.focusSearch(View.FOCUS_UP))
 
         // Wrap still works when enabled.
