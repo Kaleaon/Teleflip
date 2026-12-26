@@ -308,7 +308,7 @@ class SettingsSoftkeyFocusTest {
         dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         val dialogBack = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertTrue(dialogBack.isShowing)
-        dialogBack.onBackPressed()
+        dialogBack.onBackPressedDispatcher.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertFalse(dialogBack.isShowing)
@@ -595,7 +595,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals("Notifications: Groups", detailDialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
 
         // Press RSK / Back to return to parent Notifications & Sounds menu
-        detailDialog.onBackPressed()
+        detailDialog.onBackPressedDispatcher.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
 
         val parentDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog

@@ -743,10 +743,6 @@ class GifStickerPickerDialog(
         packs.clear()
         super.onStop()
     }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
 }
 
 private fun PickerItem.withFilePath(newFilePath: String): PickerItem =

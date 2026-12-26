@@ -454,7 +454,7 @@ class PollDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackOrCancel()
     }
 

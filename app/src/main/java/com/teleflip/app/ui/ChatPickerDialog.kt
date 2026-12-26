@@ -320,8 +320,7 @@ class ChatPickerDialog(
             super.onKeyDown(keyCode, event)
         }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackOrClear()
     }
 
