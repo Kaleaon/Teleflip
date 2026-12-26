@@ -371,7 +371,13 @@ fun parseResponseBody(
  * version negotiation answers with the server's supported
  * version, per MCP), capabilities/serverInfo when present
  * must be objects, and serverInfo's name/version when
- * present must be strings. Missing members and unknown
+ * present must be strings. Capabilities' inner members
+ * get the same treatment the server side gives client
+ * capabilities: a known server capability (experimental,
+ * logging, completions, prompts, resources, tools) when
+ * present must be an object, and its listChanged (prompts,
+ * resources, tools) / subscribe (resources) when present
+ * must be a boolean. Missing members and unknown
  * members (instructions and the like) stay tolerated for
  * plain-JSON servers, matching the missing-"jsonrpc"
  * tolerance in [McpJsonRpc.parseResponse].
@@ -382,12 +388,34 @@ fun isInitializeResult(result: JsonValue): Boolean {
     if (version != null && version !is JsonValue.JsonString) return false
     val capabilities = obj.entries["capabilities"]
     if (capabilities != null && capabilities !is JsonValue.JsonObject) return false
+    if (capabilities is JsonValue.JsonObject && !isServerCapabilities(capabilities)) return false
     val serverInfo = obj.entries["serverInfo"] ?: return true
     if (serverInfo !is JsonValue.JsonObject) return false
     val name = serverInfo.entries["name"]
     if (name != null && name !is JsonValue.JsonString) return false
     val serverVersion = serverInfo.entries["version"]
     return serverVersion == null || serverVersion is JsonValue.JsonString
+}
+
+private val SERVER_CAPABILITY_MEMBERS =
+    setOf("experimental", "logging", "completions", "prompts", "resources", "tools")
+
+private val LIST_CHANGED_CAPABILITIES = setOf("prompts", "resources", "tools")
+
+private fun isServerCapabilities(capabilities: JsonValue.JsonObject): Boolean {
+    for ((name, value) in capabilities.entries) {
+        if (name !in SERVER_CAPABILITY_MEMBERS) continue
+        val capability = value as? JsonValue.JsonObject ?: return false
+        if (name in LIST_CHANGED_CAPABILITIES) {
+            val listChanged = capability.entries["listChanged"]
+            if (listChanged != null && listChanged !is JsonValue.JsonBoolean) return false
+        }
+        if (name == "resources") {
+            val subscribe = capability.entries["subscribe"]
+            if (subscribe != null && subscribe !is JsonValue.JsonBoolean) return false
+        }
+    }
+    return true
 }
 
 /**

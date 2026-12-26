@@ -1525,4 +1525,23 @@ private fun assertInitializeResultShape() {
     assertFalse(isInitializeResult(JsonValue.JsonString("nope")))
     assertFalse(isInitializeResult(result("""{"capabilities":null}""")))
     assertFalse(isInitializeResult(result("""{"serverInfo":{"name":null}}""")))
+    // Capabilities' inner members get the same present-but-
+    // wrong treatment the server side gives client
+    // capabilities: a known capability that is not an object,
+    // or a non-boolean listChanged/subscribe inside one,
+    // is not an initialize result. Unknown capability
+    // members stay tolerated (extensions).
+    assertTrue(
+        isInitializeResult(
+            result(
+                """{"capabilities":{"tools":{"listChanged":true},"resources":{"subscribe":false,""" +
+                    """"listChanged":true},"prompts":{"listChanged":false},"logging":{},"completions":{},"x-custom":1}}""",
+            ),
+        ),
+    )
+    assertFalse(isInitializeResult(result("""{"capabilities":{"tools":true}}""")))
+    assertFalse(isInitializeResult(result("""{"capabilities":{"logging":null}}""")))
+    assertFalse(isInitializeResult(result("""{"capabilities":{"tools":{"listChanged":"yes"}}}""")))
+    assertFalse(isInitializeResult(result("""{"capabilities":{"resources":{"subscribe":1}}}""")))
+    assertFalse(isInitializeResult(result("""{"capabilities":{"prompts":{"listChanged":null}}}""")))
 }

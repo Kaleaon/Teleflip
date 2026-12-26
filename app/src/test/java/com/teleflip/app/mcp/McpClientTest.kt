@@ -77,7 +77,8 @@ class McpClientTest {
             // A success-shaped initialize reply whose result is
             // not an MCP initialize result (numeric/null
             // protocolVersion, non-object capabilities or
-            // serverInfo, non-string serverInfo name/version)
+            // serverInfo, non-string serverInfo name/version,
+            // non-object inner capability, non-boolean listChanged)
             // previously opened the session anyway and only
             // failed later, opaquely, on the first real call.
             val malformedResults =
@@ -88,6 +89,8 @@ class McpClientTest {
                     """{"serverInfo":"test"}""",
                     """{"serverInfo":{"name":7}}""",
                     """{"serverInfo":{"version":0}}""",
+                    """{"capabilities":{"tools":true}}""",
+                    """{"capabilities":{"tools":{"listChanged":"yes"}}}""",
                 )
             for (result in malformedResults) {
                 val body = """{"jsonrpc":"2.0","id":1,"result":$result}"""
