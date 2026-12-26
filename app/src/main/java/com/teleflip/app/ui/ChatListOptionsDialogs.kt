@@ -42,6 +42,12 @@ interface ChatListChatHost {
     fun unreadChatsInActiveTab(): List<ChatModel> = emptyList()
 
     fun activeTabName(): String = "All"
+
+    fun enterSelectionMode(initialChat: ChatModel? = null) {}
+
+    fun exitSelectionMode() {}
+
+    fun archiveOrUnarchiveChats(chats: List<ChatModel>) {}
 }
 
 /** The two host seams, grouped (detekt interface thresholds). */
@@ -81,6 +87,22 @@ class ChatListOptionsDialogs(
     private val holders: ChatListMenuHolders,
     private val hosts: ChatListOptionsHosts,
 ) {
+    private val batchActionsDialogs by lazy {
+        ChatListBatchActionsDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+            activeChatListTarget = { hosts.chat.activeChatListTarget() },
+            archiveOrUnarchiveChats = { chats -> hosts.chat.archiveOrUnarchiveChats(chats) },
+            exitSelectionMode = { hosts.chat.exitSelectionMode() },
+        )
+    }
+
+    fun showBatchChatActionsMenu(selectedChats: List<ChatModel>) {
+        batchActionsDialogs.showBatchActionsMenu(selectedChats)
+    }
+
     private fun requireNonBlankNewChatInput(
         raw: String,
         errorMessage: String,
@@ -177,6 +199,11 @@ class ChatListOptionsDialogs(
             options.add(
                 MenuOption(options.size + 1, "💬 This Chat: ${focusedChat.title} ▸") {
                     showFocusedChatOptionsMenu(focusedChat)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, "☑ Select Chats") {
+                    hosts.chat.enterSelectionMode(null)
                 },
             )
         }
@@ -314,6 +341,11 @@ class ChatListOptionsDialogs(
         options.add(
             MenuOption(options.size + 1, ChatDeletionPolicy.deleteMenuLabel(focusedChat)) {
                 hosts.chat.showDeleteChat(focusedChat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "☑ Select Multiple Chats") {
+                hosts.chat.enterSelectionMode(focusedChat)
             },
         )
         options.add(
