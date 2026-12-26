@@ -219,6 +219,49 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeConvertsUnicodeHostToPunycode() {
+        // A unicode (IDN) host parsed with host=null and was
+        // refused at save time, though the same server typed
+        // in punycode worked. Convert it to the A-label form
+        // the resolver needs and store that, so one server
+        // has one stored form however it was typed.
+        assertEquals(
+            "https://xn--mnchen-3ya.example/mcp",
+            McpConfig.normalizeServerUrl("https://münchen.example/mcp"),
+        )
+        assertEquals(
+            "https://xn--bcher-kva.example:8443",
+            McpConfig.normalizeServerUrl("bücher.example:8443"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://MÜNCHEN.example."),
+        )
+        // The punycode form itself is unchanged, and a
+        // unicode host still gets no plaintext http.
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://xn--mnchen-3ya.example"),
+        )
+        assertNull(McpConfig.normalizeServerUrl("http://münchen.example:8000"))
+    }
+
+    @Test
+    fun testNormalizeRejectsTransitionalDeviationHost() {
+        // java.net.IDN is IDNA2003-transitional: it maps
+        // ß to "ss" and drops ZWJ/ZWNJ, where the modern
+        // (UTS46 non-transitional) name is a different
+        // punycode label. Converting those would silently
+        // point the client — bearer token included — at a
+        // different host than the one typed, so refuse
+        // them at save time; the punycode form still works.
+        assertNull(McpConfig.normalizeServerUrl("https://faß.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://ς.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u200Db.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u200Cb.example"))
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))
