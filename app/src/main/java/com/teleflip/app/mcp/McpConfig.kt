@@ -78,7 +78,9 @@ data class McpConfig(
          *   transitional-deviation characters (ß, ς, ZWJ,
          *   ZWNJ), the characters the platform conversion
          *   silently drops (soft hyphen, Mongolian hyphen,
-         *   zero-width space, word joiner, BOM), and
+         *   zero-width space, word joiner, BOM, the
+         *   variation selectors, the combining grapheme
+         *   joiner), and
          *   compatibility characters it maps onto plain
          *   ASCII (fullwidth letters, circled letters,
          *   superscripts, ligatures, fullwidth dots) →
@@ -223,9 +225,12 @@ data class McpConfig(
 // final sigma ς to σ, and ZWJ/ZWNJ are dropped, where
 // the modern UTS46 non-transitional name is a different
 // punycode label. Its ignored characters (soft hyphen,
-// Mongolian hyphen, zero-width space, word joiner, BOM)
-// are dropped wherever they sit, so a host typed with
-// one collapses onto the plain name. Its nameprep also
+// Mongolian hyphen, zero-width space, word joiner, BOM,
+// the variation selectors U+FE00..U+FE0F, and the
+// combining grapheme joiner U+034F) are dropped wherever
+// they sit, so a host typed with one collapses onto the
+// plain name — "localhost" carrying a variation selector
+// would even earn plaintext http. Its nameprep also
 // applies compatibility mapping: fullwidth letters, a
 // circled letter, a superscript, a ligature, or a
 // fullwidth dot collapse onto plain ASCII, so the
@@ -254,7 +259,8 @@ private fun withAsciiHost(url: String): String? {
     if (hostPort.startsWith("[")) return url
     val host = hostPort.substringBefore(':')
     if (host.all { it.code < 0x80 }) return url
-    if (host.any { it in "ßς\u00AD\u1806\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
+    if (host.any { it in "ßς\u00AD\u034F\u1806\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
+    if (host.any { it in '\uFE00'..'\uFE0F' }) return null
     if (Normalizer.normalize(host, Normalizer.Form.NFKC) !=
         Normalizer.normalize(host, Normalizer.Form.NFC)
     ) {

@@ -294,12 +294,15 @@ class McpConfigTest {
         // java.net.IDN is IDNA2003: beside the transitional
         // mappings, it silently drops the ignored characters
         // (soft hyphen, Mongolian hyphen, zero-width space,
-        // word joiner, BOM) wherever they sit in a label, so
-        // a host typed with one stored as a different host
-        // than the one typed — bearer token included. The
-        // modern name rules refuse those characters outright,
-        // so refuse them at save time too; the plain name
-        // they would collapse to still works typed plainly.
+        // word joiner, BOM, the variation selectors, and the
+        // combining grapheme joiner) wherever they sit in a
+        // label, so a host typed with one stored as a
+        // different host than the one typed — bearer token
+        // included, and a "localhost" carrying one even
+        // earned plaintext http. The modern name rules
+        // refuse those characters outright, so refuse them
+        // at save time too; the plain name they would
+        // collapse to still works typed plainly.
         assertNull(McpConfig.normalizeServerUrl("https://\u00ADexample.com"))
         assertNull(McpConfig.normalizeServerUrl("https://exa\u00ADmple.com"))
         assertNull(McpConfig.normalizeServerUrl("https://example\u1806.com"))
@@ -307,6 +310,11 @@ class McpConfigTest {
         assertNull(McpConfig.normalizeServerUrl("https://example\u2060.com"))
         assertNull(McpConfig.normalizeServerUrl("https://\uFEFFexample.com"))
         assertNull(McpConfig.normalizeServerUrl("https://münchen\u200B.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\uFE00.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://münchen\uFE0F.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\u034F.com"))
+        assertNull(McpConfig.normalizeServerUrl("http://localhost\uFE0F:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://localhos\u034Ft:8000"))
         assertEquals("https://example.com", McpConfig.normalizeServerUrl("https://example.com"))
     }
 
