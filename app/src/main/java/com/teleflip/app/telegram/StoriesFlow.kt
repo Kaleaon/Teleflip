@@ -261,7 +261,7 @@ class StoriesFlow(
     ) {
         if (!hasClient()) {
             launchDeleteStoryFile(filePath)
-            callback(false, "TDLib is not initialized")
+            callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         scope.launch {
@@ -386,7 +386,7 @@ class StoriesFlow(
         storyId: Int,
         callback: (Boolean, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        if (!hasClient()) return callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 sendQuery(TdApi.DeleteStory(chatId, storyId))
@@ -409,7 +409,7 @@ class StoriesFlow(
         isPostedToChatPage: Boolean,
         callback: (Boolean, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        if (!hasClient()) return callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 sendQuery(TdApi.ToggleStoryIsPostedToChatPage(chatId, storyId, isPostedToChatPage))
@@ -435,7 +435,7 @@ class StoriesFlow(
         callback: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
+            callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         scope.launch {
@@ -466,7 +466,7 @@ class StoriesFlow(
         chatId: Long,
         callback: (List<StorySummary.StoryAlbumChoice>, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(emptyList(), "TDLib is not initialized")
+        if (!hasClient()) return callback(emptyList(), TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 val albums = (sendQuery(TdApi.GetChatStoryAlbums(chatId)) as TdApi.StoryAlbums).albums.orEmpty()
@@ -520,7 +520,7 @@ class StoriesFlow(
         failure: String,
         callback: (List<StorySummary.AlbumStoryChoice>, Int, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(emptyList(), 0, "TDLib is not initialized")
+        if (!hasClient()) return callback(emptyList(), 0, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 val page = sendQuery(request) as TdApi.Stories
@@ -606,7 +606,7 @@ class StoriesFlow(
         albumId: Int,
         callback: (Boolean, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        if (!hasClient()) return callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 sendQuery(TdApi.DeleteStoryAlbum(chatId, albumId))
@@ -626,7 +626,7 @@ class StoriesFlow(
         if (albumIds.isEmpty() || albumIds.distinct().size != albumIds.size) {
             return callback(false, "Album order is invalid")
         }
-        if (!hasClient()) return callback(false, "TDLib is not initialized")
+        if (!hasClient()) return callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 sendQuery(TdApi.ReorderStoryAlbums(chatId, albumIds.toIntArray()))
@@ -642,7 +642,7 @@ class StoriesFlow(
         failMessage: String,
         callback: (Int?, String?) -> Unit,
     ) {
-        if (!hasClient()) return callback(null, "TDLib is not initialized")
+        if (!hasClient()) return callback(null, TelegramCallbackErrors.notInitialized("StoriesFlow"))
         scope.launch {
             try {
                 val album = sendQuery(request) as? TdApi.StoryAlbum
@@ -664,7 +664,7 @@ class StoriesFlow(
         callback: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
+            callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         val reactionType =
@@ -698,7 +698,7 @@ class StoriesFlow(
         callback: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
+            callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         val trimmed = text.trim()
@@ -737,7 +737,7 @@ class StoriesFlow(
         callback: (StorySummary.StoryInteractionsPage?, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            callback(null, "TDLib is not initialized")
+            callback(null, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         val cappedLimit = limit.coerceIn(1, ReactionMapper.ADDED_REACTIONS_PAGE_LIMIT)
@@ -788,7 +788,7 @@ class StoriesFlow(
         callback: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            callback(false, "TDLib is not initialized")
+            callback(false, TelegramCallbackErrors.notInitialized("StoriesFlow"))
             return
         }
         scope.launch {
@@ -850,7 +850,7 @@ private fun togglePinnedStoryImpl(
     callback: (Boolean?, String?) -> Unit,
 ) {
     if (storyId <= 0) return callback(null, "Story is invalid")
-    if (!hasClient()) return callback(null, "TDLib is not initialized")
+    if (!hasClient()) return callback(null, TelegramCallbackErrors.notInitialized("StoriesFlow"))
     scope.launch {
         try {
             val page = sendQuery(TdApi.GetChatPostedToChatPageStories(chatId, 0, 100)) as TdApi.Stories
@@ -890,7 +890,7 @@ private fun reportStoryImpl(
     request: ReportStoryRequest,
 ) {
     if (request.storyId <= 0) return request.callback(null, "Story is invalid")
-    if (!hasClient()) return request.callback(null, "TDLib is not initialized")
+    if (!hasClient()) return request.callback(null, TelegramCallbackErrors.notInitialized("StoriesFlow"))
     scope.launch {
         try {
             val result =

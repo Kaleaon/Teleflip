@@ -73,6 +73,13 @@ class McpConfigTest {
     @Test
     fun testNormalizeRejectsHttpOnPublicHost() {
         assertNull(McpConfig.normalizeServerUrl("http://example.com"))
+        // A subdomain of localhost is not localhost: the
+        // platform resolver is not bound to answer it with
+        // loopback, so the name can go to configured DNS and
+        // plaintext http there could carry the bearer token
+        // off-device. Only the bare name qualifies.
+        assertNull(McpConfig.normalizeServerUrl("http://foo.localhost:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://a.b.localhost:8000"))
     }
 
     @Test
@@ -283,6 +290,27 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsIdnaIgnoredCharactersInUnicodeHost() {
+        // java.net.IDN is IDNA2003: beside the transitional
+        // mappings, it silently drops the ignored characters
+        // (soft hyphen, Mongolian hyphen, zero-width space,
+        // word joiner, BOM) wherever they sit in a label, so
+        // a host typed with one stored as a different host
+        // than the one typed — bearer token included. The
+        // modern name rules refuse those characters outright,
+        // so refuse them at save time too; the plain name
+        // they would collapse to still works typed plainly.
+        assertNull(McpConfig.normalizeServerUrl("https://\u00ADexample.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://exa\u00ADmple.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\u1806.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\u200B.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\u2060.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://\uFEFFexample.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://münchen\u200B.example"))
+        assertEquals("https://example.com", McpConfig.normalizeServerUrl("https://example.com"))
+    }
+
+    @Test
     fun testNormalizeRejectsAmbiguousNumericIpv4Spellings() {
         // A host made only of numbers that is not a plain
         // dotted quad — one big integer, a hex form, or a
@@ -304,6 +332,65 @@ class McpConfigTest {
         assertEquals("https://127.0.0.1:8443", McpConfig.normalizeServerUrl("https://127.0.0.1:8443"))
         assertEquals("https://123.example.com", McpConfig.normalizeServerUrl("https://123.example.com"))
         assertEquals("https://0x7f.example.com", McpConfig.normalizeServerUrl("https://0x7f.example.com"))
+    }
+
+    @Test
+    fun testNormalizeRejectsHyphenEdgeHostLabels() {
+        // A DNS label may not begin or end with a hyphen
+        // (RFC 1035 preferred name syntax, kept by every
+        // registrar and resolver): -example.com and
+        // example-.com can never be registered or resolved,
+        // so they saved today and only failed at first
+        // connect. Reject them at save time, in any label
+        // position; an internal hyphen is the ordinary
+        // case and keeps working, punycode included.
+        assertNull(McpConfig.normalizeServerUrl("https://-example.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://example-.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.-example.com:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.example-.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://-.example.com"))
+        assertNull(McpConfig.normalizeServerUrl("http://-localhost:8000"))
+        assertEquals(
+            "https://my-mcp.example-host.com",
+            McpConfig.normalizeServerUrl("https://my-mcp.example-host.com"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://xn--mnchen-3ya.example"),
+        )
+    }
+
+    @Test
+    fun testNormalizeRejectsInvalidPunycodeLabels() {
+        // An xn-- label is a promise that the rest is the
+        // punycode encoding of a unicode name. xn--a decodes
+        // to a lone control character and xn--abc- to plain
+        // ASCII: no resolver can ever resolve either, so
+        // they saved today and only failed at first
+        // connect. Reject a label that does not decode, or
+        // whose decoded name re-encodes to a different
+        // label, at save time. Real A-labels keep working,
+        // including xn--fa-hia: ß is the transitional-
+        // deviation character the unicode path refuses, so
+        // its punycode form is the only way to name that
+        // server and must not be judged by a round trip
+        // through the platform IDN conversion.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--abc-.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.xn--a.example:8443"))
+        assertEquals(
+            "https://xn--bcher-kva.example",
+            McpConfig.normalizeServerUrl("https://xn--bcher-kva.example"),
+        )
+        assertEquals(
+            "https://xn--fa-hia.example",
+            McpConfig.normalizeServerUrl("https://xn--fa-hia.example"),
+        )
+        assertEquals(
+            "https://xn--n3h.example",
+            McpConfig.normalizeServerUrl("https://xn--n3h.example"),
+        )
     }
 
     @Test
