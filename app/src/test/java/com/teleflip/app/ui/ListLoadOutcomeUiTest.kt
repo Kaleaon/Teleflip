@@ -172,11 +172,8 @@ class ListLoadOutcomeUiTest {
 
         dialogs.showContactsMenu()
         ShadowLooper.idleMainLooper()
-        val contactsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        val rv = contactsDialog.findViewById<RecyclerView>(R.id.rv_menu_options)
-        rv.measure(320, 480)
-        rv.layout(0, 0, 320, 480)
-        rv.findViewHolderForAdapterPosition(1)!!.itemView.performClick()
+        val contactsDialog = ShadowDialog.getLatestDialog() as ContactsDialog
+        assertTrue(contactsDialog.openContactAt(0))
         ShadowLooper.idleMainLooper()
 
         val actionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog

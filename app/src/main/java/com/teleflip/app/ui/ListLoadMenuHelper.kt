@@ -15,6 +15,7 @@ internal fun <T> showOutcomeMenuDialog(
     successTitle: (T) -> String,
     buildItems: (T, Int) -> List<MenuOption>,
     extraFailureOptions: List<MenuOption> = emptyList(),
+    onSuccess: ((T) -> Unit)? = null,
 ) {
     if (activity.isFinishing || activity.isDestroyed) return
     val dialog =
@@ -50,19 +51,25 @@ internal fun <T> showOutcomeMenuDialog(
                 successTitle = successTitle,
                 buildItems = buildItems,
                 extraFailureOptions = extraFailureOptions,
+                onSuccess = onSuccess,
             )
         }
         load { outcome ->
             if (isInactive()) return@load
             when (outcome) {
                 is ListLoadOutcome.Success -> {
-                    dialog.subtitleBanner = null
-                    dialog.setLeftSoftkey("", null)
-                    dialog.updateOptions(
-                        buildItems(outcome.data, 1),
-                        newTitle = successTitle(outcome.data),
-                        focusPosition = 0,
-                    )
+                    if (onSuccess != null) {
+                        dialog.dismiss()
+                        onSuccess(outcome.data)
+                    } else {
+                        dialog.subtitleBanner = null
+                        dialog.setLeftSoftkey("", null)
+                        dialog.updateOptions(
+                            buildItems(outcome.data, 1),
+                            newTitle = successTitle(outcome.data),
+                            focusPosition = 0,
+                        )
+                    }
                 }
                 is ListLoadOutcome.StaleWithError -> {
                     dialog.subtitleBanner = outcome.error.staleBannerFor(staleNoun)

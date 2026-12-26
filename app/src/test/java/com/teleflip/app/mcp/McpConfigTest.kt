@@ -139,6 +139,27 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeAllowsHttpOnUnspecifiedThisHostForms() {
+        // 0.0.0.0/8 is "this host on this network" and [::]
+        // is the unspecified address: a dev server log line
+        // ("listening on 0.0.0.0:8000") is exactly what gets
+        // typed into the address field. As IP literals they
+        // can only reach this device or fail — never a
+        // remote host — so http there is as safe as
+        // loopback, while the public address either side
+        // of the range stays refused.
+        assertEquals("http://0.0.0.0:8000", McpConfig.normalizeServerUrl("http://0.0.0.0:8000"))
+        assertEquals("http://0.1.2.3:8000", McpConfig.normalizeServerUrl("http://0.1.2.3:8000"))
+        assertEquals("http://[::]:8000", McpConfig.normalizeServerUrl("http://[::]:8000"))
+        assertEquals(
+            "http://[::ffff:0.0.0.0]:8000",
+            McpConfig.normalizeServerUrl("http://[::ffff:0.0.0.0]:8000"),
+        )
+        assertNull(McpConfig.normalizeServerUrl("http://1.0.0.0:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::2]:8000"))
+    }
+
+    @Test
     fun testNormalizeAllowsHttpOnIpv6LocalForms() {
         // fc00::/7 is IPv6's private range (the RFC 1918
         // counterpart), and an IPv4-mapped literal carries the
@@ -259,6 +280,30 @@ class McpConfigTest {
         assertNull(McpConfig.normalizeServerUrl("https://ς.example"))
         assertNull(McpConfig.normalizeServerUrl("https://a\u200Db.example"))
         assertNull(McpConfig.normalizeServerUrl("https://a\u200Cb.example"))
+    }
+
+    @Test
+    fun testNormalizeRejectsAmbiguousNumericIpv4Spellings() {
+        // A host made only of numbers that is not a plain
+        // dotted quad — one big integer, a hex form, or a
+        // leading-zero octet — means different addresses to
+        // different resolvers (0177 is 127 in octal, 177 in
+        // decimal), and some read it as a DNS name instead.
+        // It saved today and only failed, or landed on the
+        // wrong host, at first connect; reject it at save
+        // time. The plain dotted quad and numeric labels
+        // under a real name still work.
+        assertNull(McpConfig.normalizeServerUrl("https://2130706433:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://4294967295"))
+        assertNull(McpConfig.normalizeServerUrl("https://0"))
+        assertNull(McpConfig.normalizeServerUrl("https://0x7f000001:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://0X7F000001"))
+        assertNull(McpConfig.normalizeServerUrl("https://0177.0.0.1:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://1.2.3.04"))
+        assertNull(McpConfig.normalizeServerUrl("https://00.0.0.0"))
+        assertEquals("https://127.0.0.1:8443", McpConfig.normalizeServerUrl("https://127.0.0.1:8443"))
+        assertEquals("https://123.example.com", McpConfig.normalizeServerUrl("https://123.example.com"))
+        assertEquals("https://0x7f.example.com", McpConfig.normalizeServerUrl("https://0x7f.example.com"))
     }
 
     @Test
