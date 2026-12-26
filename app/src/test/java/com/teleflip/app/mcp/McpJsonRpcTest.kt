@@ -197,6 +197,29 @@ class McpJsonRpcTest {
                 // Number tokens over the cap are rejected.
             }
         }
+        // A unicode escape is exactly four hex digits; a signed form
+        // ("\u+041" as 'A', "\u-001" wrapping to U+FFFF) is malformed.
+        val signedEscapes =
+            listOf(
+                """{"jsonrpc":"2.0","id":1,"result":{"text":"\u+041"}}""",
+                """{"jsonrpc":"2.0","id":1,"result":{"text":"\u-001"}}""",
+                """{"jsonrpc":"2.0","id":1,"result":{"text":"\u 041"}}""",
+            )
+        for (body in signedEscapes) {
+            try {
+                McpJsonRpc.parseResponse(body)
+                throw AssertionError("accepted signed unicode escape: $body")
+            } catch (expected: McpProtocolException) {
+                // Signed unicode escapes are rejected.
+            }
+        }
+        val escaped =
+            McpJsonRpc.parseResponse(
+                """{"jsonrpc":"2.0","id":1,"result":{"text":"\u0041\u00e9"}}""",
+            ) as McpResponse.Success
+        val escapedText =
+            ((escaped.result as JsonValue.JsonObject).entries["text"] as JsonValue.JsonString).value
+        assertEquals("A\u00e9", escapedText)
     }
 
     @Test

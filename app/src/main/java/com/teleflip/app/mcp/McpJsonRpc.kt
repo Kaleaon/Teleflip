@@ -722,15 +722,23 @@ private class JsonParser(
             'n' -> '\n'
             'r' -> '\r'
             't' -> '\t'
-            'u' -> {
-                if (pos + 4 > text.length) throw McpProtocolException("Bad unicode escape in JSON string")
-                val hex = text.substring(pos, pos + 4)
-                val code = hex.toIntOrNull(16) ?: throw McpProtocolException("Bad unicode escape in JSON string")
-                pos += 4
-                code.toChar()
-            }
+            'u' -> parseUnicodeEscape()
             else -> throw McpProtocolException("Bad escape in JSON string: \\$esc")
         }
+    }
+
+    private fun parseUnicodeEscape(): Char {
+        if (pos + 4 > text.length) throw McpProtocolException("Bad unicode escape in JSON string")
+        val hex = text.substring(pos, pos + 4)
+        // toIntOrNull(16) alone accepts a leading sign, so a malformed
+        // "\u+041" decoded as 'A' and "\u-001" wrapped to U+FFFF. JSON
+        // allows exactly four hex digits (RFC 8259 section 7); judge
+        // the digits, not the parse.
+        if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+            throw McpProtocolException("Bad unicode escape in JSON string")
+        }
+        pos += 4
+        return hex.toInt(16).toChar()
     }
 
     /**
