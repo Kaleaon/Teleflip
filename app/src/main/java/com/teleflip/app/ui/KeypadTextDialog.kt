@@ -26,7 +26,7 @@ class KeypadTextDialog(
     private val numeric: Boolean = false,
     private val hint: String = "",
     private val numericProfile: KeypadInputType? = null,
-    private val initialMode: InputMode = InputMode.CAP_FIRST,
+    private val initialMode: InputMode? = null,
     private val multiline: Boolean = false,
     private val onCancel: (() -> Unit)? = null,
     private val onSubmit: (String) -> Unit,
@@ -160,6 +160,7 @@ class KeypadTextDialog(
         } else {
             livInput.modeView.visibility = View.VISIBLE
             tvHint.visibility = View.VISIBLE
+            val resolvedInitialMode = initialMode ?: if (secret) InputMode.LOWER else InputMode.CAP_FIRST
             engine =
                 KeypadInputEngine(
                     editText = input,
@@ -167,7 +168,7 @@ class KeypadTextDialog(
                     timeoutMs = timeoutMs,
                     onSymbolRequested = openSymbols,
                 ).apply {
-                    setMode(initialMode)
+                    setMode(resolvedInitialMode)
                 }
         }
     }

@@ -112,6 +112,9 @@ class ProxySettingsDialog(
             engines[field.id] = engine
             registerKeypadInput(field, engine)
         }
+        listOfNotNull(etServer, etUsername, etSecret).forEach { field ->
+            engines[field.id]?.setMode(InputMode.LOWER)
+        }
         etPort?.id?.let { portId ->
             engines[portId]?.apply {
                 isModeSwitchingEnabled = false

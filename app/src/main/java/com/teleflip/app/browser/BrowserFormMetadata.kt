@@ -273,7 +273,7 @@ private fun classifyTextInput(element: BrowserFormElement): BrowserFormAction.Op
             else -> KeypadInputType.TEXT
         }
     val numeric = inputType != KeypadInputType.TEXT
-    val preferLowercase = isInput && (type == "email" || type == "url" || type == "color")
+    val preferLowercase = isInput && (type == "email" || type == "url" || type == "color" || type == "password")
     val multiline = element.kind == BrowserElementKind.TEXTAREA || element.kind == BrowserElementKind.CONTENTEDITABLE
     val title = element.label.ifBlank { defaultInputTitle(element.kind, type) }
     val hint = if (isInput) formatInputHint(type, element.min, element.max, element.step) else ""

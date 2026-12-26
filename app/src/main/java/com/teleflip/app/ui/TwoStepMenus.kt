@@ -3,6 +3,7 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.model.LoginEmailPatternLabel
 import com.teleflip.app.model.PassportDataLabel
 import com.teleflip.app.model.PendingPasswordResetLabel
@@ -120,7 +121,7 @@ class TwoStepMenus(
         password: String,
         hint: String,
     ) {
-        input("Recovery email (leave blank to skip)") { email ->
+        input("Recovery email (leave blank to skip)", initialMode = InputMode.LOWER) { email ->
             val trimmed = email.trim()
             if (trimmed.isEmpty()) {
                 confirmSkipRecoveryEmail(password, hint)
@@ -175,7 +176,7 @@ class TwoStepMenus(
 
     private fun startRecoveryEmailSetup(hasPassword: Boolean) {
         passwordOld(hasPassword) { password ->
-            input("Recovery email address") { email ->
+            input("Recovery email address", initialMode = InputMode.LOWER) { email ->
                 val trimmed = email.trim()
                 if (trimmed.isEmpty()) {
                     notify("Enter a recovery email address", true)
@@ -297,6 +298,7 @@ class TwoStepMenus(
         title: String,
         secret: Boolean = false,
         numeric: Boolean = false,
+        initialMode: InputMode? = null,
         action: (String) -> Unit,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
@@ -307,6 +309,7 @@ class TwoStepMenus(
             secret,
             manager.keypadTimeoutMs,
             numeric = numeric,
+            initialMode = initialMode,
             onSubmit = action,
         ).show()
     }

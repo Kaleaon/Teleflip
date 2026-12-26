@@ -8,6 +8,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.TtsSource
@@ -71,6 +72,9 @@ class McpSettingsDialog(
                 )
             engines[field.id] = engine
             registerKeypadInput(field, engine)
+        }
+        etServer?.id?.let { serverId ->
+            engines[serverId]?.setMode(InputMode.LOWER)
         }
 
         listOfNotNull(btnSave, btnDisable, btnSpeechTest, btnClose, btnTtsSource).forEach {

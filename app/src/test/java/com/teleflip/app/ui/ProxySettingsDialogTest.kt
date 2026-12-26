@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
 import com.teleflip.app.telegram.TelegramManager
@@ -56,7 +57,7 @@ class ProxySettingsDialogTest {
             "KEYCODE_2 ACTION_UP should be consumed when EditText is focused",
             dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)),
         )
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
     }
 
     @Test
@@ -98,7 +99,7 @@ class ProxySettingsDialogTest {
         val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
 
         assertTrue("KEYCODE_BACK should be handled by dispatchKeyEvent", handled)
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
         assertFalse("Dialog should be dismissed after back key", dialog.isShowing)
     }
 
@@ -119,7 +120,7 @@ class ProxySettingsDialogTest {
 
         assertTrue("Soft Right key should be handled in dispatchKeyEvent", handled)
         assertFalse("Dialog should be dismissed after Soft Right key", dialog.isShowing)
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
     }
 
     @Test
@@ -143,23 +144,23 @@ class ProxySettingsDialogTest {
 
         etServer.requestFocus()
         assertEquals(View.VISIBLE, livServer.modeView.visibility)
-        assertEquals("[#] Abc", livServer.modeView.text.toString())
+        assertEquals("[#] abc", livServer.modeView.text.toString())
         assertEquals(View.GONE, livPort.modeView.visibility)
         assertEquals(View.GONE, livUsername.modeView.visibility)
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
 
-        // Pressing '#' updates only the focused field's badge
+        // Pressing '#' updates only the focused field's badge (LOWER -> UPPER)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
-        assertEquals("[#] abc", livServer.modeView.text.toString())
+        assertEquals("[#] ABC", livServer.modeView.text.toString())
         assertEquals(View.GONE, livUsername.modeView.visibility)
 
         // Move focus to etPort (locked to NUMERIC mode, hiding all mode badges)
         etPort.requestFocus()
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
         assertEquals(View.GONE, livServer.modeView.visibility)
         assertEquals(View.GONE, livPort.modeView.visibility)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
@@ -171,7 +172,7 @@ class ProxySettingsDialogTest {
         // Focusing a text field restores its mode badge with its preserved mode; moving to a button hides it
         etServer.requestFocus()
         assertEquals(View.VISIBLE, livServer.modeView.visibility)
-        assertEquals("[#] abc", livServer.modeView.text.toString())
+        assertEquals("[#] ABC", livServer.modeView.text.toString())
         btnSave.requestFocus()
         assertEquals(View.GONE, livServer.modeView.visibility)
     }
@@ -206,7 +207,7 @@ class ProxySettingsDialogTest {
 
         dialog.onBackPressed()
 
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
         assertFalse("Dialog should be dismissed after onBackPressed", dialog.isShowing)
     }
 
@@ -299,13 +300,13 @@ class ProxySettingsDialogTest {
             assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
             assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
-            // Multi-tap has pending "A"
-            assertEquals("A", etServer.text.toString())
+            // Multi-tap has pending "a"
+            assertEquals("a", etServer.text.toString())
 
             dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, dpadKey))
 
             // Character must be committed
-            assertEquals("D-pad key $dpadKey should commit character", "A", etServer.text.toString())
+            assertEquals("D-pad key $dpadKey should commit character", "a", etServer.text.toString())
         }
     }
 
@@ -663,5 +664,26 @@ class ProxySettingsDialogTest {
         overrideDialog.dismiss()
 
         prefs.edit().clear().commit()
+    }
+
+    @Test
+    fun testCredentialFieldsStartInLowercaseWhilePortStaysNumeric() {
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server).editText
+        val etPort = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_port).editText
+        val etUsername = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_username).editText
+        val etPassword = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_password).editText
+        val etSecret = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_secret).editText
+
+        assertEquals(InputMode.LOWER, dialog.engines[etServer.id]?.currentMode)
+        assertEquals(InputMode.LOWER, dialog.engines[etUsername.id]?.currentMode)
+        assertEquals(InputMode.LOWER, dialog.engines[etPassword.id]?.currentMode)
+        assertEquals(InputMode.LOWER, dialog.engines[etSecret.id]?.currentMode)
+        assertEquals(InputMode.NUMERIC, dialog.engines[etPort.id]?.currentMode)
+        assertFalse(dialog.engines[etPort.id]!!.isModeSwitchingEnabled)
+        assertTrue(dialog.engines[etPassword.id]!!.isModeSwitchingEnabled)
+        dialog.dismiss()
     }
 }
