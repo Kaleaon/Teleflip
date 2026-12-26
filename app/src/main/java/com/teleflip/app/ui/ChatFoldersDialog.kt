@@ -1053,8 +1053,7 @@ class ChatFoldersDialog(
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackNavigation()
     }
 
