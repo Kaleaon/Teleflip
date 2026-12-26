@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.browser.KeypadInputType
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupSettingsLabels
@@ -75,64 +76,63 @@ class GroupAdminDialogs(
 
     fun showGroupMembersMenu(chat: ChatModel) {
         commitInputEngines()
-        telegramManager.loadGroupMembers(chat.id) { members, error ->
-            if (error != null) notify(UserErrorFormatter.formatCallbackError(error, "Could not load group members."), true)
-            val options = mutableListOf<MenuOption>()
-            options.add(
+        GroupMembersDialog(
+            context = activity,
+            loadMembersPage = { offset, limit, callback ->
+                telegramManager.loadGroupMembersPage(chat.id, offset, limit, callback)
+            },
+            loadAdministrators = { callback ->
+                telegramManager.loadGroupAdministrators(chat.id, callback)
+            },
+            searchMembers = { query, limit, callback ->
+                telegramManager.searchGroupMembers(chat.id, query, limit, callback)
+            },
+            onMemberSelected = { member ->
+                showMemberAdminActionsMenu(chat, member)
+            },
+            onOpenTools = {
+                showGroupManagementToolsMenu(chat)
+            },
+            onError = { error ->
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not load group members."), true)
+            },
+        ).show()
+    }
+
+    private fun showGroupManagementToolsMenu(chat: ChatModel) {
+        val options =
+            listOf(
                 MenuOption(1, UiText.resource(R.string.menu_group_admin_dialogs_add_member_to_group)) {
                     host.showAddMember(chat)
                 },
-            )
-            options.add(
                 MenuOption(2, UiText.resource(R.string.menu_group_admin_dialogs_banned_members)) {
                     showBannedMembersMenu(chat)
                 },
-            )
-            options.add(
                 MenuOption(3, UiText.resource(R.string.menu_group_admin_dialogs_restricted_members)) {
                     moderationDialogs.showRestrictedMembersMenu(chat)
                 },
-            )
-            options.add(
                 MenuOption(4, UiText.resource(R.string.menu_group_admin_dialogs_invite_links)) {
                     host.showInviteLinks(chat)
                 },
-            )
-            options.add(
                 MenuOption(5, UiText.resource(R.string.menu_group_admin_dialogs_join_requests)) {
                     host.showJoinRequests(chat)
                 },
-            )
-            options.add(
                 MenuOption(6, UiText.resource(R.string.menu_group_admin_dialogs_statistics)) {
                     host.showChatStatistics(chat)
                 },
-            )
-            options.add(
                 MenuOption(7, UiText.resource(R.string.menu_group_admin_dialogs_boosts_giveaways)) {
                     host.showChatBoost(chat)
                 },
-            )
-            options.add(
                 MenuOption(8, UiText.resource(R.string.menu_group_admin_dialogs_recent_actions)) {
                     host.showRecentActions(chat)
                 },
             )
-            members.forEachIndexed { idx, member ->
-                val badge =
-                    when {
-                        member.isCreator -> "👑 Owner"
-                        member.isAdmin -> "🛡️ Admin"
-                        else -> "👤 Member"
-                    }
-                options.add(
-                    MenuOption(idx + 9, UiText.resource(R.string.menu_group_admin_dialogs_option, member.name, badge, member.status)) {
-                        showMemberAdminActionsMenu(chat, member)
-                    },
-                )
-            }
-            OptionsMenuDialog(activity, "👥 Members (${members.size})", options).show()
-        }
+        OptionsMenuDialog(
+            context = activity,
+            title = "🛠️ Group Tools",
+            options = options,
+            onCancel = { showGroupMembersMenu(chat) },
+        ).show()
     }
 
     fun showGroupInfoEditMenu(chat: ChatModel) {
@@ -169,7 +169,10 @@ class GroupAdminDialogs(
                     options.size + 1,
                     GroupSettingsLabels.entryRowLabel(info.isChannel),
                 ) {
-                    settingsDialogs.showGroupSettingsMenu(chat)
+                    settingsDialogs.showGroupSettingsMenu(
+                        chat = chat,
+                        onBack = { showGroupInfoEditMenu(chat) },
+                    )
                 },
             )
         }
@@ -417,6 +420,8 @@ class GroupAdminDialogs(
                     activity,
                     "Stars per message (0 to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT})",
                     initial = if (current > 0L) current.toString() else "",
+                    numeric = true,
+                    numericProfile = KeypadInputType.INTEGER,
                 ) { raw ->
                     val parsed = PaidMessageSettingsPolicy.parseCustomStarCount(raw)
                     if (parsed == null) {

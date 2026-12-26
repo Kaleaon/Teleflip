@@ -127,6 +127,9 @@ class ChatFoldersDialog(
         bindEditorListeners()
         bindPickerListeners()
         bindShareLinksListeners()
+        window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
+            updateSoftkeys()
+        }
 
         if (startInCreateMode) {
             openEditor(null)
@@ -176,6 +179,11 @@ class ChatFoldersDialog(
     private fun setupTitleInput() {
         val field = etTitle ?: return
         field.filters = arrayOf(InputFilter.LengthFilter(ChatFolderPolicy.MAX_FOLDER_TITLE_LENGTH))
+        field.setOnFocusChangeListener { _, _ ->
+            if (mode == Mode.EDITOR) {
+                updateSoftkeys()
+            }
+        }
         titleEngine =
             KeypadInputEngine(
                 editText = field,
@@ -537,7 +545,6 @@ class ChatFoldersDialog(
             return
         }
         val chats = telegramManager.chats.value
-        val density = context.resources.displayMetrics.density
         if (chats.isEmpty()) {
             container.addView(
                 TextView(context).apply {
@@ -561,11 +568,11 @@ class ChatFoldersDialog(
                     setBackgroundResource(R.drawable.bg_item_selector)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    layoutParams =
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            (38 * density).toInt(),
-                        ).apply { bottomMargin = (4 * density).toInt() }
+                    layoutParams = ScalableControls.fullWidthRowLayoutParams(context, bottomMarginDp = 4)
+                    ScalableControls.configureScalableButton(
+                        button = this,
+                        minHeightDp = ScalableControls.COMPACT_38_MIN_HEIGHT_DP,
+                    )
                     setOnFocusChangeListener { _, hasFocus ->
                         if (hasFocus && mode == Mode.CHAT_PICKER) {
                             updateSoftkeys()
@@ -586,7 +593,6 @@ class ChatFoldersDialog(
     }
 
     private fun renderInviteLinkChatPicker(container: LinearLayout) {
-        val density = context.resources.displayMetrics.density
         val titleById = telegramManager.chats.value.associate { it.id to it.title }
         eligibleShareChatIds.forEach { chatId ->
             val chatTitle = titleById[chatId]?.ifBlank { null } ?: "Chat #$chatId"
@@ -599,11 +605,11 @@ class ChatFoldersDialog(
                     setBackgroundResource(R.drawable.bg_item_selector)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    layoutParams =
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            (38 * density).toInt(),
-                        ).apply { bottomMargin = (4 * density).toInt() }
+                    layoutParams = ScalableControls.fullWidthRowLayoutParams(context, bottomMarginDp = 4)
+                    ScalableControls.configureScalableButton(
+                        button = this,
+                        minHeightDp = ScalableControls.COMPACT_38_MIN_HEIGHT_DP,
+                    )
                     setOnFocusChangeListener { _, hasFocus ->
                         if (hasFocus && mode == Mode.CHAT_PICKER) {
                             updateSoftkeys()
@@ -996,55 +1002,56 @@ class ChatFoldersDialog(
     private fun updateSoftkeys() {
         when (mode) {
             Mode.LIST ->
-                setupSoftkeys(
-                    left = "New",
-                    center = "Select",
-                    right = "Close",
-                    onLeft = { openEditor(null) },
-                    onCenter = { currentFocus?.performClick() },
-                    onRight = { dismiss() },
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.Navigation(
+                        leftLabel = "New",
+                        centerLabel = "Select",
+                        onLeft = { openEditor(null) },
+                        onCenter = { currentFocus?.performClick() },
+                        onBack = { dismiss() },
+                    ),
                 )
-            Mode.EDITOR ->
-                setupSoftkeys(
-                    left = "Save",
-                    center = "Select",
-                    right = "Back",
-                    onLeft = { saveCurrentFolder() },
-                    onCenter = {
-                        if (currentFocus === etTitle) {
+            Mode.EDITOR -> {
+                val isTitleFocused = currentFocus === etTitle || etTitle?.hasFocus() == true
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.EditableForm(
+                        isInputFocused = isTitleFocused,
+                        onClear = {
                             commitTitleInput()
-                            btnRuleContacts?.requestFocus()
-                        } else {
-                            currentFocus?.performClick()
-                        }
-                    },
-                    onRight = { handleBackNavigation() },
+                            etTitle?.setText("")
+                        },
+                        onSubmit = { saveCurrentFolder() },
+                        onSelect = { currentFocus?.performClick() },
+                        onCancel = { handleBackNavigation() },
+                    ),
                 )
+            }
             Mode.CHAT_PICKER -> {
                 val centerLabel = if (btnPickerDone?.hasFocus() == true || currentFocus === btnPickerDone) "Done" else "Toggle"
-                setupSoftkeys(
-                    left = "Done",
-                    center = centerLabel,
-                    right = "Back",
-                    onLeft = { confirmChatPicker() },
-                    onCenter = { currentFocus?.performClick() },
-                    onRight = { returnFromChatPicker() },
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.Navigation(
+                        leftLabel = "Done",
+                        centerLabel = centerLabel,
+                        onLeft = { confirmChatPicker() },
+                        onCenter = { currentFocus?.performClick() },
+                        onBack = { returnFromChatPicker() },
+                    ),
                 )
             }
             Mode.SHARE_LINKS ->
-                setupSoftkeys(
-                    left = "New",
-                    center = "Select",
-                    right = "Back",
-                    onLeft = { startInviteLinkChatSelection(existingLink = null) },
-                    onCenter = { currentFocus?.performClick() },
-                    onRight = { returnFromShareLinks() },
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.Navigation(
+                        leftLabel = "New",
+                        centerLabel = "Select",
+                        onLeft = { startInviteLinkChatSelection(existingLink = null) },
+                        onCenter = { currentFocus?.performClick() },
+                        onBack = { returnFromShareLinks() },
+                    ),
                 )
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackNavigation()
     }
 
@@ -1056,16 +1063,8 @@ class ChatFoldersDialog(
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (mode == Mode.EDITOR && etTitle?.hasFocus() == true) {
-            if (isBackOrRightSoftKey(code) || isSoftLeftKey(code)) {
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    if (isSoftLeftKey(code)) saveCurrentFolder() else handleBackNavigation()
-                }
-                return true
-            }
-            if (titleEngine?.handleKeyEvent(code, event) == true) {
-                return true
-            }
+        if (mode == Mode.EDITOR && etTitle?.hasFocus() == true && titleEngine?.handleKeyEvent(code, event) == true) {
+            return true
         }
         return super.dispatchKeyEvent(event)
     }
@@ -1082,7 +1081,7 @@ private fun resolveThemeColor(
     return typedValue.data
 }
 
-private fun buildActionButton(
+internal fun buildActionButton(
     context: Context,
     label: String,
     enabled: Boolean,
@@ -1090,7 +1089,6 @@ private fun buildActionButton(
     desc: String,
     onClick: () -> Unit,
 ): Button {
-    val density = context.resources.displayMetrics.density
     val colorAttr =
         when {
             !enabled -> R.attr.tfTextSecondary
@@ -1106,10 +1104,11 @@ private fun buildActionButton(
         isFocusable = enabled
         isFocusableInTouchMode = enabled
         contentDescription = desc
-        layoutParams =
-            LinearLayout.LayoutParams(0, (34 * density).toInt(), 1f).apply {
-                marginEnd = (4 * density).toInt()
-            }
+        layoutParams = ScalableControls.weightedRowLayoutParams(context, weight = 1f, marginEndDp = 4)
+        ScalableControls.configureScalableButton(
+            button = this,
+            minHeightDp = ScalableControls.COMPACT_34_MIN_HEIGHT_DP,
+        )
         setOnClickListener { onClick() }
     }
 }

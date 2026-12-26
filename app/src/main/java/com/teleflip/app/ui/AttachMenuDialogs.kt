@@ -8,6 +8,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.model.SendAsPolicy
 import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
@@ -300,7 +301,21 @@ class AttachMenuDialogs(
                 composeHost.showSendMediaPicker(chat, isPhoto = false)
             },
         )
-        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_photo_album_2_10)) { historyHost.pickPhotoAlbum(chat) })
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_media_album_2_10)) {
+                historyHost.pickPhotoAlbum(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_share_contact)) {
+                menus.featureMenus.contactPicker(chat.id)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_insert_formatting)) {
+                historyHost.showFormattingMenu()
+            },
+        )
         options.add(
             MenuOption(
                 options.size + 1,
@@ -413,6 +428,14 @@ class AttachMenuDialogs(
                 menus.sendOptionsDialogs.showSendOptionsMenu(chat)
             },
         )
+        val latestChat = telegramManager.chats?.value?.firstOrNull { it.id == chat.id } ?: chat
+        if (latestChat.hasMessageSenderChoice) {
+            options.add(
+                MenuOption(options.size + 1, SendAsPolicy.menuLabel(latestChat)) {
+                    menus.sendOptionsDialogs.showSendAsPicker(latestChat)
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_search_in_this_chat)) {
                 chatHost.showSearchInChat(chat)

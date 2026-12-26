@@ -54,6 +54,7 @@ class WaitCodeFlow(
         btnEditPhone: Button?,
     ) {
         val tf = views.etLoginInput()?.typeface
+        livLoginInput?.setAutofillPurpose(AutofillPurpose.SMS_OTP)
         if (state.isAlphanumeric) {
             livLoginInput?.let { liv ->
                 liv.visibility = View.VISIBLE

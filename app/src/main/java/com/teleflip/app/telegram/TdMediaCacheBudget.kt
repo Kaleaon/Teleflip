@@ -9,10 +9,15 @@ import org.drinkless.tdlib.TdApi
 
 /** Bound TDLib-owned cached media, not public downloads, session databases or exports. */
 internal object TdMediaCacheBudget {
-    private const val NORMAL_BYTES = 512L * 1024 * 1024
     private const val FALLBACK_BYTES = 128L * 1024 * 1024
+    private const val IMMUNITY_DELAY_SECONDS = 120
     private const val INTERVAL_MS = 5 * 60 * 1000L
     private var lastTrimMs = Long.MIN_VALUE
+
+    @Synchronized
+    internal fun resetForTesting() {
+        lastTrimMs = Long.MIN_VALUE
+    }
 
     @Synchronized
     fun trim(
@@ -22,15 +27,22 @@ internal object TdMediaCacheBudget {
         val now = android.os.SystemClock.elapsedRealtime()
         if (lastTrimMs != Long.MIN_VALUE && now - lastTrimMs < INTERVAL_MS) return
         lastTrimMs = now
+        val userMaxBytes = StorageManager.getMediaCacheMaxBytes(context)
+        val effectiveMaxBytes =
+            if (StorageManager.isTdMediaStorageBlocked(context)) {
+                if (userMaxBytes > 0L) minOf(userMaxBytes, FALLBACK_BYTES) else FALLBACK_BYTES
+            } else {
+                userMaxBytes
+            }
+        val ttlDays = StorageManager.getKeepMediaDuration(context).days
         // Recent files remain immune so saving an incoming download can finish first.
         val request =
-            TdApi.OptimizeStorage().apply {
-                size = if (StorageManager.isTdMediaStorageBlocked(context)) FALLBACK_BYTES else NORMAL_BYTES
-                ttl = -1
-                count = -1
-                immunityDelay = 120
-                returnDeletedFileStatistics = false
-            }
+            ChatOpsFlow.buildPolicyOptimizeStorageRequest(
+                maxBytes = effectiveMaxBytes,
+                ttlDays = ttlDays,
+                immunityDelaySeconds = IMMUNITY_DELAY_SECONDS,
+                returnDeletedFileStatistics = false,
+            ) ?: return
         client.send(request) { result ->
             if (result is TdApi.Error) android.util.Log.w("TdMediaCacheBudget", "Cache optimization failed")
         }

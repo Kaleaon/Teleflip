@@ -43,7 +43,7 @@
         android:layout_marginStart="6dp"
         android:text="@string/layout_view_audio_mini_player_0_00"
         android:textColor="?attr/tfTextAccent"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:textStyle="bold"
         android:maxLines="1" />
 

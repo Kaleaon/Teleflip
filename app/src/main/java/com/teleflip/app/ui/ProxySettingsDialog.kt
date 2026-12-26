@@ -142,16 +142,12 @@ class ProxySettingsDialog(
             selectedType = type
             val isSocks5 = type == ProxyType.SOCKS5
             if (isSocks5) {
-                btnSocks5?.setBackgroundResource(R.drawable.bg_button_selector)
-                btnMtproto?.setBackgroundResource(R.drawable.bg_item_selector)
                 layoutSocks5?.visibility = View.VISIBLE
                 layoutMtproto?.visibility = View.GONE
                 livPort?.nextFocusDownId = R.id.liv_proxy_username
                 etPort?.nextFocusDownId = R.id.liv_proxy_username
                 btnSaveEnable?.nextFocusUpId = R.id.liv_proxy_password
             } else {
-                btnSocks5?.setBackgroundResource(R.drawable.bg_item_selector)
-                btnMtproto?.setBackgroundResource(R.drawable.bg_button_selector)
                 layoutSocks5?.visibility = View.GONE
                 layoutMtproto?.visibility = View.VISIBLE
                 livPort?.nextFocusDownId = R.id.liv_proxy_secret
@@ -290,8 +286,11 @@ class ProxySettingsDialog(
                         isFocusable = true
                         isFocusableInTouchMode = true
                         onFocusChangeListener = focusChangeListener
-                        val lp = LinearLayout.LayoutParams(0, 36, 1f).apply { marginEnd = 6 }
-                        layoutParams = lp
+                        layoutParams = ScalableControls.weightedRowLayoutParams(context, weight = 1f, marginEndDp = 6)
+                        ScalableControls.configureScalableButton(
+                            button = this,
+                            minHeightDp = ScalableControls.COMPACT_36_MIN_HEIGHT_DP,
+                        )
                         setOnClickListener {
                             if (proxy.isEnabled) {
                                 telegramManager.disableProxy { _, _ ->
@@ -322,8 +321,11 @@ class ProxySettingsDialog(
                         isFocusable = true
                         isFocusableInTouchMode = true
                         onFocusChangeListener = focusChangeListener
-                        val lp = LinearLayout.LayoutParams(0, 36, 1f)
-                        layoutParams = lp
+                        layoutParams = ScalableControls.weightedRowLayoutParams(context, weight = 1f)
+                        ScalableControls.configureScalableButton(
+                            button = this,
+                            minHeightDp = ScalableControls.COMPACT_36_MIN_HEIGHT_DP,
+                        )
                         setOnClickListener {
                             telegramManager.deleteProxy(proxy.id) { _, _ ->
                                 refreshSavedProxiesList(focusRowIndex = index)
@@ -441,31 +443,19 @@ class ProxySettingsDialog(
 
     private fun updateSoftkeys() {
         val focused = currentFocus
-        if (focused is EditText) {
-            setupSoftkeys(
-                left = "Clear",
-                center = "Save",
-                right = "Close",
-                onLeft = {
-                    engines[focused.id]?.commitCurrentChar()
-                    focused.setText("")
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = focused is EditText,
+                onClear = {
+                    val edit = focused as? EditText ?: return@EditableForm
+                    engines[edit.id]?.commitCurrentChar()
+                    edit.setText("")
                 },
-                onCenter = {
+                onSubmit = {
                     commitAllKeypadEngines()
                     findViewById<Button>(R.id.btn_proxy_save_enable)?.performClick()
                 },
-                onRight = {
-                    commitAllKeypadEngines()
-                    dismiss()
-                },
-            )
-        } else {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = "Close",
-                onLeft = null,
-                onCenter = {
+                onSelect = {
                     commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
@@ -474,12 +464,12 @@ class ProxySettingsDialog(
                         findViewById<Button>(R.id.btn_proxy_save_enable)?.performClick()
                     }
                 },
-                onRight = {
+                onCancel = {
                     commitAllKeypadEngines()
                     dismiss()
                 },
-            )
-        }
+            ),
+        )
     }
 
     override fun onKeyDown(

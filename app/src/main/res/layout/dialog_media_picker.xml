@@ -78,15 +78,55 @@
             android:layout_gravity="center"
             android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/tv_empty_state"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/layout_empty_state"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:text="@string/layout_dialog_media_picker_no_items_found"
-            android:textColor="?attr/tfTextSecondary"
-            android:textSize="14sp"
-            android:visibility="gone" />
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:id="@+id/tv_empty_state"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/layout_dialog_media_picker_no_items_found"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_empty_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:text="@string/layout_dialog_media_picker_try_another_keyword_or_return_to_saved_gifs"
+                android:textColor="?attr/tfTextHint"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btn_show_saved_gifs"
+                style="@style/Widget.TeleFlip.Button.Compact36"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_recovery_button_selector"
+                android:focusable="true"
+                android:nextFocusUp="@id/et_gif_search"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/layout_dialog_media_picker_show_saved_gifs"
+                android:textAllCaps="false"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+        </LinearLayout>
 
     </FrameLayout>
 

@@ -672,4 +672,22 @@
     <string name="layout_view_undo_banner_undo_pending_action_banner">Undo pending action banner</string>
     <string name="layout_view_undo_banner_rsk_undo">RSK: Undo</string>
 
+
+    <!-- Added after merging main -->
+    <string name="layout_dialog_chat_preview_preview">Preview</string>
+    <string name="layout_dialog_chat_preview_read_only_unread_state_preserved">Read-only · Unread state preserved</string>
+    <string name="layout_dialog_chat_preview_loading_recent_messages">Loading recent messages...</string>
+    <string name="layout_dialog_chat_preview_no_recent_messages_to_preview">No recent messages to preview.</string>
+    <string name="layout_dialog_chat_preview_scroll_preview_rsk_close">▲/▼ Scroll · * Preview · RSK Close</string>
+    <string name="layout_dialog_edit_profile_leave_blank_to_remove_handle">Leave blank to remove handle</string>
+    <string name="layout_dialog_edit_profile_birthdate">Birthdate:</string>
+    <string name="layout_dialog_edit_profile_yyyy_mm_dd_or_mm_dd">YYYY-MM-DD or MM-DD</string>
+    <string name="layout_dialog_edit_profile_personal_channel_none">Personal Channel: None ›</string>
+    <string name="layout_dialog_group_members_members">Members</string>
+    <string name="layout_dialog_group_members_admins">Admins</string>
+    <string name="layout_dialog_group_members_loading_members">Loading members…</string>
+    <string name="layout_dialog_media_picker_try_another_keyword_or_return_to_saved_gifs">Try another keyword or return to saved GIFs</string>
+    <string name="layout_dialog_media_picker_show_saved_gifs">Show saved GIFs</string>
+    <string name="layout_view_settings_cat_notifications_delete_synced_contacts">Delete Synced Contacts</string>
+    <string name="layout_view_settings_cat_storage_media_cache_limit_2_gb">📦 Media Cache Limit: 2 GB</string>
 </resources>

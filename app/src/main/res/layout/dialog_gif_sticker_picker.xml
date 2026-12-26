@@ -51,15 +51,32 @@
             android:focusable="true"
             android:focusableInTouchMode="true" />
 
-        <TextView
-            android:id="@+id/tv_picker_empty"
+        <LinearLayout
+            android:id="@+id/layout_picker_state"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
             android:gravity="center"
-            android:text="@string/layout_dialog_gif_sticker_picker_no_items_in_this_pack"
-            android:textColor="?attr/tfTextSecondary"
-            android:textSize="12sp"
-            android:visibility="gone" />
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <ProgressBar
+                android:id="@+id/pb_picker_loading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_picker_empty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/layout_dialog_gif_sticker_picker_no_items_in_this_pack"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
     </FrameLayout>
 
     <TextView

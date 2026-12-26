@@ -124,10 +124,6 @@ class StickerPackPreviewDialog(
         super.onStop()
     }
 
-    override fun onBackPressed() {
-        dismiss()
-    }
-
     private fun bindPackState() {
         findViewById<TextView>(R.id.tv_pack_meta)?.text =
             StickerPackPolicy.headerMeta(

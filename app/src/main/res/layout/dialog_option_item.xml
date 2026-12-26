@@ -47,4 +47,14 @@
 
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/tv_option_trailing"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:textColor="?attr/tfTextSecondary"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
 </LinearLayout>

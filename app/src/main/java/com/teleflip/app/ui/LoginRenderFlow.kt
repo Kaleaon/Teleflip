@@ -16,6 +16,7 @@ import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.LoginPasteSanitizer
 import com.teleflip.app.model.AccountSlotPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.telegram.AuthFlow
 import com.teleflip.app.telegram.AuthState
@@ -81,6 +82,7 @@ class LoginRenderActionsB(
     val collectLoginFocusControls: () -> List<View>,
     val isLoginControlVisible: (View) -> Boolean,
     val updateLoginFocusChain: () -> Unit = {},
+    val requestSimPhonePrefill: () -> Unit = {},
 )
 
 /**
@@ -131,18 +133,6 @@ class LoginRenderFlow(
         val btnForgotPassword = view.findViewById<Button>(R.id.btn_forgot_password)
         val btnResetAccount = view.findViewById<Button>(R.id.btn_reset_account)
         val btnUseSim = view.findViewById<Button>(R.id.btn_use_sim_number)
-        val btnLoginProxy = view.findViewById<Button>(R.id.btn_login_proxy)
-        val btnConfig = view.findViewById<Button>(R.id.btn_config_credentials)
-
-        btnLoginProxy?.setOnClickListener {
-            ProxySettingsDialog(
-                context = activity,
-                telegramManager = stateA.telegramManager(),
-                timeoutMs = stateA.telegramManager().keypadTimeoutMs,
-            ) {
-                actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
-            }.show()
-        }
         configureSwitchAccountButton(view)
 
         btnQrLogin?.setOnClickListener {
@@ -215,6 +205,7 @@ class LoginRenderFlow(
                     liv.visibility = View.VISIBLE
                     liv.labelText = "Phone Number (with +country code):"
                     liv.modeView.visibility = View.GONE
+                    liv.setAutofillPurpose(AutofillPurpose.PHONE)
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -230,7 +221,10 @@ class LoginRenderFlow(
                 actionsA.setupLoginCountryPicker(btnCountry, btnUseSim, btnSubmit, tvStatus, state)
             }
             is AuthState.WaitOtherDeviceConfirmation -> {
-                livLoginInput?.visibility = View.GONE
+                livLoginInput?.let { liv ->
+                    liv.visibility = View.GONE
+                    liv.setAutofillPurpose(null)
+                }
                 layoutQrContainer?.visibility = View.VISIBLE
                 btnSubmit.visibility = View.GONE
                 btnUseSim?.visibility = View.GONE
@@ -273,6 +267,7 @@ class LoginRenderFlow(
                     liv.visibility = View.VISIBLE
                     liv.labelText = "2-Step Verification Password:"
                     liv.modeView.visibility = View.VISIBLE
+                    liv.setAutofillPurpose(AutofillPurpose.PASSWORD)
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -317,6 +312,7 @@ class LoginRenderFlow(
                     liv.visibility = View.VISIBLE
                     liv.labelText = "Email Recovery Code (numbers only):"
                     liv.modeView.visibility = View.GONE
+                    liv.setAutofillPurpose(AutofillPurpose.EMAIL_OTP)
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -363,7 +359,10 @@ class LoginRenderFlow(
                 actionsA.configureRegistrationLoginViews(view, state)
             }
             is AuthState.Error -> {
-                livLoginInput?.visibility = View.VISIBLE
+                livLoginInput?.let { liv ->
+                    liv.visibility = View.VISIBLE
+                    liv.setAutofillPurpose(null)
+                }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
                 btnQrLogin?.visibility = View.GONE
@@ -478,7 +477,6 @@ class LoginRenderFlow(
         }
 
         btnSubmit.setOnClickListener { doSubmit() }
-        btnConfig.setOnClickListener { actionsB.showSettingsScreen() }
 
         // Paste for the login fields: keypad phones have no long-press, so a
         // copied phone number / verification code / password could not be
@@ -536,13 +534,13 @@ class LoginRenderFlow(
                     }
                 actionsA.showSymbolsDialog { symbol -> activeEngine?.insertSymbol(symbol) }
             } else {
-                actionsB.showSettingsScreen()
+                showLoginOptionsMenu()
             }
         }
         val updateLoginSoftkeysForView: (View?) -> Unit = { focusedView ->
             val (centerLabel, centerAction) = actionsB.loginCenterSoftkeyForView(focusedView, state, doSubmit)
             stateA.softkeyManager().update(
-                left = if (isPasswordScreen || isEmailAddressScreen || isRegistrationScreen) "Symbols" else "Settings",
+                left = if (isPasswordScreen || isEmailAddressScreen || isRegistrationScreen) "Symbols" else "Options",
                 center = centerLabel,
                 right = if (isBackToPhoneScreen || state is AuthState.WaitPasswordRecoveryCode) "Back" else "Exit",
                 onLeft = onLeftSoftkey,
@@ -591,6 +589,20 @@ class LoginRenderFlow(
         initialFocus?.requestFocus()
     }
 
+    private fun showLoginOptionsMenu() {
+        val options =
+            listOf(
+                MenuOption(id = 1, title = UiText.resource(R.string.menu_login_use_sim_phone_number)) { actionsB.requestSimPhonePrefill() },
+                MenuOption(id = 2, title = UiText.resource(R.string.menu_login_proxy_settings)) {
+                    ProxySettingsDialog(activity, stateA.telegramManager(), stateA.telegramManager().keypadTimeoutMs) {
+                        actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
+                    }.show()
+                },
+                MenuOption(id = 3, title = UiText.resource(R.string.menu_login_api_credentials_settings)) { actionsB.showSettingsScreen() },
+            )
+        OptionsMenuDialog(activity, "Login Options", options).show()
+    }
+
     private fun configureSwitchAccountButton(view: View) {
         val btnSwitchAccount = view.findViewById<Button>(R.id.btn_switch_account) ?: return
         val activeSlot = AccountSlots.activeSlot(activity)
@@ -611,6 +623,7 @@ class LoginRenderFlow(
             liv.visibility = View.VISIBLE
             liv.labelText = "Email Address:"
             liv.modeView.visibility = View.VISIBLE
+            liv.setAutofillPurpose(AutofillPurpose.EMAIL_ADDRESS)
         }
         view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
         btnSubmit.visibility = View.VISIBLE
@@ -655,6 +668,7 @@ class LoginRenderFlow(
             liv.visibility = View.VISIBLE
             liv.labelText = "Email Verification Code (numbers only):"
             liv.modeView.visibility = View.GONE
+            liv.setAutofillPurpose(AutofillPurpose.EMAIL_OTP)
         }
         view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
         btnSubmit.visibility = View.VISIBLE

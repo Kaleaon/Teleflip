@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_settings_cat_notifications"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- Closed Flip-Phone Background Push / Polling Toggle -->
+    <Button
+        android:id="@+id/btn_toggle_bg_notifications"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_closed_flip_background_push_on"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_toggle_bg_notifications"
+        android:nextFocusDown="@id/btn_notification_scopes"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Notifications & Sounds (TDLib scope mute & preview settings) -->
+    <Button
+        android:id="@+id/btn_notification_scopes"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_notifications_sounds"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_toggle_bg_notifications"
+        android:nextFocusDown="@id/btn_sync_contacts"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Sync Contacts Toggle -->
+    <Button
+        android:id="@+id/btn_sync_contacts"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_sync_contacts_on"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_notification_scopes"
+        android:nextFocusDown="@id/btn_delete_synced_contacts"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Delete Synced Contacts Action -->
+    <Button
+        android:id="@+id/btn_delete_synced_contacts"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_cat_notifications_delete_synced_contacts"
+        android:textColor="?attr/tfTextError"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_sync_contacts"
+        android:nextFocusDown="@id/btn_delete_synced_contacts"
+        android:layout_marginBottom="16dp" />
+</LinearLayout>

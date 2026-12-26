@@ -196,8 +196,18 @@ class SharedMediaDialogs(
         // TDLib hands back the exact cursor for the older page.
         val fromMessageId = lastPage.nextFromMessageId
         telegramManager.loadSharedMedia(chatId, category, fromMessageId) { page ->
-            if (page == null || page.items.isEmpty()) {
-                notify("No more ${category.label} could be loaded", page == null)
+            if (page == null) {
+                notify("Could not load more ${category.label} — try again when connected", true)
+                showItems(
+                    chatId,
+                    chatTitle,
+                    category,
+                    items,
+                    lastPage,
+                    initialPage = items.size / 9,
+                )
+            } else if (page.items.isEmpty()) {
+                notify("No more ${category.label} could be loaded", false)
                 showItems(
                     chatId,
                     chatTitle,

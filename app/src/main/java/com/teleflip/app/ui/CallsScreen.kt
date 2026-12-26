@@ -3,7 +3,6 @@
 package com.teleflip.app.ui
 
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -16,11 +15,13 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.calls.CallLogEntry
 import com.teleflip.app.calls.CallLogPage
 import com.teleflip.app.calls.CallLogPagination
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
@@ -272,7 +273,10 @@ class CallsScreen(
         if (entry == null) {
             val emptyOptions =
                 listOf(
-                    MenuOption(1, UiText.resource(R.string.menu_calls_screen_refresh_calls)) {
+                    MenuOption(1, UiText.resource(R.string.menu_calls_screen_new_call)) {
+                        showNewCallContactPicker()
+                    },
+                    MenuOption(2, UiText.resource(R.string.menu_calls_screen_refresh_calls)) {
                         loadCallsPage(reset = true)
                     },
                 )
@@ -300,8 +304,111 @@ class CallsScreen(
                 MenuOption(4, UiText.resource(R.string.menu_calls_screen_view_profile)) {
                     host.showProfile(resolveChatModel(entry))
                 },
+                MenuOption(5, UiText.resource(R.string.menu_calls_screen_new_call)) {
+                    showNewCallContactPicker()
+                },
+                MenuOption(6, UiText.resource(R.string.menu_calls_screen_delete_call), isDestructive = true) {
+                    confirmDeleteCall(entry)
+                },
+                MenuOption(7, UiText.resource(R.string.menu_calls_screen_clear_call_history), isDestructive = true) {
+                    confirmClearCallHistory()
+                },
+                MenuOption(8, UiText.resource(R.string.menu_calls_screen_refresh_calls)) {
+                    loadCallsPage(reset = true)
+                },
             )
         OptionsMenuDialog(activity, entry.peerName, options).show()
+    }
+
+    private fun showNewCallContactPicker() {
+        telegramManager.loadContacts { contacts ->
+            if (binding == null) return@loadContacts
+            if (contacts.isEmpty()) {
+                notify("No Telegram contacts available to call", true)
+                return@loadContacts
+            }
+            val options =
+                contacts.mapIndexed { idx, contact ->
+                    val name = formatContactDisplayName(contact)
+                    MenuOption(idx + 1, formatContactPickerLabel(contact, name), centerSoftkeyLabel = "Call") {
+                        notify("Calling $name...", false)
+                        host.initiateAudioCall(contact.userId)
+                    }
+                }
+            OptionsMenuDialog(activity, "📞 New Call (${contacts.size})", options).show()
+        }
+    }
+
+    private fun confirmDeleteCall(entry: CallLogEntry) {
+        val spec = ChatDeletionPolicy.buildDeleteCallSpec(entry.peerName)
+        DestructiveActionDialog(
+            context = activity,
+            spec = spec,
+            onConfirm = { scope ->
+                telegramManager.deleteCallMessage(entry.chatId, entry.messageId, scope.revoke) { success, err ->
+                    if (success) {
+                        removeDeletedCallEntry(entry.messageId)
+                        notify("Call deleted", false)
+                    } else {
+                        notify(err ?: "Could not delete call", true)
+                    }
+                }
+            },
+            onCancel = { restoreFocusIfNeeded() },
+        ).show()
+    }
+
+    private fun removeDeletedCallEntry(messageId: Long) {
+        if (binding == null) return
+        val removedIndex = loadedEntries.indexOfFirst { it.messageId == messageId }
+        loadedEntries = loadedEntries.filterNot { it.messageId == messageId }
+        if (loadedEntries.isEmpty()) {
+            focusedMessageId = null
+            adapter?.submitList(emptyList())
+            updateEmptyState()
+            return
+        }
+        val nextIndex = if (removedIndex >= 0) removedIndex.coerceAtMost(loadedEntries.lastIndex) else 0
+        focusedMessageId = loadedEntries[nextIndex].messageId
+        adapter?.submitList(loadedEntries) {
+            if (!isOverlayOrDialogActive()) {
+                focusCallAt(nextIndex)
+            }
+            applySoftkeys()
+        }
+        updateEmptyState()
+    }
+
+    private fun confirmClearCallHistory() {
+        val spec = ChatDeletionPolicy.buildClearCallHistorySpec()
+        DestructiveActionDialog(
+            context = activity,
+            spec = spec,
+            onConfirm = { scope ->
+                telegramManager.deleteAllCallMessages(scope.revoke) { success, err ->
+                    if (success) {
+                        telegramManager.clearMissedCallCount()
+                        clearAllLoadedCalls()
+                        notify("Call history cleared", false)
+                    } else {
+                        notify(err ?: "Could not clear call history", true)
+                    }
+                }
+            },
+            onCancel = { restoreFocusIfNeeded() },
+        ).show()
+    }
+
+    private fun clearAllLoadedCalls() {
+        if (binding == null) return
+        requestGeneration += 1
+        loadedEntries = emptyList()
+        nextOffset = ""
+        hasMorePages = false
+        isLoadingPage = false
+        focusedMessageId = null
+        adapter?.submitList(emptyList())
+        updateEmptyState()
     }
 
     internal fun focusedOrTopCall(): CallLogEntry? {
@@ -401,10 +508,8 @@ class CallsScreen(
     }
 
     private fun updateTabHighlight() {
-        tabAll?.isSelected = !isOnlyMissedTab
-        tabMissed?.isSelected = isOnlyMissedTab
-        tabAll?.setTypeface(null, if (!isOnlyMissedTab) Typeface.BOLD else Typeface.NORMAL)
-        tabMissed?.setTypeface(null, if (isOnlyMissedTab) Typeface.BOLD else Typeface.NORMAL)
+        AccessibilitySemantics.applyTabSelection(tabAll, !isOnlyMissedTab)
+        AccessibilitySemantics.applyTabSelection(tabMissed, isOnlyMissedTab)
     }
 
     private fun loadNextPageIfNeeded() {
@@ -535,4 +640,18 @@ class CallsScreen(
                 avatarLetters = entry.avatarLetters,
                 avatarPath = entry.avatarFilePath,
             )
+}
+
+private fun formatContactDisplayName(contact: ContactModel): String =
+    "${contact.firstName} ${contact.lastName}".trim().ifBlank {
+        contact.phoneNumber.ifBlank { "User #${contact.userId}" }
+    }
+
+private fun formatContactPickerLabel(
+    contact: ContactModel,
+    displayName: String,
+): String {
+    val statusIcon = if (contact.isOnline) "🟢" else "👤"
+    val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
+    return "$statusIcon $displayName$phoneSnippet"
 }

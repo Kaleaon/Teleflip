@@ -12,7 +12,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
@@ -196,7 +195,6 @@ class ChecklistDialog(
             val targetField = if (title.isEmpty()) etTitle else etTask1
             targetField?.error = errorMsg
             showDialogError(errorMsg, targetField)
-            Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
             return false
         }
         clearDialogError()
@@ -282,7 +280,7 @@ class ChecklistDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackOrCancel()
     }
 

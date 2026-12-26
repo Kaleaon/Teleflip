@@ -1,13 +1,10 @@
 package com.teleflip.app.ui
 
 import android.content.Context
-import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -49,37 +46,24 @@ interface PasscodeLockHost {
     fun swapScreenBinding(binding: PasscodeLockBinding)
 }
 
-class PasscodeResetConfirmDialog(
-    context: Context,
-    private val onConfirm: () -> Unit,
-) : BaseDialog(context) {
-    override fun onStart() {
-        super.onStart()
-        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.dialog_passcode_reset_confirm)
-        findViewById<ScrollView>(R.id.scroll_passcode_reset_confirm)?.let {
-            registerDpadScroll(it, requestInitialFocus = true)
-        }
-        setupSoftkeys(
-            left = "Log Out & Reset",
-            center = "",
-            right = "Cancel",
-            onLeft = {
-                dismiss()
-                onConfirm()
-            },
-            onRight = { dismiss() },
-        )
-    }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
-}
+internal fun buildPasscodeResetSpec(): DeletionPromptSpec =
+    DeletionPromptSpec(
+        title = "Forgot Passcode?",
+        message =
+            "To reset your passcode, you will need to log out and sign in again. " +
+                "All local passcode settings will be cleared.",
+        confirmLabel = "Log Out & Reset",
+        cancelLabel = "Cancel",
+        scopes =
+            listOf(
+                DeletionScopeOption(
+                    label = "Log out and reset passcode",
+                    description = "",
+                    revoke = false,
+                ),
+            ),
+        defaultScopeIndex = 0,
+    )
 
 class PasscodeLockDialogs(
     private val activity: AppCompatActivity,
@@ -200,8 +184,9 @@ class PasscodeLockDialogs(
 
     private fun showForgotPasscodeDialog() {
         var confirmed = false
-        PasscodeResetConfirmDialog(
+        DestructiveActionDialog(
             context = activity,
+            spec = buildPasscodeResetSpec(),
             onConfirm = {
                 confirmed = true
                 host.onPasscodeReset()

@@ -4,10 +4,10 @@ import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.teleflip.app.R
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PinnedBannerPolicy
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,11 +37,19 @@ interface PinnedBannerHost {
         chatId: Long,
         targetMessageId: Long,
     ) {}
+
+    fun showToast(
+        message: String,
+        isError: Boolean = false,
+    ) {}
+
+    fun onChatPinsUpdated(chat: ChatModel) {}
 }
 
 /**
  * Pinned-message banner above the conversation: shows the
- * current pinned snippet, cycles through pins on click,
+ * current pinned counter and snippet, cycles through pins on
+ * click, opens the keypad pinned list dialog via Left Softkey,
  * jumps to the pinned message (loading older history first
  * when it is not in the loaded list), and hides with focus
  * restore when nothing is pinned. Extracted verbatim from
@@ -59,6 +67,31 @@ class PinnedBannerFlow(
     // ever shown, retained for the life of the process. Bounded
     // LRU — an evicted chat simply restarts pin cycling at 0.
     private val activePinnedIndexMap = BoundedCache<Long, Int>(MAX_PINNED_INDEX_CHATS)
+
+    private val pinnedMessagesDialog by lazy {
+        PinnedMessagesDialog(
+            activity = activity,
+            telegramManager = telegramManager,
+            onJumpToMessage = { chat, targetId ->
+                jumpToPinnedMessage(chat, targetId)
+            },
+            onShowToast = { message, isError ->
+                host.showToast(message, isError)
+            },
+            onPinsChanged = { updatedChat ->
+                host.onChatPinsUpdated(updatedChat)
+                val liveMessages = telegramManager.messages.value[updatedChat.id].orEmpty()
+                updatePinnedMessageBanner(updatedChat, liveMessages)
+            },
+        )
+    }
+
+    fun showPinnedMessagesDialog(
+        chat: ChatModel,
+        messagesList: List<MessageModel>,
+    ) {
+        pinnedMessagesDialog.show(chat, messagesList)
+    }
 
     fun updatePinnedMessageBanner(
         chat: ChatModel,
@@ -87,9 +120,7 @@ class PinnedBannerFlow(
         val idx = if (currentIndex in pinnedIds.indices) currentIndex else 0
         activePinnedIndexMap[chat.id] = idx
 
-        val targetId = pinnedIds[idx]
-        val snippet = pinnedSnippet(messagesList, targetId)
-        views.tvPinnedBannerText()?.let { it.text = it.context.getString(R.string.ui_pinnedbannerflow_pinned, snippet) }
+        renderBannerText(chat.id, pinnedIds, idx, messagesList)
         onTopBannerStateChanged?.invoke(true)
 
         views.layoutPinnedBanner()?.setOnClickListener {
@@ -99,45 +130,69 @@ class PinnedBannerFlow(
             val activeIdx = (activePinnedIndexMap[chat.id] ?: 0) % currentPinnedIds.size
             val currentTargetId = currentPinnedIds[activeIdx]
 
-            host.recordJumpBackPosition(chat.id, currentTargetId)
-
-            val pos = views.messageAdapter()?.getPositionForMessageId(currentTargetId) ?: -1
-            if (pos >= 0) {
-                host.focusMessageAt(pos)
-            } else {
-                host.setPendingTargetMessageId(currentTargetId)
-                activity.lifecycleScope.launch(Dispatchers.IO) {
-                    kotlin.runCatching {
-                        withTimeoutOrNull(PINNED_MESSAGE_LOAD_TIMEOUT_MS) {
-                            telegramManager.loadMessages(
-                                chat.id,
-                                fromMessageId = currentTargetId,
-                                limit = 50,
-                                wholeChatHistory = true,
-                            )
-                        }
-                    }
-                }
-            }
+            jumpToMessageId(chat.id, currentTargetId)
 
             val nextIdx = (activeIdx + 1) % currentPinnedIds.size
             activePinnedIndexMap[chat.id] = nextIdx
-            val nextTargetId = currentPinnedIds[nextIdx]
-            val nextSnippet = pinnedSnippet(messagesList, nextTargetId)
-            views.tvPinnedBannerText()?.let { it.text = it.context.getString(R.string.ui_pinnedbannerflow_pinned, nextSnippet) }
+            renderBannerText(chat.id, currentPinnedIds, nextIdx, messagesList)
         }
     }
 
-    private fun pinnedSnippet(
-        messagesList: List<MessageModel>,
+    private fun jumpToPinnedMessage(
+        chat: ChatModel,
         targetId: Long,
-    ): String {
-        val msg = messagesList.find { it.id == targetId }
-        return if (msg != null) {
-            msg.text.ifBlank { msg.mediaCaption }.ifBlank { "Attachment" }
-        } else {
-            "Message #$targetId"
+    ) {
+        jumpToMessageId(chat.id, targetId)
+        val pinnedIds = chat.getEffectivePinnedMessageIds()
+        val targetIndex = pinnedIds.indexOf(targetId)
+        if (targetIndex >= 0) {
+            activePinnedIndexMap[chat.id] = targetIndex
+            val liveMessages = telegramManager.messages.value[chat.id].orEmpty()
+            renderBannerText(chat.id, pinnedIds, targetIndex, liveMessages)
         }
+    }
+
+    private fun jumpToMessageId(
+        chatId: Long,
+        targetMessageId: Long,
+    ) {
+        host.recordJumpBackPosition(chatId, targetMessageId)
+        val pos = views.messageAdapter()?.getPositionForMessageId(targetMessageId) ?: -1
+        if (pos >= 0) {
+            host.focusMessageAt(pos)
+        } else {
+            host.setPendingTargetMessageId(targetMessageId)
+            activity.lifecycleScope.launch(Dispatchers.IO) {
+                kotlin.runCatching {
+                    withTimeoutOrNull(PINNED_MESSAGE_LOAD_TIMEOUT_MS) {
+                        telegramManager.loadMessages(
+                            chatId,
+                            fromMessageId = targetMessageId,
+                            limit = 50,
+                            wholeChatHistory = true,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderBannerText(
+        chatId: Long,
+        pinnedIds: List<Long>,
+        index: Int,
+        messagesList: List<MessageModel>,
+    ) {
+        val targetId = pinnedIds[index]
+        val loadedMsg = messagesList.find { it.id == targetId }
+        val cachedPreview = telegramManager.getPinnedMessagePreview(chatId, targetId)
+        val snippet = PinnedBannerPolicy.resolveSnippet(loadedMsg, cachedPreview)
+        views.tvPinnedBannerText()?.text =
+            PinnedBannerPolicy.formatBannerText(
+                snippet = snippet,
+                index = index,
+                total = pinnedIds.size,
+            )
     }
 
     private companion object {

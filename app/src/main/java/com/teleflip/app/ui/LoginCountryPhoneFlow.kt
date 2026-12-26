@@ -1,10 +1,14 @@
 package com.teleflip.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.PhoneNumberNormalizer
@@ -38,6 +42,48 @@ class LoginCountryPhoneFlow(
 ) {
     var selectedLoginCountry: CountryEntry? = null
     var loginCountryCatalog: List<CountryEntry> = emptyList()
+
+    fun requestSimPhonePrefill(
+        requestCode: Int,
+        showToast: (String, Boolean) -> Unit,
+    ) {
+        if (telegramManager.authState.value !is AuthState.WaitPhoneNumber) {
+            telegramManager.showPhoneNumberLogin()
+        }
+        val missingPerms = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            missingPerms.add(Manifest.permission.READ_PHONE_STATE)
+        }
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_PHONE_NUMBERS) != PackageManager.PERMISSION_GRANTED) {
+            missingPerms.add(Manifest.permission.READ_PHONE_NUMBERS)
+        }
+        if (missingPerms.isNotEmpty()) {
+            ActivityCompat.requestPermissions(activity, missingPerms.toTypedArray(), requestCode)
+            return
+        }
+        val detected = devicePhoneHelpers.getDevicePhoneNumber()
+        if (!detected.isNullOrBlank()) {
+            val formatted = PhoneNumberNormalizer.formatForDisplay(detected)
+            views.etLoginInput()?.setText(formatted)
+            views.etLoginInput()?.setSelection(views.etLoginInput()?.text?.length ?: 0)
+            CountryCatalog.matchPrefix(
+                loginCountryCatalog,
+                formatted,
+                selectedLoginCountry,
+            )?.let { matched ->
+                selectedLoginCountry = matched
+                activity.findViewById<Button>(R.id.btn_login_country)?.text = matched.buttonLabel
+                views.etLoginInput()?.hint = matched.exampleHint
+            }
+            activity.findViewById<TextView>(R.id.tv_login_status)?.let { tvStatus ->
+                tvStatus.setText(R.string.ui_logincountryphoneflow_detected_sim_phone_number)
+                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
+            }
+            activity.findViewById<Button>(R.id.btn_login_submit)?.requestFocus()
+        } else {
+            showToast("No SIM phone number available", true)
+        }
+    }
 
     fun setupLoginCountryPicker(
         btnCountry: Button?,

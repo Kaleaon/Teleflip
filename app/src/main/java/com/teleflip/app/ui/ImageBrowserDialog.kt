@@ -10,7 +10,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -235,10 +234,14 @@ class ImageBrowserDialog(
         val options =
             mutableListOf(
                 MenuOption(1, UiText.resource(R.string.menu_image_browser_dialog_source_sd_card)) {
-                    Toast.makeText(context, "Already showing the SD card", Toast.LENGTH_SHORT).show()
+                    StatusMessageDispatcher.showStatus(context, "Already showing the SD card", isError = false)
                 },
                 MenuOption(2, UiText.resource(R.string.menu_image_browser_dialog_source_gallery_needs_permission)) {
-                    Toast.makeText(context, "Gallery needs the photos permission, which isn't approved yet", Toast.LENGTH_SHORT).show()
+                    StatusMessageDispatcher.showStatus(
+                        context,
+                        "Gallery needs the photos permission, which isn't approved yet",
+                        isError = true,
+                    )
                 },
                 MenuOption(3, sortLabel) {
                     newestFirst = !newestFirst

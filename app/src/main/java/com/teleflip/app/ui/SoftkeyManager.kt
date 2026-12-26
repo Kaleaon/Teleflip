@@ -1,8 +1,10 @@
 package com.teleflip.app.ui
 
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
+import com.teleflip.app.BuildConfig
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.UiText
@@ -12,12 +14,18 @@ class SoftkeyManager(
     private val tvLeft: TextView,
     private val tvCenter: TextView,
     private val tvRight: TextView,
+    var enforceMaxLabelLength: Boolean = false,
 ) {
     constructor(
         tvLeft: TextView,
         tvCenter: TextView,
         tvRight: TextView,
-    ) : this(null, tvLeft, tvCenter, tvRight)
+    ) : this(null, tvLeft, tvCenter, tvRight, false)
+
+    companion object {
+        const val MAX_LABEL_LENGTH = 8
+        private const val TAG = "SoftkeyManager"
+    }
 
     private var baseLeftLabel: String = ""
     private var leftOverrideLabel: String? = null
@@ -75,6 +83,7 @@ class SoftkeyManager(
     }
 
     fun updateCenterLabel(center: String) {
+        validateLabelLength(center, enforceMaxLabelLength)
         tvCenter.text = center
         tvCenter.contentDescription = formatSoftkeyDescription(tvCenter, center)
     }
@@ -106,16 +115,29 @@ class SoftkeyManager(
         setRightOverride(label.resolve(tvRight.context), onClick)
     }
 
-    private fun applyLeftSoftkey() {
+    private fun applyLeftSoftkey(strictLength: Boolean = enforceMaxLabelLength) {
         val effectiveLeft = leftOverrideLabel ?: baseLeftLabel
         val hasAction = (leftOverrideClick ?: onLeftClick) != null
-        applySoftkeySlot(tvLeft, effectiveLeft, hasAction)
+        applySoftkeySlot(tvLeft, effectiveLeft, hasAction, strictLength)
     }
 
-    private fun applyRightSoftkey() {
+    private fun applyRightSoftkey(strictLength: Boolean = enforceMaxLabelLength) {
         val effectiveRight = rightOverrideLabel ?: baseRightLabel
         val hasAction = (rightOverrideClick ?: onRightClick) != null
-        applySoftkeySlot(tvRight, effectiveRight, hasAction)
+        applySoftkeySlot(tvRight, effectiveRight, hasAction, strictLength)
+    }
+
+    private fun validateLabelLength(
+        label: String,
+        strict: Boolean,
+    ) {
+        if (BuildConfig.DEBUG && label.length > MAX_LABEL_LENGTH) {
+            val message = "Softkey label '$label' (${label.length} chars) exceeds max length of $MAX_LABEL_LENGTH"
+            if (strict) {
+                throw IllegalArgumentException(message)
+            }
+            Log.w(TAG, message)
+        }
     }
 
     private fun formatSoftkeyDescription(
@@ -130,7 +152,9 @@ class SoftkeyManager(
         view: TextView,
         label: String,
         hasAction: Boolean,
+        strictLength: Boolean = enforceMaxLabelLength,
     ) {
+        validateLabelLength(label, strictLength)
         val isActive = label.isNotBlank() && hasAction
         view.text = label
         view.contentDescription = formatSoftkeyDescription(view, label)
@@ -169,16 +193,17 @@ class SoftkeyManager(
         onLeft: (() -> Unit)? = null,
         onCenter: (() -> Unit)? = null,
         onRight: (() -> Unit)? = null,
+        enforceLabelLength: Boolean = enforceMaxLabelLength,
     ) {
         this.onLeftClick = onLeft
         this.onCenterClick = onCenter
         this.onRightClick = onRight
 
         baseLeftLabel = left
-        applyLeftSoftkey()
-        applySoftkeySlot(tvCenter, center, onCenter != null)
+        applyLeftSoftkey(enforceLabelLength)
+        applySoftkeySlot(tvCenter, center, onCenter != null, enforceLabelLength)
         baseRightLabel = right
-        applyRightSoftkey()
+        applyRightSoftkey(enforceLabelLength)
     }
 
     fun handleKeyEvent(

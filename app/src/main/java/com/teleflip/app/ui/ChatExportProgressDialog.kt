@@ -146,7 +146,7 @@ class ChatExportProgressDialog : BaseDialog {
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         cancelExportAndDismiss()
     }
 

@@ -87,7 +87,7 @@
                     android:text="@string/layout_dialog_proxy_settings_socks5"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
-                    android:background="@drawable/bg_button_selector"
+                    android:background="@drawable/bg_option_selector"
                     android:focusable="true"
                     android:focusableInTouchMode="true"
                     android:nextFocusDown="@+id/liv_proxy_server"
@@ -103,7 +103,7 @@
                     android:text="@string/layout_dialog_proxy_settings_mtproto"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
-                    android:background="@drawable/bg_item_selector"
+                    android:background="@drawable/bg_option_selector"
                     android:focusable="true"
                     android:focusableInTouchMode="true"
                     android:nextFocusDown="@+id/liv_proxy_server"
@@ -155,7 +155,8 @@
                     app:inputLabel="@string/layout_dialog_proxy_settings_username_optional"
                     app:inputHint="@string/layout_dialog_proxy_settings_username"
                     app:inputType="text"
-                    app:inputSingleLine="true" />
+                    app:inputSingleLine="true"
+                    app:inputAutofillHint="username" />
 
                 <com.teleflip.app.ui.LabeledInputView
                     android:id="@+id/liv_proxy_password"
@@ -167,7 +168,8 @@
                     app:inputLabel="@string/layout_dialog_proxy_settings_password_optional"
                     app:inputHint="@string/layout_dialog_proxy_settings_password"
                     app:inputType="password"
-                    app:inputSingleLine="true" />
+                    app:inputSingleLine="true"
+                    app:inputAutofillHint="password" />
 
             </LinearLayout>
 

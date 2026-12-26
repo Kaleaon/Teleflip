@@ -77,10 +77,6 @@ abstract class McpReadAloudResultDialog(
         super.dismiss()
     }
 
-    override fun onBackPressed() {
-        dismiss()
-    }
-
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,

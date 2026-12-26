@@ -417,7 +417,9 @@
 
     <!-- MessageSenderLabel.kt -->
     <string name="label_message_sender_send_as">" · send as"</string>
+    <string name="label_message_sender_send_as_named">" · send as %1$s"</string>
     <string name="label_message_sender_send_as_identity_set">send-as identity set</string>
+    <string name="label_message_sender_sending_as_named">sending as %1$s</string>
 
     <!-- MessageSummaryLabel.kt -->
     <string name="label_message_summary_summary_available">" · summary available (%1$s)"</string>

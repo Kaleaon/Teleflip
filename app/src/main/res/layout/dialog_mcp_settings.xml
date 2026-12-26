@@ -85,7 +85,8 @@
                 app:inputLabel="@string/mcp_token_label"
                 app:inputHint="@string/mcp_token_hint"
                 app:inputType="password"
-                app:inputSingleLine="true" />
+                app:inputSingleLine="true"
+                app:inputAutofillHint="password" />
 
             <!-- Read-aloud voice source (Phase 5b): cycles Automatic / server / device -->
             <TextView

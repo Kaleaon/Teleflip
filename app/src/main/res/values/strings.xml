@@ -199,6 +199,8 @@
     <string name="browser_page_errors_title">Page errors</string>
     <string name="browser_stop_loading_menu">⏹ Stop loading</string>
     <string name="browser_loading_stopped">Loading stopped</string>
+    <string name="browser_page_loaded">Page loaded</string>
+    <string name="browser_download_complete">Download complete</string>
     <string name="browser_new_window_opened">Opened in this window — Back returns to the page before</string>
     <string name="browser_new_window_closed">Window closed — back to the page before</string>
     <string name="browser_new_window_unsupported">Unsupported link type</string>
@@ -245,6 +247,7 @@
     <string name="mcp_sending">Sending…</string>
     <string name="mcp_transcript_label">Transcript:</string>
     <string name="mcp_read_aloud">🔊 Read aloud</string>
+    <string name="mcp_read_aloud_on_device_subtitle">On-device voice</string>
     <string name="mcp_tts_test">Read test sentence</string>
     <string name="mcp_tts_stop">Stop</string>
     <string name="mcp_tts_reading">Reading aloud…</string>
@@ -273,7 +276,8 @@
     <string name="mcp_image_unreadable">Could not read this photo</string>
     <string name="mcp_image_too_large">Photo too large to send</string>
     <string name="mcp_image_description_title">Image description</string>
-    <string name="mcp_translate">🌐 Translate to English</string>
+    <string name="mcp_translate_picker_telegram">Telegram (choose language)</string>
+    <string name="mcp_translate_picker_server">Speech server (to English)</string>
     <string name="mcp_translating">Translating…</string>
     <string name="mcp_translation_label">Translation:</string>
     <string name="mcp_translate_test">Translate test sentence</string>

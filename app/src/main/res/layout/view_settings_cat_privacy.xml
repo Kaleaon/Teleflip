@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_settings_cat_privacy"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <Button
+        android:id="@+id/btn_telegram_privacy"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_telegram_privacy"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_telegram_privacy"
+        android:nextFocusDown="@id/btn_archive_mute_non_contacts"
+        android:layout_marginBottom="10dp" />
+
+    <Button
+        android:id="@+id/btn_archive_mute_non_contacts"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_archive_mute_non_contacts"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_telegram_privacy"
+        android:nextFocusDown="@id/btn_account_ttl"
+        android:layout_marginBottom="10dp" />
+
+    <Button
+        android:id="@+id/btn_account_ttl"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_account_auto_delete"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_archive_mute_non_contacts"
+        android:nextFocusDown="@id/btn_two_step"
+        android:layout_marginBottom="10dp" />
+
+    <Button
+        android:id="@+id/btn_two_step"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_two_step_verification"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_account_ttl"
+        android:nextFocusDown="@id/btn_active_sessions"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Active Sessions & Security Button -->
+    <Button
+        android:id="@+id/btn_active_sessions"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_active_sessions_devices"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_two_step"
+        android:nextFocusDown="@id/btn_blocked_users"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Blocked Users Button -->
+    <Button
+        android:id="@+id/btn_blocked_users"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_blocked_users"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_active_sessions"
+        android:nextFocusDown="@id/btn_passcode_lock"
+        android:layout_marginBottom="10dp" />
+
+    <!-- App Passcode Lock Button -->
+    <Button
+        android:id="@+id/btn_passcode_lock"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_app_passcode_lock_off"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_blocked_users"
+        android:nextFocusDown="@id/btn_proxy_settings"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Proxy Server Settings Button -->
+    <Button
+        android:id="@+id/btn_proxy_settings"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_proxy_settings_disabled"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_passcode_lock"
+        android:nextFocusDown="@id/btn_proxy_settings"
+        android:layout_marginBottom="16dp" />
+</LinearLayout>

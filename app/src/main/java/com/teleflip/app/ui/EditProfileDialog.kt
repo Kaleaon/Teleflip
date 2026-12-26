@@ -10,13 +10,16 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.ProfileBirthdatePolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
  * Dedicated profile editor dialog built on [BaseDialog] with
- * [KeypadInputEngine] multi-tap bindings for all four profile fields and
- * [SoftkeyManager] hardware softkey controls.
+ * [KeypadInputEngine] multi-tap bindings for profile fields,
+ * personal channel selection, and [SoftkeyManager] hardware softkey controls.
  */
 class EditProfileDialog(
     context: Context,
@@ -30,8 +33,13 @@ class EditProfileDialog(
     private var etLastName: EditText? = null
     private var etUsername: EditText? = null
     private var etBio: EditText? = null
+    private var etBirthdate: EditText? = null
+    private var btnPersonalChannel: Button? = null
     private var btnSave: Button? = null
     private var btnCancel: Button? = null
+    private var selectedPersonalChatId: Long = 0L
+    private var selectedPersonalChatTitle: String = ""
+    private var isLoadingPersonalChats = false
     private var isSubmitting = false
 
     override fun getErrorTextView(): TextView? = tvError
@@ -46,10 +54,13 @@ class EditProfileDialog(
         val livLastName = findViewById<LabeledInputView>(R.id.liv_edit_profile_last_name)
         val livUsername = findViewById<LabeledInputView>(R.id.liv_edit_profile_username)
         val livBio = findViewById<LabeledInputView>(R.id.liv_edit_profile_bio)
+        val livBirthdate = findViewById<LabeledInputView>(R.id.liv_edit_profile_birthdate)
         etFirstName = livFirstName?.editText
         etLastName = livLastName?.editText
         etUsername = livUsername?.editText
         etBio = livBio?.editText
+        etBirthdate = livBirthdate?.editText
+        btnPersonalChannel = findViewById(R.id.btn_edit_profile_personal_channel)
         btnSave = findViewById(R.id.btn_edit_profile_save)
         btnCancel = findViewById(R.id.btn_edit_profile_cancel)
 
@@ -58,8 +69,14 @@ class EditProfileDialog(
                 updateSoftkeys()
             }
 
-        bindInputEngines(listOfNotNull(livFirstName, livLastName, livUsername, livBio), focusChangeListener)
-        listOfNotNull(btnSave, btnCancel).forEach {
+        bindInputEngines(
+            listOfNotNull(livFirstName, livLastName, livUsername, livBio, livBirthdate),
+            focusChangeListener,
+        )
+        etBirthdate?.id?.let { id ->
+            engines[id]?.setMode(InputMode.NUMERIC)
+        }
+        listOfNotNull(btnPersonalChannel, btnSave, btnCancel).forEach {
             it.onFocusChangeListener = focusChangeListener
         }
 
@@ -70,6 +87,7 @@ class EditProfileDialog(
         wireFocusOrder()
         populateInitialProfile()
 
+        btnPersonalChannel?.setOnClickListener { openPersonalChannelPicker() }
         btnSave?.setOnClickListener { submitProfile() }
         btnCancel?.setOnClickListener {
             commitAllKeypadEngines()
@@ -112,8 +130,12 @@ class EditProfileDialog(
         etUsername?.nextFocusUpId = R.id.liv_edit_profile_last_name
         etUsername?.nextFocusDownId = R.id.liv_edit_profile_bio
         etBio?.nextFocusUpId = R.id.liv_edit_profile_username
-        etBio?.nextFocusDownId = R.id.btn_edit_profile_save
-        btnSave?.nextFocusUpId = R.id.liv_edit_profile_bio
+        etBio?.nextFocusDownId = R.id.liv_edit_profile_birthdate
+        etBirthdate?.nextFocusUpId = R.id.liv_edit_profile_bio
+        etBirthdate?.nextFocusDownId = R.id.btn_edit_profile_personal_channel
+        btnPersonalChannel?.nextFocusUpId = R.id.liv_edit_profile_birthdate
+        btnPersonalChannel?.nextFocusDownId = R.id.btn_edit_profile_save
+        btnSave?.nextFocusUpId = R.id.btn_edit_profile_personal_channel
         btnSave?.nextFocusDownId = R.id.btn_edit_profile_cancel
         btnCancel?.nextFocusUpId = R.id.btn_edit_profile_save
         btnCancel?.nextFocusDownId = R.id.liv_edit_profile_first_name
@@ -125,21 +147,111 @@ class EditProfileDialog(
         etLastName?.setText(current?.lastName.orEmpty())
         etUsername?.setText(current?.username.orEmpty())
         etBio?.setText(current?.bio.orEmpty())
+        etBirthdate?.setText(
+            ProfileBirthdatePolicy.format(
+                day = current?.birthdateDay,
+                month = current?.birthdateMonth,
+                year = current?.birthdateYear,
+            ),
+        )
+        selectedPersonalChatId = current?.personalChatId ?: 0L
+        selectedPersonalChatTitle = current?.personalChatTitle.orEmpty()
+        updatePersonalChannelButtonLabel()
+    }
+
+    private fun updatePersonalChannelButtonLabel() {
+        val label =
+            when {
+                selectedPersonalChatId == 0L -> "None"
+                selectedPersonalChatTitle.isNotBlank() -> selectedPersonalChatTitle
+                else -> "Channel #$selectedPersonalChatId"
+            }
+        btnPersonalChannel?.text = context.getString(R.string.ui_editprofiledialog_personal_channel, label)
+    }
+
+    private fun selectPersonalChannel(
+        chatId: Long,
+        title: String,
+    ) {
+        selectedPersonalChatId = chatId
+        selectedPersonalChatTitle = title
+        updatePersonalChannelButtonLabel()
+        btnPersonalChannel?.requestFocus()
+        updateSoftkeys()
+    }
+
+    private fun openPersonalChannelPicker() {
+        if (isLoadingPersonalChats || isSubmitting) return
+        commitAllKeypadEngines()
+        clearDialogError()
+        isLoadingPersonalChats = true
+        btnPersonalChannel?.isEnabled = false
+
+        telegramManager.loadSuitablePersonalChats { chats, err ->
+            isLoadingPersonalChats = false
+            btnPersonalChannel?.isEnabled = true
+            if (!isShowing) return@loadSuitablePersonalChats
+            if (err != null) {
+                showDialogError("Personal channel error: $err", btnPersonalChannel)
+                return@loadSuitablePersonalChats
+            }
+
+            val options = mutableListOf<MenuOption>()
+            options.add(
+                MenuOption(1, UiText.resource(R.string.menu_edit_profile_none_unlink)) {
+                    selectPersonalChannel(0L, "")
+                },
+            )
+            chats.forEachIndexed { index, chat ->
+                options.add(
+                    MenuOption(index + 2, chat.title) {
+                        selectPersonalChannel(chat.chatId, chat.title)
+                    },
+                )
+            }
+            OptionsMenuDialog(
+                context = context,
+                title = "Personal Channel",
+                options = options,
+            ).apply {
+                if (chats.isEmpty()) {
+                    subtitleBanner = "No eligible channels found"
+                }
+            }.show()
+        }
     }
 
     private fun submitProfile() {
         if (isSubmitting) return
         commitAllKeypadEngines()
+        clearDialogError()
+
+        val birthdateRaw = etBirthdate?.text?.toString().orEmpty()
+        val birthdate =
+            when (val parsed = ProfileBirthdatePolicy.parse(birthdateRaw)) {
+                is ProfileBirthdatePolicy.ParseResult.Valid -> parsed.birthdate
+                is ProfileBirthdatePolicy.ParseResult.Invalid -> {
+                    showDialogError(parsed.message, etBirthdate)
+                    return
+                }
+            }
+
         isSubmitting = true
         btnSave?.isEnabled = false
-        clearDialogError()
 
         val firstName = etFirstName?.text?.toString()?.trim().orEmpty()
         val lastName = etLastName?.text?.toString()?.trim().orEmpty()
         val username = etUsername?.text?.toString()?.trim().orEmpty()
         val bio = etBio?.text?.toString()?.trim().orEmpty()
 
-        telegramManager.updateProfile(firstName, lastName, bio, username) { success, err ->
+        telegramManager.updateProfile(
+            firstName = firstName,
+            lastName = lastName,
+            bio = bio,
+            username = username,
+            birthdate = birthdate,
+            personalChatId = selectedPersonalChatId,
+        ) { success, err ->
             isSubmitting = false
             btnSave?.isEnabled = true
             if (success) {
@@ -156,28 +268,16 @@ class EditProfileDialog(
 
     private fun updateSoftkeys() {
         val focused = currentFocus
-        if (focused is EditText) {
-            setupSoftkeys(
-                left = "Clear",
-                center = "Save",
-                right = "Cancel",
-                onLeft = {
-                    engines[focused.id]?.commitCurrentChar()
-                    focused.setText("")
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = focused is EditText,
+                onClear = {
+                    val edit = focused as? EditText ?: return@EditableForm
+                    engines[edit.id]?.commitCurrentChar()
+                    edit.setText("")
                 },
-                onCenter = { submitProfile() },
-                onRight = {
-                    commitAllKeypadEngines()
-                    dismiss()
-                },
-            )
-        } else {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = "Cancel",
-                onLeft = null,
-                onCenter = {
+                onSubmit = { submitProfile() },
+                onSelect = {
                     commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
@@ -186,12 +286,12 @@ class EditProfileDialog(
                         submitProfile()
                     }
                 },
-                onRight = {
+                onCancel = {
                     commitAllKeypadEngines()
                     dismiss()
                 },
-            )
-        }
+            ),
+        )
     }
 
     override fun onKeyDown(

@@ -106,8 +106,7 @@ class VideoNoteRecordDialog(
         return super.dispatchKeyEvent(event)
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         cancelAndClose()
     }
 

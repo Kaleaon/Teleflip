@@ -73,7 +73,6 @@
                 android:text="@string/layout_view_chat_list_all"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
-                android:textStyle="bold"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:paddingTop="4dp"
