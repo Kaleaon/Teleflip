@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/tfSoftkeyBg">
+
+    <!-- Modal Sheet Container -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_marginTop="8dp"
+        android:orientation="vertical"
+        android:background="@drawable/bg_preview_modal_container">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="?attr/tfSurface"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:id="@+id/tv_preview_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Preview"
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:singleLine="true"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/tv_preview_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Read-only · Unread state preserved"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:singleLine="true"
+                android:ellipsize="end" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/tfSoftkeyDivider" />
+
+        <!-- Top Loading / Pagination Status -->
+        <TextView
+            android:id="@+id/tv_preview_load_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="4dp"
+            android:gravity="center"
+            android:text="Loading recent messages..."
+            android:textColor="?attr/tfTextAccent"
+            android:textSize="12sp"
+            android:visibility="gone"
+            android:accessibilityLiveRegion="polite" />
+
+        <!-- Empty State -->
+        <TextView
+            android:id="@+id/tv_preview_empty"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:padding="16dp"
+            android:text="No recent messages to preview."
+            android:textColor="?attr/tfTextSecondary"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <!-- Scrollable Message List -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_preview_messages"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:padding="8dp"
+            android:scrollbars="none" />
+    </LinearLayout>
+
+    <!-- Keypad Hint Strip -->
+    <TextView
+        android:id="@+id/tv_preview_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:text="▲/▼ Scroll · * Preview · RSK Close"
+        android:textColor="?attr/tfTextSecondary"
+        android:textSize="12sp"
+        android:singleLine="true"
+        android:ellipsize="end" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

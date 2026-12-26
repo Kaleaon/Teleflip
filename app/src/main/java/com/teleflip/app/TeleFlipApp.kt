@@ -21,6 +21,7 @@ import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.CredentialStore
 import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.FallbackMediaResolver
+import com.teleflip.app.storage.MediaCachePruneWorker
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.update.UpdateCheckWorker
@@ -74,6 +75,8 @@ class TeleFlipApp : Application() {
 
         // Daily self-update check (1.0.7): KEEP means one schedule only.
         UpdateCheckWorker.enqueueDaily(this)
+        // Daily media cache pruning: KEEP means one schedule only.
+        MediaCachePruneWorker.enqueueDaily(this)
 
         val telegramManager = TelegramManager.getInstance(this)
         if (telegramManager.backgroundPushEnabled) {

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.storage
 
+import com.teleflip.app.json.JsonParser
+import com.teleflip.app.json.JsonValue
 import com.teleflip.app.model.BotInfoStateLabel
 import com.teleflip.app.model.BusinessAwayMessageLabel
 import com.teleflip.app.model.BusinessGreetingLabel
@@ -11,6 +13,7 @@ import com.teleflip.app.model.BusinessOpeningHoursLabel
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatFolderPolicy.decodeFolderPositions
 import com.teleflip.app.model.ChatFolderPosition
+import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
@@ -822,6 +825,22 @@ data class CachedChat(
     // Slice 458 AI compose style, cold-start.
     val aiStyleName: String = "",
 ) {
+    /**
+     * Active Send-As sender identity & resolved display name. Kept in the body
+     * rather than the primary constructor because [CachedChat]'s generated
+     * default-arg constructor is already at the JVM 255-slot signature limit.
+     */
+    var messageSenderInfo: ChatMessageSenderInfo? = null
+
+    val messageSenderUserId: Long
+        get() = messageSenderInfo?.userId ?: 0L
+
+    val messageSenderChatId: Long
+        get() = messageSenderInfo?.chatId ?: 0L
+
+    val messageSenderName: String
+        get() = messageSenderInfo?.displayName.orEmpty()
+
     // Slice 514: the five separately stored
     // botInfo flags as the packed ChatModel mask.
     private fun packedBotInfoState(): Int =
@@ -881,10 +900,10 @@ data class CachedChat(
             hasEmojiBackground = hasEmojiBackground, hasBusinessBotManageBar = hasBusinessBotManageBar, actionBarState = actionBarState,
             hasTextComposition = hasTextComposition, textCompositionFixText = textCompositionFixText,
             availableReactionsState = availableReactionsState, textCompositionAddEmojis = textCompositionAddEmojis, aiTranslateLanguage = aiTranslateLanguage,
-            aiStyleName = aiStyleName, hasMessageSenderChoice = hasMessageSenderChoice, isReadOnlyGroup = isReadOnlyGroup, photoByYou = photoByYou,
-            isTextOnlyGroup = isTextOnlyGroup, isReactionsOffGroup = isReactionsOffGroup, isLinkPreviewsOffGroup = isLinkPreviewsOffGroup,
-            isPinningOffGroup = isPinningOffGroup, isInvitesOffGroup = isInvitesOffGroup, isOtherMessagesOffGroup = isOtherMessagesOffGroup,
-            isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
+            aiStyleName = aiStyleName, hasMessageSenderChoice = hasMessageSenderChoice, isReadOnlyGroup = isReadOnlyGroup,
+            photoByYou = photoByYou, messageSenderInfo = messageSenderInfo, isTextOnlyGroup = isTextOnlyGroup, isReactionsOffGroup = isReactionsOffGroup,
+            isLinkPreviewsOffGroup = isLinkPreviewsOffGroup, isPinningOffGroup = isPinningOffGroup, isInvitesOffGroup = isInvitesOffGroup,
+            isOtherMessagesOffGroup = isOtherMessagesOffGroup, isPollsOffGroup = isPollsOffGroup, botRevenueStatistics = botRevenueStatistics,
             isInfoLockedGroup = isInfoLockedGroup, botHasWebAppColors = botHasWebAppColors,
             isTopicsLockedGroup = isTopicsLockedGroup, hasAnimatedChatPhoto = hasAnimatedChatPhoto, businessBotPaused = businessBotPaused,
             isTagEditableGroup = isTagEditableGroup, businessBotCannotReply = businessBotCannotReply,
@@ -1034,7 +1053,7 @@ data class CachedChat(
                 isDeletedAccount = model.isDeletedAccount, botCanJoinGroups = model.botCanJoinGroups,
                 isVerified = model.isVerified, botReadsAllGroupMessages = model.botReadsAllGroupMessages, botConnectsToBusiness = model.botConnectsToBusiness,
                 isBot = model.isBot, botNeedsLocation = model.botNeedsLocation, canGetStarRevenueStatistics = model.canGetStarRevenueStatistics,
-            )
+            ).apply { messageSenderInfo = model.messageSenderInfo }
     }
 }
 
@@ -1516,9 +1535,6 @@ private class JsonObjectWriter(
     }
 }
 
-/** Sentinel for "malformed JSON" inside [JsonParser] (distinct from JSON null). */
-private object ParseFailed
-
 private val CHAT_TYPE_NAMES: Array<String> = ChatType.values().map { it.name }.toTypedArray()
 
 private const val KEY_INVALID = -1
@@ -1528,13 +1544,13 @@ private const val KEY_IS_PINNED = 2
 private const val KEY_CHAT_TYPE = 3
 private const val MAX_FAST_LONG_DIGITS = 18
 
+private fun parseJsonObject(text: String): Map<String, Any?>? = (JsonParser.parseOrNull(text) as? JsonValue.JsonObject)?.toPlainValue()
+
 /**
- * Minimal JSON parser: objects, arrays, strings, numbers, booleans,
- * null. Unknown keys are kept (callers ignore them) so a newer writer
- * stays readable by an older reader. Returns null on any malformed
- * input instead of throwing.
+ * Zero-allocation scanner extracting only `id`, `isPinned`, and `chatType`
+ * from a chat JSONL line for fast pinned-chat ID discovery.
  */
-private class JsonParser(
+private class PinnedChatIdScanner(
     private val text: String,
 ) {
     private var pos = 0
@@ -1798,72 +1814,6 @@ private class JsonParser(
             return true
         }
         return false
-    }
-
-    fun parseObject(): Map<String, Any?>? {
-        skipWhitespace()
-        if (!consume('{')) return null
-        val result = linkedMapOf<String, Any?>()
-        skipWhitespace()
-        if (consume('}')) return result
-        while (true) {
-            skipWhitespace()
-            val key = parseString() ?: return null
-            skipWhitespace()
-            if (!consume(':')) return null
-            val value = parseValue()
-            if (value === ParseFailed) return null
-            result[key] = value
-            skipWhitespace()
-            if (consume('}')) return result
-            if (!consume(',')) return null
-        }
-    }
-
-    /**
-     * One parsed value, or [ParseFailed] when the input is malformed.
-     * A JSON `null` is a real value (Kotlin null), not a failure — the
-     * sentinel keeps the two apart.
-     */
-    private fun parseValue(): Any? {
-        skipWhitespace()
-        if (pos >= text.length) return ParseFailed
-        return when (text[pos]) {
-            '"' -> parseString() ?: ParseFailed
-            '{' -> parseObject() ?: ParseFailed
-            '[' -> parseArray() ?: ParseFailed
-            't' -> parseLiteral("true", true)
-            'f' -> parseLiteral("false", false)
-            'n' -> parseLiteral("null", null)
-            '-', in '0'..'9' -> parseNumber() ?: ParseFailed
-            else -> ParseFailed
-        }
-    }
-
-    private fun parseArray(): List<Any?>? {
-        if (!consume('[')) return null
-        val result = mutableListOf<Any?>()
-        skipWhitespace()
-        if (consume(']')) return result
-        while (true) {
-            val value = parseValue()
-            if (value === ParseFailed) return null
-            result.add(value)
-            skipWhitespace()
-            if (consume(']')) return result
-            if (!consume(',')) return null
-        }
-    }
-
-    private fun parseLiteral(
-        word: String,
-        value: Any?,
-    ): Any? {
-        if (text.startsWith(word, pos)) {
-            pos += word.length
-            return value
-        }
-        return ParseFailed
     }
 
     private fun parseNumber(): Number? {
@@ -2343,10 +2293,13 @@ object ChatCacheCodec {
         w.nonZeroIntField("businessAwayCustomWindowDays", chat.businessAwayCustomWindowDays.coerceIn(0, 1000))
         // Slice 508: here for the same ceiling; 0 omitted.
         w.nonZeroIntField("businessOpeningHoursWeeklyQuarterHours", chat.businessOpeningHoursWeeklyQuarterHours.coerceIn(0, 672))
+        w.nonZeroLongField("messageSenderUserId", chat.messageSenderUserId)
+        w.nonZeroLongField("messageSenderChatId", chat.messageSenderChatId)
+        w.nonEmptyStringField("messageSenderName", chat.messageSenderName.trim())
     }
 
     fun decodeChat(line: String): CachedChat? {
-        val fields = JsonParser(line).parseObject() ?: return null
+        val fields = parseJsonObject(line) ?: return null
         return CachedChat(
             id = fieldLong(fields, "id", 0L), secretChatLayer = fieldInt(fields, "secretChatLayer", 0), aiStyleName = fields["aiStyleName"] as? String ?: "",
             title = fieldString(fields, "title", ""), botCanJoinAttachmentMenu = fieldBoolean(fields, "botCanJoinAttachmentMenu", false),
@@ -2485,9 +2438,16 @@ object ChatCacheCodec {
             businessAwayCustomWindowDays = fieldInt(fields, "businessAwayCustomWindowDays", 0).coerceIn(0, 1000),
             businessOpeningHoursWeeklyQuarterHours = fieldInt(fields, "businessOpeningHoursWeeklyQuarterHours", 0).coerceIn(0, 672),
             businessOpeningHoursTimeZoneId = fieldString(fields, "businessOpeningHoursTimeZoneId", ""),
-        )
+        ).apply {
+            val uid = fieldLong(fields, "messageSenderUserId", 0L)
+            val cid = fieldLong(fields, "messageSenderChatId", 0L)
+            val name = fieldString(fields, "messageSenderName", "")
+            if (uid != 0L || cid != 0L || name.isNotEmpty()) {
+                messageSenderInfo = ChatMessageSenderInfo(userId = uid, chatId = cid, displayName = name)
+            }
+        }
 
-    fun decodePinnedChatId(line: String): Long? = JsonParser(line).scanPinnedChatId()
+    fun decodePinnedChatId(line: String): Long? = PinnedChatIdScanner(line).scanPinnedChatId()
 
     fun encodeMessage(message: CachedMessage): String {
         val sb = StringBuilder(256)
@@ -2574,7 +2534,7 @@ object ChatCacheCodec {
     }
 
     fun decodeMessage(line: String): CachedMessage? {
-        val fields = JsonParser(line).parseObject() ?: return null
+        val fields = parseJsonObject(line) ?: return null
         val status =
             try {
                 MessageStatus.valueOf(fieldString(fields, "status", MessageStatus.SENT.name))
@@ -2850,7 +2810,7 @@ open class ChatCacheStore(
                 if (!metaFile.isFile) {
                     ChatCacheLimits.DEFAULT_MAX_BYTES
                 } else {
-                    val fields = JsonParser(metaFile.readText(Charsets.UTF_8)).parseObject()
+                    val fields = parseJsonObject(metaFile.readText(Charsets.UTF_8))
                     if (fields == null) {
                         ChatCacheLimits.DEFAULT_MAX_BYTES
                     } else {
