@@ -9,16 +9,20 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.telegram.UserHydration
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +34,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -45,6 +51,7 @@ class PrivacyMenusTest {
         activity: AppCompatActivity,
         contacts: List<ContactModel> = emptyList(),
         chats: List<ChatModel> = emptyList(),
+        userCache: BoundedCache<Long, TdApi.User> = BoundedCache(TelegramManager.USER_CACHE_LIMIT),
         toasts: MutableList<Pair<String, Boolean>> = mutableListOf(),
         handler: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit,
     ): TelegramFeatureMenus {
@@ -53,6 +60,7 @@ class PrivacyMenusTest {
         `when`(manager.features).thenReturn(features)
         `when`(manager.keypadTimeoutMs).thenReturn(500L)
         `when`(manager.chats).thenReturn(MutableStateFlow(chats))
+        `when`(manager.userCache).thenReturn(userCache)
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
             val callback = invocation.getArgument<((List<ContactModel>) -> Unit)?>(0)
@@ -363,5 +371,141 @@ class PrivacyMenusTest {
         assertFalse(updatedCalled)
         assertTrue(doneCalled)
         assertEquals("Server unavailable" to true, toasts.last())
+    }
+
+    @Test
+    fun userExceptionPickerUsesUserCachePopulatesFetchedUsersAndCapsGetUserBurstAtSix() {
+        val activity = createActivity()
+        val userCache = BoundedCache<Long, TdApi.User>(TelegramManager.USER_CACHE_LIMIT)
+        userCache[1L] =
+            TdApi.User().apply {
+                id = 1L
+                firstName = "Cached"
+                lastName = "Person"
+            }
+
+        val allIds = LongArray(101) { (it + 1).toLong() }
+        val fetchedIds = mutableListOf<Long>()
+        val pendingGetUsers = ArrayDeque<Pair<Long, (TdApi.Object) -> Unit>>()
+        val inFlight = AtomicInteger(0)
+        var peakInFlight = 0
+
+        val menus =
+            createMenus(activity, userCache = userCache) { req, done ->
+                when (req) {
+                    is TdApi.GetUserPrivacySettingRules ->
+                        done(
+                            TdApi.UserPrivacySettingRules(
+                                arrayOf(
+                                    TdApi.UserPrivacySettingRuleAllowUsers(allIds),
+                                    TdApi.UserPrivacySettingRuleRestrictAll(),
+                                ),
+                            ),
+                        )
+                    is TdApi.GetUser -> {
+                        fetchedIds.add(req.userId)
+                        val current = inFlight.incrementAndGet()
+                        if (current > peakInFlight) peakInFlight = current
+                        pendingGetUsers.addLast(req.userId to done)
+                    }
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        menus.privacy()
+        pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_1)
+        pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_4)
+
+        assertEquals(UserHydration.DEFAULT_MAX_CONCURRENCY, pendingGetUsers.size)
+        assertFalse("Cached user 1L must not trigger TdApi.GetUser", fetchedIds.contains(1L))
+
+        while (pendingGetUsers.isNotEmpty()) {
+            val (uid, done) = pendingGetUsers.removeFirst()
+            inFlight.decrementAndGet()
+            if (uid == 50L) {
+                done(TdApi.Error(404, "USER_NOT_FOUND"))
+            } else {
+                done(
+                    TdApi.User().apply {
+                        id = uid
+                        firstName = "User$uid"
+                        lastName = ""
+                    },
+                )
+            }
+            assertTrue(
+                "In-flight GetUser RPCs must stay <= ${UserHydration.DEFAULT_MAX_CONCURRENCY}",
+                inFlight.get() <= UserHydration.DEFAULT_MAX_CONCURRENCY,
+            )
+        }
+
+        val picker = latestOptionsDialog()
+        val labels = optionLabels(picker)
+        assertEquals(UserHydration.DEFAULT_MAX_CONCURRENCY, peakInFlight)
+        assertEquals(100, fetchedIds.size)
+        assertNotNull("Fetched user should populate manager.userCache", userCache[101L])
+        assertTrue(labels.any { it.contains("Cached Person") })
+    }
+
+    @Test
+    fun chatExceptionPickerCapsGetChatBurstAtSixAndStopsOnActivityDestroy() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).setup()
+        ApplicationProvider.getApplicationContext<Application>().setTheme(R.style.Theme_TeleFlip)
+        val activity = controller.get().apply { setTheme(R.style.Theme_TeleFlip) }
+
+        val allIds = LongArray(100) { -(it + 1).toLong() }
+        val fetchedIds = mutableListOf<Long>()
+        val pendingGetChats = ArrayDeque<Pair<Long, (TdApi.Object) -> Unit>>()
+        val inFlight = AtomicInteger(0)
+        var peakInFlight = 0
+
+        val menus =
+            createMenus(activity) { req, done ->
+                when (req) {
+                    is TdApi.GetUserPrivacySettingRules ->
+                        done(
+                            TdApi.UserPrivacySettingRules(
+                                arrayOf(
+                                    TdApi.UserPrivacySettingRuleRestrictChatMembers(allIds),
+                                    TdApi.UserPrivacySettingRuleAllowAll(),
+                                ),
+                            ),
+                        )
+                    is TdApi.GetChat -> {
+                        fetchedIds.add(req.chatId)
+                        val current = inFlight.incrementAndGet()
+                        if (current > peakInFlight) peakInFlight = current
+                        pendingGetChats.addLast(req.chatId to done)
+                    }
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        menus.privacy()
+        pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_1)
+        pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_7)
+
+        assertEquals(ChatHydration.DEFAULT_MAX_CONCURRENCY, pendingGetChats.size)
+        assertEquals(ChatHydration.DEFAULT_MAX_CONCURRENCY, peakInFlight)
+
+        controller.pause().stop().destroy()
+        ShadowLooper.idleMainLooper()
+
+        while (pendingGetChats.isNotEmpty()) {
+            val (chatId, done) = pendingGetChats.removeFirst()
+            inFlight.decrementAndGet()
+            done(
+                TdApi.Chat().apply {
+                    id = chatId
+                    title = "Late $chatId"
+                },
+            )
+        }
+
+        assertEquals(
+            "Destroying activity must stop queued GetChat dispatches",
+            ChatHydration.DEFAULT_MAX_CONCURRENCY,
+            fetchedIds.size,
+        )
     }
 }

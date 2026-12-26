@@ -3909,6 +3909,8 @@ class TelegramManager(
 
     private val pendingChats = mutableMapOf<Long, ChatModel>()
 
+    fun cachedChat(chatId: Long): ChatModel? = synchronized(pendingChats) { pendingChats[chatId] } ?: chatMap[chatId]
+
     fun handleUserUpdate(user: TdApi.User) = userCacheFlow.handleUserUpdate(user)
 
     // Chat-model build lives in ChatModelFlow
@@ -4988,6 +4990,7 @@ class TelegramManager(
                 chatListFlushFlow.mutateAllChats(needsSort = false, transform = transform)
             },
             reportOperationError = { message -> reportOperationError(message) },
+            pendingChats = pendingChats,
         )
     }
 

@@ -14,6 +14,7 @@ import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -32,6 +33,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -364,5 +367,74 @@ class StarSubscriptionMenusTest {
         listDialog5.dispatchKeyEvent(keyDown(KeyEvent.KEYCODE_2))
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(requests.filterIsInstance<TdApi.GetStarSubscriptions>().any { it.offset == "offset_page_2" })
+    }
+
+    @Test
+    fun openSubscriptionsCapsConcurrentGetChatCallsAtSixAcross100UncachedSubscriptions() {
+        val subscriptions =
+            Array(100) { idx ->
+                val chatId = 5000L + idx
+                TdApi.StarSubscription(
+                    "sub_$idx",
+                    chatId,
+                    1_900_000_000,
+                    false,
+                    false,
+                    TdApi.StarSubscriptionPricing(2_592_000, 100),
+                    TdApi.StarSubscriptionTypeChannel(false, ""),
+                )
+            }
+        val pendingGetChats = ArrayDeque<Pair<Long, Client.ResultHandler>>()
+        val fetchedIds = mutableListOf<Long>()
+        val inFlight = AtomicInteger(0)
+        var peakInFlight = 0
+
+        val deferredClient = mock(Client::class.java)
+        doAnswer { invocation ->
+            val req = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (req) {
+                is TdApi.GetStarSubscriptions ->
+                    handler?.onResult(
+                        TdApi.StarSubscriptions(
+                            TdApi.StarAmount(500L, 0),
+                            subscriptions,
+                            0L,
+                            "",
+                        ),
+                    )
+                is TdApi.GetChat -> {
+                    fetchedIds.add(req.chatId)
+                    val current = inFlight.incrementAndGet()
+                    if (current > peakInFlight) peakInFlight = current
+                    if (handler != null) pendingGetChats.addLast(req.chatId to handler)
+                }
+                else -> handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(deferredClient).send(any(), any())
+        manager.setTdClientForTesting(deferredClient)
+
+        menus.starSubscriptions.openSubscriptions()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(ChatHydration.DEFAULT_MAX_CONCURRENCY, pendingGetChats.size)
+
+        while (pendingGetChats.isNotEmpty()) {
+            val (chatId, handler) = pendingGetChats.removeFirst()
+            inFlight.decrementAndGet()
+            handler.onResult(channelChat(chatId, "VIP Channel $chatId"))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(
+                "In-flight GetChat RPCs must stay <= ${ChatHydration.DEFAULT_MAX_CONCURRENCY}",
+                inFlight.get() <= ChatHydration.DEFAULT_MAX_CONCURRENCY,
+            )
+        }
+
+        val dialog = latestOptionsDialog()
+        val titleText = dialog.findViewById<TextView>(R.id.tv_menu_title).text.toString()
+        assertEquals(ChatHydration.DEFAULT_MAX_CONCURRENCY, peakInFlight)
+        assertEquals(100, fetchedIds.size)
+        assertTrue(titleText.contains("Star Subscriptions"))
     }
 }
