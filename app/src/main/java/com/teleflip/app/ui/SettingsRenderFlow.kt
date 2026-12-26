@@ -153,6 +153,8 @@ class SettingsRenderFlow(
 
         var btnProfilePhoto: Button? = null
         var btnChangePhone: Button? = null
+        var livApiId: LabeledInputView? = null
+        var livApiHash: LabeledInputView? = null
 
         stateA.telegramManager().loadCurrentUser()
         binding.currentUserJob =
@@ -182,8 +184,8 @@ class SettingsRenderFlow(
 
         val doSave = {
             actionsA.commitActiveInputEngines()
-            val etId = view.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
-            val etHash = view.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
+            val etId = livApiId?.editText
+            val etHash = livApiHash?.editText
             val idStr = etId?.text?.toString()?.trim().orEmpty()
             val hashStr = etHash?.text?.toString()?.trim().orEmpty()
             if (idStr.isNotEmpty() && hashStr.isNotEmpty()) {
@@ -217,7 +219,11 @@ class SettingsRenderFlow(
                 SettingsCategory.APPEARANCE_KEYPAD -> bindAppearanceCategory(container, binding)
                 SettingsCategory.STORAGE_MEDIA -> bindStorageCategory(container, binding)
                 SettingsCategory.BACKUP_SUPPORT -> bindBackupCategory(container, binding)
-                SettingsCategory.DEVELOPER_API -> bindDeveloperCategory(container, view, binding, doSave)
+                SettingsCategory.DEVELOPER_API ->
+                    bindDeveloperCategory(container, view, binding, doSave) { idView, hashView ->
+                        livApiId = idView
+                        livApiHash = hashView
+                    }
             }
         }
 
@@ -617,9 +623,11 @@ class SettingsRenderFlow(
         rootView: View,
         binding: SettingsBinding,
         doSave: () -> Unit,
+        onApiInputsBound: (LabeledInputView?, LabeledInputView?) -> Unit,
     ) {
         val livId: LabeledInputView? = container.findViewById(R.id.liv_api_id)
         val livHash: LabeledInputView? = container.findViewById(R.id.liv_api_hash)
+        onApiInputsBound(livId, livHash)
         val etId = livId?.editText
         val etHash = livHash?.editText
         val btnSave = container.findViewById<Button>(R.id.btn_save_config)
