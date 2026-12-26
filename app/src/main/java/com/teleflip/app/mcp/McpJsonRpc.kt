@@ -185,8 +185,9 @@ object McpJsonRpc {
     /**
      * Parse one JSON-RPC response object. Fails closed (throws
      * [McpProtocolException]) on a present `jsonrpc` member that is not
-     * exactly `"2.0"`, a missing id or an id that is neither a string
-     * nor a number (JSON-RPC 2.0 section 5; a boolean/object/array id
+     * exactly `"2.0"`, a missing id, an id that is neither a string
+     * nor a number, or a string id past the server-side 128-char cap
+     * (JSON-RPC 2.0 section 5; a boolean/object/array id
      * cannot be the id this client sent, mirroring the server-side
      * request guard, slice 707), a request-shaped reply carrying a
      * `method` or `params` member (a request or notification is not
@@ -236,6 +237,12 @@ object McpJsonRpc {
         if (id is JsonValue.JsonNull) throw McpProtocolException("Server reply has no id")
         if (id !is JsonValue.JsonString && id !is JsonValue.JsonNumber) {
             throw McpProtocolException("Server reply id is not a string or number")
+        }
+        // Bounded like the server-side request id guard (slice 707):
+        // this client only sends small integer ids, so a string id
+        // past the cap cannot be an echo of one.
+        if (id is JsonValue.JsonString && id.value.length > MAX_RESPONSE_ID_CHARS) {
+            throw McpProtocolException("Server reply id is too long")
         }
         return id
     }
@@ -500,6 +507,7 @@ private fun jsonString(value: String): String = "\"${McpJsonRpc.jsonEscape(value
 // error display text is capped; transcripts, descriptions,
 // translations, and summaries pass through whole. Truncation
 // never leaves a lone high surrogate behind.
+private const val MAX_RESPONSE_ID_CHARS = 128
 private const val MAX_RPC_ERROR_MESSAGE_CHARS = 1024
 private const val MAX_TOOL_ERROR_TEXT_CHARS = 4096
 

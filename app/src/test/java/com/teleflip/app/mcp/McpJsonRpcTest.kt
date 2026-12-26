@@ -63,9 +63,7 @@ class McpJsonRpcTest {
     }
 
     @Test
-    fun testJsonEscape() {
-        assertEquals("\\\"a\\\\b\\nc\\u0001d", McpJsonRpc.jsonEscape("\"a\\b\nc\u0001d"))
-    }
+    fun testJsonEscape() = assertEquals("\\\"a\\\\b\\nc\\u0001d", McpJsonRpc.jsonEscape("\"a\\b\nc\u0001d"))
 
     @Test
     fun testExtractSseDataSkipsDoneAndNonDataLines() {
@@ -126,6 +124,7 @@ class McpJsonRpcTest {
                 // Boolean/object/array id is rejected.
             }
         }
+        assertResponseStringIdBounded()
         // A request-shaped frame is not a response, even when it also
         // carries a result or an error, on either reply shape.
         val requestShaped =
@@ -1058,5 +1057,31 @@ private fun assertLanguageMetadataBounded() {
         val tParsed = parseTranslateResult(tResult)
         assertEquals(expected, tParsed.sourceLanguage)
         assertEquals("hola", tParsed.translation)
+    }
+}
+
+// A string response id is bounded like the server-side request
+// id guard (slice 707: string ids up to 128 chars): this client
+// only ever sends small integer ids, so a longer string id
+// cannot be an echo of one and must not ride through unbounded
+// on either reply shape. Top-level for detekt LargeClass
+// headroom.
+private fun assertResponseStringIdBounded() {
+    val atCap = "i".repeat(128)
+    val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":"$atCap","result":{}}""")
+    assertEquals(JsonValue.JsonString(atCap), (parsed as McpResponse.Success).id)
+    val overCap = "i".repeat(129)
+    val bodies =
+        listOf(
+            """{"jsonrpc":"2.0","id":"$overCap","result":{}}""",
+            """{"jsonrpc":"2.0","id":"$overCap","error":{"code":-32601,"message":"x"}}""",
+        )
+    for (body in bodies) {
+        try {
+            McpJsonRpc.parseResponse(body)
+            throw AssertionError("accepted overlong string id reply")
+        } catch (expected: McpProtocolException) {
+            // Overlong string id is rejected.
+        }
     }
 }
