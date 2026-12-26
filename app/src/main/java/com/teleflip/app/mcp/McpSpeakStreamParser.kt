@@ -355,7 +355,7 @@ private class SpeakEnvelopeParser(
         var sawResultOrError = false
         var sawJsonrpc = false
         var sawId = false
-        forEachObjectEntry { key ->
+        forEachObjectEntry { key, _ ->
             when (key) {
                 // A present jsonrpc member must name exactly "2.0",
                 // mirroring parseResponse (slice 739): this envelope
@@ -467,8 +467,8 @@ private class SpeakEnvelopeParser(
         // value is read. Unknown members (data included) stay
         // tolerated once, as in parseResponse.
         val seenMembers = mutableSetOf<String>()
-        forEachObjectEntry { key ->
-            if (!seenMembers.add(key)) {
+        forEachObjectEntry { key, identity ->
+            if (!seenMembers.add(identity)) {
                 throw EnvelopeProtocolException("Server error repeats the $key member")
             }
             when (key) {
@@ -500,8 +500,8 @@ private class SpeakEnvelopeParser(
         // guards already have. Unknown members stay tolerated
         // once, as in parseResponse.
         val seenMembers = mutableSetOf<String>()
-        forEachObjectEntry { key ->
-            if (!seenMembers.add(key)) {
+        forEachObjectEntry { key, identity ->
+            if (!seenMembers.add(identity)) {
                 throw EnvelopeProtocolException("Server result repeats the $key member")
             }
             when (key) {
@@ -571,12 +571,12 @@ private class SpeakEnvelopeParser(
         // other envelope guards already have. Unknown members
         // stay tolerated once, as in parseResponse.
         val seenMembers = mutableSetOf<String>()
-        forEachObjectEntry { key ->
-            if (!seenMembers.add(key)) {
+        forEachObjectEntry { key, identity ->
+            if (!seenMembers.add(identity)) {
                 throw EnvelopeProtocolException("Server content block repeats the $key member")
             }
             when {
-                key == "type" && source.peek() == '"'.code -> blockType = readSmallString()
+                key == "type" && source.peek() == '"'.code -> blockType = readSmallString().text
                 key == "text" && source.peek() == '"'.code && (blockType == null || blockType == "text") -> {
                     sawTextInBlock = true
                     readSpeakTextValue(state)
@@ -632,8 +632,8 @@ private class SpeakEnvelopeParser(
         // ordering caveat the envelope guards already have.
         // Unknown members stay tolerated once.
         val seenMembers = mutableSetOf<String>()
-        forEachObjectEntry { key ->
-            if (!seenMembers.add(key)) {
+        forEachObjectEntry { key, identity ->
+            if (!seenMembers.add(identity)) {
                 throw ToolResultProtocolException("Speech result repeats the $key member")
             }
             when (key) {
@@ -645,7 +645,7 @@ private class SpeakEnvelopeParser(
                         skipValue(1)
                     }
                 }
-                "mime_type" -> mimeType = readOptionalString(1)
+                "mime_type" -> mimeType = readOptionalMimeType()
                 "duration_seconds" -> durationSeconds = readOptionalNumber()
                 else -> skipValue(1)
             }
@@ -656,7 +656,7 @@ private class SpeakEnvelopeParser(
         return SpeakStreamResponse.Audio(mimeType, durationSeconds)
     }
 
-    private inline fun forEachObjectEntry(onEntry: (String) -> Unit) {
+    private inline fun forEachObjectEntry(onEntry: (String, String) -> Unit) {
         skipWhitespaceChars(source)
         if (consume('}')) return
         while (true) {
@@ -665,7 +665,7 @@ private class SpeakEnvelopeParser(
             skipWhitespaceChars(source)
             if (!consume(':')) throwParseError("Expected ':' in JSON object")
             skipWhitespaceChars(source)
-            onEntry(key)
+            onEntry(key.text, key.identity)
             skipWhitespaceChars(source)
             if (consume('}')) return
             if (!consume(',')) throwParseError("Expected ',' or '}' in JSON object")
@@ -677,7 +677,20 @@ private class SpeakEnvelopeParser(
             skipValue(depth)
             return null
         }
-        return readSmallString()
+        return readSmallString().text
+    }
+
+    // A mime type past the small-string cap is not the type
+    // the server sent: the truncated prefix read as a real
+    // type here, where a non-string already reads as absent.
+    // Drop it like an unshowable duration; audio unaffected.
+    private fun readOptionalMimeType(): String? {
+        if (source.peek() != '"'.code) {
+            skipValue(1)
+            return null
+        }
+        val mime = readSmallString()
+        return if (mime.truncated) null else mime.text
     }
 
     private fun decodeAudioBase64String() {
@@ -701,18 +714,23 @@ private class SpeakEnvelopeParser(
         return parseDurationSeconds(readNumberRaw())
     }
 
-    private fun readSmallString(): String {
+    // The kept text is capped, but a member name's identity
+    // is not: duplicate checks judged the truncated prefix,
+    // so distinct long unknown names sharing their first
+    // MAX_SMALL_STRING_CHARS read as a repeat and a valid
+    // reply was rejected. Identity carries the full length
+    // and two hashes of every char, so only a real repeat
+    // collides; known names are short and match on text.
+    private fun readSmallString(): SmallString {
         if (!consume('"')) throwParseError("Expected a string in JSON")
         val unescape = JsonStringUnescapeCharSource(source, isInner = isInner)
-        val sb = StringBuilder()
+        val accumulator = SmallStringAccumulator()
         while (true) {
             val ch = unescape.read()
             if (ch == -1) break
-            if (sb.length < MAX_SMALL_STRING_CHARS) {
-                sb.append(ch.toChar())
-            }
+            accumulator.append(ch.toChar())
         }
-        return sb.toString()
+        return accumulator.finish()
     }
 
     // Strict JSON number grammar (RFC 8259 section 6),
@@ -826,7 +844,7 @@ private class SpeakEnvelopeParser(
         while (true) {
             skipWhitespaceChars(source)
             val key = readSmallString()
-            if (!seenMembers.add(key)) {
+            if (!seenMembers.add(key.identity)) {
                 throwParseError("Duplicate member in JSON object")
             }
             skipWhitespaceChars(source)
@@ -877,12 +895,43 @@ private class SpeakEnvelopeParser(
     }
 }
 
+private class SmallString(
+    val text: String,
+    val identity: String,
+    val truncated: Boolean,
+)
+
+private class SmallStringAccumulator {
+    private val sb = StringBuilder()
+    private var length = 0
+    private var fnvHash = FNV_OFFSET_BASIS
+    private var polyHash = POLY_HASH_SEED
+
+    fun append(ch: Char) {
+        length++
+        fnvHash = (fnvHash xor ch.code.toLong()) * FNV_PRIME
+        polyHash = polyHash * POLY_HASH_MULTIPLIER + ch.code
+        if (sb.length < MAX_SMALL_STRING_CHARS) sb.append(ch)
+    }
+
+    fun finish(): SmallString {
+        val text = sb.toString()
+        val truncated = length > MAX_SMALL_STRING_CHARS
+        val identity = if (truncated) "$text\u0000$length:$fnvHash:$polyHash" else text
+        return SmallString(text, identity, truncated)
+    }
+}
+
 private const val STREAM_BYTE_BUFFER_SIZE = 16 * 1024
 private const val STREAM_CHAR_BUFFER_SIZE = 8 * 1024
 private const val MAX_STREAM_JSON_DEPTH = 64
 private const val MAX_STREAM_NUMBER_LENGTH = 64
 private const val MAX_ERROR_TEXT_CHARS = 4096
 private const val MAX_SMALL_STRING_CHARS = 1024
+private const val FNV_OFFSET_BASIS = -3750763034362895579L
+private const val FNV_PRIME = 1099511628211L
+private const val POLY_HASH_SEED = 7L
+private const val POLY_HASH_MULTIPLIER = 31L
 private const val CONTROL_CHAR_LIMIT = 0x20
 private const val HEX_DIGITS = 4
 private const val NO_CHAR = -2

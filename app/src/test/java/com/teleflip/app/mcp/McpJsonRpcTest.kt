@@ -652,6 +652,7 @@ class McpJsonRpcTest {
         )
         assertSpeakBoundaryIdAccepted()
         assertSpeakPairedSurrogateAccepted()
+        assertSpeakLongMemberNamesAndMime()
         // Sibling objects inside a skipped value may reuse a
         // member name; only repeats within one object fail.
         assertEquals(
@@ -868,6 +869,49 @@ private fun assertUnshowableDurationsDropped() {
         val out = ByteArrayOutputStream()
         val response = parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out)
         assertEquals("duration $bad", SpeakStreamResponse.Audio(null, null), response)
+        assertEquals(4, out.size())
+    }
+}
+
+// Member names are judged whole, not by their first 1024 chars:
+// distinct long unknown names sharing that prefix are not repeats,
+// an exact long repeat still is, and a mime_type past the cap
+// reads as absent instead of a truncated type. Top-level for
+// detekt LargeClass headroom.
+private fun assertSpeakLongMemberNamesAndMime() {
+    val prefix = "x".repeat(1024)
+    val distinct =
+        """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found",""" +
+            """"${prefix}a":1,"${prefix}b":2,"data":{"${prefix}a":1,"${prefix}b":2}}}"""
+    assertEquals(
+        SpeakStreamResponse.RpcError(-32601, "Method not found"),
+        parseSpeakStreamResponse(ByteArrayInputStream(distinct.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+    )
+    val repeated =
+        """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found",""" +
+            """"${prefix}a":1,"${prefix}a":2}}"""
+    assertEquals(
+        SpeakStreamResponse.UnreadableReply,
+        parseSpeakStreamResponse(ByteArrayInputStream(repeated.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+    )
+    val innerDistinct = """{"${prefix}a":1,"${prefix}b":2,"audio_base64":"UklGRg=="}"""
+    val distinctBody =
+        """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"${McpJsonRpc.jsonEscape(innerDistinct)}"}]}}"""
+    val distinctOut = ByteArrayOutputStream()
+    assertEquals(
+        SpeakStreamResponse.Audio(null, null),
+        parseSpeakStreamResponse(ByteArrayInputStream(distinctBody.toByteArray(Charsets.UTF_8)), distinctOut),
+    )
+    assertEquals(4, distinctOut.size())
+    for ((mime, expected) in listOf("m".repeat(1024) to "m".repeat(1024), "m".repeat(1025) to null)) {
+        val inner = """{"audio_base64":"UklGRg==","mime_type":"$mime"}"""
+        val body =
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"${McpJsonRpc.jsonEscape(inner)}"}]}}"""
+        val out = ByteArrayOutputStream()
+        assertEquals(
+            SpeakStreamResponse.Audio(expected, null),
+            parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out),
+        )
         assertEquals(4, out.size())
     }
 }
