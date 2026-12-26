@@ -849,10 +849,18 @@ class UpdateDispatchFlow(
                 // and the auth error mapping below never ran — 2FA/login
                 // errors never reached the auth screen, CI 730.)
                 clearLoadInFlight()
-                clearAuthTimeoutSafeguard()
-                setAuthQueryInProgress(false)
                 val err = obj as TdApi.Error
                 val msg = err.message ?: ""
+                // Dec 26 2026 login wedge: this 400 means TDLib
+                // still holds the earlier authorization query, so
+                // it must not clear the in-flight guard or its
+                // timeout — that would re-invite the retry loop
+                // AuthFlow's latched guard exists to prevent. The
+                // pending query's own answer clears both.
+                if (!msg.contains("another authorization query has started", ignoreCase = true)) {
+                    clearAuthTimeoutSafeguard()
+                    setAuthQueryInProgress(false)
+                }
                 val userMsg = TdlibErrorPolicy.formatUserError(err.code, err.message)
                 // Expected user-facing errors (no admin rights, no
                 // write access, stale target, rate limit) are not

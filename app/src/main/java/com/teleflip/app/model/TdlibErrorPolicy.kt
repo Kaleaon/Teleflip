@@ -44,6 +44,13 @@ object TdlibErrorPolicy {
             // share a formatUserError mapping below).
             "user_banned_in_channel",
             "user_kicked",
+            // Dec 26 2026, 1.2.3 login wedge: retries after the
+            // 15 s auth timeout each filed an ERROR report for
+            // this 400 while TDLib still held the first query.
+            // AuthFlow now latches its guard so the retry is
+            // never issued; if the answer still arrives (race),
+            // it is expected noise, not a bug report.
+            "another authorization query has started",
             "chat not found",
             "message not found",
             "user not found",
@@ -135,6 +142,8 @@ object TdlibErrorPolicy {
                 "2-step verification password is required.",
             listOf("AUTH_RESTART") to
                 "Login session timed out. Please try again.",
+            listOf("ANOTHER AUTHORIZATION QUERY HAS STARTED") to
+                "Another login request is already in progress. Please wait for it to finish.",
             // Rate limits (slow mode; flood wait handled separately with duration)
             listOf("SLOWMODE_WAIT") to
                 "Slow mode is active in this chat. Wait before sending again.",

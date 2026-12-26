@@ -50,9 +50,27 @@ class AuthFlow(
             scope.launch {
                 delay(15_000L)
                 if (isAuthQueryInProgress) {
-                    com.teleflip.app.report.AdbReporter.reportError(tag, "Auth query timed out after 15 seconds")
-                    isAuthQueryInProgress = false
-                    val timeoutMsg = "Request timed out after 15 seconds. Please try again."
+                    // Dec 26 2026 login wedge (1.2.3, F-03L): this
+                    // timeout used to clear the in-flight guard, but
+                    // TDLib still held the authorization query while
+                    // the connection sat at Connecting, so every
+                    // retry the UI invited was rejected with 400
+                    // "Another authorization query has started" and
+                    // filed its own bug report. The app cannot
+                    // cancel a pending TDLib auth query, so keep
+                    // the guard latched until TDLib actually
+                    // answers: the result handler, an auth-state
+                    // change, and the client lifecycle all clear
+                    // it. Retries stay ignored (reportInfo only)
+                    // instead of becoming guaranteed 400s.
+                    com.teleflip.app.report.AdbReporter.reportWarning(
+                        tag,
+                        "Auth query still pending after 15 seconds; keeping in-flight guard latched until TDLib answers",
+                    )
+                    val timeoutMsg =
+                        "Still waiting for Telegram (connection: ${connectionState.value}). " +
+                            "Your earlier login request is still pending and retrying now would be rejected, " +
+                            "so please wait. If it never finishes, close and reopen TeleFlip."
                     when (val curr = authState.value) {
                         is AuthState.WaitPhoneNumber -> authState.value = curr.copy(errorMessage = timeoutMsg)
                         is AuthState.WaitOtherDeviceConfirmation -> authState.value = curr.copy(errorMessage = timeoutMsg)

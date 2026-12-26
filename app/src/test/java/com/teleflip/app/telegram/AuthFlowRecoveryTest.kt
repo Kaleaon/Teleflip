@@ -7,12 +7,16 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthFlowRecoveryTest {
@@ -144,11 +148,11 @@ class AuthFlowRecoveryTest {
             advanceTimeBy(1L)
             runCurrent()
 
-            assertFalse("Timeout should clear isAuthQueryInProgress", flow.isAuthQueryInProgress)
+            assertTrue("Timeout must keep the guard latched while TDLib holds the query", flow.isAuthQueryInProgress)
             val timedOut = authState.value as? AuthState.WaitPasswordRecoveryCode
             assertTrue("Should remain in WaitPasswordRecoveryCode on timeout", timedOut != null)
             assertEquals("a***@example.com", timedOut!!.recoveryEmailPattern)
-            assertTrue(timedOut.errorMessage?.contains("timed out") == true)
+            assertTrue(timedOut.errorMessage?.contains("still pending") == true)
             assertEquals(1, failoverCount)
         }
 
@@ -170,10 +174,10 @@ class AuthFlowRecoveryTest {
             advanceTimeBy(15_000L)
             runCurrent()
 
-            assertFalse(flow.isAuthQueryInProgress)
+            assertTrue("Timeout must keep the guard latched while TDLib holds the query", flow.isAuthQueryInProgress)
             val timedOut = authState.value as? AuthState.WaitPasswordRecoveryCode
             assertTrue(timedOut != null)
-            assertTrue(timedOut!!.errorMessage?.contains("timed out") == true)
+            assertTrue(timedOut!!.errorMessage?.contains("still pending") == true)
             assertEquals(1, failoverCount)
         }
 
@@ -195,10 +199,10 @@ class AuthFlowRecoveryTest {
             advanceTimeBy(15_000L)
             runCurrent()
 
-            assertFalse(flow.isAuthQueryInProgress)
+            assertTrue("Timeout must keep the guard latched while TDLib holds the query", flow.isAuthQueryInProgress)
             val timedOut = authState.value as? AuthState.WaitPasswordRecoveryCode
             assertTrue(timedOut != null)
-            assertTrue(timedOut!!.errorMessage?.contains("timed out") == true)
+            assertTrue(timedOut!!.errorMessage?.contains("still pending") == true)
             assertEquals(1, failoverCount)
         }
 
@@ -223,5 +227,39 @@ class AuthFlowRecoveryTest {
 
             assertTrue("Old timeout must not fire after clearAuthTimeoutSafeguard()", flow.isAuthQueryInProgress)
             assertNull((authState.value as AuthState.WaitPasswordRecoveryCode).errorMessage)
+        }
+
+    @Test
+    fun timeoutThenRetryDoesNotIssueSecondAuthQuery() =
+        runTest {
+            // Dec 26 2026 login wedge: after the 15 s timeout the
+            // guard cleared while TDLib still held the QR query,
+            // so each retry drew a 400 "Another authorization
+            // query has started" and filed a bug report. The
+            // guard now stays latched, so retries are ignored
+            // locally and no second query is ever issued.
+            val client = mock(Client::class.java)
+            val (flow, authState) =
+                createAuthFlow(
+                    scope = this,
+                    initialState = AuthState.WaitPhoneNumber(),
+                    client = client,
+                    connectionState = "Connecting...",
+                )
+
+            flow.requestQrCodeLogin()
+            assertTrue(flow.isAuthQueryInProgress)
+
+            advanceTimeBy(15_000L)
+            runCurrent()
+            assertTrue("Guard stays latched after timeout", flow.isAuthQueryInProgress)
+            val waiting = authState.value as? AuthState.WaitPhoneNumber
+            assertTrue(waiting?.errorMessage?.contains("still pending") == true)
+            assertTrue(waiting?.errorMessage?.contains("Connecting...") == true)
+
+            flow.requestQrCodeLogin()
+            flow.checkCode("12345")
+
+            verify(client, times(1)).send(any(TdApi.Function::class.java), any(Client.ResultHandler::class.java))
         }
 }

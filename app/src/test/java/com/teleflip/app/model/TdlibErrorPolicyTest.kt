@@ -99,6 +99,21 @@ class TdlibErrorPolicyTest {
     }
 
     @Test
+    fun anotherAuthorizationQueryIsExpectedAndNotReported() {
+        // Dec 26 2026 login wedge: each retry after the auth
+        // timeout filed an ERROR report for this 400. Expected
+        // user-facing answer now; the login screen shows the
+        // plain-language form, no bug report.
+        val kind = TdlibErrorPolicy.classify(400, "Another authorization query has started")
+        assertEquals(TdlibErrorPolicy.Kind.EXPECTED_USER, kind)
+        assertFalse(TdlibErrorPolicy.shouldReport(kind))
+        assertEquals(
+            "Another login request is already in progress. Please wait for it to finish.",
+            TdlibErrorPolicy.formatUserError(400, "Another authorization query has started"),
+        )
+    }
+
+    @Test
     fun rateLimitsAreExpected() {
         assertEquals(
             TdlibErrorPolicy.Kind.EXPECTED_USER,
