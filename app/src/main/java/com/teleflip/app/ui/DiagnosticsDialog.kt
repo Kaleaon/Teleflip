@@ -90,10 +90,6 @@ class DiagnosticsDialog
             super.onStop()
         }
 
-        override fun onBackPressed() {
-            dismiss()
-        }
-
         private companion object {
             const val MAX_LOG_LINES = 30
             const val LOADING_LOGS_TEXT = "Loading logs..."

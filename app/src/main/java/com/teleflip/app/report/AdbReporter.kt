@@ -481,35 +481,6 @@ object AdbReporter {
         }
 
     /**
-     * Drops the reports whose ids are in [ids] — the ones Joe confirmed
-     * were sent. True when there was no queue to drop from. Never throws.
-     */
-    @JvmStatic
-    fun removeReports(ids: Set<String>): Boolean =
-        try {
-            reportQueue?.remove(ids) ?: true
-        } catch (_: Exception) {
-            false
-        } catch (_: OutOfMemoryError) {
-            // An Error, not an Exception: uncaught, it killed
-            // the app from the reporter thread (Dec 12, 2026).
-            false
-        }
-
-    /** Drops every queued report. Never throws. */
-    @JvmStatic
-    fun clearQueuedReports(): Boolean =
-        try {
-            reportQueue?.clear() ?: true
-        } catch (_: Exception) {
-            false
-        } catch (_: OutOfMemoryError) {
-            // An Error, not an Exception: uncaught, it killed
-            // the app from the reporter thread (Dec 12, 2026).
-            false
-        }
-
-    /**
      * After-capture flush trigger (spec §6 step 3): [reportError] and
      * [reportCrash] run this right after enqueueing, so a captured
      * report goes out on the next flush without waiting for a launch
