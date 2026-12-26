@@ -427,16 +427,20 @@ object ChatExportEngine {
         return ExportedFile(file.name, file.parent ?: "", file)
     }
 
+    /**
+     * Legacy API 26–28 public export directory lookup (fallback for [writeExportFile]).
+     * API 29+ exports stream directly through [MediaStoreSaver.writeStream].
+     */
     fun getExportDirectory(context: Context): File {
         val documentsDir =
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            com.teleflip.app.storage.LegacyPublicStorage.publicDirectory(Environment.DIRECTORY_DOCUMENTS)
                 ?: context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
         val exportDir = File(documentsDir, "TeleFlip_Exports")
         if (!exportDir.exists()) {
             val created = exportDir.mkdirs()
             if (!created) {
                 val downloadsDir =
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    com.teleflip.app.storage.LegacyPublicStorage.publicDirectory(Environment.DIRECTORY_DOWNLOADS)
                         ?: context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
                         ?: context.filesDir
                 val fallbackDir = File(downloadsDir, "TeleFlip_Exports")
