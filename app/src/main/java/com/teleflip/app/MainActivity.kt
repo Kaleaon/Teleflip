@@ -2928,6 +2928,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     SettingsRenderActionsB(
                         rebuildProfileFocusChain = { rebuildProfileFocusChain(it) },
                         showMcpTestDialog = { showMcpTestDialog() },
+                        ensureMcpControlHostRegistered = { ensureMcpControlHostRegistered() },
                     ),
             )
         }
@@ -4265,10 +4266,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
         ThemeApplier.applyTheme(this)
         super.onCreate(savedInstanceState)
         activityCreateFlow.onCreate()
-        // MCP controls (Joe, Dec 18 2026): an agent Joe pasted the
-        // connection block to may read status and navigate in-app.
-        // No message reading/sending, nothing outside TeleFlip.
-        com.teleflip.app.mcp.control.McpControl.registerHost(mcpControlHost)
+        // MCP controls (Joe, Dec 18 2026): defer host registration until
+        // MCP controls are active so normal launches allocate zero MCP
+        // threads or caches; re-register across Activity recreation when
+        // already enabled.
+        if (com.teleflip.app.mcp.control.McpControlState.isActive && com.teleflip.app.mcp.control.McpControl.enabled) {
+            ensureMcpControlHostRegistered()
+        }
     }
 
     private fun handleInitialNotificationTargets(): Boolean = intentTargetFlow.handleInitialNotificationTargets()
@@ -4318,9 +4322,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
     }
 
     override fun onDestroy() {
-        com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
-        if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
-            com.teleflip.app.mcp.control.McpControl.disable()
+        if (mcpControlHostRegistered || com.teleflip.app.mcp.control.McpControlState.isActive) {
+            if (mcpControlHostRegistered) {
+                com.teleflip.app.mcp.control.McpControl.unregisterHost(mcpControlHost)
+                mcpControlHostRegistered = false
+            }
+            if (isFinishing && com.teleflip.app.mcp.control.McpControl.enabled) {
+                com.teleflip.app.mcp.control.McpControl.disable()
+            }
         }
         if (paidMessageSendCoordinatorLazy.isInitialized()) {
             paidMessageSendCoordinator.clear()
@@ -4329,7 +4338,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
         lifecycleFlow.onDestroy()
     }
 
-    private val mcpControlHost =
+    private var mcpControlHostRegistered = false
+
+    private val mcpControlHost: com.teleflip.app.mcp.control.McpControl.Host by lazy {
         object : com.teleflip.app.mcp.control.McpControl.Host {
             override fun screenName(): String = currentScreen.name
 
@@ -4350,6 +4361,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     else -> false
                 }
         }
+    }
+
+    private fun ensureMcpControlHostRegistered() {
+        com.teleflip.app.mcp.control.McpControl.registerHost(mcpControlHost)
+        mcpControlHostRegistered = true
+    }
 
     // CODE-01 slice 66: the Telegram-state collectors live in
     // ui/TelegramStateFlow; this delegating stub keeps the
