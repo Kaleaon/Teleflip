@@ -17,7 +17,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.CoroutineContext
 
@@ -29,6 +32,8 @@ class PasscodeManagerTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         CredentialStore.wrappingKeyProviderForTesting = null
+        CredentialStore.ioDispatcher = Dispatchers.IO
+        CredentialStore.timeProviderForTesting = System::currentTimeMillis
         CredentialStore.clearCacheForTesting()
         PasscodeManager.defaultDispatcher = Dispatchers.Default
         PasscodeManager.ioDispatcher = Dispatchers.IO
@@ -38,6 +43,8 @@ class PasscodeManagerTest {
     @After
     fun tearDown() {
         CredentialStore.wrappingKeyProviderForTesting = null
+        CredentialStore.ioDispatcher = Dispatchers.IO
+        CredentialStore.timeProviderForTesting = System::currentTimeMillis
         CredentialStore.clearCacheForTesting()
         PasscodeManager.defaultDispatcher = Dispatchers.Default
         PasscodeManager.ioDispatcher = Dispatchers.IO
@@ -288,8 +295,26 @@ class PasscodeManagerTest {
         PasscodeManager.lock()
         CredentialStore.clearCacheForTesting()
 
-        // First read after cold cache performs one wrapping-key lookup and one AES-GCM unwrap.
+        val queuedTasks = mutableListOf<Runnable>()
+        PasscodeManager.ioDispatcher =
+            object : CoroutineDispatcher() {
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    queuedTasks.add(block)
+                }
+            }
+
+        // Cold checks must not perform synchronous Keystore lookups or AES-GCM unwraps on caller thread.
         assertTrue(PasscodeManager.isLocked(context))
+        assertTrue(PasscodeManager.isEnabled(context))
+        assertEquals(0, CredentialStore.wrappingKeyLookupCountForTesting.get())
+        assertEquals(0, CredentialStore.unwrapCountForTesting.get())
+        assertEquals("Concurrent cold checks should schedule only one async pre-warm", 1, queuedTasks.size)
+
+        // Running the queued pre-warm performs one lookup and one unwrap.
+        queuedTasks.removeAt(0).run()
         assertEquals(1, CredentialStore.wrappingKeyLookupCountForTesting.get())
         assertEquals(1, CredentialStore.unwrapCountForTesting.get())
 
@@ -299,6 +324,44 @@ class PasscodeManagerTest {
             assertTrue(PasscodeManager.isEnabled(context))
         }
         assertEquals(1, CredentialStore.wrappingKeyLookupCountForTesting.get())
+        assertEquals(1, CredentialStore.unwrapCountForTesting.get())
+        assertTrue("Warm checks should not schedule additional pre-warms", queuedTasks.isEmpty())
+    }
+
+    @Test
+    fun testColdIsEnabledAndIsLockedPrewarmOnIoDispatcherOffCallerThread() {
+        val key = SecretKeySpec(ByteArray(16) { 0x1E.toByte() }, "AES")
+        CredentialStore.wrappingKeyProviderForTesting = { key }
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+        CredentialStore.clearCacheForTesting()
+
+        val callerThreadName = Thread.currentThread().name
+        val ioRanOffCaller = AtomicBoolean(false)
+        val warmDone = CountDownLatch(1)
+        PasscodeManager.ioDispatcher =
+            object : CoroutineDispatcher() {
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    Dispatchers.IO.dispatch(context) {
+                        if (Thread.currentThread().name != callerThreadName) {
+                            ioRanOffCaller.set(true)
+                        }
+                        try {
+                            block.run()
+                        } finally {
+                            warmDone.countDown()
+                        }
+                    }
+                }
+            }
+
+        assertTrue(PasscodeManager.isEnabled(context))
+        assertTrue(PasscodeManager.isLocked(context))
+        assertTrue("Async pre-warm should finish on ioDispatcher", warmDone.await(5, TimeUnit.SECONDS))
+        assertTrue("Pre-warm should run off the caller thread", ioRanOffCaller.get())
         assertEquals(1, CredentialStore.unwrapCountForTesting.get())
     }
 
@@ -336,14 +399,87 @@ class PasscodeManagerTest {
         assertNull(CredentialStore.getPasscodeHash(context))
         assertEquals(0, CredentialStore.unwrapCountForTesting.get())
 
-        // KeyLost invalidates cached wrapping key and credential entry so recovery works when key returns.
+        // KeyLost caches bounded cooldown state so repeated reads do not retry Keystore IPC on every call.
+        val nowMs = AtomicLong(1_000_000L)
+        CredentialStore.timeProviderForTesting = { nowMs.get() }
         CredentialStore.setPasscodeHash(context, "stored-hash-2")
         CredentialStore.clearCacheForTesting()
         CredentialStore.wrappingKeyProviderForTesting = { wrongKey }
         assertNull(CredentialStore.getPasscodeHash(context))
+        assertEquals(1, CredentialStore.wrappingKeyLookupCountForTesting.get())
+        assertEquals(1, CredentialStore.unwrapCountForTesting.get())
 
+        // Repeated reads during cooldown skip Keystore IPC.
+        repeat(10) {
+            assertNull(CredentialStore.getPasscodeHash(context))
+        }
+        assertEquals(1, CredentialStore.wrappingKeyLookupCountForTesting.get())
+        assertEquals(1, CredentialStore.unwrapCountForTesting.get())
+
+        // After cooldown expires, recovery works when the primary key returns.
+        nowMs.addAndGet(CredentialStore.KEY_LOST_RETRY_COOLDOWN_MS)
         CredentialStore.wrappingKeyProviderForTesting = { primaryKey }
         assertEquals("stored-hash-2", CredentialStore.getPasscodeHash(context))
+        assertEquals(2, CredentialStore.unwrapCountForTesting.get())
+
+        // KeyLost state is cleared immediately by a new write even within cooldown.
+        CredentialStore.clearCacheForTesting()
+        CredentialStore.wrappingKeyProviderForTesting = { wrongKey }
+        assertNull(CredentialStore.getPasscodeHash(context))
+        CredentialStore.wrappingKeyProviderForTesting = { primaryKey }
+        CredentialStore.setPasscodeHash(context, "stored-hash-3")
+        assertEquals("stored-hash-3", CredentialStore.getPasscodeHash(context))
+    }
+
+    @Test
+    fun testKeyLostFromAsyncPrewarmDisablesLockAndBoundsRetries() {
+        val primaryKey = SecretKeySpec(ByteArray(16) { 0x22.toByte() }, "AES")
+        val wrongKey = SecretKeySpec(ByteArray(16) { 0x33.toByte() }, "AES")
+        val nowMs = AtomicLong(2_000_000L)
+        CredentialStore.timeProviderForTesting = { nowMs.get() }
+        CredentialStore.wrappingKeyProviderForTesting = { primaryKey }
+        PasscodeManager.setPasscode(context, "1234")
+        PasscodeManager.lock()
+        CredentialStore.clearCacheForTesting()
+
+        val queuedTasks = mutableListOf<Runnable>()
+        PasscodeManager.ioDispatcher =
+            object : CoroutineDispatcher() {
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    queuedTasks.add(block)
+                }
+            }
+
+        // Cold check before pre-warm completes treats app as locked without main-thread unwrap.
+        CredentialStore.wrappingKeyProviderForTesting = { wrongKey }
+        assertTrue(PasscodeManager.isLocked(context))
+        assertEquals(0, CredentialStore.unwrapCountForTesting.get())
+        assertEquals(1, queuedTasks.size)
+
+        // Pre-warm resolves KeyLost; subsequent checks read disabled with zero further unwraps during cooldown.
+        queuedTasks.removeAt(0).run()
+        assertEquals(1, CredentialStore.unwrapCountForTesting.get())
+        repeat(10) {
+            assertFalse(PasscodeManager.isEnabled(context))
+            assertFalse(PasscodeManager.isLocked(context))
+        }
+        assertEquals(1, CredentialStore.unwrapCountForTesting.get())
+        assertTrue(queuedTasks.isEmpty())
+
+        // After cooldown expires, non-blocking check schedules async recovery without blocking main thread.
+        nowMs.addAndGet(CredentialStore.KEY_LOST_RETRY_COOLDOWN_MS)
+        CredentialStore.wrappingKeyProviderForTesting = { primaryKey }
+        assertFalse(PasscodeManager.isLocked(context))
+        assertEquals(1, CredentialStore.unwrapCountForTesting.get())
+        assertEquals(1, queuedTasks.size)
+
+        queuedTasks.removeAt(0).run()
+        assertTrue(PasscodeManager.isEnabled(context))
+        assertTrue(PasscodeManager.isLocked(context))
+        assertEquals(2, CredentialStore.unwrapCountForTesting.get())
     }
 
     @Test
@@ -397,19 +533,19 @@ class PasscodeManagerTest {
         PasscodeManager.setPasscode(context, "1357")
         PasscodeManager.lock()
 
-        // Measure 100 uncached isLocked checks (simulating pre-cache behavior).
+        // Measure 100 uncached getPasscodeHash reads (baseline synchronous unwrap cost).
         val uncachedStartNs = System.nanoTime()
         var uncachedUnwraps = 0
         repeat(100) {
             CredentialStore.clearCacheForTesting()
-            assertTrue(PasscodeManager.isLocked(context))
+            assertNotNull(CredentialStore.getPasscodeHash(context))
             uncachedUnwraps += CredentialStore.unwrapCountForTesting.get()
         }
         val uncachedMs = (System.nanoTime() - uncachedStartNs) / 1_000_000.0
 
         // Warm once, then measure 100 cached isLocked checks.
         CredentialStore.clearCacheForTesting()
-        assertTrue(PasscodeManager.isLocked(context))
+        assertNotNull(CredentialStore.getPasscodeHash(context))
         val unwrapsAfterWarm = CredentialStore.unwrapCountForTesting.get()
         val warmStartNs = System.nanoTime()
         repeat(100) {
