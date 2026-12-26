@@ -100,7 +100,8 @@
                 app:inputHint="First name"
                 app:inputType="text"
                 app:inputSingleLine="true"
-                app:inputMaxLines="1" />
+                app:inputMaxLines="1"
+                app:inputAutofillHint="givenName" />
 
             <com.teleflip.app.ui.LabeledInputView
                 android:id="@+id/liv_register_last_name"
@@ -111,7 +112,8 @@
                 app:inputHint="Last name (optional)"
                 app:inputType="text"
                 app:inputSingleLine="true"
-                app:inputMaxLines="1" />
+                app:inputMaxLines="1"
+                app:inputAutofillHint="familyName" />
 
             <TextView
                 android:id="@+id/tv_register_terms"

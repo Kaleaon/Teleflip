@@ -215,6 +215,7 @@ class LoginRenderFlow(
                     liv.visibility = View.VISIBLE
                     liv.labelText = "Phone Number (with +country code):"
                     liv.modeView.visibility = View.GONE
+                    liv.setAutofillPurpose(AutofillPurpose.PHONE)
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -230,7 +231,10 @@ class LoginRenderFlow(
                 actionsA.setupLoginCountryPicker(btnCountry, btnUseSim, btnSubmit, tvStatus, state)
             }
             is AuthState.WaitOtherDeviceConfirmation -> {
-                livLoginInput?.visibility = View.GONE
+                livLoginInput?.let { liv ->
+                    liv.visibility = View.GONE
+                    liv.setAutofillPurpose(null)
+                }
                 layoutQrContainer?.visibility = View.VISIBLE
                 btnSubmit.visibility = View.GONE
                 btnUseSim?.visibility = View.GONE
@@ -273,6 +277,7 @@ class LoginRenderFlow(
                     liv.visibility = View.VISIBLE
                     liv.labelText = "2-Step Verification Password:"
                     liv.modeView.visibility = View.VISIBLE
+                    liv.setAutofillPurpose(AutofillPurpose.PASSWORD)
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -317,6 +322,7 @@ class LoginRenderFlow(
                     liv.visibility = View.VISIBLE
                     liv.labelText = "Email Recovery Code (numbers only):"
                     liv.modeView.visibility = View.GONE
+                    liv.setAutofillPurpose(AutofillPurpose.EMAIL_OTP)
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -363,7 +369,10 @@ class LoginRenderFlow(
                 actionsA.configureRegistrationLoginViews(view, state)
             }
             is AuthState.Error -> {
-                livLoginInput?.visibility = View.VISIBLE
+                livLoginInput?.let { liv ->
+                    liv.visibility = View.VISIBLE
+                    liv.setAutofillPurpose(null)
+                }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
                 btnQrLogin?.visibility = View.GONE
@@ -611,6 +620,7 @@ class LoginRenderFlow(
             liv.visibility = View.VISIBLE
             liv.labelText = "Email Address:"
             liv.modeView.visibility = View.VISIBLE
+            liv.setAutofillPurpose(AutofillPurpose.EMAIL_ADDRESS)
         }
         view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
         btnSubmit.visibility = View.VISIBLE
@@ -655,6 +665,7 @@ class LoginRenderFlow(
             liv.visibility = View.VISIBLE
             liv.labelText = "Email Verification Code (numbers only):"
             liv.modeView.visibility = View.GONE
+            liv.setAutofillPurpose(AutofillPurpose.EMAIL_OTP)
         }
         view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
         btnSubmit.visibility = View.VISIBLE

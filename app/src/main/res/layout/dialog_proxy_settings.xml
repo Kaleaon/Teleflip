@@ -155,7 +155,8 @@
                     app:inputLabel="Username (Optional):"
                     app:inputHint="Username"
                     app:inputType="text"
-                    app:inputSingleLine="true" />
+                    app:inputSingleLine="true"
+                    app:inputAutofillHint="username" />
 
                 <com.teleflip.app.ui.LabeledInputView
                     android:id="@+id/liv_proxy_password"
@@ -167,7 +168,8 @@
                     app:inputLabel="Password (Optional):"
                     app:inputHint="Password"
                     app:inputType="password"
-                    app:inputSingleLine="true" />
+                    app:inputSingleLine="true"
+                    app:inputAutofillHint="password" />
 
             </LinearLayout>
 
