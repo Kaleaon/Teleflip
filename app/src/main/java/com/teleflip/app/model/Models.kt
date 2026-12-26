@@ -1396,6 +1396,10 @@ data class ChatModel(
     // render, so plain membership stays silent.
     // Display only.
     val myRoleState: Int = 0,
+    // Live group/channel membership from TdApi.Supergroup.status or
+    // TdApi.BasicGroup.status (false when Left or Restricted with
+    // isMember == false). Defaults to true for joined chats.
+    val isMember: Boolean = true,
     // Slice 516: when Joe's own plain
     // membership ends, from TdApi
     // .ChatMemberStatusMember

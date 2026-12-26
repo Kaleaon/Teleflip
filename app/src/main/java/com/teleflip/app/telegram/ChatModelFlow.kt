@@ -316,6 +316,7 @@ class ChatModelFlow(
                 pendingRatingDate = existingModel?.pendingRatingDate ?: 0, hasUserNote = existingModel?.hasUserNote ?: false,
                 ratingProgressPercent = existingModel?.ratingProgressPercent ?: 0,
                 myRoleState = existingModel?.myRoleState ?: 0, myMemberUntilDate = existingModel?.myMemberUntilDate ?: 0,
+                isMember = existingModel?.isMember ?: true,
                 ratingAtMaximumLevel = existingModel?.ratingAtMaximumLevel ?: false,
                 basicGroupState = existingModel?.basicGroupState ?: 0, botInfoState = existingModel?.botInfoState ?: 0,
                 publicUsername = existingModel?.publicUsername ?: "", hasCollectibleUsername = existingModel?.hasCollectibleUsername ?: false,

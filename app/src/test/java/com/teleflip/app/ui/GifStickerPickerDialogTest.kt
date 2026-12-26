@@ -565,8 +565,8 @@ class GifStickerPickerDialogTest {
         @Suppress("UNCHECKED_CAST")
         val options = optionsField.get(latestDialog) as List<MenuOption>
 
-        // Attach menu renamed the entry from "Open GIFs" to "Send GIF".
-        val openGifsOption = options.find { it.title.contains("Send GIF", ignoreCase = true) }
+        // Attach menu consolidated GIF and Sticker entry into "Send Sticker / GIF".
+        val openGifsOption = options.find { it.title.contains("Send Sticker / GIF", ignoreCase = true) }
         assertNotNull("Attach options menu must contain an option to open gifs", openGifsOption)
 
         openGifsOption?.action?.invoke()

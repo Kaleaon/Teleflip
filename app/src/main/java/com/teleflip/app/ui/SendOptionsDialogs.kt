@@ -386,7 +386,7 @@ class SendOptionsDialogs(
             }
         val caption = host.draftText().trim()
         val loadingOption = MenuOption(2, "⏳ Loading recent videos...") {}
-        val dialog = OptionsMenuDialog(activity, "Send Video or GIF", listOf(browseOption, loadingOption))
+        val dialog = OptionsMenuDialog(activity, "Send Video", listOf(browseOption, loadingOption))
         var scanJob: Job? = null
         dialog.setOnDismissListener { scanJob?.cancel() }
         dialog.show()

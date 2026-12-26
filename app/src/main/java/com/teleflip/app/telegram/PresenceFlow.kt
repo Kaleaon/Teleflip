@@ -143,7 +143,7 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
-                myRoleState, MemberUntilLabel.untilOf(supergroup.status),
+                myRoleState, MemberUntilLabel.untilOf(supergroup.status), isMemberStatus(supergroup.status),
                 publicUsername,
                 hasCollectibleUsername,
                 hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
@@ -175,7 +175,7 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
-                myRoleState, MemberUntilLabel.untilOf(supergroup.status),
+                myRoleState, MemberUntilLabel.untilOf(supergroup.status), isMemberStatus(supergroup.status),
                 publicUsername,
                 hasCollectibleUsername,
                 hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
@@ -213,6 +213,7 @@ class PresenceFlow(
         supergroupCreatedDate: Int,
         myRoleState: Int,
         myMemberUntilDate: Int,
+        isMember: Boolean,
         publicUsername: String,
         hasCollectibleUsername: Boolean,
         hasDisabledUsername: Boolean,
@@ -248,6 +249,7 @@ class PresenceFlow(
                         memberCount = memberCount,
                         supergroupCreatedDate = supergroupCreatedDate,
                         myRoleState = myRoleState, myMemberUntilDate = myMemberUntilDate,
+                        isMember = isMember,
                         publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername,
                         hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername,
                         hasBotVerificationIcon = hasBotVerificationIcon, activeStoryState = activeStoryState,
@@ -282,15 +284,16 @@ class PresenceFlow(
                 isCreator = basicGroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = basicGroup.status is TdApi.ChatMemberStatusAdministrator,
             )
+        val isMember = isMemberStatus(basicGroup.status)
         val basicGroupState =
             BasicGroupStateLabel.stateOf(
                 isActive = basicGroup.isActive,
                 upgradedToSupergroupId = basicGroup.upgradedToSupergroupId,
             )
         val changedPending =
-            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState, basicGroupState, MemberUntilLabel.untilOf(basicGroup.status))
+            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState, isMember, basicGroupState, MemberUntilLabel.untilOf(basicGroup.status))
         val changedLive =
-            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState, basicGroupState, MemberUntilLabel.untilOf(basicGroup.status))
+            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState, isMember, basicGroupState, MemberUntilLabel.untilOf(basicGroup.status))
         if (changedPending || changedLive) {
             scheduleChatListFlush()
         }
@@ -301,6 +304,7 @@ class PresenceFlow(
         chatId: Long,
         memberCount: Int,
         myRoleState: Int,
+        isMember: Boolean,
         basicGroupState: Int,
         myMemberUntilDate: Int,
     ): Boolean {
@@ -311,6 +315,7 @@ class PresenceFlow(
                     it.copy(
                         memberCount = memberCount,
                         myRoleState = myRoleState,
+                        isMember = isMember,
                         myMemberUntilDate = myMemberUntilDate,
                         basicGroupState = basicGroupState,
                     )
@@ -322,6 +327,13 @@ class PresenceFlow(
         }
         return changed
     }
+
+    private fun isMemberStatus(status: TdApi.ChatMemberStatus?): Boolean =
+        when (status) {
+            is TdApi.ChatMemberStatusLeft -> false
+            is TdApi.ChatMemberStatusRestricted -> status.isMember
+            else -> true
+        }
 
     /**
      * Record a basic group's hide-members and
