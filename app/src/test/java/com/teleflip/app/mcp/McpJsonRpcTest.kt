@@ -76,7 +76,7 @@ class McpJsonRpcTest {
     }
 
     @Test
-    fun testExtractSseDataPassesPlainJsonThrough() = assertEquals(listOf("{\"jsonrpc\":\"2.0\",\"id\":1}"), McpJsonRpc.extractSseData(" {\"jsonrpc\":\"2.0\",\"id\":1} "))
+    fun testExtractSseDataPassesPlainJsonThrough() = assertEquals(listOf("{\"id\":1}"), McpJsonRpc.extractSseData(" {\"id\":1} "))
 
     @Test
     fun testParseResponseSuccess() {
@@ -1621,4 +1621,79 @@ private fun assertSseMultiLineData() {
             "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}\n\n"
     assertTrue(parseResponseBody(foreignSplit, 2) is McpResponse.Success)
     assertNull(parseResponseBody(foreignSplit, 9))
+    assertSseSpeakMultiLineData()
+}
+
+// The streaming speak parser stopped at the first data:
+// line's end, so a speak reply split or pretty-printed
+// across data: lines (the framing slice 781 taught the
+// buffered parser) was skipped unread and the reply read
+// as unreadable. The joined run now streams as one frame;
+// a frame complete on its first line still wins on its
+// own, so whole frames and a malformed-complete frame on
+// consecutive data: lines keep reading frame by frame.
+private fun assertSseSpeakMultiLineData() {
+    val raw = byteArrayOf(0x52, 0x49, 0x46, 0x46)
+    val b64 = Base64.getEncoder().encodeToString(raw)
+    val innerText = McpJsonRpc.jsonEscape("""{"audio_base64":"$b64","mime_type":"audio/wav"}""")
+    val result = "\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"$innerText\"}]}"
+    val split =
+        "data: {\"jsonrpc\":\"2.0\",\"id\":2,\r\n" +
+            "data: $result}\r\n\r\n"
+    val pretty =
+        "data: {\n" +
+            "data: \"jsonrpc\":\"2.0\",\"id\":2,\n" +
+            "data:\n" +
+            "data: $result\n" +
+            "data: }\n" +
+            "data: [DONE]\n"
+    for (body in listOf(split, pretty)) {
+        val out = ByteArrayOutputStream()
+        val response = parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out, 2)
+        assertEquals(SpeakStreamResponse.Audio("audio/wav", null), response)
+        assertArrayEquals(raw, out.toByteArray())
+    }
+    // Whole frames on consecutive data: lines, no blank
+    // line: the foreign frame is skipped by id and the own
+    // frame behind it still lands, unjoined.
+    val own = "{\"jsonrpc\":\"2.0\",\"id\":2,$result}"
+    val foreign = "{\"jsonrpc\":\"2.0\",\"id\":3,$result}"
+    val consecutive = "data: $foreign\ndata: $own\n"
+    val consecutiveOut = ByteArrayOutputStream()
+    val consecutiveResponse =
+        parseSpeakStreamResponse(ByteArrayInputStream(consecutive.toByteArray(Charsets.UTF_8)), consecutiveOut, 2)
+    assertEquals(SpeakStreamResponse.Audio("audio/wav", null), consecutiveResponse)
+    assertArrayEquals(raw, consecutiveOut.toByteArray())
+    // A malformed-complete first frame (bad version) does
+    // not drain the own frame on the next data: line.
+    val badVersion = "{\"jsonrpc\":\"1.0\",\"id\":2,$result}"
+    val badFirst = "data: $badVersion\ndata: $own\n"
+    val badFirstOut = ByteArrayOutputStream()
+    val badFirstResponse =
+        parseSpeakStreamResponse(ByteArrayInputStream(badFirst.toByteArray(Charsets.UTF_8)), badFirstOut, 2)
+    assertEquals(SpeakStreamResponse.Audio("audio/wav", null), badFirstResponse)
+    assertArrayEquals(raw, badFirstOut.toByteArray())
+    // A split frame with junk on a later data: line of the
+    // same run is not the reply: the joined run fails and
+    // the own frame after the blank line still lands.
+    val junkRun =
+        "data: {\"jsonrpc\":\"2.0\",\"id\":2,\n" +
+            "data: \"error\":{\"code\":-1,\"message\":\"no\"}}\n" +
+            "data: junk\n\n" +
+            "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n\n"
+    assertEquals(
+        SpeakStreamResponse.RpcError(-32601, "Method not found"),
+        parseSpeakStreamResponse(ByteArrayInputStream(junkRun.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream(), 2),
+    )
+    // Junk after a complete frame on its own line fails
+    // that frame; its audio already streamed and cannot
+    // be taken back, so the own frame behind it must not
+    // append to it and read as a clean reply. The reply
+    // is unreadable and the caller discards the partial
+    // output, as on any failure.
+    val junkSameLine = "data: $own junk\ndata: $own\n"
+    assertEquals(
+        SpeakStreamResponse.UnreadableReply,
+        parseSpeakStreamResponse(ByteArrayInputStream(junkSameLine.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream(), 2),
+    )
 }

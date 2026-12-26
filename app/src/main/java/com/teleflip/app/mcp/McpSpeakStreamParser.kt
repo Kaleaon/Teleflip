@@ -1,5 +1,6 @@
 package com.teleflip.app.mcp
 
+import java.io.FilterOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -35,35 +36,77 @@ private fun parseSseSpeakStream(
     expectedId: Int?,
 ): SpeakStreamResponse {
     while (source.peek() != -1) {
-        while (source.peek() == ' '.code || source.peek() == '\t'.code) {
-            source.read()
-        }
-        if (source.consumeDataPrefix()) {
-            while (source.peek() == ' '.code || source.peek() == '\t'.code) {
-                source.read()
-            }
-            // One BOM ahead of the payload is the same
-            // transport framing: the buffered parser accepts
-            // it (extractSseData hands the payload to
-            // parseResponse, which strips one BOM), so this
-            // parser must not skip the frame. A BOM anywhere
-            // else stays malformed.
-            if (source.peek() == '\uFEFF'.code) {
-                source.read()
-                while (source.peek() == ' '.code || source.peek() == '\t'.code) {
-                    source.read()
-                }
-            }
-            if (source.peek() == '{'.code) {
-                val lineSource = LineCharSource(source)
-                val parsed = tryParseSpeakEnvelope(lineSource, audioOut, expectedId)
-                if (parsed != null) return parsed
-                drainCharSource(lineSource)
+        if (positionAtSsePayload(source)) {
+            when (val attempt = trySseSpeakFrame(source, audioOut, expectedId)) {
+                is SseFrameAttempt.Parsed -> return attempt.response
+                SseFrameAttempt.Unreadable -> return SpeakStreamResponse.UnreadableReply
+                SseFrameAttempt.SkipLine -> Unit
+                SseFrameAttempt.SkipEvent -> continue
             }
         }
         source.skipToNextLine()
     }
     return SpeakStreamResponse.UnreadableReply
+}
+
+// True when this line is a data: line whose payload starts
+// an object, with the delegate left at that '{'.
+private fun positionAtSsePayload(source: BufferedCharSource): Boolean {
+    skipInlineSpaces(source)
+    if (!source.consumeDataPrefix()) return false
+    skipInlineSpaces(source)
+    // One BOM ahead of the payload is the same transport
+    // framing: the buffered parser accepts it
+    // (extractSseData hands the payload to parseResponse,
+    // which strips one BOM), so this parser must not skip
+    // the frame. A BOM anywhere else stays malformed.
+    if (source.peek() == '\uFEFF'.code) {
+        source.read()
+        skipInlineSpaces(source)
+    }
+    return source.peek() == '{'.code
+}
+
+private fun skipInlineSpaces(source: BufferedCharSource) {
+    while (source.peek() == ' '.code || source.peek() == '\t'.code) {
+        source.read()
+    }
+}
+
+private sealed interface SseFrameAttempt {
+    data class Parsed(
+        val response: SpeakStreamResponse,
+    ) : SseFrameAttempt
+
+    data object Unreadable : SseFrameAttempt
+
+    data object SkipLine : SseFrameAttempt
+
+    data object SkipEvent : SseFrameAttempt
+}
+
+private fun trySseSpeakFrame(
+    source: BufferedCharSource,
+    audioOut: OutputStream,
+    expectedId: Int?,
+): SseFrameAttempt {
+    val dataSource = SseDataCharSource(source)
+    val attemptOut = CountingOutputStream(audioOut)
+    val parsed = tryParseSpeakEnvelope(dataSource, attemptOut, expectedId)
+    if (parsed != null) return SseFrameAttempt.Parsed(parsed)
+    // Audio already streamed from a frame that ultimately
+    // failed cannot be taken back, so a later frame must
+    // not append its audio to it and read as a clean
+    // reply: the reply is unreadable and the caller
+    // discards the partial output, as on any failure.
+    if (attemptOut.bytesWritten > 0) return SseFrameAttempt.Unreadable
+    // A frame that failed before crossing into a following
+    // data: line drains only its own line, so a whole
+    // frame behind it still reads; a joined run that
+    // failed drains to the event's end. Either way the
+    // delegate is left at a line start or at this line's
+    // end, never mid-frame.
+    return if (dataSource.drainAfterFailure()) SseFrameAttempt.SkipEvent else SseFrameAttempt.SkipLine
 }
 
 private fun tryParseSpeakEnvelope(
@@ -89,6 +132,27 @@ private fun skipWhitespaceChars(source: CharSource) {
             ' '.code, '\t'.code, '\r'.code, '\n'.code -> source.read()
             else -> return
         }
+    }
+}
+
+private class CountingOutputStream(
+    out: OutputStream,
+) : FilterOutputStream(out) {
+    var bytesWritten: Long = 0L
+        private set
+
+    override fun write(b: Int) {
+        out.write(b)
+        bytesWritten++
+    }
+
+    override fun write(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ) {
+        out.write(b, off, len)
+        bytesWritten += len
     }
 }
 
@@ -158,18 +222,177 @@ private class BufferedCharSource(
     }
 }
 
-private class LineCharSource(
+// One SSE event's data: payloads as a single character
+// stream, mirroring the buffered parser's joined run
+// (slice 781): SSE joins an event's data: lines with
+// newlines, so a speak reply pretty-printed or split
+// across data: lines is one frame, but this parser
+// stopped at the first line's end and skipped it unread.
+// Crossing happens only when the envelope reader actually
+// reads past a line's end, and only into following data:
+// lines of the same event: a blank line or [DONE] ends
+// the event, an empty data: line contributes its newline,
+// other field lines are skipped over. A frame complete on
+// its first line therefore never pulls following frames
+// in, and one that fails there drains only its own line.
+private class SseDataCharSource(
     private val delegate: BufferedCharSource,
 ) : CharSource {
+    var crossedBoundary: Boolean = false
+        private set
+
+    private var buffered = NO_CHAR
+    private var eventEnded = false
+    private val queued = ArrayDeque<Int>()
+
     override fun peek(): Int {
-        val ch = delegate.peek()
-        return if (ch == -1 || ch == '\n'.code || ch == '\r'.code) -1 else ch
+        if (buffered != NO_CHAR) return buffered
+        buffered = readNext()
+        return buffered
     }
 
     override fun read(): Int {
         val ch = peek()
-        if (ch == -1) return -1
-        return delegate.read()
+        buffered = NO_CHAR
+        return ch
+    }
+
+    // The next character without crossing into a following
+    // data: line: -1 at this line's end.
+    fun peekSameLine(): Int {
+        if (buffered != NO_CHAR) return buffered
+        queued.firstOrNull()?.let { return it }
+        val ch = delegate.peek()
+        return if (ch == '\n'.code || ch == '\r'.code) -1 else ch
+    }
+
+    // After a failed frame: drain this line only when the
+    // frame never crossed, the whole run when it did.
+    // True when the delegate already sits at a line start
+    // (event end consumed), so the caller must not skip
+    // another line.
+    fun drainAfterFailure(): Boolean {
+        if (!crossedBoundary) {
+            while (peekSameLine() != -1) read()
+            return false
+        }
+        while (read() != -1) {
+            // Consume the rest of the joined run.
+        }
+        return true
+    }
+
+    private fun readNext(): Int {
+        queued.removeFirstOrNull()?.let { return it }
+        if (eventEnded) return -1
+        val ch = delegate.peek()
+        if (ch == -1) {
+            eventEnded = true
+            return -1
+        }
+        if (ch != '\n'.code && ch != '\r'.code) return delegate.read()
+        consumeLineEnd()
+        return advanceToNextPayload()
+    }
+
+    // Scan following lines for the event's next data:
+    // payload. A continuation yields the joining newline;
+    // the payload itself is read on the next calls.
+    private fun advanceToNextPayload(): Int {
+        while (true) {
+            when (scanLine()) {
+                LineKind.PAYLOAD -> {
+                    crossedBoundary = true
+                    return '\n'.code
+                }
+                LineKind.SKIP -> Unit
+                LineKind.EVENT_END -> {
+                    eventEnded = true
+                    return -1
+                }
+            }
+        }
+    }
+
+    private enum class LineKind { PAYLOAD, SKIP, EVENT_END }
+
+    // Classify one following line, leaving the delegate at
+    // the payload start (PAYLOAD), at the next line start
+    // (SKIP / EVENT_END), or at end of input.
+    private fun scanLine(): LineKind {
+        skipInlineSpaces()
+        val first = delegate.peek()
+        if (first == -1) return LineKind.EVENT_END
+        if (first == '\n'.code || first == '\r'.code) {
+            consumeLineEnd()
+            return LineKind.EVENT_END
+        }
+        if (!consumeDataPrefix()) {
+            delegate.skipToNextLine()
+            return LineKind.SKIP
+        }
+        skipInlineSpaces()
+        return scanPayloadStart()
+    }
+
+    private fun scanPayloadStart(): LineKind {
+        val first = delegate.peek()
+        if (first == -1) return LineKind.EVENT_END
+        if (first == '\n'.code || first == '\r'.code) {
+            // An empty data: line contributes its newline
+            // and does not end the event.
+            consumeLineEnd()
+            return LineKind.SKIP
+        }
+        return if (consumeDoneTerminator()) LineKind.EVENT_END else LineKind.PAYLOAD
+    }
+
+    // [DONE] ends the event and is never part of the
+    // reply. Anything else starting the payload is queued
+    // back for the envelope reader, unread.
+    private fun consumeDoneTerminator(): Boolean {
+        val candidate = mutableListOf<Int>()
+        for (expected in SSE_DONE_TERMINATOR) {
+            if (delegate.peek() != expected.code) {
+                queued.addAll(candidate)
+                return false
+            }
+            candidate.add(delegate.read())
+        }
+        skipInlineSpacesCollecting(candidate)
+        val next = delegate.peek()
+        if (next == -1) return true
+        if (next == '\n'.code || next == '\r'.code) {
+            consumeLineEnd()
+            return true
+        }
+        queued.addAll(candidate)
+        return false
+    }
+
+    private fun consumeDataPrefix(): Boolean {
+        for (expected in SSE_DATA_PREFIX) {
+            if (delegate.peek() != expected.code) return false
+            delegate.read()
+        }
+        return true
+    }
+
+    private fun skipInlineSpaces() {
+        while (delegate.peek() == ' '.code || delegate.peek() == '\t'.code) {
+            delegate.read()
+        }
+    }
+
+    private fun skipInlineSpacesCollecting(into: MutableList<Int>) {
+        while (delegate.peek() == ' '.code || delegate.peek() == '\t'.code) {
+            into.add(delegate.read())
+        }
+    }
+
+    private fun consumeLineEnd() {
+        val ch = delegate.read()
+        if (ch == '\r'.code && delegate.peek() == '\n'.code) delegate.read()
     }
 }
 
@@ -457,12 +680,34 @@ private class SpeakEnvelopeParser(
                 else -> throw EnvelopeProtocolException("Server reply has an unknown member")
             }
         }
-        skipWhitespaceChars(source)
-        if (source.peek() != -1) throw EnvelopeProtocolException("Unexpected data after JSON value")
+        requireNoTrailingData()
         if (!hasValidId) throw EnvelopeProtocolException("Server reply has no id")
         val finalRpcError = rpcError
         if (finalRpcError != null) return finalRpcError
         return resultResponse ?: throw EnvelopeProtocolException("Server reply has neither result nor error")
+    }
+
+// A frame complete on its first data: line wins on its
+    // own, mirroring the buffered parser's
+    // individual-payload-first order: only junk after it
+    // on that same line fails it, and following data:
+    // lines are never pulled in. A frame that joined
+    // following data: lines must instead account for the
+    // whole run: junk on a later line of the run fails
+    // it, a blank line or [DONE] ends it clean.
+    private fun requireNoTrailingData() {
+        val dataSource = source as? SseDataCharSource
+        if (dataSource == null || dataSource.crossedBoundary) {
+            skipWhitespaceChars(source)
+            if (source.peek() != -1) throw EnvelopeProtocolException("Unexpected data after JSON value")
+            return
+        }
+        while (dataSource.peekSameLine() == ' '.code || dataSource.peekSameLine() == '\t'.code) {
+            dataSource.read()
+        }
+        if (dataSource.peekSameLine() != -1) {
+            throw EnvelopeProtocolException("Unexpected data after JSON value")
+        }
     }
 
     private fun claimEnvelopeMember(
@@ -1066,6 +1311,7 @@ private const val NO_CHAR = -2
 private const val BASE64_QUANTUM = 4
 private const val BASE64_TABLE_SIZE = 128
 private const val SSE_DATA_PREFIX = "data:"
+private const val SSE_DONE_TERMINATOR = "[DONE]"
 private const val INVALID_BASE64_MESSAGE = "Speech result audio is not valid base64"
 
 private val BASE64_DECODE_TABLE: IntArray =
