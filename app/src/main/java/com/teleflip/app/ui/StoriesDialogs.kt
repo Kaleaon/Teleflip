@@ -33,6 +33,8 @@ interface StoriesHost {
         onStepAdjacent: ((Int) -> Boolean)? = null,
         onOptions: (() -> Unit)? = null,
     ): MediaViewerDialog
+
+    fun showChatPickerDialog(config: ChatPickerConfig) = Unit
 }
 
 /**
@@ -139,6 +141,24 @@ class StoriesDialogs(
 
     private fun isActivityActive(): Boolean = !activity.isDestroyed && !activity.isFinishing
 
+    /** Browse posted/pinned stories on a user or channel profile. */
+    fun showPostedStories(
+        chatId: Long,
+        chatTitle: String,
+    ) {
+        showPostedStoriesPage(featureHost(), chatId, chatTitle.ifBlank { "Profile" })
+    }
+
+    private fun featureHost(): StoryFeatureHost =
+        StoryFeatureHost(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            showChatPickerDialog = { config -> host.showChatPickerDialog(config) },
+            openStoryListEntry = ::openAlbumStory,
+            deleteStoryCacheFile = { path -> deleteStoryCacheFileAsync(activity, ioDispatcher, path) },
+        )
+
     /** Caption entry for a story being posted (A2 step 6); empty is fine. */
     private fun showStoryCaptionDialog(
         filePath: String,
@@ -153,31 +173,8 @@ class StoriesDialogs(
             hint = "Caption (optional)",
             onCancel = { deleteStoryCacheFileAsync(activity, ioDispatcher, filePath) },
         ) { caption ->
-            showStoryPrivacyMenu(filePath, kind, caption.trim())
+            showPostStoryOptionsMenu(featureHost(), filePath, kind, caption.trim())
         }.show()
-    }
-
-    /** Who may see the story (A2 step 6), then post it. */
-    private fun showStoryPrivacyMenu(
-        filePath: String,
-        kind: StorySummary.StoryKind,
-        caption: String,
-    ) {
-        val options =
-            StorySummary.PostPrivacy.values().mapIndexed { idx, privacy ->
-                MenuOption(idx + 1, privacy.label) {
-                    notify("Posting story…", false)
-                    telegramManager.postStory(filePath, kind, caption, privacy) { posted, error ->
-                        if (posted) {
-                            notify("Story posted", false)
-                        } else {
-                            deleteStoryCacheFileAsync(activity, ioDispatcher, filePath)
-                            notify(UserErrorFormatter.formatCallbackError(error, "Could not post story."), true)
-                        }
-                    }
-                }
-            }
-        OptionsMenuDialog(activity, "Who can see this story?", options, onCancel = { deleteStoryCacheFileAsync(activity, ioDispatcher, filePath) }).show()
     }
 
     private fun showPosterStories(
@@ -456,6 +453,13 @@ class StoriesDialogs(
                 },
             )
         }
+        if (detail.canBeForwarded) {
+            options.add(
+                MenuOption(options.size + 1, "↪ Forward to chat") {
+                    showForwardStoryDialog(featureHost(), chatId, storyId)
+                },
+            )
+        }
         val reactLabel =
             if (!detail.chosenReactionKey.isNullOrBlank()) {
                 "😊 React to story (${detail.chosenReactionKey})"
@@ -662,35 +666,12 @@ class StoriesDialogs(
         }
     }
 
-    /** Slice 553: change who may see this story; exclusions are preserved. */
+    /** Slice 553+: change who may see this story; supports Selected users and preserves exclusions. */
     private fun showStoryPrivacyEditMenu(
         storyId: Int,
         detail: StorySummary.StoryDetail,
         onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
-    ) {
-        val options =
-            StorySummary.PostPrivacy.values().mapIndexed { idx, privacy ->
-                val label = (if (detail.privacy == privacy) "✓ " else "") + privacy.label
-                MenuOption(idx + 1, label) {
-                    telegramManager.setStoryPrivacy(storyId, privacy, detail.privacyExceptUserIds) { ok, error ->
-                        if (ok) {
-                            val except = if (privacy == StorySummary.PostPrivacy.CLOSE_FRIENDS) emptyList() else detail.privacyExceptUserIds
-                            onDetailUpdated(
-                                detail.copy(
-                                    privacy = privacy,
-                                    privacyExceptUserIds = except,
-                                    privacyLabel = privacy.viewerLabel(except.size),
-                                ),
-                            )
-                            notify("Story privacy: ${privacy.label}", false)
-                        } else {
-                            notify(UserErrorFormatter.formatCallbackError(error, "Could not change story privacy."), true)
-                        }
-                    }
-                }
-            }
-        OptionsMenuDialog(activity, "Who can see this story?", options).show()
-    }
+    ) = showStoryPrivacyEditDialog(featureHost(), storyId, detail, onDetailUpdated)
 
     private fun confirmDeleteStory(
         chatId: Long,

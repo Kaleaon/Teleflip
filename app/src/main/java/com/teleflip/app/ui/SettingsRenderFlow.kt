@@ -175,6 +175,7 @@ class SettingsRenderFlow(
                 }
             }
 
+        AccessibilitySemantics.applyButtonRole(layoutProfileCard)
         layoutProfileCard?.setOnClickListener { dialogsA.contactsProfileDialogs().showEditProfileMenu() }
         btnLogout?.setOnClickListener {
             actionsA.showLogoutConfirmation(
@@ -408,6 +409,7 @@ class SettingsRenderFlow(
         val btnTheme = container.findViewById<Button>(R.id.btn_theme)
         val btnNightMode = container.findViewById<Button>(R.id.btn_night_mode)
         val btnFontSize = container.findViewById<Button>(R.id.btn_font_size)
+        val btnReduceMotion = container.findViewById<Button>(R.id.btn_reduce_motion)
         val btnTranslationLanguage = container.findViewById<Button>(R.id.btn_translation_language)
         val btnKeypadTimeout = container.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnUndoTimeout = container.findViewById<Button>(R.id.btn_undo_timeout)
@@ -450,6 +452,8 @@ class SettingsRenderFlow(
             recreateInAppearanceCategory(R.id.btn_font_size)
         }
 
+        bindReduceMotionButton(activity, btnReduceMotion, actionsA.showToast)
+
         bindTranslationLanguageButton(
             activity = activity,
             btnTranslationLanguage = btnTranslationLanguage,
@@ -462,7 +466,13 @@ class SettingsRenderFlow(
         }
         updateKeypadTimeoutLabel()
         btnKeypadTimeout?.setOnClickListener {
-            showKeypadTimeoutDialog(btnKeypadTimeout, binding) { updateKeypadTimeoutLabel() }
+            showKeypadTimeoutDialog(
+                activity = activity,
+                btnKeypadTimeout = btnKeypadTimeout,
+                binding = binding,
+                telegramManager = stateA.telegramManager(),
+                showToast = actionsA.showToast,
+            ) { updateKeypadTimeoutLabel() }
         }
         bindUndoTimeoutButton(
             activity = activity,
@@ -762,57 +772,62 @@ class SettingsRenderFlow(
         activity.recreate()
     }
 
-    private fun keypadTimeoutLabel(timeoutMs: Long): String =
-        when (timeoutMs) {
-            TIMEOUT_FAST_MS -> "300 ms (Fast)"
-            TIMEOUT_SLOW_MS -> "900 ms (Slow)"
-            else -> "500 ms (Normal)"
-        }
-
-    private fun showKeypadTimeoutDialog(
-        btnKeypadTimeout: Button,
-        binding: SettingsBinding,
-        onChanged: () -> Unit,
-    ) {
-        val rawTimeout = stateA.telegramManager().keypadTimeoutMs
-        val activeTimeout =
-            if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
-                rawTimeout
-            } else {
-                TIMEOUT_NORMAL_MS
-            }
-        val menuOptions =
-            KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
-                val check = if (ms == activeTimeout) "✓ " else ""
-                MenuOption(idx + 1, "$check⏱ $label") {
-                    stateA.telegramManager().keypadTimeoutMs = ms
-                    binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
-                    onChanged()
-                    actionsA.showToast("Multi-tap timeout set to $label", false)
-                    btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
-                }
-            }
-        OptionsMenuDialog(
-            context = activity,
-            title = "⏱ Multi-tap Timeout",
-            options = menuOptions,
-            onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
-        ).show()
-    }
-
     companion object {
         internal const val EXTRA_REOPEN_SETTINGS_CATEGORY: String = "com.teleflip.app.extra.REOPEN_SETTINGS_CATEGORY"
         internal const val EXTRA_REOPEN_SETTINGS_FOCUS_ID: String = "com.teleflip.app.extra.REOPEN_SETTINGS_FOCUS_ID"
-        private const val TIMEOUT_FAST_MS = 300L
-        private const val TIMEOUT_NORMAL_MS = 500L
-        private const val TIMEOUT_SLOW_MS = 900L
-        private val KEYPAD_TIMEOUT_OPTIONS =
-            listOf(
-                TIMEOUT_FAST_MS to "300 ms (Fast)",
-                TIMEOUT_NORMAL_MS to "500 ms (Normal)",
-                TIMEOUT_SLOW_MS to "900 ms (Slow)",
-            )
     }
+}
+
+private const val TIMEOUT_FAST_MS = 300L
+private const val TIMEOUT_NORMAL_MS = 500L
+private const val TIMEOUT_SLOW_MS = 900L
+
+private val KEYPAD_TIMEOUT_OPTIONS =
+    listOf(
+        TIMEOUT_FAST_MS to "300 ms (Fast)",
+        TIMEOUT_NORMAL_MS to "500 ms (Normal)",
+        TIMEOUT_SLOW_MS to "900 ms (Slow)",
+    )
+
+private fun keypadTimeoutLabel(timeoutMs: Long): String =
+    when (timeoutMs) {
+        TIMEOUT_FAST_MS -> "300 ms (Fast)"
+        TIMEOUT_SLOW_MS -> "900 ms (Slow)"
+        else -> "500 ms (Normal)"
+    }
+
+private fun showKeypadTimeoutDialog(
+    activity: AppCompatActivity,
+    btnKeypadTimeout: Button,
+    binding: SettingsBinding,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+    onChanged: () -> Unit,
+) {
+    val rawTimeout = telegramManager.keypadTimeoutMs
+    val activeTimeout =
+        if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
+            rawTimeout
+        } else {
+            TIMEOUT_NORMAL_MS
+        }
+    val menuOptions =
+        KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
+            val check = if (ms == activeTimeout) "✓ " else ""
+            MenuOption(idx + 1, "$check⏱ $label") {
+                telegramManager.keypadTimeoutMs = ms
+                binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
+                onChanged()
+                showToast("Multi-tap timeout set to $label", false)
+                btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
+            }
+        }
+    OptionsMenuDialog(
+        context = activity,
+        title = "⏱ Multi-tap Timeout",
+        options = menuOptions,
+        onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
+    ).show()
 }
 
 private fun applySettingsSwitch(
@@ -847,6 +862,34 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindReduceMotionButton(
+    activity: AppCompatActivity,
+    btnReduceMotion: Button?,
+    showToast: (String, Boolean) -> Unit,
+) {
+    updateReduceMotionButton(
+        btnReduceMotion,
+        com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity),
+    )
+    btnReduceMotion?.setOnClickListener {
+        val newState = !com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity)
+        com.teleflip.app.media.AnimationMotionPolicy.setReduceMotionEnabled(activity, newState)
+        updateReduceMotionButton(btnReduceMotion, newState)
+        showToast(
+            if (newState) "Reduce Motion enabled" else "Reduce Motion disabled",
+            false,
+        )
+    }
+}
+
+private fun updateReduceMotionButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text = if (enabled) "🎞️ Reduce Motion: ON" else "🎞️ Reduce Motion: OFF"
+    applySettingsSwitch(button, enabled, "Reduce Motion")
 }
 
 private fun bindDeleteSyncedContactsButton(

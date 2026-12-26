@@ -183,7 +183,7 @@ internal fun mediaViewerButtonLabel(
     speedLabel: String,
 ): String =
     when (button.id) {
-        R.id.btn_viewer_play_pause -> if (isVideoPlaying) "Pause" else "Play"
+        R.id.btn_viewer_play_pause, R.id.btn_anim_play_pause -> if (isVideoPlaying) "Pause" else "Play"
         R.id.btn_viewer_speed -> speedLabel
         else -> STATIC_BUTTON_LABELS[button.id] ?: button.text?.toString().orEmpty()
     }

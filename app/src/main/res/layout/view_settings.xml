@@ -132,7 +132,8 @@
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -169,7 +170,8 @@
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 2. Notifications & Contacts -->
@@ -206,7 +208,8 @@
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -228,7 +231,8 @@
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 3. Privacy & Security -->
@@ -265,7 +269,8 @@
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -287,7 +292,8 @@
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 4. Appearance & Keypad -->
@@ -324,7 +330,8 @@
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -346,7 +353,8 @@
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 5. Storage & Media -->
@@ -383,7 +391,8 @@
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -405,7 +414,8 @@
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 6. Backup & Support -->
@@ -442,7 +452,8 @@
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -464,7 +475,8 @@
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 7. Developer & API -->
@@ -501,7 +513,8 @@
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -523,7 +536,8 @@
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- Log Out Button -->
