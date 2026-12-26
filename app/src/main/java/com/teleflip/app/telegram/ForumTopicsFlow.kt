@@ -101,7 +101,7 @@ class ForumTopicsFlow(
         val client = tdClient()
         if (client == null) {
             topicsCache[chatId] = existing
-            onResult(!hidden, "TDLib is not initialized")
+            onResult(!hidden, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
         try {
@@ -345,7 +345,7 @@ class ForumTopicsFlow(
         onResult: (ForumTopicModel?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
         scope.launch {
@@ -403,7 +403,7 @@ class ForumTopicsFlow(
         val client = tdClient()
         if (client == null) {
             topicsCache[chatId] = existing
-            onResult?.invoke(currentPinned, "TDLib is not initialized")
+            onResult?.invoke(currentPinned, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
 
@@ -469,7 +469,7 @@ class ForumTopicsFlow(
         if (client == null) {
             topicsCache[chatId] = existing
             if (previousName != null) renameActiveForumTopic(chatId, topicId, previousName)
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
 
@@ -513,7 +513,7 @@ class ForumTopicsFlow(
         val client = tdClient()
         if (client == null) {
             topicsCache[chatId] = existing
-            onResult(currentClosed, "TDLib is not initialized")
+            onResult(currentClosed, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
 
@@ -547,7 +547,7 @@ class ForumTopicsFlow(
     ) {
         val client = tdClient()
         if (client == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
 

@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ConnectedWebsiteModel
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ListLoadErrorReason
 import com.teleflip.app.model.ListLoadOutcome
@@ -304,4 +305,77 @@ class AccountSecurityFlow(
             }
         }
     }
+
+    // =========================================================================
+    // Connected Websites (Telegram Login)
+    // =========================================================================
+    fun loadConnectedWebsites(onResult: (List<ConnectedWebsiteModel>, String?) -> Unit) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(emptyList(), "Not connected")
+            return
+        }
+        client.send(TdApi.GetConnectedWebsites()) { obj ->
+            scope.launch(Dispatchers.Main) {
+                when (obj) {
+                    is TdApi.ConnectedWebsites -> {
+                        val list = obj.websites.orEmpty().map { w -> toConnectedWebsiteModel(w) }
+                        onResult(list, null)
+                    }
+                    is TdApi.Error -> onResult(emptyList(), obj.message)
+                    else -> onResult(emptyList(), "Failed to load connected websites")
+                }
+            }
+        }
+    }
+
+    fun disconnectWebsite(
+        websiteId: Long,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Not connected")
+            return
+        }
+        client.send(TdApi.DisconnectWebsite(websiteId)) { obj ->
+            scope.launch(Dispatchers.Main) {
+                when (obj) {
+                    is TdApi.Ok -> onResult(true, null)
+                    is TdApi.Error -> onResult(false, obj.message)
+                    else -> onResult(false, "Failed to disconnect website")
+                }
+            }
+        }
+    }
+
+    fun disconnectAllWebsites(onResult: (Boolean, String?) -> Unit) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Not connected")
+            return
+        }
+        client.send(TdApi.DisconnectAllWebsites()) { obj ->
+            scope.launch(Dispatchers.Main) {
+                when (obj) {
+                    is TdApi.Ok -> onResult(true, null)
+                    is TdApi.Error -> onResult(false, obj.message)
+                    else -> onResult(false, "Failed to disconnect websites")
+                }
+            }
+        }
+    }
+
+    private fun toConnectedWebsiteModel(w: TdApi.ConnectedWebsite): ConnectedWebsiteModel =
+        ConnectedWebsiteModel(
+            id = w.id,
+            domainName = w.domainName.orEmpty(),
+            botUserId = w.botUserId,
+            browser = w.browser.orEmpty(),
+            platform = w.platform.orEmpty(),
+            ipAddress = w.ipAddress.orEmpty(),
+            location = w.location.orEmpty(),
+            loginDate = if (w.logInDate > 0) formatTime(w.logInDate.toLong() * 1000L) else "",
+            lastActiveDate = if (w.lastActiveDate > 0) formatTime(w.lastActiveDate.toLong() * 1000L) else "",
+        )
 }

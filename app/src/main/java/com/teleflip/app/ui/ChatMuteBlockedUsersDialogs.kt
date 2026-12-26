@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.NotificationExceptionChat
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
@@ -71,7 +72,10 @@ class ChatMuteBlockedUsersDialogs(
                             if (success) {
                                 notify("Notification settings reset to defaults", false)
                             } else {
-                                notify(err ?: "Failed to reset notification settings", true)
+                                notify(
+                                    UserErrorFormatter.formatCallbackError(err, "Failed to reset notification settings"),
+                                    true,
+                                )
                             }
                             showNotificationScopesMenu()
                         }
@@ -105,7 +109,7 @@ class ChatMuteBlockedUsersDialogs(
         telegramManager.getChatNotificationSettingsExceptions(entry.toTdScope()) { exceptions, err ->
             if (activity.isFinishing || activity.isDestroyed) return@getChatNotificationSettingsExceptions
             if (err != null) {
-                notify(err, true)
+                notify(UserErrorFormatter.formatCallbackError(err, "Failed to load notification exceptions"), true)
                 showScopeDetailMenu(entry)
                 return@getChatNotificationSettingsExceptions
             }
@@ -173,7 +177,7 @@ class ChatMuteBlockedUsersDialogs(
             showPreview = newShowPreview,
         ) { success, err ->
             if (!success) {
-                notify(err ?: "Failed to update notification settings", true)
+                notify(UserErrorFormatter.formatCallbackError(err, "Failed to update notification settings"), true)
                 val currentDialog = activeDialog
                 if (currentDialog != null && currentDialog.isShowing) {
                     currentDialog.updateOptions(buildScopeDetailOptions(entry))
@@ -253,7 +257,7 @@ class ChatMuteBlockedUsersDialogs(
                                 notify("Unblocked $name", false)
                                 showBlockedUsersDialog()
                             } else {
-                                notify(err ?: "Failed to unblock", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Failed to unblock"), true)
                             }
                         }
                     },
@@ -300,7 +304,7 @@ class ChatMuteBlockedUsersDialogs(
                                     showBlockedUsersDialog()
                                 }
                             } else {
-                                notify(err ?: "Failed to block", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Failed to block"), true)
                             }
                         }
                     },

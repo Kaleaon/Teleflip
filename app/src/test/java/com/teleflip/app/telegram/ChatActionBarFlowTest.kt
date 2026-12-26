@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.model.ChatActionBarInfo
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,8 +107,8 @@ class ChatActionBarFlowTest {
                 unreadCount = 1,
                 chatType = ChatType.DIRECT,
                 avatarLetters = "ST",
-                actionBarState = 4,
                 actionBarInfo = ChatActionBarInfo(state = 4, canUnarchive = true),
+                secondaryMetadata = ChatSecondaryMetadata(actionBarState = 4),
             )
         val flow =
             ChatOpsFlow(

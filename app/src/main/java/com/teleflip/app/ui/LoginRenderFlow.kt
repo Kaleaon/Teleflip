@@ -714,12 +714,19 @@ class LoginRenderFlow(
             }
         }
 
-        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
-        btnEditPhone?.visibility = View.VISIBLE
-        btnEditPhone?.setOnClickListener {
-            if (!stateA.telegramManager().isAuthQueryInProgress) {
-                stateA.telegramManager().showPhoneNumberLogin()
-            }
+        bindEditPhoneButton(view, stateA.telegramManager())
+    }
+}
+
+private fun bindEditPhoneButton(
+    view: View,
+    telegramManager: com.teleflip.app.telegram.TelegramManager,
+) {
+    val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
+    btnEditPhone?.visibility = View.VISIBLE
+    btnEditPhone?.setOnClickListener {
+        if (!telegramManager.isAuthQueryInProgress) {
+            telegramManager.showPhoneNumberLogin()
         }
     }
 }

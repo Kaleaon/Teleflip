@@ -319,6 +319,54 @@ class KeypadFeatureUiTest {
         assertEquals("b", submitted)
     }
 
+    @Test fun secretPromptDefaultsToLowercaseWithPasswordMaskingAndAllowsModeCycling() {
+        var submitted: String? = null
+        val dialog = KeypadTextDialog(context(), "Password", secret = true) { submitted = it }
+        dialog.show()
+
+        val livInput = dialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input)
+        assertEquals(InputMode.LOWER, dialog.engine!!.currentMode)
+        assertEquals("[#] abc", livInput.modeView.text.toString())
+        assertEquals(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            livInput.editText.inputType,
+        )
+        assertEquals(1, livInput.editText.maxLines)
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_POUND))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND))
+        assertEquals(InputMode.UPPER, dialog.engine!!.currentMode)
+        assertEquals("[#] ABC", livInput.modeView.text.toString())
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_3))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_3))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals("aD", submitted)
+    }
+
+    @Test fun secretPromptHonorsExplicitInitialModeOverride() {
+        var submitted: String? = null
+        val dialog =
+            KeypadTextDialog(
+                context(),
+                "Password",
+                secret = true,
+                initialMode = InputMode.UPPER,
+            ) { submitted = it }
+        dialog.show()
+
+        val livInput = dialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input)
+        assertEquals(InputMode.UPPER, dialog.engine!!.currentMode)
+        assertEquals("[#] ABC", livInput.modeView.text.toString())
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals("A", submitted)
+    }
+
     @Test fun multilineDialogInsertsNewlinesOnCenterAndEnterAndSubmitsOnLeftSoftkey() {
         var submitted: String? = null
         val dialog =

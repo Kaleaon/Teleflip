@@ -497,7 +497,7 @@ class StickerFlow(
     ) {
         val client = tdClient()
         if (client == null || setId == 0L) {
-            val message = if (client == null) "TDLib is not initialized" else "Invalid sticker pack"
+            val message = if (client == null) TelegramCallbackErrors.notInitialized("StickerFlow") else "Invalid sticker pack"
             onResult(Result.failure(IllegalStateException(message)))
             return
         }
@@ -519,7 +519,7 @@ class StickerFlow(
         val client = tdClient()
         val slug = name.trim()
         if (client == null || slug.isEmpty()) {
-            val message = if (client == null) "TDLib is not initialized" else "Invalid sticker pack"
+            val message = if (client == null) TelegramCallbackErrors.notInitialized("StickerFlow") else "Invalid sticker pack"
             onResult(Result.failure(IllegalStateException(message)))
             return
         }
@@ -551,7 +551,7 @@ class StickerFlow(
     ) {
         val client = tdClient()
         if (client == null || setId == 0L) {
-            val message = if (client == null) "TDLib is not initialized" else "Invalid sticker pack"
+            val message = if (client == null) TelegramCallbackErrors.notInitialized("StickerFlow") else "Invalid sticker pack"
             onResult(Result.failure(IllegalStateException(message)))
             return
         }

@@ -253,7 +253,7 @@ class ContactsProfileDialogs(
                     notify("Contact updated: $updatedName", false)
                     showContactsMenu()
                 } else {
-                    notify("Error updating contact: ${err ?: "Unknown"}", true)
+                    notify(UserErrorFormatter.formatCallbackError(err, "Could not update contact."), true)
                 }
             }
         }.show()
@@ -276,7 +276,7 @@ class ContactsProfileDialogs(
                                 notify("Contact deleted: $displayName", false)
                                 showContactsMenu()
                             } else {
-                                notify("Error deleting contact: ${err ?: "Unknown"}", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Could not delete contact."), true)
                             }
                         }
                     },
@@ -303,7 +303,7 @@ class ContactsProfileDialogs(
                         }
                     }
                 } else {
-                    notify("Error adding contact: ${err ?: "Unknown"}", true)
+                    notify(UserErrorFormatter.formatCallbackError(err, "Could not add contact."), true)
                 }
             }
         }.show()
@@ -339,7 +339,10 @@ class ContactsProfileDialogs(
                                             notify("Profile photo removed", false)
                                         } else {
                                             notify(
-                                                err ?: "Could not remove the profile photo",
+                                                UserErrorFormatter.formatCallbackError(
+                                                    err,
+                                                    "Could not remove the profile photo",
+                                                ),
                                                 true,
                                             )
                                         }
@@ -421,7 +424,13 @@ class ContactsProfileDialogs(
                             if (ok) {
                                 promptChangePhoneCode(newNumber)
                             } else {
-                                notify(err ?: "Telegram could not send a code.", true)
+                                notify(
+                                    UserErrorFormatter.formatCallbackError(
+                                        err,
+                                        "Telegram could not send a code.",
+                                    ),
+                                    true,
+                                )
                             }
                         }
                     },
@@ -470,7 +479,13 @@ class ContactsProfileDialogs(
                             notify("A new code is on its way to the new number.", false)
                             promptChangePhoneCode(newNumber)
                         } else {
-                            notify(err ?: "Telegram could not send a new code.", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(
+                                    err,
+                                    "Telegram could not send a new code.",
+                                ),
+                                true,
+                            )
                         }
                     }
                 },
@@ -478,7 +493,7 @@ class ContactsProfileDialogs(
             )
         OptionsMenuDialog(
             activity,
-            error ?: "That code did not work.",
+            UserErrorFormatter.formatCallbackError(error, "That code did not work."),
             options,
         ).show()
     }
@@ -492,6 +507,19 @@ class ContactsProfileDialogs(
         ).show()
     }
 
+    private val connectedWebsitesDialogs: ConnectedWebsitesDialogs by lazy {
+        ConnectedWebsitesDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+        )
+    }
+
+    fun showConnectedWebsitesMenu() {
+        connectedWebsitesDialogs.showConnectedWebsitesMenu()
+    }
+
     fun showActiveSessionsMenu() {
         commitInputEngines()
         showOutcomeMenuDialog(
@@ -501,89 +529,46 @@ class ContactsProfileDialogs(
             staleNoun = "sessions",
             load = { onResult -> telegramManager.loadActiveSessionsWithTtlOutcome(onResult) },
             successTitle = { result -> "📱 Active Sessions (${result.sessions.size})" },
-            buildItems = { result, startId -> buildActiveSessionOptions(result, startId) },
-        )
-    }
-
-    private fun buildActiveSessionOptions(
-        result: AccountSecurityFlow.ActiveSessionsResult,
-        startId: Int = 1,
-    ): List<MenuOption> {
-        val sessions = result.sessions
-        val ttlDays = result.inactiveSessionTtlDays
-        val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(startId, "📷 Link Desktop Device") {
-                startLinkDesktopDeviceFlow()
-            },
-        )
-        options.add(
-            MenuOption(startId + 1, "⏳ Auto-Terminate Inactive ($ttlLabel)") {
-                showInactiveSessionTtlMenu(ttlDays)
-            },
-        )
-        options.add(
-            MenuOption(
-                id = startId + 2,
-                title = "🚫 Terminate All Other Sessions",
-                isDestructive = true,
-                requiresConfirmation = true,
-                confirmTitle = "Terminate All Other Sessions?",
-                confirmMessage = "This logs out every other device signed into your account. Only this device will stay logged in.",
-                confirmLabel = "Terminate All",
-            ) {
-                telegramManager.terminateAllOtherSessions { ok, err ->
-                    if (ok) {
-                        notify("All other sessions terminated", false)
-                        showActiveSessionsMenu()
-                    } else {
-                        notify("Error: ${err ?: "Failed"}", true)
-                    }
-                }
-            },
-        )
-        sessions.forEachIndexed { idx, session ->
-            val currentBadge = if (session.isCurrent) " [This Device]" else ""
-            val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
-            options.add(
-                MenuOption(startId + 3 + idx, "📱 $info") {
-                    if (session.isCurrent) {
-                        notify("Current device session cannot be removed", false)
-                    } else {
-                        confirmTerminateSession(session)
-                    }
-                },
-            )
-        }
-        return options
-    }
-
-    private fun confirmTerminateSession(session: com.teleflip.app.model.SessionModel) {
-        PromptDialog(
-            activity,
-            PromptSpec(
-                title = "Stop Session?",
-                message =
-                    "${session.deviceModel} (${session.platform})\n" +
-                        "${session.appName} ${session.appVersion}\n" +
-                        "IP: ${session.ip}\n" +
-                        "Last active: ${session.activeDate}",
-                positive =
-                    PromptAction("Stop Session") {
-                        telegramManager.terminateSession(session.id) { ok, err ->
-                            if (ok) {
-                                notify("Session terminated", false)
-                                showActiveSessionsMenu()
-                            } else {
-                                notify("Error: ${err ?: "Failed"}", true)
-                            }
+            buildItems = { result, startId ->
+                buildActiveSessionMenuOptions(
+                    result = result,
+                    startId = startId,
+                    onLinkDesktop = { startLinkDesktopDeviceFlow() },
+                    onSelectTtl = { ttlDays -> showInactiveSessionTtlMenu(ttlDays) },
+                    onTerminateAllOther = { terminateAllOtherSessions() },
+                    onSelectSession = { session ->
+                        if (session.isCurrent) {
+                            notify("Current device session cannot be removed", false)
+                        } else {
+                            showConfirmTerminateSession(
+                                activity = activity,
+                                telegramManager = telegramManager,
+                                notify = notify,
+                                session = session,
+                                onTerminated = { showActiveSessionsMenu() },
+                            )
                         }
                     },
-                negative = PromptAction("Cancel"),
-                destructive = true,
-            ),
-        ).show()
+                )
+            },
+        )
+    }
+
+    private fun terminateAllOtherSessions() {
+        telegramManager.terminateAllOtherSessions { ok, err ->
+            if (ok) {
+                notify("All other sessions terminated", false)
+                showActiveSessionsMenu()
+            } else {
+                notify(
+                    UserErrorFormatter.formatCallbackError(
+                        err,
+                        "Could not terminate other sessions.",
+                    ),
+                    true,
+                )
+            }
+        }
     }
 
     private fun showInactiveSessionTtlMenu(currentTtlDays: Int) {
@@ -598,7 +583,10 @@ class ContactsProfileDialogs(
                             notify("Auto-terminate set to $label", false)
                             showActiveSessionsMenu()
                         } else {
-                            notify("Error: ${err ?: "Failed to update timeout"}", true)
+                            notify(
+                                UserErrorFormatter.formatCallbackError(err, "Failed to update timeout"),
+                                true,
+                            )
                         }
                     }
                 }
@@ -671,10 +659,84 @@ class ContactsProfileDialogs(
                 notify("Linked $summary", false)
                 showActiveSessionsMenu()
             } else {
-                notify("Error: ${err ?: "Failed to link device"}", true)
+                notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
             }
         }
     }
+}
+
+private fun buildActiveSessionMenuOptions(
+    result: AccountSecurityFlow.ActiveSessionsResult,
+    startId: Int,
+    onLinkDesktop: () -> Unit,
+    onSelectTtl: (Int) -> Unit,
+    onTerminateAllOther: () -> Unit,
+    onSelectSession: (com.teleflip.app.model.SessionModel) -> Unit,
+): List<MenuOption> {
+    val sessions = result.sessions
+    val ttlDays = result.inactiveSessionTtlDays
+    val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
+    val options = mutableListOf<MenuOption>()
+    options.add(MenuOption(startId, "📷 Link Desktop Device") { onLinkDesktop() })
+    options.add(MenuOption(startId + 1, "⏳ Auto-Terminate Inactive ($ttlLabel)") { onSelectTtl(ttlDays) })
+    options.add(
+        MenuOption(
+            id = startId + 2,
+            title = "🚫 Terminate All Other Sessions",
+            isDestructive = true,
+            requiresConfirmation = true,
+            confirmTitle = "Terminate All Other Sessions?",
+            confirmMessage = "This logs out every other device signed into your account. Only this device will stay logged in.",
+            confirmLabel = "Terminate All",
+        ) {
+            onTerminateAllOther()
+        },
+    )
+    sessions.forEachIndexed { idx, session ->
+        val currentBadge = if (session.isCurrent) " [This Device]" else ""
+        val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
+        options.add(MenuOption(startId + 3 + idx, "📱 $info") { onSelectSession(session) })
+    }
+    return options
+}
+
+private fun showConfirmTerminateSession(
+    activity: AppCompatActivity,
+    telegramManager: TelegramManager,
+    notify: (String, Boolean) -> Unit,
+    session: com.teleflip.app.model.SessionModel,
+    onTerminated: () -> Unit,
+) {
+    PromptDialog(
+        activity,
+        PromptSpec(
+            title = "Stop Session?",
+            message =
+                "${session.deviceModel} (${session.platform})\n" +
+                    "${session.appName} ${session.appVersion}\n" +
+                    "IP: ${session.ip}\n" +
+                    "Last active: ${session.activeDate}",
+            positive =
+                PromptAction("Stop Session") {
+                    telegramManager.terminateSession(session.id) { ok, err ->
+                        if (ok) {
+                            notify("Session terminated", false)
+                            onTerminated()
+                        } else {
+                            notify(
+                                UserErrorFormatter.formatCallbackError(
+                                    err,
+                                    "Could not terminate session.",
+                                ),
+                                true,
+                            )
+                        }
+                    }
+                },
+            negative = PromptAction("Cancel"),
+            destructive = true,
+        ),
+    ).show()
 }
 
 private fun buildStaleContactMenuOptions(

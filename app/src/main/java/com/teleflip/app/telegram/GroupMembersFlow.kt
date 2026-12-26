@@ -54,7 +54,10 @@ class GroupMembersFlow(
         val safeLimit = limit.coerceIn(1, DEFAULT_PAGE_LIMIT)
         if (tdClient() == null) {
             val cached = if (safeOffset == 0) groupMembersCache[chatId].orEmpty() else emptyList()
-            onResult(GroupMembersPage(cached, cached.size, hasMore = false, nextOffset = cached.size), "TDLib is not initialized")
+            onResult(
+                GroupMembersPage(cached, cached.size, hasMore = false, nextOffset = cached.size),
+                TelegramCallbackErrors.notInitialized("GroupMembersFlow"),
+            )
             return
         }
         scope.launch {
@@ -86,7 +89,7 @@ class GroupMembersFlow(
         onResult: (List<GroupMember>, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(cachedAdmins(chatId), "TDLib is not initialized")
+            onResult(cachedAdmins(chatId), TelegramCallbackErrors.notInitialized("GroupMembersFlow"))
             return
         }
         scope.launch {
@@ -163,7 +166,7 @@ class GroupMembersFlow(
     ) {
         val trimmedQuery = query.trim()
         if (tdClient() == null) {
-            onResult(filterGroupMembersForMention(groupMembersCache[chatId].orEmpty(), trimmedQuery), "TDLib is not initialized")
+            onResult(filterGroupMembersForMention(groupMembersCache[chatId].orEmpty(), trimmedQuery), TelegramCallbackErrors.notInitialized("GroupMembersFlow"))
             return
         }
         scope.launch {
@@ -263,7 +266,7 @@ class GroupMembersFlow(
         onResult: (List<GroupMember>, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("GroupMembersFlow"))
             return
         }
         scope.launch {
@@ -387,7 +390,7 @@ class GroupMembersFlow(
         onResult: (MemberModerationContext?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("GroupMembersFlow"))
             return
         }
         scope.launch {
@@ -407,7 +410,7 @@ class GroupMembersFlow(
         onResult: (List<GroupMember>, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("GroupMembersFlow"))
             return
         }
         scope.launch {
@@ -470,7 +473,7 @@ class GroupMembersFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupMembersFlow"))
             return
         }
         scope.launch {
@@ -505,7 +508,7 @@ class GroupMembersFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupMembersFlow"))
             return
         }
         scope.launch {
@@ -547,7 +550,7 @@ class GroupMembersFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupMembersFlow"))
             return
         }
         scope.launch {
@@ -587,7 +590,7 @@ class GroupMembersFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupMembersFlow"))
             return
         }
         scope.launch {
