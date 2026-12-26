@@ -453,7 +453,25 @@ private class SpeakEnvelopeParser(
     private fun parseResultObject(): SpeakStreamResponse {
         if (!consume('{')) throw EnvelopeProtocolException("Server result is not an object")
         val state = ResultScanState()
+        // A repeated member inside the result object is not a
+        // result, mirroring parseResponse's duplicate-member
+        // rejection (and the error-object guard above): this
+        // parser judged each occurrence on its own, so an
+        // isError:true ahead of the content followed by a second
+        // isError:false read the error text as speech audio, a
+        // non-boolean isError was papered over by a later valid
+        // one, and a repeated content streamed its audio again.
+        // The guard fires before the repeated member's value is
+        // read, so a duplicate ahead of the content streams
+        // nothing; one after the content still ends the envelope
+        // unreadable, the same ordering caveat the other envelope
+        // guards already have. Unknown members stay tolerated
+        // once, as in parseResponse.
+        val seenMembers = mutableSetOf<String>()
         forEachObjectEntry { key ->
+            if (!seenMembers.add(key)) {
+                throw EnvelopeProtocolException("Server result repeats the $key member")
+            }
             when (key) {
                 "isError" -> {
                     if (source.peek() == 't'.code || source.peek() == 'f'.code) {

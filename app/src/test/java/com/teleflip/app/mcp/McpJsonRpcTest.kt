@@ -585,42 +585,7 @@ class McpJsonRpcTest {
         // jsonrpc not "2.0" (739), id not string/number (740),
         // unknown top-level member (742) — envelope skipped all
         // three unread, request-shaped frame read as the answer.
-        val badEnvelopeBodies =
-            listOf(
-                """{"jsonrpc":"1.0","id":2,"result":{"content":[{"type":"text","text":"x"}]}}""",
-                """{"jsonrpc":2.0,"id":2,"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":null,"id":2,"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":true,"id":2,"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":true,"result":{"content":[{"type":"text","text":"x"}]}}""",
-                """{"jsonrpc":"2.0","id":{},"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":[2],"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":2,"method":"tools/call","result":{"content":[]}}""",
-                """{"jsonrpc":"2.0","id":2,"params":{},"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":2,"type":"relay_peer","error":{"code":-32601,"message":"x"}}""",
-                // Both result and error (either order), or either
-                // repeated, is not a response: envelope read both as
-                // the RPC error, repeated result streamed twice.
-                """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"x"}]},"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x"},"result":{"content":[]}}""",
-                """{"jsonrpc":"2.0","id":2,"result":{"content":[]},"result":{"content":[]}}""",
-                """{"jsonrpc":"2.0","id":2,"error":{"code":-1,"message":"x"},"error":{"code":-32601,"message":"y"}}""",
-                // A repeated jsonrpc or id member is not a
-                // response: a doubled "2.0" passed, and a null id
-                // beside a valid one read as answering this request.
-                """{"jsonrpc":"2.0","jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":null,"id":2,"error":{"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":2,"id":null,"result":{"content":[{"type":"text","text":"x"}]}}""",
-                """{"jsonrpc":"2.0","id":2,"id":3,"error":{"code":-32601,"message":"x"}}""",
-                // A repeated member inside the error object is
-                // not an error: the last occurrence won, so a
-                // fractional code or non-string message followed
-                // by a valid one read as a clean RPC error.
-                """{"jsonrpc":"2.0","id":2,"error":{"code":-1,"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":2,"error":{"code":1.5,"code":-32601,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":7,"message":"x"}}""",
-                """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","data":1,"data":2}}""",
-            )
+        val badEnvelopeBodies = speakBadEnvelopeBodies()
         for (body in badEnvelopeBodies) {
             val out = ByteArrayOutputStream()
             assertEquals(
@@ -662,6 +627,7 @@ class McpJsonRpcTest {
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"},\"result\":{\"content\":[]}}",
                 "{\"jsonrpc\":\"2.0\",\"id\":null,\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":1.5,\"code\":-1,\"message\":\"old\"}}",
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":true,\"isError\":false,\"content\":[]}}",
             )
         val sseGoodFrame =
             "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":" +
@@ -697,4 +663,50 @@ class McpJsonRpcTest {
                 "isError" to JsonValue.JsonBoolean(isError),
             ),
         )
+}
+
+private fun speakBadEnvelopeBodies(): List<String> {
+    val bodies =
+        listOf(
+            """{"jsonrpc":"1.0","id":2,"result":{"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":2.0,"id":2,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":null,"id":2,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":true,"id":2,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":true,"result":{"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":{},"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":[2],"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"method":"tools/call","result":{"content":[]}}""",
+            """{"jsonrpc":"2.0","id":2,"params":{},"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"type":"relay_peer","error":{"code":-32601,"message":"x"}}""",
+            // Both result and error (either order), or either
+            // repeated, is not a response: envelope read both as
+            // the RPC error, repeated result streamed twice.
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"x"}]},"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x"},"result":{"content":[]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[]},"result":{"content":[]}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-1,"message":"x"},"error":{"code":-32601,"message":"y"}}""",
+            // A repeated jsonrpc or id member is not a
+            // response: a doubled "2.0" passed, and a null id
+            // beside a valid one read as answering this request.
+            """{"jsonrpc":"2.0","jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":null,"id":2,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"id":null,"result":{"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"id":3,"error":{"code":-32601,"message":"x"}}""",
+            // A repeated member inside the error object is
+            // not an error: the last occurrence won, so a
+            // fractional code or non-string message followed
+            // by a valid one read as a clean RPC error.
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-1,"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":1.5,"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":7,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","data":1,"data":2}}""",
+            // Repeated result-object member: isError true-then-false
+            // read error text as speech; repeated content re-streamed.
+            """{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":[{"type":"text","text":"x"}],"isError":false}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"isError":"true","isError":true,"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"x"}],"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"structuredContent":1,"structuredContent":2,"content":[{"type":"text","text":"x"}]}}""",
+        )
+    return bodies
 }
