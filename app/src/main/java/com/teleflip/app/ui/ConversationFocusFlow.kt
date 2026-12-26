@@ -66,6 +66,7 @@ class ConversationFocusActions(
     val clearSavedMessagesFilter: (ChatModel) -> Unit = {},
     val focusDisplayedTopBanner: () -> Boolean = { false },
     val expandTopBannerAndFocus: () -> Boolean = { false },
+    val showPinnedMessagesDialog: (ChatModel) -> Unit = {},
 )
 
 class ConversationFocusFlow(
@@ -174,7 +175,12 @@ class ConversationFocusFlow(
             leftLabel = "Clear",
             onLeft = { actions.clearSavedMessagesFilter(chat) },
         )
-        bindControlFocusSoftkeys(views.layoutPinnedBanner(), centerLabel = "Jump")
+        bindControlFocusSoftkeys(
+            view = views.layoutPinnedBanner(),
+            centerLabel = "Jump",
+            leftLabel = "List",
+            onLeft = { actions.showPinnedMessagesDialog(chat) },
+        )
         bindControlFocusSoftkeys(views.btnJumpBack(), centerLabel = "Return")
         bindControlFocusSoftkeys(views.btnJumpToBottom(), centerLabel = "Bottom")
         bindControlFocusSoftkeys(views.layoutReplyEditBar(), centerLabel = "Jump")

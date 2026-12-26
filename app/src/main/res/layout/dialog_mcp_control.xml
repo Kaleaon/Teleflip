@@ -51,6 +51,7 @@
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/btn_mcp_control_close"
                 android:nextFocusDown="@+id/btn_mcp_control_copy"
                 android:layout_marginBottom="6dp" />
 
@@ -126,6 +127,7 @@
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusUp="@+id/btn_mcp_control_clear"
+                android:nextFocusDown="@+id/btn_mcp_control_toggle"
                 android:layout_marginTop="4dp" />
 
         </LinearLayout>

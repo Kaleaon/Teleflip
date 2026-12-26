@@ -202,7 +202,7 @@ class McpControlLifecycleTest {
 
         assertTrue("Auto-refresh toggle must be focusable", btnAutoRefresh.isFocusable)
         assertEquals(R.id.btn_mcp_control_auto_refresh, btnCopy.nextFocusDownId)
-        assertEquals(R.id.btn_mcp_control_copy, btnAutoRefresh.nextFocusUpId)
+        assertEquals(R.id.btn_mcp_control_toggle, btnAutoRefresh.nextFocusUpId)
         assertEquals(R.id.btn_mcp_control_clear, btnAutoRefresh.nextFocusDownId)
         assertEquals(R.id.btn_mcp_control_auto_refresh, btnClear.nextFocusUpId)
 
