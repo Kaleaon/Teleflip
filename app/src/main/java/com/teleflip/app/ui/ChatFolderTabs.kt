@@ -103,7 +103,7 @@ class ChatFolderTabs(
                     background = ContextCompat.getDrawable(context, R.drawable.bg_tab_indicator)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    isSelected = isFolderCurrentlySelected(folder)
+                    AccessibilitySemantics.applyTabSelection(this, isFolderCurrentlySelected(folder))
 
                     setOnClickListener {
                         if (isFolderCurrentlySelected(folder)) {

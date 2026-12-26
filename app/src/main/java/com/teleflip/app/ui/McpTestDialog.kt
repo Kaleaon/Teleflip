@@ -78,6 +78,7 @@ class McpTestDialog(
     private var btnTtsDeviceTest: Button? = null
     private var btnTranslateTest: Button? = null
     private var btnSummarizeTest: Button? = null
+    private var focusableButtons: List<Button> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,28 +100,23 @@ class McpTestDialog(
             View.OnFocusChangeListener { _, _ ->
                 updateSoftkeys()
             }
-        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnTtsDeviceTest, btnVisionTest, btnTranslateTest, btnSummarizeTest, btnClose).forEach {
+        focusableButtons =
+            listOfNotNull(
+                btnRecord,
+                btnSendLast,
+                btnTtsTest,
+                btnTtsDeviceTest,
+                btnVisionTest,
+                btnTranslateTest,
+                btnSummarizeTest,
+                btnClose,
+            )
+        focusableButtons.forEach {
             it.onFocusChangeListener = focusChangeListener
         }
         window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
             updateSoftkeys()
         }
-
-        btnRecord?.nextFocusUpId = R.id.btn_mcp_close
-        btnRecord?.nextFocusDownId = R.id.btn_mcp_send_last
-        btnSendLast?.nextFocusUpId = R.id.btn_mcp_record
-        btnSendLast?.nextFocusDownId = R.id.btn_mcp_tts_test
-        btnTtsTest?.nextFocusUpId = R.id.btn_mcp_send_last
-        btnTtsTest?.nextFocusDownId = R.id.btn_mcp_tts_device_test
-        btnTtsDeviceTest?.nextFocusUpId = R.id.btn_mcp_tts_test
-        btnTtsDeviceTest?.nextFocusDownId = R.id.btn_mcp_vision_test
-        btnVisionTest?.nextFocusUpId = R.id.btn_mcp_tts_device_test
-        btnVisionTest?.nextFocusDownId = R.id.btn_mcp_translate_test
-        btnTranslateTest?.nextFocusUpId = R.id.btn_mcp_vision_test
-        btnTranslateTest?.nextFocusDownId = R.id.btn_mcp_summarize_test
-        btnSummarizeTest?.nextFocusUpId = R.id.btn_mcp_translate_test
-        btnSummarizeTest?.nextFocusDownId = R.id.btn_mcp_close
-        btnClose?.nextFocusUpId = R.id.btn_mcp_summarize_test
 
         if (!McpConfig.isConfigured(config)) {
             tvStatus?.text = context.getString(R.string.mcp_not_configured)
@@ -129,6 +125,7 @@ class McpTestDialog(
                 dismiss()
                 onOpenSettings?.invoke()
             }
+            btnSendLast?.visibility = View.GONE
             btnTtsTest?.visibility = View.GONE
             btnTtsDeviceTest?.visibility = View.GONE
             btnVisionTest?.visibility = View.GONE
@@ -150,13 +147,36 @@ class McpTestDialog(
             val engine = DeviceTts(context)
             deviceTts = engine
             engine.ensureReady { available ->
+                if (!isShowing) return@ensureReady
                 btnTtsDeviceTest?.visibility = if (available) View.VISIBLE else View.GONE
+                rebuildFocusChain()
             }
         }
 
         btnSendLast?.setOnClickListener { sendLastRecording() }
         btnClose?.setOnClickListener { dismiss() }
+        rebuildFocusChain(requestInitialFocus = true)
         updateSoftkeys()
+    }
+
+    private fun rebuildFocusChain(requestInitialFocus: Boolean = false) {
+        val visibleButtons = focusableButtons.filter { it.visibility == View.VISIBLE && it.isEnabled }
+        focusableButtons.forEach { button ->
+            if (button !in visibleButtons) {
+                button.nextFocusUpId = View.NO_ID
+                button.nextFocusDownId = View.NO_ID
+            }
+        }
+        if (visibleButtons.isEmpty()) return
+        val count = visibleButtons.size
+        visibleButtons.forEachIndexed { index, button ->
+            button.nextFocusUpId = visibleButtons[(index - 1 + count) % count].id
+            button.nextFocusDownId = visibleButtons[(index + 1) % count].id
+        }
+        val focused = currentFocus
+        if (requestInitialFocus || focused == null || focused !in visibleButtons) {
+            visibleButtons.first().requestFocus()
+        }
     }
 
     private fun startRecording() {
@@ -552,10 +572,6 @@ class McpTestDialog(
         }
         recorder = null
         super.dismiss()
-    }
-
-    override fun onBackPressed() {
-        dismiss()
     }
 
     override fun onKeyDown(

@@ -58,10 +58,6 @@ internal class SearchRecentsViewHelper(
             recentQueriesContainer.visibility = View.GONE
             return false
         }
-        val density = context.resources.displayMetrics.density
-        val padH = (10 * density).toInt()
-        val padV = (4 * density).toInt()
-        val gap = (6 * density).toInt()
         val textColor = resolvePrimaryTextColor()
 
         for ((index, query) in queries.withIndex()) {
@@ -73,7 +69,6 @@ internal class SearchRecentsViewHelper(
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                     setTextColor(textColor)
                     setBackgroundResource(R.drawable.bg_tab_indicator)
-                    setPadding(padH, padV, padH, padV)
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                     maxEms = 14
@@ -81,16 +76,15 @@ internal class SearchRecentsViewHelper(
                     isFocusableInTouchMode = true
                     isClickable = true
                     setOnClickListener { onQuerySelected(query) }
+                    layoutParams =
+                        ScalableControls.wrapContentRowLayoutParams(
+                            context = context,
+                            marginEndDp = if (index < queries.lastIndex) 6 else 0,
+                        )
+                    ScalableControls.configureScalableChip(chip = this)
                 }
             AccessibilitySemantics.applyButtonRole(chip, label = "Recent search: $query")
-            val lp =
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    if (index < queries.lastIndex) marginEnd = gap
-                }
-            recentChipsRow.addView(chip, lp)
+            recentChipsRow.addView(chip)
         }
         recentQueriesContainer.visibility = View.VISIBLE
         return true

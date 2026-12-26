@@ -3,6 +3,7 @@ package com.teleflip.app.accessibility
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -117,6 +118,8 @@ class AccessibilitySemanticsTest {
         PasscodeManager.disablePasscode(context)
     }
 
+    private fun isBoldText(view: TextView): Boolean = (view.typeface?.style?.and(Typeface.BOLD) ?: 0) != 0 || view.paint.isFakeBoldText
+
     @Test
     fun applyToggle_setsCheckBoxAndSwitchSemanticsAndReusesDelegate() {
         val button = Button(context)
@@ -192,6 +195,22 @@ class AccessibilitySemanticsTest {
     }
 
     @Test
+    fun applyTabSelection_setsSelectedAndTogglesBoldTypeface() {
+        val tab = TextView(context).apply { text = "Unread" }
+
+        AccessibilitySemantics.applyTabSelection(tab, selected = true)
+        assertTrue(tab.isSelected)
+        assertTrue("Selected tab must use bold typeface", isBoldText(tab))
+
+        AccessibilitySemantics.applyTabSelection(tab, selected = false)
+        assertFalse(tab.isSelected)
+        assertFalse("Unselected tab must use normal typeface", isBoldText(tab))
+
+        // Null target must be a safe no-op
+        AccessibilitySemantics.applyTabSelection(null, selected = true)
+    }
+
+    @Test
     fun applyRadioOption_setsRadioButtonRoleCheckedSelectedAndStateDescription() {
         val button = Button(context).apply { text = "SOCKS5" }
 
@@ -202,7 +221,15 @@ class AccessibilitySemanticsTest {
         assertTrue(selectedNode.isChecked)
         assertTrue(selectedNode.isSelected)
         assertTrue(button.isSelected)
+        assertTrue("Selected radio option must use bold typeface", isBoldText(button))
+        assertNotNull("Selected radio option must attach start checkmark drawable", button.compoundDrawablesRelative[0])
+        assertEquals(
+            "Selected radio option must use 4dp compound drawable padding",
+            (4 * button.resources.displayMetrics.density).toInt(),
+            button.compoundDrawablePadding,
+        )
         assertEquals("Selected", selectedNode.stateDescription)
+        assertNull("Checkmark drawable must not alter contentDescription", selectedNode.contentDescription)
 
         AccessibilitySemantics.applyRadioOption(button, selected = false)
         val unselectedNode = inspectNode(button)
@@ -211,7 +238,10 @@ class AccessibilitySemanticsTest {
         assertFalse(unselectedNode.isChecked)
         assertFalse(unselectedNode.isSelected)
         assertFalse(button.isSelected)
+        assertFalse("Unselected radio option must use normal typeface", isBoldText(button))
+        assertNull("Unselected radio option must clear start checkmark drawable", button.compoundDrawablesRelative[0])
         assertEquals("Not selected", unselectedNode.stateDescription)
+        assertNull("Clearing checkmark drawable must not alter contentDescription", unselectedNode.contentDescription)
     }
 
     @Test
@@ -412,11 +442,19 @@ class AccessibilitySemanticsTest {
         assertTrue(unmuteInitial.isChecked)
         assertTrue(unmuteInitial.isSelected)
         assertEquals("Selected", unmuteInitial.stateDescription)
+        assertTrue(isBoldText(btnUnmute))
+        assertNotNull(btnUnmute.compoundDrawablesRelative[0])
 
         assertFalse(inspectNode(btn1h).isChecked)
+        assertFalse(isBoldText(btn1h))
+        assertNull(btn1h.compoundDrawablesRelative[0])
         btn1h.performClick()
         assertFalse(inspectNode(btnUnmute).isChecked)
+        assertFalse(isBoldText(btnUnmute))
+        assertNull(btnUnmute.compoundDrawablesRelative[0])
         assertTrue(inspectNode(btn1h).isChecked)
+        assertTrue(isBoldText(btn1h))
+        assertNotNull(btn1h.compoundDrawablesRelative[0])
         assertEquals("Selected", inspectNode(btn1h).stateDescription)
 
         assertTrue(inspectNode(btnMinutes).isChecked)
@@ -453,12 +491,20 @@ class AccessibilitySemanticsTest {
 
         assertEquals(RadioButton::class.java.name, inspectNode(btnSocks5).className)
         assertTrue(inspectNode(btnSocks5).isChecked)
+        assertTrue(isBoldText(btnSocks5))
+        assertNotNull(btnSocks5.compoundDrawablesRelative[0])
         assertFalse(inspectNode(btnMtproto).isChecked)
+        assertFalse(isBoldText(btnMtproto))
+        assertNull(btnMtproto.compoundDrawablesRelative[0])
 
         btnMtproto.performClick()
         assertFalse(inspectNode(btnSocks5).isChecked)
+        assertFalse(isBoldText(btnSocks5))
+        assertNull(btnSocks5.compoundDrawablesRelative[0])
         assertTrue(inspectNode(btnMtproto).isChecked)
         assertTrue(btnMtproto.isSelected)
+        assertTrue(isBoldText(btnMtproto))
+        assertNotNull(btnMtproto.compoundDrawablesRelative[0])
 
         val failoverInitial = inspectNode(btnFailover)
         assertEquals(Switch::class.java.name, failoverInitial.className)

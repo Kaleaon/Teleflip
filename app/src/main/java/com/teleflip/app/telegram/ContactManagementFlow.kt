@@ -444,6 +444,28 @@ class ContactManagementFlow(
         }
     }
 
+    fun clearImportedContacts(onResult: (Boolean, String?) -> Unit) {
+        val client = tdClient()
+        if (client == null) {
+            onResult(false, "Client not connected")
+            return
+        }
+        client.send(TdApi.ClearImportedContacts()) { obj ->
+            scope.launch(Dispatchers.Main) {
+                if (obj is TdApi.Ok) {
+                    val slot = com.teleflip.app.storage.AccountSlots.activeSlot(context)
+                    prefs.edit().remove("pref_contacts_import_fingerprint_$slot").apply()
+                    autoContactSyncDone = false
+                    loadContacts { onResult(true, null) }
+                } else if (obj is TdApi.Error) {
+                    onResult(false, obj.message)
+                } else {
+                    onResult(false, "Failed to delete synced contacts")
+                }
+            }
+        }
+    }
+
     private fun normalizeOptionalPhone(phoneNumber: String): String {
         if (phoneNumber.isBlank()) return ""
         val cleanPhone = org.telegram.PhoneFormat.PhoneFormat.stripExceptNumbers(phoneNumber, true) ?: phoneNumber
