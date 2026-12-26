@@ -683,22 +683,65 @@ private class SpeakEnvelopeParser(
         return sb.toString()
     }
 
+    // Strict JSON number grammar (RFC 8259 section 6),
+    // mirroring parseResponse's parseNumber: this reader
+    // accepted any run of digits and ".eE+-", so a leading
+    // zero ("01" read as error code 1), a bare fraction or
+    // exponent ("1.", "1e", "1e+"), or a stray sign inside
+    // the token ("1-2", "--1") passed as a number in an id,
+    // an error code, a duration, or a skipped value, and an
+    // unbounded digit run was buffered whole. The token is
+    // capped while it is read, so an oversized number is
+    // rejected without materializing it.
     private fun readNumberRaw(): String {
         val sb = StringBuilder()
-        if (source.peek() == '-'.code) sb.append(source.read().toChar())
-        while (true) {
-            val ch = source.peek()
-            if (ch == -1) break
-            val c = ch.toChar()
-            if (c.isDigit() || c in ".eE+-") {
-                sb.append(source.read().toChar())
-            } else {
-                break
-            }
+        if (source.peek() == '-'.code) appendNumberChar(sb)
+        readNumberIntPart(sb)
+        if (source.peek() == '.'.code) {
+            appendNumberChar(sb)
+            appendRequiredDigits(sb)
         }
-        val raw = sb.toString()
-        if (raw.isEmpty() || raw == "-") throwParseError("Bad number in JSON")
-        return raw
+        val ch = source.peek()
+        if (ch == 'e'.code || ch == 'E'.code) {
+            appendNumberChar(sb)
+            val sign = source.peek()
+            if (sign == '+'.code || sign == '-'.code) appendNumberChar(sb)
+            appendRequiredDigits(sb)
+        }
+        return sb.toString()
+    }
+
+    private fun readNumberIntPart(sb: StringBuilder) {
+        when (source.peek()) {
+            '0'.code -> {
+                appendNumberChar(sb)
+                if (source.peek() in '0'.code..'9'.code) {
+                    throwParseError("Bad number in JSON")
+                }
+            }
+            in '1'.code..'9'.code -> appendDigits(sb)
+            else -> throwParseError("Bad number in JSON")
+        }
+    }
+
+    private fun appendRequiredDigits(sb: StringBuilder) {
+        if (appendDigits(sb) == 0) throwParseError("Bad number in JSON")
+    }
+
+    private fun appendDigits(sb: StringBuilder): Int {
+        var count = 0
+        while (source.peek() in '0'.code..'9'.code) {
+            appendNumberChar(sb)
+            count++
+        }
+        return count
+    }
+
+    private fun appendNumberChar(sb: StringBuilder) {
+        sb.append(source.read().toChar())
+        if (sb.length > MAX_STREAM_NUMBER_LENGTH) {
+            throwParseError("Number in JSON is too long")
+        }
     }
 
     private fun parseBoolean(): Boolean =
@@ -805,6 +848,7 @@ private class SpeakEnvelopeParser(
 private const val STREAM_BYTE_BUFFER_SIZE = 16 * 1024
 private const val STREAM_CHAR_BUFFER_SIZE = 8 * 1024
 private const val MAX_STREAM_JSON_DEPTH = 64
+private const val MAX_STREAM_NUMBER_LENGTH = 64
 private const val MAX_ERROR_TEXT_CHARS = 4096
 private const val MAX_SMALL_STRING_CHARS = 1024
 private const val CONTROL_CHAR_LIMIT = 0x20

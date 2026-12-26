@@ -572,6 +572,19 @@ class McpJsonRpcTest {
                 """{"meta":{"a":1,"a":2},"audio_base64":"UklGRg=="}""",
                 """{"meta":[{"a":1,"a":2}],"audio_base64":"UklGRg=="}""",
                 """{"mime_type":{"a":1,"a":2},"audio_base64":"UklGRg=="}""",
+                // A malformed number is not a number: the
+                // streaming reader accepted any run of digits
+                // and ".eE+-", so these read as a duration (or
+                // were skipped) instead of failing.
+                """{"duration_seconds":01,"audio_base64":"UklGRg=="}""",
+                """{"duration_seconds":1.,"audio_base64":"UklGRg=="}""",
+                """{"duration_seconds":1e,"audio_base64":"UklGRg=="}""",
+                """{"duration_seconds":1e+,"audio_base64":"UklGRg=="}""",
+                """{"duration_seconds":-,"audio_base64":"UklGRg=="}""",
+                """{"duration_seconds":1-2,"audio_base64":"UklGRg=="}""",
+                """{"meta":01,"audio_base64":"UklGRg=="}""",
+                """{"meta":[1e],"audio_base64":"UklGRg=="}""",
+                """{"duration_seconds":${"1".repeat(65)},"audio_base64":"UklGRg=="}""",
                 "not json at all",
             )
         for (inner in badCases) {
@@ -631,6 +644,7 @@ class McpJsonRpcTest {
                 ByteArrayOutputStream(),
             ),
         )
+        assertSpeakBoundaryIdAccepted()
         // Sibling objects inside a skipped value may reuse a
         // member name; only repeats within one object fail.
         assertEquals(
@@ -647,18 +661,7 @@ class McpJsonRpcTest {
         // id, bad version, unknown member, both error+result, or
         // a repeated id) is skipped for the next data frame,
         // streaming nothing; error-object members stay tolerated.
-        val sseBadFirstFrames =
-            listOf(
-                "{\"jsonrpc\":\"2.0\",\"id\":true,\"error\":{\"code\":-1,\"message\":\"old\"}}",
-                "{\"jsonrpc\":\"1.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
-                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\",\"error\":{\"code\":-1,\"message\":\"old\"}}",
-                "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"},\"result\":{\"content\":[]}}",
-                "{\"jsonrpc\":\"2.0\",\"id\":null,\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
-                "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":1.5,\"code\":-1,\"message\":\"old\"}}",
-                "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":true,\"isError\":false,\"content\":[]}}",
-                "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"image\",\"type\":\"text\",\"text\":\"x\"}]}}",
-                "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\",\"data\":{\"a\":1,\"a\":2}}}",
-            )
+        val sseBadFirstFrames = speakBadSseFirstFrames()
         val sseGoodFrame =
             "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":" +
                 "{\"code\":-32601,\"message\":\"Method not found\",\"data\":{}}}\r\n\r\n"
@@ -752,6 +755,46 @@ private fun speakBadEnvelopeBodies(): List<String> {
             """{"jsonrpc":"2.0","id":2,"result":{"structuredContent":{"a":1,"a":2},"content":[{"type":"text","text":"x"}]}}""",
             """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"image","annotations":{"a":1,"a":2}},{"type":"text","text":"x"}]}}""",
             """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"x"},{"type":"image","type":"image"}]}}""",
+            // A malformed number anywhere in the envelope
+            // (id, error code, skipped error data) is not a
+            // response: the streaming reader accepted any run
+            // of digits and ".eE+-", so "01" read as code 1
+            // and an oversized token was buffered whole.
+            """{"jsonrpc":"2.0","id":01,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":1e,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":01,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","data":1.}}""",
+            """{"jsonrpc":"2.0","id":${"1".repeat(65)},"error":{"code":-32601,"message":"x"}}""",
         )
     return bodies
+}
+
+private fun assertSpeakBoundaryIdAccepted() {
+    // A 64-digit id is at the number-length boundary and
+    // stays valid; 65 digits is unreadable (bad bodies).
+    assertEquals(
+        SpeakStreamResponse.RpcError(-32601, "Method not found"),
+        parseSpeakStreamResponse(
+            ByteArrayInputStream(
+                """{"jsonrpc":"2.0","id":${"1".repeat(64)},"error":{"code":-32601,"message":"Method not found"}}"""
+                    .toByteArray(Charsets.UTF_8),
+            ),
+            ByteArrayOutputStream(),
+        ),
+    )
+}
+
+private fun speakBadSseFirstFrames(): List<String> {
+    return listOf(
+        "{\"jsonrpc\":\"2.0\",\"id\":true,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+        "{\"jsonrpc\":\"1.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\",\"error\":{\"code\":-1,\"message\":\"old\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"},\"result\":{\"content\":[]}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":null,\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":1.5,\"code\":-1,\"message\":\"old\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":true,\"isError\":false,\"content\":[]}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"image\",\"type\":\"text\",\"text\":\"x\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\",\"data\":{\"a\":1,\"a\":2}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":01,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+    )
 }
