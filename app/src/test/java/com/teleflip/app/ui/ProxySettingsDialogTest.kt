@@ -742,4 +742,93 @@ class ProxySettingsDialogTest {
         assertTrue(dialog.engines[etPassword.id]!!.isModeSwitchingEnabled)
         dialog.dismiss()
     }
+
+    @Test
+    fun testSavedProxyRowButtonsExposeDistinctContentDescriptionsStartingWithVisibleText() {
+        wireStatefulProxies(
+            listOf(
+                ProxyItem(id = 1, server = "1.1.1.1", port = 1080, type = ProxyType.SOCKS5, isEnabled = true),
+                ProxyItem(id = 2, server = "1.1.1.1", port = 1080, type = ProxyType.MTPROTO, isEnabled = false),
+                ProxyItem(id = 3, server = "2.2.2.2", port = 8080, type = ProxyType.MTPROTO, isEnabled = false),
+            ),
+        )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val row0 = savedProxyRowButtons(dialog, 0)
+        val row1 = savedProxyRowButtons(dialog, 1)
+        val row2 = savedProxyRowButtons(dialog, 2)
+
+        assertEquals("Disable SOCKS5 1.1.1.1:1080", row0.first.contentDescription?.toString())
+        assertEquals("Delete SOCKS5 1.1.1.1:1080", row0.second.contentDescription?.toString())
+        assertEquals("Enable MTPROTO 1.1.1.1:1080", row1.first.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 1.1.1.1:1080", row1.second.contentDescription?.toString())
+        assertEquals("Enable MTPROTO 2.2.2.2:8080", row2.first.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 2.2.2.2:8080", row2.second.contentDescription?.toString())
+
+        val allButtons = listOf(row0.first, row0.second, row1.first, row1.second, row2.first, row2.second)
+        val descriptions = allButtons.map { it.contentDescription?.toString() }
+        assertEquals("All saved proxy row buttons should have unique content descriptions", allButtons.size, descriptions.toSet().size)
+        allButtons.forEach { button ->
+            val desc = button.contentDescription?.toString().orEmpty()
+            val visibleLabel = button.text.toString()
+            assertTrue(
+                "contentDescription '$desc' should start with visible text '$visibleLabel'",
+                desc.startsWith(visibleLabel),
+            )
+        }
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSavedProxyRowButtonContentDescriptionsUpdateOnToggle() {
+        wireStatefulProxies(
+            listOf(
+                ProxyItem(id = 1, server = "1.1.1.1", port = 1080, type = ProxyType.SOCKS5, isEnabled = false),
+                ProxyItem(id = 2, server = "2.2.2.2", port = 8080, type = ProxyType.MTPROTO, isEnabled = false),
+            ),
+        )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val (initialToggle, initialDelete) = savedProxyRowButtons(dialog, 1)
+        assertEquals("Enable MTPROTO 2.2.2.2:8080", initialToggle.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 2.2.2.2:8080", initialDelete.contentDescription?.toString())
+
+        initialToggle.performClick()
+
+        val (enabledToggle, enabledDelete) = savedProxyRowButtons(dialog, 1)
+        assertEquals("Disable", enabledToggle.text.toString())
+        assertEquals("Disable MTPROTO 2.2.2.2:8080", enabledToggle.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 2.2.2.2:8080", enabledDelete.contentDescription?.toString())
+
+        enabledToggle.performClick()
+
+        val (disabledToggle, disabledDelete) = savedProxyRowButtons(dialog, 1)
+        assertEquals("Enable", disabledToggle.text.toString())
+        assertEquals("Enable MTPROTO 2.2.2.2:8080", disabledToggle.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 2.2.2.2:8080", disabledDelete.contentDescription?.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSavedProxyRowButtonContentDescriptionsFallbackWhenServerIsBlank() {
+        wireStatefulProxies(
+            listOf(
+                ProxyItem(id = 1, server = "", port = 1080, type = ProxyType.SOCKS5, isEnabled = false),
+                ProxyItem(id = 2, server = "   ", port = 8080, type = ProxyType.MTPROTO, isEnabled = true),
+            ),
+        )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val (row0Toggle, row0Delete) = savedProxyRowButtons(dialog, 0)
+        val (row1Toggle, row1Delete) = savedProxyRowButtons(dialog, 1)
+
+        assertEquals("Enable SOCKS5 proxy 1", row0Toggle.contentDescription?.toString())
+        assertEquals("Delete SOCKS5 proxy 1", row0Delete.contentDescription?.toString())
+        assertEquals("Disable MTPROTO proxy 2", row1Toggle.contentDescription?.toString())
+        assertEquals("Delete MTPROTO proxy 2", row1Delete.contentDescription?.toString())
+        dialog.dismiss()
+    }
 }
