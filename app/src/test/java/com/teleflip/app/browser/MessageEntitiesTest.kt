@@ -148,4 +148,57 @@ class MessageEntitiesTest {
 
         assertEquals(listOf(MessageEntity(MessageEntityKind.HASHTAG, "#ok", "#ok")), result)
     }
+
+    @Test
+    fun testExtractsCodeEntitiesPreservingExactValueAndCollapsingDisplayText() {
+        val multilineCode = "  val x = 1\n  val y = 2\n"
+        val longCode = "a".repeat(90)
+        val body = "Code 482910\n$multilineCode\n   \n$longCode"
+        val result =
+            MessageEntities.extract(
+                message(
+                    text = body,
+                    formatting =
+                        listOf(
+                            MessageFormatting(body.indexOf("482910"), 6, "code"),
+                            MessageFormatting(body.indexOf(multilineCode), multilineCode.length, "code"),
+                            MessageFormatting(body.indexOf("\n   \n"), 5, "code"),
+                            MessageFormatting(body.indexOf(longCode), longCode.length, "code"),
+                        ),
+                ),
+            )
+
+        assertEquals(3, result.size)
+        assertEquals(MessageEntity(MessageEntityKind.CODE, "482910", "482910"), result[0])
+        assertEquals(MessageEntity(MessageEntityKind.CODE, "val x = 1 val y = 2", multilineCode), result[1])
+        assertEquals(MessageEntityKind.CODE, result[2].kind)
+        assertEquals(longCode, result[2].value)
+        assertEquals(72, result[2].displayText.length)
+        assertEquals("${"a".repeat(71)}…", result[2].displayText)
+    }
+
+    @Test
+    fun testDeduplicatesCodeEntitiesCaseSensitively() {
+        val body = "Codes: Abc123 abc123 Abc123"
+        val result =
+            MessageEntities.extract(
+                message(
+                    text = body,
+                    formatting =
+                        listOf(
+                            MessageFormatting(7, 6, "code"),
+                            MessageFormatting(14, 6, "code"),
+                            MessageFormatting(21, 6, "code"),
+                        ),
+                ),
+            )
+
+        assertEquals(
+            listOf(
+                MessageEntity(MessageEntityKind.CODE, "Abc123", "Abc123"),
+                MessageEntity(MessageEntityKind.CODE, "abc123", "abc123"),
+            ),
+            result,
+        )
+    }
 }

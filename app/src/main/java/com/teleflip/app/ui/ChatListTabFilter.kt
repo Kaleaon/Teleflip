@@ -205,16 +205,11 @@ class ChatListTabFilter(
             !activeFolderFilter.isNullOrBlank() ->
                 visibleChats.filter { !it.isArchived && it.folderName.equals(activeFolderFilter, ignoreCase = true) }
             else ->
-                visibleChats.filter { chat ->
-                    chat.folderName.isNotBlank() ||
-                        folders.any { folder ->
-                            com.teleflip.app.model.ChatFolderPolicy.isChatInFolder(
-                                chat = chat,
-                                folder = folder,
-                                serverFolderChatIds = folderChatIdsMap[folder.id].orEmpty(),
-                            )
-                        }
-                }
+                com.teleflip.app.model.ChatFolderPolicy.filterForFoldersOverview(
+                    allChats = visibleChats,
+                    folders = folders,
+                    folderChatIdsByFolderId = folderChatIdsMap,
+                )
         }
     }
 

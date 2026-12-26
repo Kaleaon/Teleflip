@@ -15,6 +15,7 @@ import com.teleflip.app.ui.ThemeApplier
 import com.teleflip.app.ui.ThemePalettes
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -42,10 +43,13 @@ class BrowserIntentHandoffTest {
     }
 
     @Test
-    fun testBuildBrowserIntentAttachesThemeFontSizeAndDownloadDir() {
+    fun testBuildBrowserIntentAttachesThemeFontSizeAndSdSelectionWithoutDownloadDirExtra() {
         ThemeApplier.storePalette(context, ThemePalettes.LCARS_TNG.id)
         FontSizeApplier.storeOption(context, FontSizePolicy.LARGE.id)
-        val expectedDir = StorageManager.getDownloadDirectory(context).absolutePath
+        context.getSharedPreferences("teleflip_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("pref_storage_location", "sd_card")
+            .commit()
 
         val intent = BrowserImageMcpLaunchers.buildBrowserIntent(context, url = "https://example.com", miniApp = true)
 
@@ -53,7 +57,8 @@ class BrowserIntentHandoffTest {
         assertTrue(intent.getBooleanExtra(BrowserActivity.EXTRA_MINI_APP, false))
         assertEquals(ThemePalettes.LCARS_TNG.id, intent.getStringExtra(BrowserActivity.EXTRA_THEME_PALETTE_ID))
         assertEquals(FontSizePolicy.LARGE.id, intent.getStringExtra(BrowserActivity.EXTRA_FONT_SIZE_OPTION_ID))
-        assertEquals(expectedDir, intent.getStringExtra(BrowserActivity.EXTRA_DOWNLOAD_DIR_PATH))
+        assertTrue(intent.getBooleanExtra(BrowserActivity.EXTRA_SD_DOWNLOADS_SELECTED, false))
+        assertFalse(intent.hasExtra("com.teleflip.app.browser.EXTRA_DOWNLOAD_DIR_PATH"))
     }
 
     @Test
@@ -67,7 +72,7 @@ class BrowserIntentHandoffTest {
             BrowserImageMcpLaunchers.buildBrowserIntent(context, url = "https://example.com").apply {
                 putExtra(BrowserActivity.EXTRA_THEME_PALETTE_ID, ThemePalettes.TELEFLIP_LIGHT.id)
                 putExtra(BrowserActivity.EXTRA_FONT_SIZE_OPTION_ID, FontSizePolicy.EXTRA_LARGE.id)
-                putExtra(BrowserActivity.EXTRA_DOWNLOAD_DIR_PATH, customDownloadDir.absolutePath)
+                putExtra("com.teleflip.app.browser.EXTRA_DOWNLOAD_DIR_PATH", customDownloadDir.absolutePath)
             }
 
         val controller = Robolectric.buildActivity(BrowserActivity::class.java, intent).setup()

@@ -20,6 +20,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesFilter
+import com.teleflip.app.model.SlowModeState
 import com.teleflip.app.model.UnreadDividerPolicy
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
@@ -170,6 +171,10 @@ class TelegramStateFlow(
     private var lastRenderedHistoryHidden: Boolean = false
     private var lastRenderedRawMessages: List<MessageModel>? = null
     private var lastRenderedMessageAdapter: MessageAdapter? = null
+    private var lastAppliedSlowModeChatId: Long? = null
+    private var lastAppliedSlowModeState: SlowModeState? = null
+    private var lastAppliedPaidMessageChatId: Long? = null
+    private var lastAppliedPaidMessageStarCount: Long? = null
 
     fun observeTelegramState() {
         siblings.undoFlow().startCollecting()
@@ -190,12 +195,8 @@ class TelegramStateFlow(
 
     private fun CoroutineScope.launchPaidMessageCollectors() {
         launch {
-            stateA.telegramManager().outgoingPaidMessageStarCounts.collectLatest {
-                if (stateA.currentScreen() == Screen.CONVERSATION) {
-                    stateB.activeChat()?.let { chat ->
-                        actionsC.updatePaidMessageBanner(chat.id)
-                    }
-                }
+            stateA.telegramManager().outgoingPaidMessageStarCounts.collectLatest { counts ->
+                handlePaidMessageStarCountsUpdate(counts)
             }
         }
         launch {
@@ -206,6 +207,22 @@ class TelegramStateFlow(
                 }
             }
         }
+    }
+
+    private fun handlePaidMessageStarCountsUpdate(counts: Map<Long, Long>) {
+        val chat = stateB.activeChat()
+        if (stateA.currentScreen() != Screen.CONVERSATION || chat == null) {
+            lastAppliedPaidMessageChatId = null
+            lastAppliedPaidMessageStarCount = null
+            return
+        }
+        val starCount = counts[chat.id]
+        if (chat.id == lastAppliedPaidMessageChatId && starCount == lastAppliedPaidMessageStarCount) {
+            return
+        }
+        lastAppliedPaidMessageChatId = chat.id
+        lastAppliedPaidMessageStarCount = starCount
+        actionsC.updatePaidMessageBanner(chat.id)
     }
 
     private fun CoroutineScope.launchAuthAndConnectionCollectors() {
@@ -351,10 +368,8 @@ class TelegramStateFlow(
         }
 
         launch {
-            stateA.telegramManager().slowModeStates.collectLatest {
-                if (stateA.currentScreen() == Screen.CONVERSATION && stateB.activeChat() != null) {
-                    actionsB.startSlowModeTicker(stateB.activeChat()!!.id)
-                }
+            stateA.telegramManager().slowModeStates.collectLatest { states ->
+                handleSlowModeStatesUpdate(states)
             }
         }
 
@@ -377,6 +392,22 @@ class TelegramStateFlow(
                 }
             }
         }
+    }
+
+    private fun handleSlowModeStatesUpdate(states: Map<Long, SlowModeState>) {
+        val chat = stateB.activeChat()
+        if (stateA.currentScreen() != Screen.CONVERSATION || chat == null) {
+            lastAppliedSlowModeChatId = null
+            lastAppliedSlowModeState = null
+            return
+        }
+        val entry = states[chat.id]
+        if (chat.id == lastAppliedSlowModeChatId && entry == lastAppliedSlowModeState) {
+            return
+        }
+        lastAppliedSlowModeChatId = chat.id
+        lastAppliedSlowModeState = entry
+        actionsB.startSlowModeTicker(chat.id)
     }
 
     private fun handleChatFolders(folders: List<ChatFolderModel>) {
@@ -428,15 +459,19 @@ class TelegramStateFlow(
     }
 
     private fun handleChatsUpdate(chats: List<ChatModel>) {
-        if (stateA.currentScreen() == Screen.CONVERSATION && stateB.activeChat() != null) {
-            val updatedActive = chats.find { it.id == stateB.activeChat()?.id }
-            if (updatedActive != null) {
-                stateB.setActiveChat(updatedActive)
-                activity.findViewById<TextView>(R.id.tv_conv_star_badge)?.visibility = if (updatedActive.isPremium) View.VISIBLE else View.GONE
-                actionsC.updateJumpToBottomButton(updatedActive)
-                actionsC.updateChatActionBanner(updatedActive)
-                actionsC.updateTranslationBanner(updatedActive)
-                actionsC.updateUnreadJumpBar(updatedActive)
+        if (stateA.currentScreen() == Screen.CONVERSATION) {
+            val currentActive = stateB.activeChat()
+            if (currentActive != null) {
+                val updatedActive = chats.find { it.id == currentActive.id }
+                if (updatedActive != null && updatedActive != currentActive) {
+                    stateB.setActiveChat(updatedActive)
+                    activity.findViewById<TextView>(R.id.tv_conv_star_badge)?.visibility =
+                        if (updatedActive.isPremium) View.VISIBLE else View.GONE
+                    actionsC.updateJumpToBottomButton(updatedActive)
+                    actionsC.updateChatActionBanner(updatedActive)
+                    actionsC.updateTranslationBanner(updatedActive)
+                    actionsC.updateUnreadJumpBar(updatedActive)
+                }
             }
         }
         if (stateA.currentScreen() != Screen.CHAT_LIST) return
@@ -846,15 +881,21 @@ class TelegramStateFlow(
                 if (stateA.currentScreen() != Screen.CONVERSATION) return@collect
                 // A file id can appear in several messages (forwarded copies) —
                 // poke every matching row, and only rows whose entry changed.
-                val changedIds =
-                    (old.keys + progressMap.keys).filterTo(HashSet()) { old[it] != progressMap[it] }
+                val changedIds = HashSet<Int>()
+                for ((fileId, progress) in progressMap) {
+                    if (old[fileId] != progress) {
+                        changedIds.add(fileId)
+                    }
+                }
+                for (fileId in old.keys) {
+                    if (fileId !in progressMap) {
+                        changedIds.add(fileId)
+                    }
+                }
                 if (changedIds.isEmpty()) return@collect
-                // One pass over the list, not one pass per changed
-                // file (progress ticks arrive many times a second
-                // during a download; render audit Dec 12 2026).
-                adapter.currentList.forEachIndexed { index, message ->
-                    if (message.mediaFileId in changedIds) {
-                        adapter.notifyItemChanged(index, MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS)
+                for (fileId in changedIds) {
+                    for (position in adapter.getPositionsForMediaFileId(fileId)) {
+                        adapter.notifyItemChanged(position, MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS)
                     }
                 }
             }

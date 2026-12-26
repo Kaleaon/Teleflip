@@ -8,6 +8,9 @@
     <!-- Active Call Banner Overlay -->
     <include layout="@layout/view_active_call_overlay" />
 
+    <!-- Persistent Audio Mini-Player Overlay -->
+    <include layout="@layout/view_audio_mini_player" />
+
     <!-- Main Dynamic Screen Content -->
     <FrameLayout
         android:id="@+id/main_container"

@@ -15,103 +15,6 @@ import java.io.File
  * 4. Single `innerText` read and `textContent` scoring in `READER_SCRIPT`.
  */
 class BrowserFocusIndexerJsTest {
-    private fun runNode(js: String): String {
-        val scriptFile = File.createTempFile("teleflip-js-test-", ".js")
-        try {
-            scriptFile.writeText(js)
-            val process = ProcessBuilder("node", scriptFile.absolutePath).redirectErrorStream(true).start()
-            val output = process.inputStream.bufferedReader().readText().trim()
-            val exitCode = process.waitFor()
-            assertEquals("Node script failed (exit $exitCode): $output", 0, exitCode)
-            return output
-        } finally {
-            scriptFile.delete()
-        }
-    }
-
-    private fun jsHarnessHeader(rectsJson: String): String =
-        """
-        global.window = {};
-        var computedStyleCalls = 0;
-        global.getComputedStyle = function () {
-          computedStyleCalls++;
-          return { visibility: 'visible', display: 'block' };
-        };
-        function makeEl(r, idx) {
-          var outlineWrites = 0;
-          var outlineVal = '';
-          var attrWrites = 0;
-          var attrs = {};
-          var focusCalls = [];
-          return {
-            idx: idx,
-            tagName: 'A',
-            hidden: false,
-            disabled: false,
-            scrolledIntoView: 0,
-            getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
-            setAttribute: function (k, v) { attrWrites++; attrs[k] = String(v); },
-            removeAttribute: function (k) { attrWrites++; delete attrs[k]; },
-            focus: function (opts) { focusCalls.push(opts || null); },
-            getBoundingClientRect: function () {
-              return {
-                left: r[0], top: r[1], right: r[2], bottom: r[3],
-                width: r[2] - r[0], height: r[3] - r[1]
-              };
-            },
-            scrollIntoView: function () { this.scrolledIntoView++; },
-            style: {
-              get outline() { return outlineVal; },
-              set outline(v) { outlineWrites++; outlineVal = v; }
-            },
-            get outlineWrites() { return outlineWrites; },
-            get attrWrites() { return attrWrites; },
-            get focusCalls() { return focusCalls; }
-          };
-        }
-        var mockEls = ($rectsJson).map(makeEl);
-        global.document = {
-          querySelectorAll: function () { return mockEls; }
-        };
-        ${BrowserFocusIndexer.INSTALL_SCRIPT}
-        """.trimIndent()
-
-    private fun rectsToJson(rects: List<LinkRect>): String {
-        return rects.joinToString(prefix = "[", postfix = "]") {
-            "[${it.left},${it.top},${it.right},${it.bottom}]"
-        }
-    }
-
-    private fun jsStepSpatial(
-        rects: List<LinkRect>,
-        startIndex: Int,
-        direction: SpatialDirection,
-    ): Pair<Int, Int> {
-        val script =
-            """
-            ${jsHarnessHeader(rectsToJson(rects))}
-            window.__teleflip.collect();
-            var next = window.__teleflip.stepSpatial($startIndex, '${direction.name}');
-            var scrolled = (next >= 0 && next < mockEls.length) ? mockEls[next].scrolledIntoView : 0;
-            console.log(next + ',' + scrolled);
-            """.trimIndent()
-        val parts = runNode(script).split(",")
-        return parts[0].toInt() to parts[1].toInt()
-    }
-
-    private fun gridRects(): List<LinkRect> =
-        listOf(
-            LinkRect(0, 0, 10, 10),
-            LinkRect(20, 0, 30, 10),
-            LinkRect(40, 0, 50, 10),
-            LinkRect(0, 20, 10, 30),
-            LinkRect(20, 20, 30, 30),
-            LinkRect(40, 20, 50, 30),
-            LinkRect(0, 40, 10, 50),
-            LinkRect(20, 40, 30, 50),
-            LinkRect(40, 40, 50, 50),
-        )
-
     @Test
     fun testJsStepSpatialMatchesKotlinAcrossGridEdgesAlignmentAndTieBreaks() {
         val grid = gridRects()
@@ -289,61 +192,6 @@ class BrowserFocusIndexerJsTest {
         )
     }
 
-    private fun formControlHarnessHeader(): String =
-        """
-        global.window = {};
-        global.getComputedStyle = function () { return { visibility: 'visible', display: 'block' }; };
-        global.Event = function (type, opts) { this.type = type; this.bubbles = Boolean(opts && opts.bubbles); };
-        function makeControl(spec) {
-          var attrs = spec.attrs || {};
-          var events = [];
-          return {
-            tagName: spec.tagName,
-            type: spec.type || '',
-            value: spec.value || '',
-            multiple: Boolean(spec.multiple),
-            selectedIndex: spec.selectedIndex != null ? spec.selectedIndex : -1,
-            options: spec.options || [],
-            hidden: false,
-            disabled: false,
-            isConnected: true,
-            events: events,
-            getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
-            getBoundingClientRect: function () { return { left: 0, top: 0, right: 40, bottom: 20, width: 40, height: 20 }; },
-            scrollIntoView: function () {},
-            dispatchEvent: function (ev) { events.push(ev.type); },
-            style: { outline: '' }
-          };
-        }
-        var rangeEl = makeControl({
-          tagName: 'INPUT',
-          type: 'range',
-          value: '25',
-          attrs: { type: 'range', min: '0', max: '100', step: '5', 'aria-label': 'Volume' }
-        });
-        var multiSelectEl = makeControl({
-          tagName: 'SELECT',
-          multiple: true,
-          selectedIndex: 0,
-          attrs: { 'aria-label': 'Topics' },
-          options: [
-            { textContent: 'Alpha', selected: true, disabled: false },
-            { textContent: 'Beta', selected: false, disabled: true },
-            { textContent: 'Gamma', selected: true, disabled: false },
-            { textContent: 'Delta', selected: false, disabled: false }
-          ]
-        });
-        var insertedEl = makeControl({
-          tagName: 'INPUT',
-          type: 'text',
-          value: 'untouched',
-          attrs: { type: 'text', 'aria-label': 'Banner' }
-        });
-        var mockEls = [rangeEl, multiSelectEl];
-        global.document = { querySelectorAll: function () { return mockEls; } };
-        ${BrowserFocusIndexer.INSTALL_SCRIPT}
-        """.trimIndent()
-
     @Test
     fun testInspectMetadataSetSelectedOptionsAndPinnedTargetsAcrossDomShift() {
         val script =
@@ -355,7 +203,7 @@ class BrowserFocusIndexerJsTest {
 
             // Mutate DOM order and re-index while dialogs would be open
             mockEls = [insertedEl, rangeEl, multiSelectEl];
-            window.__teleflip.collect();
+            window.__teleflip.reindex();
 
             var wroteRange = window.__teleflip.setValue(rangeMeta.targetToken, '80');
             var wroteMulti = window.__teleflip.setSelectedOptions(selectMeta.targetToken, [2, 3]);
@@ -595,4 +443,337 @@ class BrowserFocusIndexerJsTest {
         assertTrue("Expected bridgeCounts=[9], got $out", out.contains("\"bridgeCounts\":[9]"))
         assertTrue("Expected countAfterResume=9, got $out", out.contains("\"countAfterResume\":9"))
     }
+
+    @Test
+    fun testObserverFiltersIrrelevantMutationsAndSchedulesRelevantOnes() {
+        val script =
+            """
+            var observerCallback = null;
+            global.MutationObserver = function (cb) {
+              observerCallback = cb;
+              return { observe: function () {}, disconnect: function () {} };
+            };
+            var timerScheduleCount = 0;
+            var nextTimerId = 1;
+            global.setTimeout = function () { timerScheduleCount++; return nextTimerId++; };
+            global.clearTimeout = function () {};
+            ${jsHarnessHeader(rectsToJson(gridRects()))}
+            global.document.body = {};
+            window.__teleflip.collect();
+            window.__teleflip.startObserver();
+
+            var textNode = { nodeType: 3 };
+            var plainDiv = {
+              nodeType: 1,
+              tagName: 'DIV',
+              matches: function () { return false; },
+              querySelector: function () { return null; }
+            };
+            var interactiveBtn = {
+              nodeType: 1,
+              tagName: 'BUTTON',
+              matches: function () { return true; },
+              querySelector: function () { return null; }
+            };
+            var containerWithLink = {
+              nodeType: 1,
+              tagName: 'DIV',
+              matches: function () { return false; },
+              querySelector: function () { return interactiveBtn; }
+            };
+            var previouslyIndexed = mockEls[0];
+            previouslyIndexed.nodeType = 1;
+            previouslyIndexed.matches = function () { return false; };
+
+            function fire(records) {
+              var before = timerScheduleCount;
+              observerCallback(records);
+              return timerScheduleCount > before;
+            }
+
+            console.log(JSON.stringify({
+              emptyRecords: fire([]),
+              textAdded: fire([{ type: 'childList', addedNodes: [textNode], removedNodes: [] }]),
+              plainDivAdded: fire([{ type: 'childList', addedNodes: [plainDiv], removedNodes: [] }]),
+              plainDivRoleAttr: fire([{ type: 'attributes', attributeName: 'role', target: plainDiv }]),
+              plainDivDisabledAttr: fire([{ type: 'attributes', attributeName: 'disabled', target: plainDiv }]),
+              plainDivHiddenAttr: fire([{ type: 'attributes', attributeName: 'hidden', target: plainDiv }]),
+              plainDivAriaHiddenAttr: fire([{ type: 'attributes', attributeName: 'aria-hidden', target: plainDiv }]),
+              interactiveAttr: fire([{ type: 'attributes', attributeName: 'disabled', target: interactiveBtn }]),
+              previouslyIndexedAttr: fire([{ type: 'attributes', attributeName: 'role', target: previouslyIndexed }]),
+              interactiveAdded: fire([{ type: 'childList', addedNodes: [interactiveBtn], removedNodes: [] }]),
+              containerRemoved: fire([{ type: 'childList', addedNodes: [], removedNodes: [containerWithLink] }])
+            }));
+            """.trimIndent()
+        val out = runNode(script)
+        assertTrue("Expected emptyRecords=false, got $out", out.contains("\"emptyRecords\":false"))
+        assertTrue("Expected textAdded=false, got $out", out.contains("\"textAdded\":false"))
+        assertTrue("Expected plainDivAdded=false, got $out", out.contains("\"plainDivAdded\":false"))
+        assertTrue("Expected plainDivRoleAttr=false, got $out", out.contains("\"plainDivRoleAttr\":false"))
+        assertTrue("Expected plainDivDisabledAttr=false, got $out", out.contains("\"plainDivDisabledAttr\":false"))
+        assertTrue("Expected plainDivHiddenAttr=true, got $out", out.contains("\"plainDivHiddenAttr\":true"))
+        assertTrue("Expected plainDivAriaHiddenAttr=true, got $out", out.contains("\"plainDivAriaHiddenAttr\":true"))
+        assertTrue("Expected interactiveAttr=true, got $out", out.contains("\"interactiveAttr\":true"))
+        assertTrue("Expected previouslyIndexedAttr=true, got $out", out.contains("\"previouslyIndexedAttr\":true"))
+        assertTrue("Expected interactiveAdded=true, got $out", out.contains("\"interactiveAdded\":true"))
+        assertTrue("Expected containerRemoved=true, got $out", out.contains("\"containerRemoved\":true"))
+    }
+
+    @Test
+    fun testCollectAndReindexCancelPendingDebounceTimerAndHighlightNoOpsWhenUnchanged() {
+        val script =
+            """
+            var observerCallback = null;
+            global.MutationObserver = function (cb) {
+              observerCallback = cb;
+              return { observe: function () {}, disconnect: function () {} };
+            };
+            var nextTimerId = 1;
+            var timers = {};
+            var clearTimeoutCalls = 0;
+            global.setTimeout = function (fn) {
+              var id = nextTimerId++;
+              timers[id] = fn;
+              return id;
+            };
+            global.clearTimeout = function (id) {
+              clearTimeoutCalls++;
+              delete timers[id];
+            };
+            ${jsHarnessHeader(rectsToJson(gridRects()))}
+            global.document.body = {};
+            mockEls[1].textContent = 'Save';
+            window.__teleflip.collect();
+            window.__teleflip.startObserver();
+
+            observerCallback();
+            var pendingBeforeReindex = Object.keys(timers).length;
+            window.__teleflip.reindex();
+            var pendingAfterReindex = Object.keys(timers).length;
+
+            observerCallback();
+            var pendingBeforeCollect = Object.keys(timers).length;
+            window.__teleflip.collect();
+            var pendingAfterCollect = Object.keys(timers).length;
+
+            window.__teleflip.highlight(1);
+            var writesBeforeNoOp = mockEls[1].attrWrites;
+            var focusBeforeNoOp = mockEls[1].focusCalls.length;
+            var scrollBeforeNoOp = mockEls[1].scrolledIntoView;
+            var described = JSON.parse(window.__teleflip.highlight(1, false));
+            var writesAfterNoOp = mockEls[1].attrWrites;
+            var focusAfterNoOp = mockEls[1].focusCalls.length;
+            var scrollAfterNoOp = mockEls[1].scrolledIntoView;
+
+            console.log(JSON.stringify({
+              pendingBeforeReindex: pendingBeforeReindex,
+              pendingAfterReindex: pendingAfterReindex,
+              pendingBeforeCollect: pendingBeforeCollect,
+              pendingAfterCollect: pendingAfterCollect,
+              clearTimeoutCalls: clearTimeoutCalls,
+              attrWritesDelta: writesAfterNoOp - writesBeforeNoOp,
+              focusCallsDelta: focusAfterNoOp - focusBeforeNoOp,
+              scrollDelta: scrollAfterNoOp - scrollBeforeNoOp,
+              describedIndex: described.index,
+              describedName: described.name
+            }));
+            """.trimIndent()
+        val out = runNode(script)
+        assertTrue("Expected pendingBeforeReindex=1, got $out", out.contains("\"pendingBeforeReindex\":1"))
+        assertTrue("Expected pendingAfterReindex=0, got $out", out.contains("\"pendingAfterReindex\":0"))
+        assertTrue("Expected pendingBeforeCollect=1, got $out", out.contains("\"pendingBeforeCollect\":1"))
+        assertTrue("Expected pendingAfterCollect=0, got $out", out.contains("\"pendingAfterCollect\":0"))
+        assertTrue("Expected clearTimeoutCalls=2, got $out", out.contains("\"clearTimeoutCalls\":2"))
+        assertTrue("Expected attrWritesDelta=0, got $out", out.contains("\"attrWritesDelta\":0"))
+        assertTrue("Expected focusCallsDelta=0, got $out", out.contains("\"focusCallsDelta\":0"))
+        assertTrue("Expected scrollDelta=0, got $out", out.contains("\"scrollDelta\":0"))
+        assertTrue("Expected describedIndex=1, got $out", out.contains("\"describedIndex\":1"))
+        assertTrue("Expected describedName=Save, got $out", out.contains("\"describedName\":\"Save\""))
+    }
+
+    @Test
+    fun testPinnedTargetsClearedOnCollectAndPauseObserverWithOptionalPreservation() {
+        val script =
+            """
+            ${formControlHarnessHeader()}
+            window.__teleflip.collect();
+            var first = JSON.parse(window.__teleflip.inspect(0));
+            window.__teleflip.collect();
+            var wroteAfterCollect = window.__teleflip.setValue(first.targetToken, '40');
+
+            var active = JSON.parse(window.__teleflip.inspect(0));
+            var stale = JSON.parse(window.__teleflip.inspect(1));
+            window.__teleflip.pauseObserver(active.targetToken);
+            var wrotePreservedOnDialogPause = window.__teleflip.setValue(active.targetToken, '70');
+            var wroteStaleOnDialogPause = window.__teleflip.setSelectedOptions(stale.targetToken, [0]);
+
+            window.__teleflip.pauseObserver();
+            var wroteAfterFullPause = window.__teleflip.setValue(active.targetToken, '90');
+
+            console.log(JSON.stringify({
+              wroteAfterCollect: wroteAfterCollect,
+              wrotePreservedOnDialogPause: wrotePreservedOnDialogPause,
+              wroteStaleOnDialogPause: wroteStaleOnDialogPause,
+              wroteAfterFullPause: wroteAfterFullPause,
+              finalRangeValue: rangeEl.value
+            }));
+            """.trimIndent()
+        val out = runNode(script)
+        assertTrue("Expected wroteAfterCollect=false, got $out", out.contains("\"wroteAfterCollect\":false"))
+        assertTrue("Expected wrotePreservedOnDialogPause=true, got $out", out.contains("\"wrotePreservedOnDialogPause\":true"))
+        assertTrue("Expected wroteStaleOnDialogPause=false, got $out", out.contains("\"wroteStaleOnDialogPause\":false"))
+        assertTrue("Expected wroteAfterFullPause=false, got $out", out.contains("\"wroteAfterFullPause\":false"))
+        assertTrue("Expected finalRangeValue=70, got $out", out.contains("\"finalRangeValue\":\"70\""))
+    }
 }
+
+private fun runNode(js: String): String {
+    val scriptFile = File.createTempFile("teleflip-js-test-", ".js")
+    try {
+        scriptFile.writeText(js)
+        val process = ProcessBuilder("node", scriptFile.absolutePath).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText().trim()
+        val exitCode = process.waitFor()
+        assertEquals("Node script failed (exit $exitCode): $output", 0, exitCode)
+        return output
+    } finally {
+        scriptFile.delete()
+    }
+}
+
+private fun jsHarnessHeader(rectsJson: String): String =
+    """
+    global.window = {};
+    var computedStyleCalls = 0;
+    global.getComputedStyle = function () {
+      computedStyleCalls++;
+      return { visibility: 'visible', display: 'block' };
+    };
+    function makeEl(r, idx) {
+      var outlineWrites = 0;
+      var outlineVal = '';
+      var attrWrites = 0;
+      var attrs = {};
+      var focusCalls = [];
+      return {
+        idx: idx,
+        tagName: 'A',
+        hidden: false,
+        disabled: false,
+        scrolledIntoView: 0,
+        getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+        setAttribute: function (k, v) { attrWrites++; attrs[k] = String(v); },
+        removeAttribute: function (k) { attrWrites++; delete attrs[k]; },
+        focus: function (opts) { focusCalls.push(opts || null); },
+        getBoundingClientRect: function () {
+          return {
+            left: r[0], top: r[1], right: r[2], bottom: r[3],
+            width: r[2] - r[0], height: r[3] - r[1]
+          };
+        },
+        scrollIntoView: function () { this.scrolledIntoView++; },
+        style: {
+          get outline() { return outlineVal; },
+          set outline(v) { outlineWrites++; outlineVal = v; }
+        },
+        get outlineWrites() { return outlineWrites; },
+        get attrWrites() { return attrWrites; },
+        get focusCalls() { return focusCalls; }
+      };
+    }
+    var mockEls = ($rectsJson).map(makeEl);
+    global.document = {
+      querySelectorAll: function () { return mockEls; }
+    };
+    ${BrowserFocusIndexer.INSTALL_SCRIPT}
+    """.trimIndent()
+
+private fun rectsToJson(rects: List<LinkRect>): String =
+    rects.joinToString(prefix = "[", postfix = "]") {
+        "[${it.left},${it.top},${it.right},${it.bottom}]"
+    }
+
+private fun jsStepSpatial(
+    rects: List<LinkRect>,
+    startIndex: Int,
+    direction: SpatialDirection,
+): Pair<Int, Int> {
+    val script =
+        """
+        ${jsHarnessHeader(rectsToJson(rects))}
+        window.__teleflip.collect();
+        var next = window.__teleflip.stepSpatial($startIndex, '${direction.name}');
+        var scrolled = (next >= 0 && next < mockEls.length) ? mockEls[next].scrolledIntoView : 0;
+        console.log(next + ',' + scrolled);
+        """.trimIndent()
+    val parts = runNode(script).split(",")
+    return parts[0].toInt() to parts[1].toInt()
+}
+
+private fun gridRects(): List<LinkRect> =
+    listOf(
+        LinkRect(0, 0, 10, 10),
+        LinkRect(20, 0, 30, 10),
+        LinkRect(40, 0, 50, 10),
+        LinkRect(0, 20, 10, 30),
+        LinkRect(20, 20, 30, 30),
+        LinkRect(40, 20, 50, 30),
+        LinkRect(0, 40, 10, 50),
+        LinkRect(20, 40, 30, 50),
+        LinkRect(40, 40, 50, 50),
+    )
+
+private fun formControlHarnessHeader(): String =
+    """
+    global.window = {};
+    global.getComputedStyle = function () { return { visibility: 'visible', display: 'block' }; };
+    global.Event = function (type, opts) { this.type = type; this.bubbles = Boolean(opts && opts.bubbles); };
+    function makeControl(spec) {
+      var attrs = spec.attrs || {};
+      var events = [];
+      return {
+        tagName: spec.tagName,
+        type: spec.type || '',
+        value: spec.value || '',
+        multiple: Boolean(spec.multiple),
+        selectedIndex: spec.selectedIndex != null ? spec.selectedIndex : -1,
+        options: spec.options || [],
+        hidden: false,
+        disabled: false,
+        isConnected: true,
+        events: events,
+        getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+        getBoundingClientRect: function () { return { left: 0, top: 0, right: 40, bottom: 20, width: 40, height: 20 }; },
+        scrollIntoView: function () {},
+        dispatchEvent: function (ev) { events.push(ev.type); },
+        style: { outline: '' }
+      };
+    }
+    var rangeEl = makeControl({
+      tagName: 'INPUT',
+      type: 'range',
+      value: '25',
+      attrs: { type: 'range', min: '0', max: '100', step: '5', 'aria-label': 'Volume' }
+    });
+    var multiSelectEl = makeControl({
+      tagName: 'SELECT',
+      multiple: true,
+      selectedIndex: 0,
+      attrs: { 'aria-label': 'Topics' },
+      options: [
+        { textContent: 'Alpha', selected: true, disabled: false },
+        { textContent: 'Beta', selected: false, disabled: true },
+        { textContent: 'Gamma', selected: true, disabled: false },
+        { textContent: 'Delta', selected: false, disabled: false }
+      ]
+    });
+    var insertedEl = makeControl({
+      tagName: 'INPUT',
+      type: 'text',
+      value: 'untouched',
+      attrs: { type: 'text', 'aria-label': 'Banner' }
+    });
+    var mockEls = [rangeEl, multiSelectEl];
+    global.document = { querySelectorAll: function () { return mockEls; } };
+    ${BrowserFocusIndexer.INSTALL_SCRIPT}
+    """.trimIndent()

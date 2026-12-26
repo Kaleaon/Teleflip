@@ -1519,6 +1519,15 @@ private class JsonObjectWriter(
 /** Sentinel for "malformed JSON" inside [JsonParser] (distinct from JSON null). */
 private object ParseFailed
 
+private val CHAT_TYPE_NAMES: Array<String> = ChatType.values().map { it.name }.toTypedArray()
+
+private const val KEY_INVALID = -1
+private const val KEY_OTHER = 0
+private const val KEY_ID = 1
+private const val KEY_IS_PINNED = 2
+private const val KEY_CHAT_TYPE = 3
+private const val MAX_FAST_LONG_DIGITS = 18
+
 /**
  * Minimal JSON parser: objects, arrays, strings, numbers, booleans,
  * null. Unknown keys are kept (callers ignore them) so a newer writer
@@ -1529,6 +1538,267 @@ private class JsonParser(
     private val text: String,
 ) {
     private var pos = 0
+    private var scannedId = 0L
+    private var scannedPinned = false
+    private var scannedChatTypeValid = true
+
+    fun scanPinnedChatId(): Long? {
+        skipWhitespace()
+        if (!consume('{')) return null
+        skipWhitespace()
+        if (consume('}')) return null
+        scannedId = 0L
+        scannedPinned = false
+        scannedChatTypeValid = true
+        while (true) {
+            skipWhitespace()
+            val keyKind = scanKeyKind()
+            if (keyKind == KEY_INVALID) return null
+            skipWhitespace()
+            if (!consume(':')) return null
+            skipWhitespace()
+            if (!scanFieldValue(keyKind)) return null
+            skipWhitespace()
+            if (consume('}')) return if (scannedPinned && scannedChatTypeValid) scannedId else null
+            if (!consume(',')) return null
+        }
+    }
+
+    private fun scanFieldValue(keyKind: Int): Boolean =
+        when (keyKind) {
+            KEY_ID -> scanIdField()
+            KEY_IS_PINNED -> scanIsPinnedField()
+            KEY_CHAT_TYPE -> scanChatTypeField()
+            else -> skipValue()
+        }
+
+    private fun scanKeyKind(): Int {
+        val openPos = pos
+        if (!consume('"')) return KEY_INVALID
+        val contentStart = pos
+        while (pos < text.length) {
+            val ch = text[pos++]
+            when {
+                ch == '"' -> return classifyKeySlice(contentStart, pos - 1)
+                ch == '\\' -> {
+                    pos = openPos
+                    val decoded = parseString() ?: return KEY_INVALID
+                    return classifyKey(decoded)
+                }
+                ch.code < 0x20 -> return KEY_INVALID
+            }
+        }
+        return KEY_INVALID
+    }
+
+    private fun classifyKeySlice(
+        start: Int,
+        end: Int,
+    ): Int {
+        val len = end - start
+        return when {
+            len == 2 && text.regionMatches(start, "id", 0, 2) -> KEY_ID
+            len == 8 && text.regionMatches(start, "isPinned", 0, 8) -> KEY_IS_PINNED
+            len == 8 && text.regionMatches(start, "chatType", 0, 8) -> KEY_CHAT_TYPE
+            else -> KEY_OTHER
+        }
+    }
+
+    private fun classifyKey(key: String): Int =
+        when (key) {
+            "id" -> KEY_ID
+            "isPinned" -> KEY_IS_PINNED
+            "chatType" -> KEY_CHAT_TYPE
+            else -> KEY_OTHER
+        }
+
+    private fun scanIdField(): Boolean {
+        if (pos < text.length && (text[pos] == '-' || text[pos] in '0'..'9')) {
+            val parsed = parseLongValue() ?: return false
+            scannedId = parsed
+            return true
+        }
+        if (!skipValue()) return false
+        scannedId = 0L
+        return true
+    }
+
+    private fun parseLongValue(): Long? {
+        val start = pos
+        val negative = consume('-')
+        val digitsStart = pos
+        var acc = 0L
+        while (pos < text.length && text[pos] in '0'..'9') {
+            acc = acc * 10L + (text[pos] - '0')
+            pos++
+        }
+        val digitCount = pos - digitsStart
+        if (digitCount == 0) return null
+        if (digitCount <= MAX_FAST_LONG_DIGITS && (pos >= text.length || !isNumberChar(text[pos]))) {
+            return if (negative) -acc else acc
+        }
+        pos = start
+        return parseNumber()?.toLong()
+    }
+
+    private fun scanIsPinnedField(): Boolean {
+        if (pos < text.length && text[pos] == 't') {
+            if (!consumeLiteral("true")) return false
+            scannedPinned = true
+            return true
+        }
+        if (pos < text.length && text[pos] == 'f') {
+            if (!consumeLiteral("false")) return false
+            scannedPinned = false
+            return true
+        }
+        if (!skipValue()) return false
+        scannedPinned = false
+        return true
+    }
+
+    private fun scanChatTypeField(): Boolean {
+        if (pos < text.length && text[pos] == '"') {
+            return scanChatTypeString()
+        }
+        if (!skipValue()) return false
+        scannedChatTypeValid = true
+        return true
+    }
+
+    private fun scanChatTypeString(): Boolean {
+        val openPos = pos
+        if (!consume('"')) return false
+        val contentStart = pos
+        while (pos < text.length) {
+            val ch = text[pos++]
+            when {
+                ch == '"' -> {
+                    scannedChatTypeValid = isValidChatTypeSlice(contentStart, pos - 1)
+                    return true
+                }
+                ch == '\\' -> {
+                    pos = openPos
+                    val decoded = parseString() ?: return false
+                    scannedChatTypeValid = CHAT_TYPE_NAMES.any { it == decoded }
+                    return true
+                }
+                ch.code < 0x20 -> return false
+            }
+        }
+        return false
+    }
+
+    private fun isValidChatTypeSlice(
+        start: Int,
+        end: Int,
+    ): Boolean {
+        val len = end - start
+        for (name in CHAT_TYPE_NAMES) {
+            if (name.length == len && text.regionMatches(start, name, 0, len)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun skipValue(): Boolean {
+        skipWhitespace()
+        if (pos >= text.length) return false
+        return when (text[pos]) {
+            '"' -> skipString()
+            '{' -> skipObject()
+            '[' -> skipArray()
+            't' -> consumeLiteral("true")
+            'f' -> consumeLiteral("false")
+            'n' -> consumeLiteral("null")
+            '-', in '0'..'9' -> skipNumber()
+            else -> false
+        }
+    }
+
+    private fun skipObject(): Boolean {
+        if (!consume('{')) return false
+        skipWhitespace()
+        if (consume('}')) return true
+        while (true) {
+            skipWhitespace()
+            if (!skipString()) return false
+            skipWhitespace()
+            if (!consume(':')) return false
+            if (!skipValue()) return false
+            skipWhitespace()
+            if (consume('}')) return true
+            if (!consume(',')) return false
+        }
+    }
+
+    private fun skipArray(): Boolean {
+        if (!consume('[')) return false
+        skipWhitespace()
+        if (consume(']')) return true
+        while (true) {
+            if (!skipValue()) return false
+            skipWhitespace()
+            if (consume(']')) return true
+            if (!consume(',')) return false
+        }
+    }
+
+    private fun skipString(): Boolean {
+        if (!consume('"')) return false
+        while (pos < text.length) {
+            val ch = text[pos++]
+            when {
+                ch == '"' -> return true
+                ch == '\\' -> if (!skipEscape()) return false
+                ch.code < 0x20 -> return false
+            }
+        }
+        return false
+    }
+
+    private fun skipEscape(): Boolean {
+        if (pos >= text.length) return false
+        return when (text[pos++]) {
+            '"', '\\', '/', 'b', 'f', 'n', 'r', 't' -> true
+            'u' -> skipUnicodeEscape()
+            else -> false
+        }
+    }
+
+    private fun skipUnicodeEscape(): Boolean {
+        if (pos + 4 > text.length) return false
+        for (i in 0 until 4) {
+            if (!isHexDigit(text[pos + i])) return false
+        }
+        pos += 4
+        return true
+    }
+
+    private fun isHexDigit(ch: Char): Boolean = ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
+
+    private fun skipNumber(): Boolean {
+        val start = pos
+        consume('-')
+        val digitsStart = pos
+        while (pos < text.length && text[pos] in '0'..'9') {
+            pos++
+        }
+        if (pos > digitsStart && (pos >= text.length || !isNumberChar(text[pos]))) {
+            return true
+        }
+        pos = start
+        return parseNumber() != null
+    }
+
+    private fun consumeLiteral(word: String): Boolean {
+        if (text.startsWith(word, pos)) {
+            pos += word.length
+            return true
+        }
+        return false
+    }
 
     fun parseObject(): Map<String, Any?>? {
         skipWhitespace()
@@ -2217,6 +2487,8 @@ object ChatCacheCodec {
             businessOpeningHoursTimeZoneId = fieldString(fields, "businessOpeningHoursTimeZoneId", ""),
         )
 
+    fun decodePinnedChatId(line: String): Long? = JsonParser(line).scanPinnedChatId()
+
     fun encodeMessage(message: CachedMessage): String {
         val sb = StringBuilder(256)
         encodeMessageTo(message, sb)
@@ -2415,23 +2687,44 @@ open class ChatCacheStore(
     /** Stream-snapshot the whole chat list without allocating an intermediate line list. */
     open fun saveChats(chats: Sequence<CachedChat>) {
         if (!canWriteSnapshot()) throw IOException("Selected SD cache unavailable; snapshot left unchanged")
+        val pinnedIds = HashSet<Long>()
         writeAtomically(chatsFile) { writer ->
             for (chat in chats) {
+                if (chat.isPinned) pinnedIds.add(chat.id)
                 ChatCacheCodec.encodeChatTo(chat, writer)
                 writer.newLine()
             }
         }
+        storePinnedIdsSnapshot(pinnedIds)
     }
 
     /** The cached chat list, in saved order; empty when nothing was ever saved. */
     fun loadChats(): List<CachedChat> {
         return try {
-            if (!chatsFile.isFile) return emptyList()
-            chatsFile.useLines(Charsets.UTF_8) { lines ->
-                lines.mapNotNull { line ->
-                    if (line.isBlank()) null else ChatCacheCodec.decodeChat(line)
-                }.toList()
+            val file = chatsFile
+            if (!file.isFile) {
+                cachedPinnedIds = null
+                return emptyList()
             }
+            val lastModified = file.lastModified()
+            val length = file.length()
+            val pinnedIds = HashSet<Long>()
+            val chats =
+                file.useLines(Charsets.UTF_8) { lines ->
+                    lines.mapNotNull { line ->
+                        if (line.isBlank()) {
+                            null
+                        } else {
+                            ChatCacheCodec.decodeChat(line)?.also { chat ->
+                                if (chat.isPinned) pinnedIds.add(chat.id)
+                            }
+                        }
+                    }.toList()
+                }
+            if (file.lastModified() == lastModified && file.length() == length) {
+                cachedPinnedIds = PinnedIdsSnapshot(lastModified, length, pinnedIds)
+            }
+            chats
         } catch (_: Exception) {
             emptyList()
         }
@@ -2536,8 +2829,17 @@ open class ChatCacheStore(
             0L
         }
 
+    private data class PinnedIdsSnapshot(
+        val lastModified: Long,
+        val length: Long,
+        val pinnedIds: Set<Long>,
+    )
+
     @Volatile
     private var cachedMaxBytes: Long = -1L
+
+    @Volatile
+    private var cachedPinnedIds: PinnedIdsSnapshot? = null
 
     /** The configured size cap, read from `meta.json` once and cached in memory (default when absent or corrupt). */
     fun getMaxBytes(): Long {
@@ -2633,6 +2935,7 @@ open class ChatCacheStore(
      */
     fun clear() {
         cachedMaxBytes = -1L
+        cachedPinnedIds = null
         try {
             chatsFile.delete()
             metaFile.delete()
@@ -2660,19 +2963,36 @@ open class ChatCacheStore(
         return tail
     }
 
+    private fun storePinnedIdsSnapshot(pinnedIds: Set<Long>) {
+        val file = chatsFile
+        if (file.isFile) {
+            cachedPinnedIds = PinnedIdsSnapshot(file.lastModified(), file.length(), pinnedIds)
+        }
+    }
+
     private fun loadPinnedChatIds(): Set<Long> =
         try {
-            if (!chatsFile.isFile) {
+            val file = chatsFile
+            if (!file.isFile) {
+                cachedPinnedIds = null
                 emptySet()
             } else {
-                chatsFile.useLines(Charsets.UTF_8) { lines ->
-                    lines.mapNotNull { line ->
-                        if (line.isBlank()) {
-                            null
-                        } else {
-                            ChatCacheCodec.decodeChat(line)?.takeIf { it.isPinned }?.id
+                val lastModified = file.lastModified()
+                val length = file.length()
+                val cached = cachedPinnedIds
+                if (cached != null && cached.lastModified == lastModified && cached.length == length) {
+                    cached.pinnedIds
+                } else {
+                    val pinnedIds =
+                        file.useLines(Charsets.UTF_8) { lines ->
+                            lines.mapNotNull { line ->
+                                if (line.isBlank()) null else ChatCacheCodec.decodePinnedChatId(line)
+                            }.toSet()
                         }
-                    }.toSet()
+                    if (file.lastModified() == lastModified && file.length() == length) {
+                        cachedPinnedIds = PinnedIdsSnapshot(lastModified, length, pinnedIds)
+                    }
+                    pinnedIds
                 }
             }
         } catch (_: Exception) {

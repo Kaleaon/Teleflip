@@ -3,7 +3,9 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.BoundedCache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.drinkless.tdlib.Client
@@ -47,13 +49,13 @@ object UserHydration {
             coroutineScope {
                 repeat(workerCount) {
                     launch {
-                        while (true) {
+                        while (isActive) {
                             val idx = nextIndex.getAndIncrement()
                             if (idx >= missingIds.size) break
                             val uid = missingIds[idx]
                             val user =
                                 userCache[uid]
-                                    ?: fetchUser(uid)?.also { userCache[it.id] = it }
+                                    ?: safeFetchUser(uid, fetchUser)?.also { userCache[it.id] = it }
                             if (user != null) {
                                 results[uid] = user
                             }
@@ -64,6 +66,18 @@ object UserHydration {
         }
         return seenIds.mapNotNull { results[it] }
     }
+
+    private suspend fun safeFetchUser(
+        userId: Long,
+        fetchUser: suspend (Long) -> TdApi.User?,
+    ): TdApi.User? =
+        try {
+            fetchUser(userId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 
     suspend fun fetchUser(
         client: Client,
