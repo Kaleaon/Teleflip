@@ -192,7 +192,7 @@ class SendOptionsDialogsMediaTest {
         val deliveryDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         clickMenuOption(deliveryDialog, 2)
         val scheduleDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        scheduleDialog.onBackPressed()
+        scheduleDialog.onBackPressedDispatcher.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, cancelled)
     }

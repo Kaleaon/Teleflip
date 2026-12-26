@@ -75,8 +75,4 @@ class KeypadReferenceDialog(
             )
         }
     }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
 }

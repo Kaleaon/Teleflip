@@ -64,10 +64,6 @@ class SymbolsDialog(
         updatePageUI()
     }
 
-    override fun onBackPressed() {
-        dismiss()
-    }
-
     internal fun getCurrentPageSymbols(): List<String> {
         val startIndex = currentPage * PAGE_SIZE
         val endIndex = minOf(startIndex + PAGE_SIZE, symbols.size)

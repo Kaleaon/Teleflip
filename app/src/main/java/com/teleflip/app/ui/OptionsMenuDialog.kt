@@ -56,6 +56,14 @@ class OptionsMenuDialog(
     private val pageCount get() = ((options.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
     private val visibleOptions get() = options.drop(currentPage * PAGE_SIZE).take(PAGE_SIZE)
 
+    fun getFocusedOption(): MenuOption? {
+        val rv = recyclerView ?: return visibleOptions.firstOrNull()
+        val focused = currentFocus ?: window?.decorView?.findFocus()
+        val vh = focused?.let { rv.findContainingViewHolder(it) }
+        val pos = vh?.adapterPosition ?: 0
+        return visibleOptions.getOrNull(pos) ?: visibleOptions.firstOrNull()
+    }
+
     fun updateOptions(
         newOptions: List<MenuOption>,
         newTitle: String? = null,
@@ -166,7 +174,7 @@ class OptionsMenuDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         onCancel?.invoke()
         dismiss()
     }
