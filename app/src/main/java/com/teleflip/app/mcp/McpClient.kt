@@ -659,10 +659,14 @@ class McpClient(
         if (initParsed is McpResponse.Success && !isInitializeResult(initParsed.result)) {
             return McpFailure.Protocol("Server doesn't speak MCP here — check the address")
         }
+        // Capture the session id only when it is usable as a
+        // header value (see usableSessionId): it is
+        // server-controlled and echoed on every later
+        // request, so an unusable one is dropped rather than
+        // echoed.
         initResponse.headers.entries
-            .firstOrNull { it.key.equals(SESSION_HEADER, ignoreCase = true) }
-            ?.value
-            ?.let { headers[SESSION_HEADER] = it }
+            .firstOrNull { it.key.equals(SESSION_HEADER, ignoreCase = true) && usableSessionId(it.value) }
+            ?.let { headers[SESSION_HEADER] = it.value }
         // Name the negotiated protocol version on every
         // request after initialize (see
         // negotiatedProtocolVersion): newer Streamable HTTP
@@ -936,6 +940,7 @@ private const val METHOD_NOT_FOUND_CODE = -32601
 private const val SESSION_HEADER = "Mcp-Session-Id"
 private const val PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version"
 private const val MAX_PROTOCOL_VERSION_CHARS = 32
+private const val MAX_SESSION_ID_CHARS = 512
 private const val HTTP_OK = HttpURLConnection.HTTP_OK
 private const val HTTP_MULTIPLE_CHOICES = HttpURLConnection.HTTP_MULT_CHOICE
 private const val EMPTY_REPLY_MESSAGE = "Server sent an empty reply"
@@ -968,3 +973,16 @@ private fun negotiatedProtocolVersion(result: JsonValue): String {
         version.all { it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' || it == '-' || it == '_' || it == '.' }
     return if (versionShaped) version else McpJsonRpc.PROTOCOL_VERSION
 }
+
+/**
+ * Whether a server-sent `Mcp-Session-Id` may be echoed in a
+ * header on later requests. The MCP spec restricts session
+ * ids to visible ASCII (0x21-0x7E); echoing anything else
+ * (blank, spaces, controls, non-ASCII) makes the platform
+ * header writer throw out of a call that promises never to
+ * throw, and an unbounded value bloats every request. An
+ * unusable id is dropped and the call goes ahead without
+ * it, the same way a stateless server's missing header is
+ * handled.
+ */
+private fun usableSessionId(value: String): Boolean = value.isNotEmpty() && value.length <= MAX_SESSION_ID_CHARS && value.all { it.code in 0x21..0x7E }

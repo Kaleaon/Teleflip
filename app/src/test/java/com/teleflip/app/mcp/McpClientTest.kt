@@ -35,6 +35,47 @@ class McpClientTest {
             assertFalse(transport.requests[0].headers.containsKey("Mcp-Session-Id"))
             assertEquals("sess-1", transport.requests[1].headers["Mcp-Session-Id"])
             assertEquals("sess-1", transport.requests[2].headers["Mcp-Session-Id"])
+
+            // The session id is server-controlled and is echoed
+            // in a header on every later request. The MCP spec
+            // restricts it to visible ASCII (0x21-0x7E); echoing
+            // anything else (blank, spaces, controls, non-ASCII)
+            // makes the platform header writer throw, and an
+            // unbounded value bloats every request. An unusable
+            // id is dropped instead of echoed, and the call
+            // still goes ahead without it.
+            val atCap = "s".repeat(512)
+            val cases =
+                listOf<Pair<String, String?>>(
+                    "abcXYZ-._~+/=09" to "abcXYZ-._~+/=09",
+                    atCap to atCap,
+                    "" to null,
+                    "   " to null,
+                    "sess 1" to null,
+                    "sess\t1" to null,
+                    "sess\r\nX-Evil: 1" to null,
+                    "sess\u007F1" to null,
+                    "sess\u00E91" to null,
+                    "s".repeat(513) to null,
+                )
+            for ((sessionId, expected) in cases) {
+                val caseTransport =
+                    FakeMcpTransport { request ->
+                        when {
+                            request.body.contains("\"method\":\"initialize\"") ->
+                                McpHttpResponse(200, mapOf("Mcp-Session-Id" to sessionId), initializeResponse().body)
+                            request.body.contains("notifications/initialized") ->
+                                McpHttpResponse(200, emptyMap(), "")
+                            else -> transcribeSuccessResponse()
+                        }
+                    }
+                val outcome =
+                    McpClient(caseTransport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+                assertTrue(outcome is TranscribeOutcome.Success)
+                assertFalse(caseTransport.requests[0].headers.containsKey("Mcp-Session-Id"))
+                assertEquals(expected, caseTransport.requests[1].headers["Mcp-Session-Id"])
+                assertEquals(expected, caseTransport.requests[2].headers["Mcp-Session-Id"])
+            }
         }
     }
 
