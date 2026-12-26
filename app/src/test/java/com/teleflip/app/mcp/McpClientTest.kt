@@ -130,6 +130,41 @@ class McpClientTest {
             val withoutToken = successTransport()
             McpClient(withoutToken, config.copy(bearerToken = "")).transcribeAudio("x".toByteArray(), "audio/mp4", null)
             assertFalse(withoutToken.requests[0].headers.containsKey("Authorization"))
+
+            // The saved token is echoed in the Authorization
+            // header on every request. A pasted token often
+            // carries surrounding whitespace, which is trimmed;
+            // a token with internal spaces, controls, or
+            // non-ASCII (or an unbounded one) would make the
+            // platform header writer throw out of a call that
+            // promises never to throw, or inject extra header
+            // lines. An unusable token is dropped and the call
+            // goes ahead without it, so the server's own auth
+            // answer surfaces instead of a crash.
+            val atCap = "t".repeat(8192)
+            val cases =
+                listOf<Pair<String, String?>>(
+                    "abcXYZ-._~+/=09" to "Bearer abcXYZ-._~+/=09",
+                    "  token-1\n" to "Bearer token-1",
+                    atCap to "Bearer $atCap",
+                    "   " to null,
+                    "tok en" to null,
+                    "tok\ten" to null,
+                    "tok\r\nX-Evil: 1" to null,
+                    "tok\u007Fen" to null,
+                    "tok\u00E9en" to null,
+                    "t".repeat(8193) to null,
+                )
+            for ((token, expected) in cases) {
+                val caseTransport = successTransport()
+                val outcome =
+                    McpClient(caseTransport, config.copy(bearerToken = token))
+                        .transcribeAudio("x".toByteArray(), "audio/mp4", null)
+                assertTrue(outcome is TranscribeOutcome.Success)
+                for (request in caseTransport.requests) {
+                    assertEquals(expected, request.headers["Authorization"])
+                }
+            }
         }
     }
 

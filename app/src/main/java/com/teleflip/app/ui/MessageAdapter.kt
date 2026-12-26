@@ -144,6 +144,9 @@ class MessageAdapter(
     /** Latest download progress by file id; written on Main by MainActivity. */
     var progressByFileId: Map<Int, DownloadProgress> = emptyMap()
 
+    /** Index from positive [MessageModel.mediaFileId] to adapter positions, rebuilt on list commit. */
+    private var positionsByMediaFileId: Map<Int, List<Int>> = emptyMap()
+
     /** Optional inline translation resolver returning `(translatedText, languageCode)` when active. */
     var translationResolver: ((MessageModel) -> Pair<String, String>?)? = null
 
@@ -197,6 +200,7 @@ class MessageAdapter(
         differ.submitList(
             newItems,
             Runnable {
+                rebuildMediaFileIdIndex(currentList)
                 if (rv != null && focusedMessageId != null) {
                     val list = currentList
                     var targetPos = list.indexOfFirst { it.id == focusedMessageId }
@@ -345,6 +349,23 @@ class MessageAdapter(
 
     fun getPositionForMessageId(messageId: Long): Int {
         return currentList.indexOfFirst { it.id == messageId }
+    }
+
+    fun getPositionsForMediaFileId(fileId: Int): List<Int> = positionsByMediaFileId[fileId].orEmpty()
+
+    private fun rebuildMediaFileIdIndex(list: List<MessageModel>) {
+        if (list.isEmpty()) {
+            positionsByMediaFileId = emptyMap()
+            return
+        }
+        val index = HashMap<Int, MutableList<Int>>()
+        list.forEachIndexed { pos, message ->
+            val fileId = message.mediaFileId
+            if (fileId > 0) {
+                index.getOrPut(fileId) { ArrayList(1) }.add(pos)
+            }
+        }
+        positionsByMediaFileId = index
     }
 
     override fun onCreateViewHolder(

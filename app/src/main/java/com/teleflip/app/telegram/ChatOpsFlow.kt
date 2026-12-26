@@ -10,12 +10,16 @@ import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsageSummary
 import com.teleflip.app.storage.VideoNoteCachePruner
 import com.teleflip.app.storage.VoiceRecordingCachePruner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
@@ -40,6 +44,14 @@ class ChatOpsFlow(
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val chatMap: MutableMap<Long, ChatModel> = mutableMapOf(),
     private val flushChatListNow: () -> Unit = {},
+    private val mutateChats: (Collection<Long>, (ChatModel) -> ChatModel) -> Boolean = { ids, transform ->
+        var anyChanged = false
+        for (id in ids) {
+            if (mutateChat(id, transform)) anyChanged = true
+        }
+        anyChanged
+    },
+    private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object = TdQueryFlow(tdClient)::sendQuery,
 ) {
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
@@ -251,11 +263,75 @@ class ChatOpsFlow(
 
     fun markChatsAsRead(chatIds: Collection<Long>): Int {
         val uniqueIds = chatIds.distinct()
-        uniqueIds.forEach { chatId -> markSingleChatAsRead(chatId) }
-        if (uniqueIds.isNotEmpty()) {
-            flushChatListNow()
-        }
+        if (uniqueIds.isEmpty()) return 0
+        val chatSnapshots =
+            synchronized(chatMap) {
+                uniqueIds.mapNotNull { id -> chatMap[id]?.let { id to it } }.toMap()
+            }
+        mutateChats(uniqueIds) { it.copy(unreadCount = 0, isMarkedUnread = false) }
+        dispatchBulkMarkReadRpcs(uniqueIds, chatSnapshots)
         return uniqueIds.size
+    }
+
+    private fun dispatchBulkMarkReadRpcs(
+        uniqueIds: List<Long>,
+        chatSnapshots: Map<Long, ChatModel>,
+    ) {
+        val semaphore = Semaphore(MAX_CONCURRENT_BULK_READ_RPCS)
+        scope.launch(ioDispatcher) {
+            val messagesSnapshot = messages.value
+            for (chatId in uniqueIds) {
+                val chat = chatSnapshots[chatId]
+                val viewReq = buildForceReadViewRequest(chatId, chat, messagesSnapshot[chatId])
+                val toggleReq =
+                    if (chat?.isMarkedUnread == true) {
+                        TdApi.ToggleChatIsMarkedAsUnread(chatId, false)
+                    } else {
+                        null
+                    }
+                if (viewReq == null && toggleReq == null) continue
+                launch {
+                    viewReq?.let { sendBulkReadRpc(semaphore, it) }
+                    toggleReq?.let { sendBulkReadRpc(semaphore, it) }
+                }
+            }
+        }
+    }
+
+    private fun buildForceReadViewRequest(
+        chatId: Long,
+        chat: ChatModel?,
+        chatMsgs: List<MessageModel>?,
+    ): TdApi.ViewMessages? {
+        val unreadIds =
+            chatMsgs
+                .orEmpty()
+                .filter { !it.isOutbound }
+                .map { it.id }
+                .toLongArray()
+        return when {
+            unreadIds.isNotEmpty() -> TdApi.ViewMessages(chatId, unreadIds, null, true)
+            chat != null && chat.lastMessageId != 0L && chat.unreadCount > 0 ->
+                TdApi.ViewMessages(chatId, longArrayOf(chat.lastMessageId), null, true)
+            else -> null
+        }
+    }
+
+    private suspend fun sendBulkReadRpc(
+        semaphore: Semaphore,
+        query: TdApi.Function<*>,
+    ) {
+        semaphore.withPermit {
+            try {
+                withTimeoutOrNull(BULK_READ_RPC_TIMEOUT_MS) {
+                    sendQuery(query)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(tag, "Bulk mark-read RPC failed: ${e.message}")
+            }
+        }
     }
 
     private fun markSingleChatAsRead(chatId: Long) {
@@ -398,5 +474,7 @@ class ChatOpsFlow(
 
     companion object {
         const val DEFAULT_STORAGE_CHAT_LIMIT: Int = 100
+        const val MAX_CONCURRENT_BULK_READ_RPCS: Int = 4
+        internal const val BULK_READ_RPC_TIMEOUT_MS: Long = 10_000L
     }
 }

@@ -238,6 +238,35 @@ class MediaViewerDialog(
             panStepPx = panStepPx,
         )
 
+    private val applyPlaylistUpdate: (MediaViewerGalleryOverlay.PlaylistUpdateResult) -> Unit = { playlistUpdate ->
+        this.playlist = playlistUpdate.playlist
+        if (playlistUpdate.shouldApplyToCurrent) {
+            val matched = playlistUpdate.matchedActiveMessage
+            val paidPlaylist = matched?.let(::buildPaidMediaPlaylist).orEmpty()
+            val target =
+                if (paidPlaylist.isNotEmpty()) {
+                    this.playlist = paidPlaylist
+                    playlistIndex = playlistIndex.coerceIn(0, paidPlaylist.lastIndex)
+                    paidPlaylist[playlistIndex]
+                } else {
+                    playlistUpdate.currentTarget ?: matched
+                }
+            if (target != null) {
+                val mediaChanged =
+                    target.mediaFilePath != message.mediaFilePath ||
+                        target.isPaidMediaLocked != message.isPaidMediaLocked ||
+                        target.mediaFileId != message.mediaFileId
+                val metaChanged =
+                    target.mediaMimeType != message.mediaMimeType ||
+                        target.mediaType != message.mediaType ||
+                        target.mediaCaption != message.mediaCaption ||
+                        target.text != message.text
+                message = target
+                if (mediaChanged || metaChanged) renderMedia()
+            }
+        }
+    }
+
     private val flowBindings by lazy {
         ViewerFlowBindings(
             messageUpdates = messageUpdates,
@@ -245,9 +274,12 @@ class MediaViewerDialog(
             currentMessage = { message },
             isDownloaded = { isMediaDownloaded },
             mediaLabelProvider = { resolveDownloadMediaLabel(isVideoMedia) },
-            onMessageUpdated = ::updateMessage,
+            onChatMessagesUpdated = { messages ->
+                applyPlaylistUpdate(
+                    MediaViewerGalleryOverlay.applyPlaylistChatUpdates(messages, this.playlist, playlistIndex, message),
+                )
+            },
             onDownloadState = applyDownloadState,
-            playlistProvider = { playlist },
         )
     }
 
@@ -364,29 +396,9 @@ class MediaViewerDialog(
     }
 
     internal fun updateMessage(updated: MessageModel) {
-        val playlistUpdate = MediaViewerGalleryOverlay.applyPlaylistFileUpdate(playlist, playlistIndex, message, updated)
-        playlist = playlistUpdate.playlist
-        if (!playlistUpdate.shouldApplyToCurrent) return
-        val target =
-            if (updated.mediaType == MediaType.PAID_MEDIA && !updated.isPaidMediaLocked && updated.paidMediaItems.size > 1) {
-                val updatedPlaylist = buildPaidMediaPlaylist(updated)
-                playlist = updatedPlaylist
-                playlistIndex = playlistIndex.coerceIn(0, updatedPlaylist.lastIndex)
-                updatedPlaylist[playlistIndex]
-            } else {
-                playlistUpdate.currentTarget ?: updated
-            }
-        val mediaChanged =
-            target.mediaFilePath != message.mediaFilePath ||
-                target.isPaidMediaLocked != message.isPaidMediaLocked ||
-                target.mediaFileId != message.mediaFileId
-        val metaChanged =
-            target.mediaMimeType != message.mediaMimeType ||
-                target.mediaType != message.mediaType ||
-                target.mediaCaption != message.mediaCaption ||
-                target.text != message.text
-        message = target
-        if (mediaChanged || metaChanged) renderMedia()
+        applyPlaylistUpdate(
+            MediaViewerGalleryOverlay.applyPlaylistFileUpdate(playlist, playlistIndex, message, updated),
+        )
     }
 
     private fun renderMedia() {

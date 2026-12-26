@@ -75,6 +75,42 @@ class ChatListFlushFlow(
         return changed
     }
 
+    fun mutateChats(
+        chatIds: Collection<Long>,
+        needsSort: Boolean = false,
+        transform: (ChatModel) -> ChatModel,
+    ): Boolean {
+        val idSet = if (chatIds is Set<Long>) chatIds else chatIds.toSet()
+        if (idSet.isEmpty()) return false
+        var changed = false
+        synchronized(pendingChats) {
+            for (chatId in idSet) {
+                pendingChats[chatId]?.let { existing ->
+                    val updated = transform(existing)
+                    if (updated != existing) {
+                        pendingChats[chatId] = updated
+                        changed = true
+                    }
+                }
+            }
+        }
+        synchronized(chatMap) {
+            for (chatId in idSet) {
+                chatMap[chatId]?.let { existing ->
+                    val updated = transform(existing)
+                    if (updated != existing) {
+                        chatMap[chatId] = updated
+                        changed = true
+                    }
+                }
+            }
+        }
+        if (changed) {
+            scheduleChatListFlush(needsSort = needsSort)
+        }
+        return changed
+    }
+
     fun mutateAllChats(
         needsSort: Boolean = false,
         transform: (ChatModel) -> ChatModel,
