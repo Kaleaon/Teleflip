@@ -24,11 +24,16 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
 
 3. **Pre-Commit Framework & Secret Scanning**:
    - Commit guardrails are defined in `.pre-commit-config.yaml` to run **Gitleaks** secret scanning and standard file hygiene hooks (`check-yaml`, `end-of-file-fixer`, `trailing-whitespace`, and `check-merge-conflict`) from `pre-commit-hooks` before running Ktlint, Detekt, and Android Lint checks. The local Gradle hooks are the CI / dev-machine route — they do not run on the maintainer VM (see 4) — whereas Gitleaks and `pre-commit-hooks` run independently of Gradle.
+   - CI (`.github/workflows/ci.yml`) automatically runs the four `pre-commit-hooks` file hygiene checks (`check-yaml`, `end-of-file-fixer`, `trailing-whitespace`, and `check-merge-conflict`) on every push and pull request.
    - Secret scanning rules and unit-test mock allowlists are configured in `.gitleaks.toml`.
    - Install the Python `pre-commit` CLI (note: the official `gitleaks` pre-commit hook requires a Go toolchain to build `gitleaks` on first run, or install the standalone `gitleaks` CLI):
      ```bash
      pip install pre-commit
      pre-commit install
+     ```
+   - Execute the same file hygiene subset that CI enforces locally using:
+     ```bash
+     SKIP=gitleaks,ktlint,detekt,android-lint pre-commit run --all-files
      ```
    - Execute secret scanning manually against the repository using:
      ```bash
