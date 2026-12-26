@@ -81,7 +81,11 @@ class TwoStepMenus(
     }
 
     private fun promptNewPassword(onValidated: (password: String, hint: String) -> Unit) {
-        input("New two-step password", secret = true) { password ->
+        input(
+            "New two-step password",
+            secret = true,
+            autofillPurpose = AutofillPurpose.NEW_PASSWORD,
+        ) { password ->
             if (password.isBlank()) {
                 notify("Password cannot be blank", true)
             } else {
@@ -94,7 +98,11 @@ class TwoStepMenus(
         password: String,
         onValidated: (password: String, hint: String) -> Unit,
     ) {
-        input("Repeat new password", secret = true) { repeated ->
+        input(
+            "Repeat new password",
+            secret = true,
+            autofillPurpose = AutofillPurpose.NEW_PASSWORD,
+        ) { repeated ->
             if (password != repeated) {
                 notify("Passwords do not match", true)
             } else {
@@ -120,7 +128,10 @@ class TwoStepMenus(
         password: String,
         hint: String,
     ) {
-        input("Recovery email (leave blank to skip)") { email ->
+        input(
+            "Recovery email (leave blank to skip)",
+            autofillPurpose = AutofillPurpose.EMAIL_ADDRESS,
+        ) { email ->
             val trimmed = email.trim()
             if (trimmed.isEmpty()) {
                 confirmSkipRecoveryEmail(password, hint)
@@ -175,7 +186,10 @@ class TwoStepMenus(
 
     private fun startRecoveryEmailSetup(hasPassword: Boolean) {
         passwordOld(hasPassword) { password ->
-            input("Recovery email address") { email ->
+            input(
+                "Recovery email address",
+                autofillPurpose = AutofillPurpose.EMAIL_ADDRESS,
+            ) { email ->
                 val trimmed = email.trim()
                 if (trimmed.isEmpty()) {
                     notify("Enter a recovery email address", true)
@@ -196,7 +210,11 @@ class TwoStepMenus(
     }
 
     private fun promptVerificationCode() {
-        input("Email verification code", numeric = true) { code ->
+        input(
+            "Email verification code",
+            numeric = true,
+            autofillPurpose = AutofillPurpose.EMAIL_OTP,
+        ) { code ->
             val trimmed = code.trim()
             if (trimmed.isEmpty()) {
                 notify("Enter the verification code", true)
@@ -242,7 +260,11 @@ class TwoStepMenus(
     private fun promptRecoveryCode(codeInfo: TdApi.EmailAddressAuthenticationCodeInfo) {
         val pattern = codeInfo.emailAddressPattern?.trim().orEmpty()
         val title = if (pattern.isNotEmpty()) "Recovery code ($pattern)" else "Password recovery code"
-        input(title, numeric = true) { code ->
+        input(
+            title,
+            numeric = true,
+            autofillPurpose = AutofillPurpose.EMAIL_OTP,
+        ) { code ->
             val trimmed = code.trim()
             if (trimmed.isEmpty()) {
                 notify("Enter the recovery code", true)
@@ -277,7 +299,16 @@ class TwoStepMenus(
         required: Boolean,
         next: (String) -> Unit,
     ) {
-        if (required) input("Current two-step password", secret = true, action = next) else next("")
+        if (required) {
+            input(
+                "Current two-step password",
+                secret = true,
+                autofillPurpose = AutofillPurpose.PASSWORD,
+                action = next,
+            )
+        } else {
+            next("")
+        }
     }
 
     private fun <T> display(
@@ -297,6 +328,7 @@ class TwoStepMenus(
         title: String,
         secret: Boolean = false,
         numeric: Boolean = false,
+        autofillPurpose: AutofillPurpose? = null,
         action: (String) -> Unit,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
@@ -307,6 +339,7 @@ class TwoStepMenus(
             secret,
             manager.keypadTimeoutMs,
             numeric = numeric,
+            autofillPurpose = autofillPurpose,
             onSubmit = action,
         ).show()
     }

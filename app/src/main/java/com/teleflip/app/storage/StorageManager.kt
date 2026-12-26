@@ -61,6 +61,7 @@ object StorageManager {
     private const val PREF_STORAGE_LOCATION = "pref_storage_location"
     private const val PREF_AUTO_DOWNLOAD = "pref_auto_download_media"
     private const val PREF_KEEP_MEDIA = "pref_keep_media_days"
+    private const val PREF_MEDIA_CACHE_MAX_BYTES = "pref_media_cache_max_bytes"
     private const val PREF_SAVE_TO_DOWNLOADS = "pref_save_to_downloads"
 
     private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -757,6 +758,21 @@ object StorageManager {
     ) {
         val prefs = getPrefs(context)
         prefs.edit().putInt(PREF_KEEP_MEDIA, duration.days).apply()
+    }
+
+    fun getMediaCacheMaxBytes(context: Context): Long {
+        val prefs = getPrefs(context)
+        val raw = prefs.getLong(PREF_MEDIA_CACHE_MAX_BYTES, MediaCacheSizeOptions.DEFAULT_MAX_BYTES)
+        return MediaCacheSizeOptions.normalizeBytes(raw)
+    }
+
+    fun setMediaCacheMaxBytes(
+        context: Context,
+        maxBytes: Long,
+    ) {
+        val prefs = getPrefs(context)
+        val normalized = MediaCacheSizeOptions.normalizeBytes(maxBytes)
+        prefs.edit().putLong(PREF_MEDIA_CACHE_MAX_BYTES, normalized).apply()
     }
 
     fun isSaveToDownloadsEnabled(context: Context): Boolean {

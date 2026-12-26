@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.view.LayoutInflater
 import android.view.View
@@ -28,6 +29,7 @@ import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.McpStorage
+import com.teleflip.app.storage.MediaCacheSizeOptions
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.PrivacyRulePolicy
@@ -119,6 +121,7 @@ class SettingsRenderFlow(
         val sdBlocked: Boolean,
         val autoDownloadSummary: String,
         val keepMedia: com.teleflip.app.storage.KeepMediaDuration,
+        val mediaCacheMaxBytes: Long,
         val chatCacheMaxBytes: Long,
         val saveEnabled: Boolean,
     )
@@ -180,6 +183,7 @@ class SettingsRenderFlow(
             )
         }
 
+        @SuppressLint("MissingInflatedId")
         val doSave = {
             actionsA.commitActiveInputEngines()
             val etId = view.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
@@ -212,7 +216,7 @@ class SettingsRenderFlow(
                         btnProfilePhoto = photoBtn
                         btnChangePhone = phoneBtn
                     }
-                SettingsCategory.NOTIFICATIONS_CONTACTS -> bindNotificationsCategory(container)
+                SettingsCategory.NOTIFICATIONS_CONTACTS -> bindNotificationsCategory(container, binding)
                 SettingsCategory.PRIVACY_SECURITY -> bindPrivacyCategory(container, binding)
                 SettingsCategory.APPEARANCE_KEYPAD -> bindAppearanceCategory(container, binding)
                 SettingsCategory.STORAGE_MEDIA -> bindStorageCategory(container, binding)
@@ -278,10 +282,14 @@ class SettingsRenderFlow(
         btnStarSubscriptions?.setOnClickListener { dialogsA.featureMenus().starSubscriptions.openSubscriptions() }
     }
 
-    private fun bindNotificationsCategory(container: View) {
+    private fun bindNotificationsCategory(
+        container: View,
+        binding: SettingsBinding,
+    ) {
         val btnBgPush = container.findViewById<Button>(R.id.btn_toggle_bg_notifications)
         val btnNotificationScopes = container.findViewById<Button>(R.id.btn_notification_scopes)
         val btnSyncContacts = container.findViewById<Button>(R.id.btn_sync_contacts)
+        val btnDeleteSyncedContacts = container.findViewById<Button>(R.id.btn_delete_synced_contacts)
 
         updateBgPushButton(btnBgPush, stateA.telegramManager().backgroundPushEnabled)
         btnBgPush?.setOnClickListener {
@@ -322,6 +330,14 @@ class SettingsRenderFlow(
                 actionsA.showToast("Contact sync disabled", false)
             }
         }
+        bindDeleteSyncedContactsButton(
+            activity = activity,
+            btnDeleteSyncedContacts = btnDeleteSyncedContacts,
+            btnSyncContacts = btnSyncContacts,
+            binding = binding,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
     }
 
     private fun bindPrivacyCategory(
@@ -431,19 +447,7 @@ class SettingsRenderFlow(
             recreateInAppearanceCategory(R.id.btn_font_size)
         }
 
-        updateReduceMotionButton(
-            btnReduceMotion,
-            com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity),
-        )
-        btnReduceMotion?.setOnClickListener {
-            val newState = !com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity)
-            com.teleflip.app.media.AnimationMotionPolicy.setReduceMotionEnabled(activity, newState)
-            updateReduceMotionButton(btnReduceMotion, newState)
-            actionsA.showToast(
-                if (newState) "Reduce Motion enabled" else "Reduce Motion disabled",
-                false,
-            )
-        }
+        bindReduceMotionButton(activity, btnReduceMotion, actionsA.showToast)
 
         bindTranslationLanguageButton(
             activity = activity,
@@ -488,6 +492,7 @@ class SettingsRenderFlow(
         val btnAutoDownload = container.findViewById<Button>(R.id.btn_auto_download)
         val btnDownloads = container.findViewById<Button>(R.id.btn_downloads)
         val btnKeepMedia = container.findViewById<Button>(R.id.btn_keep_media)
+        val btnMediaCacheLimit = container.findViewById<Button>(R.id.btn_media_cache_limit)
         val btnChatCacheSize = container.findViewById<Button>(R.id.btn_chat_cache_size)
         val btnSaveToGallery = container.findViewById<Button>(R.id.btn_save_to_gallery)
         val btnStorageUsage = container.findViewById<Button>(R.id.btn_storage_usage)
@@ -508,6 +513,7 @@ class SettingsRenderFlow(
                                         com.teleflip.app.storage.StorageManager.getAutoDownloadConfig(activity),
                                     ),
                                 keepMedia = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(activity),
+                                mediaCacheMaxBytes = com.teleflip.app.storage.StorageManager.getMediaCacheMaxBytes(activity),
                                 chatCacheMaxBytes = stateA.telegramManager().getChatCacheMaxBytes(),
                                 saveEnabled = com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(activity),
                             )
@@ -523,6 +529,7 @@ class SettingsRenderFlow(
                     btnAutoDownload?.text =
                         if (snapshot.sdBlocked) "📥 Auto-Download: Paused (SD)" else "📥 Auto-Download: ${snapshot.autoDownloadSummary}"
                     btnKeepMedia?.text = "⏳ Keep Media: ${snapshot.keepMedia.label}"
+                    btnMediaCacheLimit?.text = "📦 Media Cache Limit: ${MediaCacheSizeOptions.labelFor(snapshot.mediaCacheMaxBytes)}"
                     btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes)}"
                     btnSaveToGallery?.text = "📁 Save to Downloads: ${if (snapshot.saveEnabled) "ON" else "OFF"}"
                     applySettingsSwitch(btnSaveToGallery, snapshot.saveEnabled, "Save to Downloads")
@@ -542,6 +549,7 @@ class SettingsRenderFlow(
             )
         btnDownloads?.setOnClickListener { dialogsA.downloadManagerDialogs().showDownloadManager() }
         btnKeepMedia?.setOnClickListener { dialogsA.storageSettingsDialogs().showKeepMediaDialog { updateStorageLabels() } }
+        btnMediaCacheLimit?.setOnClickListener { dialogsA.storageSettingsDialogs().showMediaCacheLimitDialog { updateStorageLabels() } }
         btnChatCacheSize?.setOnClickListener { dialogsA.storageSettingsDialogs().showChatCacheSizeDialog { updateStorageLabels() } }
         btnSaveToGallery?.setOnClickListener {
             val newState = !com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(activity)
@@ -835,12 +843,78 @@ private fun updateSyncContactsButton(
     applySettingsSwitch(button, enabled, "Sync Contacts")
 }
 
+private fun bindReduceMotionButton(
+    activity: AppCompatActivity,
+    btnReduceMotion: Button?,
+    showToast: (String, Boolean) -> Unit,
+) {
+    updateReduceMotionButton(
+        btnReduceMotion,
+        com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity),
+    )
+    btnReduceMotion?.setOnClickListener {
+        val newState = !com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity)
+        com.teleflip.app.media.AnimationMotionPolicy.setReduceMotionEnabled(activity, newState)
+        updateReduceMotionButton(btnReduceMotion, newState)
+        showToast(
+            if (newState) "Reduce Motion enabled" else "Reduce Motion disabled",
+            false,
+        )
+    }
+}
+
 private fun updateReduceMotionButton(
     button: Button?,
     enabled: Boolean,
 ) {
     button?.text = if (enabled) "🎞️ Reduce Motion: ON" else "🎞️ Reduce Motion: OFF"
     applySettingsSwitch(button, enabled, "Reduce Motion")
+}
+
+private fun bindDeleteSyncedContactsButton(
+    activity: AppCompatActivity,
+    btnDeleteSyncedContacts: Button?,
+    btnSyncContacts: Button?,
+    binding: SettingsBinding,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (btnDeleteSyncedContacts == null) return
+    val restoreFocus: () -> Unit = {
+        if (!binding.isUnbound && !activity.isDestroyed) {
+            btnDeleteSyncedContacts.post { btnDeleteSyncedContacts.requestFocus() }
+        }
+    }
+    btnDeleteSyncedContacts.setOnClickListener {
+        PromptDialog(
+            activity,
+            PromptSpec(
+                title = "Delete Synced Contacts?",
+                message =
+                    "Delete all synced contacts from Telegram servers and turn off Sync Contacts? " +
+                        "Local phone contacts will not be affected.",
+                positive =
+                    PromptAction("Delete") {
+                        telegramManager.clearImportedContacts { success, err ->
+                            if (success) {
+                                telegramManager.syncContactsEnabled = false
+                                if (!binding.isUnbound && !activity.isDestroyed) {
+                                    updateSyncContactsButton(btnSyncContacts, false)
+                                }
+                                showToast("Synced contacts deleted", false)
+                            } else {
+                                val detail = err?.takeIf { it.isNotBlank() } ?: "Unknown error"
+                                showToast("Error deleting synced contacts: $detail. Reconnect and try again.", true)
+                            }
+                            restoreFocus()
+                        }
+                    },
+                negative = PromptAction("Cancel"),
+                destructive = true,
+                onCancel = restoreFocus,
+            ),
+        ).show()
+    }
 }
 
 private fun bindAccountTtlButton(

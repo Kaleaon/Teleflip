@@ -74,64 +74,63 @@ class GroupAdminDialogs(
 
     fun showGroupMembersMenu(chat: ChatModel) {
         commitInputEngines()
-        telegramManager.loadGroupMembers(chat.id) { members, error ->
-            if (error != null) notify(UserErrorFormatter.formatCallbackError(error, "Could not load group members."), true)
-            val options = mutableListOf<MenuOption>()
-            options.add(
+        GroupMembersDialog(
+            context = activity,
+            loadMembersPage = { offset, limit, callback ->
+                telegramManager.loadGroupMembersPage(chat.id, offset, limit, callback)
+            },
+            loadAdministrators = { callback ->
+                telegramManager.loadGroupAdministrators(chat.id, callback)
+            },
+            searchMembers = { query, limit, callback ->
+                telegramManager.searchGroupMembers(chat.id, query, limit, callback)
+            },
+            onMemberSelected = { member ->
+                showMemberAdminActionsMenu(chat, member)
+            },
+            onOpenTools = {
+                showGroupManagementToolsMenu(chat)
+            },
+            onError = { error ->
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not load group members."), true)
+            },
+        ).show()
+    }
+
+    private fun showGroupManagementToolsMenu(chat: ChatModel) {
+        val options =
+            listOf(
                 MenuOption(1, "➕ Add Member to Group") {
                     host.showAddMember(chat)
                 },
-            )
-            options.add(
                 MenuOption(2, "🚫 Banned Members") {
                     showBannedMembersMenu(chat)
                 },
-            )
-            options.add(
                 MenuOption(3, "🔇 Restricted Members") {
                     moderationDialogs.showRestrictedMembersMenu(chat)
                 },
-            )
-            options.add(
                 MenuOption(4, "🔗 Invite Links") {
                     host.showInviteLinks(chat)
                 },
-            )
-            options.add(
                 MenuOption(5, "🙋 Join Requests") {
                     host.showJoinRequests(chat)
                 },
-            )
-            options.add(
                 MenuOption(6, "📊 Statistics") {
                     host.showChatStatistics(chat)
                 },
-            )
-            options.add(
                 MenuOption(7, "🚀 Boosts & Giveaways") {
                     host.showChatBoost(chat)
                 },
-            )
-            options.add(
                 MenuOption(8, "📋 Recent Actions") {
                     host.showRecentActions(chat)
                 },
             )
-            members.forEachIndexed { idx, member ->
-                val badge =
-                    when {
-                        member.isCreator -> "👑 Owner"
-                        member.isAdmin -> "🛡️ Admin"
-                        else -> "👤 Member"
-                    }
-                options.add(
-                    MenuOption(idx + 9, "${member.name} ($badge • ${member.status})") {
-                        showMemberAdminActionsMenu(chat, member)
-                    },
-                )
-            }
-            OptionsMenuDialog(activity, "👥 Members (${members.size})", options).show()
-        }
+        OptionsMenuDialog(
+            context = activity,
+            title = "🛠️ Group Tools",
+            options = options,
+            onCancel = { showGroupMembersMenu(chat) },
+        ).show()
     }
 
     fun showGroupInfoEditMenu(chat: ChatModel) {
@@ -168,7 +167,10 @@ class GroupAdminDialogs(
                     options.size + 1,
                     GroupSettingsLabels.entryRowLabel(info.isChannel),
                 ) {
-                    settingsDialogs.showGroupSettingsMenu(chat)
+                    settingsDialogs.showGroupSettingsMenu(
+                        chat = chat,
+                        onBack = { showGroupInfoEditMenu(chat) },
+                    )
                 },
             )
         }

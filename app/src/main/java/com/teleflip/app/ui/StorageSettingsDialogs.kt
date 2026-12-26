@@ -14,6 +14,7 @@ import com.teleflip.app.storage.AppDataUsageFormat
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.ChatStorageUsage
 import com.teleflip.app.storage.KeepMediaDuration
+import com.teleflip.app.storage.MediaCacheSizeOptions
 import com.teleflip.app.storage.SdPublicDownloads
 import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
@@ -135,6 +136,51 @@ class StorageSettingsDialogs(
         }
     }
 
+    fun showMediaCacheLimitDialog(onChanged: () -> Unit) {
+        val currentOption = MediaCacheSizeOptions.optionFor(StorageManager.getMediaCacheMaxBytes(activity))
+        val keepMedia = StorageManager.getKeepMediaDuration(activity)
+        val keepMediaShort =
+            if (keepMedia == KeepMediaDuration.FOREVER) "Forever" else keepMedia.label
+        val menuOptions =
+            MediaCacheSizeOptions.ALL.mapIndexed { idx, opt ->
+                val check = if (opt == currentOption) "✓ " else ""
+                MenuOption(idx + 1, "$check${opt.pickerLabel}") {
+                    StorageManager.setMediaCacheMaxBytes(activity, opt.bytes)
+                    onChanged()
+                    telegramManager.pruneMediaCacheByPolicy(
+                        maxBytes = opt.bytes,
+                        ttlDays = keepMedia.days,
+                        immunityDelaySeconds = -1,
+                    ) { _, freed ->
+                        val cleaned = if (freed > 0L) " (${ChatCacheSizeOptions.formatBytes(freed)} cleaned)" else ""
+                        notify("Media Cache Limit: ${opt.label}$cleaned", false)
+                        onChanged()
+                    }
+                }
+            }
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Media Cache Limit",
+                options = menuOptions,
+            ).apply {
+                subtitleBanner = "Auto-prune daily • Keep Media: $keepMediaShort"
+                secondaryHint = "Offline chat text cache is managed separately"
+            }
+        var cancelled = false
+        dialog.setOnDismissListener { cancelled = true }
+        dialog.show()
+
+        telegramManager.getStorageStatistics { summary, _ ->
+            if (!isDialogActive(dialog, cancelled) || summary == null) return@getStorageStatistics
+            dialog.updateOptions(
+                newOptions = menuOptions,
+                newTitle = "Media Cache Limit (${ChatCacheSizeOptions.formatBytes(summary.totalBytes)} used)",
+                preserveFocus = true,
+            )
+        }
+    }
+
     fun showKeepMediaDialog(onChanged: () -> Unit) {
         val durations = KeepMediaDuration.values()
         val currentDur = StorageManager.getKeepMediaDuration(activity)
@@ -143,10 +189,19 @@ class StorageSettingsDialogs(
                 val check = if (dur == currentDur) "✓ " else ""
                 MenuOption(idx + 1, "$check⏳ ${dur.label}") {
                     StorageManager.setKeepMediaDuration(activity, dur)
-                    telegramManager.clearMediaCache(dur.days) { _, freed ->
-                        val mb = freed / BYTES_PER_MB
-                        notify("Keep Media: ${dur.label} ($mb MB cleaned)", false)
+                    if (dur == KeepMediaDuration.FOREVER) {
+                        notify("Keep Media: ${dur.label} (0 MB cleaned)", false)
                         onChanged()
+                    } else {
+                        telegramManager.pruneMediaCacheByPolicy(
+                            maxBytes = StorageManager.getMediaCacheMaxBytes(activity),
+                            ttlDays = dur.days,
+                            immunityDelaySeconds = -1,
+                        ) { _, freed ->
+                            val mb = freed / BYTES_PER_MB
+                            notify("Keep Media: ${dur.label} ($mb MB cleaned)", false)
+                            onChanged()
+                        }
                     }
                 }
             }

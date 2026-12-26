@@ -8,6 +8,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.StatusMessageDispatcher
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -23,7 +24,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivityReadInfoMenuTest {
@@ -33,6 +33,7 @@ class MainActivityReadInfoMenuTest {
 
     @Before
     fun setUp() {
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         mockClient = mock(Client::class.java)
 
@@ -195,7 +196,7 @@ class MainActivityReadInfoMenuTest {
         readInfoOption.action.invoke()
         ShadowLooper.idleMainLooper()
 
-        assertEquals("Not seen by anyone yet", ShadowToast.getTextOfLatestToast())
+        assertEquals("Not seen by anyone yet", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 
     @Test
@@ -248,12 +249,12 @@ class MainActivityReadInfoMenuTest {
         val rootDialog = openMessageMenu(sampleMessage(chatId = 2002L, messageId = 501L))
         getDialogOptions(rootDialog).first { it.title == "Seen by / Read Info" }.action.invoke()
         ShadowLooper.idleMainLooper()
-        assertEquals("Read info is not available for this message", ShadowToast.getTextOfLatestToast())
+        assertEquals("Read info is not available for this message", StatusMessageDispatcher.latestDispatchedMessageForTesting())
 
         stubTdResponses { TdApi.Error(403, "READ_DATE_FORBIDDEN") }
         val errorDialog = openMessageMenu(sampleMessage(chatId = 2002L, messageId = 502L))
         getDialogOptions(errorDialog).first { it.title == "Seen by / Read Info" }.action.invoke()
         ShadowLooper.idleMainLooper()
-        assertEquals("READ_DATE_FORBIDDEN", ShadowToast.getTextOfLatestToast())
+        assertEquals("READ_DATE_FORBIDDEN", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 }

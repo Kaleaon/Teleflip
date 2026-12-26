@@ -18,6 +18,7 @@ import com.teleflip.app.R
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MediaViewerSurfacePolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.DownloadProgress
@@ -113,7 +114,7 @@ class MediaViewerDialog(
     private val refreshSoftkeys: () -> Unit = {
         when {
             message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked -> updateSoftkeysForLocked()
-            isVideoMedia -> updateSoftkeysForVideo()
+            currentSurface.isVideo -> updateSoftkeysForVideo()
             else -> updateSoftkeysForPhoto()
         }
     }
@@ -192,12 +193,52 @@ class MediaViewerDialog(
                 DocumentMediaPolicy.Kind.OTHER
             }
 
-    private val isVideoMedia: Boolean
-        get() =
-            message.mediaType == MediaType.VIDEO || message.mediaType == MediaType.ANIMATION ||
-                documentKind == DocumentMediaPolicy.Kind.VIDEO ||
-                (message.mediaType == MediaType.STICKER && message.stickerFormat == "webm") ||
-                (message.mediaType == MediaType.PAID_MEDIA && !message.isPaidMediaLocked && message.mediaMimeType.startsWith("video/"))
+    private var currentSurface: MediaViewerSurfacePolicy.SurfaceSpec =
+        MediaViewerSurfacePolicy.resolve(message, documentKind)
+
+    private val syncSurface: (String?, Boolean) -> Unit = { resolvedFilePath, codecFallbackToImage ->
+        val kind =
+            if (message.mediaType == MediaType.DOCUMENT) {
+                DocumentMediaPolicy.classify(
+                    message.mediaMimeType,
+                    resolvedFilePath ?: message.mediaFilePath ?: message.text,
+                )
+            } else {
+                DocumentMediaPolicy.Kind.OTHER
+            }
+        currentSurface =
+            MediaViewerSurfacePolicy.resolve(
+                message = message,
+                documentKind = kind,
+                resolvedFilePath = resolvedFilePath,
+                codecFallbackToImage = codecFallbackToImage,
+            )
+        val tvTitle = findViewById<TextView>(R.id.tv_viewer_title)
+        val isLockedPaid = message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked
+        val positionTag = if (playlist.size > 1 && !isLockedPaid) " (${playlistIndex + 1}/${playlist.size})" else ""
+        tvTitle?.text = "${currentSurface.title}$positionTag"
+        tvZoomBadge?.text =
+            currentSurface.defaultBadge
+                ?: if (currentSurface.isVideo) {
+                    formatSpeedLabel(playbackSpeed)
+                } else {
+                    String.format(Locale.US, "%.1fx", zoomLevel)
+                }
+        setupControlBarButtons()
+        refreshSoftkeys()
+        MediaViewerGalleryOverlay.applyHeaderAndStage(
+            window?.decorView,
+            tvTitle,
+            titleProvider,
+            message,
+            playlistIndex,
+            playlist.size,
+            currentSurface.isVideo,
+        )
+        if (::buttonFocus.isInitialized) {
+            buttonFocus.ensureValid()
+        }
+    }
 
     internal var mediaPlayer: android.media.MediaPlayer? = null
     internal var sdkVersion: Int = android.os.Build.VERSION_CODES.M
@@ -286,7 +327,7 @@ class MediaViewerDialog(
             downloadProgress = downloadProgress,
             currentMessage = { message },
             isDownloaded = { isMediaDownloaded },
-            mediaLabelProvider = { resolveDownloadMediaLabel(isVideoMedia) },
+            mediaLabelProvider = { resolveDownloadMediaLabel(currentSurface.isVideo) },
             onChatMessagesUpdated = { messages ->
                 applyPlaylistUpdate(
                     MediaViewerGalleryOverlay.applyPlaylistChatUpdates(messages, this.playlist, playlistIndex, message),
@@ -299,7 +340,7 @@ class MediaViewerDialog(
     private val stageArrowActions =
         MediaViewerStageArrowActions(
             isLockedPaidMedia = { message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked },
-            isVideoMedia = { isVideoMedia },
+            isVideoMedia = { currentSurface.isVideo },
             onStepAdjacent = onStepAdjacent,
             videoActions = videoKeyActions,
             photoActions = photoKeyActions,
@@ -372,11 +413,11 @@ class MediaViewerDialog(
         val ensureValidFocus: () -> Unit = { if (::buttonFocus.isInitialized) buttonFocus.ensureValid() }
         photoAnimationController =
             MediaViewerAnimationController.bindMediaViewer(
-                this, ivPhoto, tvZoomBadge, btnPlayPause, { isVideoMedia }, { zoomLevel },
+                this, ivPhoto, tvZoomBadge, btnPlayPause, { currentSurface.isVideo }, { zoomLevel },
                 refreshSoftkeys, ensureValidFocus, ::announce,
             )
         captionController =
-            MediaViewerCaptionController.bindMediaViewer(this, { isVideoMedia }, onCaptionStateChanged, ensureValidFocus, ::announce)
+            MediaViewerCaptionController.bindMediaViewer(this, { currentSurface.isVideo }, onCaptionStateChanged, ensureValidFocus, ::announce)
         buttonFocus =
             mediaViewerButtonFocus(
                 rows =
@@ -389,7 +430,7 @@ class MediaViewerDialog(
                 labelFor = { mediaViewerButtonLabel(it, isActiveMediaPlaying, formatSpeedLabel(playbackSpeed)) },
                 state =
                     MediaViewerFocusState(
-                        isVideo = { isVideoMedia },
+                        isVideo = { currentSurface.isVideo },
                         isPaidMedia = { message.mediaType == MediaType.PAID_MEDIA },
                         isLocked = { message.isPaidMediaLocked },
                     ),
@@ -421,7 +462,6 @@ class MediaViewerDialog(
     private fun renderMedia() {
         mediaResolveJob?.cancel()
         val currentMessage = message
-        val tvTitle = findViewById<TextView>(R.id.tv_viewer_title)
         vvVideo?.stopPlayback()
         vvVideo?.visibility = View.GONE
         photoAnimationController?.reset()
@@ -429,98 +469,17 @@ class MediaViewerDialog(
         ivPhoto?.visibility = View.GONE
         captionController?.bindCaption(formatViewerCaption(currentMessage))
 
-        setupControlBarButtons()
-
-        val positionTag = if (playlist.size > 1) " (${playlistIndex + 1}/${playlist.size})" else ""
-        when (currentMessage.mediaType) {
-            MediaType.VIDEO, MediaType.ANIMATION -> {
-                val isGif = currentMessage.mediaType == MediaType.ANIMATION
-                val baseTitle = if (isGif) "🎞️ GIF Viewer" else "📹 Video Player"
-                tvTitle?.text = "$baseTitle$positionTag"
-                tvZoomBadge?.text = if (isGif) "LOOP" else formatSpeedLabel(playbackSpeed)
-                updateSoftkeysForVideo()
-            }
-            MediaType.DOCUMENT -> {
-                when (documentKind) {
-                    DocumentMediaPolicy.Kind.VIDEO -> {
-                        tvTitle?.text = "📹 Video Player$positionTag"
-                        tvZoomBadge?.text = formatSpeedLabel(playbackSpeed)
-                        updateSoftkeysForVideo()
-                    }
-                    DocumentMediaPolicy.Kind.GIF -> {
-                        tvTitle?.text = "🎞️ GIF Viewer$positionTag"
-                        tvZoomBadge?.text = "LOOP"
-                        updateSoftkeysForPhoto()
-                    }
-                    else -> {
-                        tvTitle?.text = "📷 Photo Viewer$positionTag"
-                        updateSoftkeysForPhoto()
-                    }
-                }
-            }
-            MediaType.STICKER -> {
-                val emoji = currentMessage.stickerEmoji.ifBlank { "Sticker" }
-                tvTitle?.text = "🎨 $emoji Viewer$positionTag"
-                if (currentMessage.stickerFormat == "webm") {
-                    updateSoftkeysForVideo()
-                } else {
-                    updateSoftkeysForPhoto()
-                }
-            }
-            MediaType.PAID_MEDIA -> {
-                if (currentMessage.isPaidMediaLocked) {
-                    tvTitle?.text = "🔒 Locked Media (⭐ ${currentMessage.starCount} Stars)"
-                    updateSoftkeysForLocked()
-                } else {
-                    tvTitle?.text = "🔓 Unlocked Paid Media$positionTag"
-                    if (isVideoMedia) {
-                        updateSoftkeysForVideo()
-                    } else {
-                        updateSoftkeysForPhoto()
-                    }
-                }
-            }
-            else -> {
-                tvTitle?.text = "📷 Photo Viewer$positionTag"
-                updateSoftkeysForPhoto()
-            }
-        }
-        MediaViewerGalleryOverlay.applyHeaderAndStage(window?.decorView, tvTitle, titleProvider, currentMessage, playlistIndex, playlist.size, isVideoMedia)
-        if (::buttonFocus.isInitialized) {
-            buttonFocus.ensureValid()
-        }
+        syncSurface(currentMessage.mediaFilePath, false)
 
         fun applyResolvedMedia(
             filePath: String?,
             fileExists: Boolean,
         ) {
-            when (currentMessage.mediaType) {
-                MediaType.VIDEO, MediaType.ANIMATION -> {
-                    val isGif = currentMessage.mediaType == MediaType.ANIMATION
-                    setupVideoOrGif(filePath, fileExists, isGif)
-                }
-                MediaType.DOCUMENT -> {
-                    when (documentKind) {
-                        DocumentMediaPolicy.Kind.VIDEO ->
-                            setupVideoOrGif(filePath, fileExists, false)
-                        DocumentMediaPolicy.Kind.GIF ->
-                            setupVideoOrGif(filePath, fileExists, true)
-                        else -> setupPhoto(filePath, fileExists)
-                    }
-                }
-                MediaType.STICKER -> {
-                    if (currentMessage.stickerFormat == "webm") {
-                        setupVideoOrGif(filePath, fileExists, true)
-                    } else {
-                        setupPhoto(filePath, fileExists)
-                    }
-                }
-                MediaType.PAID_MEDIA -> {
-                    if (isVideoMedia) setupVideoOrGif(filePath, fileExists, false) else setupPhoto(filePath, fileExists)
-                }
-                else -> {
-                    setupPhoto(filePath, fileExists)
-                }
+            syncSurface(filePath, false)
+            if (currentSurface.isVideo) {
+                setupVideoOrGif(filePath, fileExists, currentSurface.isLooping)
+            } else {
+                setupPhoto(filePath, fileExists)
             }
         }
 
@@ -659,11 +618,10 @@ class MediaViewerDialog(
             videoAudioController.abandonVideoAudioFocus()
             layoutProgress?.visibility = View.GONE
             isVideoPlaying = false
-            updateSoftkeysForVideo()
             if (isLoopingGif) {
                 vvVideo?.visibility = View.GONE
+                syncSurface(filePath, true)
                 ivPhoto?.visibility = View.VISIBLE
-                tvZoomBadge?.text = "GIF ▶"
                 ivPhoto?.load(File(filePath)) {
                     size(
                         context.resources.displayMetrics.widthPixels.coerceAtLeast(1),
@@ -681,6 +639,7 @@ class MediaViewerDialog(
                     )
                 }
             } else {
+                updateSoftkeysForVideo()
                 vvVideo?.visibility = View.GONE
                 // Name the fallback instead of a dead end: the
                 // file is downloaded, Save (key 1) puts it in
@@ -746,7 +705,12 @@ class MediaViewerDialog(
         if (photoAnimationController?.isAnimated == true) {
             photoAnimationController?.syncUiState(announceTransition = false)
         } else {
-            tvZoomBadge?.text = String.format(Locale.US, "%.1fx", zoomLevel)
+            tvZoomBadge?.text =
+                if (zoomLevel <= 1.0f && currentSurface.defaultBadge != null) {
+                    currentSurface.defaultBadge
+                } else {
+                    String.format(Locale.US, "%.1fx", zoomLevel)
+                }
             val zoomDesc = ContentDescriptionFormatter.getZoomDescription(context, zoomLevel)
             ivPhoto?.let { ViewCompat.setStateDescription(it, zoomDesc) }
             tvZoomBadge?.let { ViewCompat.setStateDescription(it, zoomDesc) }
@@ -916,7 +880,7 @@ class MediaViewerDialog(
         btnNext?.visibility = if (showStepButtons) View.VISIBLE else View.GONE
         btnPrev?.alpha = if (playlistIndex > 0) 1.0f else 0.45f
         btnNext?.alpha = if (playlistIndex < playlist.size - 1) 1.0f else 0.45f
-        if (isVideoMedia) {
+        if (currentSurface.isVideo) {
             layoutViewerControls?.visibility = View.VISIBLE
             btnPlayPause?.visibility = View.VISIBLE
             btnRewind?.visibility = View.VISIBLE
@@ -1135,7 +1099,7 @@ class MediaViewerDialog(
         super.onStop()
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         if (captionController?.isExpanded == true) {
             captionController?.collapse()
             return
@@ -1158,7 +1122,7 @@ class MediaViewerDialog(
             announce(if (delta < 0) "First picture" else "Last picture")
             return true
         }
-        if (isVideoMedia) {
+        if (currentSurface.isVideo) {
             saveVideoResumePosition()
             stopProgressTracking()
             isVideoPlaying = false
@@ -1169,7 +1133,7 @@ class MediaViewerDialog(
         message = playlist[next]
         resetZoomAndPan()
         renderMedia()
-        val label = MediaViewerGalleryOverlay.stepAnnouncementLabel(message, isVideoMedia)
+        val label = MediaViewerGalleryOverlay.stepAnnouncementLabel(message, currentSurface.isVideo)
         announce("$label, ${playlistIndex + 1} of ${playlist.size}")
         return true
     }
@@ -1220,7 +1184,7 @@ class MediaViewerDialog(
         if (handleMediaViewerStageArrowKey(keyCode, stageArrowActions)) return true
 
         val mediaHandled =
-            if (isVideoMedia) {
+            if (currentSurface.isVideo) {
                 handleMediaViewerVideoKey(keyCode, isInitialDown, videoKeyActions)
             } else {
                 handleMediaViewerPhotoKey(keyCode, isInitialDown, photoKeyActions)

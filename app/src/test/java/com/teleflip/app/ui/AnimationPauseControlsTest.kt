@@ -246,7 +246,7 @@ class AnimationPauseControlsTest {
         val fallbackFile = tempFolder.newFile("fallback.mp4").apply { writeBytes(byteArrayOf(0, 1, 2, 3)) }
         val loader = installTestLoader(fakeGif)
         try {
-            // 1. Direct .gif routed to ivPhoto via setupVideoOrGif -> setupPhoto
+            // 1. Direct .gif routed to ivPhoto via MediaViewerSurfacePolicy (IMAGE_VIEW)
             val gifMsg =
                 MessageModel(
                     id = 11L,
@@ -262,19 +262,21 @@ class AnimationPauseControlsTest {
             gifDialog.show()
             awaitPhotoDrawable(gifDialog)
 
-            val btnPlayPause = gifDialog.findViewById<Button>(R.id.btn_viewer_play_pause)
+            val btnAnimPlayPause = gifDialog.findViewById<Button>(R.id.btn_anim_play_pause)
             val tvBadge = gifDialog.findViewById<TextView>(R.id.tv_viewer_zoom_badge)
+            assertEquals(View.VISIBLE, btnAnimPlayPause.visibility)
             assertFalse("Reduced motion must start GIF paused", fakeGif.isRunning)
             assertEquals("Paused ⏸", tvBadge.text.toString())
-            assertEquals("▶ Play", btnPlayPause.text.toString())
+            assertEquals("▶ Play", btnAnimPlayPause.text.toString())
 
-            btnPlayPause.performClick()
+            btnAnimPlayPause.performClick()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue("Clicking Play must start GIF", fakeGif.isRunning)
             assertEquals("Playing ▶", tvBadge.text.toString())
+            assertEquals("⏸ Pause", btnAnimPlayPause.text.toString())
             gifDialog.dismiss()
 
-            // 2. VideoView error fallback GIF path
+            // 2. VideoView error fallback GIF path (syncSurface switches to IMAGE_VIEW)
             val fallbackMsg = gifMsg.copy(id = 12L, mediaFilePath = fallbackFile.absolutePath)
             val fallbackDialog = MediaViewerDialog(context, fallbackMsg, {}, {})
             fallbackDialog.show()
@@ -287,9 +289,12 @@ class AnimationPauseControlsTest {
             shadowOf(vvVideo).onErrorListener.onError(null, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
             awaitPhotoDrawable(fallbackDialog)
 
+            val btnFallbackPlayPause = fallbackDialog.findViewById<Button>(R.id.btn_anim_play_pause)
+            assertEquals(View.VISIBLE, btnFallbackPlayPause.visibility)
             assertFalse("Reduced motion must start fallback GIF paused", fakeGif.isRunning)
             assertEquals("Paused ⏸", fallbackDialog.findViewById<TextView>(R.id.tv_viewer_zoom_badge).text.toString())
-            fallbackDialog.findViewById<Button>(R.id.btn_viewer_play_pause).performClick()
+            assertEquals("▶ Play", btnFallbackPlayPause.text.toString())
+            btnFallbackPlayPause.performClick()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue("Clicking Play must start fallback GIF", fakeGif.isRunning)
             fallbackDialog.dismiss()
