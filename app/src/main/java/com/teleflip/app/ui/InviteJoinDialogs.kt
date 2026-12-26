@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.JoinRequestPolicy
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -29,7 +30,7 @@ class InviteJoinDialogs(
         commitInputEngines()
         telegramManager.loadInviteLinks(chat.id) { links, error ->
             if (error != null) {
-                notify(error, true)
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not load invite links"), true)
                 return@loadInviteLinks
             }
             val options = mutableListOf<MenuOption>()
@@ -350,7 +351,7 @@ class InviteJoinDialogs(
                     notify("Invite link created and copied", false)
                     showInviteLinkActionsMenu(chat, info)
                 } else {
-                    notify(err ?: "Could not create invite link", true)
+                    notify(UserErrorFormatter.formatCallbackError(err, "Could not create invite link"), true)
                 }
             }
         } else {
@@ -366,7 +367,7 @@ class InviteJoinDialogs(
                     notify("Invite link updated", false)
                     showInviteLinkActionsMenu(chat, updated)
                 } else {
-                    notify(err ?: "Could not update invite link", true)
+                    notify(UserErrorFormatter.formatCallbackError(err, "Could not update invite link"), true)
                 }
             }
         }
@@ -402,7 +403,7 @@ class InviteJoinDialogs(
                             if (ok) {
                                 "Invite link revoked"
                             } else {
-                                err ?: "Could not revoke invite link"
+                                UserErrorFormatter.formatCallbackError(err, "Could not revoke invite link")
                             }
                         notify(message, !ok)
                         if (ok) showInviteLinksMenu(chat)
@@ -422,7 +423,7 @@ class InviteJoinDialogs(
         commitInputEngines()
         telegramManager.loadJoinRequests(chat.id) { requests, error ->
             if (error != null) {
-                notify(error, true)
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not load join requests"), true)
                 return@loadJoinRequests
             }
             if (requests.isEmpty()) {
@@ -506,7 +507,7 @@ class InviteJoinDialogs(
                             when {
                                 ok && approve -> "$name approved"
                                 ok -> "$name declined"
-                                else -> err ?: "Could not handle join request"
+                                else -> UserErrorFormatter.formatCallbackError(err, "Could not handle join request")
                             }
                         notify(message, !ok)
                         if (ok) showJoinRequestsMenu(chat)
@@ -534,7 +535,7 @@ class InviteJoinDialogs(
                             when {
                                 ok && approve -> "All join requests approved"
                                 ok -> "All join requests declined"
-                                else -> err ?: "Could not handle join requests"
+                                else -> UserErrorFormatter.formatCallbackError(err, "Could not handle join requests")
                             }
                         notify(message, !ok)
                         if (ok) showJoinRequestsMenu(chat)
@@ -567,7 +568,7 @@ class InviteJoinDialogs(
                             if (success) {
                                 notify("Added $name to ${chat.title}", false)
                             } else {
-                                notify("Could not add member: ${err ?: "Failed"}", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Could not add member"), true)
                             }
                         }
                     },

@@ -41,6 +41,7 @@ object ImageBrowserHelper {
         val path: String,
         val dateAdded: Long,
         val sizeBytes: Long,
+        val contentUri: String? = null,
     )
 
     /** Whether [fileName] names an image the gallery lists. */
@@ -148,6 +149,29 @@ object ImageBrowserHelper {
         private fun shouldDescend(dir: File): Boolean = !dir.name.startsWith(".") && dir.name != "Android"
     }
 
+    /**
+     * Combines [primary] (e.g. MediaStore) and [secondary] (e.g. SD card) image lists,
+     * removing duplicate URIs, paths, and cross-source matches with the same file name,
+     * non-zero size, and timestamp within 2 seconds, capped at [maxEntries].
+     */
+    fun mergeAndDeduplicate(
+        primary: List<ImageEntry>,
+        secondary: List<ImageEntry>,
+        maxEntries: Int = MAX_ENTRIES,
+    ): List<ImageEntry> {
+        if (maxEntries <= 0) return emptyList()
+        val result = ArrayList<ImageEntry>(minOf(maxEntries, primary.size + secondary.size))
+        val seenUris = HashSet<String>()
+        val seenPaths = HashSet<String>()
+        val seenByNameAndSize = HashMap<Pair<String, Long>, MutableList<Long>>()
+        for (entry in primary + secondary) {
+            if (result.size >= maxEntries) break
+            if (!isUniqueEntry(entry, seenUris, seenPaths, seenByNameAndSize)) continue
+            result += entry
+        }
+        return result
+    }
+
     /** Viewer media type for a gallery file: `.gif` animates, the rest are photos (spec §2b). */
     fun mediaTypeForFile(fileName: String): MediaType = if (fileName.substringAfterLast('.', "").lowercase() == "gif") MediaType.ANIMATION else MediaType.PHOTO
 
@@ -159,4 +183,30 @@ object ImageBrowserHelper {
         val date = SimpleDateFormat("d MMM", Locale.US).format(Date(dateAddedMillis))
         return "$date · ${DownloadProgressFormatter.formatBytes(sizeBytes)}"
     }
+}
+
+private const val CROSS_SOURCE_DATE_TOLERANCE_MS = 2000L
+
+private fun isUniqueEntry(
+    entry: ImageBrowserHelper.ImageEntry,
+    seenUris: HashSet<String>,
+    seenPaths: HashSet<String>,
+    seenByNameAndSize: HashMap<Pair<String, Long>, MutableList<Long>>,
+): Boolean {
+    val uri = entry.contentUri
+    if (uri != null && !seenUris.add(uri)) return false
+    if (entry.path.isNotEmpty() && !seenPaths.add(entry.path)) return false
+    if (entry.sizeBytes > 0L) {
+        val key = entry.name.lowercase(Locale.ROOT) to entry.sizeBytes
+        val timestamps = seenByNameAndSize.getOrPut(key) { mutableListOf() }
+        val isDuplicate =
+            timestamps.any { existing ->
+                existing == 0L ||
+                    entry.dateAdded == 0L ||
+                    kotlin.math.abs(existing - entry.dateAdded) <= CROSS_SOURCE_DATE_TOLERANCE_MS
+            }
+        if (isDuplicate) return false
+        timestamps += entry.dateAdded
+    }
+    return true
 }
