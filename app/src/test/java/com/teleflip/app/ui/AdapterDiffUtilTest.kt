@@ -154,7 +154,7 @@ class AdapterDiffUtilTest {
         assertNull(callback.getChangePayload(base, base.copy(title = "Renamed")))
         assertNull(callback.getChangePayload(base, base.copy(isMuted = true)))
         assertNull(callback.getChangePayload(base, base.copy(isPinned = true)))
-        assertNull(callback.getChangePayload(base, base.copy(isVerified = true)))
+        assertNull(callback.getChangePayload(base, base.withSecondaryMetadata { it.copy(isVerified = true) }))
         assertNull(callback.getChangePayload(base, base.copy(lastMessage = "New", avatarPath = "/tmp/a.jpg")))
     }
 }

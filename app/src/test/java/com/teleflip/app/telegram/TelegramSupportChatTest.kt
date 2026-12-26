@@ -106,7 +106,7 @@ class TelegramSupportChatTest {
         }
 
         assertNull(resolvedChat)
-        assertEquals("TDLib is not initialized", resolvedError)
+        assertEquals("Connecting to Telegram. Try again in a moment.", resolvedError)
     }
 
     @Test

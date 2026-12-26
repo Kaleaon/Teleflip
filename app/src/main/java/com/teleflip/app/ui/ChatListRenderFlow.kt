@@ -83,6 +83,7 @@ class ChatListRenderFlow(
     private val views: ChatListRenderViews,
     private val host: ChatListRenderHost,
     private val tabs: ChatListRenderTabs,
+    private val selectionFlow: () -> ChatListSelectionFlow? = { null },
 ) {
     fun renderChatListScreen() {
         val view = LayoutInflater.from(activity).inflate(R.layout.view_chat_list, views.mainContainer(), false)
@@ -123,12 +124,31 @@ class ChatListRenderFlow(
                 },
                 onChatSelected = { chat ->
                     state.setFocusedChatId(chat.id)
-                    host.openConversation(chat)
+                    val selection = selectionFlow()
+                    if (selection?.isSelectionMode == true) {
+                        selection.toggleChatSelection(chat)
+                    } else {
+                        host.openConversation(chat)
+                    }
                 },
                 onChatAction = { actionId, chat ->
                     host.handleChatAccessibilityAction(actionId, chat)
                 },
+                onChatLongPressed = { chat ->
+                    state.setFocusedChatId(chat.id)
+                    val selection = selectionFlow()
+                    if (selection != null) {
+                        if (selection.isSelectionMode) {
+                            selection.toggleChatSelection(chat)
+                        } else {
+                            selection.enterSelectionMode(chat)
+                        }
+                    }
+                },
             )
+        selectionFlow()?.let { selection ->
+            adapter.setSelectionState(selection.isSelectionMode, selection.selectedChatIds)
+        }
         binding.chatListAdapter = adapter
         rvChats?.adapter = adapter
 

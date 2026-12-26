@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import androidx.recyclerview.widget.DiffUtil
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.MessageModel
 
 /**
@@ -43,6 +44,7 @@ class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
                 lastMessageDate = newItem.lastMessageDate,
                 lastMessageId = newItem.lastMessageId,
                 lastReadInboxMessageId = newItem.lastReadInboxMessageId,
+                secondaryMetadata = normalizeSecondaryForDiff(oldItem, newItem),
             )
         if (normalizedOld != newItem) return null
 
@@ -58,7 +60,7 @@ class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
             oldItem.unreadMentionCount != newItem.unreadMentionCount ||
                 oldItem.unreadReactionCount != newItem.unreadReactionCount ||
                 oldItem.unreadPollVoteCount != newItem.unreadPollVoteCount
-        if (oldItem.time != newItem.time || unreadCountsChanged) {
+        if (oldItem.time != newItem.time || unreadCountsChanged || senderChanged(oldItem, newItem)) {
             flags = flags or PAYLOAD_TIME
         }
         if (
@@ -69,6 +71,25 @@ class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
             flags = flags or PAYLOAD_UNREAD
         }
         return if (flags != 0) flags else PAYLOAD_NO_VISUAL_CHANGE
+    }
+
+    private fun senderChanged(
+        oldItem: ChatModel,
+        newItem: ChatModel,
+    ): Boolean =
+        oldItem.hasMessageSenderChoice != newItem.hasMessageSenderChoice ||
+            oldItem.messageSenderInfo != newItem.messageSenderInfo
+
+    private fun normalizeSecondaryForDiff(
+        oldItem: ChatModel,
+        newItem: ChatModel,
+    ): ChatSecondaryMetadata? {
+        if (!senderChanged(oldItem, newItem)) return oldItem.secondaryMetadata
+        return (oldItem.secondaryMetadata ?: ChatSecondaryMetadata.EMPTY)
+            .copy(
+                hasMessageSenderChoice = newItem.hasMessageSenderChoice,
+                messageSenderInfo = newItem.messageSenderInfo,
+            ).orNullIfEmpty()
     }
 
     companion object {
