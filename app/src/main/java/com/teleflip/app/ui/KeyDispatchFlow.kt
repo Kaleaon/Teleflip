@@ -56,6 +56,7 @@ class KeyDispatchFlows(
     val conversationFocusFlow: () -> ConversationFocusFlow,
     val overlaySoftkeySync: () -> OverlaySoftkeySync,
     val chatListTabFilter: () -> ChatListTabFilter,
+    val chatListSelectionFlow: () -> ChatListSelectionFlow? = { null },
 )
 
 class KeyDispatchActions(
@@ -67,6 +68,7 @@ class KeyDispatchActions(
     val showSettingsScreen: () -> Unit,
     val openConversation: (ChatModel) -> Unit,
     val superDispatch: (KeyEvent) -> Boolean,
+    val openGlobalSearchDialog: () -> Unit = {},
 )
 
 class KeyDispatchFlow(
@@ -255,10 +257,16 @@ class KeyDispatchFlow(
             }
         }
 
-        // In Chat List: Keypad 0 opens Settings, numbers 1-9 directly open chat 1-9!
+        // In Chat List: Keypad 0 opens Settings, * opens global search, # jumps to next unread, numbers 1-9 open chat 1-9!
         if (state.currentScreen() == Screen.CHAT_LIST && event.action == KeyEvent.ACTION_DOWN) {
             if (keyCode == KeyEvent.KEYCODE_0) {
                 actions.showSettingsScreen()
+                return true
+            }
+            if (keyCode == KeyEvent.KEYCODE_STAR) {
+                if (event.repeatCount == 0) {
+                    actions.openGlobalSearchDialog()
+                }
                 return true
             }
             if (keyCode == KeyEvent.KEYCODE_POUND) {
@@ -271,7 +279,14 @@ class KeyDispatchFlow(
                 val index = keyCode - KeyEvent.KEYCODE_1
                 val target = state.chatListAdapter()?.getItemAt(index)
                 if (target != null) {
-                    actions.openConversation(target)
+                    val selection = flows.chatListSelectionFlow()
+                    if (selection?.isSelectionMode == true) {
+                        if (event.repeatCount == 0) {
+                            selection.toggleChatSelection(target)
+                        }
+                    } else {
+                        actions.openConversation(target)
+                    }
                     return true
                 }
             }

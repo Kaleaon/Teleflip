@@ -196,7 +196,7 @@ object TdlibErrorPolicy {
             listOf("CHANNELS_TOO_MUCH") to
                 "You have joined the maximum number of groups and channels.",
             // Connection & initialization errors
-            listOf("TDLIB IS NOT INITIALIZED", "NOT INITIALIZED", "CLIENT IS CLOSED") to
+            listOf("TDLIB IS NOT INITIALIZED", "TDLIB IS NOT CONNECTED", "NOT INITIALIZED", "CLIENT IS CLOSED") to
                 "Connecting to Telegram. Try again in a moment.",
             listOf("LOCK FILE", "ALREADY IN USE") to
                 "Telegram is reconnecting. Please wait a moment.",
@@ -275,7 +275,7 @@ object TdlibErrorPolicy {
             else -> null
         }
 
-    private fun isRawTechnicalMessage(text: String): Boolean {
+    internal fun isRawTechnicalMessage(text: String): Boolean {
         if (uppercaseTokenRegex.containsMatchIn(text)) return true
         if (allCapsSingleTokenRegex.matches(text)) return true
         val lower = text.lowercase(Locale.US)

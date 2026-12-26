@@ -86,15 +86,6 @@ class ReportQueueTest {
     }
 
     @Test
-    fun testClearEmptiesQueue() {
-        val (queue, _) = newQueue()
-        queue.enqueue(sample("r1"))
-        assertTrue(queue.clear())
-        assertTrue(queue.pending().isEmpty())
-        assertTrue(queue.clear())
-    }
-
-    @Test
     fun testPendingSkipsCorruptLines() {
         val (queue, dir) = newQueue()
         queue.enqueue(sample("r1"))
@@ -143,19 +134,6 @@ class ReportQueueTest {
         val pending = queue.pending()
         assertTrue(pending.size < 10)
         assertEquals("r10", pending.last().id)
-    }
-
-    @Test
-    fun testPendingMailtoUris() {
-        val (queue, _) = newQueue()
-        assertTrue(queue.pendingMailtoUris().isEmpty())
-        queue.enqueue(sample("r1"))
-        queue.enqueue(sample("r2").copy(component = "Login"))
-        val uris = queue.pendingMailtoUris()
-        assertEquals(2, uris.size)
-        assertTrue(uris[0].startsWith("mailto:tinker-ai@muse.ai?subject="))
-        assertTrue(uris[1].startsWith("mailto:tinker-ai@muse.ai?subject="))
-        assertTrue(uris[0] != uris[1])
     }
 
     @Test

@@ -92,6 +92,7 @@ class BrowserFormBridgeTest {
             (passwordEdit.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) ==
                 InputType.TYPE_TEXT_VARIATION_PASSWORD,
         )
+        assertEquals(InputMode.LOWER, passwordDialog.engine!!.currentMode)
         passwordDialog.dismiss()
 
         formController.handleInspectionResult(
@@ -266,7 +267,7 @@ class BrowserFormBridgeTest {
         // Cancelling OptionsMenuDialog with Back must not call selectOption and must restore focus
         formController.handleInspectionResult(index = 6, rawJson = selectJson)
         val cancelDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        cancelDialog.onBackPressed()
+        cancelDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         assertFalse(cancelDialog.isShowing)
         assertEquals(0, activity.dialogFocusFlow.activeDialogCount)

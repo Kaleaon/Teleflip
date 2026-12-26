@@ -63,7 +63,7 @@ object KeypadReference {
                         Row("Right Softkey (RSK)", "Exit app"),
                         Row("Keys 1 – 9", "Quick-open Chat 1–9"),
                         Row("Key 0", "Open Settings"),
-                        Row("Key *", null),
+                        Row("Key *", "Open global search"),
                         Row("Key #", "Jump to next unread chat"),
                         Row("Call / Green Button", "Open Calls"),
                         Row("End Call", null),
@@ -85,7 +85,8 @@ object KeypadReference {
                         Row("Right Softkey (RSK)", "Back to Chat List (or Close / Cancel / Return)"),
                         Row(
                             "Keys 1 – 9",
-                            "Type into compose (T9); 4/6 seek focused playing or paused voice note ±5s",
+                            "Type into compose (T9); 4/6 seek focused playing or paused voice note ±5s; " +
+                                "4/6/9 in-chat search prev/next/clear",
                         ),
                         Row(
                             "Key 0",

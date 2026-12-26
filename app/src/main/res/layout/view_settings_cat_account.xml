@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_settings_cat_account"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- Profile Photo Button (parity C12) -->
+    <Button
+        android:id="@+id/btn_profile_photo"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🖼️ Profile Photo: Set One"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_profile_photo"
+        android:nextFocusDown="@id/btn_my_qr_code"
+        android:layout_marginBottom="10dp" />
+
+    <!-- My QR Code Button -->
+    <Button
+        android:id="@+id/btn_my_qr_code"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📱 My QR Code"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_profile_photo"
+        android:nextFocusDown="@id/btn_change_phone"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Change Phone Number Button (parity D1) -->
+    <Button
+        android:id="@+id/btn_change_phone"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📞 Change Phone Number"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_my_qr_code"
+        android:nextFocusDown="@id/btn_accounts"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Accounts (parity B12): switch / add up to 3 accounts -->
+    <Button
+        android:id="@+id/btn_accounts"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="👥 Accounts"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_change_phone"
+        android:nextFocusDown="@id/btn_chat_folders"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Chat Folders Manager -->
+    <Button
+        android:id="@+id/btn_chat_folders"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📁 Chat Folders"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_accounts"
+        android:nextFocusDown="@id/btn_star_subscriptions"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Star Subscriptions -->
+    <Button
+        android:id="@+id/btn_star_subscriptions"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="⭐ Star Subscriptions"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_chat_folders"
+        android:nextFocusDown="@id/btn_star_subscriptions"
+        android:layout_marginBottom="16dp" />
+</LinearLayout>

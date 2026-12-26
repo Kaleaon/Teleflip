@@ -104,6 +104,10 @@ class MessageSearchResultAdapter(
         return items.getOrNull(position)
     }
 
+    fun currentItems(): List<MessageSearchResult> = items.toList()
+
+    fun indexOfMessageId(messageId: Long): Int = items.indexOfFirst { it.messageId == messageId }
+
     override fun getItemViewType(position: Int): Int {
         return when {
             isLoadingMore && position == items.size -> VIEW_TYPE_LOADING

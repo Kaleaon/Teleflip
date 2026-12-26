@@ -425,17 +425,11 @@ class LoginKeypadDispatchTest {
         val etLoginInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
         val btnPhoneLogin = activity.findViewById<Button>(R.id.btn_phone_login)
         val btnRetry = activity.findViewById<Button>(R.id.btn_retry_connection)
-        val btnProxy = activity.findViewById<Button>(R.id.btn_login_proxy)
-        val btnConfig = activity.findViewById<Button>(R.id.btn_config_credentials)
 
         assertEquals(View.NO_ID, etLoginInput.nextFocusUpId)
         assertEquals(View.NO_ID, etLoginInput.nextFocusDownId)
         assertEquals(btnPhoneLogin.id, btnPhoneLogin.nextFocusUpId)
-        assertEquals(btnProxy.id, btnPhoneLogin.nextFocusDownId)
-        assertEquals(btnPhoneLogin.id, btnProxy.nextFocusUpId)
-        assertEquals(btnConfig.id, btnProxy.nextFocusDownId)
-        assertEquals(btnProxy.id, btnConfig.nextFocusUpId)
-        assertEquals(btnConfig.id, btnConfig.nextFocusDownId)
+        assertEquals(btnPhoneLogin.id, btnPhoneLogin.nextFocusDownId)
 
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
@@ -443,8 +437,7 @@ class LoginKeypadDispatchTest {
         assertEquals(View.VISIBLE, btnRetry.visibility)
         assertEquals(btnRetry.id, btnPhoneLogin.nextFocusDownId)
         assertEquals(btnPhoneLogin.id, btnRetry.nextFocusUpId)
-        assertEquals(btnProxy.id, btnRetry.nextFocusDownId)
-        assertEquals(btnRetry.id, btnProxy.nextFocusUpId)
+        assertEquals(btnRetry.id, btnRetry.nextFocusDownId)
     }
 
     @Test
@@ -634,7 +627,7 @@ class LoginKeypadDispatchTest {
         val tvRight = activity.findViewById<TextView>(R.id.tv_softkey_right)
 
         assertTrue(tvStatus.text.toString().contains("u***@example.com"))
-        assertEquals("Settings", tvLeft.text.toString())
+        assertEquals("Options", tvLeft.text.toString())
         assertEquals("Verify", tvCenter.text.toString())
         assertEquals("Back", tvRight.text.toString())
         assertEquals("Verify Code", btnSubmit.text.toString())

@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.browser
 
+import android.view.KeyEvent
 import android.webkit.HttpAuthHandler
 import android.widget.Button
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
+import com.teleflip.app.ui.KeypadTextDialog
+import com.teleflip.app.ui.LabeledInputView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -179,6 +183,36 @@ class BrowserHttpAuthTest {
 
         assertFalse(passwordDialog.isShowing)
         verify(handler, times(1)).cancel()
+        verifyNoMoreInteractions(handler)
+    }
+
+    @Test
+    fun `username and password prompts start in lowercase mode`() {
+        val activity =
+            Robolectric.buildActivity(AppCompatActivity::class.java).setup().get().apply {
+                setTheme(R.style.Theme_TeleFlip)
+            }
+        val controller = BrowserHttpAuthController(activity)
+        val handler = mock(HttpAuthHandler::class.java)
+
+        controller.onReceivedHttpAuthRequest(handler, "router.local", "Admin")
+        val usernameDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        val usernameLiv = usernameDialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input)
+        assertEquals(InputMode.LOWER, usernameDialog.engine!!.currentMode)
+        assertEquals("[#] abc", usernameLiv.modeView.text.toString())
+        usernameDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        usernameDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2))
+        usernameDialog.findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+
+        val passwordDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        val passwordLiv = passwordDialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input)
+        assertEquals(InputMode.LOWER, passwordDialog.engine!!.currentMode)
+        assertEquals("[#] abc", passwordLiv.modeView.text.toString())
+        passwordDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        passwordDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_3))
+        passwordDialog.findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+
+        verify(handler, times(1)).proceed("a", "d")
         verifyNoMoreInteractions(handler)
     }
 }

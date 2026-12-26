@@ -18,6 +18,37 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    ignore:
+      # Pinned at 3.0.5 in app/build.gradle: 3.0.7 requires compileSdk 37 (project uses compileSdk 36 and AGP 8.6.0)
+      - dependency-name: "io.github.pytgcalls:ntgcalls"
+      # Pinned at 1.1.0 in app/build.gradle: 1.4.0 requires AGP 8.9.1+ (project uses AGP 8.6.0)
+      - dependency-name: "androidx.biometric:biometric"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # Pinned at 2.9.0 in app/build.gradle: 2.12.0 uses Kotlin 2.1 metadata (project uses Kotlin 1.9.25)
+      - dependency-name: "androidx.work:work-*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # Pinned at 1.8.1 in app/build.gradle: last CI-green version (1.11.0 failed CI on PRs #239/#244)
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+    groups:
+      kotlinx-coroutines:
+        patterns:
+          - "org.jetbrains.kotlinx:kotlinx-coroutines-*"
+      androidx-work:
+        patterns:
+          - "androidx.work:work-*"
+      coil:
+        patterns:
+          - "io.coil-kt:coil*"
+      androidx-lifecycle:
+        patterns:
+          - "androidx.lifecycle:lifecycle-*"
 
   # Monitor GitHub Actions in .github/workflows/
   - package-ecosystem: "github-actions"

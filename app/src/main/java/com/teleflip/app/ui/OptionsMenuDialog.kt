@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -11,12 +12,20 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 
+@Suppress("LongParameterList")
 data class MenuOption(
     val id: Int,
     val title: String,
     val isDestructive: Boolean = false,
     val subtitle: String = "",
     val centerSoftkeyLabel: String? = null,
+    val trailingLabel: String = "",
+    val trailingActive: Boolean = false,
+    val singleLineTitle: Boolean = false,
+    val requiresConfirmation: Boolean = false,
+    val confirmTitle: String? = null,
+    val confirmMessage: String? = null,
+    val confirmLabel: String? = null,
     val action: () -> Unit,
 ) {
     constructor(
@@ -29,6 +38,13 @@ data class MenuOption(
         isDestructive = false,
         subtitle = "",
         centerSoftkeyLabel = null,
+        trailingLabel = "",
+        trailingActive = false,
+        singleLineTitle = false,
+        requiresConfirmation = false,
+        confirmTitle = null,
+        confirmMessage = null,
+        confirmLabel = null,
         action = action,
     )
 }
@@ -48,6 +64,7 @@ class OptionsMenuDialog(
     var subtitleBanner: String? = null
     var secondaryHint: String? = null
     var hintActionLabel: String? = null
+    var initialFocusIndex: Int = 0
     private var recyclerView: RecyclerView? = null
     private var headerScrollView: MaxHeightScrollView? = null
     private var headerScrollController: DialogDpadScrollController? = null
@@ -55,6 +72,14 @@ class OptionsMenuDialog(
         private set
     private val pageCount get() = ((options.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
     private val visibleOptions get() = options.drop(currentPage * PAGE_SIZE).take(PAGE_SIZE)
+
+    fun getFocusedOption(): MenuOption? {
+        val rv = recyclerView ?: return visibleOptions.firstOrNull()
+        val focused = currentFocus ?: window?.decorView?.findFocus()
+        val vh = focused?.let { rv.findContainingViewHolder(it) }
+        val pos = vh?.adapterPosition ?: 0
+        return visibleOptions.getOrNull(pos) ?: visibleOptions.firstOrNull()
+    }
 
     fun updateOptions(
         newOptions: List<MenuOption>,
@@ -138,10 +163,21 @@ class OptionsMenuDialog(
         rv?.layoutManager = LinearLayoutManager(context)
         rv?.adapter = MenuAdapter()
 
-        updatePage()
+        val clampedInitialIndex = initialFocusIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
+        if (initialFocusIndex > 0) {
+            currentPage = (clampedInitialIndex / PAGE_SIZE).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        }
+        val initialFocusOnPage =
+            if (initialFocusIndex > 0) {
+                (clampedInitialIndex % PAGE_SIZE).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
+            } else {
+                0
+            }
+
+        updatePage(focusPosition = initialFocusOnPage)
         setupSoftkeys(
             left = leftLabel,
-            center = visibleOptions.firstOrNull()?.centerSoftkeyLabel ?: centerSoftkeyLabel,
+            center = visibleOptions.getOrNull(initialFocusOnPage)?.centerSoftkeyLabel ?: centerSoftkeyLabel,
             right = "Back",
             onLeft = onLeft,
             onCenter = {
@@ -150,8 +186,7 @@ class OptionsMenuDialog(
                 if (vh != null) {
                     val pos = vh.adapterPosition
                     if (pos in visibleOptions.indices) {
-                        if (dismissOnSelect) dismiss()
-                        visibleOptions[pos].action.invoke()
+                        triggerOption(visibleOptions[pos], pos)
                     }
                 }
             },
@@ -160,13 +195,13 @@ class OptionsMenuDialog(
                 dismiss()
             },
         )
-        // Focus the first option
+        // Focus the initial option
         rv?.post {
-            rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+            rv.findViewHolderForAdapterPosition(initialFocusOnPage)?.itemView?.requestFocus()
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         onCancel?.invoke()
         dismiss()
     }
@@ -198,14 +233,48 @@ class OptionsMenuDialog(
             val index = keyCode - KeyEvent.KEYCODE_1
             if (event.repeatCount > 0) return true
             if (index in visibleOptions.indices) {
-                val option = visibleOptions[index]
-                if (dismissOnSelect) dismiss()
-                option.action.invoke()
+                triggerOption(visibleOptions[index], index)
                 return true
             }
         }
 
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun triggerOption(
+        option: MenuOption,
+        optionIndex: Int,
+    ) {
+        if (!option.requiresConfirmation) {
+            if (dismissOnSelect) dismiss()
+            option.action.invoke()
+            return
+        }
+        showDestructiveConfirmation(
+            context = context,
+            title = option.confirmTitle ?: "${option.title}?",
+            message = option.confirmMessage ?: "Are you sure you want to continue?",
+            confirmLabel = option.confirmLabel ?: "Confirm",
+            onConfirm = {
+                if (dismissOnSelect) dismiss()
+                option.action.invoke()
+            },
+            onCancel = {
+                restoreOptionFocus(optionIndex)
+            },
+        )
+    }
+
+    private fun restoreOptionFocus(optionIndex: Int) {
+        if (!isShowing) return
+        val rv = recyclerView ?: return
+        val targetPos = optionIndex.coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
+        rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+        rv.post {
+            if (isShowing) {
+                rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+            }
+        }
     }
 
     private fun applyHeaderMaxHeight(containerHeightPx: Int) {
@@ -278,15 +347,39 @@ class OptionsMenuDialog(
             holder.tvShortcut.text = "${position + 1}."
             holder.tvLabel.text = opt.title
             holder.tvLabel.setTextColor(resolveOptionTextColor(opt.isDestructive))
+            if (opt.singleLineTitle) {
+                holder.tvLabel.maxLines = 1
+                holder.tvLabel.ellipsize = TextUtils.TruncateAt.END
+            } else {
+                holder.tvLabel.maxLines = Int.MAX_VALUE
+                holder.tvLabel.ellipsize = null
+            }
             if (opt.subtitle.isNotBlank()) {
                 holder.tvSubtitle?.text = opt.subtitle
                 holder.tvSubtitle?.visibility = View.VISIBLE
-                holder.itemView.contentDescription = "${position + 1}. ${opt.title}, ${opt.subtitle}"
             } else {
                 holder.tvSubtitle?.text = ""
                 holder.tvSubtitle?.visibility = View.GONE
-                holder.itemView.contentDescription = "${position + 1}. ${opt.title}"
             }
+            if (opt.trailingLabel.isNotBlank()) {
+                holder.tvTrailing?.text = opt.trailingLabel
+                holder.tvTrailing?.setTextColor(
+                    ThemeApplier.resolveColor(
+                        context,
+                        if (opt.trailingActive) R.attr.tfFocus else R.attr.tfTextSecondary,
+                    ),
+                )
+                holder.tvTrailing?.visibility = View.VISIBLE
+            } else {
+                holder.tvTrailing?.text = ""
+                holder.tvTrailing?.visibility = View.GONE
+            }
+            holder.itemView.contentDescription =
+                buildList {
+                    add("${position + 1}. ${opt.title}")
+                    if (opt.subtitle.isNotBlank()) add(opt.subtitle)
+                    if (opt.trailingLabel.isNotBlank()) add(opt.trailingLabel)
+                }.joinToString(", ")
             holder.itemView.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
                     val focusedOpt = visibleOptions.getOrNull(holder.adapterPosition) ?: opt
@@ -297,8 +390,8 @@ class OptionsMenuDialog(
                 updateCenterSoftkeyForOption(opt)
             }
             holder.itemView.setOnClickListener {
-                if (dismissOnSelect) dismiss()
-                opt.action.invoke()
+                val pos = holder.adapterPosition.takeIf { it in visibleOptions.indices } ?: position
+                triggerOption(visibleOptions[pos], pos)
             }
         }
 
@@ -314,6 +407,7 @@ class OptionsMenuDialog(
             val tvShortcut: TextView = view.findViewById(R.id.tv_option_shortcut)
             val tvLabel: TextView = view.findViewById(R.id.tv_option_label)
             val tvSubtitle: TextView? = view.findViewById(R.id.tv_option_subtitle)
+            val tvTrailing: TextView? = view.findViewById(R.id.tv_option_trailing)
         }
     }
 }
