@@ -567,6 +567,15 @@ private fun extractToolText(result: JsonValue.JsonObject): String {
         ?: throw McpProtocolException("Tool result text block has no text")
 }
 
+/**
+ * Parse the text of a `transcribe_audio` result into [SttResult].
+ * A JSON `{"transcript", "language"}` wins; otherwise the bare
+ * text *is* the transcript. An inner JSON object without a
+ * string `transcript` throws [McpProtocolException], like the
+ * translate/summarize/describe parsers: it previously fell back
+ * to the raw text, so `{"transcript":123}` was inserted into
+ * the message as literal JSON.
+ */
 private fun parseTranscriptText(text: String): SttResult {
     val parsed =
         try {
@@ -575,8 +584,10 @@ private fun parseTranscriptText(text: String): SttResult {
             null
         }
     val obj = parsed as? JsonValue.JsonObject
-    val transcript = (obj?.entries?.get("transcript") as? JsonValue.JsonString)?.value
-    if (transcript != null) {
+    if (obj != null) {
+        val transcript =
+            (obj.entries["transcript"] as? JsonValue.JsonString)?.value
+                ?: throw McpProtocolException("Transcript is empty")
         val language = parseLanguageMetadata((obj.entries["language"] as? JsonValue.JsonString)?.value)
         return SttResult(transcript = transcript, language = language, isError = false, errorText = null)
     }

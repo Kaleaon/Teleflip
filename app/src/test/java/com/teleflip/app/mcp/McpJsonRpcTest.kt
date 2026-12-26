@@ -364,6 +364,7 @@ class McpJsonRpcTest {
         val parsed = McpJsonRpc.parseToolsCallResult(result)
         assertEquals("just words", parsed.transcript)
         assertNull(parsed.language)
+        assertTranscriptlessJsonObjectRejected()
     }
 
     @Test
@@ -686,28 +687,29 @@ class McpJsonRpcTest {
             assertEquals(0, out.size())
         }
     }
+}
 
-    private fun speakResult(
-        text: String,
-        isError: Boolean,
-    ): JsonValue.JsonObject =
-        JsonValue.JsonObject(
-            mapOf(
-                "content" to
-                    JsonValue.JsonArray(
-                        listOf(
-                            JsonValue.JsonObject(
-                                mapOf(
-                                    "type" to JsonValue.JsonString("text"),
-                                    "text" to JsonValue.JsonString(text),
-                                ),
+// Top-level for detekt LargeClass headroom (slice 770).
+private fun speakResult(
+    text: String,
+    isError: Boolean,
+): JsonValue.JsonObject =
+    JsonValue.JsonObject(
+        mapOf(
+            "content" to
+                JsonValue.JsonArray(
+                    listOf(
+                        JsonValue.JsonObject(
+                            mapOf(
+                                "type" to JsonValue.JsonString("text"),
+                                "text" to JsonValue.JsonString(text),
                             ),
                         ),
                     ),
-                "isError" to JsonValue.JsonBoolean(isError),
-            ),
-        )
-}
+                ),
+            "isError" to JsonValue.JsonBoolean(isError),
+        ),
+    )
 
 private fun speakBadEnvelopeBodies(): List<String> {
     val bodies =
@@ -1288,4 +1290,32 @@ private fun assertUnconfirmedTextBlockNotStreamed() {
     val error = parseSpeakStreamResponse(ByteArrayInputStream(errorBody.toByteArray(Charsets.UTF_8)), errorOut)
     assertEquals(SpeakStreamResponse.ToolError("real error"), error)
     assertEquals(0, errorOut.size())
+}
+
+// An inner JSON object without a string transcript fell
+// back to the raw text, so {"transcript":123} or a
+// transcript-less object was inserted into the message as
+// literal JSON. The translate/summarize/describe parsers
+// throw on the same shape; a bare (non-JSON) transcript
+// still works. Top-level for detekt headroom.
+private fun assertTranscriptlessJsonObjectRejected() {
+    val badTexts =
+        listOf(
+            """{"transcript":123}""",
+            """{"transcript":null}""",
+            """{"transcript":["hi"]}""",
+            """{"language":"en"}""",
+            """{}""",
+        )
+    for (bad in badTexts) {
+        val block =
+            JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(bad)))
+        val result = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(block))))
+        try {
+            McpJsonRpc.parseToolsCallResult(result)
+            throw AssertionError("accepted transcript-less JSON object: $bad")
+        } catch (expected: McpProtocolException) {
+            // Transcript-less JSON object is rejected.
+        }
+    }
 }
