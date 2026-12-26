@@ -108,19 +108,27 @@ class ClockFormatUiCallersTest {
             dialogs.showContactsMenu()
 
             verify(manager, times(1)).is24HourClock()
-            val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-            assertNotNull("Expected contacts OptionsMenuDialog to be shown", dialog)
-            val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
-            optionsField.isAccessible = true
-            @Suppress("UNCHECKED_CAST")
-            val menuOptions = optionsField.get(dialog) as List<MenuOption>
-            assertEquals(51, menuOptions.size)
-            val firstContactLabel = menuOptions[1].title
-            assertTrue(
-                "Expected 12-hour format from telegramManager.is24HourClock(), got: $firstContactLabel",
-                firstContactLabel.contains("9:30 PM"),
+            val dialog = ShadowDialog.getLatestDialog() as? ContactsDialog
+            assertNotNull("Expected ContactsDialog to be shown", dialog)
+            val contactsDialog = dialog!!
+            assertEquals(50, contactsDialog.visibleContactsForTesting().size)
+            val rv = contactsDialog.rvContacts
+            rv.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(320, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(480, android.view.View.MeasureSpec.EXACTLY),
             )
-            dialog!!.dismiss()
+            rv.layout(0, 0, 320, 480)
+            val holder = rv.findViewHolderForAdapterPosition(0)
+            assertNotNull("Expected first contact ViewHolder to be bound", holder)
+            val subtitle =
+                holder!!.itemView.findViewById<android.widget.TextView>(R.id.tv_contact_subtitle)
+                    .text
+                    .toString()
+            assertTrue(
+                "Expected 12-hour format from telegramManager.is24HourClock(), got: $subtitle",
+                subtitle.contains("9:30 PM"),
+            )
+            contactsDialog.dismiss()
         } finally {
             controller.pause().stop().destroy()
             shadowOf(android.os.Looper.getMainLooper()).idle()

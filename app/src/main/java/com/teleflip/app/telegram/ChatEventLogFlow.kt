@@ -3,10 +3,17 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatEventLogActionFormatter
 import com.teleflip.app.model.ChatEventLogPolicy
+import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupInfoEditPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -24,6 +31,7 @@ class ChatEventLogFlow(
     private val tdClient: () -> Client?,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val userCache: BoundedCache<Long, TdApi.User>,
+    private val chatMap: Map<Long, ChatModel> = emptyMap(),
 ) {
     fun loadChatEventLog(
         chatId: Long,
@@ -51,7 +59,18 @@ class ChatEventLogFlow(
                         ),
                     ) as TdApi.ChatEvents
                 val rawEvents = result.events?.toList().orEmpty()
-                val items = rawEvents.map { event -> mapEvent(event) }
+                val userIds = collectEventUserIds(rawEvents)
+                val chatIds =
+                    rawEvents.mapNotNull { (it.memberId as? TdApi.MessageSenderChat)?.chatId }
+                val users =
+                    UserBatchResolver.resolveUsers(
+                        userIds = userIds,
+                        userCache = userCache,
+                        sendQuery = sendQuery,
+                        ignoreErrors = true,
+                    )
+                val chatTitles = resolveChatTitles(chatIds)
+                val items = rawEvents.map { event -> mapEvent(event, users, chatTitles) }
                 val oldestId = items.lastOrNull()?.id ?: 0L
                 val page =
                     ChatEventLogPolicy.Page(
@@ -60,6 +79,8 @@ class ChatEventLogFlow(
                         hasMore = items.isNotEmpty(),
                     )
                 withContext(Dispatchers.Main) { onResult(page, null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onResult(null, e.message ?: "Could not load Recent Actions")
@@ -87,10 +108,19 @@ class ChatEventLogFlow(
                             limit = ADMIN_LIST_LIMIT
                         },
                     ) as TdApi.ChatMembers
+                val members = result.members?.toList().orEmpty()
+                val userIds = members.mapNotNull { (it.memberId as? TdApi.MessageSenderUser)?.userId }
+                val users =
+                    UserBatchResolver.resolveUsers(
+                        userIds = userIds,
+                        userCache = userCache,
+                        sendQuery = sendQuery,
+                        ignoreErrors = true,
+                    )
                 val admins =
-                    result.members?.mapNotNull { member ->
+                    members.mapNotNull { member ->
                         val userId = (member.memberId as? TdApi.MessageSenderUser)?.userId ?: return@mapNotNull null
-                        val name = resolveUserDisplayName(userId)
+                        val name = formatUserDisplayName(userId, users[userId])
                         val roleLabel =
                             if (member.status is TdApi.ChatMemberStatusCreator) "Owner" else "Admin"
                         ChatEventLogPolicy.AdminOption(
@@ -98,11 +128,13 @@ class ChatEventLogFlow(
                             displayName = name,
                             roleLabel = roleLabel,
                         )
-                    }.orEmpty().sortedWith(
+                    }.sortedWith(
                         compareBy<ChatEventLogPolicy.AdminOption> { it.roleLabel != "Owner" }
                             .thenBy { it.displayName.lowercase() },
                     )
                 withContext(Dispatchers.Main) { onResult(admins, null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onResult(emptyList(), e.message ?: "Could not load administrators")
@@ -140,13 +172,24 @@ class ChatEventLogFlow(
         return supergroup
     }
 
-    private suspend fun mapEvent(event: TdApi.ChatEvent): ChatEventLogPolicy.EventItem {
+    private fun collectEventUserIds(events: List<TdApi.ChatEvent>): List<Long> =
+        buildList {
+            for (event in events) {
+                (event.memberId as? TdApi.MessageSenderUser)?.userId?.let { add(it) }
+                extractActionUserId(event.action)?.let { add(it) }
+            }
+        }
+
+    private fun mapEvent(
+        event: TdApi.ChatEvent,
+        users: Map<Long, TdApi.User>,
+        chatTitles: Map<Long, String>,
+    ): ChatEventLogPolicy.EventItem {
         val actorUserId = (event.memberId as? TdApi.MessageSenderUser)?.userId
-        val actorName = resolveSenderName(event.memberId)
-        val targetNames = resolveActionUserNames(event.action)
+        val actorName = resolveSenderName(event.memberId, users, chatTitles)
         val formatted =
             ChatEventLogActionFormatter.formatAction(event.action) { userId ->
-                targetNames[userId] ?: "User $userId"
+                if (userId > 0L) formatUserDisplayName(userId, users[userId]) else "User $userId"
             }
         return ChatEventLogPolicy.EventItem(
             id = event.id,
@@ -161,36 +204,33 @@ class ChatEventLogFlow(
         )
     }
 
-    private suspend fun resolveActionUserNames(action: TdApi.ChatEventAction?): Map<Long, String> {
-        val userId =
-            when (action) {
-                is TdApi.ChatEventMemberInvited -> action.userId
-                is TdApi.ChatEventMemberPromoted -> action.userId
-                is TdApi.ChatEventMemberTagChanged -> action.userId
-                is TdApi.ChatEventMemberSubscriptionExtended -> action.userId
-                is TdApi.ChatEventMemberJoinedByRequest -> action.approverUserId
-                is TdApi.ChatEventMemberRestricted ->
-                    (action.memberId as? TdApi.MessageSenderUser)?.userId
-                else -> null
-            } ?: return emptyMap()
-        if (userId <= 0L) return emptyMap()
-        return mapOf(userId to resolveUserDisplayName(userId))
-    }
+    private fun extractActionUserId(action: TdApi.ChatEventAction?): Long? =
+        when (action) {
+            is TdApi.ChatEventMemberInvited -> action.userId
+            is TdApi.ChatEventMemberPromoted -> action.userId
+            is TdApi.ChatEventMemberTagChanged -> action.userId
+            is TdApi.ChatEventMemberSubscriptionExtended -> action.userId
+            is TdApi.ChatEventMemberJoinedByRequest -> action.approverUserId
+            is TdApi.ChatEventMemberRestricted ->
+                (action.memberId as? TdApi.MessageSenderUser)?.userId
+            else -> null
+        }?.takeIf { it > 0L }
 
-    private suspend fun resolveSenderName(sender: TdApi.MessageSender?): String =
+    private fun resolveSenderName(
+        sender: TdApi.MessageSender?,
+        users: Map<Long, TdApi.User>,
+        chatTitles: Map<Long, String>,
+    ): String =
         when (sender) {
-            is TdApi.MessageSenderUser -> resolveUserDisplayName(sender.userId)
-            is TdApi.MessageSenderChat -> resolveChatTitle(sender.chatId)
+            is TdApi.MessageSenderUser -> formatUserDisplayName(sender.userId, users[sender.userId])
+            is TdApi.MessageSenderChat -> chatTitles[sender.chatId] ?: "Chat ${sender.chatId}"
             else -> "Unknown"
         }
 
-    private suspend fun resolveUserDisplayName(userId: Long): String {
-        val cached = userCache[userId]
-        val user =
-            cached
-                ?: runCatching { sendQuery(TdApi.GetUser(userId)) as? TdApi.User }
-                    .getOrNull()
-                    ?.also { userCache[userId] = it }
+    private fun formatUserDisplayName(
+        userId: Long,
+        user: TdApi.User?,
+    ): String {
         if (user == null) return "User $userId"
         val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
         return "${user.firstName.orEmpty()} ${user.lastName.orEmpty()}"
@@ -198,8 +238,53 @@ class ChatEventLogFlow(
             .ifEmpty { username.ifEmpty { "User $userId" } }
     }
 
+    private suspend fun resolveChatTitles(chatIds: Iterable<Long>): Map<Long, String> {
+        val uniqueIds = LinkedHashSet<Long>()
+        for (chatId in chatIds) {
+            uniqueIds.add(chatId)
+        }
+        if (uniqueIds.isEmpty()) return emptyMap()
+
+        val resolved = LinkedHashMap<Long, String>(uniqueIds.size)
+        val missingIds = ArrayList<Long>()
+        for (chatId in uniqueIds) {
+            val cachedTitle = synchronized(chatMap) { chatMap[chatId]?.title?.takeIf { it.isNotBlank() } }
+            if (cachedTitle != null) {
+                resolved[chatId] = cachedTitle
+            } else {
+                missingIds.add(chatId)
+            }
+        }
+        if (missingIds.isNotEmpty()) {
+            val semaphore = Semaphore(UserBatchResolver.DEFAULT_MAX_CONCURRENCY)
+            val fetched =
+                coroutineScope {
+                    missingIds.map { chatId ->
+                        async {
+                            semaphore.withPermit {
+                                chatId to resolveChatTitle(chatId)
+                            }
+                        }
+                    }.awaitAll()
+                }
+            for ((chatId, title) in fetched) {
+                resolved[chatId] = title
+            }
+        }
+        return resolved
+    }
+
     private suspend fun resolveChatTitle(chatId: Long): String {
-        val chat = runCatching { sendQuery(TdApi.GetChat(chatId)) as? TdApi.Chat }.getOrNull()
+        val cachedTitle = synchronized(chatMap) { chatMap[chatId]?.title?.takeIf { it.isNotBlank() } }
+        if (cachedTitle != null) return cachedTitle
+        val chat =
+            try {
+                sendQuery(TdApi.GetChat(chatId)) as? TdApi.Chat
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
         return chat?.title?.takeIf { it.isNotBlank() } ?: "Chat $chatId"
     }
 

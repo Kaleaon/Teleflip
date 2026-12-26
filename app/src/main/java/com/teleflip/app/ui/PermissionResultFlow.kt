@@ -158,6 +158,9 @@ class PermissionResultFlow(
             telegramManager.syncContacts(force = true)
         }
         if (state.currentScreen() == Screen.LOGIN) {
+            if (grantResults.none { it == PackageManager.PERMISSION_GRANTED }) {
+                actions.showToast("Phone permission denied — enter your number manually", true)
+            }
             actions.showLoginScreen(telegramManager.authState.value)
         }
     }

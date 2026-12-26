@@ -105,9 +105,17 @@ class McpSettingsDialog(
         fun refreshStatus() {
             val config = McpStorage.getConfig(context)
             val normalized = McpConfig.normalizeServerUrl(config.serverUrl)
+            // A token saved before save-time validation (or by
+            // another path) can be present yet unusable as a
+            // header value; the client then calls without it
+            // and auth fails silently, so name it here.
+            val tokenUnusable =
+                config.bearerToken.isNotBlank() &&
+                    McpConfig.usableBearerToken(config.bearerToken) == null
             tvStatus?.text =
                 when {
                     normalized == null -> context.getString(R.string.mcp_not_configured)
+                    tokenUnusable -> "Server: $normalized — token unusable, re-enter it"
                     !config.enabled -> "Disabled — server: $normalized"
                     else -> "Server: $normalized"
                 }
@@ -158,6 +166,15 @@ class McpSettingsDialog(
                 showDialogError("Enter a server address like https://…", etServer)
                 return@setOnClickListener
             }
+            // A non-empty token the client could never send
+            // (internal spaces or other unsupported characters
+            // from a bad paste) must not save as if it worked:
+            // calls would go out unauthenticated with no hint
+            // why. An empty token stays allowed (open server).
+            if (token.isNotEmpty() && McpConfig.usableBearerToken(token) == null) {
+                showDialogError("Token has spaces or unsupported characters — check the paste", etToken)
+                return@setOnClickListener
+            }
             McpStorage.saveConfig(context, McpConfig(serverUrl = normalized, bearerToken = token, enabled = true))
             clearDialogError()
             StatusMessageDispatcher.showStatus(context, "Speech server saved", isError = false)
@@ -194,31 +211,19 @@ class McpSettingsDialog(
 
     private fun updateSoftkeys() {
         val focused = currentFocus
-        if (focused is EditText) {
-            setupSoftkeys(
-                left = "Clear",
-                center = "Save",
-                right = "Close",
-                onLeft = {
-                    engines[focused.id]?.commitCurrentChar()
-                    focused.setText("")
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = focused is EditText,
+                onClear = {
+                    val edit = focused as? EditText ?: return@EditableForm
+                    engines[edit.id]?.commitCurrentChar()
+                    edit.setText("")
                 },
-                onCenter = {
+                onSubmit = {
                     commitAllKeypadEngines()
                     findViewById<Button>(R.id.btn_mcp_save)?.performClick()
                 },
-                onRight = {
-                    commitAllKeypadEngines()
-                    dismiss()
-                },
-            )
-        } else {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = "Close",
-                onLeft = null,
-                onCenter = {
+                onSelect = {
                     commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
@@ -227,12 +232,12 @@ class McpSettingsDialog(
                         findViewById<Button>(R.id.btn_mcp_save)?.performClick()
                     }
                 },
-                onRight = {
+                onCancel = {
                     commitAllKeypadEngines()
                     dismiss()
                 },
-            )
-        }
+            ),
+        )
     }
 
     override fun onKeyDown(

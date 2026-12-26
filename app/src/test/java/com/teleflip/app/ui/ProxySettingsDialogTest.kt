@@ -25,7 +25,11 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(AndroidJUnit4::class)
 @Suppress("LargeClass")
@@ -204,7 +208,7 @@ class ProxySettingsDialogTest {
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
-        dialog.onBackPressed()
+        dialog.onBackPressedDispatcher.onBackPressed()
 
         assertEquals("A", etServer.text.toString())
         assertFalse("Dialog should be dismissed after onBackPressed", dialog.isShowing)
@@ -257,7 +261,7 @@ class ProxySettingsDialogTest {
 
         assertEquals("Clear", tvLeft.text.toString())
         assertEquals("Save", tvCenter.text.toString())
-        assertEquals("Close", tvRight.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
     }
 
     @Test
@@ -274,7 +278,7 @@ class ProxySettingsDialogTest {
 
         assertEquals("", tvLeft.text.toString())
         assertEquals("Select", tvCenter.text.toString())
-        assertEquals("Close", tvRight.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
     }
 
     @Test
@@ -573,6 +577,55 @@ class ProxySettingsDialogTest {
         dialog.dismiss()
     }
 
+    private fun confirmLatestDestructivePrompt() {
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val confirmDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Expected destructive PromptDialog before deleting proxy", confirmDialog)
+        assertTrue(
+            "Destructive proxy prompt must focus Cancel first",
+            confirmDialog!!.findViewById<Button>(R.id.btn_prompt_negative).hasFocus(),
+        )
+        confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+    }
+
+    @Test
+    fun testDeleteProxyShowsDestructiveConfirmationAndCancelPreservesProxyAndFocus() {
+        val state =
+            wireStatefulProxies(
+                listOf(
+                    ProxyItem(id = 1, server = "10.0.0.5", port = 1080, type = ProxyType.SOCKS5, isEnabled = false),
+                ),
+            )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val (_, btnDel) = savedProxyRowButtons(dialog, 0)
+        btnDel.requestFocus()
+        btnDel.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val confirmDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Clicking Delete must open PromptDialog", confirmDialog)
+        val message = confirmDialog!!.findViewById<TextView>(R.id.tv_prompt_message).text.toString()
+        assertTrue("Prompt message must name proxy host and port", message.contains("10.0.0.5:1080"))
+        assertTrue(
+            "Initial focus must land on Cancel",
+            confirmDialog.findViewById<Button>(R.id.btn_prompt_negative).hasFocus(),
+        )
+        assertEquals(listOf(1), state.map { it.id })
+        verify(mockTelegramManager, never()).deleteProxy(anyInt(), any())
+
+        confirmDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertFalse(confirmDialog.isShowing)
+        assertEquals(listOf(1), state.map { it.id })
+        verify(mockTelegramManager, never()).deleteProxy(anyInt(), any())
+        assertTrue("Focus must return to Delete button after cancel", btnDel.isFocused)
+        dialog.dismiss()
+    }
+
     @Test
     fun testDeleteMiddleLastAndFinalProxyRestoresFocusAndCenterSoftkeyWorks() {
         val state =
@@ -590,6 +643,7 @@ class ProxySettingsDialogTest {
         val (_, middleDel) = savedProxyRowButtons(dialog, 1)
         middleDel.requestFocus()
         middleDel.performClick()
+        confirmLatestDestructivePrompt()
 
         assertEquals(listOf(1, 3), state.map { it.id })
         val (replacementToggle, lastDel) = savedProxyRowButtons(dialog, 1)
@@ -604,6 +658,7 @@ class ProxySettingsDialogTest {
         val (_, refreshedLastDel) = savedProxyRowButtons(dialog, 1)
         refreshedLastDel.requestFocus()
         refreshedLastDel.performClick()
+        confirmLatestDestructivePrompt()
 
         assertEquals(listOf(1), state.map { it.id })
         val (onlyToggle, onlyDel) = savedProxyRowButtons(dialog, 0)
@@ -613,6 +668,7 @@ class ProxySettingsDialogTest {
         // Delete final row (index 0 -> proxy 1); empty list should fall back to btn_auto_failover_toggle
         onlyDel.requestFocus()
         onlyDel.performClick()
+        confirmLatestDestructivePrompt()
 
         assertTrue(state.isEmpty())
         val btnAutoFailover = dialog.findViewById<Button>(R.id.btn_auto_failover_toggle)

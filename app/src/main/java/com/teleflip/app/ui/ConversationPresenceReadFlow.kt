@@ -111,6 +111,14 @@ class ConversationPresenceReadFlow(
         return activeAction.ifBlank { baseConversationSubtitle(chat) }
     }
 
+    private fun updateSubtitleIfChanged(chat: ChatModel) {
+        val subtitleView = tvConvSubtitle() ?: return
+        val newSubtitle = conversationHeaderSubtitle(chat)
+        if (subtitleView.text?.toString() != newSubtitle) {
+            subtitleView.text = newSubtitle
+        }
+    }
+
     /**
      * Keep the conversation header's connection state, presence, and live
      * chat-action line up to date while the chat is open: collects
@@ -132,16 +140,20 @@ class ConversationPresenceReadFlow(
                     launch {
                         telegramManager().connectionState.collect {
                             if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
-                                tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                                updateSubtitleIfChanged(chat)
                             }
                         }
                     }
                     launch {
-                        telegramManager().chatActions.collect {
-                            if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
-                                tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                        telegramManager()
+                            .chatActions
+                            .map { actions -> actions[chat.id].orEmpty() }
+                            .distinctUntilChanged()
+                            .collect {
+                                if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
+                                    updateSubtitleIfChanged(chat)
+                                }
                             }
-                        }
                     }
                     if (directUserId != null) {
                         launch {
@@ -154,7 +166,7 @@ class ConversationPresenceReadFlow(
                                         currentScreen() == Screen.CONVERSATION &&
                                         activeChat()?.id == chat.id
                                     ) {
-                                        tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                                        updateSubtitleIfChanged(chat)
                                     }
                                 }
                         }

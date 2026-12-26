@@ -6,7 +6,11 @@ import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.browser.MessageEntities
+import com.teleflip.app.browser.MessageEntity
+import com.teleflip.app.browser.MessageEntityKind
 import com.teleflip.app.location.LocationHelper
+import com.teleflip.app.mcp.McpConfig
+import com.teleflip.app.mcp.McpMessageAssistMenuPolicy
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -18,6 +22,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.QuoteReplyPolicy
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.TelegramManager
 
 /** Compose-side host seams for [MessageOptionsDialogs]. */
@@ -251,16 +256,9 @@ class MessageOptionsDialogs(
                 }
             },
         )
-        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
-            options.add(
-                MenuOption(options.size + 1, "Copy Text") {
-                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val copyText = msg.text.ifBlank { msg.mediaCaption }
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Telegram Message", copyText))
-                    notify("Copied to clipboard", false)
-                },
-            )
-        }
+        val extractedEntities = MessageEntities.extract(msg)
+        val codeEntities = extractedEntities.filter { it.kind == MessageEntityKind.CODE }
+        addCopyOptions(options, msg, codeEntities)
         if (activeChat != null && activeChat.id == msg.chatId) {
             options.add(
                 MenuOption(options.size + 1, "Select Messages") {
@@ -268,23 +266,22 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
-            options.add(
-                MenuOption(options.size + 1, activity.getString(R.string.mcp_read_aloud)) {
-                    hosts.assist.readAloud(msg)
-                },
+        val hasTextOrCaption = msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()
+        val mcpConfig = McpStorage.getConfig(activity)
+        val mcpConfigured = McpConfig.isConfigured(mcpConfig)
+        val canDescribePhoto =
+            !isProtectedViewOnce &&
+                msg.mediaType == MediaType.PHOTO &&
+                mcpConfigured &&
+                hosts.assist.hasLocalPhotoFile(msg)
+        val assistVisibility =
+            McpMessageAssistMenuPolicy.evaluate(
+                mcpConfig = mcpConfig,
+                ttsSource = McpStorage.getTtsSource(activity),
+                hasTextOrCaption = hasTextOrCaption,
+                canDescribePhoto = canDescribePhoto,
             )
-            options.add(
-                MenuOption(options.size + 1, activity.getString(R.string.mcp_translate)) {
-                    hosts.assist.translate(msg)
-                },
-            )
-            options.add(
-                MenuOption(options.size + 1, activity.getString(R.string.mcp_summarize)) {
-                    hosts.assist.summarize(msg)
-                },
-            )
-        }
+        addTextAssistOptions(activity, options, msg, assistVisibility, hosts.assist)
         if (!isProtectedViewOnce) {
             options.add(
                 MenuOption(options.size + 1, "↪ Forward Message") {
@@ -316,7 +313,7 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        if (!isProtectedViewOnce && msg.mediaType == MediaType.PHOTO && hosts.assist.hasLocalPhotoFile(msg)) {
+        if (assistVisibility.showDescribeImage) {
             options.add(
                 MenuOption(options.size + 1, activity.getString(R.string.mcp_describe_image)) {
                     hosts.assist.describeImage(msg)
@@ -493,7 +490,7 @@ class MessageOptionsDialogs(
             )
         }
 
-        if (MessageEntities.extract(msg).isNotEmpty()) {
+        if (extractedEntities.isNotEmpty()) {
             options.add(
                 MenuOption(options.size + 1, "Items in this message") {
                     featureMenus.entities(msg)
@@ -531,10 +528,16 @@ class MessageOptionsDialogs(
                 featureMenus.link(msg)
             },
         )
-        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
+        if (assistVisibility.showTranslate) {
             options.add(
                 MenuOption(options.size + 1, "Translate message") {
-                    featureMenus.translate(msg)
+                    when (assistVisibility.translateAction) {
+                        McpMessageAssistMenuPolicy.TranslateAction.TELEGRAM_DIRECT -> featureMenus.translate(msg)
+                        McpMessageAssistMenuPolicy.TranslateAction.PICKER ->
+                            showTranslatePicker(activity, msg, featureMenus, hosts.assist) {
+                                showMessageOptionsMenu(msg)
+                            }
+                    }
                 },
             )
         }
@@ -587,7 +590,70 @@ class MessageOptionsDialogs(
             activity,
             MessageOptionsTitlePolicy.title(msg.senderName, msg.text, msg.mediaCaption),
             options,
-        ).show()
+        ).apply {
+            subtitleBanner = codeDetectionBanner(codeEntities)
+        }.show()
+    }
+
+    private fun addCopyOptions(
+        options: MutableList<MenuOption>,
+        msg: MessageModel,
+        codeEntities: List<MessageEntity>,
+    ) {
+        val copyChunks = QuoteReplyPolicy.extractChunks(QuoteReplyPolicy.extractSourceText(msg))
+        val hasCopyPart = copyChunks.size > 1
+        if (msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()) {
+            options.add(
+                MenuOption(
+                    id = options.size + 1,
+                    title = "Copy Text",
+                    subtitle = if (codeEntities.isNotEmpty() || hasCopyPart) "Full message" else "",
+                ) {
+                    copyTextToClipboard(activity, "Telegram Message", msg.text.ifBlank { msg.mediaCaption }, notify, "Copied to clipboard")
+                },
+            )
+        }
+        if (codeEntities.isNotEmpty()) {
+            options.add(
+                MenuOption(id = options.size + 1, title = "Copy Code", subtitle = codeOptionSubtitle(codeEntities)) {
+                    if (codeEntities.size == 1) {
+                        copyTextToClipboard(activity, "Telegram Code", codeEntities[0].value, notify, "Copied code to clipboard")
+                    } else {
+                        showCopyCodePicker(activity, codeEntities, notify) { showMessageOptionsMenu(msg) }
+                    }
+                },
+            )
+        }
+        if (hasCopyPart) {
+            options.add(
+                MenuOption(id = options.size + 1, title = "Copy Part", subtitle = "Choose a line or sentence") {
+                    showCopyChunkPicker(activity, copyChunks, notify) { showMessageOptionsMenu(msg) }
+                },
+            )
+        }
+    }
+
+    fun showMediaViewerActionsMenu(
+        msg: MessageModel,
+        dismissViewer: () -> Unit,
+    ) {
+        commitInputEngines()
+        MediaViewerActionsMenu.show(
+            context = activity,
+            msg = msg,
+            dismissViewer = dismissViewer,
+            host =
+                MediaViewerChatActionsHost(
+                    startReply = hosts.compose::startReply,
+                    showForwardDialog = forwardSaveDialogs::showForwardDialog,
+                    showReactionPicker = hosts.compose::showReactionPicker,
+                    isCaptionableMedia = hosts.compose::isCaptionableMedia,
+                    startEditing = hosts.compose::startEditing,
+                    saveMediaToDevice = forwardSaveDialogs::saveMessageToDevice,
+                    deleteMessage = featureMenus::delete,
+                    copyCaption = { caption -> MediaViewerActionsMenu.copyToClipboard(activity, caption, notify) },
+                ),
+        )
     }
 
     private fun showQuoteChunkPicker(msg: MessageModel) {
@@ -642,4 +708,112 @@ class MessageOptionsDialogs(
         val isDelivered = msg.status == MessageStatus.SENT || msg.status == MessageStatus.READ
         return msg.isOutbound && isDelivered && (chatType == ChatType.GROUP || chatType == ChatType.DIRECT)
     }
+}
+
+private fun addTextAssistOptions(
+    activity: AppCompatActivity,
+    options: MutableList<MenuOption>,
+    msg: MessageModel,
+    assistVisibility: McpMessageAssistMenuPolicy.Visibility,
+    assistHost: MessageAssistHost,
+) {
+    if (assistVisibility.showReadAloud) {
+        val readAloudSubtitle =
+            if (assistVisibility.readAloudOnDeviceOnly) {
+                activity.getString(R.string.mcp_read_aloud_on_device_subtitle)
+            } else {
+                ""
+            }
+        options.add(
+            MenuOption(
+                id = options.size + 1,
+                title = activity.getString(R.string.mcp_read_aloud),
+                subtitle = readAloudSubtitle,
+            ) {
+                assistHost.readAloud(msg)
+            },
+        )
+    }
+    if (assistVisibility.showSummarize) {
+        options.add(
+            MenuOption(options.size + 1, activity.getString(R.string.mcp_summarize)) {
+                assistHost.summarize(msg)
+            },
+        )
+    }
+}
+
+private fun showTranslatePicker(
+    activity: AppCompatActivity,
+    msg: MessageModel,
+    featureMenus: TelegramFeatureMenus,
+    assistHost: MessageAssistHost,
+    onCancel: () -> Unit,
+) {
+    val options =
+        listOf(
+            MenuOption(1, activity.getString(R.string.mcp_translate_picker_telegram)) {
+                featureMenus.translate(msg)
+            },
+            MenuOption(2, activity.getString(R.string.mcp_translate_picker_server)) {
+                assistHost.translate(msg)
+            },
+        )
+    OptionsMenuDialog(activity, "Translate message", options, onCancel = onCancel).show()
+}
+
+private fun showCopyCodePicker(
+    activity: AppCompatActivity,
+    codeEntities: List<MessageEntity>,
+    notify: (String, Boolean) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val options =
+        codeEntities.mapIndexed { index, entity ->
+            MenuOption(index + 1, entity.displayText, subtitle = entity.kind.actionSubtitle) {
+                copyTextToClipboard(activity, "Telegram Code", entity.value, notify, "Copied code to clipboard")
+            }
+        }
+    OptionsMenuDialog(activity, "Copy Code", options, onCancel = onCancel).show()
+}
+
+private fun showCopyChunkPicker(
+    activity: AppCompatActivity,
+    chunks: List<QuoteChunk>,
+    notify: (String, Boolean) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val options =
+        chunks.mapIndexed { index, chunk ->
+            MenuOption(index + 1, QuoteReplyPolicy.formatMenuLabel(chunk)) {
+                copyTextToClipboard(activity, "Telegram Message", chunk.text, notify, "Copied to clipboard")
+            }
+        }
+    OptionsMenuDialog(activity, "Copy Part", options, onCancel = onCancel).show()
+}
+
+private fun codeDetectionBanner(codeEntities: List<MessageEntity>): String? =
+    when (codeEntities.size) {
+        0 -> null
+        1 -> "Code detected: ${codeEntities[0].displayText}"
+        else -> "${codeEntities.size} code items detected"
+    }
+
+private fun codeOptionSubtitle(codeEntities: List<MessageEntity>): String =
+    if (codeEntities.size == 1) {
+        "${codeEntities[0].displayText} · ${MessageEntityKind.CODE.actionSubtitle}"
+    } else {
+        "${codeEntities.size} code items"
+    }
+
+private fun copyTextToClipboard(
+    activity: AppCompatActivity,
+    label: String,
+    text: String,
+    notify: (String, Boolean) -> Unit,
+    toastMessage: String,
+) {
+    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+    notify(toastMessage, false)
 }

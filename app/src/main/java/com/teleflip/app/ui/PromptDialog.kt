@@ -141,13 +141,11 @@ class PromptDialog(
         val positiveLabel = spec.positive?.label.orEmpty()
 
         if (spec.destructive && hasNegative) {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = rightLabel,
-                onLeft = null,
-                onCenter = { triggerFocusedOrFallback(btnNegative) },
-                onRight = { triggerNegative() },
+            applySoftkeyProfile(
+                DialogSoftkeyProfile.Destructive(
+                    onCenter = { triggerFocusedOrFallback(btnNegative) },
+                    onCancel = { triggerNegative() },
+                ),
             )
         } else {
             val (leftLabel, onLeft) = resolveLeftSoftkey(spec.positive)
@@ -300,7 +298,7 @@ class PromptDialog(
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         if (completed) return
         completed = true
         dismiss()
@@ -315,4 +313,29 @@ class PromptDialog(
             Color.WHITE
         }
     }
+}
+
+fun showDestructiveConfirmation(
+    context: Context,
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onCancel: (() -> Unit)? = null,
+): PromptDialog {
+    val dialog =
+        PromptDialog(
+            context = context,
+            spec =
+                PromptSpec(
+                    title = title,
+                    message = message,
+                    positive = PromptAction(confirmLabel, onConfirm),
+                    negative = PromptAction("Cancel"),
+                    destructive = true,
+                    onCancel = onCancel,
+                ),
+        )
+    dialog.show()
+    return dialog
 }

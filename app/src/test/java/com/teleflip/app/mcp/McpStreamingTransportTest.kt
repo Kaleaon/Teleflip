@@ -1,14 +1,13 @@
 package com.teleflip.app.mcp
 
+import com.teleflip.app.json.JsonValue
 import com.teleflip.app.mcp.tools.MAX_AUDIO_BYTES
 import com.teleflip.app.mcp.tools.MAX_IMAGE_BYTES
 import com.teleflip.app.mcp.tools.describeImageFile
-import com.teleflip.app.mcp.tools.speakText
 import com.teleflip.app.mcp.tools.speakTextToFile
 import com.teleflip.app.mcp.tools.transcribeAudioFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,12 +35,10 @@ class McpStreamingTransportTest {
             val raw = ByteArray(size) { (it * 31 + 7).toByte() }
             val b64 = Base64.getEncoder().encodeToString(raw)
             for (language in languages) {
+                val languagePart = if (language.isNullOrBlank()) "" else ""","language":"$language""""
                 val expected =
-                    McpJsonRpc.buildToolsCall(
-                        2,
-                        McpJsonRpc.TOOL_TRANSCRIBE_AUDIO,
-                        McpJsonRpc.buildTranscribeArguments(b64, "audio/mp4", language),
-                    )
+                    """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":""" +
+                        """{"name":"transcribe_audio","arguments":{"audio_base64":"$b64","mime_type":"audio/mp4"$languagePart}}}"""
                 val out = ByteArrayOutputStream()
                 writeTranscribeToolsCall(out, 2, ByteArrayInputStream(raw), "audio/mp4", language)
                 assertEquals(
@@ -60,11 +57,8 @@ class McpStreamingTransportTest {
             val raw = ByteArray(size) { (it * 17 + 3).toByte() }
             val b64 = Base64.getEncoder().encodeToString(raw)
             val expected =
-                McpJsonRpc.buildToolsCall(
-                    2,
-                    McpJsonRpc.TOOL_DESCRIBE_IMAGE,
-                    buildDescribeArguments(b64, "image/jpeg"),
-                )
+                """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":""" +
+                    """{"name":"describe_image","arguments":{"image_base64":"$b64","mime_type":"image/jpeg"}}}"""
             val out = ByteArrayOutputStream()
             writeDescribeToolsCall(out, 2, ByteArrayInputStream(raw), "image/jpeg")
             assertEquals(
@@ -118,6 +112,11 @@ class McpStreamingTransportTest {
     @Test
     fun testOversizedHttpResponseReturnsProtocolFailureWithoutReadingFullStream() {
         runBlocking {
+            val audioFile =
+                File.createTempFile("voice_cap", ".m4a").apply {
+                    deleteOnExit()
+                    writeBytes("x".toByteArray())
+                }
             val totalStreamBytes = MCP_MAX_RESPONSE_BYTES + 2 * 1024 * 1024
             val countingStream = RepeatingCountingInputStream(totalStreamBytes)
             val connections =
@@ -129,8 +128,8 @@ class McpStreamingTransportTest {
                     ),
                 )
             val transport = HttpUrlConnectionTransport { connections.removeFirst() }
-            val outcome = McpClient(transport, config).speakText("hello")
-            val failure = (outcome as TtsOutcome.Failure).failure
+            val outcome = McpClient(transport, config).transcribeAudioFile(audioFile, "audio/mp4", "en")
+            val failure = (outcome as TranscribeOutcome.Failure).failure
             assertTrue("Expected McpFailure.Protocol, got $failure", failure is McpFailure.Protocol)
             assertTrue(
                 "Expected reader to stop near 4 MiB cap, but read ${countingStream.bytesRead} bytes",
@@ -142,6 +141,11 @@ class McpStreamingTransportTest {
     @Test
     fun testOversizedContentLengthHeaderRejectsBeforeReadingStream() {
         runBlocking {
+            val audioFile =
+                File.createTempFile("voice_content_len", ".m4a").apply {
+                    deleteOnExit()
+                    writeBytes("x".toByteArray())
+                }
             val countingStream = RepeatingCountingInputStream(MCP_MAX_RESPONSE_BYTES + 1024)
             val connections =
                 ArrayDeque(
@@ -156,8 +160,8 @@ class McpStreamingTransportTest {
                     ),
                 )
             val transport = HttpUrlConnectionTransport { connections.removeFirst() }
-            val outcome = McpClient(transport, config).speakText("hello")
-            assertTrue((outcome as TtsOutcome.Failure).failure is McpFailure.Protocol)
+            val outcome = McpClient(transport, config).transcribeAudioFile(audioFile, "audio/mp4", "en")
+            assertTrue((outcome as TranscribeOutcome.Failure).failure is McpFailure.Protocol)
             assertEquals(0, countingStream.bytesRead)
         }
     }
@@ -264,11 +268,10 @@ class McpStreamingTransportTest {
         val rawWav = ByteArray(512 * 1024) { (it * 7).toByte() }
         val response = speakSuccessResponse(rawWav, 4.25)
         val parsed = McpJsonRpc.parseResponse(response.body) as McpResponse.Success
-        val tts = McpJsonRpc.parseSpeakResult(parsed.result)
-        assertFalse(tts.isError)
-        assertEquals("audio/wav", tts.mimeType)
-        assertEquals(4.25, tts.durationSeconds!!, 0.001)
-        assertArrayEquals(rawWav, tts.audioBytes)
+        val content = (parsed.result as JsonValue.JsonObject).entries["content"] as JsonValue.JsonArray
+        val textBlock = content.items.single() as JsonValue.JsonObject
+        val innerText = (textBlock.entries["text"] as JsonValue.JsonString).value
+        assertTrue(innerText.contains(Base64.getEncoder().encodeToString(rawWav)))
 
         val escapedJson = """{"jsonrpc":"2.0","id":1,"result":{"msg":"line1\n\"quoted\"\\slash\u0041"}}"""
         val escapedParsed = McpJsonRpc.parseResponse(escapedJson) as McpResponse.Success
@@ -305,16 +308,12 @@ class McpStreamingTransportTest {
 
             val sttFileOutcome = transcribeAudioFile(client, audioFile, "en") as TranscribeOutcome.Failure
             assertTrue(sttFileOutcome.failure is McpFailure.ToolError)
-            val sttBytesOutcome = client.transcribeAudio("abc".toByteArray(), "audio/mp4", "en") as TranscribeOutcome.Failure
-            assertTrue(sttBytesOutcome.failure is McpFailure.ToolError)
             val visionPrepareOutcome =
                 describeImageFile(client, photoFile) { throw OutOfMemoryError("prepare oom") } as VisionOutcome.Failure
             assertTrue(visionPrepareOutcome.failure is McpFailure.ToolError)
             val visionSendOutcome =
                 describeImageFile(client, photoFile) { "abc".toByteArray() } as VisionOutcome.Failure
             assertTrue(visionSendOutcome.failure is McpFailure.ToolError)
-            val ttsOutcome = speakText(client, "hello") as TtsOutcome.Failure
-            assertTrue(ttsOutcome.failure is McpFailure.ToolError)
             val ttsFile = File.createTempFile("tts_oom", ".wav").apply { deleteOnExit() }
             val ttsFileOutcome = speakTextToFile(client, "hello", ttsFile) as TtsFileOutcome.Failure
             assertTrue(ttsFileOutcome.failure is McpFailure.ToolError)

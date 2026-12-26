@@ -38,6 +38,7 @@ class DownloadFlow(
 ) {
     private val prefPendingDownloadsKey = "pending_download_file_ids"
     private val maxPendingDownloads = 200
+    private val pendingDownloadsLock = Any()
 
     companion object {
         const val MAX_FAILED_DOWNLOADS: Int = 50
@@ -263,30 +264,40 @@ class DownloadFlow(
         evictedIds.forEach { evictedId -> clearDownloadTracking(evictedId) }
     }
 
-    private fun readPendingDownloadIds(): Set<Int> {
-        val raw = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return emptySet()
-        return raw.mapNotNull { it.toIntOrNull() }.toSet()
-    }
+    @androidx.annotation.VisibleForTesting
+    internal fun readPendingDownloadIds(): Set<Int> =
+        synchronized(pendingDownloadsLock) {
+            prefs
+                .getStringSet(prefPendingDownloadsKey, emptySet())
+                .orEmpty()
+                .mapNotNull { it.toIntOrNull() }
+                .toSet()
+        }
 
-    private fun recordPendingDownload(fileId: Int) {
+    @androidx.annotation.VisibleForTesting
+    internal fun recordPendingDownload(fileId: Int) {
         if (fileId <= 0) return
-        val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet())?.toMutableSet() ?: mutableSetOf()
-        current.add(fileId.toString())
-        val trimmed =
-            if (current.size > maxPendingDownloads) {
-                val live = fileDownloadWaiters.keys.map { it.toString() }.toSet()
-                (live + fileId.toString()).take(maxPendingDownloads).toSet()
-            } else {
-                current
-            }
-        prefs.edit().putStringSet(prefPendingDownloadsKey, trimmed).apply()
+        synchronized(pendingDownloadsLock) {
+            val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+            current.add(fileId.toString())
+            val trimmed =
+                if (current.size > maxPendingDownloads) {
+                    val live = fileDownloadWaiters.keys.map { it.toString() }.toSet()
+                    (live + fileId.toString()).take(maxPendingDownloads).toSet()
+                } else {
+                    current
+                }
+            prefs.edit().putStringSet(prefPendingDownloadsKey, trimmed).apply()
+        }
     }
 
     fun clearPendingDownload(fileId: Int) {
-        val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return
-        if (!current.contains(fileId.toString())) return
-        val updated = current.toMutableSet().apply { remove(fileId.toString()) }
-        prefs.edit().putStringSet(prefPendingDownloadsKey, updated).apply()
+        synchronized(pendingDownloadsLock) {
+            val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return
+            if (!current.contains(fileId.toString())) return
+            val updated = current.toMutableSet().apply { remove(fileId.toString()) }
+            prefs.edit().putStringSet(prefPendingDownloadsKey, updated).apply()
+        }
     }
 
     /**
