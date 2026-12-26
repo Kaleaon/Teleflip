@@ -136,6 +136,7 @@ class UpdateDispatchFlow(
     private val applyBasicGroupState: (TdApi.BasicGroup) -> Unit = {},
     private val applyBasicGroupFullInfo: (Long, TdApi.BasicGroupFullInfo) -> Unit = { _, _ -> },
     private val applySecretChatState: (TdApi.SecretChat) -> Unit = {},
+    private val handleDefaultReactionTypeUpdated: (TdApi.ReactionType?) -> Unit = {},
 ) {
     fun onResult(obj: TdApi.Object?) {
         if (obj == null) return
@@ -515,6 +516,9 @@ class UpdateDispatchFlow(
                 availableMessageEffectIds.value =
                     MessageEffectPickerPolicy
                         .usableIds(update.reactionEffectIds)
+            }
+            TdApi.UpdateDefaultReactionType.CONSTRUCTOR -> {
+                handleDefaultReactionTypeUpdated((obj as TdApi.UpdateDefaultReactionType).reactionType)
             }
             TdApi.UpdatePoll.CONSTRUCTOR -> {
                 val poll = (obj as TdApi.UpdatePoll).poll

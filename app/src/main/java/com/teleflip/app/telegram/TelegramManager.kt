@@ -1240,6 +1240,14 @@ class TelegramManager(
         onComplete = onComplete,
     )
 
+    val defaultReactionEmoji: StateFlow<String>
+        get() = reactionsFlow.defaultReactionEmoji
+
+    fun setDefaultReactionType(
+        emoji: String,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = reactionsFlow.setDefaultReactionType(emoji, onResult)
+
     fun toggleMessageReaction(
         chatId: Long,
         messageId: Long,
@@ -3687,6 +3695,7 @@ class TelegramManager(
             applyBasicGroupState = { basicGroup -> applyBasicGroupState(basicGroup) },
             applyBasicGroupFullInfo = { basicGroupId, info -> applyBasicGroupFullInfo(basicGroupId, info) },
             applySecretChatState = { secretChat -> applySecretChatState(secretChat) },
+            handleDefaultReactionTypeUpdated = { reactionType -> reactionsFlow.applyDefaultReactionType(reactionType) },
             getChatIdForSupergroup = { supergroupId -> getChatIdForSupergroup(supergroupId) },
             updateSlowModeStateFromSupergroupInfo = { chatId, delaySeconds, expiresInSeconds ->
                 updateSlowModeStateFromSupergroupInfo(chatId, delaySeconds, expiresInSeconds)
