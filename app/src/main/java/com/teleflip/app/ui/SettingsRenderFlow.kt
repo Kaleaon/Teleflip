@@ -689,7 +689,12 @@ class SettingsRenderFlow(
         btnSave?.setOnClickListener { doSave() }
 
         bindMcpSpeechServerButton(btnMcpSettings, binding)
-        bindMcpControlButton(btnMcpControl, binding)
+        bindMcpControlButton(
+            activity = activity,
+            btnMcpControl = btnMcpControl,
+            binding = binding,
+            ensureMcpControlHostRegistered = actionsB.ensureMcpControlHostRegistered,
+        )
     }
 
     private fun bindMcpSpeechServerButton(
@@ -722,40 +727,6 @@ class SettingsRenderFlow(
                 onChanged = { updateMcpLabel() },
                 onOpenSpeechTest = { actionsB.showMcpTestDialog() },
             ).show()
-        }
-    }
-
-    private fun bindMcpControlButton(
-        btnMcpControl: Button?,
-        binding: SettingsBinding,
-    ) {
-        fun updateMcpControlLabel() {
-            btnMcpControl?.text =
-                when {
-                    !McpControlState.isActive || !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
-                    McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
-                    McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
-                    else -> "\uD83D\uDD79 MCP Controls: On, connecting"
-                }
-        }
-        updateMcpControlLabel()
-        btnMcpControl?.setOnClickListener {
-            binding.mcpControlDialog?.let { existing ->
-                if (existing.isShowing) existing.dismiss()
-            }
-            val dialog =
-                McpControlDialog(
-                    context = activity,
-                    onChanged = { updateMcpControlLabel() },
-                    onBeforeEnable = { actionsB.ensureMcpControlHostRegistered() },
-                )
-            dialog.setOnDismissListener {
-                if (binding.mcpControlDialog == dialog) {
-                    binding.mcpControlDialog = null
-                }
-            }
-            binding.mcpControlDialog = dialog
-            dialog.show()
         }
     }
 
@@ -816,6 +787,42 @@ class SettingsRenderFlow(
                 TIMEOUT_NORMAL_MS to "500 ms (Normal)",
                 TIMEOUT_SLOW_MS to "900 ms (Slow)",
             )
+    }
+}
+
+private fun bindMcpControlButton(
+    activity: AppCompatActivity,
+    btnMcpControl: Button?,
+    binding: SettingsBinding,
+    ensureMcpControlHostRegistered: () -> Unit,
+) {
+    fun updateMcpControlLabel() {
+        btnMcpControl?.text =
+            when {
+                !McpControlState.isActive || !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
+                McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
+                McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
+                else -> "\uD83D\uDD79 MCP Controls: On, connecting"
+            }
+    }
+    updateMcpControlLabel()
+    btnMcpControl?.setOnClickListener {
+        binding.mcpControlDialog?.let { existing ->
+            if (existing.isShowing) existing.dismiss()
+        }
+        val dialog =
+            McpControlDialog(
+                context = activity,
+                onChanged = { updateMcpControlLabel() },
+                onBeforeEnable = ensureMcpControlHostRegistered,
+            )
+        dialog.setOnDismissListener {
+            if (binding.mcpControlDialog == dialog) {
+                binding.mcpControlDialog = null
+            }
+        }
+        binding.mcpControlDialog = dialog
+        dialog.show()
     }
 }
 
