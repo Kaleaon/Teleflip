@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot with an
  * affiliate program (slice 436).
@@ -26,8 +28,18 @@ package com.teleflip.app.model
  */
 object BotAffiliateProgramLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botHasAffiliateProgram: Boolean): String? = if (botHasAffiliateProgram) " · bot has affiliate program" else null
+    fun metaSuffix(botHasAffiliateProgram: Boolean): UiText? =
+        if (botHasAffiliateProgram) {
+            UiText.resource(R.string.label_bot_affiliate_program_bot_has_affiliate_program)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botHasAffiliateProgram: Boolean): String? = if (botHasAffiliateProgram) "bot has affiliate program" else null
+    fun contentDescription(botHasAffiliateProgram: Boolean): UiText? =
+        if (botHasAffiliateProgram) {
+            UiText.resource(R.string.label_bot_affiliate_program_bot_has_affiliate_program_2)
+        } else {
+            null
+        }
 }

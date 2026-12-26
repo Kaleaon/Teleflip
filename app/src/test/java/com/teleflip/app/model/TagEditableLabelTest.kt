@@ -9,17 +9,17 @@ class TagEditableLabelTest {
     fun tagEditableGroupShowsSuffixAndSpokenHint() {
         assertEquals(
             " · can edit tag",
-            TagEditableLabel.metaSuffix(true),
+            TagEditableLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you can edit your member tag",
-            TagEditableLabel.contentDescription(true),
+            TagEditableLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryGroupRendersNothing() {
-        assertNull(TagEditableLabel.metaSuffix(false))
-        assertNull(TagEditableLabel.contentDescription(false))
+        assertNull(TagEditableLabel.metaSuffix(false).resolveForTest())
+        assertNull(TagEditableLabel.contentDescription(false).resolveForTest())
     }
 }

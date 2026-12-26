@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that can be added to
  * groups (slice 414). TdApi.UserTypeBot
@@ -19,8 +21,13 @@ package com.teleflip.app.model
  */
 object BotGroupJoinLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botCanJoinGroups: Boolean): String? = if (botCanJoinGroups) " · bot can join groups" else null
+    fun metaSuffix(botCanJoinGroups: Boolean): UiText? = if (botCanJoinGroups) UiText.resource(R.string.label_bot_group_join_bot_can_join_groups) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botCanJoinGroups: Boolean): String? = if (botCanJoinGroups) "bot can join groups" else null
+    fun contentDescription(botCanJoinGroups: Boolean): UiText? =
+        if (botCanJoinGroups) {
+            UiText.resource(R.string.label_bot_group_join_bot_can_join_groups_2)
+        } else {
+            null
+        }
 }

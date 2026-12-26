@@ -340,7 +340,7 @@ class ProfileScreenFlow(
             btnBlock?.visibility = View.GONE
             btnTgCall?.visibility = View.GONE
             btnCellCall?.visibility = View.GONE
-            tvBioLabel.text = "Group / Channel Info"
+            tvBioLabel.setText(R.string.ui_profilescreenflow_group_channel_info)
         }
 
         btnTgCall?.setOnClickListener {
@@ -373,7 +373,7 @@ class ProfileScreenFlow(
         }
         btnSelfDestruct?.visibility = View.VISIBLE
         val ttlLabel = actions.formatAutoDeleteTimer(chat.selfDestructTimerSec)
-        btnSelfDestruct?.text = "⏱️ Auto-Delete Timer: $ttlLabel"
+        btnSelfDestruct?.let { it.text = it.context.getString(R.string.ui_profilescreenflow_auto_delete_timer, ttlLabel) }
 
         btnSecretChat?.setOnClickListener {
             val targetUserId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
@@ -717,9 +717,16 @@ private fun bindChatMetadataSection(
         rowMetadata?.contentDescription = null
         return
     }
+    val context = tvMetadata?.context ?: rowMetadata?.context
+    val resolvedLabels =
+        if (context != null) {
+            labels.map { it.resolve(context) }
+        } else {
+            emptyList()
+        }
     rowMetadata?.visibility = View.VISIBLE
-    tvMetadata?.text = labels.joinToString(separator = "\n") { "• $it" }
-    rowMetadata?.contentDescription = "Chat Metadata: ${labels.joinToString(", ")}"
+    tvMetadata?.text = resolvedLabels.joinToString(separator = "\n") { "• $it" }
+    rowMetadata?.contentDescription = "Chat Metadata: ${resolvedLabels.joinToString(", ")}"
 }
 
 private fun copyProfileText(

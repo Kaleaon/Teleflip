@@ -9,17 +9,17 @@ class CommunityHistoryLabelTest {
     fun hiddenHistoryShowsSuffixAndSpokenHint() {
         assertEquals(
             " · community history hidden",
-            CommunityHistoryLabel.metaSuffix(true),
+            CommunityHistoryLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "community history hidden",
-            CommunityHistoryLabel.contentDescription(true),
+            CommunityHistoryLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun viewableOrUnknownRendersNothing() {
-        assertNull(CommunityHistoryLabel.metaSuffix(false))
-        assertNull(CommunityHistoryLabel.contentDescription(false))
+        assertNull(CommunityHistoryLabel.metaSuffix(false).resolveForTest())
+        assertNull(CommunityHistoryLabel.contentDescription(false).resolveForTest())
     }
 }

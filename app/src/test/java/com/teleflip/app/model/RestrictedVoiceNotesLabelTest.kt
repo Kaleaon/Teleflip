@@ -7,19 +7,19 @@ import org.junit.Test
 class RestrictedVoiceNotesLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(RestrictedVoiceNotesLabel.metaSuffix(false))
-        assertNull(RestrictedVoiceNotesLabel.contentDescription(false))
+        assertNull(RestrictedVoiceNotesLabel.metaSuffix(false).resolveForTest())
+        assertNull(RestrictedVoiceNotesLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · voice notes restricted",
-            RestrictedVoiceNotesLabel.metaSuffix(true),
+            RestrictedVoiceNotesLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "voice and video notes restricted",
-            RestrictedVoiceNotesLabel.contentDescription(true),
+            RestrictedVoiceNotesLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

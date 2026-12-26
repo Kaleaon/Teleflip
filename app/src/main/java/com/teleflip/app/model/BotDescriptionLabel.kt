@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot's long
  * description (slice 443).
@@ -26,11 +28,11 @@ object BotDescriptionLabel {
     fun normalize(description: String?): String = description?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botDescription: String): String? = contentDescription(botDescription)?.let { " · $it" }
+    fun metaSuffix(botDescription: String): UiText? = contentDescription(botDescription)?.let { UiText.resource(R.string.label_meta_suffix, it) }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botDescription: String): String? =
+    fun contentDescription(botDescription: String): UiText? =
         normalize(botDescription)
             .takeIf { it.isNotEmpty() }
-            ?.let { "bot long description: $it" }
+            ?.let { UiText.resource(R.string.label_bot_description_bot_long_description, it) }
 }

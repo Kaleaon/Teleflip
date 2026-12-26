@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-messages group the
  * user administers. `TdApi.Supergroup
@@ -11,12 +13,17 @@ package com.teleflip.app.model
  */
 object AdministeredDirectMessagesLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isAdministered: Boolean): String? = if (isAdministered) " \u00b7 admin direct messages" else null
+    fun metaSuffix(isAdministered: Boolean): UiText? =
+        if (isAdministered) {
+            UiText.resource(R.string.label_administered_direct_messages_admin_direct_messages)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when off. */
-    fun contentDescription(isAdministered: Boolean): String? =
+    fun contentDescription(isAdministered: Boolean): UiText? =
         if (isAdministered) {
-            "admin direct messages"
+            UiText.resource(R.string.label_administered_direct_messages_admin_direct_messages_2)
         } else {
             null
         }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who keeps forwards private
@@ -19,8 +21,13 @@ package com.teleflip.app.model
  */
 object PrivateForwardsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(privateForwards: Boolean): String? = if (privateForwards) " · private forwards" else null
+    fun metaSuffix(privateForwards: Boolean): UiText? = if (privateForwards) UiText.resource(R.string.label_private_forwards_private_forwards) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(privateForwards: Boolean): String? = if (privateForwards) "forwards from them are private" else null
+    fun contentDescription(privateForwards: Boolean): UiText? =
+        if (privateForwards) {
+            UiText.resource(R.string.label_private_forwards_forwards_from_them_are_private)
+        } else {
+            null
+        }
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup or
  * channel whose chat history is
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object HistoryVisibilityLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(historyVisibleToNewMembers: Boolean): String? = if (historyVisibleToNewMembers) " · history visible to new members" else null
+    fun metaSuffix(historyVisibleToNewMembers: Boolean): UiText? =
+        if (historyVisibleToNewMembers) {
+            UiText.resource(R.string.label_history_visibility_history_visible_to_new_members)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(historyVisibleToNewMembers: Boolean): String? = if (historyVisibleToNewMembers) "history visible to new members" else null
+    fun contentDescription(historyVisibleToNewMembers: Boolean): UiText? =
+        if (historyVisibleToNewMembers) {
+            UiText.resource(R.string.label_history_visibility_history_visible_to_new_members_2)
+        } else {
+            null
+        }
 }

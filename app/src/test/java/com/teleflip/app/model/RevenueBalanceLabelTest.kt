@@ -9,17 +9,17 @@ class RevenueBalanceLabelTest {
     fun balanceShowsSuffixAndSpokenHint() {
         assertEquals(
             " · revenue balance",
-            RevenueBalanceLabel.metaSuffix(true),
+            RevenueBalanceLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "this chat has a revenue balance",
-            RevenueBalanceLabel.contentDescription(true),
+            RevenueBalanceLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noneOrUnknownRendersNothing() {
-        assertNull(RevenueBalanceLabel.metaSuffix(false))
-        assertNull(RevenueBalanceLabel.contentDescription(false))
+        assertNull(RevenueBalanceLabel.metaSuffix(false).resolveForTest())
+        assertNull(RevenueBalanceLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for unread votes on a poll the user created.
  * TDLib carries it in `Message.containsUnreadPollVotes`; it
@@ -14,8 +16,18 @@ object UnreadPollVotesLabel {
      * " · new poll votes" — or null when there are no
      * unread votes on this poll.
      */
-    fun metaSuffix(containsUnreadPollVotes: Boolean): String? = if (containsUnreadPollVotes) " · new poll votes" else null
+    fun metaSuffix(containsUnreadPollVotes: Boolean): UiText? =
+        if (containsUnreadPollVotes) {
+            UiText.resource(R.string.label_unread_poll_votes_new_poll_votes)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(containsUnreadPollVotes: Boolean): String? = if (containsUnreadPollVotes) "new poll votes, unread" else null
+    fun contentDescription(containsUnreadPollVotes: Boolean): UiText? =
+        if (containsUnreadPollVotes) {
+            UiText.resource(R.string.label_unread_poll_votes_new_poll_votes_unread)
+        } else {
+            null
+        }
 }

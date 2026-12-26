@@ -4,6 +4,7 @@ import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
@@ -87,14 +88,8 @@ class PinnedBannerFlow(
         activePinnedIndexMap[chat.id] = idx
 
         val targetId = pinnedIds[idx]
-        val pinnedMsg = messagesList.find { it.id == targetId }
-        val snippet =
-            if (pinnedMsg != null) {
-                pinnedMsg.text.ifBlank { pinnedMsg.mediaCaption }.ifBlank { "Attachment" }
-            } else {
-                "Message #$targetId"
-            }
-        views.tvPinnedBannerText()?.text = "📌 Pinned: $snippet"
+        val snippet = pinnedSnippet(messagesList, targetId)
+        views.tvPinnedBannerText()?.let { it.text = it.context.getString(R.string.ui_pinnedbannerflow_pinned, snippet) }
         onTopBannerStateChanged?.invoke(true)
 
         views.layoutPinnedBanner()?.setOnClickListener {
@@ -128,14 +123,20 @@ class PinnedBannerFlow(
             val nextIdx = (activeIdx + 1) % currentPinnedIds.size
             activePinnedIndexMap[chat.id] = nextIdx
             val nextTargetId = currentPinnedIds[nextIdx]
-            val nextMsg = messagesList.find { it.id == nextTargetId }
-            val nextSnippet =
-                if (nextMsg != null) {
-                    nextMsg.text.ifBlank { nextMsg.mediaCaption }.ifBlank { "Attachment" }
-                } else {
-                    "Message #$nextTargetId"
-                }
-            views.tvPinnedBannerText()?.text = "📌 Pinned: $nextSnippet"
+            val nextSnippet = pinnedSnippet(messagesList, nextTargetId)
+            views.tvPinnedBannerText()?.let { it.text = it.context.getString(R.string.ui_pinnedbannerflow_pinned, nextSnippet) }
+        }
+    }
+
+    private fun pinnedSnippet(
+        messagesList: List<MessageModel>,
+        targetId: Long,
+    ): String {
+        val msg = messagesList.find { it.id == targetId }
+        return if (msg != null) {
+            msg.text.ifBlank { msg.mediaCaption }.ifBlank { "Attachment" }
+        } else {
+            "Message #$targetId"
         }
     }
 

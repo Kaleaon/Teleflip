@@ -9,17 +9,17 @@ class RevenueAvailableLabelTest {
     fun availableShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 revenue available",
-            RevenueAvailableLabel.metaSuffix(true),
+            RevenueAvailableLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "revenue is available to withdraw for this chat",
-            RevenueAvailableLabel.contentDescription(true),
+            RevenueAvailableLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noneOrUnknownRendersNothing() {
-        assertNull(RevenueAvailableLabel.metaSuffix(false))
-        assertNull(RevenueAvailableLabel.contentDescription(false))
+        assertNull(RevenueAvailableLabel.metaSuffix(false).resolveForTest())
+        assertNull(RevenueAvailableLabel.contentDescription(false).resolveForTest())
     }
 }

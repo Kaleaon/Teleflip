@@ -7,19 +7,19 @@ import org.junit.Test
 class CannotBeCalledLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(CannotBeCalledLabel.metaSuffix(false))
-        assertNull(CannotBeCalledLabel.contentDescription(false))
+        assertNull(CannotBeCalledLabel.metaSuffix(false).resolveForTest())
+        assertNull(CannotBeCalledLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · cannot be called",
-            CannotBeCalledLabel.metaSuffix(true),
+            CannotBeCalledLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "they cannot be called",
-            CannotBeCalledLabel.contentDescription(true),
+            CannotBeCalledLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

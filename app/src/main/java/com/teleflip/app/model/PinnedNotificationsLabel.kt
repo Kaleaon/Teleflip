@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -29,8 +30,13 @@ object PinnedNotificationsLabel {
     fun isOff(s: TdApi.ChatNotificationSettings?): Boolean = s != null && !s.useDefaultDisablePinnedMessageNotifications && s.disablePinnedMessageNotifications
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(pinnedAlertsOff: Boolean): String? = if (pinnedAlertsOff) " · pinned alerts off" else null
+    fun metaSuffix(pinnedAlertsOff: Boolean): UiText? = if (pinnedAlertsOff) UiText.resource(R.string.label_pinned_notifications_pinned_alerts_off) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(pinnedAlertsOff: Boolean): String? = if (pinnedAlertsOff) "pinned message notifications are off" else null
+    fun contentDescription(pinnedAlertsOff: Boolean): UiText? =
+        if (pinnedAlertsOff) {
+            UiText.resource(R.string.label_pinned_notifications_pinned_message_notifications_are_off)
+        } else {
+            null
+        }
 }

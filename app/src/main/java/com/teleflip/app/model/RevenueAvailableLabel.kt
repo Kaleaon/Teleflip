@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat with revenue
  * available to withdraw (slice 488).
@@ -18,8 +20,18 @@ package com.teleflip.app.model
  */
 object RevenueAvailableLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasAvailableRevenue: Boolean): String? = if (hasAvailableRevenue) " \u00b7 revenue available" else null
+    fun metaSuffix(hasAvailableRevenue: Boolean): UiText? =
+        if (hasAvailableRevenue) {
+            UiText.resource(R.string.label_revenue_available_revenue_available)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasAvailableRevenue: Boolean): String? = if (hasAvailableRevenue) "revenue is available to withdraw for this chat" else null
+    fun contentDescription(hasAvailableRevenue: Boolean): UiText? =
+        if (hasAvailableRevenue) {
+            UiText.resource(R.string.label_revenue_available_revenue_is_available_to_withdraw)
+        } else {
+            null
+        }
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group where the signed-in
  * user may not react to messages.
@@ -15,12 +17,12 @@ package com.teleflip.app.model
  */
 object ReactionsOffLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isReactionsOffGroup: Boolean): String? = if (isReactionsOffGroup) " · no reactions" else null
+    fun metaSuffix(isReactionsOffGroup: Boolean): UiText? = if (isReactionsOffGroup) UiText.resource(R.string.label_reactions_off_no_reactions) else null
 
     /** Spoken form for accessibility, or null when reactions are allowed. */
-    fun contentDescription(isReactionsOffGroup: Boolean): String? =
+    fun contentDescription(isReactionsOffGroup: Boolean): UiText? =
         if (isReactionsOffGroup) {
-            "reactions are turned off in this group"
+            UiText.resource(R.string.label_reactions_off_reactions_are_turned_off_in)
         } else {
             null
         }

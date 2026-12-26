@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup
  * whose member list cannot be
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object MemberListUnavailableLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(memberListUnavailable: Boolean): String? = if (memberListUnavailable) " \u00b7 member list unavailable" else null
+    fun metaSuffix(memberListUnavailable: Boolean): UiText? =
+        if (memberListUnavailable) {
+            UiText.resource(R.string.label_member_list_unavailable_member_list_unavailable)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(memberListUnavailable: Boolean): String? = if (memberListUnavailable) "member list unavailable" else null
+    fun contentDescription(memberListUnavailable: Boolean): UiText? =
+        if (memberListUnavailable) {
+            UiText.resource(R.string.label_member_list_unavailable_member_list_unavailable_2)
+        } else {
+            null
+        }
 }

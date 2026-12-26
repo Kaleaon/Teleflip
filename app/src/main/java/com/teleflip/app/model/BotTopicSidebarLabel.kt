@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that has a topic
  * sidebar (slice 423).
@@ -21,8 +23,13 @@ package com.teleflip.app.model
  */
 object BotTopicSidebarLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botHasTopicSidebar: Boolean): String? = if (botHasTopicSidebar) " · has topic sidebar" else null
+    fun metaSuffix(botHasTopicSidebar: Boolean): UiText? = if (botHasTopicSidebar) UiText.resource(R.string.label_bot_topic_sidebar_has_topic_sidebar) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botHasTopicSidebar: Boolean): String? = if (botHasTopicSidebar) "has topic sidebar" else null
+    fun contentDescription(botHasTopicSidebar: Boolean): UiText? =
+        if (botHasTopicSidebar) {
+            UiText.resource(R.string.label_bot_topic_sidebar_has_topic_sidebar_2)
+        } else {
+            null
+        }
 }

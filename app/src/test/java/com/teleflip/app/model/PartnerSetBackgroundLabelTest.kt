@@ -9,17 +9,17 @@ class PartnerSetBackgroundLabelTest {
     fun setShowsSuffixAndSpokenHint() {
         assertEquals(
             " · set chat background",
-            PartnerSetBackgroundLabel.metaSuffix(true),
+            PartnerSetBackgroundLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "they set the chat background",
-            PartnerSetBackgroundLabel.contentDescription(true),
+            PartnerSetBackgroundLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun notSetOrUnknownRendersNothing() {
-        assertNull(PartnerSetBackgroundLabel.metaSuffix(false))
-        assertNull(PartnerSetBackgroundLabel.contentDescription(false))
+        assertNull(PartnerSetBackgroundLabel.metaSuffix(false).resolveForTest())
+        assertNull(PartnerSetBackgroundLabel.contentDescription(false).resolveForTest())
     }
 }

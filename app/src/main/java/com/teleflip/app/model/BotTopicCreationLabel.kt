@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that allows users to
  * create topics (slice 419). TdApi.UserTypeBot
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object BotTopicCreationLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botAllowsTopicCreation: Boolean): String? = if (botAllowsTopicCreation) " · bot allows topic creation" else null
+    fun metaSuffix(botAllowsTopicCreation: Boolean): UiText? =
+        if (botAllowsTopicCreation) {
+            UiText.resource(R.string.label_bot_topic_creation_bot_allows_topic_creation)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botAllowsTopicCreation: Boolean): String? = if (botAllowsTopicCreation) "bot allows topic creation" else null
+    fun contentDescription(botAllowsTopicCreation: Boolean): UiText? =
+        if (botAllowsTopicCreation) {
+            UiText.resource(R.string.label_bot_topic_creation_bot_allows_topic_creation_2)
+        } else {
+            null
+        }
 }

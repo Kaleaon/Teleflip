@@ -7,19 +7,19 @@ import org.junit.Test
 class PrivateCallsLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(PrivateCallsLabel.metaSuffix(false))
-        assertNull(PrivateCallsLabel.contentDescription(false))
+        assertNull(PrivateCallsLabel.metaSuffix(false).resolveForTest())
+        assertNull(PrivateCallsLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · private calls",
-            PrivateCallsLabel.metaSuffix(true),
+            PrivateCallsLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "their calls are private",
-            PrivateCallsLabel.contentDescription(true),
+            PrivateCallsLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

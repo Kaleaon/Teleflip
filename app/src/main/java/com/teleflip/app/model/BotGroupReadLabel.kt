@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot whose privacy mode is
  * off (slice 413). TdApi.UserTypeBot
@@ -19,8 +21,18 @@ package com.teleflip.app.model
  */
 object BotGroupReadLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botReadsAllGroupMessages: Boolean): String? = if (botReadsAllGroupMessages) " \u00b7 bot reads all group messages" else null
+    fun metaSuffix(botReadsAllGroupMessages: Boolean): UiText? =
+        if (botReadsAllGroupMessages) {
+            UiText.resource(R.string.label_bot_group_read_bot_reads_all_group_messages)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botReadsAllGroupMessages: Boolean): String? = if (botReadsAllGroupMessages) "bot reads all group messages" else null
+    fun contentDescription(botReadsAllGroupMessages: Boolean): UiText? =
+        if (botReadsAllGroupMessages) {
+            UiText.resource(R.string.label_bot_group_read_bot_reads_all_group_messages_2)
+        } else {
+            null
+        }
 }

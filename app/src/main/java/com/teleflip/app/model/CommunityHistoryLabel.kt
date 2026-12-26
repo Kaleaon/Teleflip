@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a community chat whose
  * history cannot be viewed (slice 485).
@@ -15,8 +17,18 @@ package com.teleflip.app.model
  */
 object CommunityHistoryLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(communityHistoryHidden: Boolean): String? = if (communityHistoryHidden) " · community history hidden" else null
+    fun metaSuffix(communityHistoryHidden: Boolean): UiText? =
+        if (communityHistoryHidden) {
+            UiText.resource(R.string.label_community_history_community_history_hidden)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when absent. */
-    fun contentDescription(communityHistoryHidden: Boolean): String? = if (communityHistoryHidden) "community history hidden" else null
+    fun contentDescription(communityHistoryHidden: Boolean): UiText? =
+        if (communityHistoryHidden) {
+            UiText.resource(R.string.label_community_history_community_history_hidden_2)
+        } else {
+            null
+        }
 }

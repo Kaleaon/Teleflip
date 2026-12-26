@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup or
  * channel that has its own group
@@ -22,8 +24,13 @@ package com.teleflip.app.model
  */
 object GroupStickerSetLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasGroupStickerSet: Boolean): String? = if (hasGroupStickerSet) " · group sticker set" else null
+    fun metaSuffix(hasGroupStickerSet: Boolean): UiText? = if (hasGroupStickerSet) UiText.resource(R.string.label_group_sticker_set_group_sticker_set) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(hasGroupStickerSet: Boolean): String? = if (hasGroupStickerSet) "has a group sticker set" else null
+    fun contentDescription(hasGroupStickerSet: Boolean): UiText? =
+        if (hasGroupStickerSet) {
+            UiText.resource(R.string.label_group_sticker_set_has_a_group_sticker_set)
+        } else {
+            null
+        }
 }

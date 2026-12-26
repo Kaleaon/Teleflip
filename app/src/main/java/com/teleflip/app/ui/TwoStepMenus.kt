@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.LoginEmailPatternLabel
 import com.teleflip.app.model.PassportDataLabel
 import com.teleflip.app.model.PendingPasswordResetLabel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.cancelRecoveryEmailCode
@@ -37,7 +38,7 @@ class TwoStepMenus(
     }
 
     internal fun showMenu(state: TdApi.PasswordState) {
-        menu(buildHeader(state), buildOptions(state))
+        menu(buildHeader(state).resolve(activity), buildOptions(state))
     }
 
     internal fun buildOptions(state: TdApi.PasswordState): List<MenuOption> {
@@ -312,18 +313,18 @@ class TwoStepMenus(
     }
 
     companion object {
-        internal fun buildHeader(state: TdApi.PasswordState): String {
-            val lines = mutableListOf<String>()
-            lines += "Two-step verification: ${if (state.hasPassword) "On" else "Off"}"
+        internal fun buildHeader(state: TdApi.PasswordState): UiText {
+            val lines = mutableListOf<UiText>()
+            lines += UiText.of("Two-step verification: ${if (state.hasPassword) "On" else "Off"}")
             val hint = state.passwordHint?.trim().orEmpty()
             if (state.hasPassword && hint.isNotEmpty()) {
-                lines += "Hint: $hint"
+                lines += UiText.of("Hint: $hint")
             }
-            lines += "Recovery email: ${recoveryEmailStatus(state)}"
+            lines += UiText.of("Recovery email: ${recoveryEmailStatus(state)}")
             LoginEmailPatternLabel.headerLine(state.loginEmailAddressPattern)?.let { lines += it }
             PassportDataLabel.headerLine(state.hasPassportData)?.let { lines += it }
             PendingPasswordResetLabel.headerLine(state.pendingResetDate)?.let { lines += it }
-            return lines.joinToString("\n")
+            return UiText.joined(lines, UiText.of("\n"))
         }
 
         private fun recoveryEmailStatus(state: TdApi.PasswordState): String {

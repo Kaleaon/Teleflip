@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who restricts voice and
@@ -21,8 +23,18 @@ package com.teleflip.app.model
  */
 object RestrictedVoiceNotesLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(voiceNotesRestricted: Boolean): String? = if (voiceNotesRestricted) " · voice notes restricted" else null
+    fun metaSuffix(voiceNotesRestricted: Boolean): UiText? =
+        if (voiceNotesRestricted) {
+            UiText.resource(R.string.label_restricted_voice_notes_voice_notes_restricted)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(voiceNotesRestricted: Boolean): String? = if (voiceNotesRestricted) "voice and video notes restricted" else null
+    fun contentDescription(voiceNotesRestricted: Boolean): UiText? =
+        if (voiceNotesRestricted) {
+            UiText.resource(R.string.label_restricted_voice_notes_voice_and_video_notes_restricted)
+        } else {
+            null
+        }
 }

@@ -1,9 +1,11 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupSettingsLabels
 import com.teleflip.app.model.GroupSettingsPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -213,7 +215,7 @@ class GroupSettingsDialogs(
             if (settings.linkedChat.isLinked) {
                 val linkedName = settings.linkedChat.title ?: "current group"
                 options.add(
-                    MenuOption(options.size + 1, "Unlink $linkedName", isDestructive = true) {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_group_settings_dialogs_unlink, linkedName), isDestructive = true) {
                         applyDiscussionGroup(chat, 0L, "Discussion group unlinked")
                     },
                 )
@@ -221,7 +223,7 @@ class GroupSettingsDialogs(
             candidates.forEach { candidate ->
                 val prefix = if (candidate.chatId == settings.linkedChat.chatId) "✅ " else ""
                 options.add(
-                    MenuOption(options.size + 1, "$prefix${candidate.title}") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_group_settings_dialogs_option, prefix, candidate.title)) {
                         applyDiscussionGroup(chat, candidate.chatId, "Linked to ${candidate.title}")
                     },
                 )
@@ -315,7 +317,7 @@ class GroupSettingsDialogs(
         fun buildOptions(): List<MenuOption> {
             val rows = mutableListOf<MenuOption>()
             rows.add(
-                MenuOption(1, "Save Selected (${selected.size})") {
+                MenuOption(1, UiText.resource(R.string.menu_group_settings_dialogs_save_selected, selected.size)) {
                     saveSelection()
                 },
             )

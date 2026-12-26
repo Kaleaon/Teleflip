@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat that
  * cannot be reported (slice 392).
@@ -18,8 +20,13 @@ package com.teleflip.app.model
  */
 object CannotBeReportedLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(cannotBeReported: Boolean): String? = if (cannotBeReported) " · cannot be reported" else null
+    fun metaSuffix(cannotBeReported: Boolean): UiText? = if (cannotBeReported) UiText.resource(R.string.label_cannot_be_reported_cannot_be_reported) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(cannotBeReported: Boolean): String? = if (cannotBeReported) "cannot be reported" else null
+    fun contentDescription(cannotBeReported: Boolean): UiText? =
+        if (cannotBeReported) {
+            UiText.resource(R.string.label_cannot_be_reported_cannot_be_reported_2)
+        } else {
+            null
+        }
 }

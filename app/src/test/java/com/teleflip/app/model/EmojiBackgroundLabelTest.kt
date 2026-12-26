@@ -7,19 +7,19 @@ import org.junit.Test
 class EmojiBackgroundLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(EmojiBackgroundLabel.metaSuffix(false))
-        assertNull(EmojiBackgroundLabel.contentDescription(false))
+        assertNull(EmojiBackgroundLabel.metaSuffix(false).resolveForTest())
+        assertNull(EmojiBackgroundLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · emoji background",
-            EmojiBackgroundLabel.metaSuffix(true),
+            EmojiBackgroundLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has emoji background",
-            EmojiBackgroundLabel.contentDescription(true),
+            EmojiBackgroundLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

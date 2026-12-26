@@ -7,19 +7,19 @@ import org.junit.Test
 class GiftButtonLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(GiftButtonLabel.metaSuffix(false))
-        assertNull(GiftButtonLabel.contentDescription(false))
+        assertNull(GiftButtonLabel.metaSuffix(false).resolveForTest())
+        assertNull(GiftButtonLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · gift button",
-            GiftButtonLabel.metaSuffix(true),
+            GiftButtonLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "gift button",
-            GiftButtonLabel.contentDescription(true),
+            GiftButtonLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

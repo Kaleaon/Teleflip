@@ -51,6 +51,9 @@ jobs:
             exit 1
           fi
 
+      - name: Guard — i18n (LabeledInputView & MenuOption)
+        run: python3 scripts/check_i18n_guardrails.py
+
       - name: Raise Gradle heap for CI
         run: echo "org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8" >> gradle.properties
 

@@ -9,17 +9,17 @@ class MessageSenderLabelTest {
     fun sendAsChoiceIsMarked() {
         assertEquals(
             " · send as",
-            MessageSenderLabel.metaSuffix(true),
+            MessageSenderLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "send-as identity set",
-            MessageSenderLabel.contentDescription(true),
+            MessageSenderLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noSendAsChoiceRendersNothing() {
-        assertNull(MessageSenderLabel.metaSuffix(false))
-        assertNull(MessageSenderLabel.contentDescription(false))
+        assertNull(MessageSenderLabel.metaSuffix(false).resolveForTest())
+        assertNull(MessageSenderLabel.contentDescription(false).resolveForTest())
     }
 }

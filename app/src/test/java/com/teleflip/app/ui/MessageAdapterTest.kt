@@ -13,6 +13,7 @@ import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.resolveForTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -517,9 +518,9 @@ class MessageAdapterTest {
     @Test
     fun testMetaLineFormattingAndContentDescriptionOutput() {
         // Plain message skips prefix/suffix concatenation and returns time directly
-        assertSame(msg1Text.time, formatMessageMetaLine(msg1Text))
-        assertEquals("", metaLineSuffixes(msg1Text))
-        assertNull(metaContentDescription(msg1Text))
+        assertSame(msg1Text.time, formatMessageMetaLine(context, msg1Text))
+        assertEquals("", metaLineSuffixes(context, msg1Text))
+        assertNull(metaContentDescription(context, msg1Text))
 
         val rich =
             msg1Text.copy(
@@ -531,16 +532,16 @@ class MessageAdapterTest {
                 canBeSaved = false,
                 isEphemeral = true,
             )
-        assertEquals("📌 edited 10:00 AM 👁️ 12 · via @gif · @ mention · protected · only visible to you", formatMessageMetaLine(rich))
+        assertEquals("📌 edited 10:00 AM 👁️ 12 · via @gif · @ mention · protected · only visible to you", formatMessageMetaLine(context, rich))
         assertEquals(
             listOfNotNull(
-                com.teleflip.app.model.ViewCountLabel.contentDescription(rich.viewCount, rich.forwardCount, rich.replyCount),
-                com.teleflip.app.model.ViaBotLabel.contentDescription(rich.viaBotUsername),
-                com.teleflip.app.model.UnreadMentionLabel.contentDescription(rich.containsUnreadMention),
-                com.teleflip.app.model.ProtectedContentLabel.contentDescription(rich.canBeSaved),
-                com.teleflip.app.model.EphemeralLabel.contentDescription(rich.isEphemeral),
+                com.teleflip.app.model.ViewCountLabel.contentDescription(rich.viewCount, rich.forwardCount, rich.replyCount).resolveForTest(),
+                com.teleflip.app.model.ViaBotLabel.contentDescription(rich.viaBotUsername).resolveForTest(),
+                com.teleflip.app.model.UnreadMentionLabel.contentDescription(rich.containsUnreadMention).resolveForTest(),
+                com.teleflip.app.model.ProtectedContentLabel.contentDescription(rich.canBeSaved).resolveForTest(),
+                com.teleflip.app.model.EphemeralLabel.contentDescription(rich.isEphemeral).resolveForTest(),
             ).joinToString(", "),
-            metaContentDescription(rich),
+            metaContentDescription(context, rich),
         )
     }
 

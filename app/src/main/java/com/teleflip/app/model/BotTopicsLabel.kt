@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that has topics
  * (slice 418). TdApi.UserTypeBot.hasTopics was
@@ -19,8 +21,8 @@ package com.teleflip.app.model
  */
 object BotTopicsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botHasTopics: Boolean): String? = if (botHasTopics) " · bot has topics" else null
+    fun metaSuffix(botHasTopics: Boolean): UiText? = if (botHasTopics) UiText.resource(R.string.label_bot_topics_bot_has_topics) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botHasTopics: Boolean): String? = if (botHasTopics) "bot has topics" else null
+    fun contentDescription(botHasTopics: Boolean): UiText? = if (botHasTopics) UiText.resource(R.string.label_bot_topics_bot_has_topics_2) else null
 }

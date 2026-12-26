@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat partner who
  * has posted stories to their profile
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object ProfileStoriesLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasPostedToProfileStories: Boolean): String? = if (hasPostedToProfileStories) " · profile stories" else null
+    fun metaSuffix(hasPostedToProfileStories: Boolean): UiText? =
+        if (hasPostedToProfileStories) {
+            UiText.resource(R.string.label_profile_stories_profile_stories)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasPostedToProfileStories: Boolean): String? = if (hasPostedToProfileStories) "has profile stories" else null
+    fun contentDescription(hasPostedToProfileStories: Boolean): UiText? =
+        if (hasPostedToProfileStories) {
+            UiText.resource(R.string.label_profile_stories_has_profile_stories)
+        } else {
+            null
+        }
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup that was
  * upgraded from a basic group (slice 370).
@@ -18,8 +20,8 @@ package com.teleflip.app.model
  */
 object UpgradedGroupLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(wasUpgraded: Boolean): String? = if (wasUpgraded) " · upgraded group" else null
+    fun metaSuffix(wasUpgraded: Boolean): UiText? = if (wasUpgraded) UiText.resource(R.string.label_upgraded_group_upgraded_group) else null
 
     /** Spoken form for accessibility, or null when not upgraded. */
-    fun contentDescription(wasUpgraded: Boolean): String? = if (wasUpgraded) "upgraded group" else null
+    fun contentDescription(wasUpgraded: Boolean): UiText? = if (wasUpgraded) UiText.resource(R.string.label_upgraded_group_upgraded_group_2) else null
 }

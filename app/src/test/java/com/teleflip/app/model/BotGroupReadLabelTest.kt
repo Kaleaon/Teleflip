@@ -7,13 +7,13 @@ import org.junit.Test
 class BotGroupReadLabelTest {
     @Test
     fun privacyModeOffShowsSuffixAndSpokenHint() {
-        assertEquals(" \u00b7 bot reads all group messages", BotGroupReadLabel.metaSuffix(true))
-        assertEquals("bot reads all group messages", BotGroupReadLabel.contentDescription(true))
+        assertEquals(" \u00b7 bot reads all group messages", BotGroupReadLabel.metaSuffix(true).resolveForTest())
+        assertEquals("bot reads all group messages", BotGroupReadLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrPrivacyModeOnRendersNothing() {
-        assertNull(BotGroupReadLabel.metaSuffix(false))
-        assertNull(BotGroupReadLabel.contentDescription(false))
+        assertNull(BotGroupReadLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotGroupReadLabel.contentDescription(false).resolveForTest())
     }
 }

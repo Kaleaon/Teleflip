@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupSettingsLabels
@@ -10,6 +11,7 @@ import com.teleflip.app.model.MemberRestrictionPolicy
 import com.teleflip.app.model.ModerationDuration
 import com.teleflip.app.model.PaidMessageSettingsPolicy
 import com.teleflip.app.model.SlowModePolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramManager
 
@@ -77,42 +79,42 @@ class GroupAdminDialogs(
             if (error != null) notify(UserErrorFormatter.formatCallbackError(error, "Could not load group members."), true)
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(1, "➕ Add Member to Group") {
+                MenuOption(1, UiText.resource(R.string.menu_group_admin_dialogs_add_member_to_group)) {
                     host.showAddMember(chat)
                 },
             )
             options.add(
-                MenuOption(2, "🚫 Banned Members") {
+                MenuOption(2, UiText.resource(R.string.menu_group_admin_dialogs_banned_members)) {
                     showBannedMembersMenu(chat)
                 },
             )
             options.add(
-                MenuOption(3, "🔇 Restricted Members") {
+                MenuOption(3, UiText.resource(R.string.menu_group_admin_dialogs_restricted_members)) {
                     moderationDialogs.showRestrictedMembersMenu(chat)
                 },
             )
             options.add(
-                MenuOption(4, "🔗 Invite Links") {
+                MenuOption(4, UiText.resource(R.string.menu_group_admin_dialogs_invite_links)) {
                     host.showInviteLinks(chat)
                 },
             )
             options.add(
-                MenuOption(5, "🙋 Join Requests") {
+                MenuOption(5, UiText.resource(R.string.menu_group_admin_dialogs_join_requests)) {
                     host.showJoinRequests(chat)
                 },
             )
             options.add(
-                MenuOption(6, "📊 Statistics") {
+                MenuOption(6, UiText.resource(R.string.menu_group_admin_dialogs_statistics)) {
                     host.showChatStatistics(chat)
                 },
             )
             options.add(
-                MenuOption(7, "🚀 Boosts & Giveaways") {
+                MenuOption(7, UiText.resource(R.string.menu_group_admin_dialogs_boosts_giveaways)) {
                     host.showChatBoost(chat)
                 },
             )
             options.add(
-                MenuOption(8, "📋 Recent Actions") {
+                MenuOption(8, UiText.resource(R.string.menu_group_admin_dialogs_recent_actions)) {
                     host.showRecentActions(chat)
                 },
             )
@@ -124,7 +126,7 @@ class GroupAdminDialogs(
                         else -> "👤 Member"
                     }
                 options.add(
-                    MenuOption(idx + 9, "${member.name} ($badge • ${member.status})") {
+                    MenuOption(idx + 9, UiText.resource(R.string.menu_group_admin_dialogs_option, member.name, badge, member.status)) {
                         showMemberAdminActionsMenu(chat, member)
                     },
                 )
@@ -173,7 +175,7 @@ class GroupAdminDialogs(
         }
         if (info.canManagePermissions && info.permissions != null) {
             options.add(
-                MenuOption(options.size + 1, "🔐 Member Permissions...") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_group_admin_dialogs_member_permissions)) {
                     showGroupPermissionsMenu(chat, info)
                 },
             )
@@ -238,7 +240,7 @@ class GroupAdminDialogs(
     ): MutableList<MenuOption> {
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "✏️ Edit Title") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_group_admin_dialogs_edit_title)) {
                 KeypadTextDialog(
                     activity,
                     "Group title",
@@ -255,7 +257,7 @@ class GroupAdminDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "✏️ Edit Description") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_group_admin_dialogs_edit_description)) {
                 KeypadTextDialog(
                     activity,
                     "Group description (empty clears it)",
@@ -292,7 +294,7 @@ class GroupAdminDialogs(
         )
         if (info.hasPhoto) {
             options.add(
-                MenuOption(options.size + 1, "🗑️ Remove Photo") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_group_admin_dialogs_remove_photo)) {
                     telegramManager.removeGroupPhoto(chat.id) { ok, err ->
                         if (ok) {
                             notify("Photo removed", false)
@@ -410,7 +412,7 @@ class GroupAdminDialogs(
                 }
             }.toMutableList()
         options.add(
-            MenuOption(options.size + 1, "✏️ Custom amount...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_group_admin_dialogs_custom_amount)) {
                 KeypadTextDialog(
                     activity,
                     "Stars per message (0 to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT})",
@@ -459,7 +461,7 @@ class GroupAdminDialogs(
         telegramManager.loadMemberModerationContext(chat.id, member.userId) { context, error ->
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(1, "💬 Message ${member.name}") {
+                MenuOption(1, UiText.resource(R.string.menu_group_admin_dialogs_message, member.name)) {
                     // By user id, not display name: name resolution
                     // (SearchPublicChat) only finds public usernames,
                     // so this silently did nothing for most members.
@@ -478,7 +480,7 @@ class GroupAdminDialogs(
             if (!member.isCreator && context?.targetIsSelf != true) {
                 if (context != null && context.canRestrictMembers) {
                     options.add(
-                        MenuOption(options.size + 1, "🔇 Restrict / Mute...") {
+                        MenuOption(options.size + 1, UiText.resource(R.string.menu_group_admin_dialogs_restrict_mute)) {
                             moderationDialogs.openRestrictMemberEditor(
                                 chat = chat,
                                 member = member,
@@ -507,7 +509,7 @@ class GroupAdminDialogs(
                     },
                 )
                 options.add(
-                    MenuOption(options.size + 1, "🚫 Remove from ${chat.title}") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_group_admin_dialogs_remove_from, chat.title)) {
                         telegramManager.removeChatMember(chat.id, member.userId) { success ->
                             notify(
                                 if (success) "Removed ${member.name}" else "Could not remove member",
@@ -517,12 +519,12 @@ class GroupAdminDialogs(
                     },
                 )
                 options.add(
-                    MenuOption(options.size + 1, "⛔ Ban from ${chat.title}...") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_group_admin_dialogs_ban_from, chat.title)) {
                         showBanConfirmMenu(chat, member)
                     },
                 )
             }
-            val title = member.name + MemberJoinedLabel.titleSuffix(member.joinedChatDate).orEmpty()
+            val title = member.name + MemberJoinedLabel.titleSuffix(member.joinedChatDate)?.resolve(activity).orEmpty()
             OptionsMenuDialog(activity, title, options).show()
         }
     }
@@ -552,7 +554,7 @@ class GroupAdminDialogs(
                 },
             )
         }
-        options.add(MenuOption(options.size + 1, "Cancel") {})
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_group_admin_dialogs_cancel)) {})
         OptionsMenuDialog(
             activity,
             MemberBanPolicy.banConfirmTitle(member.name, chat.title),
@@ -576,7 +578,7 @@ class GroupAdminDialogs(
                 members.mapIndexed { idx, member ->
                     MenuOption(
                         idx + 1,
-                        "⛔ ${member.name} (${MemberBanPolicy.bannedUntilLabel(member.bannedUntilDate)})",
+                        UiText.resource(R.string.menu_group_admin_dialogs_option_2, member.name, MemberBanPolicy.bannedUntilLabel(member.bannedUntilDate)),
                     ) {
                         showUnbanConfirmMenu(chat, member)
                     }
@@ -591,7 +593,7 @@ class GroupAdminDialogs(
     ) {
         val options =
             listOf(
-                MenuOption(1, "✅ Unban ${member.name}") {
+                MenuOption(1, UiText.resource(R.string.menu_group_admin_dialogs_unban, member.name)) {
                     telegramManager.unbanChatMember(chat.id, member.userId) { ok, err ->
                         notify(
                             if (ok) "Unbanned ${member.name}" else UserErrorFormatter.formatCallbackError(err, "Could not unban member."),
@@ -599,7 +601,7 @@ class GroupAdminDialogs(
                         )
                     }
                 },
-                MenuOption(2, "Cancel") {},
+                MenuOption(2, UiText.resource(R.string.menu_group_admin_dialogs_cancel)) {},
             )
         OptionsMenuDialog(
             activity,

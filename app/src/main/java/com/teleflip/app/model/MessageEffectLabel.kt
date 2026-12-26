@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a message effect (parity queue B13, slice 1:
  * display). TDLib carries only `Message.effectId`; the effect's
@@ -17,10 +19,10 @@ object MessageEffectLabel {
     fun metaPrefix(
         effectId: Long,
         effectEmoji: String,
-    ): String? {
+    ): UiText? {
         if (effectId == 0L) return null
         val emoji = effectEmoji.trim()
-        return if (emoji.isEmpty()) "✨ " else "✨$emoji "
+        return if (emoji.isEmpty()) UiText.resource(R.string.label_message_effect_value) else UiText.resource(R.string.label_message_effect_value_2, emoji)
     }
 
     /** Spoken form for accessibility, or null when there is no effect. */
@@ -28,10 +30,18 @@ object MessageEffectLabel {
         effectId: Long,
         effectEmoji: String,
         isPremium: Boolean,
-    ): String? {
+    ): UiText? {
         if (effectId == 0L) return null
         val emoji = effectEmoji.trim()
-        val base = if (emoji.isEmpty()) "Message effect" else "Message effect $emoji"
-        return if (isPremium) "$base (Premium)" else base
+        val base =
+            if (emoji.isEmpty()) {
+                UiText.resource(R.string.label_message_effect_message_effect)
+            } else {
+                UiText.resource(
+                    R.string.label_message_effect_message_effect_2,
+                    emoji,
+                )
+            }
+        return if (isPremium) UiText.resource(R.string.label_message_effect_premium, base) else base
     }
 }

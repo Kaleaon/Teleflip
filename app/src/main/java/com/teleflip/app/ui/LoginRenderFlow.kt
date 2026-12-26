@@ -226,7 +226,7 @@ class LoginRenderFlow(
                 stateB.loginInputEngine()?.isSymbolPickerEnabled = true
                 stateB.loginInputEngine()?.isPhonePlusEnabled = true
                 stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
-                btnSubmit.text = "Send Code"
+                btnSubmit.setText(R.string.ui_loginrenderflow_send_code)
                 actionsA.setupLoginCountryPicker(btnCountry, btnUseSim, btnSubmit, tvStatus, state)
             }
             is AuthState.WaitOtherDeviceConfirmation -> {
@@ -251,7 +251,7 @@ class LoginRenderFlow(
                     tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                     tvStatus.announceForAccessibility(errorMessage)
                 } else {
-                    tvStatus.text = "Scan QR code with Telegram on your main phone"
+                    tvStatus.setText(R.string.ui_loginrenderflow_scan_qr_code_with_telegram_on_your_main_)
                     tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
                 }
             }
@@ -294,7 +294,7 @@ class LoginRenderFlow(
                     actionsA.showAccountResetConfirmationDialog()
                 }
                 stateA.etLoginInput()?.hint = "Cloud Password (letters, numbers, symbols)"
-                btnSubmit.text = "Submit Password"
+                btnSubmit.setText(R.string.ui_loginrenderflow_submit_password)
                 if (state.errorMessage != null) {
                     val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
                     tvStatus.text = errorMessage
@@ -330,7 +330,7 @@ class LoginRenderFlow(
                 btnUseSim?.visibility = View.GONE
                 btnForgotPassword?.visibility = View.GONE
                 btnResendCode?.visibility = View.VISIBLE
-                btnResendCode?.text = "Resend Recovery Code"
+                btnResendCode?.setText(R.string.ui_loginrenderflow_resend_recovery_code)
                 btnResendCode?.isEnabled = true
                 btnResendCode?.setOnClickListener {
                     stateA.telegramManager().requestPasswordRecovery()
@@ -342,7 +342,7 @@ class LoginRenderFlow(
 
                 stateA.etLoginInput()?.hint = "123456"
                 stateA.etLoginInput()?.setText("")
-                btnSubmit.text = "Submit Recovery Code"
+                btnSubmit.setText(R.string.ui_loginrenderflow_submit_recovery_code)
 
                 if (state.errorMessage != null) {
                     val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
@@ -431,8 +431,8 @@ class LoginRenderFlow(
                         return@doSubmit
                     }
                     btnSubmit.isEnabled = false
-                    btnSubmit.text = "Sending..."
-                    tvStatus.text = "Contacting Telegram servers..."
+                    btnSubmit.setText(R.string.ui_loginrenderflow_sending)
+                    tvStatus.setText(R.string.ui_loginrenderflow_contacting_telegram_servers)
                     tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
                     progressLogin?.visibility = View.VISIBLE
                     val authStateName =
@@ -623,7 +623,7 @@ class LoginRenderFlow(
         stateB.loginInputEngine()?.isModeSwitchingEnabled = true
         stateB.loginInputEngine()?.isSymbolPickerEnabled = true
         stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.LOWER)
-        btnSubmit.text = "Send Code"
+        btnSubmit.setText(R.string.ui_loginrenderflow_send_code)
 
         if (state.errorMessage != null) {
             val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
@@ -631,7 +631,7 @@ class LoginRenderFlow(
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             tvStatus.announceForAccessibility(errorMessage)
         } else {
-            tvStatus.text = "Enter your email address to receive a login code"
+            tvStatus.setText(R.string.ui_loginrenderflow_enter_your_email_address_to_receive_a_lo)
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
 
@@ -673,7 +673,7 @@ class LoginRenderFlow(
         stateB.loginInputEngine()?.isModeSwitchingEnabled = false
         stateB.loginInputEngine()?.isSymbolPickerEnabled = false
         stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
-        btnSubmit.text = "Verify Code"
+        btnSubmit.setText(R.string.ui_loginrenderflow_verify_code)
 
         if (state.errorMessage != null) {
             val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
@@ -692,7 +692,7 @@ class LoginRenderFlow(
 
         val btnResendCode = view.findViewById<Button>(R.id.btn_resend_code)
         btnResendCode?.visibility = View.VISIBLE
-        btnResendCode?.text = "Resend Code"
+        btnResendCode?.setText(R.string.ui_loginrenderflow_resend_code)
         btnResendCode?.isEnabled = !stateA.telegramManager().isAuthQueryInProgress
         btnResendCode?.setOnClickListener {
             if (!stateA.telegramManager().isAuthQueryInProgress) {

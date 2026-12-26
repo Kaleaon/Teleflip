@@ -181,7 +181,7 @@ class ChatListAdapter(
             // Keypad shortcut 1-9
             if (position < 9) {
                 tvShortcut.visibility = View.VISIBLE
-                tvShortcut.text = (position + 1).toString()
+                tvShortcut.text = context.getString(R.string.ui_number_format, position + 1)
             } else {
                 tvShortcut.visibility = View.INVISIBLE
             }
@@ -235,7 +235,7 @@ class ChatListAdapter(
                     tvLastMsg.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextAccent))
                 }
                 chat.draftText.isNotBlank() -> {
-                    tvLastMsg.text = "Draft: ${chat.draftText}"
+                    tvLastMsg.text = tvLastMsg.context.getString(R.string.ui_chatlistadapter_draft, chat.draftText)
                     tvLastMsg.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfFocusGold))
                 }
                 else -> {
@@ -265,12 +265,12 @@ class ChatListAdapter(
                     chat.unreadMentionCount,
                     chat.unreadReactionCount,
                     chat.unreadPollVoteCount,
-                )
+                )?.resolve(itemView.context)
         }
 
         private fun bindMeta(chat: ChatModel) {
             val warning = ChatMetadataPolicy.criticalWarning(chat)
-            val metaSuffix = warning?.suffix.orEmpty()
+            val metaSuffix = warning?.suffix?.resolve(itemView.context).orEmpty()
             tvTime.text =
                 when {
                     chat.time.isBlank() -> metaSuffix.removePrefix(" · ")
@@ -280,7 +280,7 @@ class ChatListAdapter(
             val timeColorAttr =
                 if (warning?.isAlert == true) R.attr.tfTextError else R.attr.tfTextSecondary
             tvTime.setTextColor(ThemeApplier.resolveColor(itemView.context, timeColorAttr))
-            tvTime.contentDescription = ChatMetadataPolicy.timeContentDescription(chat)
+            tvTime.contentDescription = ChatMetadataPolicy.timeContentDescription(chat)?.resolve(itemView.context)
         }
 
         fun clearBoundChat() {

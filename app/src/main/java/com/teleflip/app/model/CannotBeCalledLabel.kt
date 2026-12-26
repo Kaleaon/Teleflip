@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who cannot be called
@@ -20,8 +22,13 @@ package com.teleflip.app.model
  */
 object CannotBeCalledLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(cannotBeCalled: Boolean): String? = if (cannotBeCalled) " · cannot be called" else null
+    fun metaSuffix(cannotBeCalled: Boolean): UiText? = if (cannotBeCalled) UiText.resource(R.string.label_cannot_be_called_cannot_be_called) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(cannotBeCalled: Boolean): String? = if (cannotBeCalled) "they cannot be called" else null
+    fun contentDescription(cannotBeCalled: Boolean): UiText? =
+        if (cannotBeCalled) {
+            UiText.resource(R.string.label_cannot_be_called_they_cannot_be_called)
+        } else {
+            null
+        }
 }

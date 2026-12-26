@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group where the signed-in
  * user may not send animations, games,
@@ -17,13 +19,17 @@ package com.teleflip.app.model
  */
 object OtherMessagesOffLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isOtherMessagesOffGroup: Boolean): String? = if (isOtherMessagesOffGroup) " · no stickers/GIFs" else null
+    fun metaSuffix(isOtherMessagesOffGroup: Boolean): UiText? =
+        if (isOtherMessagesOffGroup) {
+            UiText.resource(R.string.label_other_messages_off_no_stickers_gifs)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when allowed. */
-    fun contentDescription(isOtherMessagesOffGroup: Boolean): String? =
+    fun contentDescription(isOtherMessagesOffGroup: Boolean): UiText? =
         if (isOtherMessagesOffGroup) {
-            "you cannot send animations, games, stickers or dice " +
-                "or use inline bots in this group"
+            UiText.resource(R.string.label_other_messages_off_you_cannot_send_animations_games)
         } else {
             null
         }

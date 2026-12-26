@@ -7,6 +7,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.AppDataRoot
 import com.teleflip.app.storage.AppDataRootKind
 import com.teleflip.app.storage.AppDataUsage
@@ -69,7 +71,7 @@ class StorageSettingsDialogs(
             OptionsMenuDialog(
                 activity,
                 "💾 Storage Location (Downloads + Media)",
-                listOf(MenuOption(1, "⏳ Scanning storage...") {}),
+                listOf(MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_scanning_storage)) {}),
             )
         dialog.show()
         val loadJob =
@@ -84,7 +86,7 @@ class StorageSettingsDialogs(
                     storageOptions.mapIndexed { idx, opt ->
                         val check = if (opt.type == currentType) "✓ " else ""
                         val status = if (opt.isAvailable) opt.description else "Not Mounted"
-                        MenuOption(idx + 1, "$check💾 ${opt.title}\n   $status") {
+                        MenuOption(idx + 1, UiText.resource(R.string.menu_storage_settings_dialogs_option, check, opt.title, status)) {
                             if (!opt.isAvailable) {
                                 notify("MicroSD Card is not detected. Please insert an SD card.", true)
                             } else {
@@ -97,7 +99,7 @@ class StorageSettingsDialogs(
                     }
                 dialog.updateOptions(
                     menuOptions +
-                        MenuOption(menuOptions.size + 1, "Grant SD Downloads folder") {
+                        MenuOption(menuOptions.size + 1, UiText.resource(R.string.menu_storage_settings_dialogs_grant_sd_downloads_folder)) {
                             grantSdDownloads()
                         },
                 )
@@ -123,7 +125,7 @@ class StorageSettingsDialogs(
             val menuOptions =
                 ChatCacheSizeOptions.ALL.mapIndexed { idx, opt ->
                     val check = if (opt == current) "✓ " else ""
-                    MenuOption(idx + 1, "$check💬 ${opt.label}") {
+                    MenuOption(idx + 1, UiText.resource(R.string.menu_storage_settings_dialogs_option_2, check, opt.label)) {
                         telegramManager.setChatCacheMaxBytes(opt.bytes) { freed ->
                             val cleaned = if (freed > 0) " (${freed / BYTES_PER_MB} MB cleaned)" else ""
                             notify("Chat cache size: ${opt.label}$cleaned", false)
@@ -141,7 +143,7 @@ class StorageSettingsDialogs(
         val menuOptions =
             durations.mapIndexed { idx, dur ->
                 val check = if (dur == currentDur) "✓ " else ""
-                MenuOption(idx + 1, "$check⏳ ${dur.label}") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_storage_settings_dialogs_option_3, check, dur.label)) {
                     StorageManager.setKeepMediaDuration(activity, dur)
                     telegramManager.clearMediaCache(dur.days) { _, freed ->
                         val mb = freed / BYTES_PER_MB
@@ -158,7 +160,7 @@ class StorageSettingsDialogs(
             OptionsMenuDialog(
                 activity,
                 "📊 Storage Usage",
-                listOf(MenuOption(1, "⏳ Loading storage usage...") {}),
+                listOf(MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_loading_storage_usage)) {}),
             )
         var cancelled = false
         dialog.setOnDismissListener { cancelled = true }
@@ -170,8 +172,8 @@ class StorageSettingsDialogs(
                 val message = error?.takeIf { it.isNotBlank() } ?: "Unable to load storage usage"
                 dialog.updateOptions(
                     listOf(
-                        MenuOption(1, "⚠ $message") {},
-                        MenuOption(2, "🔄 Retry") { showStorageUsageDialog(onChanged) },
+                        MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_option_4, message)) {},
+                        MenuOption(2, UiText.resource(R.string.menu_storage_settings_dialogs_retry)) { showStorageUsageDialog(onChanged) },
                     ),
                 )
                 return@getStorageStatistics
@@ -180,7 +182,7 @@ class StorageSettingsDialogs(
             if (summary.totalBytes <= 0L && summary.byChat.isEmpty()) {
                 dialog.updateOptions(
                     listOf(
-                        MenuOption(1, "✓ No cached media") {},
+                        MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_no_cached_media)) {},
                         appDataBreakdownOption(2, onChanged),
                     ),
                     newTitle = title,
@@ -198,7 +200,7 @@ class StorageSettingsDialogs(
         val options = mutableListOf<MenuOption>()
         if (summary.byMediaType.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "🗂 Media Types (${summary.byMediaType.size})") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_storage_settings_dialogs_media_types, summary.byMediaType.size)) {
                     showMediaTypesDialog(summary, onChanged)
                 },
             )
@@ -206,7 +208,7 @@ class StorageSettingsDialogs(
         options.add(
             MenuOption(
                 options.size + 1,
-                "🧹 Clear All Cached Media (${ChatCacheSizeOptions.formatBytes(summary.totalBytes)})",
+                UiText.resource(R.string.menu_storage_settings_dialogs_clear_all_cached_media, ChatCacheSizeOptions.formatBytes(summary.totalBytes)),
             ) {
                 runScopedCleanup(
                     chatIds = longArrayOf(),
@@ -237,7 +239,7 @@ class StorageSettingsDialogs(
         id: Int,
         onChanged: () -> Unit,
     ): MenuOption =
-        MenuOption(id, "📦 App Data Breakdown (all folders)") {
+        MenuOption(id, UiText.resource(R.string.menu_storage_settings_dialogs_app_data_breakdown_all_folders)) {
             showAppDataBreakdownDialog(onChanged)
         }
 
@@ -246,7 +248,7 @@ class StorageSettingsDialogs(
             OptionsMenuDialog(
                 activity,
                 "📦 App Data Breakdown",
-                listOf(MenuOption(1, "⏳ Scanning app folders...") {}),
+                listOf(MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_scanning_app_folders)) {}),
                 onCancel = { showStorageUsageDialog(onChanged) },
                 dismissOnSelect = false,
                 centerSoftkeyLabel = "Info",
@@ -262,7 +264,7 @@ class StorageSettingsDialogs(
             if (!isDialogActive(dialog, cancelled)) return@launch
             val options =
                 if (summary.buckets.isEmpty()) {
-                    listOf(MenuOption(1, "✓ No app data found") {})
+                    listOf(MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_no_app_data_found)) {})
                 } else {
                     summary.buckets.mapIndexed { idx, usage ->
                         MenuOption(idx + 1, AppDataUsageFormat.formatRow(usage)) {
@@ -337,7 +339,7 @@ class StorageSettingsDialogs(
         options.add(
             MenuOption(
                 options.size + 1,
-                "🧹 Clear All Media in Chat (${ChatCacheSizeOptions.formatBytes(chat.sizeBytes)})",
+                UiText.resource(R.string.menu_storage_settings_dialogs_clear_all_media_in_chat, ChatCacheSizeOptions.formatBytes(chat.sizeBytes)),
             ) {
                 runScopedCleanup(
                     chatIds = longArrayOf(chat.chatId),
@@ -365,7 +367,7 @@ class StorageSettingsDialogs(
             OptionsMenuDialog(
                 activity,
                 "🧹 Clearing Cache",
-                listOf(MenuOption(1, "⏳ Clearing $scopeLabel...") {}),
+                listOf(MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_clearing, scopeLabel)) {}),
             )
         var cancelled = false
         progressDialog.setOnDismissListener { cancelled = true }

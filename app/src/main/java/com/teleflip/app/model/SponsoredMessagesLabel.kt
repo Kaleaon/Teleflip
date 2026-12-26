@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup/channel
  * that may carry sponsored messages
@@ -19,8 +21,18 @@ package com.teleflip.app.model
  */
 object SponsoredMessagesLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canHaveSponsoredMessages: Boolean): String? = if (canHaveSponsoredMessages) " · may show sponsored posts" else null
+    fun metaSuffix(canHaveSponsoredMessages: Boolean): UiText? =
+        if (canHaveSponsoredMessages) {
+            UiText.resource(R.string.label_sponsored_messages_may_show_sponsored_posts)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when not sponsored. */
-    fun contentDescription(canHaveSponsoredMessages: Boolean): String? = if (canHaveSponsoredMessages) "may show sponsored posts" else null
+    fun contentDescription(canHaveSponsoredMessages: Boolean): UiText? =
+        if (canHaveSponsoredMessages) {
+            UiText.resource(R.string.label_sponsored_messages_may_show_sponsored_posts_2)
+        } else {
+            null
+        }
 }

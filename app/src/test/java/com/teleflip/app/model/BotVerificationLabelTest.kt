@@ -9,18 +9,18 @@ class BotVerificationLabelTest {
     fun presentShowsSuffixAndSpokenHint() {
         assertEquals(
             " · bot-verified",
-            BotVerificationLabel.metaSuffix(true),
+            BotVerificationLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "verified by a bot",
-            BotVerificationLabel.contentDescription(true),
+            BotVerificationLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noneOrUnknownRendersNothing() {
-        assertNull(BotVerificationLabel.metaSuffix(false))
-        assertNull(BotVerificationLabel.contentDescription(false))
+        assertNull(BotVerificationLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotVerificationLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
@@ -28,9 +28,9 @@ class BotVerificationLabelTest {
         assertEquals(true, BotVerificationIconLabel.hasIcon(123L))
         assertEquals(false, BotVerificationIconLabel.hasIcon(0L))
         assertEquals(false, BotVerificationIconLabel.hasIcon(null))
-        assertEquals(" \u00b7 bot verification icon", BotVerificationIconLabel.metaSuffix(true))
-        assertEquals("has a custom bot verification icon", BotVerificationIconLabel.contentDescription(true))
-        assertNull(BotVerificationIconLabel.metaSuffix(false))
-        assertNull(BotVerificationIconLabel.contentDescription(false))
+        assertEquals(" \u00b7 bot verification icon", BotVerificationIconLabel.metaSuffix(true).resolveForTest())
+        assertEquals("has a custom bot verification icon", BotVerificationIconLabel.contentDescription(true).resolveForTest())
+        assertNull(BotVerificationIconLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotVerificationIconLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -9,17 +9,17 @@ class StickerSetLabelTest {
     fun canSetShowsSuffixAndSpokenHint() {
         assertEquals(
             " · can set sticker set",
-            StickerSetLabel.metaSuffix(true),
+            StickerSetLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you can set the group sticker set",
-            StickerSetLabel.contentDescription(true),
+            StickerSetLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun cannotSetOrUnknownRendersNothing() {
-        assertNull(StickerSetLabel.metaSuffix(false))
-        assertNull(StickerSetLabel.contentDescription(false))
+        assertNull(StickerSetLabel.metaSuffix(false).resolveForTest())
+        assertNull(StickerSetLabel.contentDescription(false).resolveForTest())
     }
 }

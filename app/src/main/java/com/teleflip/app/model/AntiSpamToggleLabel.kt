@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group whose
  * aggressive anti-spam the user can
@@ -22,8 +24,18 @@ package com.teleflip.app.model
  */
 object AntiSpamToggleLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canToggleAggressiveAntiSpam: Boolean): String? = if (canToggleAggressiveAntiSpam) " · can toggle anti-spam" else null
+    fun metaSuffix(canToggleAggressiveAntiSpam: Boolean): UiText? =
+        if (canToggleAggressiveAntiSpam) {
+            UiText.resource(R.string.label_anti_spam_toggle_can_toggle_anti_spam)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when cannot toggle. */
-    fun contentDescription(canToggleAggressiveAntiSpam: Boolean): String? = if (canToggleAggressiveAntiSpam) "you can toggle aggressive anti-spam" else null
+    fun contentDescription(canToggleAggressiveAntiSpam: Boolean): UiText? =
+        if (canToggleAggressiveAntiSpam) {
+            UiText.resource(R.string.label_anti_spam_toggle_you_can_toggle_aggressive_anti)
+        } else {
+            null
+        }
 }

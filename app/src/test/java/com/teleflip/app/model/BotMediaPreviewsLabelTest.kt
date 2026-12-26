@@ -7,13 +7,13 @@ import org.junit.Test
 class BotMediaPreviewsLabelTest {
     @Test
     fun mediaPreviewsShowSuffixAndSpokenHint() {
-        assertEquals(" · bot has media previews", BotMediaPreviewsLabel.metaSuffix(true))
-        assertEquals("bot has media previews", BotMediaPreviewsLabel.contentDescription(true))
+        assertEquals(" · bot has media previews", BotMediaPreviewsLabel.metaSuffix(true).resolveForTest())
+        assertEquals("bot has media previews", BotMediaPreviewsLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrOrdinaryBotRendersNothing() {
-        assertNull(BotMediaPreviewsLabel.metaSuffix(false))
-        assertNull(BotMediaPreviewsLabel.contentDescription(false))
+        assertNull(BotMediaPreviewsLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotMediaPreviewsLabel.contentDescription(false).resolveForTest())
     }
 }

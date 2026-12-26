@@ -7,19 +7,19 @@ import org.junit.Test
 class PublicPhotoLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(PublicPhotoLabel.metaSuffix(false))
-        assertNull(PublicPhotoLabel.contentDescription(false))
+        assertNull(PublicPhotoLabel.metaSuffix(false).resolveForTest())
+        assertNull(PublicPhotoLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · public photo",
-            PublicPhotoLabel.metaSuffix(true),
+            PublicPhotoLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "public photo",
-            PublicPhotoLabel.contentDescription(true),
+            PublicPhotoLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

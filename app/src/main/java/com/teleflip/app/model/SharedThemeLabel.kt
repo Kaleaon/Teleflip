@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat with a shared
  * profile theme (slice 381). TdApi
@@ -19,8 +21,8 @@ package com.teleflip.app.model
  */
 object SharedThemeLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasSharedTheme: Boolean): String? = if (hasSharedTheme) " · has shared theme" else null
+    fun metaSuffix(hasSharedTheme: Boolean): UiText? = if (hasSharedTheme) UiText.resource(R.string.label_shared_theme_has_shared_theme) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasSharedTheme: Boolean): String? = if (hasSharedTheme) "has a shared theme" else null
+    fun contentDescription(hasSharedTheme: Boolean): UiText? = if (hasSharedTheme) UiText.resource(R.string.label_shared_theme_has_a_shared_theme) else null
 }

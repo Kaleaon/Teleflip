@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup/channel
  * where paid media posts are allowed
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object PaidMediaAllowedLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasPaidMediaAllowed: Boolean): String? = if (hasPaidMediaAllowed) " · paid media allowed" else null
+    fun metaSuffix(hasPaidMediaAllowed: Boolean): UiText? =
+        if (hasPaidMediaAllowed) {
+            UiText.resource(R.string.label_paid_media_allowed_paid_media_allowed)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when not allowed. */
-    fun contentDescription(hasPaidMediaAllowed: Boolean): String? = if (hasPaidMediaAllowed) "paid media allowed" else null
+    fun contentDescription(hasPaidMediaAllowed: Boolean): UiText? =
+        if (hasPaidMediaAllowed) {
+            UiText.resource(R.string.label_paid_media_allowed_paid_media_allowed_2)
+        } else {
+            null
+        }
 }

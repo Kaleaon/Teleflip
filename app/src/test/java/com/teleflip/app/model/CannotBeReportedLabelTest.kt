@@ -7,19 +7,19 @@ import org.junit.Test
 class CannotBeReportedLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(CannotBeReportedLabel.metaSuffix(false))
-        assertNull(CannotBeReportedLabel.contentDescription(false))
+        assertNull(CannotBeReportedLabel.metaSuffix(false).resolveForTest())
+        assertNull(CannotBeReportedLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · cannot be reported",
-            CannotBeReportedLabel.metaSuffix(true),
+            CannotBeReportedLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "cannot be reported",
-            CannotBeReportedLabel.contentDescription(true),
+            CannotBeReportedLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

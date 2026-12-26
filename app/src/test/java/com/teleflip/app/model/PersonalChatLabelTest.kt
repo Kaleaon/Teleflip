@@ -9,17 +9,17 @@ class PersonalChatLabelTest {
     fun presentShowsSuffixAndSpokenHint() {
         assertEquals(
             " · has personal chat",
-            PersonalChatLabel.metaSuffix(true),
+            PersonalChatLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has a personal chat",
-            PersonalChatLabel.contentDescription(true),
+            PersonalChatLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noneOrUnknownRendersNothing() {
-        assertNull(PersonalChatLabel.metaSuffix(false))
-        assertNull(PersonalChatLabel.contentDescription(false))
+        assertNull(PersonalChatLabel.metaSuffix(false).resolveForTest())
+        assertNull(PersonalChatLabel.contentDescription(false).resolveForTest())
     }
 }

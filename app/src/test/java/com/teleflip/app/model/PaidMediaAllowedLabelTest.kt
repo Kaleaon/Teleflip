@@ -9,17 +9,17 @@ class PaidMediaAllowedLabelTest {
     fun allowedShowsSuffixAndSpokenHint() {
         assertEquals(
             " · paid media allowed",
-            PaidMediaAllowedLabel.metaSuffix(true),
+            PaidMediaAllowedLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "paid media allowed",
-            PaidMediaAllowedLabel.contentDescription(true),
+            PaidMediaAllowedLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun notAllowedOrUnknownRendersNothing() {
-        assertNull(PaidMediaAllowedLabel.metaSuffix(false))
-        assertNull(PaidMediaAllowedLabel.contentDescription(false))
+        assertNull(PaidMediaAllowedLabel.metaSuffix(false).resolveForTest())
+        assertNull(PaidMediaAllowedLabel.contentDescription(false).resolveForTest())
     }
 }

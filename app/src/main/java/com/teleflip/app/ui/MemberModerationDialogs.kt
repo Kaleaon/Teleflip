@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.AdminRightsPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GroupInfoEditPolicy
@@ -8,6 +9,7 @@ import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.MemberModerationContext
 import com.teleflip.app.model.MemberRestrictionPolicy
 import com.teleflip.app.model.ModerationDuration
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -53,7 +55,11 @@ internal class MemberModerationDialogs(
                 members.mapIndexed { idx, member ->
                     MenuOption(
                         idx + 1,
-                        "🔇 ${member.name} (${MemberRestrictionPolicy.restrictedUntilLabel(member.restrictedUntilDate)})",
+                        UiText.resource(
+                            R.string.menu_member_moderation_dialogs_option,
+                            member.name,
+                            MemberRestrictionPolicy.restrictedUntilLabel(member.restrictedUntilDate),
+                        ),
                     ) {
                         showRestrictedMemberActionsMenu(chat, member)
                     }
@@ -68,7 +74,7 @@ internal class MemberModerationDialogs(
     ) {
         val options =
             listOf(
-                MenuOption(1, "✏️ Edit Restrictions...") {
+                MenuOption(1, UiText.resource(R.string.menu_member_moderation_dialogs_edit_restrictions)) {
                     telegramManager.loadMemberModerationContext(chat.id, member.userId) { context, error ->
                         if (context != null) {
                             openRestrictMemberEditor(
@@ -82,10 +88,10 @@ internal class MemberModerationDialogs(
                         }
                     }
                 },
-                MenuOption(2, "🔓 Remove Restrictions") {
+                MenuOption(2, UiText.resource(R.string.menu_member_moderation_dialogs_remove_restrictions)) {
                     liftRestrictions(chat, member)
                 },
-                MenuOption(3, "Cancel") {},
+                MenuOption(3, UiText.resource(R.string.menu_member_moderation_dialogs_cancel)) {},
             )
         OptionsMenuDialog(
             context = activity,
@@ -176,20 +182,20 @@ internal class MemberModerationDialogs(
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "🔇 Mute all messages") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_member_moderation_dialogs_mute_all_messages)) {
                     currentDraft = currentDraft.copy(permissions = MemberRestrictionPolicy.allMutedPermissions())
                     dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
                 },
             )
             orderedKeys.take(page1PermissionCount).forEach(::addToggleOption)
             options.add(
-                MenuOption(options.size + 1, "✅ Save Restrictions") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_member_moderation_dialogs_save_restrictions)) {
                     saveDraft()
                 },
             )
             if (currentDraft.isCurrentlyRestricted) {
                 options.add(
-                    MenuOption(options.size + 1, "🔓 Remove Restrictions") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_member_moderation_dialogs_remove_restrictions)) {
                         dialogRef?.dismiss()
                         liftRestrictions(chat, member)
                     },
@@ -331,13 +337,13 @@ internal class MemberModerationDialogs(
                 )
             }
             options.add(
-                MenuOption(options.size + 1, "✅ Save Admin Rights") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_member_moderation_dialogs_save_admin_rights)) {
                     saveDraft()
                 },
             )
             if (currentDraft.targetIsAdmin) {
                 options.add(
-                    MenuOption(options.size + 1, "⬇️ Demote to Member") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_member_moderation_dialogs_demote_to_member)) {
                         dialogRef?.dismiss()
                         demoteAdmin(chat, member)
                     },

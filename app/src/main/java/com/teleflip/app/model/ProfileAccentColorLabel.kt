@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a deliberate profile
  * accent color (slice 385). TDLib carries
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object ProfileAccentColorLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasProfileAccentColor: Boolean): String? = if (hasProfileAccentColor) " · profile accent color" else null
+    fun metaSuffix(hasProfileAccentColor: Boolean): UiText? =
+        if (hasProfileAccentColor) {
+            UiText.resource(R.string.label_profile_accent_color_profile_accent_color)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasProfileAccentColor: Boolean): String? = if (hasProfileAccentColor) "has profile accent color" else null
+    fun contentDescription(hasProfileAccentColor: Boolean): UiText? =
+        if (hasProfileAccentColor) {
+            UiText.resource(R.string.label_profile_accent_color_has_profile_accent_color)
+        } else {
+            null
+        }
 }

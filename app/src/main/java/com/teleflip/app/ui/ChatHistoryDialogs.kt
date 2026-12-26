@@ -1,9 +1,11 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.SearchFilterPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.ChatExportProgress
 import com.teleflip.app.storage.ExportStage
 import com.teleflip.app.storage.StorageLocationType
@@ -61,7 +63,7 @@ class ChatHistoryDialogs(
         val options = mutableListOf<MenuOption>()
         for (preset in JumpToDatePolicy.PRESETS) {
             options.add(
-                MenuOption(options.size + 1, "📅 ${preset.label}") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_history_dialogs_option, preset.label)) {
                     val epochSec =
                         JumpToDatePolicy.presetEpochSec(
                             preset,
@@ -73,7 +75,7 @@ class ChatHistoryDialogs(
             )
         }
         options.add(
-            MenuOption(options.size + 1, "⌨️ Enter date (YYYYMMDD)...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_history_dialogs_enter_date_yyyymmdd)) {
                 KeypadTextDialog(activity, "Jump to date (YYYYMMDD)", numeric = true) { value ->
                     val epochSec =
                         JumpToDatePolicy.parseDateInput(

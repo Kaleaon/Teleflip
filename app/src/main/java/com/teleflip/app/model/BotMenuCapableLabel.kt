@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that can be added
  * to the attachment menu (slice 422).
@@ -21,8 +23,18 @@ package com.teleflip.app.model
  */
 object BotMenuCapableLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botCanJoinAttachmentMenu: Boolean): String? = if (botCanJoinAttachmentMenu) " · can join attachment menu" else null
+    fun metaSuffix(botCanJoinAttachmentMenu: Boolean): UiText? =
+        if (botCanJoinAttachmentMenu) {
+            UiText.resource(R.string.label_bot_menu_capable_can_join_attachment_menu)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botCanJoinAttachmentMenu: Boolean): String? = if (botCanJoinAttachmentMenu) "can join attachment menu" else null
+    fun contentDescription(botCanJoinAttachmentMenu: Boolean): UiText? =
+        if (botCanJoinAttachmentMenu) {
+            UiText.resource(R.string.label_bot_menu_capable_can_join_attachment_menu_2)
+        } else {
+            null
+        }
 }

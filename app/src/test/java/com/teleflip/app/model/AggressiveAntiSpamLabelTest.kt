@@ -9,17 +9,17 @@ class AggressiveAntiSpamLabelTest {
     fun aggressiveAntiSpamShowsSuffixAndSpokenHint() {
         assertEquals(
             " · aggressive anti-spam",
-            AggressiveAntiSpamLabel.metaSuffix(true),
+            AggressiveAntiSpamLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "aggressive anti-spam enabled",
-            AggressiveAntiSpamLabel.contentDescription(true),
+            AggressiveAntiSpamLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryAntiSpamRendersNothing() {
-        assertNull(AggressiveAntiSpamLabel.metaSuffix(false))
-        assertNull(AggressiveAntiSpamLabel.contentDescription(false))
+        assertNull(AggressiveAntiSpamLabel.metaSuffix(false).resolveForTest())
+        assertNull(AggressiveAntiSpamLabel.contentDescription(false).resolveForTest())
     }
 }

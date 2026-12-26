@@ -9,17 +9,17 @@ class PinnedStoriesLabelTest {
     fun pinnedStoriesShowsSuffixAndSpokenHint() {
         assertEquals(
             " · pinned stories",
-            PinnedStoriesLabel.metaSuffix(true),
+            PinnedStoriesLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has pinned stories",
-            PinnedStoriesLabel.contentDescription(true),
+            PinnedStoriesLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noPinnedStoriesRendersNothing() {
-        assertNull(PinnedStoriesLabel.metaSuffix(false))
-        assertNull(PinnedStoriesLabel.contentDescription(false))
+        assertNull(PinnedStoriesLabel.metaSuffix(false).resolveForTest())
+        assertNull(PinnedStoriesLabel.contentDescription(false).resolveForTest())
     }
 }

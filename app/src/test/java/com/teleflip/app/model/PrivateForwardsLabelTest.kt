@@ -7,19 +7,19 @@ import org.junit.Test
 class PrivateForwardsLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(PrivateForwardsLabel.metaSuffix(false))
-        assertNull(PrivateForwardsLabel.contentDescription(false))
+        assertNull(PrivateForwardsLabel.metaSuffix(false).resolveForTest())
+        assertNull(PrivateForwardsLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · private forwards",
-            PrivateForwardsLabel.metaSuffix(true),
+            PrivateForwardsLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "forwards from them are private",
-            PrivateForwardsLabel.contentDescription(true),
+            PrivateForwardsLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

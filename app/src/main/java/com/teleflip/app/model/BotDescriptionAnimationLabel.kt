@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot with a
  * description animation (slice 445).
@@ -22,8 +24,14 @@ package com.teleflip.app.model
  */
 object BotDescriptionAnimationLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botHasDescriptionAnimation: Boolean): String? = if (botHasDescriptionAnimation) " · bot has description animation" else null
+    fun metaSuffix(botHasDescriptionAnimation: Boolean): UiText? =
+        if (botHasDescriptionAnimation) {
+            UiText.resource(R.string.label_bot_description_animation_bot_has_description_animation)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botHasDescriptionAnimation: Boolean): String? = if (botHasDescriptionAnimation) "bot has description animation" else null
+    fun contentDescription(botHasDescriptionAnimation: Boolean): UiText? =
+        if (botHasDescriptionAnimation) UiText.resource(R.string.label_bot_description_animation_bot_has_description_animation_2) else null
 }

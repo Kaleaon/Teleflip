@@ -7,16 +7,16 @@ import org.junit.Test
 class UnreadMentionLabelTest {
     @Test
     fun noMentionRendersNothing() {
-        assertNull(UnreadMentionLabel.metaSuffix(false))
-        assertNull(UnreadMentionLabel.contentDescription(false))
+        assertNull(UnreadMentionLabel.metaSuffix(false).resolveForTest())
+        assertNull(UnreadMentionLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun unreadMentionRendersInMetaAndSpokenForm() {
-        assertEquals(" · @ mention", UnreadMentionLabel.metaSuffix(true))
+        assertEquals(" · @ mention", UnreadMentionLabel.metaSuffix(true).resolveForTest())
         assertEquals(
             "mentions you, unread",
-            UnreadMentionLabel.contentDescription(true),
+            UnreadMentionLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

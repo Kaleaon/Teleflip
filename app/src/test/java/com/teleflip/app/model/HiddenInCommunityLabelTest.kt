@@ -9,17 +9,17 @@ class HiddenInCommunityLabelTest {
     fun hiddenShowsSuffixAndSpokenHint() {
         assertEquals(
             " · hidden in community",
-            HiddenInCommunityLabel.metaSuffix(true),
+            HiddenInCommunityLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "hidden in community",
-            HiddenInCommunityLabel.contentDescription(true),
+            HiddenInCommunityLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun listedOrUnknownRendersNothing() {
-        assertNull(HiddenInCommunityLabel.metaSuffix(false))
-        assertNull(HiddenInCommunityLabel.contentDescription(false))
+        assertNull(HiddenInCommunityLabel.metaSuffix(false).resolveForTest())
+        assertNull(HiddenInCommunityLabel.contentDescription(false).resolveForTest())
     }
 }

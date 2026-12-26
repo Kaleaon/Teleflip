@@ -7,19 +7,19 @@ import org.junit.Test
 class EmojiStatusLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(EmojiStatusLabel.metaSuffix(false))
-        assertNull(EmojiStatusLabel.contentDescription(false))
+        assertNull(EmojiStatusLabel.metaSuffix(false).resolveForTest())
+        assertNull(EmojiStatusLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · emoji status",
-            EmojiStatusLabel.metaSuffix(true),
+            EmojiStatusLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has emoji status",
-            EmojiStatusLabel.contentDescription(true),
+            EmojiStatusLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

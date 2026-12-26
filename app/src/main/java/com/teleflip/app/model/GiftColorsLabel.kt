@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for upgraded gift colors.
  * TDLib carries them on `TdApi.Chat`
@@ -12,8 +14,8 @@ package com.teleflip.app.model
  */
 object GiftColorsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasGiftColors: Boolean): String? = if (hasGiftColors) " · gift colors" else null
+    fun metaSuffix(hasGiftColors: Boolean): UiText? = if (hasGiftColors) UiText.resource(R.string.label_gift_colors_gift_colors) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasGiftColors: Boolean): String? = if (hasGiftColors) "has gift colors" else null
+    fun contentDescription(hasGiftColors: Boolean): UiText? = if (hasGiftColors) UiText.resource(R.string.label_gift_colors_has_gift_colors) else null
 }

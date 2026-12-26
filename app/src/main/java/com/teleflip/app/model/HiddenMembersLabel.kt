@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup whose member
  * list is hidden (slice 353).
@@ -15,8 +17,13 @@ package com.teleflip.app.model
  */
 object HiddenMembersLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasHiddenMembers: Boolean): String? = if (hasHiddenMembers) " \u00b7 members hidden" else null
+    fun metaSuffix(hasHiddenMembers: Boolean): UiText? = if (hasHiddenMembers) UiText.resource(R.string.label_hidden_members_members_hidden) else null
 
     /** Spoken form for accessibility, or null when visible. */
-    fun contentDescription(hasHiddenMembers: Boolean): String? = if (hasHiddenMembers) "member list hidden" else null
+    fun contentDescription(hasHiddenMembers: Boolean): UiText? =
+        if (hasHiddenMembers) {
+            UiText.resource(R.string.label_hidden_members_member_list_hidden)
+        } else {
+            null
+        }
 }

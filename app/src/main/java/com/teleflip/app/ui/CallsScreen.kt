@@ -21,6 +21,7 @@ import com.teleflip.app.calls.CallLogPage
 import com.teleflip.app.calls.CallLogPagination
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /** Host seams back into `MainActivity` for [CallsScreen]. */
@@ -271,7 +272,7 @@ class CallsScreen(
         if (entry == null) {
             val emptyOptions =
                 listOf(
-                    MenuOption(1, "🔄 Refresh Calls") {
+                    MenuOption(1, UiText.resource(R.string.menu_calls_screen_refresh_calls)) {
                         loadCallsPage(reset = true)
                     },
                 )
@@ -287,16 +288,16 @@ class CallsScreen(
             }
         val options =
             listOf(
-                MenuOption(1, "📱 Telegram Call") {
+                MenuOption(1, UiText.resource(R.string.menu_calls_screen_telegram_call)) {
                     redialEntry(entry)
                 },
                 MenuOption(2, dialerLabel) {
                     launchCellularDialer(phoneNumber)
                 },
-                MenuOption(3, "💬 Open Chat") {
+                MenuOption(3, UiText.resource(R.string.menu_calls_screen_open_chat)) {
                     host.openConversation(resolveChatModel(entry))
                 },
-                MenuOption(4, "👤 View Profile") {
+                MenuOption(4, UiText.resource(R.string.menu_calls_screen_view_profile)) {
                     host.showProfile(resolveChatModel(entry))
                 },
             )

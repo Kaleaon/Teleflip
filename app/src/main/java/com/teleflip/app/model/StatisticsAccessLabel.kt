@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup whose
  * statistics the user can view (375).
@@ -19,8 +21,13 @@ package com.teleflip.app.model
  */
 object StatisticsAccessLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canGetStatistics: Boolean): String? = if (canGetStatistics) " · can view statistics" else null
+    fun metaSuffix(canGetStatistics: Boolean): UiText? = if (canGetStatistics) UiText.resource(R.string.label_statistics_access_can_view_statistics) else null
 
     /** Spoken form for accessibility, or null when no access. */
-    fun contentDescription(canGetStatistics: Boolean): String? = if (canGetStatistics) "you can view statistics" else null
+    fun contentDescription(canGetStatistics: Boolean): UiText? =
+        if (canGetStatistics) {
+            UiText.resource(R.string.label_statistics_access_you_can_view_statistics)
+        } else {
+            null
+        }
 }

@@ -9,17 +9,17 @@ class SponsoredMessagesLabelTest {
     fun sponsoredShowsSuffixAndSpokenHint() {
         assertEquals(
             " · may show sponsored posts",
-            SponsoredMessagesLabel.metaSuffix(true),
+            SponsoredMessagesLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "may show sponsored posts",
-            SponsoredMessagesLabel.contentDescription(true),
+            SponsoredMessagesLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun notSponsoredOrUnknownRendersNothing() {
-        assertNull(SponsoredMessagesLabel.metaSuffix(false))
-        assertNull(SponsoredMessagesLabel.contentDescription(false))
+        assertNull(SponsoredMessagesLabel.metaSuffix(false).resolveForTest())
+        assertNull(SponsoredMessagesLabel.contentDescription(false).resolveForTest())
     }
 }

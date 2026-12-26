@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat verified by a
  * bot (slice 382). TdApi.UserFullInfo
@@ -20,8 +22,8 @@ package com.teleflip.app.model
  */
 object BotVerificationLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botVerified: Boolean): String? = if (botVerified) " · bot-verified" else null
+    fun metaSuffix(botVerified: Boolean): UiText? = if (botVerified) UiText.resource(R.string.label_bot_verification_bot_verified) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(botVerified: Boolean): String? = if (botVerified) "verified by a bot" else null
+    fun contentDescription(botVerified: Boolean): UiText? = if (botVerified) UiText.resource(R.string.label_bot_verification_verified_by_a_bot) else null
 }

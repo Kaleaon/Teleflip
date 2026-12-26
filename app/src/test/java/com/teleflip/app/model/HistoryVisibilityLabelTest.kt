@@ -7,13 +7,13 @@ import org.junit.Test
 class HistoryVisibilityLabelTest {
     @Test
     fun visibleShowsSuffixAndSpokenForm() {
-        assertEquals(" · history visible to new members", HistoryVisibilityLabel.metaSuffix(true))
-        assertEquals("history visible to new members", HistoryVisibilityLabel.contentDescription(true))
+        assertEquals(" · history visible to new members", HistoryVisibilityLabel.metaSuffix(true).resolveForTest())
+        assertEquals("history visible to new members", HistoryVisibilityLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun hiddenRendersNothing() {
-        assertNull(HistoryVisibilityLabel.metaSuffix(false))
-        assertNull(HistoryVisibilityLabel.contentDescription(false))
+        assertNull(HistoryVisibilityLabel.metaSuffix(false).resolveForTest())
+        assertNull(HistoryVisibilityLabel.contentDescription(false).resolveForTest())
     }
 }

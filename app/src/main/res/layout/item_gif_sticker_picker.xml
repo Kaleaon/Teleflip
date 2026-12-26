@@ -17,7 +17,7 @@
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:scaleType="centerInside"
-        android:contentDescription="Picker item thumbnail" />
+        android:contentDescription="@string/layout_item_gif_sticker_picker_picker_item_thumbnail" />
 
     <TextView
         android:id="@+id/tv_picker_emoji"

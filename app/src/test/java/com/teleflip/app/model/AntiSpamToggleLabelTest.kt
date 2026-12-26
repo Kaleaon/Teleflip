@@ -9,17 +9,17 @@ class AntiSpamToggleLabelTest {
     fun canToggleShowsSuffixAndSpokenHint() {
         assertEquals(
             " · can toggle anti-spam",
-            AntiSpamToggleLabel.metaSuffix(true),
+            AntiSpamToggleLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you can toggle aggressive anti-spam",
-            AntiSpamToggleLabel.contentDescription(true),
+            AntiSpamToggleLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun cannotToggleOrUnknownRendersNothing() {
-        assertNull(AntiSpamToggleLabel.metaSuffix(false))
-        assertNull(AntiSpamToggleLabel.contentDescription(false))
+        assertNull(AntiSpamToggleLabel.metaSuffix(false).resolveForTest())
+        assertNull(AntiSpamToggleLabel.contentDescription(false).resolveForTest())
     }
 }

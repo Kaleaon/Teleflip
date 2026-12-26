@@ -2,8 +2,10 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.mcp.VoskModelDownloader
 import com.teleflip.app.model.DictationEnginePolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.VoskModelPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,10 +56,10 @@ class VoiceModelSettings(
     private fun showDownloadConfirm() {
         val options =
             listOf(
-                MenuOption(1, "⬇ Download voice model (${DictationEnginePolicy.MODEL_SIZE_LABEL})") {
+                MenuOption(1, UiText.resource(R.string.menu_voice_model_settings_download_voice_model, DictationEnginePolicy.MODEL_SIZE_LABEL)) {
                     startDownload()
                 },
-                MenuOption(2, "← Back") {},
+                MenuOption(2, UiText.resource(R.string.menu_voice_model_settings_back)) {},
             )
         OptionsMenuDialog(activity, "🎙️ On-Device Voice Model", options).show()
     }
@@ -65,15 +67,15 @@ class VoiceModelSettings(
     private fun showReadyOptions() {
         val options =
             listOf(
-                MenuOption(1, "⬇ Re-download voice model (${DictationEnginePolicy.MODEL_SIZE_LABEL})") {
+                MenuOption(1, UiText.resource(R.string.menu_voice_model_settings_re_download_voice_model, DictationEnginePolicy.MODEL_SIZE_LABEL)) {
                     startDownload()
                 },
-                MenuOption(2, "🗑 Delete voice model (free storage)") {
+                MenuOption(2, UiText.resource(R.string.menu_voice_model_settings_delete_voice_model_free_storage)) {
                     VoskModelDownloader.deleteModel(activity.filesDir)
                     refreshLabel()
                     notify("Voice model deleted", false)
                 },
-                MenuOption(3, "← Back") {},
+                MenuOption(3, UiText.resource(R.string.menu_voice_model_settings_back)) {},
             )
         OptionsMenuDialog(activity, "🎙️ Voice Model Downloaded ✓", options).show()
     }

@@ -26,7 +26,7 @@
                 android:id="@+id/tv_reset_confirm_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Forgot Passcode?"
+                android:text="@string/layout_dialog_passcode_reset_confirm_forgot_passcode"
                 android:textColor="?attr/tfFocusGold"
                 android:textSize="15sp"
                 android:textStyle="bold"
@@ -42,7 +42,7 @@
                 android:id="@+id/tv_reset_confirm_message"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="To reset your passcode, you will need to log out and sign in again. All local passcode settings will be cleared."
+                android:text="@string/layout_dialog_passcode_reset_confirm_to_reset_your_passcode_you"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp" />
 

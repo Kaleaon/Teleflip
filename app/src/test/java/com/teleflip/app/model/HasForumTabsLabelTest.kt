@@ -9,17 +9,17 @@ class HasForumTabsLabelTest {
     fun forumTabsShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 forum tabs",
-            HasForumTabsLabel.metaSuffix(true),
+            HasForumTabsLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "forum tabs",
-            HasForumTabsLabel.contentDescription(true),
+            HasForumTabsLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(HasForumTabsLabel.metaSuffix(false))
-        assertNull(HasForumTabsLabel.contentDescription(false))
+        assertNull(HasForumTabsLabel.metaSuffix(false).resolveForTest())
+        assertNull(HasForumTabsLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -7,13 +7,13 @@ import org.junit.Test
 class AnimatedChatPhotoLabelTest {
     @Test
     fun animatedPhotoShowsSuffixAndSpokenForm() {
-        assertEquals(" · animated chat photo", AnimatedChatPhotoLabel.metaSuffix(true))
-        assertEquals("animated chat photo", AnimatedChatPhotoLabel.contentDescription(true))
+        assertEquals(" · animated chat photo", AnimatedChatPhotoLabel.metaSuffix(true).resolveForTest())
+        assertEquals("animated chat photo", AnimatedChatPhotoLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun stillOrUnknownPhotoRendersNothing() {
-        assertNull(AnimatedChatPhotoLabel.metaSuffix(false))
-        assertNull(AnimatedChatPhotoLabel.contentDescription(false))
+        assertNull(AnimatedChatPhotoLabel.metaSuffix(false).resolveForTest())
+        assertNull(AnimatedChatPhotoLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -7,16 +7,16 @@ import org.junit.Test
 class UnreadPollVotesLabelTest {
     @Test
     fun noUnreadVotesRendersNothing() {
-        assertNull(UnreadPollVotesLabel.metaSuffix(false))
-        assertNull(UnreadPollVotesLabel.contentDescription(false))
+        assertNull(UnreadPollVotesLabel.metaSuffix(false).resolveForTest())
+        assertNull(UnreadPollVotesLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun unreadVotesRenderInMetaAndSpokenForm() {
-        assertEquals(" · new poll votes", UnreadPollVotesLabel.metaSuffix(true))
+        assertEquals(" · new poll votes", UnreadPollVotesLabel.metaSuffix(true).resolveForTest())
         assertEquals(
             "new poll votes, unread",
-            UnreadPollVotesLabel.contentDescription(true),
+            UnreadPollVotesLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

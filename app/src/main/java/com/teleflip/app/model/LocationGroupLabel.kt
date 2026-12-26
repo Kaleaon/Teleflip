@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup tied to a
  * location. `TdApi.Supergroup.hasLocation`
@@ -10,12 +12,12 @@ package com.teleflip.app.model
  */
 object LocationGroupLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasLocation: Boolean): String? = if (hasLocation) " \u00b7 location group" else null
+    fun metaSuffix(hasLocation: Boolean): UiText? = if (hasLocation) UiText.resource(R.string.label_location_group_location_group) else null
 
     /** Spoken form for accessibility, or null when off. */
-    fun contentDescription(hasLocation: Boolean): String? =
+    fun contentDescription(hasLocation: Boolean): UiText? =
         if (hasLocation) {
-            "location group"
+            UiText.resource(R.string.label_location_group_location_group_2)
         } else {
             null
         }

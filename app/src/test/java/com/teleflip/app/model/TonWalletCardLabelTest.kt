@@ -7,19 +7,19 @@ import org.junit.Test
 class TonWalletCardLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(TonWalletCardLabel.metaSuffix(false))
-        assertNull(TonWalletCardLabel.contentDescription(false))
+        assertNull(TonWalletCardLabel.metaSuffix(false).resolveForTest())
+        assertNull(TonWalletCardLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · TON wallet card",
-            TonWalletCardLabel.metaSuffix(true),
+            TonWalletCardLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "TON wallet card",
-            TonWalletCardLabel.contentDescription(true),
+            TonWalletCardLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

@@ -9,17 +9,17 @@ class InfoLockedLabelTest {
     fun infoLockedAddsSuffixAndSpokenNote() {
         assertEquals(
             " · info locked",
-            InfoLockedLabel.metaSuffix(true),
+            InfoLockedLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you cannot change this group's name, photo or description",
-            InfoLockedLabel.contentDescription(true),
+            InfoLockedLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun infoEditableRendersNothing() {
-        assertNull(InfoLockedLabel.metaSuffix(false))
-        assertNull(InfoLockedLabel.contentDescription(false))
+        assertNull(InfoLockedLabel.metaSuffix(false).resolveForTest())
+        assertNull(InfoLockedLabel.contentDescription(false).resolveForTest())
     }
 }

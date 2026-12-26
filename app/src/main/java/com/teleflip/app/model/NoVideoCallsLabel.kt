@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who does not support
@@ -24,8 +26,8 @@ package com.teleflip.app.model
  */
 object NoVideoCallsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(noVideoCalls: Boolean): String? = if (noVideoCalls) " · no video calls" else null
+    fun metaSuffix(noVideoCalls: Boolean): UiText? = if (noVideoCalls) UiText.resource(R.string.label_no_video_calls_no_video_calls) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(noVideoCalls: Boolean): String? = if (noVideoCalls) "no video calls" else null
+    fun contentDescription(noVideoCalls: Boolean): UiText? = if (noVideoCalls) UiText.resource(R.string.label_no_video_calls_no_video_calls_2) else null
 }

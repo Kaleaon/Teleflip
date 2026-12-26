@@ -9,17 +9,17 @@ class LinkedChatLabelTest {
     fun linkedChatShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 linked discussion",
-            LinkedChatLabel.metaSuffix(true),
+            LinkedChatLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has a linked discussion chat",
-            LinkedChatLabel.contentDescription(true),
+            LinkedChatLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(LinkedChatLabel.metaSuffix(false))
-        assertNull(LinkedChatLabel.contentDescription(false))
+        assertNull(LinkedChatLabel.metaSuffix(false).resolveForTest())
+        assertNull(LinkedChatLabel.contentDescription(false).resolveForTest())
     }
 }

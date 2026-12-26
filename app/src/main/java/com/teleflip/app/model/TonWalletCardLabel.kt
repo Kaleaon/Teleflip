@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who has a TON wallet
@@ -21,8 +23,13 @@ package com.teleflip.app.model
  */
 object TonWalletCardLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasTonWalletCard: Boolean): String? = if (hasTonWalletCard) " · TON wallet card" else null
+    fun metaSuffix(hasTonWalletCard: Boolean): UiText? = if (hasTonWalletCard) UiText.resource(R.string.label_ton_wallet_card_ton_wallet_card) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasTonWalletCard: Boolean): String? = if (hasTonWalletCard) "TON wallet card" else null
+    fun contentDescription(hasTonWalletCard: Boolean): UiText? =
+        if (hasTonWalletCard) {
+            UiText.resource(R.string.label_ton_wallet_card_ton_wallet_card_2)
+        } else {
+            null
+        }
 }

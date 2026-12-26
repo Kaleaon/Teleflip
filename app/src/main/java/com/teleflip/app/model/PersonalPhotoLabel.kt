@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who has a personal photo
@@ -21,8 +23,8 @@ package com.teleflip.app.model
  */
 object PersonalPhotoLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasPersonalPhoto: Boolean): String? = if (hasPersonalPhoto) " · personal photo" else null
+    fun metaSuffix(hasPersonalPhoto: Boolean): UiText? = if (hasPersonalPhoto) UiText.resource(R.string.label_personal_photo_personal_photo) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasPersonalPhoto: Boolean): String? = if (hasPersonalPhoto) "personal photo" else null
+    fun contentDescription(hasPersonalPhoto: Boolean): UiText? = if (hasPersonalPhoto) UiText.resource(R.string.label_personal_photo_personal_photo_2) else null
 }

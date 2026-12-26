@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group where the signed-in
  * user may not add link previews.
@@ -15,12 +17,17 @@ package com.teleflip.app.model
  */
 object LinkPreviewsOffLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isLinkPreviewsOffGroup: Boolean): String? = if (isLinkPreviewsOffGroup) " · no link previews" else null
+    fun metaSuffix(isLinkPreviewsOffGroup: Boolean): UiText? =
+        if (isLinkPreviewsOffGroup) {
+            UiText.resource(R.string.label_link_previews_off_no_link_previews)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when previews are allowed. */
-    fun contentDescription(isLinkPreviewsOffGroup: Boolean): String? =
+    fun contentDescription(isLinkPreviewsOffGroup: Boolean): UiText? =
         if (isLinkPreviewsOffGroup) {
-            "link previews are turned off in this group"
+            UiText.resource(R.string.label_link_previews_off_link_previews_are_turned_off)
         } else {
             null
         }

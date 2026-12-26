@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat whose user is
  * not accessible. `TdApi.User.haveAccess` was
@@ -14,8 +16,13 @@ package com.teleflip.app.model
  */
 object UserAccessLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isInaccessibleUser: Boolean): String? = if (isInaccessibleUser) " · no access" else null
+    fun metaSuffix(isInaccessibleUser: Boolean): UiText? = if (isInaccessibleUser) UiText.resource(R.string.label_user_access_no_access) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(isInaccessibleUser: Boolean): String? = if (isInaccessibleUser) "user not accessible" else null
+    fun contentDescription(isInaccessibleUser: Boolean): UiText? =
+        if (isInaccessibleUser) {
+            UiText.resource(R.string.label_user_access_user_not_accessible)
+        } else {
+            null
+        }
 }

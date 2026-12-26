@@ -9,17 +9,17 @@ class TextOnlyGroupLabelTest {
     fun textOnlyAddsSuffixAndSpokenNote() {
         assertEquals(
             " · text-only",
-            TextOnlyGroupLabel.metaSuffix(true),
+            TextOnlyGroupLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "text-only group, cannot send media",
-            TextOnlyGroupLabel.contentDescription(true),
+            TextOnlyGroupLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun mediaAllowedRendersNothing() {
-        assertNull(TextOnlyGroupLabel.metaSuffix(false))
-        assertNull(TextOnlyGroupLabel.contentDescription(false))
+        assertNull(TextOnlyGroupLabel.metaSuffix(false).resolveForTest())
+        assertNull(TextOnlyGroupLabel.contentDescription(false).resolveForTest())
     }
 }

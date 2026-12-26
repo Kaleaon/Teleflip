@@ -9,17 +9,17 @@ class AdministeredDirectMessagesLabelTest {
     fun administeredGroupShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 admin direct messages",
-            AdministeredDirectMessagesLabel.metaSuffix(true),
+            AdministeredDirectMessagesLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "admin direct messages",
-            AdministeredDirectMessagesLabel.contentDescription(true),
+            AdministeredDirectMessagesLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(AdministeredDirectMessagesLabel.metaSuffix(false))
-        assertNull(AdministeredDirectMessagesLabel.contentDescription(false))
+        assertNull(AdministeredDirectMessagesLabel.metaSuffix(false).resolveForTest())
+        assertNull(AdministeredDirectMessagesLabel.contentDescription(false).resolveForTest())
     }
 }

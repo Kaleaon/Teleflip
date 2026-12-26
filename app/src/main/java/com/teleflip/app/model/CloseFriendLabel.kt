@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat whose user is
  * marked a close friend. `TdApi.User.isCloseFriend`
@@ -14,8 +16,8 @@ package com.teleflip.app.model
  */
 object CloseFriendLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isCloseFriend: Boolean): String? = if (isCloseFriend) " \u00b7 close friend" else null
+    fun metaSuffix(isCloseFriend: Boolean): UiText? = if (isCloseFriend) UiText.resource(R.string.label_close_friend_close_friend) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(isCloseFriend: Boolean): String? = if (isCloseFriend) "close friend" else null
+    fun contentDescription(isCloseFriend: Boolean): UiText? = if (isCloseFriend) UiText.resource(R.string.label_close_friend_close_friend_2) else null
 }

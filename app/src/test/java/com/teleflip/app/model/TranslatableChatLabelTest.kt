@@ -7,16 +7,16 @@ import org.junit.Test
 class TranslatableChatLabelTest {
     @Test
     fun plainChatRendersNothing() {
-        assertNull(TranslatableChatLabel.metaSuffix(false))
-        assertNull(TranslatableChatLabel.contentDescription(false))
+        assertNull(TranslatableChatLabel.metaSuffix(false).resolveForTest())
+        assertNull(TranslatableChatLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun translatableChatRendersSuffixAndSpokenForm() {
-        assertEquals(" · translatable", TranslatableChatLabel.metaSuffix(true))
+        assertEquals(" · translatable", TranslatableChatLabel.metaSuffix(true).resolveForTest())
         assertEquals(
             "translatable",
-            TranslatableChatLabel.contentDescription(true),
+            TranslatableChatLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

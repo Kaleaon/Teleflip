@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner where a phone-number
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object PhonePrivacyExceptionLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(phonePrivacyException: Boolean): String? = if (phonePrivacyException) " · phone privacy exception needed" else null
+    fun metaSuffix(phonePrivacyException: Boolean): UiText? =
+        if (phonePrivacyException) {
+            UiText.resource(R.string.label_phone_privacy_exception_phone_privacy_exception_needed)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(phonePrivacyException: Boolean): String? = if (phonePrivacyException) "a phone number privacy exception is needed" else null
+    fun contentDescription(phonePrivacyException: Boolean): UiText? =
+        if (phonePrivacyException) {
+            UiText.resource(R.string.label_phone_privacy_exception_a_phone_number_privacy_exception)
+        } else {
+            null
+        }
 }

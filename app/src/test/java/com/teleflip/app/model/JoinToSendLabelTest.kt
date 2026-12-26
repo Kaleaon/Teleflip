@@ -9,17 +9,17 @@ class JoinToSendLabelTest {
     fun joinToSendShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 join to send",
-            JoinToSendLabel.metaSuffix(true),
+            JoinToSendLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you must join before sending messages",
-            JoinToSendLabel.contentDescription(true),
+            JoinToSendLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(JoinToSendLabel.metaSuffix(false))
-        assertNull(JoinToSendLabel.contentDescription(false))
+        assertNull(JoinToSendLabel.metaSuffix(false).resolveForTest())
+        assertNull(JoinToSendLabel.contentDescription(false).resolveForTest())
     }
 }

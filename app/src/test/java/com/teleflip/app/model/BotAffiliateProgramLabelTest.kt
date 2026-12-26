@@ -7,13 +7,13 @@ import org.junit.Test
 class BotAffiliateProgramLabelTest {
     @Test
     fun hasAffiliateProgramShowsSuffixAndSpokenHint() {
-        assertEquals(" · bot has affiliate program", BotAffiliateProgramLabel.metaSuffix(true))
-        assertEquals("bot has affiliate program", BotAffiliateProgramLabel.contentDescription(true))
+        assertEquals(" · bot has affiliate program", BotAffiliateProgramLabel.metaSuffix(true).resolveForTest())
+        assertEquals("bot has affiliate program", BotAffiliateProgramLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrOrdinaryBotRendersNothing() {
-        assertNull(BotAffiliateProgramLabel.metaSuffix(false))
-        assertNull(BotAffiliateProgramLabel.contentDescription(false))
+        assertNull(BotAffiliateProgramLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotAffiliateProgramLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import com.teleflip.app.R
 import com.teleflip.app.model.PaidMessagePolicy
 import java.util.EnumSet
 import java.util.Locale
@@ -296,7 +297,7 @@ class ConversationBannerCoordinator(
         val counter = views.tvTopBannerCounter()
         if (showCounter) {
             val idx = ordered.indexOf(shown).coerceAtLeast(0)
-            counter?.text = "${idx + 1}/${ordered.size}"
+            counter?.let { it.text = it.context.getString(R.string.ui_conversationbannercoordinator_text, idx + 1, ordered.size) }
             counter?.contentDescription = "Notice ${idx + 1} of ${ordered.size}. Use Left or Right to switch."
             counter?.visibility = View.VISIBLE
         } else {

@@ -9,17 +9,17 @@ class HasDirectMessagesLabelTest {
     fun hasDirectMessagesShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 has direct messages",
-            HasDirectMessagesLabel.metaSuffix(true),
+            HasDirectMessagesLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has direct messages",
-            HasDirectMessagesLabel.contentDescription(true),
+            HasDirectMessagesLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(HasDirectMessagesLabel.metaSuffix(false))
-        assertNull(HasDirectMessagesLabel.contentDescription(false))
+        assertNull(HasDirectMessagesLabel.metaSuffix(false).resolveForTest())
+        assertNull(HasDirectMessagesLabel.contentDescription(false).resolveForTest())
     }
 }

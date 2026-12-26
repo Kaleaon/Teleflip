@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat whose photo
  * is animated (slice 448).
@@ -22,8 +24,18 @@ package com.teleflip.app.model
  */
 object AnimatedChatPhotoLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasAnimatedChatPhoto: Boolean): String? = if (hasAnimatedChatPhoto) " · animated chat photo" else null
+    fun metaSuffix(hasAnimatedChatPhoto: Boolean): UiText? =
+        if (hasAnimatedChatPhoto) {
+            UiText.resource(R.string.label_animated_chat_photo_animated_chat_photo)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(hasAnimatedChatPhoto: Boolean): String? = if (hasAnimatedChatPhoto) "animated chat photo" else null
+    fun contentDescription(hasAnimatedChatPhoto: Boolean): UiText? =
+        if (hasAnimatedChatPhoto) {
+            UiText.resource(R.string.label_animated_chat_photo_animated_chat_photo_2)
+        } else {
+            null
+        }
 }

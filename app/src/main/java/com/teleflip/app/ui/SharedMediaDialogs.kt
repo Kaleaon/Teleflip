@@ -3,9 +3,11 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SharedMediaPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 
@@ -131,7 +133,7 @@ class SharedMediaDialogs(
                     activity,
                     "Actions",
                     listOf(
-                        MenuOption(1, "Jump to message in chat") {
+                        MenuOption(1, UiText.resource(R.string.menu_shared_media_dialogs_jump_to_message_in_chat)) {
                             viewer?.dismiss()
                             onJumpToMessage(chatId, active.id)
                         },

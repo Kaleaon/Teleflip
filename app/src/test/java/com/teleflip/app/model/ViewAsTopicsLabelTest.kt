@@ -7,16 +7,16 @@ import org.junit.Test
 class ViewAsTopicsLabelTest {
     @Test
     fun plainChatRendersNothing() {
-        assertNull(ViewAsTopicsLabel.metaSuffix(false))
-        assertNull(ViewAsTopicsLabel.contentDescription(false))
+        assertNull(ViewAsTopicsLabel.metaSuffix(false).resolveForTest())
+        assertNull(ViewAsTopicsLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun topicsChatRendersSuffixAndSpokenForm() {
-        assertEquals(" · topics", ViewAsTopicsLabel.metaSuffix(true))
+        assertEquals(" · topics", ViewAsTopicsLabel.metaSuffix(true).resolveForTest())
         assertEquals(
             "viewed as topics",
-            ViewAsTopicsLabel.contentDescription(true),
+            ViewAsTopicsLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

@@ -29,7 +29,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="🌐 Proxy Server Settings"
+                    android:text="@string/layout_dialog_proxy_settings_proxy_server_settings"
                     android:textColor="?attr/tfFocusGold"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -56,7 +56,7 @@
                 android:id="@+id/tv_proxy_active_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Status: Proxy Disabled"
+                android:text="@string/layout_dialog_proxy_settings_status_proxy_disabled"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp"
                 android:layout_marginBottom="8dp" />
@@ -65,7 +65,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Proxy Type:"
+                android:text="@string/layout_dialog_proxy_settings_proxy_type"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -84,7 +84,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:text="SOCKS5"
+                    android:text="@string/layout_dialog_proxy_settings_socks5"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_button_selector"
@@ -100,7 +100,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:text="MTProto"
+                    android:text="@string/layout_dialog_proxy_settings_mtproto"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_item_selector"
@@ -120,8 +120,8 @@
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/btn_proxy_type_socks5"
                 android:nextFocusDown="@+id/liv_proxy_port"
-                app:inputLabel="Server Host / IP:"
-                app:inputHint="e.g. 192.168.1.1 or proxy.com"
+                app:inputLabel="@string/layout_dialog_proxy_settings_server_host_ip"
+                app:inputHint="@string/layout_dialog_proxy_settings_e_g_192_168_1"
                 app:inputType="text"
                 app:inputSingleLine="true" />
 
@@ -133,8 +133,8 @@
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/liv_proxy_server"
                 android:nextFocusDown="@+id/liv_proxy_username"
-                app:inputLabel="Port:"
-                app:inputHint="1080"
+                app:inputLabel="@string/layout_dialog_proxy_settings_port"
+                app:inputHint="@string/layout_dialog_proxy_settings_1080"
                 app:inputType="number"
                 app:inputSingleLine="true" />
 
@@ -152,8 +152,8 @@
                     android:layout_marginBottom="8dp"
                     android:nextFocusUp="@+id/liv_proxy_port"
                     android:nextFocusDown="@+id/liv_proxy_password"
-                    app:inputLabel="Username (Optional):"
-                    app:inputHint="Username"
+                    app:inputLabel="@string/layout_dialog_proxy_settings_username_optional"
+                    app:inputHint="@string/layout_dialog_proxy_settings_username"
                     app:inputType="text"
                     app:inputSingleLine="true" />
 
@@ -164,8 +164,8 @@
                     android:layout_marginBottom="8dp"
                     android:nextFocusUp="@+id/liv_proxy_username"
                     android:nextFocusDown="@+id/btn_proxy_save_enable"
-                    app:inputLabel="Password (Optional):"
-                    app:inputHint="Password"
+                    app:inputLabel="@string/layout_dialog_proxy_settings_password_optional"
+                    app:inputHint="@string/layout_dialog_proxy_settings_password"
                     app:inputType="password"
                     app:inputSingleLine="true" />
 
@@ -186,8 +186,8 @@
                     android:layout_marginBottom="8dp"
                     android:nextFocusUp="@+id/liv_proxy_port"
                     android:nextFocusDown="@+id/btn_proxy_save_enable"
-                    app:inputLabel="MTProto Secret:"
-                    app:inputHint="e.g. ee123456789012345678901234567890"
+                    app:inputLabel="@string/layout_dialog_proxy_settings_mtproto_secret"
+                    app:inputHint="@string/layout_dialog_proxy_settings_e_g_ee123456789012345678901234567890"
                     app:inputType="text"
                     app:inputSingleLine="true" />
 
@@ -199,7 +199,7 @@
                 style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="⚡ Save &amp; Enable Proxy"
+                android:text="@string/layout_dialog_proxy_settings_save_enable_proxy"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:textStyle="bold"
@@ -215,7 +215,7 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="🚫 Disable Proxy"
+                android:text="@string/layout_dialog_proxy_settings_disable_proxy"
                 android:textColor="?attr/tfTextError"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"
@@ -230,7 +230,7 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="🔄 Auto Failover: Enabled"
+                android:text="@string/layout_dialog_proxy_settings_auto_failover_enabled"
                 android:textColor="?attr/tfFocusGold"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"
@@ -244,7 +244,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Configured Proxy Servers:"
+                android:text="@string/layout_dialog_proxy_settings_configured_proxy_servers"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -263,7 +263,7 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Close"
+                android:text="@string/layout_dialog_proxy_settings_close"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"

@@ -7,19 +7,19 @@ import org.junit.Test
 class PersonalPhotoLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(PersonalPhotoLabel.metaSuffix(false))
-        assertNull(PersonalPhotoLabel.contentDescription(false))
+        assertNull(PersonalPhotoLabel.metaSuffix(false).resolveForTest())
+        assertNull(PersonalPhotoLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · personal photo",
-            PersonalPhotoLabel.metaSuffix(true),
+            PersonalPhotoLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "personal photo",
-            PersonalPhotoLabel.contentDescription(true),
+            PersonalPhotoLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

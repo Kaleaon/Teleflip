@@ -7,13 +7,13 @@ import org.junit.Test
 class BotRevenueStatisticsLabelTest {
     @Test
     fun botWithRevenueStatisticsShowsSuffixAndSpokenForm() {
-        assertEquals(" · bot revenue statistics available", BotRevenueStatisticsLabel.metaSuffix(true))
-        assertEquals("bot revenue statistics available", BotRevenueStatisticsLabel.contentDescription(true))
+        assertEquals(" · bot revenue statistics available", BotRevenueStatisticsLabel.metaSuffix(true).resolveForTest())
+        assertEquals("bot revenue statistics available", BotRevenueStatisticsLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrNoAccessRendersNothing() {
-        assertNull(BotRevenueStatisticsLabel.metaSuffix(false))
-        assertNull(BotRevenueStatisticsLabel.contentDescription(false))
+        assertNull(BotRevenueStatisticsLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotRevenueStatisticsLabel.contentDescription(false).resolveForTest())
     }
 }

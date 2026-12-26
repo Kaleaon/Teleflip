@@ -7,13 +7,13 @@ import org.junit.Test
 class BotMenuButtonLabelTest {
     @Test
     fun hasMenuButtonShowsSuffixAndSpokenHint() {
-        assertEquals(" · bot has menu button", BotMenuButtonLabel.metaSuffix(true))
-        assertEquals("bot has menu button", BotMenuButtonLabel.contentDescription(true))
+        assertEquals(" · bot has menu button", BotMenuButtonLabel.metaSuffix(true).resolveForTest())
+        assertEquals("bot has menu button", BotMenuButtonLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrOrdinaryBotRendersNothing() {
-        assertNull(BotMenuButtonLabel.metaSuffix(false))
-        assertNull(BotMenuButtonLabel.contentDescription(false))
+        assertNull(BotMenuButtonLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotMenuButtonLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a user you have a
  * private note on (slice 467).
@@ -19,8 +21,8 @@ package com.teleflip.app.model
  */
 object UserNoteLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasUserNote: Boolean): String? = if (hasUserNote) " · you have a note" else null
+    fun metaSuffix(hasUserNote: Boolean): UiText? = if (hasUserNote) UiText.resource(R.string.label_user_note_you_have_a_note) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(hasUserNote: Boolean): String? = if (hasUserNote) "you have a note on this contact" else null
+    fun contentDescription(hasUserNote: Boolean): UiText? = if (hasUserNote) UiText.resource(R.string.label_user_note_you_have_a_note_on) else null
 }

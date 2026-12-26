@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat whose photo
  * the current user set for the contact
@@ -25,8 +27,8 @@ package com.teleflip.app.model
  */
 object ContactPhotoSetByYouLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(photoByYou: Boolean): String? = if (photoByYou) " · photo set by you" else null
+    fun metaSuffix(photoByYou: Boolean): UiText? = if (photoByYou) UiText.resource(R.string.label_contact_photo_set_by_you_photo_set_by_you) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(photoByYou: Boolean): String? = if (photoByYou) "photo set by you" else null
+    fun contentDescription(photoByYou: Boolean): UiText? = if (photoByYou) UiText.resource(R.string.label_contact_photo_set_by_you_photo_set_by_you_2) else null
 }

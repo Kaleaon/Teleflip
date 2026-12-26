@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat whose user
  * restricts new chats from non-contacts.
@@ -15,8 +17,18 @@ package com.teleflip.app.model
  */
 object RestrictsNewChatsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(restrictsNewChats: Boolean): String? = if (restrictsNewChats) " · restricts new chats" else null
+    fun metaSuffix(restrictsNewChats: Boolean): UiText? =
+        if (restrictsNewChats) {
+            UiText.resource(R.string.label_restricts_new_chats_restricts_new_chats)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(restrictsNewChats: Boolean): String? = if (restrictsNewChats) "restricts new chats" else null
+    fun contentDescription(restrictsNewChats: Boolean): UiText? =
+        if (restrictsNewChats) {
+            UiText.resource(R.string.label_restricts_new_chats_restricts_new_chats_2)
+        } else {
+            null
+        }
 }

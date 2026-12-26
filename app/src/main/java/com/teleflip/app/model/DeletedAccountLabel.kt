@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat whose user
  * is a deleted account. `TdApi.User.type`
@@ -11,8 +13,13 @@ package com.teleflip.app.model
  */
 object DeletedAccountLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isDeletedAccount: Boolean): String? = if (isDeletedAccount) " · deleted account" else null
+    fun metaSuffix(isDeletedAccount: Boolean): UiText? = if (isDeletedAccount) UiText.resource(R.string.label_deleted_account_deleted_account) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(isDeletedAccount: Boolean): String? = if (isDeletedAccount) "deleted account" else null
+    fun contentDescription(isDeletedAccount: Boolean): UiText? =
+        if (isDeletedAccount) {
+            UiText.resource(R.string.label_deleted_account_deleted_account_2)
+        } else {
+            null
+        }
 }

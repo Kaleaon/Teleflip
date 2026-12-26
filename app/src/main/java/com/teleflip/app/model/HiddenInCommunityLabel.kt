@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat hidden inside
  * its community (slice 484).
@@ -17,8 +19,18 @@ package com.teleflip.app.model
  */
 object HiddenInCommunityLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isHiddenInCommunity: Boolean): String? = if (isHiddenInCommunity) " · hidden in community" else null
+    fun metaSuffix(isHiddenInCommunity: Boolean): UiText? =
+        if (isHiddenInCommunity) {
+            UiText.resource(R.string.label_hidden_in_community_hidden_in_community)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when absent. */
-    fun contentDescription(isHiddenInCommunity: Boolean): String? = if (isHiddenInCommunity) "hidden in community" else null
+    fun contentDescription(isHiddenInCommunity: Boolean): UiText? =
+        if (isHiddenInCommunity) {
+            UiText.resource(R.string.label_hidden_in_community_hidden_in_community_2)
+        } else {
+            null
+        }
 }

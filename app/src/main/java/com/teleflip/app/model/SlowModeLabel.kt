@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup enforcing
  * slow mode.
@@ -11,8 +13,8 @@ package com.teleflip.app.model
  */
 object SlowModeLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isSlowModeEnabled: Boolean): String? = if (isSlowModeEnabled) " \u00b7 slow mode" else null
+    fun metaSuffix(isSlowModeEnabled: Boolean): UiText? = if (isSlowModeEnabled) UiText.resource(R.string.label_slow_mode_slow_mode) else null
 
     /** Spoken form for accessibility, or null when off. */
-    fun contentDescription(isSlowModeEnabled: Boolean): String? = if (isSlowModeEnabled) "slow mode on" else null
+    fun contentDescription(isSlowModeEnabled: Boolean): UiText? = if (isSlowModeEnabled) UiText.resource(R.string.label_slow_mode_slow_mode_on) else null
 }

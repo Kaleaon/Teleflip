@@ -7,16 +7,16 @@ import org.junit.Test
 class ScheduledMessagesLabelTest {
     @Test
     fun noScheduledMessagesRendersNothing() {
-        assertNull(ScheduledMessagesLabel.metaSuffix(false))
-        assertNull(ScheduledMessagesLabel.contentDescription(false))
+        assertNull(ScheduledMessagesLabel.metaSuffix(false).resolveForTest())
+        assertNull(ScheduledMessagesLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun scheduledMessagesRenderSuffixAndSpokenForm() {
-        assertEquals(" · scheduled", ScheduledMessagesLabel.metaSuffix(true))
+        assertEquals(" · scheduled", ScheduledMessagesLabel.metaSuffix(true).resolveForTest())
         assertEquals(
             "has scheduled messages",
-            ScheduledMessagesLabel.contentDescription(true),
+            ScheduledMessagesLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

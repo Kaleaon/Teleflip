@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat holding a
  * revenue balance (slice 489).
@@ -18,8 +20,13 @@ package com.teleflip.app.model
  */
 object RevenueBalanceLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasRevenueBalance: Boolean): String? = if (hasRevenueBalance) " · revenue balance" else null
+    fun metaSuffix(hasRevenueBalance: Boolean): UiText? = if (hasRevenueBalance) UiText.resource(R.string.label_revenue_balance_revenue_balance) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasRevenueBalance: Boolean): String? = if (hasRevenueBalance) "this chat has a revenue balance" else null
+    fun contentDescription(hasRevenueBalance: Boolean): UiText? =
+        if (hasRevenueBalance) {
+            UiText.resource(R.string.label_revenue_balance_this_chat_has_a_revenue)
+        } else {
+            null
+        }
 }

@@ -9,17 +9,17 @@ class AttachmentMenuLabelTest {
     fun attachmentMenuBotShowsSuffixAndSpokenHint() {
         assertEquals(
             " · attachment menu",
-            AttachmentMenuLabel.metaSuffix(addedToAttachmentMenu = true),
+            AttachmentMenuLabel.metaSuffix(addedToAttachmentMenu = true).resolveForTest(),
         )
         assertEquals(
             "added to attachment menu",
-            AttachmentMenuLabel.contentDescription(addedToAttachmentMenu = true),
+            AttachmentMenuLabel.contentDescription(addedToAttachmentMenu = true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryUserStaysSilent() {
-        assertNull(AttachmentMenuLabel.metaSuffix(addedToAttachmentMenu = false))
-        assertNull(AttachmentMenuLabel.contentDescription(addedToAttachmentMenu = false))
+        assertNull(AttachmentMenuLabel.metaSuffix(addedToAttachmentMenu = false).resolveForTest())
+        assertNull(AttachmentMenuLabel.contentDescription(addedToAttachmentMenu = false).resolveForTest())
     }
 }

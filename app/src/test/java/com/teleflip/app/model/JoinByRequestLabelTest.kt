@@ -9,17 +9,17 @@ class JoinByRequestLabelTest {
     fun joinByRequestShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 join by request",
-            JoinByRequestLabel.metaSuffix(true),
+            JoinByRequestLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "joining needs admin approval",
-            JoinByRequestLabel.contentDescription(true),
+            JoinByRequestLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(JoinByRequestLabel.metaSuffix(false))
-        assertNull(JoinByRequestLabel.contentDescription(false))
+        assertNull(JoinByRequestLabel.metaSuffix(false).resolveForTest())
+        assertNull(JoinByRequestLabel.contentDescription(false).resolveForTest())
     }
 }

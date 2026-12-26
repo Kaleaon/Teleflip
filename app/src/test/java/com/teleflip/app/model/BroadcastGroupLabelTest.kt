@@ -9,17 +9,17 @@ class BroadcastGroupLabelTest {
     fun broadcastGroupShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 broadcast group",
-            BroadcastGroupLabel.metaSuffix(true),
+            BroadcastGroupLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "broadcast group",
-            BroadcastGroupLabel.contentDescription(true),
+            BroadcastGroupLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(BroadcastGroupLabel.metaSuffix(false))
-        assertNull(BroadcastGroupLabel.contentDescription(false))
+        assertNull(BroadcastGroupLabel.metaSuffix(false).resolveForTest())
+        assertNull(BroadcastGroupLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that may set a
  * custom verification description (slice
@@ -21,8 +23,18 @@ package com.teleflip.app.model
  */
 object BotVerifyDescriptionLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canSetDescription: Boolean): String? = if (canSetDescription) " \u00b7 bot can set verification description" else null
+    fun metaSuffix(canSetDescription: Boolean): UiText? =
+        if (canSetDescription) {
+            UiText.resource(R.string.label_bot_verify_description_bot_can_set_verification_description)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when not allowed. */
-    fun contentDescription(canSetDescription: Boolean): String? = if (canSetDescription) "bot can set verification description" else null
+    fun contentDescription(canSetDescription: Boolean): UiText? =
+        if (canSetDescription) {
+            UiText.resource(R.string.label_bot_verify_description_bot_can_set_verification_description_2)
+        } else {
+            null
+        }
 }

@@ -7,19 +7,19 @@ import org.junit.Test
 class ReplyKeyboardLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(ReplyKeyboardLabel.metaSuffix(false))
-        assertNull(ReplyKeyboardLabel.contentDescription(false))
+        assertNull(ReplyKeyboardLabel.metaSuffix(false).resolveForTest())
+        assertNull(ReplyKeyboardLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · reply keyboard",
-            ReplyKeyboardLabel.metaSuffix(true),
+            ReplyKeyboardLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has reply keyboard",
-            ReplyKeyboardLabel.contentDescription(true),
+            ReplyKeyboardLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

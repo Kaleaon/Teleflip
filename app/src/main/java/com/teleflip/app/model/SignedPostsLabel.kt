@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a channel/group whose posts
  * are signed with the sender's name.
@@ -10,12 +12,12 @@ package com.teleflip.app.model
  */
 object SignedPostsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(signMessages: Boolean): String? = if (signMessages) " \u00b7 signed posts" else null
+    fun metaSuffix(signMessages: Boolean): UiText? = if (signMessages) UiText.resource(R.string.label_signed_posts_signed_posts) else null
 
     /** Spoken form for accessibility, or null when off. */
-    fun contentDescription(signMessages: Boolean): String? =
+    fun contentDescription(signMessages: Boolean): UiText? =
         if (signMessages) {
-            "signed posts"
+            UiText.resource(R.string.label_signed_posts_signed_posts_2)
         } else {
             null
         }

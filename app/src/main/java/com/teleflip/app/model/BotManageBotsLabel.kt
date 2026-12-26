@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that can manage other
  * bots (slice 417). TdApi.UserTypeBot
@@ -19,8 +21,13 @@ package com.teleflip.app.model
  */
 object BotManageBotsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botCanManageBots: Boolean): String? = if (botCanManageBots) " · bot can manage bots" else null
+    fun metaSuffix(botCanManageBots: Boolean): UiText? = if (botCanManageBots) UiText.resource(R.string.label_bot_manage_bots_bot_can_manage_bots) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botCanManageBots: Boolean): String? = if (botCanManageBots) "bot can manage bots" else null
+    fun contentDescription(botCanManageBots: Boolean): UiText? =
+        if (botCanManageBots) {
+            UiText.resource(R.string.label_bot_manage_bots_bot_can_manage_bots_2)
+        } else {
+            null
+        }
 }

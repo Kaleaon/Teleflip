@@ -7,13 +7,13 @@ import org.junit.Test
 class ContactPhotoSetByYouLabelTest {
     @Test
     fun photoByYouShowsSuffixAndSpokenForm() {
-        assertEquals(" · photo set by you", ContactPhotoSetByYouLabel.metaSuffix(true))
-        assertEquals("photo set by you", ContactPhotoSetByYouLabel.contentDescription(true))
+        assertEquals(" · photo set by you", ContactPhotoSetByYouLabel.metaSuffix(true).resolveForTest())
+        assertEquals("photo set by you", ContactPhotoSetByYouLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun ownOrUnknownPhotoRendersNothing() {
-        assertNull(ContactPhotoSetByYouLabel.metaSuffix(false))
-        assertNull(ContactPhotoSetByYouLabel.contentDescription(false))
+        assertNull(ContactPhotoSetByYouLabel.metaSuffix(false).resolveForTest())
+        assertNull(ContactPhotoSetByYouLabel.contentDescription(false).resolveForTest())
     }
 }

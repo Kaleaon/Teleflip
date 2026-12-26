@@ -7,13 +7,13 @@ import org.junit.Test
 class BotDescriptionPhotoLabelTest {
     @Test
     fun botWithDescriptionPhotoShowsSuffixAndSpokenForm() {
-        assertEquals(" · bot has description photo", BotDescriptionPhotoLabel.metaSuffix(true))
-        assertEquals("bot has description photo", BotDescriptionPhotoLabel.contentDescription(true))
+        assertEquals(" · bot has description photo", BotDescriptionPhotoLabel.metaSuffix(true).resolveForTest())
+        assertEquals("bot has description photo", BotDescriptionPhotoLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrNoPhotoRendersNothing() {
-        assertNull(BotDescriptionPhotoLabel.metaSuffix(false))
-        assertNull(BotDescriptionPhotoLabel.contentDescription(false))
+        assertNull(BotDescriptionPhotoLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotDescriptionPhotoLabel.contentDescription(false).resolveForTest())
     }
 }

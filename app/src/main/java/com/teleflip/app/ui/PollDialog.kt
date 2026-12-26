@@ -353,7 +353,7 @@ class PollDialog(
             correctOptionIndex = 0
         }
         findViewById<Button>(R.id.btn_poll_correct_choice)?.text =
-            "Correct Answer: ${correctOptionIndex + 1}. ${opts[correctOptionIndex]}"
+            context.getString(R.string.ui_poll_correct_answer, correctOptionIndex + 1, opts[correctOptionIndex])
     }
 
     private fun updateStepViews() {
@@ -370,14 +370,14 @@ class PollDialog(
         if (currentStep == 1) {
             layoutStep1?.visibility = View.VISIBLE
             layoutStep2?.visibility = View.GONE
-            tvStepTitle?.text = "📊 Create Poll (Step 1/2)"
+            tvStepTitle?.setText(R.string.ui_polldialog_create_poll_step_1_2)
         } else {
             layoutStep1?.visibility = View.GONE
             layoutStep2?.visibility = View.VISIBLE
-            tvStepTitle?.text = "⚙️ Poll Settings (Step 2/2)"
+            tvStepTitle?.setText(R.string.ui_polldialog_poll_settings_step_2_2)
 
             val q = etQuestion?.text?.toString()?.trim().orEmpty()
-            tvQuestionSummary?.text = "Q: $q"
+            tvQuestionSummary?.let { it.text = it.context.getString(R.string.ui_polldialog_q, q) }
 
             updateCorrectChoiceButtonText()
 

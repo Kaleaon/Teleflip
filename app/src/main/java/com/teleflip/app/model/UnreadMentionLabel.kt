@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for an unread mention of the signed-in user.
  * TDLib carries it in `Message.containsUnreadMention`; it was
@@ -15,8 +17,13 @@ object UnreadMentionLabel {
      * " · @ mention" — or null when there is no unread
      * mention of the user in this message.
      */
-    fun metaSuffix(containsUnreadMention: Boolean): String? = if (containsUnreadMention) " · @ mention" else null
+    fun metaSuffix(containsUnreadMention: Boolean): UiText? = if (containsUnreadMention) UiText.resource(R.string.label_unread_mention_mention) else null
 
     /** Spoken form for accessibility, or null if no mention. */
-    fun contentDescription(containsUnreadMention: Boolean): String? = if (containsUnreadMention) "mentions you, unread" else null
+    fun contentDescription(containsUnreadMention: Boolean): UiText? =
+        if (containsUnreadMention) {
+            UiText.resource(R.string.label_unread_mention_mentions_you_unread)
+        } else {
+            null
+        }
 }

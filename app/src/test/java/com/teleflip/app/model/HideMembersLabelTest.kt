@@ -9,17 +9,17 @@ class HideMembersLabelTest {
     fun canHideShowsSuffixAndSpokenHint() {
         assertEquals(
             " · can hide members",
-            HideMembersLabel.metaSuffix(true),
+            HideMembersLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you can hide the member list",
-            HideMembersLabel.contentDescription(true),
+            HideMembersLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun cannotHideOrUnknownRendersNothing() {
-        assertNull(HideMembersLabel.metaSuffix(false))
-        assertNull(HideMembersLabel.contentDescription(false))
+        assertNull(HideMembersLabel.metaSuffix(false).resolveForTest())
+        assertNull(HideMembersLabel.contentDescription(false).resolveForTest())
     }
 }

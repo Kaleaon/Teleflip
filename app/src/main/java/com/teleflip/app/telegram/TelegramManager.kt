@@ -4445,7 +4445,7 @@ class TelegramManager(
         )
     }
 
-    private val messageExtractFlow = MessageExtractFlow()
+    private val messageExtractFlow = MessageExtractFlow(resolveText = { it.resolve(context) })
 
     private val mediaFileInfoFlow by lazy {
         MediaFileInfoFlow(

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that needs the user's
  * location to work (slice 415). TdApi.UserTypeBot
@@ -19,8 +21,13 @@ package com.teleflip.app.model
  */
 object BotLocationLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botNeedsLocation: Boolean): String? = if (botNeedsLocation) " · bot may ask for location" else null
+    fun metaSuffix(botNeedsLocation: Boolean): UiText? = if (botNeedsLocation) UiText.resource(R.string.label_bot_location_bot_may_ask_for_location) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botNeedsLocation: Boolean): String? = if (botNeedsLocation) "bot may ask for location" else null
+    fun contentDescription(botNeedsLocation: Boolean): UiText? =
+        if (botNeedsLocation) {
+            UiText.resource(R.string.label_bot_location_bot_may_ask_for_location_2)
+        } else {
+            null
+        }
 }

@@ -9,17 +9,17 @@ class SponsoredMessagesEnabledLabelTest {
     fun presentShowsSuffixAndSpokenHint() {
         assertEquals(
             " · sponsored messages on",
-            SponsoredMessagesEnabledLabel.metaSuffix(true),
+            SponsoredMessagesEnabledLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "sponsored messages enabled",
-            SponsoredMessagesEnabledLabel.contentDescription(true),
+            SponsoredMessagesEnabledLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noneOrUnknownRendersNothing() {
-        assertNull(SponsoredMessagesEnabledLabel.metaSuffix(false))
-        assertNull(SponsoredMessagesEnabledLabel.contentDescription(false))
+        assertNull(SponsoredMessagesEnabledLabel.metaSuffix(false).resolveForTest())
+        assertNull(SponsoredMessagesEnabledLabel.contentDescription(false).resolveForTest())
     }
 }

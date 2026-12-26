@@ -9,17 +9,17 @@ class PaidReactionEnableLabelTest {
     fun canEnableShowsSuffixAndSpokenHint() {
         assertEquals(
             " · can enable paid reactions",
-            PaidReactionEnableLabel.metaSuffix(true),
+            PaidReactionEnableLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you can enable paid reactions",
-            PaidReactionEnableLabel.contentDescription(true),
+            PaidReactionEnableLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noAccessOrUnknownRendersNothing() {
-        assertNull(PaidReactionEnableLabel.metaSuffix(false))
-        assertNull(PaidReactionEnableLabel.contentDescription(false))
+        assertNull(PaidReactionEnableLabel.metaSuffix(false).resolveForTest())
+        assertNull(PaidReactionEnableLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -9,17 +9,17 @@ class SignedPostsLabelTest {
     fun signedChannelShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 signed posts",
-            SignedPostsLabel.metaSuffix(true),
+            SignedPostsLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "signed posts",
-            SignedPostsLabel.contentDescription(true),
+            SignedPostsLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(SignedPostsLabel.metaSuffix(false))
-        assertNull(SignedPostsLabel.contentDescription(false))
+        assertNull(SignedPostsLabel.metaSuffix(false).resolveForTest())
+        assertNull(SignedPostsLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -7,19 +7,19 @@ import org.junit.Test
 class CustomEmojiStickerSetLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(CustomEmojiStickerSetLabel.metaSuffix(false))
-        assertNull(CustomEmojiStickerSetLabel.contentDescription(false))
+        assertNull(CustomEmojiStickerSetLabel.metaSuffix(false).resolveForTest())
+        assertNull(CustomEmojiStickerSetLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · custom emoji set",
-            CustomEmojiStickerSetLabel.metaSuffix(true),
+            CustomEmojiStickerSetLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has a custom emoji sticker set",
-            CustomEmojiStickerSetLabel.contentDescription(true),
+            CustomEmojiStickerSetLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

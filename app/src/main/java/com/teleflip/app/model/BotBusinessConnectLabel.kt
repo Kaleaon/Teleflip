@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that can connect to a
  * business account (slice 416). TdApi.UserTypeBot
@@ -19,8 +21,18 @@ package com.teleflip.app.model
  */
 object BotBusinessConnectLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botConnectsToBusiness: Boolean): String? = if (botConnectsToBusiness) " · bot can connect to business" else null
+    fun metaSuffix(botConnectsToBusiness: Boolean): UiText? =
+        if (botConnectsToBusiness) {
+            UiText.resource(R.string.label_bot_business_connect_bot_can_connect_to_business)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botConnectsToBusiness: Boolean): String? = if (botConnectsToBusiness) "bot can connect to business" else null
+    fun contentDescription(botConnectsToBusiness: Boolean): UiText? =
+        if (botConnectsToBusiness) {
+            UiText.resource(R.string.label_bot_business_connect_bot_can_connect_to_business_2)
+        } else {
+            null
+        }
 }

@@ -1,12 +1,14 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ForumTopicCreatePolicy
 import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicManagePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.ForumTopicMemory
 import com.teleflip.app.telegram.TelegramManager
 
@@ -113,7 +115,7 @@ class ForumTopicDialogs(
                 )
             }
             options.add(
-                MenuOption(options.size + 1, "➕ Create New Topic Thread") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_forum_topic_dialogs_create_new_topic_thread)) {
                     promptNewForumTopicName(chat)
                 },
             )
@@ -218,7 +220,7 @@ class ForumTopicDialogs(
             }
         OptionsMenuDialog(
             context = activity,
-            title = ForumTopicManagePolicy.topicActionsTitle(topic),
+            title = ForumTopicManagePolicy.topicActionsTitle(topic).resolve(activity),
             options = options,
             onCancel = { showManageTopicsPicker(chat, topics) },
         ).show()

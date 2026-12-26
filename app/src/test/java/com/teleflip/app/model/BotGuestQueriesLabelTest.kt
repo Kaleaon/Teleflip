@@ -7,13 +7,13 @@ import org.junit.Test
 class BotGuestQueriesLabelTest {
     @Test
     fun guestQueriesBotShowsSuffixAndSpokenHint() {
-        assertEquals(" · guest queries", BotGuestQueriesLabel.metaSuffix(true))
-        assertEquals("guest queries", BotGuestQueriesLabel.contentDescription(true))
+        assertEquals(" · guest queries", BotGuestQueriesLabel.metaSuffix(true).resolveForTest())
+        assertEquals("guest queries", BotGuestQueriesLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrOrdinaryBotRendersNothing() {
-        assertNull(BotGuestQueriesLabel.metaSuffix(false))
-        assertNull(BotGuestQueriesLabel.contentDescription(false))
+        assertNull(BotGuestQueriesLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotGuestQueriesLabel.contentDescription(false).resolveForTest())
     }
 }

@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.content.Intent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.model.ChatMediaPlaylistPolicy
 import com.teleflip.app.model.ChatModel
@@ -15,6 +16,7 @@ import com.teleflip.app.model.PollAddOptionPolicy
 import com.teleflip.app.model.PollDeleteOptionPolicy
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PollOptionOrderPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.update.SystemUpdateInstaller
 import com.teleflip.app.update.unknownAppSourcesIntent
@@ -234,7 +236,7 @@ class MediaMessageActions(
             options.add(
                 MenuOption(
                     id = options.size + 1,
-                    title = "+ Add Task",
+                    title = UiText.resource(R.string.menu_media_message_actions_add_task),
                     centerSoftkeyLabel = "Add",
                 ) {
                     showAddChecklistTaskDialog(msg)
@@ -293,7 +295,7 @@ class MediaMessageActions(
         msg.pollOptions.forEachIndexed { idx, opt ->
             val mark = if (opt.isChosen) "✓ " else ""
             options.add(
-                MenuOption(idx + 1, "${mark}Vote: ${opt.text} (${opt.votePercentage}%)") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_media_message_actions_vote, mark, opt.text, opt.votePercentage)) {
                     telegramManager.votePoll(msg.chatId, msg.id, PollOptionOrderPolicy.optionId(opt, idx))
                     notify("Voted for '${opt.text}'", false)
                 },
@@ -312,7 +314,7 @@ class MediaMessageActions(
         msg.pollOptions.forEachIndexed { idx, opt ->
             val mark = if (idx in selectedIndices) "☑ " else "☐ "
             options.add(
-                MenuOption(idx + 1, "${mark}${opt.text} (${opt.votePercentage}%)") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_media_message_actions_option, mark, opt.text, opt.votePercentage)) {
                     if (!selectedIndices.remove(idx)) {
                         selectedIndices.add(idx)
                     }
@@ -322,7 +324,7 @@ class MediaMessageActions(
         }
         val submitIdx = options.size
         options.add(
-            MenuOption(submitIdx + 1, "✓ Submit Vote (${selectedIndices.size} selected)") {
+            MenuOption(submitIdx + 1, UiText.resource(R.string.menu_media_message_actions_submit_vote_selected, selectedIndices.size)) {
                 if (selectedIndices.isEmpty()) {
                     notify("Select at least one option", false)
                     showMultiChoicePollMenu(msg, selectedIndices, initialPage = submitIdx / POLL_MENU_PAGE_SIZE)
@@ -343,7 +345,7 @@ class MediaMessageActions(
     ) {
         if (!msg.pollIsQuiz && msg.pollOptions.any { it.isChosen }) {
             options.add(
-                MenuOption(options.size + 1, "↩ Retract Vote") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_retract_vote)) {
                     telegramManager.retractPollVote(msg.chatId, msg.id)
                     notify("Vote retracted", false)
                 },
@@ -351,14 +353,14 @@ class MediaMessageActions(
         }
         if (!msg.pollIsAnonymous) {
             options.add(
-                MenuOption(options.size + 1, "👥 View Voters") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_view_voters)) {
                     showPollVotersOptionMenu(msg)
                 },
             )
         }
         if (PollAddOptionPolicy.canOffer(msg.pollIsQuiz, msg.pollIsClosed, msg.pollCanAddOption)) {
             options.add(
-                MenuOption(options.size + 1, "➕ Add Option") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_add_option)) {
                     showAddPollOptionDialog(msg)
                 },
             )
@@ -372,14 +374,14 @@ class MediaMessageActions(
             )
         if (deletable.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "🗑 Delete My Option") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_delete_my_option)) {
                     showDeletePollOptionMenu(msg, deletable)
                 },
             )
         }
         if (msg.isOutbound) {
             options.add(
-                MenuOption(options.size + 1, "🛑 Close / Stop Poll") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_close_stop_poll)) {
                     telegramManager.stopPoll(msg.chatId, msg.id)
                     notify("Poll closed", false)
                 },
@@ -419,7 +421,7 @@ class MediaMessageActions(
     ) {
         val options =
             deletable.mapIndexed { idx, opt ->
-                MenuOption(idx + 1, "🗑 ${opt.text}") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_media_message_actions_option_2, opt.text)) {
                     confirmDeletePollOption(msg, opt)
                 }
             }
@@ -432,7 +434,7 @@ class MediaMessageActions(
     ) {
         val options =
             listOf(
-                MenuOption(1, "🗑 Delete '${option.text}'") {
+                MenuOption(1, UiText.resource(R.string.menu_media_message_actions_delete, option.text)) {
                     activity.lifecycleScope.launch {
                         val result = telegramManager.deletePollOption(msg.chatId, msg.id, option.id)
                         if (activity.isFinishing || activity.isDestroyed) return@launch
@@ -443,7 +445,7 @@ class MediaMessageActions(
                             }
                     }
                 },
-                MenuOption(2, "Cancel") {},
+                MenuOption(2, UiText.resource(R.string.menu_media_message_actions_cancel)) {},
             )
         showOptionsDialog("Delete this option?", options, 0)
     }
@@ -456,7 +458,7 @@ class MediaMessageActions(
         val options =
             msg.pollOptions.mapIndexed { idx, opt ->
                 val countLabel = if (opt.voterCount == 1) "1 voter" else "${opt.voterCount} voters"
-                MenuOption(idx + 1, "👥 ${opt.text} ($countLabel)") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_media_message_actions_option_3, opt.text, countLabel)) {
                     loadAndShowOptionVoters(msg, PollOptionOrderPolicy.optionId(opt, idx), opt)
                 }
             }

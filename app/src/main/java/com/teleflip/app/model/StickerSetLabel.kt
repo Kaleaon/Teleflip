@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup whose
  * sticker set the user can set (373).
@@ -18,8 +20,13 @@ package com.teleflip.app.model
  */
 object StickerSetLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canSetStickerSet: Boolean): String? = if (canSetStickerSet) " · can set sticker set" else null
+    fun metaSuffix(canSetStickerSet: Boolean): UiText? = if (canSetStickerSet) UiText.resource(R.string.label_sticker_set_can_set_sticker_set) else null
 
     /** Spoken form for accessibility, or null when cannot set. */
-    fun contentDescription(canSetStickerSet: Boolean): String? = if (canSetStickerSet) "you can set the group sticker set" else null
+    fun contentDescription(canSetStickerSet: Boolean): UiText? =
+        if (canSetStickerSet) {
+            UiText.resource(R.string.label_sticker_set_you_can_set_the_group)
+        } else {
+            null
+        }
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who has sponsored messages
@@ -22,8 +24,18 @@ package com.teleflip.app.model
  */
 object SponsoredMessagesEnabledLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(sponsoredMessagesEnabled: Boolean): String? = if (sponsoredMessagesEnabled) " · sponsored messages on" else null
+    fun metaSuffix(sponsoredMessagesEnabled: Boolean): UiText? =
+        if (sponsoredMessagesEnabled) {
+            UiText.resource(R.string.label_sponsored_messages_enabled_sponsored_messages_on)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(sponsoredMessagesEnabled: Boolean): String? = if (sponsoredMessagesEnabled) "sponsored messages enabled" else null
+    fun contentDescription(sponsoredMessagesEnabled: Boolean): UiText? =
+        if (sponsoredMessagesEnabled) {
+            UiText.resource(R.string.label_sponsored_messages_enabled_sponsored_messages_enabled)
+        } else {
+            null
+        }
 }

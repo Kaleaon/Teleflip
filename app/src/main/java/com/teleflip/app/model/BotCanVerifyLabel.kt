@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that can
  * verify other accounts (slice 437).
@@ -29,8 +31,18 @@ package com.teleflip.app.model
  */
 object BotCanVerifyLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botCanVerifyAccounts: Boolean): String? = if (botCanVerifyAccounts) " · bot can verify accounts" else null
+    fun metaSuffix(botCanVerifyAccounts: Boolean): UiText? =
+        if (botCanVerifyAccounts) {
+            UiText.resource(R.string.label_bot_can_verify_bot_can_verify_accounts)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botCanVerifyAccounts: Boolean): String? = if (botCanVerifyAccounts) "bot can verify accounts" else null
+    fun contentDescription(botCanVerifyAccounts: Boolean): UiText? =
+        if (botCanVerifyAccounts) {
+            UiText.resource(R.string.label_bot_can_verify_bot_can_verify_accounts_2)
+        } else {
+            null
+        }
 }

@@ -9,17 +9,17 @@ class InvitesOffLabelTest {
     fun invitesOffAddsSuffixAndSpokenNote() {
         assertEquals(
             " · no invites",
-            InvitesOffLabel.metaSuffix(true),
+            InvitesOffLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you cannot invite users to this group",
-            InvitesOffLabel.contentDescription(true),
+            InvitesOffLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun invitesAllowedRendersNothing() {
-        assertNull(InvitesOffLabel.metaSuffix(false))
-        assertNull(InvitesOffLabel.contentDescription(false))
+        assertNull(InvitesOffLabel.metaSuffix(false).resolveForTest())
+        assertNull(InvitesOffLabel.contentDescription(false).resolveForTest())
     }
 }

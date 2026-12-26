@@ -7,19 +7,19 @@ import org.junit.Test
 class PhonePrivacyExceptionLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(PhonePrivacyExceptionLabel.metaSuffix(false))
-        assertNull(PhonePrivacyExceptionLabel.contentDescription(false))
+        assertNull(PhonePrivacyExceptionLabel.metaSuffix(false).resolveForTest())
+        assertNull(PhonePrivacyExceptionLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · phone privacy exception needed",
-            PhonePrivacyExceptionLabel.metaSuffix(true),
+            PhonePrivacyExceptionLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "a phone number privacy exception is needed",
-            PhonePrivacyExceptionLabel.contentDescription(true),
+            PhonePrivacyExceptionLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

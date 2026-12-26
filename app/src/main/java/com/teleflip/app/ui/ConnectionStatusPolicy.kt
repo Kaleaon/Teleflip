@@ -1,6 +1,8 @@
 package com.teleflip.app.ui
 
 import android.content.Context
+import com.teleflip.app.R
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -34,7 +36,7 @@ object ConnectionStatusPolicy {
     ) {
         val options =
             listOf(
-                MenuOption(1, "🔄 Reconnect") {
+                MenuOption(1, UiText.resource(R.string.menu_connection_status_policy_reconnect)) {
                     telegramManager.retryConnection()
                     if (notify != null) {
                         notify("Reconnecting...", false)
@@ -42,7 +44,7 @@ object ConnectionStatusPolicy {
                         StatusMessageDispatcher.showStatus(context, "Reconnecting...", isError = false)
                     }
                 },
-                MenuOption(2, "🌐 Proxy Settings") {
+                MenuOption(2, UiText.resource(R.string.menu_connection_status_policy_proxy_settings)) {
                     ProxySettingsDialog(
                         context = context,
                         telegramManager = telegramManager,

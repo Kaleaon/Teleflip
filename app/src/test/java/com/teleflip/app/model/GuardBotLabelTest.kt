@@ -9,17 +9,17 @@ class GuardBotLabelTest {
     fun guardedShowsSuffixAndSpokenHint() {
         assertEquals(
             " · guard bot",
-            GuardBotLabel.metaSuffix(true),
+            GuardBotLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "guard bot",
-            GuardBotLabel.contentDescription(true),
+            GuardBotLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun unguardedOrUnknownRendersNothing() {
-        assertNull(GuardBotLabel.metaSuffix(false))
-        assertNull(GuardBotLabel.contentDescription(false))
+        assertNull(GuardBotLabel.metaSuffix(false).resolveForTest())
+        assertNull(GuardBotLabel.contentDescription(false).resolveForTest())
     }
 }

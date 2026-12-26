@@ -9,17 +9,17 @@ class GiftAcceptedLabelTest {
     fun giftableShowsSuffixAndSpokenHint() {
         assertEquals(
             " · gifts accepted",
-            GiftAcceptedLabel.metaSuffix(true),
+            GiftAcceptedLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "gifts accepted",
-            GiftAcceptedLabel.contentDescription(true),
+            GiftAcceptedLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun notGiftableOrUnknownRendersNothing() {
-        assertNull(GiftAcceptedLabel.metaSuffix(false))
-        assertNull(GiftAcceptedLabel.contentDescription(false))
+        assertNull(GiftAcceptedLabel.metaSuffix(false).resolveForTest())
+        assertNull(GiftAcceptedLabel.contentDescription(false).resolveForTest())
     }
 }

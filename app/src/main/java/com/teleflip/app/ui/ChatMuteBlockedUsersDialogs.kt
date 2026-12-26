@@ -1,6 +1,8 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.NotificationExceptionChat
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
@@ -42,13 +44,13 @@ class ChatMuteBlockedUsersDialogs(
                 val tdScope = entry.toTdScope()
                 val muteLabel = if (telegramManager.isScopeMuted(tdScope)) "Muted" else "Unmuted"
                 val previewLabel = if (telegramManager.isScopeShowPreview(tdScope)) "ON" else "OFF"
-                MenuOption(index + 1, "${entry.label} ($muteLabel, Previews: $previewLabel)") {
+                MenuOption(index + 1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_previews, entry.label, muteLabel, previewLabel)) {
                     showScopeDetailMenu(entry)
                 }
             } +
                 MenuOption(
                     id = NotificationScopeEntry.values().size + 1,
-                    title = "Reset All Notifications",
+                    title = UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_reset_all_notifications),
                     isDestructive = true,
                 ) {
                     confirmResetAllNotifications()
@@ -87,13 +89,13 @@ class ChatMuteBlockedUsersDialogs(
         val muted = telegramManager.isScopeMuted(tdScope)
         val showPreview = telegramManager.isScopeShowPreview(tdScope)
         return listOf(
-            MenuOption(1, "Mute: ${if (muted) "ON" else "OFF"}") {
+            MenuOption(1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_mute, if (muted) "ON" else "OFF")) {
                 toggleScopeSetting(entry, newMuted = !muted, newShowPreview = showPreview)
             },
-            MenuOption(2, "Message Previews: ${if (showPreview) "ON" else "OFF"}") {
+            MenuOption(2, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_message_previews, if (showPreview) "ON" else "OFF")) {
                 toggleScopeSetting(entry, newMuted = muted, newShowPreview = !showPreview)
             },
-            MenuOption(3, "Exceptions") {
+            MenuOption(3, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_exceptions)) {
                 showScopeExceptionsMenu(entry)
             },
         )
@@ -116,7 +118,7 @@ class ChatMuteBlockedUsersDialogs(
             val options =
                 exceptions.mapIndexed { index, exception ->
                     val status = formatExceptionStatus(exception)
-                    MenuOption(index + 1, "${exception.title} ($status)") {
+                    MenuOption(index + 1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_option, exception.title, status)) {
                         showChatMuteDialog(
                             chatId = exception.chatId,
                             isCurrentlyMuted = exception.isMuted,
@@ -206,7 +208,7 @@ class ChatMuteBlockedUsersDialogs(
         telegramManager.loadBlockedUsers { blockedList ->
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(1, "🚫 Block User from Contacts...") {
+                MenuOption(1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_block_user_from_contacts)) {
                     showBlockUserSelectionDialog()
                 },
             )
@@ -214,7 +216,7 @@ class ChatMuteBlockedUsersDialogs(
                 val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { "User ${contact.userId}" }
                 val handle = if (contact.username.isNotBlank()) " (@${contact.username})" else ""
                 options.add(
-                    MenuOption(index + 2, "❌ Unblock $name$handle") {
+                    MenuOption(index + 2, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_unblock, name, handle)) {
                         confirmUnblockUser(contact.userId, name)
                     },
                 )
@@ -256,7 +258,7 @@ class ChatMuteBlockedUsersDialogs(
             contacts.forEachIndexed { idx, contact ->
                 val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
                 options.add(
-                    MenuOption(idx + 1, "🚫 Block $name") {
+                    MenuOption(idx + 1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_block, name)) {
                         confirmBlockUser(contact.userId, name)
                     },
                 )

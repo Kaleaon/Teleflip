@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group where Joe can edit
  * his own member tag. `TdApi.ChatPermissions`
@@ -14,12 +16,12 @@ package com.teleflip.app.model
  */
 object TagEditableLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isTagEditableGroup: Boolean): String? = if (isTagEditableGroup) " · can edit tag" else null
+    fun metaSuffix(isTagEditableGroup: Boolean): UiText? = if (isTagEditableGroup) UiText.resource(R.string.label_tag_editable_can_edit_tag) else null
 
     /** Spoken form for accessibility, or null when not editable. */
-    fun contentDescription(isTagEditableGroup: Boolean): String? =
+    fun contentDescription(isTagEditableGroup: Boolean): UiText? =
         if (isTagEditableGroup) {
-            "you can edit your member tag"
+            UiText.resource(R.string.label_tag_editable_you_can_edit_your_member)
         } else {
             null
         }

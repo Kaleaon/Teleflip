@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group where the signed-in
  * user may not send polls.
@@ -15,12 +17,12 @@ package com.teleflip.app.model
  */
 object PollsOffLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isPollsOffGroup: Boolean): String? = if (isPollsOffGroup) " · no polls" else null
+    fun metaSuffix(isPollsOffGroup: Boolean): UiText? = if (isPollsOffGroup) UiText.resource(R.string.label_polls_off_no_polls) else null
 
     /** Spoken form for accessibility, or null when allowed. */
-    fun contentDescription(isPollsOffGroup: Boolean): String? =
+    fun contentDescription(isPollsOffGroup: Boolean): UiText? =
         if (isPollsOffGroup) {
-            "you cannot send polls in this group"
+            UiText.resource(R.string.label_polls_off_you_cannot_send_polls_in)
         } else {
             null
         }

@@ -9,17 +9,17 @@ class VerifiedLabelTest {
     fun verifiedChatShowsSuffixAndSpokenHint() {
         assertEquals(
             " · verified",
-            VerifiedLabel.metaSuffix(isVerified = true),
+            VerifiedLabel.metaSuffix(isVerified = true).resolveForTest(),
         )
         assertEquals(
             "verified",
-            VerifiedLabel.contentDescription(isVerified = true),
+            VerifiedLabel.contentDescription(isVerified = true).resolveForTest(),
         )
     }
 
     @Test
     fun unverifiedChatStaysSilent() {
-        assertNull(VerifiedLabel.metaSuffix(isVerified = false))
-        assertNull(VerifiedLabel.contentDescription(isVerified = false))
+        assertNull(VerifiedLabel.metaSuffix(isVerified = false).resolveForTest())
+        assertNull(VerifiedLabel.contentDescription(isVerified = false).resolveForTest())
     }
 }

@@ -9,17 +9,17 @@ class ReactionsOffLabelTest {
     fun reactionsOffAddsSuffixAndSpokenNote() {
         assertEquals(
             " · no reactions",
-            ReactionsOffLabel.metaSuffix(true),
+            ReactionsOffLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "reactions are turned off in this group",
-            ReactionsOffLabel.contentDescription(true),
+            ReactionsOffLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun reactionsAllowedRendersNothing() {
-        assertNull(ReactionsOffLabel.metaSuffix(false))
-        assertNull(ReactionsOffLabel.contentDescription(false))
+        assertNull(ReactionsOffLabel.metaSuffix(false).resolveForTest())
+        assertNull(ReactionsOffLabel.contentDescription(false).resolveForTest())
     }
 }

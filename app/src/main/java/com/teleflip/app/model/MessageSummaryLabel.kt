@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for messages Telegram can summarize. TDLib
  * carries this in `Message.summaryLanguageCode`: the IETF
@@ -15,16 +17,16 @@ object MessageSummaryLabel {
      * " · summary available (en)" — or null when no
      * summary is available for the message.
      */
-    fun metaSuffix(summaryLanguageCode: String): String? {
+    fun metaSuffix(summaryLanguageCode: String): UiText? {
         val code = summaryLanguageCode.trim()
         if (code.isEmpty()) return null
-        return " · summary available ($code)"
+        return UiText.resource(R.string.label_message_summary_summary_available, code)
     }
 
     /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(summaryLanguageCode: String): String? {
+    fun contentDescription(summaryLanguageCode: String): UiText? {
         val code = summaryLanguageCode.trim()
         if (code.isEmpty()) return null
-        return "summary available in $code"
+        return UiText.resource(R.string.label_message_summary_summary_available_in, code)
     }
 }

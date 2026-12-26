@@ -9,17 +9,17 @@ class CommunityLabelTest {
     fun inCommunityShowsSuffixAndSpokenHint() {
         assertEquals(
             " · in community",
-            CommunityLabel.metaSuffix(true),
+            CommunityLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "in community",
-            CommunityLabel.contentDescription(true),
+            CommunityLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun standaloneOrUnknownRendersNothing() {
-        assertNull(CommunityLabel.metaSuffix(false))
-        assertNull(CommunityLabel.contentDescription(false))
+        assertNull(CommunityLabel.metaSuffix(false).resolveForTest())
+        assertNull(CommunityLabel.contentDescription(false).resolveForTest())
     }
 }

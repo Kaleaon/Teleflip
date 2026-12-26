@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat whose
  * partner has a personal chat (380).
@@ -18,8 +20,8 @@ package com.teleflip.app.model
  */
 object PersonalChatLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasPersonalChat: Boolean): String? = if (hasPersonalChat) " · has personal chat" else null
+    fun metaSuffix(hasPersonalChat: Boolean): UiText? = if (hasPersonalChat) UiText.resource(R.string.label_personal_chat_has_personal_chat) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasPersonalChat: Boolean): String? = if (hasPersonalChat) "has a personal chat" else null
+    fun contentDescription(hasPersonalChat: Boolean): UiText? = if (hasPersonalChat) UiText.resource(R.string.label_personal_chat_has_a_personal_chat) else null
 }

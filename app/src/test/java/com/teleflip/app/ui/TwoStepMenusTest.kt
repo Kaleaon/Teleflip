@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
+import com.teleflip.app.model.resolveForTest
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
@@ -96,13 +97,13 @@ class TwoStepMenusTest {
         val offState = TdApi.PasswordState(false, "", false, false, null, "", 0)
         assertEquals(
             "Two-step verification: Off\nRecovery email: Not set",
-            TwoStepMenus.buildHeader(offState),
+            TwoStepMenus.buildHeader(offState).resolveForTest(),
         )
 
         val verifiedState = TdApi.PasswordState(true, "Blue flip phone", true, false, null, "", 0)
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified",
-            TwoStepMenus.buildHeader(verifiedState),
+            TwoStepMenus.buildHeader(verifiedState).resolveForTest(),
         )
 
         val pendingState =
@@ -117,7 +118,7 @@ class TwoStepMenusTest {
             )
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Pending (j***@example.com)",
-            TwoStepMenus.buildHeader(pendingState),
+            TwoStepMenus.buildHeader(pendingState).resolveForTest(),
         )
 
         val resetEpoch = 1_700_000_000
@@ -128,14 +129,14 @@ class TwoStepMenusTest {
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified\n" +
                 "Password reset pending: takes effect $resetDate",
-            TwoStepMenus.buildHeader(resetState),
+            TwoStepMenus.buildHeader(resetState).resolveForTest(),
         )
 
         val passportState = TdApi.PasswordState(true, "Blue flip phone", true, true, null, "", 0)
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified\n" +
                 "Passport data: Saved",
-            TwoStepMenus.buildHeader(passportState),
+            TwoStepMenus.buildHeader(passportState).resolveForTest(),
         )
 
         val loginEmailState =
@@ -143,7 +144,7 @@ class TwoStepMenusTest {
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified\n" +
                 "Login email: j***@example.com",
-            TwoStepMenus.buildHeader(loginEmailState),
+            TwoStepMenus.buildHeader(loginEmailState).resolveForTest(),
         )
     }
 

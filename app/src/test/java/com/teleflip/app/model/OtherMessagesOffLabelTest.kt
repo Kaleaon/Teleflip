@@ -9,18 +9,18 @@ class OtherMessagesOffLabelTest {
     fun otherMessagesOffAddsSuffixAndSpokenNote() {
         assertEquals(
             " · no stickers/GIFs",
-            OtherMessagesOffLabel.metaSuffix(true),
+            OtherMessagesOffLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you cannot send animations, games, stickers or dice " +
                 "or use inline bots in this group",
-            OtherMessagesOffLabel.contentDescription(true),
+            OtherMessagesOffLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun otherMessagesAllowedRendersNothing() {
-        assertNull(OtherMessagesOffLabel.metaSuffix(false))
-        assertNull(OtherMessagesOffLabel.contentDescription(false))
+        assertNull(OtherMessagesOffLabel.metaSuffix(false).resolveForTest())
+        assertNull(OtherMessagesOffLabel.contentDescription(false).resolveForTest())
     }
 }

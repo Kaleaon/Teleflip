@@ -9,17 +9,17 @@ class PinningOffLabelTest {
     fun pinningOffAddsSuffixAndSpokenNote() {
         assertEquals(
             " · no pinning",
-            PinningOffLabel.metaSuffix(true),
+            PinningOffLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you cannot pin messages in this group",
-            PinningOffLabel.contentDescription(true),
+            PinningOffLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun pinningAllowedRendersNothing() {
-        assertNull(PinningOffLabel.metaSuffix(false))
-        assertNull(PinningOffLabel.contentDescription(false))
+        assertNull(PinningOffLabel.metaSuffix(false).resolveForTest())
+        assertNull(PinningOffLabel.contentDescription(false).resolveForTest())
     }
 }

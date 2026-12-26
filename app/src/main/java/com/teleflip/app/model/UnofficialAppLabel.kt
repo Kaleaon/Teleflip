@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat partner using
  * an unofficial Telegram app (slice 355).
@@ -16,8 +18,13 @@ package com.teleflip.app.model
  */
 object UnofficialAppLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(usesUnofficialApp: Boolean): String? = if (usesUnofficialApp) " · unofficial app" else null
+    fun metaSuffix(usesUnofficialApp: Boolean): UiText? = if (usesUnofficialApp) UiText.resource(R.string.label_unofficial_app_unofficial_app) else null
 
     /** Spoken form for accessibility, or null when ordinary. */
-    fun contentDescription(usesUnofficialApp: Boolean): String? = if (usesUnofficialApp) "uses an unofficial app" else null
+    fun contentDescription(usesUnofficialApp: Boolean): UiText? =
+        if (usesUnofficialApp) {
+            UiText.resource(R.string.label_unofficial_app_uses_an_unofficial_app)
+        } else {
+            null
+        }
 }

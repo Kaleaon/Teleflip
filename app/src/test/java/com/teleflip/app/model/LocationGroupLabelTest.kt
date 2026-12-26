@@ -9,17 +9,17 @@ class LocationGroupLabelTest {
     fun locationGroupShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 location group",
-            LocationGroupLabel.metaSuffix(true),
+            LocationGroupLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "location group",
-            LocationGroupLabel.contentDescription(true),
+            LocationGroupLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(LocationGroupLabel.metaSuffix(false))
-        assertNull(LocationGroupLabel.contentDescription(false))
+        assertNull(LocationGroupLabel.metaSuffix(false).resolveForTest())
+        assertNull(LocationGroupLabel.contentDescription(false).resolveForTest())
     }
 }

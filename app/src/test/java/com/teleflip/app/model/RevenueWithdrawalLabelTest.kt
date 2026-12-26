@@ -9,17 +9,17 @@ class RevenueWithdrawalLabelTest {
     fun enabledShowsSuffixAndSpokenHint() {
         assertEquals(
             " · revenue withdrawal enabled",
-            RevenueWithdrawalLabel.metaSuffix(true),
+            RevenueWithdrawalLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "revenue withdrawal is enabled for this chat",
-            RevenueWithdrawalLabel.contentDescription(true),
+            RevenueWithdrawalLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun disabledOrUnknownRendersNothing() {
-        assertNull(RevenueWithdrawalLabel.metaSuffix(false))
-        assertNull(RevenueWithdrawalLabel.contentDescription(false))
+        assertNull(RevenueWithdrawalLabel.metaSuffix(false).resolveForTest())
+        assertNull(RevenueWithdrawalLabel.contentDescription(false).resolveForTest())
     }
 }

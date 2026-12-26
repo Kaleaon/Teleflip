@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that is managed
  * by another bot (slice 428).
@@ -21,8 +23,8 @@ package com.teleflip.app.model
  */
 object BotManagerLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botHasManager: Boolean): String? = if (botHasManager) " · bot has manager bot" else null
+    fun metaSuffix(botHasManager: Boolean): UiText? = if (botHasManager) UiText.resource(R.string.label_bot_manager_bot_has_manager_bot) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botHasManager: Boolean): String? = if (botHasManager) "bot has manager bot" else null
+    fun contentDescription(botHasManager: Boolean): UiText? = if (botHasManager) UiText.resource(R.string.label_bot_manager_bot_has_manager_bot_2) else null
 }

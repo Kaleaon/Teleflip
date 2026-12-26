@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that requests
  * default administrator rights in
@@ -28,8 +30,18 @@ package com.teleflip.app.model
  */
 object BotChannelAdminRightsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botChannelAdminRights: Boolean): String? = if (botChannelAdminRights) " · bot requests channel admin rights" else null
+    fun metaSuffix(botChannelAdminRights: Boolean): UiText? =
+        if (botChannelAdminRights) {
+            UiText.resource(R.string.label_bot_channel_admin_rights_bot_requests_channel_admin_rights)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botChannelAdminRights: Boolean): String? = if (botChannelAdminRights) "bot requests channel admin rights" else null
+    fun contentDescription(botChannelAdminRights: Boolean): UiText? =
+        if (botChannelAdminRights) {
+            UiText.resource(R.string.label_bot_channel_admin_rights_bot_requests_channel_admin_rights_2)
+        } else {
+            null
+        }
 }

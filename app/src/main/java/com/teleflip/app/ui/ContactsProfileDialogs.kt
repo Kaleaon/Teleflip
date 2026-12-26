@@ -4,11 +4,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.media.QrCodeScanner
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ProfilePhotoPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.QrLoginLinkValidator
 import com.teleflip.app.telegram.TelegramManager
@@ -53,7 +55,7 @@ class ContactsProfileDialogs(
         telegramManager.loadContacts { contacts ->
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(1, "➕ Add New Contact") {
+                MenuOption(1, UiText.resource(R.string.menu_contacts_profile_dialogs_add_new_contact)) {
                     showAddContactDialog()
                 },
             )
@@ -68,7 +70,7 @@ class ContactsProfileDialogs(
                         ""
                     }
                 options.add(
-                    MenuOption(idx + 2, "$statusIcon $name$phoneSnippet$lastSeenSuffix") {
+                    MenuOption(idx + 2, UiText.resource(R.string.menu_contacts_profile_dialogs_option, statusIcon, name, phoneSnippet, lastSeenSuffix)) {
                         showContactActionsMenu(contact, name)
                     },
                 )
@@ -84,16 +86,16 @@ class ContactsProfileDialogs(
         commitInputEngines()
         val actions =
             listOf(
-                MenuOption(1, "💬 Open Chat") {
+                MenuOption(1, UiText.resource(R.string.menu_contacts_profile_dialogs_open_chat)) {
                     val query = contact.phoneNumber.ifBlank { contact.username.ifBlank { contact.userId.toString() } }
                     telegramManager.resolveAndCreateChat(query) { directChat, _ ->
                         if (directChat != null) host.openConversation(directChat)
                     }
                 },
-                MenuOption(2, "✏️ Edit Contact") {
+                MenuOption(2, UiText.resource(R.string.menu_contacts_profile_dialogs_edit_contact)) {
                     showEditContactDialog(contact)
                 },
-                MenuOption(3, "🗑️ Delete Contact") {
+                MenuOption(3, UiText.resource(R.string.menu_contacts_profile_dialogs_delete_contact)) {
                     confirmDeleteContact(contact, displayName)
                 },
             )
@@ -187,7 +189,7 @@ class ContactsProfileDialogs(
         )
         if (ProfilePhotoPolicy.canRemove(photoId)) {
             options.add(
-                MenuOption(options.size + 1, "🗑️ Remove Profile Photo") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_contacts_profile_dialogs_remove_profile_photo)) {
                     PromptDialog(
                         activity,
                         PromptSpec(
@@ -320,10 +322,10 @@ class ContactsProfileDialogs(
     ) {
         val options =
             listOf(
-                MenuOption(1, "⌨️ Try the Code Again") {
+                MenuOption(1, UiText.resource(R.string.menu_contacts_profile_dialogs_try_the_code_again)) {
                     promptChangePhoneCode(newNumber)
                 },
-                MenuOption(2, "✉️ Send a New Code") {
+                MenuOption(2, UiText.resource(R.string.menu_contacts_profile_dialogs_send_a_new_code)) {
                     telegramManager.resendChangePhoneNumberCode { ok, err ->
                         if (ok) {
                             notify("A new code is on its way to the new number.", false)
@@ -333,7 +335,7 @@ class ContactsProfileDialogs(
                         }
                     }
                 },
-                MenuOption(3, "✖️ Stop for Now") {},
+                MenuOption(3, UiText.resource(R.string.menu_contacts_profile_dialogs_stop_for_now)) {},
             )
         OptionsMenuDialog(
             activity,
@@ -359,17 +361,17 @@ class ContactsProfileDialogs(
             val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(1, "📷 Link Desktop Device") {
+                MenuOption(1, UiText.resource(R.string.menu_contacts_profile_dialogs_link_desktop_device)) {
                     startLinkDesktopDeviceFlow()
                 },
             )
             options.add(
-                MenuOption(2, "⏳ Auto-Terminate Inactive ($ttlLabel)") {
+                MenuOption(2, UiText.resource(R.string.menu_contacts_profile_dialogs_auto_terminate_inactive, ttlLabel)) {
                     showInactiveSessionTtlMenu(ttlDays)
                 },
             )
             options.add(
-                MenuOption(3, "🚫 Terminate All Other Sessions") {
+                MenuOption(3, UiText.resource(R.string.menu_contacts_profile_dialogs_terminate_all_other_sessions)) {
                     telegramManager.terminateAllOtherSessions { ok, err ->
                         if (ok) {
                             notify("All other sessions terminated", false)
@@ -384,7 +386,7 @@ class ContactsProfileDialogs(
                 val currentBadge = if (session.isCurrent) " [This Device]" else ""
                 val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
                 options.add(
-                    MenuOption(idx + 4, "📱 $info") {
+                    MenuOption(idx + 4, UiText.resource(R.string.menu_contacts_profile_dialogs_option_2, info)) {
                         if (session.isCurrent) {
                             notify("Current device session cannot be removed", false)
                         } else {
@@ -429,7 +431,7 @@ class ContactsProfileDialogs(
         val options =
             QrLoginLinkValidator.TTL_PRESETS.mapIndexed { idx, (days, label) ->
                 val prefix = if (days == currentTtlDays) "✓ " else ""
-                MenuOption(idx + 1, "$prefix$label") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_contacts_profile_dialogs_option_3, prefix, label)) {
                     telegramManager.setInactiveSessionTtl(days) { ok, err ->
                         if (ok) {
                             notify("Auto-terminate set to $label", false)

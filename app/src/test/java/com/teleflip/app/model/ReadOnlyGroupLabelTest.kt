@@ -9,17 +9,17 @@ class ReadOnlyGroupLabelTest {
     fun readOnlyAddsSuffixAndSpokenNote() {
         assertEquals(
             " \u00b7 read-only",
-            ReadOnlyGroupLabel.metaSuffix(true),
+            ReadOnlyGroupLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "read-only group, cannot send messages",
-            ReadOnlyGroupLabel.contentDescription(true),
+            ReadOnlyGroupLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun writableRendersNothing() {
-        assertNull(ReadOnlyGroupLabel.metaSuffix(false))
-        assertNull(ReadOnlyGroupLabel.contentDescription(false))
+        assertNull(ReadOnlyGroupLabel.metaSuffix(false).resolveForTest())
+        assertNull(ReadOnlyGroupLabel.contentDescription(false).resolveForTest())
     }
 }

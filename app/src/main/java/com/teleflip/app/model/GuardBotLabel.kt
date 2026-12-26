@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup/channel
  * protected by a guard bot (slice 368).
@@ -18,8 +20,8 @@ package com.teleflip.app.model
  */
 object GuardBotLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasGuardBot: Boolean): String? = if (hasGuardBot) " · guard bot" else null
+    fun metaSuffix(hasGuardBot: Boolean): UiText? = if (hasGuardBot) UiText.resource(R.string.label_guard_bot_guard_bot) else null
 
     /** Spoken form for accessibility, or null when unguarded. */
-    fun contentDescription(hasGuardBot: Boolean): String? = if (hasGuardBot) "guard bot" else null
+    fun contentDescription(hasGuardBot: Boolean): UiText? = if (hasGuardBot) UiText.resource(R.string.label_guard_bot_guard_bot_2) else null
 }

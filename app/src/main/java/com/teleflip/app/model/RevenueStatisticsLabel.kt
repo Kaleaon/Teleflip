@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup whose
  * revenue statistics the user can view
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object RevenueStatisticsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canGetRevenueStatistics: Boolean): String? = if (canGetRevenueStatistics) " · can view revenue statistics" else null
+    fun metaSuffix(canGetRevenueStatistics: Boolean): UiText? =
+        if (canGetRevenueStatistics) {
+            UiText.resource(R.string.label_revenue_statistics_can_view_revenue_statistics)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when no access. */
-    fun contentDescription(canGetRevenueStatistics: Boolean): String? = if (canGetRevenueStatistics) "you can view revenue statistics" else null
+    fun contentDescription(canGetRevenueStatistics: Boolean): UiText? =
+        if (canGetRevenueStatistics) {
+            UiText.resource(R.string.label_revenue_statistics_you_can_view_revenue_statistics)
+        } else {
+            null
+        }
 }

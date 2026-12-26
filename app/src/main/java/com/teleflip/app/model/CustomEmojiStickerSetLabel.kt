@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup
  * with a custom emoji sticker set
@@ -21,8 +23,18 @@ package com.teleflip.app.model
  */
 object CustomEmojiStickerSetLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasCustomEmojiStickerSet: Boolean): String? = if (hasCustomEmojiStickerSet) " · custom emoji set" else null
+    fun metaSuffix(hasCustomEmojiStickerSet: Boolean): UiText? =
+        if (hasCustomEmojiStickerSet) {
+            UiText.resource(R.string.label_custom_emoji_sticker_set_custom_emoji_set)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasCustomEmojiStickerSet: Boolean): String? = if (hasCustomEmojiStickerSet) "has a custom emoji sticker set" else null
+    fun contentDescription(hasCustomEmojiStickerSet: Boolean): UiText? =
+        if (hasCustomEmojiStickerSet) {
+            UiText.resource(R.string.label_custom_emoji_sticker_set_has_a_custom_emoji_sticker)
+        } else {
+            null
+        }
 }

@@ -7,13 +7,13 @@ import org.junit.Test
 class BotBusinessConnectLabelTest {
     @Test
     fun businessBotShowsSuffixAndSpokenHint() {
-        assertEquals(" · bot can connect to business", BotBusinessConnectLabel.metaSuffix(true))
-        assertEquals("bot can connect to business", BotBusinessConnectLabel.contentDescription(true))
+        assertEquals(" · bot can connect to business", BotBusinessConnectLabel.metaSuffix(true).resolveForTest())
+        assertEquals("bot can connect to business", BotBusinessConnectLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrOrdinaryBotRendersNothing() {
-        assertNull(BotBusinessConnectLabel.metaSuffix(false))
-        assertNull(BotBusinessConnectLabel.contentDescription(false))
+        assertNull(BotBusinessConnectLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotBusinessConnectLabel.contentDescription(false).resolveForTest())
     }
 }

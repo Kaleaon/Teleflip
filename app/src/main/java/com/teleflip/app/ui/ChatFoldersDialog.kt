@@ -256,7 +256,7 @@ class ChatFoldersDialog(
         clearShareLinksState()
         clearDialogError()
         mode = Mode.LIST
-        tvTitle?.text = "📁 Chat Folders"
+        tvTitle?.setText(R.string.ui_chatfoldersdialog_chat_folders)
         tvInputMode?.visibility = View.GONE
         listSection?.visibility = View.VISIBLE
         editorSection?.visibility = View.GONE
@@ -302,10 +302,10 @@ class ChatFoldersDialog(
                     ).apply { bottomMargin = (8 * density).toInt() }
             }
 
-        val summary = ChatFolderPolicy.summarizeRules(folder)
+        val summary = ChatFolderPolicy.summarizeRules(folder).resolve(context)
         val editBtn =
             Button(context).apply {
-                text = "📁 ${folder.title}\n$summary"
+                text = context.getString(R.string.ui_chatfoldersdialog_n, folder.title, summary)
                 textSize = 14f
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setPadding(pad, pad, pad, pad)
@@ -313,7 +313,7 @@ class ChatFoldersDialog(
                 setBackgroundResource(R.drawable.bg_item_selector)
                 isFocusable = true
                 isFocusableInTouchMode = true
-                val inviteSpoken = ChatFolderInviteLinksLabel.contentDescription(folder.hasMyInviteLinks)
+                val inviteSpoken = ChatFolderInviteLinksLabel.contentDescription(folder.hasMyInviteLinks)?.resolve(context)
                 contentDescription =
                     if (inviteSpoken == null) {
                         "Edit folder ${folder.title}"
@@ -475,8 +475,8 @@ class ChatFoldersDialog(
         updateRuleToggle(btnRuleExclMuted, editingRules.excludeMuted, "Exclude Muted Chats")
         updateRuleToggle(btnRuleExclRead, editingRules.excludeRead, "Exclude Read Chats")
         updateRuleToggle(btnRuleExclArchived, editingRules.excludeArchived, "Exclude Archived Chats")
-        btnIncludedChats?.text = "➕ Included Chats (${editingIncludedIds.size})"
-        btnExcludedChats?.text = "🚫 Excluded Chats (${editingExcludedIds.size})"
+        btnIncludedChats?.let { it.text = it.context.getString(R.string.ui_chatfoldersdialog_included_chats, editingIncludedIds.size) }
+        btnExcludedChats?.let { it.text = it.context.getString(R.string.ui_chatfoldersdialog_excluded_chats, editingExcludedIds.size) }
     }
 
     private fun updateRuleToggle(
@@ -541,7 +541,7 @@ class ChatFoldersDialog(
         if (chats.isEmpty()) {
             container.addView(
                 TextView(context).apply {
-                    text = "No chats loaded yet."
+                    setText(R.string.ui_chatfoldersdialog_no_chats_loaded_yet)
                     setTextColor(resolveThemeColor(R.attr.tfTextSecondary))
                     textSize = 13f
                 },
@@ -670,7 +670,7 @@ class ChatFoldersDialog(
     private fun showShareLinksSection() {
         val folderTitle = currentEditingFolderTitle()
         mode = Mode.SHARE_LINKS
-        tvTitle?.text = "🔗 Share Links: $folderTitle"
+        tvTitle?.let { it.text = it.context.getString(R.string.ui_chatfoldersdialog_share_links, folderTitle) }
         tvInputMode?.visibility = View.GONE
         listSection?.visibility = View.GONE
         editorSection?.visibility = View.GONE
@@ -684,7 +684,7 @@ class ChatFoldersDialog(
 
     private fun loadShareInviteLinks(focusFirstLinkWhenLoaded: Boolean = false) {
         val focusWasInLinks = isFocusInside(shareLinksContainer)
-        tvShareLinksEmpty?.text = "Loading invite links..."
+        tvShareLinksEmpty?.setText(R.string.ui_chatfoldersdialog_loading_invite_links)
         tvShareLinksEmpty?.visibility = View.VISIBLE
         shareLinksContainer?.removeAllViews()
         ensureShareLinksFocus(preferFirstLinkAction = false)
@@ -710,7 +710,7 @@ class ChatFoldersDialog(
         val container = shareLinksContainer ?: return
         container.removeAllViews()
         if (shareInviteLinks.isEmpty()) {
-            tvShareLinksEmpty?.text = "No invite links yet. Create one to share this folder."
+            tvShareLinksEmpty?.setText(R.string.ui_chatfoldersdialog_no_invite_links_yet_create_one_to_share_)
             tvShareLinksEmpty?.visibility = View.VISIBLE
             ensureShareLinksFocus(preferFirstLinkAction = false)
             return
@@ -892,7 +892,7 @@ class ChatFoldersDialog(
         clearShareLinksState()
         clearDialogError()
         mode = Mode.EDITOR
-        tvTitle?.text = "✏ Edit Folder"
+        tvTitle?.setText(R.string.ui_chatfoldersdialog_edit_folder)
         tvInputMode?.visibility = View.VISIBLE
         listSection?.visibility = View.GONE
         editorSection?.visibility = View.VISIBLE

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who keeps calls private
@@ -18,8 +20,8 @@ package com.teleflip.app.model
  */
 object PrivateCallsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(privateCalls: Boolean): String? = if (privateCalls) " · private calls" else null
+    fun metaSuffix(privateCalls: Boolean): UiText? = if (privateCalls) UiText.resource(R.string.label_private_calls_private_calls) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(privateCalls: Boolean): String? = if (privateCalls) "their calls are private" else null
+    fun contentDescription(privateCalls: Boolean): UiText? = if (privateCalls) UiText.resource(R.string.label_private_calls_their_calls_are_private) else null
 }

@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.media.RecentAttachmentScanner
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -10,6 +11,7 @@ import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.ScheduleSendPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
@@ -82,19 +84,19 @@ class SendOptionsDialogs(
     fun showSendOptionsMenu(chat: ChatModel) {
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(1, "🔕 Send Silently") {
+            MenuOption(1, UiText.resource(R.string.menu_send_options_dialogs_send_silently)) {
                 host.dispatchOutbound(chat, disableNotification = true)
             },
         )
         options.add(
-            MenuOption(2, "📅 Schedule Message") {
+            MenuOption(2, UiText.resource(R.string.menu_send_options_dialogs_schedule_message)) {
                 showScheduleTimePickerMenu(chat) { schedulingState ->
                     host.dispatchOutbound(chat, schedulingState = schedulingState)
                 }
             },
         )
         options.add(
-            MenuOption(3, "✉️ Send Normally") {
+            MenuOption(3, UiText.resource(R.string.menu_send_options_dialogs_send_normally)) {
                 host.dispatchOutbound(chat, disableNotification = false)
             },
         )
@@ -103,7 +105,7 @@ class SendOptionsDialogs(
         val draft = host.draftText()
         if (LinkPreviewSendPolicy.shouldOfferNoPreview(draft, host.isEditing())) {
             options.add(
-                MenuOption(options.size + 1, "🔗 Send Without Link Preview") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_send_without_link_preview)) {
                     host.dispatchOutbound(chat, disableLinkPreview = true)
                 },
             )
@@ -118,7 +120,7 @@ class SendOptionsDialogs(
             )
         ) {
             options.add(
-                MenuOption(options.size + 1, "✨ Send With Message Effect...") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_send_with_message_effect)) {
                     showMessageEffectPicker(chat)
                 },
             )
@@ -181,25 +183,25 @@ class SendOptionsDialogs(
         )
         if (allowSpoiler) {
             options.add(
-                MenuOption(options.size + 1, "🙈 Send as Spoiler") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_send_as_spoiler)) {
                     onSelected(MediaDeliverySelection(hasSpoiler = true))
                 },
             )
         }
         if (allowViewOnce && chat.chatType == ChatType.DIRECT && !chat.isSecretChat) {
             options.add(
-                MenuOption(options.size + 1, "1️⃣ Send View Once") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_1_send_view_once)) {
                     onSelected(MediaDeliverySelection(isViewOnce = true))
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "🔕 Send Silently") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_send_silently)) {
                 onSelected(MediaDeliverySelection(disableNotification = true))
             },
         )
         options.add(
-            MenuOption(options.size + 1, "📅 Schedule Send") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_schedule_send)) {
                 showScheduleTimePickerMenu(chat, onCancel = onCancel) { schedulingState ->
                     onSelected(MediaDeliverySelection(schedulingState = schedulingState))
                 }
@@ -217,22 +219,22 @@ class SendOptionsDialogs(
         val nowSec = (System.currentTimeMillis() / 1000).toInt()
 
         options.add(
-            MenuOption(options.size + 1, "In 10 minutes") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_in_10_minutes)) {
                 onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 10 * 60, 0))
             },
         )
         options.add(
-            MenuOption(options.size + 1, "In 30 minutes") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_in_30_minutes)) {
                 onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 30 * 60, 0))
             },
         )
         options.add(
-            MenuOption(options.size + 1, "In 1 hour") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_in_1_hour)) {
                 onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 60 * 60, 0))
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Tomorrow morning (09:00 AM)") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_tomorrow_morning_09_00_am)) {
                 val calendar = java.util.Calendar.getInstance()
                 calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
                 calendar.set(java.util.Calendar.HOUR_OF_DAY, 9)
@@ -244,13 +246,13 @@ class SendOptionsDialogs(
         )
         if (ScheduleSendPolicy.supportsSendWhenOnline(chat)) {
             options.add(
-                MenuOption(options.size + 1, "🟢 Send when online") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_send_when_online)) {
                     onScheduleSelected(TdApi.MessageSchedulingStateSendWhenOnline())
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "Custom delay (minutes)") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_custom_delay_minutes)) {
                 showCustomScheduleDelayDialog(onCancel, onScheduleSelected)
             },
         )
@@ -377,7 +379,7 @@ class SendOptionsDialogs(
             )
         val allowedExts = VIDEO_OR_GIF_EXTENSIONS
         val browseOption =
-            MenuOption(1, "📂 Browse System Videos / GIFs...") {
+            MenuOption(1, UiText.resource(R.string.menu_send_options_dialogs_browse_system_videos_gifs)) {
                 try {
                     host.launchVideoPicker()
                 } catch (e: Exception) {
@@ -385,7 +387,7 @@ class SendOptionsDialogs(
                 }
             }
         val caption = host.draftText().trim()
-        val loadingOption = MenuOption(2, "⏳ Loading recent videos...") {}
+        val loadingOption = MenuOption(2, UiText.resource(R.string.menu_send_options_dialogs_loading_recent_videos)) {}
         val dialog = OptionsMenuDialog(activity, "Send Video or GIF", listOf(browseOption, loadingOption))
         var scanJob: Job? = null
         dialog.setOnDismissListener { scanJob?.cancel() }
@@ -402,7 +404,7 @@ class SendOptionsDialogs(
                     val isGif = file.extension.equals("gif", ignoreCase = true)
                     val icon = if (isGif) "🎞️" else "📹"
                     options.add(
-                        MenuOption(options.size + 1, "$icon ${file.name}") {
+                        MenuOption(options.size + 1, UiText.resource(R.string.menu_send_options_dialogs_option, icon, file.name)) {
                             showVideoOrGifSendOptions(chat, file.absolutePath, file.name, isGif, caption)
                         },
                     )

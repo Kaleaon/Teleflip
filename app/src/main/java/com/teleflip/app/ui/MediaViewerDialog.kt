@@ -432,31 +432,31 @@ class MediaViewerDialog(
             MediaType.VIDEO, MediaType.ANIMATION -> {
                 val isGif = currentMessage.mediaType == MediaType.ANIMATION
                 val baseTitle = if (isGif) "🎞️ GIF Viewer" else "📹 Video Player"
-                tvTitle?.text = "$baseTitle$positionTag"
+                tvTitle?.let { it.text = it.context.getString(R.string.ui_mediaviewerdialog_text, baseTitle, positionTag) }
                 tvZoomBadge?.text = if (isGif) "LOOP" else formatSpeedLabel(playbackSpeed)
                 updateSoftkeysForVideo()
             }
             MediaType.DOCUMENT -> {
                 when (documentKind) {
                     DocumentMediaPolicy.Kind.VIDEO -> {
-                        tvTitle?.text = "📹 Video Player$positionTag"
+                        tvTitle?.let { it.text = it.context.getString(R.string.ui_mediaviewerdialog_video_player, positionTag) }
                         tvZoomBadge?.text = formatSpeedLabel(playbackSpeed)
                         updateSoftkeysForVideo()
                     }
                     DocumentMediaPolicy.Kind.GIF -> {
-                        tvTitle?.text = "🎞️ GIF Viewer$positionTag"
-                        tvZoomBadge?.text = "LOOP"
+                        tvTitle?.let { it.text = it.context.getString(R.string.ui_mediaviewerdialog_gif_viewer, positionTag) }
+                        tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_loop)
                         updateSoftkeysForPhoto()
                     }
                     else -> {
-                        tvTitle?.text = "📷 Photo Viewer$positionTag"
+                        tvTitle?.let { it.text = it.context.getString(R.string.ui_mediaviewerdialog_photo_viewer, positionTag) }
                         updateSoftkeysForPhoto()
                     }
                 }
             }
             MediaType.STICKER -> {
                 val emoji = currentMessage.stickerEmoji.ifBlank { "Sticker" }
-                tvTitle?.text = "🎨 $emoji Viewer$positionTag"
+                tvTitle?.let { it.text = it.context.getString(R.string.ui_mediaviewerdialog_viewer, emoji, positionTag) }
                 if (currentMessage.stickerFormat == "webm") {
                     updateSoftkeysForVideo()
                 } else {
@@ -465,10 +465,10 @@ class MediaViewerDialog(
             }
             MediaType.PAID_MEDIA -> {
                 if (currentMessage.isPaidMediaLocked) {
-                    tvTitle?.text = "🔒 Locked Media (⭐ ${currentMessage.starCount} Stars)"
+                    tvTitle?.let { it.text = it.context.getString(R.string.ui_mediaviewerdialog_locked_media_stars, currentMessage.starCount) }
                     updateSoftkeysForLocked()
                 } else {
-                    tvTitle?.text = "🔓 Unlocked Paid Media$positionTag"
+                    tvTitle?.let { it.text = it.context.getString(R.string.ui_mediaviewerdialog_unlocked_paid_media, positionTag) }
                     if (isVideoMedia) {
                         updateSoftkeysForVideo()
                     } else {
@@ -477,7 +477,7 @@ class MediaViewerDialog(
                 }
             }
             else -> {
-                tvTitle?.text = "📷 Photo Viewer$positionTag"
+                tvTitle?.let { it.text = it.context.getString(R.string.ui_mediaviewerdialog_photo_viewer, positionTag) }
                 updateSoftkeysForPhoto()
             }
         }
@@ -641,7 +641,7 @@ class MediaViewerDialog(
             if (!isLoopingGif) {
                 isVideoPlaying = false
                 videoAudioController.abandonVideoAudioFocus()
-                tvZoomBadge?.text = "Ended ■"
+                tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_ended)
                 updateVideoControlsState()
                 val endedDesc = context.getString(R.string.cd_video_state_ended)
                 vvVideo?.let { ViewCompat.setStateDescription(it, endedDesc) }
@@ -673,7 +673,7 @@ class MediaViewerDialog(
                         },
                     )
                 }
-                tvZoomBadge?.text = "GIF ▶"
+                tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_gif)
             } else {
                 vvVideo?.visibility = View.GONE
                 // Name the fallback instead of a dead end: the
@@ -799,12 +799,12 @@ class MediaViewerDialog(
         if (totalMs <= 0) {
             pb.max = 100
             pb.progress = 0
-            tv.text = "0:00 / 0:00"
+            tv.setText(R.string.ui_mediaviewerdialog_v_0_00_0_00)
         } else {
             pb.max = totalMs
             val safeCurrent = currentMs.coerceIn(0, totalMs)
             pb.progress = safeCurrent
-            tv.text = "${formatTimeMs(safeCurrent)} / ${formatTimeMs(totalMs)}"
+            tv.text = tv.context.getString(R.string.ui_mediaviewerdialog_text_2, formatTimeMs(safeCurrent), formatTimeMs(totalMs))
         }
     }
 
@@ -825,7 +825,7 @@ class MediaViewerDialog(
             isVideoPlaying = true
             updateProgressUI()
             startProgressTracking()
-            tvZoomBadge?.text = "Playing ▶"
+            tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_playing)
             val playingDesc = context.getString(R.string.cd_video_state_playing)
             ViewCompat.setStateDescription(vv, playingDesc)
             updateSoftkeysForVideo()
@@ -844,7 +844,7 @@ class MediaViewerDialog(
         isVideoPlaying = false
         stopProgressTracking()
         updateProgressUI()
-        tvZoomBadge?.text = "Paused ⏸"
+        tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_paused)
         val pausedDesc = context.getString(R.string.cd_video_state_paused)
         ViewCompat.setStateDescription(vv, pausedDesc)
         updateSoftkeysForVideo()
@@ -865,7 +865,7 @@ class MediaViewerDialog(
         stopProgressTracking()
         isVideoPlaying = false
         updateProgressUI()
-        tvZoomBadge?.text = "Paused ⏸"
+        tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_paused)
         updateVideoControlsState()
         updateSoftkeysForVideo()
         videoAudioController.abandonVideoAudioFocus()

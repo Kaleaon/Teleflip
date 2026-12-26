@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat whose user is
  * an official Telegram support account.
@@ -15,8 +17,8 @@ package com.teleflip.app.model
  */
 object SupportAccountLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isSupport: Boolean): String? = if (isSupport) " · support account" else null
+    fun metaSuffix(isSupport: Boolean): UiText? = if (isSupport) UiText.resource(R.string.label_support_account_support_account) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(isSupport: Boolean): String? = if (isSupport) "support account" else null
+    fun contentDescription(isSupport: Boolean): UiText? = if (isSupport) UiText.resource(R.string.label_support_account_support_account_2) else null
 }

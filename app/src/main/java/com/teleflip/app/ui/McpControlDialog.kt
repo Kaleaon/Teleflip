@@ -48,7 +48,7 @@ class McpControlDialog(
         val btnClose = findViewById<Button>(R.id.btn_mcp_control_close)
 
         fun refreshViews() {
-            tvStatus?.text = "Status: ${McpControl.statusLine()}"
+            tvStatus?.let { it.text = it.context.getString(R.string.ui_mcpcontroldialog_status, McpControl.statusLine()) }
             btnToggle?.text = if (McpControl.enabled) "Turn MCP controls OFF" else "Turn MCP controls ON"
             AccessibilitySemantics.applyToggle(
                 view = btnToggle,

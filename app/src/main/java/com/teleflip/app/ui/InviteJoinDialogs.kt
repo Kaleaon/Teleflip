@@ -4,9 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.JoinRequestPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -34,7 +36,7 @@ class InviteJoinDialogs(
             }
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(1, "➕ Create Invite Link...") {
+                MenuOption(1, UiText.resource(R.string.menu_invite_join_dialogs_create_invite_link)) {
                     showConfigureInviteLinkMenu(
                         chat = chat,
                         existing = null,
@@ -46,7 +48,7 @@ class InviteJoinDialogs(
                 options.add(
                     MenuOption(
                         idx + 2,
-                        "🔗 ${InviteLinkPolicy.linkLabel(info)}",
+                        UiText.resource(R.string.menu_invite_join_dialogs_option, InviteLinkPolicy.linkLabel(info)),
                     ) {
                         showInviteLinkActionsMenu(chat, info)
                     },
@@ -66,14 +68,14 @@ class InviteJoinDialogs(
     ) {
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "📋 Copy Link") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_invite_join_dialogs_copy_link)) {
                 copyInviteLink(info.link)
                 notify("Invite link copied: ${info.link}", false)
             },
         )
         if (InviteLinkPolicy.canEdit(info)) {
             options.add(
-                MenuOption(options.size + 1, "✏️ Edit Link...") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_invite_join_dialogs_edit_link)) {
                     showConfigureInviteLinkMenu(
                         chat = chat,
                         existing = info,
@@ -83,12 +85,12 @@ class InviteJoinDialogs(
             )
         }
         options.add(
-            MenuOption(options.size + 1, "⛔ Revoke Link...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_invite_join_dialogs_revoke_link)) {
                 showRevokeInviteLinkMenu(chat, info)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Back to Invite Links") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_invite_join_dialogs_back_to_invite_links)) {
                 showInviteLinksMenu(chat)
             },
         )
@@ -122,16 +124,16 @@ class InviteJoinDialogs(
         val submitLabel = if (existing == null) "Create Link" else "Save Changes"
         val options =
             listOf(
-                MenuOption(1, "Name: $nameDisplay") {
+                MenuOption(1, UiText.resource(R.string.menu_invite_join_dialogs_name, nameDisplay)) {
                     promptLinkName(chat, existing, draft)
                 },
-                MenuOption(2, "Approval: $approvalDisplay") {
+                MenuOption(2, UiText.resource(R.string.menu_invite_join_dialogs_approval, approvalDisplay)) {
                     toggleApproval(chat, existing, draft)
                 },
-                MenuOption(3, "Expires: ${draft.expirationLabel}") {
+                MenuOption(3, UiText.resource(R.string.menu_invite_join_dialogs_expires, draft.expirationLabel)) {
                     showExpirationPickerMenu(chat, existing, draft)
                 },
-                MenuOption(4, "Member Limit: $limitDisplay") {
+                MenuOption(4, UiText.resource(R.string.menu_invite_join_dialogs_member_limit, limitDisplay)) {
                     if (draft.createsJoinRequest) {
                         notify("Member limits do not apply when approval is enabled", false)
                         showConfigureInviteLinkMenu(chat, existing, draft)
@@ -142,7 +144,7 @@ class InviteJoinDialogs(
                 MenuOption(5, submitLabel) {
                     submitInviteLinkDraft(chat, existing, draft)
                 },
-                MenuOption(6, "Back") {
+                MenuOption(6, UiText.resource(R.string.menu_invite_join_dialogs_back)) {
                     returnToParent()
                 },
             )
@@ -217,20 +219,20 @@ class InviteJoinDialogs(
         }
         val options =
             listOf(
-                MenuOption(1, "Never") { selectDuration(0L, "Never") },
-                MenuOption(2, "1 hour") {
+                MenuOption(1, UiText.resource(R.string.menu_invite_join_dialogs_never)) { selectDuration(0L, "Never") },
+                MenuOption(2, UiText.resource(R.string.menu_invite_join_dialogs_1_hour)) {
                     selectDuration(InviteLinkPolicy.SECONDS_PER_HOUR, "1 hour")
                 },
-                MenuOption(3, "1 day") {
+                MenuOption(3, UiText.resource(R.string.menu_invite_join_dialogs_1_day)) {
                     selectDuration(InviteLinkPolicy.SECONDS_PER_DAY, "1 day")
                 },
-                MenuOption(4, "1 week") {
+                MenuOption(4, UiText.resource(R.string.menu_invite_join_dialogs_1_week)) {
                     selectDuration(InviteLinkPolicy.SECONDS_PER_WEEK, "1 week")
                 },
-                MenuOption(5, "Custom days...") {
+                MenuOption(5, UiText.resource(R.string.menu_invite_join_dialogs_custom_days)) {
                     promptCustomExpirationDays(chat, existing, draft)
                 },
-                MenuOption(6, "Back") {
+                MenuOption(6, UiText.resource(R.string.menu_invite_join_dialogs_back)) {
                     showConfigureInviteLinkMenu(chat, existing, draft)
                 },
             )
@@ -284,15 +286,15 @@ class InviteJoinDialogs(
         }
         val options =
             listOf(
-                MenuOption(1, "Unlimited") { selectLimit(0) },
+                MenuOption(1, UiText.resource(R.string.menu_invite_join_dialogs_unlimited)) { selectLimit(0) },
                 MenuOption(2, "1") { selectLimit(1) },
                 MenuOption(3, "10") { selectLimit(10) },
                 MenuOption(4, "50") { selectLimit(50) },
                 MenuOption(5, "100") { selectLimit(100) },
-                MenuOption(6, "Custom count...") {
+                MenuOption(6, UiText.resource(R.string.menu_invite_join_dialogs_custom_count)) {
                     promptCustomMemberLimit(chat, existing, draft)
                 },
-                MenuOption(7, "Back") {
+                MenuOption(7, UiText.resource(R.string.menu_invite_join_dialogs_back)) {
                     showConfigureInviteLinkMenu(chat, existing, draft)
                 },
             )
@@ -396,7 +398,7 @@ class InviteJoinDialogs(
     ) {
         val options =
             listOf(
-                MenuOption(1, "⛔ Revoke this link") {
+                MenuOption(1, UiText.resource(R.string.menu_invite_join_dialogs_revoke_this_link)) {
                     telegramManager.revokeInviteLink(chat.id, info.link) { ok, err ->
                         val message =
                             if (ok) {
@@ -408,7 +410,7 @@ class InviteJoinDialogs(
                         if (ok) showInviteLinksMenu(chat)
                     }
                 },
-                MenuOption(2, "Cancel") {},
+                MenuOption(2, UiText.resource(R.string.menu_invite_join_dialogs_cancel)) {},
             )
         OptionsMenuDialog(
             activity,
@@ -431,12 +433,12 @@ class InviteJoinDialogs(
             }
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(1, "✅ Approve All (${requests.size})...") {
+                MenuOption(1, UiText.resource(R.string.menu_invite_join_dialogs_approve_all, requests.size)) {
                     showProcessAllJoinRequestsMenu(chat, requests.size, true)
                 },
             )
             options.add(
-                MenuOption(2, "⛔ Decline All (${requests.size})...") {
+                MenuOption(2, UiText.resource(R.string.menu_invite_join_dialogs_decline_all, requests.size)) {
                     showProcessAllJoinRequestsMenu(chat, requests.size, false)
                 },
             )
@@ -444,7 +446,7 @@ class InviteJoinDialogs(
                 options.add(
                     MenuOption(
                         idx + 3,
-                        "🙋 ${JoinRequestPolicy.requestLabel(info)}",
+                        UiText.resource(R.string.menu_invite_join_dialogs_option_2, JoinRequestPolicy.requestLabel(info)),
                     ) {
                         showJoinRequestActionsMenu(chat, info)
                     },
@@ -464,13 +466,13 @@ class InviteJoinDialogs(
     ) {
         val options =
             listOf(
-                MenuOption(1, "✅ Approve...") {
+                MenuOption(1, UiText.resource(R.string.menu_invite_join_dialogs_approve)) {
                     showProcessJoinRequestMenu(chat, info, true)
                 },
-                MenuOption(2, "⛔ Decline...") {
+                MenuOption(2, UiText.resource(R.string.menu_invite_join_dialogs_decline)) {
                     showProcessJoinRequestMenu(chat, info, false)
                 },
-                MenuOption(3, "Back to Join Requests") {
+                MenuOption(3, UiText.resource(R.string.menu_invite_join_dialogs_back_to_join_requests)) {
                     showJoinRequestsMenu(chat)
                 },
             )
@@ -512,7 +514,7 @@ class InviteJoinDialogs(
                         if (ok) showJoinRequestsMenu(chat)
                     }
                 },
-                MenuOption(2, "Cancel") {},
+                MenuOption(2, UiText.resource(R.string.menu_invite_join_dialogs_cancel)) {},
             )
         OptionsMenuDialog(activity, title, options).show()
     }
@@ -540,7 +542,7 @@ class InviteJoinDialogs(
                         if (ok) showJoinRequestsMenu(chat)
                     }
                 },
-                MenuOption(2, "Cancel") {},
+                MenuOption(2, UiText.resource(R.string.menu_invite_join_dialogs_cancel)) {},
             )
         OptionsMenuDialog(
             activity,
@@ -562,7 +564,7 @@ class InviteJoinDialogs(
             contacts.forEachIndexed { idx, contact ->
                 val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
                 options.add(
-                    MenuOption(idx + 1, "👤 Add $name") {
+                    MenuOption(idx + 1, UiText.resource(R.string.menu_invite_join_dialogs_add, name)) {
                         telegramManager.addChatMember(chat.id, contact.userId) { success, err ->
                             if (success) {
                                 notify("Added $name to ${chat.title}", false)

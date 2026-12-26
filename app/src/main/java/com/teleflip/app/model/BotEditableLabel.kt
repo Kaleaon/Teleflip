@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot the current user
  * can edit (slice 440). TdApi.UserFullInfo
@@ -29,8 +31,8 @@ package com.teleflip.app.model
  */
 object BotEditableLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botCanEdit: Boolean): String? = if (botCanEdit) " · bot you can edit" else null
+    fun metaSuffix(botCanEdit: Boolean): UiText? = if (botCanEdit) UiText.resource(R.string.label_bot_editable_bot_you_can_edit) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botCanEdit: Boolean): String? = if (botCanEdit) "bot you can edit" else null
+    fun contentDescription(botCanEdit: Boolean): UiText? = if (botCanEdit) UiText.resource(R.string.label_bot_editable_bot_you_can_edit_2) else null
 }

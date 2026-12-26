@@ -9,17 +9,17 @@ class DeletedAccountLabelTest {
     fun deletedAccountShowsSuffixAndSpokenHint() {
         assertEquals(
             " · deleted account",
-            DeletedAccountLabel.metaSuffix(isDeletedAccount = true),
+            DeletedAccountLabel.metaSuffix(isDeletedAccount = true).resolveForTest(),
         )
         assertEquals(
             "deleted account",
-            DeletedAccountLabel.contentDescription(isDeletedAccount = true),
+            DeletedAccountLabel.contentDescription(isDeletedAccount = true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryUserStaysSilent() {
-        assertNull(DeletedAccountLabel.metaSuffix(isDeletedAccount = false))
-        assertNull(DeletedAccountLabel.contentDescription(isDeletedAccount = false))
+        assertNull(DeletedAccountLabel.metaSuffix(isDeletedAccount = false).resolveForTest())
+        assertNull(DeletedAccountLabel.contentDescription(isDeletedAccount = false).resolveForTest())
     }
 }

@@ -9,17 +9,17 @@ class SharedThemeLabelTest {
     fun presentShowsSuffixAndSpokenHint() {
         assertEquals(
             " · has shared theme",
-            SharedThemeLabel.metaSuffix(true),
+            SharedThemeLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has a shared theme",
-            SharedThemeLabel.contentDescription(true),
+            SharedThemeLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noneOrUnknownRendersNothing() {
-        assertNull(SharedThemeLabel.metaSuffix(false))
-        assertNull(SharedThemeLabel.contentDescription(false))
+        assertNull(SharedThemeLabel.metaSuffix(false).resolveForTest())
+        assertNull(SharedThemeLabel.contentDescription(false).resolveForTest())
     }
 }

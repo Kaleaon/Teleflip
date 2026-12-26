@@ -7,19 +7,19 @@ import org.junit.Test
 class ProfileAccentColorLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(ProfileAccentColorLabel.metaSuffix(false))
-        assertNull(ProfileAccentColorLabel.contentDescription(false))
+        assertNull(ProfileAccentColorLabel.metaSuffix(false).resolveForTest())
+        assertNull(ProfileAccentColorLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · profile accent color",
-            ProfileAccentColorLabel.metaSuffix(true),
+            ProfileAccentColorLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has profile accent color",
-            ProfileAccentColorLabel.contentDescription(true),
+            ProfileAccentColorLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

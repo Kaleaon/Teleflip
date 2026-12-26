@@ -9,17 +9,17 @@ class BotLabelTest {
     fun botChatShowsSuffixAndSpokenHint() {
         assertEquals(
             " · bot",
-            BotLabel.metaSuffix(isBot = true),
+            BotLabel.metaSuffix(isBot = true).resolveForTest(),
         )
         assertEquals(
             "bot",
-            BotLabel.contentDescription(isBot = true),
+            BotLabel.contentDescription(isBot = true).resolveForTest(),
         )
     }
 
     @Test
     fun humanChatStaysSilent() {
-        assertNull(BotLabel.metaSuffix(isBot = false))
-        assertNull(BotLabel.contentDescription(isBot = false))
+        assertNull(BotLabel.metaSuffix(isBot = false).resolveForTest())
+        assertNull(BotLabel.contentDescription(isBot = false).resolveForTest())
     }
 }

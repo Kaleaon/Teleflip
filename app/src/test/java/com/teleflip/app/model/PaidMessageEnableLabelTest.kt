@@ -7,13 +7,13 @@ import org.junit.Test
 class PaidMessageEnableLabelTest {
     @Test
     fun canEnableShowsSuffixAndSpokenForm() {
-        assertEquals(" \u00b7 can enable paid messages", PaidMessageEnableLabel.metaSuffix(true))
-        assertEquals("you can enable paid messages", PaidMessageEnableLabel.contentDescription(true))
+        assertEquals(" \u00b7 can enable paid messages", PaidMessageEnableLabel.metaSuffix(true).resolveForTest())
+        assertEquals("you can enable paid messages", PaidMessageEnableLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun cannotEnableRendersNothing() {
-        assertNull(PaidMessageEnableLabel.metaSuffix(false))
-        assertNull(PaidMessageEnableLabel.contentDescription(false))
+        assertNull(PaidMessageEnableLabel.metaSuffix(false).resolveForTest())
+        assertNull(PaidMessageEnableLabel.contentDescription(false).resolveForTest())
     }
 }

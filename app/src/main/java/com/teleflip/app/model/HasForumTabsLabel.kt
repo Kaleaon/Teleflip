@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a forum supergroup that shows
  * topic tabs. `TdApi.Supergroup.hasForumTabs` was
@@ -10,12 +12,12 @@ package com.teleflip.app.model
  */
 object HasForumTabsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasForumTabs: Boolean): String? = if (hasForumTabs) " \u00b7 forum tabs" else null
+    fun metaSuffix(hasForumTabs: Boolean): UiText? = if (hasForumTabs) UiText.resource(R.string.label_has_forum_tabs_forum_tabs) else null
 
     /** Spoken form for accessibility, or null when off. */
-    fun contentDescription(hasForumTabs: Boolean): String? =
+    fun contentDescription(hasForumTabs: Boolean): UiText? =
         if (hasForumTabs) {
-            "forum tabs"
+            UiText.resource(R.string.label_has_forum_tabs_forum_tabs_2)
         } else {
             null
         }

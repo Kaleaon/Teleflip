@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group where the signed-in
  * user may not invite new members.
@@ -15,12 +17,12 @@ package com.teleflip.app.model
  */
 object InvitesOffLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isInvitesOffGroup: Boolean): String? = if (isInvitesOffGroup) " · no invites" else null
+    fun metaSuffix(isInvitesOffGroup: Boolean): UiText? = if (isInvitesOffGroup) UiText.resource(R.string.label_invites_off_no_invites) else null
 
     /** Spoken form for accessibility, or null when invites are allowed. */
-    fun contentDescription(isInvitesOffGroup: Boolean): String? =
+    fun contentDescription(isInvitesOffGroup: Boolean): UiText? =
         if (isInvitesOffGroup) {
-            "you cannot invite users to this group"
+            UiText.resource(R.string.label_invites_off_you_cannot_invite_users_to)
         } else {
             null
         }

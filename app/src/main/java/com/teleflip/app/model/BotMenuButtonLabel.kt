@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot with a menu
  * button (slice 435). TdApi.UserFullInfo
@@ -24,8 +26,13 @@ package com.teleflip.app.model
  */
 object BotMenuButtonLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botHasMenuButton: Boolean): String? = if (botHasMenuButton) " · bot has menu button" else null
+    fun metaSuffix(botHasMenuButton: Boolean): UiText? = if (botHasMenuButton) UiText.resource(R.string.label_bot_menu_button_bot_has_menu_button) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botHasMenuButton: Boolean): String? = if (botHasMenuButton) "bot has menu button" else null
+    fun contentDescription(botHasMenuButton: Boolean): UiText? =
+        if (botHasMenuButton) {
+            UiText.resource(R.string.label_bot_menu_button_bot_has_menu_button_2)
+        } else {
+            null
+        }
 }

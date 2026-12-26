@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat whose
  * partner set a custom chat background
@@ -19,8 +21,18 @@ package com.teleflip.app.model
  */
 object PartnerSetBackgroundLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(setChatBackground: Boolean): String? = if (setChatBackground) " · set chat background" else null
+    fun metaSuffix(setChatBackground: Boolean): UiText? =
+        if (setChatBackground) {
+            UiText.resource(R.string.label_partner_set_background_set_chat_background)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when not set. */
-    fun contentDescription(setChatBackground: Boolean): String? = if (setChatBackground) "they set the chat background" else null
+    fun contentDescription(setChatBackground: Boolean): UiText? =
+        if (setChatBackground) {
+            UiText.resource(R.string.label_partner_set_background_they_set_the_chat_background)
+        } else {
+            null
+        }
 }

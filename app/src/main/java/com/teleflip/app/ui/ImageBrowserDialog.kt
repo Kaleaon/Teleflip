@@ -18,6 +18,7 @@ import coil.load
 import com.teleflip.app.R
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.ImageBrowserHelper.ImageEntry
+import com.teleflip.app.model.UiText
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.storage.DownloadDirectory
 import com.teleflip.app.storage.StorageManager
@@ -233,10 +234,10 @@ class ImageBrowserDialog(
         val sortLabel = if (newestFirst) "Sort: Newest first" else "Sort: Oldest first"
         val options =
             mutableListOf(
-                MenuOption(1, "Source: SD card ✓") {
+                MenuOption(1, UiText.resource(R.string.menu_image_browser_dialog_source_sd_card)) {
                     Toast.makeText(context, "Already showing the SD card", Toast.LENGTH_SHORT).show()
                 },
-                MenuOption(2, "Source: Gallery — needs permission") {
+                MenuOption(2, UiText.resource(R.string.menu_image_browser_dialog_source_gallery_needs_permission)) {
                     Toast.makeText(context, "Gallery needs the photos permission, which isn't approved yet", Toast.LENGTH_SHORT).show()
                 },
                 MenuOption(3, sortLabel) {
@@ -246,13 +247,13 @@ class ImageBrowserDialog(
                     shownCount = minOf(ImageBrowserHelper.PAGE_SIZE, allEntries.size)
                     render()
                 },
-                MenuOption(4, "🔄 Refresh") {
+                MenuOption(4, UiText.resource(R.string.menu_image_browser_dialog_refresh)) {
                     reload()
                 },
             )
         if (onBrowseSystem != null) {
             options +=
-                MenuOption(5, "📂 Browse System Gallery...") {
+                MenuOption(5, UiText.resource(R.string.menu_image_browser_dialog_browse_system_gallery)) {
                     dismiss()
                     onBrowseSystem.invoke()
                 }

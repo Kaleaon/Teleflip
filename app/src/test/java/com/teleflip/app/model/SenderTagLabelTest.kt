@@ -7,20 +7,20 @@ import org.junit.Test
 class SenderTagLabelTest {
     @Test
     fun blankTagRendersNothing() {
-        assertNull(SenderTagLabel.senderSuffix("", "Jane"))
-        assertNull(SenderTagLabel.senderSuffix("   ", "Jane"))
-        assertNull(SenderTagLabel.contentDescription("", "Jane"))
+        assertNull(SenderTagLabel.senderSuffix("", "Jane").resolveForTest())
+        assertNull(SenderTagLabel.senderSuffix("   ", "Jane").resolveForTest())
+        assertNull(SenderTagLabel.contentDescription("", "Jane").resolveForTest())
     }
 
     @Test
     fun tagRendersOnSenderLineAndSpokenForm() {
         assertEquals(
             " · Moderator",
-            SenderTagLabel.senderSuffix("Moderator", "Jane"),
+            SenderTagLabel.senderSuffix("Moderator", "Jane").resolveForTest(),
         )
         assertEquals(
             "sender tagged Moderator",
-            SenderTagLabel.contentDescription("Moderator", "Jane"),
+            SenderTagLabel.contentDescription("Moderator", "Jane").resolveForTest(),
         )
     }
 
@@ -28,14 +28,14 @@ class SenderTagLabelTest {
     fun tagIsTrimmed() {
         assertEquals(
             " · Moderator",
-            SenderTagLabel.senderSuffix("  Moderator  ", "Jane"),
+            SenderTagLabel.senderSuffix("  Moderator  ", "Jane").resolveForTest(),
         )
     }
 
     @Test
     fun tagRepeatingSenderNameIsSuppressed() {
-        assertNull(SenderTagLabel.senderSuffix("Jane", "Jane"))
-        assertNull(SenderTagLabel.senderSuffix("jane", "Jane"))
-        assertNull(SenderTagLabel.contentDescription("Jane", " Jane "))
+        assertNull(SenderTagLabel.senderSuffix("Jane", "Jane").resolveForTest())
+        assertNull(SenderTagLabel.senderSuffix("jane", "Jane").resolveForTest())
+        assertNull(SenderTagLabel.contentDescription("Jane", " Jane ").resolveForTest())
     }
 }

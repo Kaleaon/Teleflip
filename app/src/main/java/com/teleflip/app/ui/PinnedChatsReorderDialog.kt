@@ -120,7 +120,7 @@ class PinnedChatsReorderDialog(
         val badgeView =
             TextView(context).apply {
                 if (index < PinnedChatsReorderPolicy.SPEED_DIAL_SLOT_COUNT) {
-                    text = (index + 1).toString()
+                    text = context.getString(R.string.ui_number_format, index + 1)
                     visibility = View.VISIBLE
                 } else {
                     text = ""

@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatActionBarInfo
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -296,15 +297,15 @@ class ChatActionBannerFlow(
         actions.commitInputEngines()
         val options =
             mutableListOf(
-                MenuOption(1, "🚩 Report spam") { actions.showReportChatMenu(chat) },
-                MenuOption(2, "🚫 Block user") { confirmBlockSender(chat) },
+                MenuOption(1, UiText.resource(R.string.menu_chat_action_banner_flow_report_spam)) { actions.showReportChatMenu(chat) },
+                MenuOption(2, UiText.resource(R.string.menu_chat_action_banner_flow_block_user)) { confirmBlockSender(chat) },
             )
         if (canUnarchive) {
             options.add(
-                MenuOption(options.size + 1, "📤 Unarchive chat") { unarchiveChat(chat) },
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_action_banner_flow_unarchive_chat)) { unarchiveChat(chat) },
             )
         }
-        options.add(MenuOption(options.size + 1, "Cancel") {})
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_action_banner_flow_cancel)) {})
         OptionsMenuDialog(activity, "Unknown Sender Actions", options).show()
     }
 

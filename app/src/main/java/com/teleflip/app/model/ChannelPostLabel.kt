@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a channel post. TDLib carries this
  * in `Message.isChannelPost`; the flag was dropped
@@ -14,12 +16,12 @@ object ChannelPostLabel {
      * " \u00b7 channel post" \u2014 or null for an
      * ordinary message.
      */
-    fun metaSuffix(isChannelPost: Boolean): String? = if (isChannelPost) " \u00b7 channel post" else null
+    fun metaSuffix(isChannelPost: Boolean): UiText? = if (isChannelPost) UiText.resource(R.string.label_channel_post_channel_post) else null
 
     /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(isChannelPost: Boolean): String? =
+    fun contentDescription(isChannelPost: Boolean): UiText? =
         if (isChannelPost) {
-            "channel post"
+            UiText.resource(R.string.label_channel_post_channel_post_2)
         } else {
             null
         }

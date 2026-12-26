@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group the signed-in user
  * cannot post in. `Chat.permissions` was dropped
@@ -14,12 +16,12 @@ package com.teleflip.app.model
  */
 object ReadOnlyGroupLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isReadOnlyGroup: Boolean): String? = if (isReadOnlyGroup) " \u00b7 read-only" else null
+    fun metaSuffix(isReadOnlyGroup: Boolean): UiText? = if (isReadOnlyGroup) UiText.resource(R.string.label_read_only_group_read_only) else null
 
     /** Spoken form for accessibility, or null when writable. */
-    fun contentDescription(isReadOnlyGroup: Boolean): String? =
+    fun contentDescription(isReadOnlyGroup: Boolean): UiText? =
         if (isReadOnlyGroup) {
-            "read-only group, cannot send messages"
+            UiText.resource(R.string.label_read_only_group_read_only_group_cannot_send)
         } else {
             null
         }

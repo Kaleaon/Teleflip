@@ -22,6 +22,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerPackPolicy
 import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -196,8 +197,8 @@ class StickerPackPreviewDialog(
             context,
             "Uninstall $packName?\nYou can reinstall it anytime from a sticker or link.",
             listOf(
-                MenuOption(1, "Cancel") {},
-                MenuOption(2, "Uninstall") { performInstallToggle(install = false) },
+                MenuOption(1, UiText.resource(R.string.menu_sticker_pack_preview_dialog_cancel)) {},
+                MenuOption(2, UiText.resource(R.string.menu_sticker_pack_preview_dialog_uninstall)) { performInstallToggle(install = false) },
             ),
         ).apply {
             setOnDismissListener { restoreGridFocus(savedPos) }
@@ -207,7 +208,7 @@ class StickerPackPreviewDialog(
 
     private fun performInstallToggle(install: Boolean) {
         isMutating = true
-        findViewById<TextView>(R.id.tv_pack_status)?.text = "Updating…"
+        findViewById<TextView>(R.id.tv_pack_status)?.setText(R.string.ui_stickerpackpreviewdialog_updating)
         updateSoftkeys()
         val callback: (Result<Unit>) -> Unit = { result ->
             mainHandler.post {

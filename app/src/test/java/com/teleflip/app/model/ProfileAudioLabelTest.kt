@@ -7,19 +7,19 @@ import org.junit.Test
 class ProfileAudioLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(ProfileAudioLabel.metaSuffix(false))
-        assertNull(ProfileAudioLabel.contentDescription(false))
+        assertNull(ProfileAudioLabel.metaSuffix(false).resolveForTest())
+        assertNull(ProfileAudioLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · profile audio",
-            ProfileAudioLabel.metaSuffix(true),
+            ProfileAudioLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "profile audio",
-            ProfileAudioLabel.contentDescription(true),
+            ProfileAudioLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

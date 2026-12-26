@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for ephemeral message content. TDLib
  * carries it in `Message.ephemeralContent`: content
@@ -15,8 +17,8 @@ object EphemeralLabel {
      * " · only visible to you" — or null when the
      * message has no ephemeral content.
      */
-    fun metaSuffix(isEphemeral: Boolean): String? = if (isEphemeral) " · only visible to you" else null
+    fun metaSuffix(isEphemeral: Boolean): UiText? = if (isEphemeral) UiText.resource(R.string.label_ephemeral_only_visible_to_you) else null
 
     /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(isEphemeral: Boolean): String? = if (isEphemeral) "only visible to you" else null
+    fun contentDescription(isEphemeral: Boolean): UiText? = if (isEphemeral) UiText.resource(R.string.label_ephemeral_only_visible_to_you_2) else null
 }

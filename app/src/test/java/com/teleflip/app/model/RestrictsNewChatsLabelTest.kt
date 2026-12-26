@@ -7,13 +7,13 @@ import org.junit.Test
 class RestrictsNewChatsLabelTest {
     @Test
     fun restrictingUserShowsSuffixAndSpokenHint() {
-        assertEquals(" · restricts new chats", RestrictsNewChatsLabel.metaSuffix(true))
-        assertEquals("restricts new chats", RestrictsNewChatsLabel.contentDescription(true))
+        assertEquals(" · restricts new chats", RestrictsNewChatsLabel.metaSuffix(true).resolveForTest())
+        assertEquals("restricts new chats", RestrictsNewChatsLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unrestrictedUserStaysSilent() {
-        assertNull(RestrictsNewChatsLabel.metaSuffix(false))
-        assertNull(RestrictsNewChatsLabel.contentDescription(false))
+        assertNull(RestrictsNewChatsLabel.metaSuffix(false).resolveForTest())
+        assertNull(RestrictsNewChatsLabel.contentDescription(false).resolveForTest())
     }
 }

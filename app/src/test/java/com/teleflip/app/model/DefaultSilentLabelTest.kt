@@ -7,19 +7,19 @@ import org.junit.Test
 class DefaultSilentLabelTest {
     @Test
     fun plainChatRendersNothing() {
-        assertNull(DefaultSilentLabel.metaSuffix(false))
-        assertNull(DefaultSilentLabel.contentDescription(false))
+        assertNull(DefaultSilentLabel.metaSuffix(false).resolveForTest())
+        assertNull(DefaultSilentLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun silentChatRendersSuffixAndSpokenForm() {
         assertEquals(
             " · silent by default",
-            DefaultSilentLabel.metaSuffix(true),
+            DefaultSilentLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "notifications off by default",
-            DefaultSilentLabel.contentDescription(true),
+            DefaultSilentLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

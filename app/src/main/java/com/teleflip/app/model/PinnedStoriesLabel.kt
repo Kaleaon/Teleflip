@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup with pinned
  * profile stories (slice 357).
@@ -21,8 +23,13 @@ package com.teleflip.app.model
  */
 object PinnedStoriesLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasPinnedStories: Boolean): String? = if (hasPinnedStories) " · pinned stories" else null
+    fun metaSuffix(hasPinnedStories: Boolean): UiText? = if (hasPinnedStories) UiText.resource(R.string.label_pinned_stories_pinned_stories) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasPinnedStories: Boolean): String? = if (hasPinnedStories) "has pinned stories" else null
+    fun contentDescription(hasPinnedStories: Boolean): UiText? =
+        if (hasPinnedStories) {
+            UiText.resource(R.string.label_pinned_stories_has_pinned_stories)
+        } else {
+            null
+        }
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot with media
  * previews on its profile (slice 433).
@@ -21,8 +23,18 @@ package com.teleflip.app.model
  */
 object BotMediaPreviewsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botHasMediaPreviews: Boolean): String? = if (botHasMediaPreviews) " · bot has media previews" else null
+    fun metaSuffix(botHasMediaPreviews: Boolean): UiText? =
+        if (botHasMediaPreviews) {
+            UiText.resource(R.string.label_bot_media_previews_bot_has_media_previews)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botHasMediaPreviews: Boolean): String? = if (botHasMediaPreviews) "bot has media previews" else null
+    fun contentDescription(botHasMediaPreviews: Boolean): UiText? =
+        if (botHasMediaPreviews) {
+            UiText.resource(R.string.label_bot_media_previews_bot_has_media_previews_2)
+        } else {
+            null
+        }
 }

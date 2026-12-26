@@ -9,17 +9,17 @@ class UnofficialAppLabelTest {
     fun unofficialAppShowsSuffixAndSpokenHint() {
         assertEquals(
             " · unofficial app",
-            UnofficialAppLabel.metaSuffix(true),
+            UnofficialAppLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "uses an unofficial app",
-            UnofficialAppLabel.contentDescription(true),
+            UnofficialAppLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun officialAppRendersNothing() {
-        assertNull(UnofficialAppLabel.metaSuffix(false))
-        assertNull(UnofficialAppLabel.contentDescription(false))
+        assertNull(UnofficialAppLabel.metaSuffix(false).resolveForTest())
+        assertNull(UnofficialAppLabel.contentDescription(false).resolveForTest())
     }
 }

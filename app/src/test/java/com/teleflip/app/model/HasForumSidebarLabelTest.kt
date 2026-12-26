@@ -9,17 +9,17 @@ class HasForumSidebarLabelTest {
     fun sidebarForumShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 forum sidebar",
-            HasForumSidebarLabel.metaSuffix(true),
+            HasForumSidebarLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "forum sidebar shown",
-            HasForumSidebarLabel.contentDescription(true),
+            HasForumSidebarLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(HasForumSidebarLabel.metaSuffix(false))
-        assertNull(HasForumSidebarLabel.contentDescription(false))
+        assertNull(HasForumSidebarLabel.metaSuffix(false).resolveForTest())
+        assertNull(HasForumSidebarLabel.contentDescription(false).resolveForTest())
     }
 }

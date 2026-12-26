@@ -7,13 +7,13 @@ import org.junit.Test
 class BotTopicsLabelTest {
     @Test
     fun threadedBotShowsSuffixAndSpokenHint() {
-        assertEquals(" · bot has topics", BotTopicsLabel.metaSuffix(true))
-        assertEquals("bot has topics", BotTopicsLabel.contentDescription(true))
+        assertEquals(" · bot has topics", BotTopicsLabel.metaSuffix(true).resolveForTest())
+        assertEquals("bot has topics", BotTopicsLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrOrdinaryBotRendersNothing() {
-        assertNull(BotTopicsLabel.metaSuffix(false))
-        assertNull(BotTopicsLabel.contentDescription(false))
+        assertNull(BotTopicsLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotTopicsLabel.contentDescription(false).resolveForTest())
     }
 }

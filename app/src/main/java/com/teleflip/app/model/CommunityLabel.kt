@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat that belongs
  * to a community (slice 369).
@@ -22,8 +24,8 @@ package com.teleflip.app.model
  */
 object CommunityLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isInCommunity: Boolean): String? = if (isInCommunity) " · in community" else null
+    fun metaSuffix(isInCommunity: Boolean): UiText? = if (isInCommunity) UiText.resource(R.string.label_community_in_community) else null
 
     /** Spoken form for accessibility, or null when standalone. */
-    fun contentDescription(isInCommunity: Boolean): String? = if (isInCommunity) "in community" else null
+    fun contentDescription(isInCommunity: Boolean): UiText? = if (isInCommunity) UiText.resource(R.string.label_community_in_community_2) else null
 }

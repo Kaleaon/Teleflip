@@ -120,7 +120,7 @@ class McpTestDialog(
 
         if (!McpConfig.isConfigured(config)) {
             tvStatus?.text = context.getString(R.string.mcp_not_configured)
-            btnRecord?.text = "Open speech server settings"
+            btnRecord?.setText(R.string.ui_mcptestdialog_open_speech_server_settings)
             btnRecord?.setOnClickListener {
                 dismiss()
                 onOpenSettings?.invoke()
@@ -131,7 +131,7 @@ class McpTestDialog(
             btnTranslateTest?.visibility = View.GONE
             btnSummarizeTest?.visibility = View.GONE
         } else {
-            tvStatus?.text = "Ready — record a clip, or send the last one"
+            tvStatus?.setText(R.string.ui_mcptestdialog_ready_record_a_clip_or_send_the_last_one)
             btnRecord?.setOnClickListener {
                 if (recording) stopAndSend() else startRecording()
             }
@@ -159,16 +159,16 @@ class McpTestDialog(
         recorder = voiceRecorder
         val started =
             voiceRecorder.startRecording { elapsed ->
-                tvStatus?.text = "Recording… (${formatElapsed(elapsed)})"
+                tvStatus?.let { it.text = it.context.getString(R.string.ui_mcptestdialog_recording, formatElapsed(elapsed)) }
             }
         if (!started) {
             recorder = null
-            tvStatus?.text = "Recording failed"
+            tvStatus?.setText(R.string.ui_mcptestdialog_recording_failed)
             return
         }
         recording = true
         btnRecord?.text = context.getString(R.string.mcp_stop_and_send)
-        tvStatus?.text = "Recording… (0:00)"
+        tvStatus?.setText(R.string.ui_mcptestdialog_recording_0_00)
         updateSoftkeys()
     }
 
@@ -179,10 +179,10 @@ class McpTestDialog(
         val clip = voiceRecorder.stopRecording()
         recorder = null
         if (clip == null) {
-            tvStatus?.text = "Recording failed"
+            tvStatus?.setText(R.string.ui_mcptestdialog_recording_failed)
             return
         }
-        tvStatus?.text = "Recorded (${clip.durationSeconds} s, ${clip.file.length() / BYTES_PER_KB} KB)"
+        tvStatus?.let { it.text = it.context.getString(R.string.ui_mcptestdialog_recorded_s_kb, clip.durationSeconds, clip.file.length() / BYTES_PER_KB) }
         sendFile(clip.file)
     }
 
@@ -224,9 +224,15 @@ class McpTestDialog(
     private fun renderOutcome(outcome: TranscribeOutcome) {
         when (outcome) {
             is TranscribeOutcome.Success -> {
-                tvStatus?.text = "Done"
+                tvStatus?.setText(R.string.ui_mcptestdialog_done)
                 val transcript = outcome.result.transcript
-                tvTranscript?.text = "${context.getString(R.string.mcp_transcript_label)} \"$transcript\""
+                tvTranscript?.let {
+                    it.text =
+                        it.context.getString(
+                            R.string.ui_mcptestdialog_text, context.getString(R.string.mcp_transcript_label),
+                            transcript,
+                        )
+                }
                 tvTranscript?.announceForAccessibility(transcript)
             }
             is TranscribeOutcome.Failure -> {
@@ -282,16 +288,16 @@ class McpTestDialog(
                         path = file.absolutePath,
                         onError = {
                             stopTtsTest()
-                            tvStatus?.text = "Unable to play speech"
+                            tvStatus?.setText(R.string.ui_mcptestdialog_unable_to_play_speech)
                         },
                         onCompletion = {
                             stopTtsTest()
-                            tvStatus?.text = "Done"
+                            tvStatus?.setText(R.string.ui_mcptestdialog_done)
                         },
                     )
                 if (!success) {
                     stopTtsTest()
-                    tvStatus?.text = "Unable to play speech"
+                    tvStatus?.setText(R.string.ui_mcptestdialog_unable_to_play_speech)
                 } else {
                     tvStatus?.text = context.getString(R.string.mcp_tts_reading)
                 }
@@ -338,11 +344,11 @@ class McpTestDialog(
             TTS_TEST_SENTENCE,
             onDone = {
                 stopDeviceTtsTest()
-                tvStatus?.text = "Done"
+                tvStatus?.setText(R.string.ui_mcptestdialog_done)
             },
             onError = {
                 stopDeviceTtsTest()
-                tvStatus?.text = "Unable to play speech"
+                tvStatus?.setText(R.string.ui_mcptestdialog_unable_to_play_speech)
             },
         )
     }
@@ -395,9 +401,15 @@ class McpTestDialog(
     private fun renderVisionOutcome(outcome: VisionOutcome) {
         when (outcome) {
             is VisionOutcome.Success -> {
-                tvStatus?.text = "Done"
+                tvStatus?.setText(R.string.ui_mcptestdialog_done)
                 val description = outcome.result.description
-                tvTranscript?.text = "${context.getString(R.string.mcp_description_label)} $description"
+                tvTranscript?.let {
+                    it.text =
+                        it.context.getString(
+                            R.string.ui_mcptestdialog_text_2, context.getString(R.string.mcp_description_label),
+                            description,
+                        )
+                }
                 tvTranscript?.announceForAccessibility(description)
             }
             is VisionOutcome.Failure -> {
@@ -433,11 +445,17 @@ class McpTestDialog(
     private fun renderTranslateOutcome(outcome: TranslationOutcome) {
         when (outcome) {
             is TranslationOutcome.Success -> {
-                tvStatus?.text = "Done"
+                tvStatus?.setText(R.string.ui_mcptestdialog_done)
                 val result = outcome.result
                 val sourceLine =
                     result.sourceLanguage?.let { "\n${context.getString(R.string.mcp_translated_from, translateLanguageName(it))}" }.orEmpty()
-                tvTranscript?.text = "${context.getString(R.string.mcp_translation_label)} ${result.translation}$sourceLine"
+                tvTranscript?.let {
+                    it.text =
+                        it.context.getString(
+                            R.string.ui_mcptestdialog_text_3, context.getString(R.string.mcp_translation_label),
+                            result.translation, sourceLine,
+                        )
+                }
                 tvTranscript?.announceForAccessibility(result.translation)
             }
             is TranslationOutcome.Failure -> {
@@ -473,9 +491,9 @@ class McpTestDialog(
     private fun renderSummarizeOutcome(outcome: SummarizeOutcome) {
         when (outcome) {
             is SummarizeOutcome.Success -> {
-                tvStatus?.text = "Done"
+                tvStatus?.setText(R.string.ui_mcptestdialog_done)
                 val summary = outcome.result.summary
-                tvTranscript?.text = "${context.getString(R.string.mcp_summary_label)} $summary"
+                tvTranscript?.let { it.text = it.context.getString(R.string.ui_mcptestdialog_text_2, context.getString(R.string.mcp_summary_label), summary) }
                 tvTranscript?.announceForAccessibility(summary)
             }
             is SummarizeOutcome.Failure -> {

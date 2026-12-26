@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who has a public photo
@@ -21,8 +23,8 @@ package com.teleflip.app.model
  */
 object PublicPhotoLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasPublicPhoto: Boolean): String? = if (hasPublicPhoto) " · public photo" else null
+    fun metaSuffix(hasPublicPhoto: Boolean): UiText? = if (hasPublicPhoto) UiText.resource(R.string.label_public_photo_public_photo) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasPublicPhoto: Boolean): String? = if (hasPublicPhoto) "public photo" else null
+    fun contentDescription(hasPublicPhoto: Boolean): UiText? = if (hasPublicPhoto) UiText.resource(R.string.label_public_photo_public_photo_2) else null
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that requests
  * default administrator rights in groups
@@ -27,8 +29,18 @@ package com.teleflip.app.model
  */
 object BotGroupAdminRightsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botGroupAdminRights: Boolean): String? = if (botGroupAdminRights) " · bot requests group admin rights" else null
+    fun metaSuffix(botGroupAdminRights: Boolean): UiText? =
+        if (botGroupAdminRights) {
+            UiText.resource(R.string.label_bot_group_admin_rights_bot_requests_group_admin_rights)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botGroupAdminRights: Boolean): String? = if (botGroupAdminRights) "bot requests group admin rights" else null
+    fun contentDescription(botGroupAdminRights: Boolean): UiText? =
+        if (botGroupAdminRights) {
+            UiText.resource(R.string.label_bot_group_admin_rights_bot_requests_group_admin_rights_2)
+        } else {
+            null
+        }
 }

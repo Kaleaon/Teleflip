@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat whose notifications are
  * disabled by default. TDLib carries the flag on
@@ -11,8 +13,8 @@ package com.teleflip.app.model
  */
 object DefaultSilentLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(off: Boolean): String? = if (off) " · silent by default" else null
+    fun metaSuffix(off: Boolean): UiText? = if (off) UiText.resource(R.string.label_default_silent_silent_by_default) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(off: Boolean): String? = if (off) "notifications off by default" else null
+    fun contentDescription(off: Boolean): UiText? = if (off) UiText.resource(R.string.label_default_silent_notifications_off_by_default) else null
 }

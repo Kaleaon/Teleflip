@@ -9,17 +9,17 @@ class AutomaticTranslationLabelTest {
     fun autoTranslatedChatShowsSuffixAndSpokenHint() {
         assertEquals(
             " · auto-translated",
-            AutomaticTranslationLabel.metaSuffix(true),
+            AutomaticTranslationLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "messages here are automatically translated",
-            AutomaticTranslationLabel.contentDescription(true),
+            AutomaticTranslationLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(AutomaticTranslationLabel.metaSuffix(false))
-        assertNull(AutomaticTranslationLabel.contentDescription(false))
+        assertNull(AutomaticTranslationLabel.metaSuffix(false).resolveForTest())
+        assertNull(AutomaticTranslationLabel.contentDescription(false).resolveForTest())
     }
 }

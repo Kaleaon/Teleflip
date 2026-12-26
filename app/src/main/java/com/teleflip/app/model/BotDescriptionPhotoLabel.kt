@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot with a
  * description photo (slice 444).
@@ -22,8 +24,18 @@ package com.teleflip.app.model
  */
 object BotDescriptionPhotoLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botHasDescriptionPhoto: Boolean): String? = if (botHasDescriptionPhoto) " · bot has description photo" else null
+    fun metaSuffix(botHasDescriptionPhoto: Boolean): UiText? =
+        if (botHasDescriptionPhoto) {
+            UiText.resource(R.string.label_bot_description_photo_bot_has_description_photo)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botHasDescriptionPhoto: Boolean): String? = if (botHasDescriptionPhoto) "bot has description photo" else null
+    fun contentDescription(botHasDescriptionPhoto: Boolean): UiText? =
+        if (botHasDescriptionPhoto) {
+            UiText.resource(R.string.label_bot_description_photo_bot_has_description_photo_2)
+        } else {
+            null
+        }
 }

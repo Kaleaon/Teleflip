@@ -9,17 +9,17 @@ class StatisticsAccessLabelTest {
     fun canViewShowsSuffixAndSpokenHint() {
         assertEquals(
             " · can view statistics",
-            StatisticsAccessLabel.metaSuffix(true),
+            StatisticsAccessLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you can view statistics",
-            StatisticsAccessLabel.contentDescription(true),
+            StatisticsAccessLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noAccessOrUnknownRendersNothing() {
-        assertNull(StatisticsAccessLabel.metaSuffix(false))
-        assertNull(StatisticsAccessLabel.contentDescription(false))
+        assertNull(StatisticsAccessLabel.metaSuffix(false).resolveForTest())
+        assertNull(StatisticsAccessLabel.contentDescription(false).resolveForTest())
     }
 }

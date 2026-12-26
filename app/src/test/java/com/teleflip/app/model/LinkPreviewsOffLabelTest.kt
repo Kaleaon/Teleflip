@@ -9,17 +9,17 @@ class LinkPreviewsOffLabelTest {
     fun linkPreviewsOffAddsSuffixAndSpokenNote() {
         assertEquals(
             " · no link previews",
-            LinkPreviewsOffLabel.metaSuffix(true),
+            LinkPreviewsOffLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "link previews are turned off in this group",
-            LinkPreviewsOffLabel.contentDescription(true),
+            LinkPreviewsOffLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun linkPreviewsAllowedRendersNothing() {
-        assertNull(LinkPreviewsOffLabel.metaSuffix(false))
-        assertNull(LinkPreviewsOffLabel.contentDescription(false))
+        assertNull(LinkPreviewsOffLabel.metaSuffix(false).resolveForTest())
+        assertNull(LinkPreviewsOffLabel.contentDescription(false).resolveForTest())
     }
 }

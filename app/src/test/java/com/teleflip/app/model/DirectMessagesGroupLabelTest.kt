@@ -9,17 +9,17 @@ class DirectMessagesGroupLabelTest {
     fun directMessagesGroupShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 direct messages group",
-            DirectMessagesGroupLabel.metaSuffix(true),
+            DirectMessagesGroupLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "direct messages group",
-            DirectMessagesGroupLabel.contentDescription(true),
+            DirectMessagesGroupLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(DirectMessagesGroupLabel.metaSuffix(false))
-        assertNull(DirectMessagesGroupLabel.contentDescription(false))
+        assertNull(DirectMessagesGroupLabel.metaSuffix(false).resolveForTest())
+        assertNull(DirectMessagesGroupLabel.contentDescription(false).resolveForTest())
     }
 }

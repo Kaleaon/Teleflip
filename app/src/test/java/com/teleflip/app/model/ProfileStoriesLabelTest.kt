@@ -9,17 +9,17 @@ class ProfileStoriesLabelTest {
     fun profileStoriesShowsSuffixAndSpokenHint() {
         assertEquals(
             " · profile stories",
-            ProfileStoriesLabel.metaSuffix(true),
+            ProfileStoriesLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has profile stories",
-            ProfileStoriesLabel.contentDescription(true),
+            ProfileStoriesLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noProfileStoriesRendersNothing() {
-        assertNull(ProfileStoriesLabel.metaSuffix(false))
-        assertNull(ProfileStoriesLabel.contentDescription(false))
+        assertNull(ProfileStoriesLabel.metaSuffix(false).resolveForTest())
+        assertNull(ProfileStoriesLabel.contentDescription(false).resolveForTest())
     }
 }

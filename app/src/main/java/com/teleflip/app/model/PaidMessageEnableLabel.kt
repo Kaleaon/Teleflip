@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup or
  * channel where you can enable paid
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object PaidMessageEnableLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canEnablePaidMessages: Boolean): String? = if (canEnablePaidMessages) " \u00b7 can enable paid messages" else null
+    fun metaSuffix(canEnablePaidMessages: Boolean): UiText? =
+        if (canEnablePaidMessages) {
+            UiText.resource(R.string.label_paid_message_enable_can_enable_paid_messages)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(canEnablePaidMessages: Boolean): String? = if (canEnablePaidMessages) "you can enable paid messages" else null
+    fun contentDescription(canEnablePaidMessages: Boolean): UiText? =
+        if (canEnablePaidMessages) {
+            UiText.resource(R.string.label_paid_message_enable_you_can_enable_paid_messages)
+        } else {
+            null
+        }
 }

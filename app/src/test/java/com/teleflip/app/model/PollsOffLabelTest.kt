@@ -9,17 +9,17 @@ class PollsOffLabelTest {
     fun pollsOffAddsSuffixAndSpokenNote() {
         assertEquals(
             " · no polls",
-            PollsOffLabel.metaSuffix(true),
+            PollsOffLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you cannot send polls in this group",
-            PollsOffLabel.contentDescription(true),
+            PollsOffLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun pollsAllowedRendersNothing() {
-        assertNull(PollsOffLabel.metaSuffix(false))
-        assertNull(PollsOffLabel.contentDescription(false))
+        assertNull(PollsOffLabel.metaSuffix(false).resolveForTest())
+        assertNull(PollsOffLabel.contentDescription(false).resolveForTest())
     }
 }

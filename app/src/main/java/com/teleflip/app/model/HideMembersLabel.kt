@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group whose
  * member list can be hidden (slice 371).
@@ -18,8 +20,13 @@ package com.teleflip.app.model
  */
 object HideMembersLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canHideMembers: Boolean): String? = if (canHideMembers) " · can hide members" else null
+    fun metaSuffix(canHideMembers: Boolean): UiText? = if (canHideMembers) UiText.resource(R.string.label_hide_members_can_hide_members) else null
 
     /** Spoken form for accessibility, or null when cannot hide. */
-    fun contentDescription(canHideMembers: Boolean): String? = if (canHideMembers) "you can hide the member list" else null
+    fun contentDescription(canHideMembers: Boolean): UiText? =
+        if (canHideMembers) {
+            UiText.resource(R.string.label_hide_members_you_can_hide_the_member)
+        } else {
+            null
+        }
 }

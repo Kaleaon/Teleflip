@@ -7,19 +7,19 @@ import org.junit.Test
 class EphemeralLabelTest {
     @Test
     fun ordinaryMessageRendersNothing() {
-        assertNull(EphemeralLabel.metaSuffix(false))
-        assertNull(EphemeralLabel.contentDescription(false))
+        assertNull(EphemeralLabel.metaSuffix(false).resolveForTest())
+        assertNull(EphemeralLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun ephemeralMessageIsNamed() {
         assertEquals(
             " · only visible to you",
-            EphemeralLabel.metaSuffix(true),
+            EphemeralLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "only visible to you",
-            EphemeralLabel.contentDescription(true),
+            EphemeralLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

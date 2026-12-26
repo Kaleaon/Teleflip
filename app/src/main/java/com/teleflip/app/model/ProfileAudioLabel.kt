@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who has profile audio
@@ -20,8 +22,8 @@ package com.teleflip.app.model
  */
 object ProfileAudioLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasProfileAudio: Boolean): String? = if (hasProfileAudio) " · profile audio" else null
+    fun metaSuffix(hasProfileAudio: Boolean): UiText? = if (hasProfileAudio) UiText.resource(R.string.label_profile_audio_profile_audio) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasProfileAudio: Boolean): String? = if (hasProfileAudio) "profile audio" else null
+    fun contentDescription(hasProfileAudio: Boolean): UiText? = if (hasProfileAudio) UiText.resource(R.string.label_profile_audio_profile_audio_2) else null
 }

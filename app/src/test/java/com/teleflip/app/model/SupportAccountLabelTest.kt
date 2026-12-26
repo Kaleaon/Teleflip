@@ -7,13 +7,13 @@ import org.junit.Test
 class SupportAccountLabelTest {
     @Test
     fun supportAccountShowsSuffixAndSpokenHint() {
-        assertEquals(" · support account", SupportAccountLabel.metaSuffix(true))
-        assertEquals("support account", SupportAccountLabel.contentDescription(true))
+        assertEquals(" · support account", SupportAccountLabel.metaSuffix(true).resolveForTest())
+        assertEquals("support account", SupportAccountLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun ordinaryUserStaysSilent() {
-        assertNull(SupportAccountLabel.metaSuffix(false))
-        assertNull(SupportAccountLabel.contentDescription(false))
+        assertNull(SupportAccountLabel.metaSuffix(false).resolveForTest())
+        assertNull(SupportAccountLabel.contentDescription(false).resolveForTest())
     }
 }

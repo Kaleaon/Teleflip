@@ -9,17 +9,17 @@ class UpgradedGroupLabelTest {
     fun upgradedShowsSuffixAndSpokenHint() {
         assertEquals(
             " · upgraded group",
-            UpgradedGroupLabel.metaSuffix(true),
+            UpgradedGroupLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "upgraded group",
-            UpgradedGroupLabel.contentDescription(true),
+            UpgradedGroupLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun notUpgradedOrUnknownRendersNothing() {
-        assertNull(UpgradedGroupLabel.metaSuffix(false))
-        assertNull(UpgradedGroupLabel.contentDescription(false))
+        assertNull(UpgradedGroupLabel.metaSuffix(false).resolveForTest())
+        assertNull(UpgradedGroupLabel.contentDescription(false).resolveForTest())
     }
 }

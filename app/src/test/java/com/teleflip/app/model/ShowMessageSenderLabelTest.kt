@@ -9,17 +9,17 @@ class ShowMessageSenderLabelTest {
     fun namedGroupShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 sender names",
-            ShowMessageSenderLabel.metaSuffix(true),
+            ShowMessageSenderLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "sender names shown",
-            ShowMessageSenderLabel.contentDescription(true),
+            ShowMessageSenderLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun ordinaryChatRendersNothing() {
-        assertNull(ShowMessageSenderLabel.metaSuffix(false))
-        assertNull(ShowMessageSenderLabel.contentDescription(false))
+        assertNull(ShowMessageSenderLabel.metaSuffix(false).resolveForTest())
+        assertNull(ShowMessageSenderLabel.contentDescription(false).resolveForTest())
     }
 }

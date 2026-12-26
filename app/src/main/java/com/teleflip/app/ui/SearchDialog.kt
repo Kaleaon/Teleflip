@@ -182,7 +182,7 @@ class SearchDialog(
             }
         val chat = scopedChat
         if (chat != null) {
-            tvSearchTitle.text = "🔍 Search in ${chat.title}"
+            tvSearchTitle.text = tvSearchTitle.context.getString(R.string.ui_searchdialog_search_in, chat.title)
             layoutTabs.visibility = View.GONE
             layoutFilters.visibility = View.VISIBLE
             btnFilterSender.visibility = if (chat.chatType != ChatType.DIRECT) View.VISIBLE else View.GONE
@@ -238,16 +238,16 @@ class SearchDialog(
     }
 
     private fun updateFilterChips() {
-        btnFilterType.text = "Type: ${currentAttachmentFilter.chipLabel}"
+        btnFilterType.text = btnFilterType.context.getString(R.string.ui_searchdialog_type, currentAttachmentFilter.chipLabel)
         btnFilterType.isSelected = currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL
         btnFilterType.contentDescription = "Attachment filter: ${currentAttachmentFilter.spokenLabel}"
 
-        btnFilterDate.text = "Date: ${currentDateBounds.chipLabel}"
+        btnFilterDate.text = btnFilterDate.context.getString(R.string.ui_searchdialog_date, currentDateBounds.chipLabel)
         btnFilterDate.isSelected = currentDateBounds.isActive
         btnFilterDate.contentDescription = "Date filter: ${currentDateBounds.spokenLabel}"
 
         val senderLabel = currentSenderName?.takeIf { it.isNotBlank() } ?: "Any"
-        btnFilterSender.text = "Sender: $senderLabel"
+        btnFilterSender.text = btnFilterSender.context.getString(R.string.ui_searchdialog_sender, senderLabel)
         btnFilterSender.isSelected = currentSenderUserId != null
         btnFilterSender.contentDescription = "Sender filter: $senderLabel"
     }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup where
  * the user can enable paid reactions
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object PaidReactionEnableLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canEnablePaidReaction: Boolean): String? = if (canEnablePaidReaction) " · can enable paid reactions" else null
+    fun metaSuffix(canEnablePaidReaction: Boolean): UiText? =
+        if (canEnablePaidReaction) {
+            UiText.resource(R.string.label_paid_reaction_enable_can_enable_paid_reactions)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when no access. */
-    fun contentDescription(canEnablePaidReaction: Boolean): String? = if (canEnablePaidReaction) "you can enable paid reactions" else null
+    fun contentDescription(canEnablePaidReaction: Boolean): UiText? =
+        if (canEnablePaidReaction) {
+            UiText.resource(R.string.label_paid_reaction_enable_you_can_enable_paid_reactions)
+        } else {
+            null
+        }
 }

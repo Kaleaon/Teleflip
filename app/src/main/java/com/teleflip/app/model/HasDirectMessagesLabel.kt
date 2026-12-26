@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup/channel that has a
  * direct messages group.
@@ -11,12 +13,17 @@ package com.teleflip.app.model
  */
 object HasDirectMessagesLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasDirectMessagesGroup: Boolean): String? = if (hasDirectMessagesGroup) " \u00b7 has direct messages" else null
+    fun metaSuffix(hasDirectMessagesGroup: Boolean): UiText? =
+        if (hasDirectMessagesGroup) {
+            UiText.resource(R.string.label_has_direct_messages_has_direct_messages)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when off. */
-    fun contentDescription(hasDirectMessagesGroup: Boolean): String? =
+    fun contentDescription(hasDirectMessagesGroup: Boolean): UiText? =
         if (hasDirectMessagesGroup) {
-            "has direct messages"
+            UiText.resource(R.string.label_has_direct_messages_has_direct_messages_2)
         } else {
             null
         }

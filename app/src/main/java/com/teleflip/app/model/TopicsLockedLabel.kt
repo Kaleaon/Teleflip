@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a forum group where the
  * signed-in user may not create new topics.
@@ -17,12 +19,12 @@ package com.teleflip.app.model
  */
 object TopicsLockedLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isTopicsLockedGroup: Boolean): String? = if (isTopicsLockedGroup) " · no new topics" else null
+    fun metaSuffix(isTopicsLockedGroup: Boolean): UiText? = if (isTopicsLockedGroup) UiText.resource(R.string.label_topics_locked_no_new_topics) else null
 
     /** Spoken form for accessibility, or null when allowed. */
-    fun contentDescription(isTopicsLockedGroup: Boolean): String? =
+    fun contentDescription(isTopicsLockedGroup: Boolean): UiText? =
         if (isTopicsLockedGroup) {
-            "you cannot create new topics in this group"
+            UiText.resource(R.string.label_topics_locked_you_cannot_create_new_topics)
         } else {
             null
         }

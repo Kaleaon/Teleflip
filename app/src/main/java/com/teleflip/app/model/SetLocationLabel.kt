@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup whose
  * location the user can set (slice 372).
@@ -17,8 +19,8 @@ package com.teleflip.app.model
  */
 object SetLocationLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canSetLocation: Boolean): String? = if (canSetLocation) " · can set location" else null
+    fun metaSuffix(canSetLocation: Boolean): UiText? = if (canSetLocation) UiText.resource(R.string.label_set_location_can_set_location) else null
 
     /** Spoken form for accessibility, or null when cannot set. */
-    fun contentDescription(canSetLocation: Boolean): String? = if (canSetLocation) "you can set the group location" else null
+    fun contentDescription(canSetLocation: Boolean): UiText? = if (canSetLocation) UiText.resource(R.string.label_set_location_you_can_set_the_group) else null
 }

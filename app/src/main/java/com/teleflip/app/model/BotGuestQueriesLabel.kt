@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a guest-queries bot
  * (slice 421). TdApi.UserTypeBot
@@ -20,8 +22,18 @@ package com.teleflip.app.model
  */
 object BotGuestQueriesLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botSupportsGuestQueries: Boolean): String? = if (botSupportsGuestQueries) " · guest queries" else null
+    fun metaSuffix(botSupportsGuestQueries: Boolean): UiText? =
+        if (botSupportsGuestQueries) {
+            UiText.resource(R.string.label_bot_guest_queries_guest_queries)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botSupportsGuestQueries: Boolean): String? = if (botSupportsGuestQueries) "guest queries" else null
+    fun contentDescription(botSupportsGuestQueries: Boolean): UiText? =
+        if (botSupportsGuestQueries) {
+            UiText.resource(R.string.label_bot_guest_queries_guest_queries_2)
+        } else {
+            null
+        }
 }

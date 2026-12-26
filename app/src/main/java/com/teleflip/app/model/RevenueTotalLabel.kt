@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat that has
  * earned revenue in total (slice 490).
@@ -19,8 +21,13 @@ package com.teleflip.app.model
  */
 object RevenueTotalLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasRevenueTotal: Boolean): String? = if (hasRevenueTotal) " · revenue earned" else null
+    fun metaSuffix(hasRevenueTotal: Boolean): UiText? = if (hasRevenueTotal) UiText.resource(R.string.label_revenue_total_revenue_earned) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasRevenueTotal: Boolean): String? = if (hasRevenueTotal) "this chat has earned revenue" else null
+    fun contentDescription(hasRevenueTotal: Boolean): UiText? =
+        if (hasRevenueTotal) {
+            UiText.resource(R.string.label_revenue_total_this_chat_has_earned_revenue)
+        } else {
+            null
+        }
 }

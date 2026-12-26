@@ -9,17 +9,17 @@ class SetLocationLabelTest {
     fun canSetShowsSuffixAndSpokenHint() {
         assertEquals(
             " · can set location",
-            SetLocationLabel.metaSuffix(true),
+            SetLocationLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you can set the group location",
-            SetLocationLabel.contentDescription(true),
+            SetLocationLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun cannotSetOrUnknownRendersNothing() {
-        assertNull(SetLocationLabel.metaSuffix(false))
-        assertNull(SetLocationLabel.contentDescription(false))
+        assertNull(SetLocationLabel.metaSuffix(false).resolveForTest())
+        assertNull(SetLocationLabel.contentDescription(false).resolveForTest())
     }
 }

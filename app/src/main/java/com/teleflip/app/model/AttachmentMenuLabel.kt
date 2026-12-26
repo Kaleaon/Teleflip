@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat whose user
  * (a bot) is added to the attachment menu.
@@ -12,8 +14,18 @@ package com.teleflip.app.model
  */
 object AttachmentMenuLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(addedToAttachmentMenu: Boolean): String? = if (addedToAttachmentMenu) " · attachment menu" else null
+    fun metaSuffix(addedToAttachmentMenu: Boolean): UiText? =
+        if (addedToAttachmentMenu) {
+            UiText.resource(R.string.label_attachment_menu_attachment_menu)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(addedToAttachmentMenu: Boolean): String? = if (addedToAttachmentMenu) "added to attachment menu" else null
+    fun contentDescription(addedToAttachmentMenu: Boolean): UiText? =
+        if (addedToAttachmentMenu) {
+            UiText.resource(R.string.label_attachment_menu_added_to_attachment_menu)
+        } else {
+            null
+        }
 }

@@ -7,13 +7,13 @@ import org.junit.Test
 class BotManagerLabelTest {
     @Test
     fun managedBotShowsSuffixAndSpokenHint() {
-        assertEquals(" · bot has manager bot", BotManagerLabel.metaSuffix(true))
-        assertEquals("bot has manager bot", BotManagerLabel.contentDescription(true))
+        assertEquals(" · bot has manager bot", BotManagerLabel.metaSuffix(true).resolveForTest())
+        assertEquals("bot has manager bot", BotManagerLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun unknownOrStandaloneBotRendersNothing() {
-        assertNull(BotManagerLabel.metaSuffix(false))
-        assertNull(BotManagerLabel.contentDescription(false))
+        assertNull(BotManagerLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotManagerLabel.contentDescription(false).resolveForTest())
     }
 }

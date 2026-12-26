@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a supergroup/channel
  * that can receive a gift (slice 365).
@@ -18,8 +20,8 @@ package com.teleflip.app.model
  */
 object GiftAcceptedLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(canSendGift: Boolean): String? = if (canSendGift) " · gifts accepted" else null
+    fun metaSuffix(canSendGift: Boolean): UiText? = if (canSendGift) UiText.resource(R.string.label_gift_accepted_gifts_accepted) else null
 
     /** Spoken form for accessibility, or null when not giftable. */
-    fun contentDescription(canSendGift: Boolean): String? = if (canSendGift) "gifts accepted" else null
+    fun contentDescription(canSendGift: Boolean): UiText? = if (canSendGift) UiText.resource(R.string.label_gift_accepted_gifts_accepted_2) else null
 }

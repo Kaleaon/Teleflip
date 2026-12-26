@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group where the signed-in
  * user may send text but no media of any kind.
@@ -17,12 +19,12 @@ package com.teleflip.app.model
  */
 object TextOnlyGroupLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isTextOnlyGroup: Boolean): String? = if (isTextOnlyGroup) " · text-only" else null
+    fun metaSuffix(isTextOnlyGroup: Boolean): UiText? = if (isTextOnlyGroup) UiText.resource(R.string.label_text_only_group_text_only) else null
 
     /** Spoken form for accessibility, or null when media is allowed. */
-    fun contentDescription(isTextOnlyGroup: Boolean): String? =
+    fun contentDescription(isTextOnlyGroup: Boolean): UiText? =
         if (isTextOnlyGroup) {
-            "text-only group, cannot send media"
+            UiText.resource(R.string.label_text_only_group_text_only_group_cannot_send)
         } else {
             null
         }

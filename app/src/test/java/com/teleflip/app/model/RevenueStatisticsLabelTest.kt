@@ -9,17 +9,17 @@ class RevenueStatisticsLabelTest {
     fun canViewShowsSuffixAndSpokenHint() {
         assertEquals(
             " · can view revenue statistics",
-            RevenueStatisticsLabel.metaSuffix(true),
+            RevenueStatisticsLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "you can view revenue statistics",
-            RevenueStatisticsLabel.contentDescription(true),
+            RevenueStatisticsLabel.contentDescription(true).resolveForTest(),
         )
     }
 
     @Test
     fun noAccessOrUnknownRendersNothing() {
-        assertNull(RevenueStatisticsLabel.metaSuffix(false))
-        assertNull(RevenueStatisticsLabel.contentDescription(false))
+        assertNull(RevenueStatisticsLabel.metaSuffix(false).resolveForTest())
+        assertNull(RevenueStatisticsLabel.contentDescription(false).resolveForTest())
     }
 }

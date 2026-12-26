@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a group where the signed-in
  * user may not change the group's name, photo
@@ -15,12 +17,12 @@ package com.teleflip.app.model
  */
 object InfoLockedLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(isInfoLockedGroup: Boolean): String? = if (isInfoLockedGroup) " · info locked" else null
+    fun metaSuffix(isInfoLockedGroup: Boolean): UiText? = if (isInfoLockedGroup) UiText.resource(R.string.label_info_locked_info_locked) else null
 
     /** Spoken form for accessibility, or null when allowed. */
-    fun contentDescription(isInfoLockedGroup: Boolean): String? =
+    fun contentDescription(isInfoLockedGroup: Boolean): UiText? =
         if (isInfoLockedGroup) {
-            "you cannot change this group's name, photo or description"
+            UiText.resource(R.string.label_info_locked_you_cannot_change_this_group)
         } else {
             null
         }

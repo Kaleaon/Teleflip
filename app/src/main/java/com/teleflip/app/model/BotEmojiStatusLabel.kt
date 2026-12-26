@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot that can
  * manage emoji status (slice 434).
@@ -22,8 +24,18 @@ package com.teleflip.app.model
  */
 object BotEmojiStatusLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botCanManageEmojiStatus: Boolean): String? = if (botCanManageEmojiStatus) " · bot can manage emoji status" else null
+    fun metaSuffix(botCanManageEmojiStatus: Boolean): UiText? =
+        if (botCanManageEmojiStatus) {
+            UiText.resource(R.string.label_bot_emoji_status_bot_can_manage_emoji_status)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botCanManageEmojiStatus: Boolean): String? = if (botCanManageEmojiStatus) "bot can manage emoji status" else null
+    fun contentDescription(botCanManageEmojiStatus: Boolean): UiText? =
+        if (botCanManageEmojiStatus) {
+            UiText.resource(R.string.label_bot_emoji_status_bot_can_manage_emoji_status_2)
+        } else {
+            null
+        }
 }

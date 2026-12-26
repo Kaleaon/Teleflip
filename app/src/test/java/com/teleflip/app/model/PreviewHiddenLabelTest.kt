@@ -7,19 +7,19 @@ import org.junit.Test
 class PreviewHiddenLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(PreviewHiddenLabel.metaSuffix(false))
-        assertNull(PreviewHiddenLabel.contentDescription(false))
+        assertNull(PreviewHiddenLabel.metaSuffix(false).resolveForTest())
+        assertNull(PreviewHiddenLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun hiddenRendersSuffixAndSpokenForm() {
         assertEquals(
             " · preview hidden",
-            PreviewHiddenLabel.metaSuffix(true),
+            PreviewHiddenLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "notification previews are hidden",
-            PreviewHiddenLabel.contentDescription(true),
+            PreviewHiddenLabel.contentDescription(true).resolveForTest(),
         )
     }
 }
