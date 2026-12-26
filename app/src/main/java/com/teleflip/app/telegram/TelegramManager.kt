@@ -3516,6 +3516,18 @@ class TelegramManager(
         onResult: (CallLogPage?, String?) -> Unit,
     ) = callLogFlow.searchCallMessages(offset, limit, onlyMissed, onResult)
 
+    fun deleteCallMessage(
+        chatId: Long,
+        messageId: Long,
+        revoke: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = callLogFlow.deleteCallMessage(chatId, messageId, revoke, onResult)
+
+    fun deleteAllCallMessages(
+        revoke: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = callLogFlow.deleteAllCallMessages(revoke, onResult)
+
     private val callLogFlow: CallLogFlow by lazy {
         CallLogFlow(
             scope = scope,
