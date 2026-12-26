@@ -180,22 +180,7 @@ class SettingsRenderFlow(
             )
         }
 
-        val doSave = {
-            actionsA.commitActiveInputEngines()
-            val etId = view.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
-            val etHash = view.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
-            val idStr = etId?.text?.toString()?.trim().orEmpty()
-            val hashStr = etHash?.text?.toString()?.trim().orEmpty()
-            if (idStr.isNotEmpty() && hashStr.isNotEmpty()) {
-                stateA.telegramManager().apiId = idStr.toIntOrNull() ?: stateA.telegramManager().apiId
-                stateA.telegramManager().apiHash = hashStr
-                actionsA.showToast("Saved! Reconnecting...", false)
-                stateA.telegramManager().retryConnection()
-                actionsA.showChatListScreen()
-            } else {
-                actionsA.showToast("Saved!", false)
-            }
-        }
+        val doSave = { saveDeveloperConfig(view) }
 
         val exitSettings: () -> Unit = {
             if (stateA.telegramManager().authState.value is AuthState.Ready) {
@@ -610,6 +595,23 @@ class SettingsRenderFlow(
             dialogsB.selfUpdateReportFlow().sendOldestQueuedReport { updateBugReportsLabel() }
         }
         btnDiagnostics?.setOnClickListener { DiagnosticsDialog(activity).show() }
+    }
+
+    private fun saveDeveloperConfig(rootView: View) {
+        actionsA.commitActiveInputEngines()
+        val etId = rootView.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
+        val etHash = rootView.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
+        val idStr = etId?.text?.toString()?.trim().orEmpty()
+        val hashStr = etHash?.text?.toString()?.trim().orEmpty()
+        if (idStr.isNotEmpty() && hashStr.isNotEmpty()) {
+            stateA.telegramManager().apiId = idStr.toIntOrNull() ?: stateA.telegramManager().apiId
+            stateA.telegramManager().apiHash = hashStr
+            actionsA.showToast("Saved! Reconnecting...", false)
+            stateA.telegramManager().retryConnection()
+            actionsA.showChatListScreen()
+        } else {
+            actionsA.showToast("Saved!", false)
+        }
     }
 
     private fun bindDeveloperCategory(
