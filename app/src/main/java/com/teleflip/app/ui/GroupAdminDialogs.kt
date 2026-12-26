@@ -167,7 +167,10 @@ class GroupAdminDialogs(
                     options.size + 1,
                     GroupSettingsLabels.entryRowLabel(info.isChannel),
                 ) {
-                    settingsDialogs.showGroupSettingsMenu(chat)
+                    settingsDialogs.showGroupSettingsMenu(
+                        chat = chat,
+                        onBack = { showGroupInfoEditMenu(chat) },
+                    )
                 },
             )
         }
