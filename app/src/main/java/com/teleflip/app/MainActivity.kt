@@ -1321,6 +1321,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     activeChat = { activeChat },
                     setCurrentScreen = { currentScreen = it },
                     swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
+                    activeDialogCount = { activeDialogCount },
                 ),
             views =
                 ProfileScreenViews(
