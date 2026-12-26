@@ -40,6 +40,16 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
      ```
 
 4. **Android Compilation & Verification**:
+   - Verify release configuration (R8 minification guard and optional release tag version parity) locally without Gradle — this is the same shared guard script run by `.github/workflows/ci.yml` and `.github/workflows/release.yml`:
+     ```bash
+     # Check that minifyEnabled and shrinkResources stay disabled
+     ./scripts/verify-release-config.sh
+
+     # Also verify versionName in app/build.gradle matches a planned release tag
+     ./scripts/verify-release-config.sh --tag v1.2.3
+     # or via environment variable:
+     RELEASE_TAG=v1.2.3 ./scripts/verify-release-config.sh
+     ```
    - Build debug APK and execute unit tests / linting:
      ```bash
      ./gradlew assembleDebug
