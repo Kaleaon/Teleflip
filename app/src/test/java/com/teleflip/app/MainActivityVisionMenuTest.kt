@@ -1,12 +1,16 @@
 package com.teleflip.app
 
+import android.content.Context
+import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
 import org.drinkless.tdlib.Client
+import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -35,11 +39,24 @@ class MainActivityVisionMenuTest {
     @Before
     fun setUp() {
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        resetMcpStorage()
+        McpStorage.saveConfig(activity, McpConfig("https://speech.example.com", "token", enabled = true))
         val mockClient = mock(Client::class.java)
         val tgField = MainActivity::class.java.getDeclaredField("telegramManager")
         tgField.isAccessible = true
         val telegramManager = tgField.get(activity) as TelegramManager
         telegramManager.setTdClientForTesting(mockClient)
+    }
+
+    @After
+    fun tearDown() {
+        resetMcpStorage()
+    }
+
+    private fun resetMcpStorage() {
+        McpStorage.clearCache()
+        activity.getSharedPreferences("teleflip_mcp_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        McpStorage.clearCache()
     }
 
     private fun openOptionsMenu(msg: MessageModel): List<MenuOption> {
@@ -78,6 +95,15 @@ class MainActivityVisionMenuTest {
         file.writeBytes("fake-jpeg".toByteArray())
         val options = openOptionsMenu(photoMessage(file.absolutePath))
         assertNotNull("Describe image should be offered for a downloaded photo", describeOption(options))
+    }
+
+    @Test
+    fun testDescribeImageAbsentWhenMcpNotConfigured() {
+        resetMcpStorage()
+        val file = tempFolder.newFile("photo-unconfigured.jpg")
+        file.writeBytes("fake-jpeg".toByteArray())
+        val options = openOptionsMenu(photoMessage(file.absolutePath))
+        assertNull("Describe image must not be offered when MCP is unconfigured", describeOption(options))
     }
 
     @Test

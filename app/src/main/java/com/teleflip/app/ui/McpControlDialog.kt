@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import com.teleflip.app.R
@@ -15,9 +16,9 @@ import com.teleflip.app.mcp.control.McpControl
 
 /**
  * MCP controls settings (Joe, Dec 18 2026): toggle, status, the
- * copy-paste connection block (center-button press copies it), and
- * the recent-events log. Phone-only and internet-reachable: the app
- * dials out to the relay, Joe pastes the block to his agent.
+ * copy-paste connection block, and the recent-events log. Phone-only
+ * and internet-reachable: the app dials out to the relay, Joe pastes
+ * the block to his agent.
  */
 class McpControlDialog(
     context: Context,
@@ -47,31 +48,8 @@ class McpControlDialog(
         val btnClear = findViewById<Button>(R.id.btn_mcp_control_clear)
         val btnClose = findViewById<Button>(R.id.btn_mcp_control_close)
 
-        fun refreshViews() {
-            tvStatus?.text = "Status: ${McpControl.statusLine()}"
-            btnToggle?.text = if (McpControl.enabled) "Turn MCP controls OFF" else "Turn MCP controls ON"
-            AccessibilitySemantics.applyToggle(
-                view = btnToggle,
-                checked = McpControl.enabled,
-                role = AccessibilitySemantics.ToggleRole.SWITCH,
-                label = "MCP controls",
-            )
-            btnCopy?.isEnabled = McpControl.enabled
-            val recent = McpControl.events(context).takeLast(12)
-            tvEvents?.text = if (recent.isEmpty()) "No events yet." else recent.joinToString("\n")
-        }
-
-        fun copyBlock() {
-            val block = McpControl.connectionBlock()
-            if (block == null) {
-                StatusMessageDispatcher.showStatus(context, "Turn MCP controls on first", isError = true)
-                return
-            }
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText("TeleFlip MCP connection", block))
-            McpControl.log("connection block copied")
-            StatusMessageDispatcher.showStatus(context, "Connection block copied - paste it to your agent", isError = false)
-            refreshViews()
+        refreshAction = {
+            refreshViews(tvStatus, tvEvents, btnToggle, btnCopy, btnClear)
         }
 
         btnToggle?.setOnClickListener {
@@ -81,32 +59,83 @@ class McpControlDialog(
             } else {
                 onBeforeEnable?.invoke()
                 McpControl.enable(context)
-                StatusMessageDispatcher.showStatus(context, "MCP controls on - center press copies the block", isError = false)
+                StatusMessageDispatcher.showStatus(context, "MCP controls on - select Copy connection block to copy", isError = false)
             }
-            refreshViews()
+            refreshAction?.invoke()
             onChanged?.invoke()
         }
         btnCopy?.setOnClickListener { copyBlock() }
         btnClear?.setOnClickListener {
             McpControl.clearEvents(context)
-            refreshViews()
+            refreshAction?.invoke()
         }
         btnClose?.setOnClickListener { dismiss() }
 
-        // Center press copies the block, exactly as Joe asked; the
-        // toggle stays on its own button so copying never flips state.
+        val focusListener =
+            View.OnFocusChangeListener { view, hasFocus ->
+                if (hasFocus) {
+                    updateCenterSoftkey(view)
+                }
+            }
+        listOfNotNull(btnToggle, btnCopy, btnClear, btnClose).forEach { button ->
+            button.onFocusChangeListener = focusListener
+        }
+
+        // Leave onCenter null so DPAD_CENTER and ENTER activate whichever button has focus.
         setupSoftkeys(
             left = "On/Off",
-            center = "Copy block",
+            center = centerLabelFor(btnToggle),
             right = "Close",
             onLeft = { btnToggle?.performClick() },
-            onCenter = { copyBlock() },
+            onCenter = null,
             onRight = { dismiss() },
         )
 
-        refreshAction = ::refreshViews
-        refreshViews()
+        refreshAction?.invoke()
         btnToggle?.requestFocus()
+    }
+
+    private fun refreshViews(
+        tvStatus: TextView?,
+        tvEvents: TextView?,
+        btnToggle: Button?,
+        btnCopy: Button?,
+        btnClear: Button?,
+    ) {
+        val enabled = McpControl.enabled
+        tvStatus?.text = "Status: ${McpControl.statusLine()}"
+        btnToggle?.text = if (enabled) "Turn MCP controls OFF" else "Turn MCP controls ON"
+        AccessibilitySemantics.applyToggle(
+            view = btnToggle,
+            checked = enabled,
+            role = AccessibilitySemantics.ToggleRole.SWITCH,
+            label = "MCP controls",
+        )
+        val movedFocusToToggle = !enabled && btnCopy?.hasFocus() == true
+        if (movedFocusToToggle) {
+            btnToggle?.requestFocus()
+        }
+        btnCopy?.isEnabled = enabled
+        btnCopy?.isFocusable = enabled
+        btnCopy?.isFocusableInTouchMode = enabled
+        btnToggle?.nextFocusDownId = if (enabled) R.id.btn_mcp_control_copy else R.id.btn_mcp_control_clear
+        btnClear?.nextFocusUpId = if (enabled) R.id.btn_mcp_control_copy else R.id.btn_mcp_control_toggle
+        val recent = McpControl.events(context).takeLast(12)
+        tvEvents?.text = if (recent.isEmpty()) "No events yet." else recent.joinToString("\n")
+        updateCenterSoftkey(if (movedFocusToToggle) btnToggle else currentFocus ?: window?.decorView?.findFocus())
+    }
+
+    private fun copyBlock() {
+        val block = McpControl.connectionBlock()
+        if (block == null) {
+            StatusMessageDispatcher.showStatus(context, "Turn MCP controls on first", isError = true)
+            return
+        }
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("TeleFlip MCP connection", block))
+        McpControl.log("connection block copied")
+        StatusMessageDispatcher.showStatus(context, "Connection block copied - paste it to your agent", isError = false)
+        refreshAction?.invoke()
     }
 
     override fun onStart() {
@@ -126,6 +155,19 @@ class McpControlDialog(
         onChanged = null
         onBeforeEnable = null
         super.dismiss()
+    }
+
+    private fun centerLabelFor(view: View?): String =
+        when (view?.id) {
+            R.id.btn_mcp_control_toggle -> if (McpControl.enabled) "Turn Off" else "Turn On"
+            R.id.btn_mcp_control_copy -> "Copy"
+            R.id.btn_mcp_control_clear -> "Clear"
+            R.id.btn_mcp_control_close -> "Close"
+            else -> if (McpControl.enabled) "Turn Off" else "Turn On"
+        }
+
+    private fun updateCenterSoftkey(focusedView: View? = currentFocus ?: window?.decorView?.findFocus()) {
+        softkeyManager?.updateCenterLabel(centerLabelFor(focusedView))
     }
 
     private fun startRefreshTicker() {
