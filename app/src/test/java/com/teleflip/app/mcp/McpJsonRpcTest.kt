@@ -628,6 +628,7 @@ class McpJsonRpcTest {
                 "{\"jsonrpc\":\"2.0\",\"id\":null,\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}",
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":1.5,\"code\":-1,\"message\":\"old\"}}",
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":true,\"isError\":false,\"content\":[]}}",
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"image\",\"type\":\"text\",\"text\":\"x\"}]}}",
             )
         val sseGoodFrame =
             "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":" +
@@ -707,6 +708,12 @@ private fun speakBadEnvelopeBodies(): List<String> {
             """{"jsonrpc":"2.0","id":2,"result":{"isError":"true","isError":true,"content":[{"type":"text","text":"x"}]}}""",
             """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"x"}],"content":[{"type":"text","text":"x"}]}}""",
             """{"jsonrpc":"2.0","id":2,"result":{"structuredContent":1,"structuredContent":2,"content":[{"type":"text","text":"x"}]}}""",
+            // Repeated content-block member: a second type
+            // reclassified the block, repeated text re-streamed.
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"image","type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":7,"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"x","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","annotations":1,"annotations":2,"text":"x"}]}}""",
         )
     return bodies
 }

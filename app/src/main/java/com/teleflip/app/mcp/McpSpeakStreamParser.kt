@@ -525,7 +525,24 @@ private class SpeakEnvelopeParser(
         consume('{')
         var blockType: String? = null
         var sawTextInBlock = false
+        // A repeated member inside a content block is not a
+        // block, mirroring parseResponse's duplicate-member
+        // rejection (and the result/error-object guards above):
+        // this parser judged each occurrence on its own, so a
+        // non-text or non-string type followed by a second
+        // type:"text" reclassified the block and streamed its
+        // text as speech, and a repeated text streamed its
+        // audio again. The guard fires before the repeated
+        // member's value is read, so a duplicate ahead of the
+        // text streams nothing; one after the text still ends
+        // the envelope unreadable, the same ordering caveat the
+        // other envelope guards already have. Unknown members
+        // stay tolerated once, as in parseResponse.
+        val seenMembers = mutableSetOf<String>()
         forEachObjectEntry { key ->
+            if (!seenMembers.add(key)) {
+                throw EnvelopeProtocolException("Server content block repeats the $key member")
+            }
             when {
                 key == "type" && source.peek() == '"'.code -> blockType = readSmallString()
                 key == "text" && source.peek() == '"'.code && (blockType == null || blockType == "text") -> {
