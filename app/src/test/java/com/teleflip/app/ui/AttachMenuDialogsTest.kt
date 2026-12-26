@@ -166,7 +166,7 @@ class AttachMenuDialogsTest {
         val options = extractOptions(moreDialog)
         assertEquals(9, options.size)
 
-        options.first { it.title == "Send Photo Album (2–10 photos)" }.action.invoke()
+        options.first { it.title == "Send Media Album (2-10 items)" }.action.invoke()
         verify(historyHost).pickPhotoAlbum(directChat)
         options.first { it.title == "Record Video Note" }.action.invoke()
         verify(composeHost).startVideoNote(directChat)

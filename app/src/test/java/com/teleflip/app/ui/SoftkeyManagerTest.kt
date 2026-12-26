@@ -290,4 +290,31 @@ class SoftkeyManagerTest {
         assertEquals(1, centerClicks)
         assertEquals(1, rightClicks)
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun testStrictLabelLengthRejectsLongLeftLabelInDebug() {
+        softkeyManager.enforceMaxLabelLength = true
+        softkeyManager.update(left = "Log Out & Reset", center = "Select", right = "Cancel")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun testStrictLabelLengthRejectsLongCenterLabelInDebug() {
+        softkeyManager.enforceMaxLabelLength = true
+        softkeyManager.update(left = "", center = "123456789", right = "Cancel")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun testStrictLabelLengthRejectsLongRightLabelInDebug() {
+        softkeyManager.enforceMaxLabelLength = true
+        softkeyManager.update(left = "", center = "Select", right = "123456789")
+    }
+
+    @Test
+    fun testStrictLabelLengthAllowsUpToEightCharacters() {
+        softkeyManager.enforceMaxLabelLength = true
+        softkeyManager.update(left = "12345678", center = "Select", right = "Cancel")
+        verify(tvLeft).text = "12345678"
+        verify(tvCenter).text = "Select"
+        verify(tvRight).text = "Cancel"
+    }
 }

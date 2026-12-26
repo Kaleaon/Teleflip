@@ -97,6 +97,9 @@ private fun mixMetadataFields(
     h = mixInt(h, chat.verificationWarningState)
     h = mixInt(h, chat.restrictionState)
     h = mixLong(h, chat.paidMessageStarCount)
+    h = mixLong(h, chat.messageSenderUserId)
+    h = mixLong(h, chat.messageSenderChatId)
+    h = mixString(h, chat.messageSenderName)
     return h
 }
 

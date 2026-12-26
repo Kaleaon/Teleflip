@@ -135,4 +135,39 @@ class ChatDeletionPolicyTest {
             spec.scopes[0].description.contains("Secret Chats"),
         )
     }
+
+    @Test
+    fun buildDeleteCallSpecOffersSelfAndEveryoneDefaultingToSelf() {
+        val spec = ChatDeletionPolicy.buildDeleteCallSpec("Alex Rivera")
+
+        assertEquals("Delete Call?", spec.title)
+        assertEquals("Delete Call", spec.confirmLabel)
+        assertEquals("Cancel", spec.cancelLabel)
+        assertEquals(2, spec.scopes.size)
+        assertEquals(0, spec.defaultScopeIndex)
+        assertEquals("Delete only for me", spec.scopes[0].label)
+        assertFalse(spec.scopes[0].revoke)
+        assertEquals("Delete for everyone", spec.scopes[1].label)
+        assertTrue(spec.scopes[1].revoke)
+        assertTrue(spec.message.contains("Alex Rivera"))
+        assertTrue(spec.scopes[1].description.contains("Alex Rivera"))
+
+        val fallback = ChatDeletionPolicy.buildDeleteCallSpec("   ")
+        assertTrue(fallback.message.contains("this contact"))
+    }
+
+    @Test
+    fun buildClearCallHistorySpecOffersSelfAndEveryoneDefaultingToSelf() {
+        val spec = ChatDeletionPolicy.buildClearCallHistorySpec()
+
+        assertEquals("Clear Call History?", spec.title)
+        assertEquals("Clear History", spec.confirmLabel)
+        assertEquals("Cancel", spec.cancelLabel)
+        assertEquals(2, spec.scopes.size)
+        assertEquals(0, spec.defaultScopeIndex)
+        assertEquals("Delete only for me", spec.scopes[0].label)
+        assertFalse(spec.scopes[0].revoke)
+        assertEquals("Delete for everyone", spec.scopes[1].label)
+        assertTrue(spec.scopes[1].revoke)
+    }
 }

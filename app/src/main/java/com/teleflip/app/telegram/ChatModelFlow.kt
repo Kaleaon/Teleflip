@@ -77,6 +77,7 @@ class ChatModelFlow(
         getPersistedMutedChatIds().contains(chatId.toString())
     },
     private val userChatIndex: UserChatIndex = UserChatIndex(),
+    private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
 ) {
     private val suppressMutePersistence = ThreadLocal<Boolean>()
 
@@ -404,6 +405,14 @@ class ChatModelFlow(
                     ),
                 hasMessageSenderChoice =
                     chat.messageSenderId != null,
+                messageSenderInfo =
+                    extractMessageSenderIdentity(
+                        sender = chat.messageSenderId,
+                        existingModel = existingModel,
+                        targetChatId = chat.id,
+                        fallbackChatTitle = chat.title.orEmpty(),
+                        resolveCachedSenderName = resolveCachedSenderName,
+                    ).toInfoOrNull(),
                 // Live-only (UpdateChatOnlineMemberCount);
                 // carry over so a refresh does not wipe
                 // the last reported count.

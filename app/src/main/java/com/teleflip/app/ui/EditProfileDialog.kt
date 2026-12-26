@@ -156,28 +156,16 @@ class EditProfileDialog(
 
     private fun updateSoftkeys() {
         val focused = currentFocus
-        if (focused is EditText) {
-            setupSoftkeys(
-                left = "Clear",
-                center = "Save",
-                right = "Cancel",
-                onLeft = {
-                    engines[focused.id]?.commitCurrentChar()
-                    focused.setText("")
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = focused is EditText,
+                onClear = {
+                    val edit = focused as? EditText ?: return@EditableForm
+                    engines[edit.id]?.commitCurrentChar()
+                    edit.setText("")
                 },
-                onCenter = { submitProfile() },
-                onRight = {
-                    commitAllKeypadEngines()
-                    dismiss()
-                },
-            )
-        } else {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = "Cancel",
-                onLeft = null,
-                onCenter = {
+                onSubmit = { submitProfile() },
+                onSelect = {
                     commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
@@ -186,12 +174,12 @@ class EditProfileDialog(
                         submitProfile()
                     }
                 },
-                onRight = {
+                onCancel = {
                     commitAllKeypadEngines()
                     dismiss()
                 },
-            )
-        }
+            ),
+        )
     }
 
     override fun onKeyDown(
