@@ -124,6 +124,45 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeAllowsHttpOnIpv6LocalForms() {
+        // fc00::/7 is IPv6's private range (the RFC 1918
+        // counterpart), and an IPv4-mapped literal carries the
+        // IPv4 judgement of the address inside it; both are
+        // LAN dev-server forms and must qualify for http.
+        assertEquals("http://[fd00::1]:8000", McpConfig.normalizeServerUrl("http://[fd00::1]:8000"))
+        assertEquals("http://[fc00::1]:8000", McpConfig.normalizeServerUrl("http://[fc00::1]:8000"))
+        assertEquals("http://[fdff:ffff::1]:8000", McpConfig.normalizeServerUrl("http://[fdff:ffff::1]:8000"))
+        assertEquals("http://[::ffff:127.0.0.1]:8000", McpConfig.normalizeServerUrl("http://[::ffff:127.0.0.1]:8000"))
+        assertEquals("http://[::ffff:192.168.1.2]:8000", McpConfig.normalizeServerUrl("http://[::ffff:192.168.1.2]:8000"))
+        assertEquals("http://[::ffff:10.0.0.5]:8000", McpConfig.normalizeServerUrl("http://[::ffff:10.0.0.5]:8000"))
+        assertEquals("http://[::ffff:172.31.0.5]:8000", McpConfig.normalizeServerUrl("http://[::ffff:172.31.0.5]:8000"))
+        assertEquals("http://[::ffff:7f00:1]:8000", McpConfig.normalizeServerUrl("http://[::ffff:7f00:1]:8000"))
+        assertEquals(
+            "http://[0:0:0:0:0:ffff:127.0.0.1]:8000",
+            McpConfig.normalizeServerUrl("http://[0:0:0:0:0:ffff:127.0.0.1]:8000"),
+        )
+        // Expanded loopback with leading zeros is still ::1.
+        assertEquals(
+            "http://[0000:0000:0000:0000:0000:0000:0000:0001]:8000",
+            McpConfig.normalizeServerUrl("http://[0000:0000:0000:0000:0000:0000:0000:0001]:8000"),
+        )
+    }
+
+    @Test
+    fun testNormalizeRejectsHttpOnIpv6PublicForms() {
+        // Either side of fc00::/7, link-local, and multicast
+        // are not private; a mapped literal wrapping a public
+        // or link-local IPv4 address is not local either.
+        assertNull(McpConfig.normalizeServerUrl("http://[fbff::1]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[fe00::1]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[fe80::1]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[ff02::1]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::ffff:8.8.8.8]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::ffff:172.32.0.5]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::ffff:169.254.1.1]:8000"))
+    }
+
+    @Test
     fun testNormalizeCanonicalisesTrailingDotHost() {
         // A trailing dot is the same host (fully-qualified form):
         // localhost. must qualify for http like localhost, and the
