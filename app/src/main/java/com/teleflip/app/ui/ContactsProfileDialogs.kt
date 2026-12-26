@@ -2,7 +2,6 @@ package com.teleflip.app.ui
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.text.format.DateFormat
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.media.QrCodeScanner
@@ -64,7 +63,7 @@ class ContactsProfileDialogs(
             successTitle = { contacts -> "👥 Contacts (${contacts.size})" },
             buildItems = { contacts, startId ->
                 buildStaleContactMenuOptions(
-                    activity = activity,
+                    is24Hour = telegramManager.is24HourClock(),
                     contacts = contacts,
                     startId = startId,
                     onAddContact = { showAddContactDialog() },
@@ -81,6 +80,7 @@ class ContactsProfileDialogs(
                     context = activity,
                     allContacts = contacts,
                     timeoutMs = telegramManager.keypadTimeoutMs,
+                    is24Hour = telegramManager.is24HourClock(),
                     onAddContact = { showAddContactDialog() },
                     onMyQrCode = { showProfileQrDialog() },
                     onContactSelected = { contact, displayName ->
@@ -740,7 +740,7 @@ private fun showConfirmTerminateSession(
 }
 
 private fun buildStaleContactMenuOptions(
-    activity: AppCompatActivity,
+    is24Hour: Boolean,
     contacts: List<ContactModel>,
     startId: Int,
     onAddContact: () -> Unit,
@@ -752,7 +752,6 @@ private fun buildStaleContactMenuOptions(
             onAddContact()
         },
     )
-    val is24Hour = DateFormat.is24HourFormat(activity)
     contacts.forEachIndexed { idx, contact ->
         val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
         val statusIcon = if (contact.isOnline) "🟢" else "👤"
@@ -794,7 +793,7 @@ private fun reportShareContactResult(
     }
 }
 
-private fun readClipboardQrLoginLink(activity: AppCompatActivity): String {
+private fun readClipboardQrLoginLink(activity: Context): String {
     val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
     val clip = clipboard.primaryClip ?: return ""
     if (clip.itemCount <= 0) return ""

@@ -311,6 +311,42 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsCompatibilityMappedUnicodeHost() {
+        // java.net.IDN nameprep also applies compatibility
+        // mapping: fullwidth letters, circled letters,
+        // superscripts, ligatures, and fullwidth dots
+        // collapse onto plain ASCII, so a host typed with
+        // them stored as a different host than the one
+        // typed — a fullwidth "localhost" even earned
+        // plaintext http. Refuse a host whose compatibility
+        // form differs from its canonical form (the
+        // ideographic full stop maps to a label dot
+        // without either form showing it, so it is named
+        // too); a genuinely unicode name, composed or
+        // decomposed, still converts.
+        assertNull(McpConfig.normalizeServerUrl("https://\uFF45\uFF58\uFF41\uFF4D\uFF50\uFF4C\uFF45.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://\u24D4xample.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://\u00B2.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://\uFB00.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\uFF0Ecom"))
+        assertNull(McpConfig.normalizeServerUrl("https://example\u3002com"))
+        assertNull(McpConfig.normalizeServerUrl("https://m\u00FCnchen\u3002example"))
+        assertNull(
+            McpConfig.normalizeServerUrl(
+                "http://\uFF4C\uFF4F\uFF43\uFF41\uFF4C\uFF48\uFF4F\uFF53\uFF54:8000",
+            ),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://m\u00FCnchen.example"),
+        )
+        assertEquals(
+            "https://xn--xample-9ua.example",
+            McpConfig.normalizeServerUrl("https://e\u0301xample.example"),
+        )
+    }
+
+    @Test
     fun testNormalizeRejectsAmbiguousNumericIpv4Spellings() {
         // A host made only of numbers that is not a plain
         // dotted quad — one big integer, a hex form, or a
@@ -390,6 +426,47 @@ class McpConfigTest {
         assertEquals(
             "https://xn--n3h.example",
             McpConfig.normalizeServerUrl("https://xn--n3h.example"),
+        )
+    }
+
+    @Test
+    fun testNormalizeRejectsNonCanonicalEmbeddedIpv4Tail() {
+        // The dotted tail of an IPv6 literal is an IPv4
+        // address and carries the same ambiguity as the
+        // plain form: a leading-zero octet (0177 is 127 in
+        // octal, 177 in decimal) means different addresses
+        // to different resolvers. The plain host was judged
+        // already; the embedded form slipped past because
+        // colon hosts skip the DNS shape checks, so it
+        // saved today and could land on a different host
+        // than the one typed, bearer token included. The
+        // canonical tail keeps working, mapped or not, and
+        // http still judges the address inside it.
+        assertNull(McpConfig.normalizeServerUrl("https://[::ffff:0177.0.0.1]"))
+        assertNull(McpConfig.normalizeServerUrl("https://[::ffff:127.00.0.1]"))
+        assertNull(McpConfig.normalizeServerUrl("https://[::ffff:127.0.0.01]"))
+        assertNull(McpConfig.normalizeServerUrl("https://[64:ff9b::010.0.0.1]"))
+        assertNull(McpConfig.normalizeServerUrl("https://[::ffff:0.0.0.00]"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::ffff:0177.0.0.1]:8000"))
+        // Already refused by URI parsing; pinned so the
+        // embedded judgement keeps refusing them too.
+        assertNull(McpConfig.normalizeServerUrl("https://[::ffff:256.0.0.1]"))
+        assertNull(McpConfig.normalizeServerUrl("https://[::ffff:127.1]"))
+        assertEquals(
+            "https://[::ffff:127.0.0.1]",
+            McpConfig.normalizeServerUrl("https://[::ffff:127.0.0.1]"),
+        )
+        assertEquals(
+            "https://[::ffff:8.8.8.8]:8443",
+            McpConfig.normalizeServerUrl("https://[::ffff:8.8.8.8]:8443"),
+        )
+        assertEquals(
+            "https://[64:ff9b::8.8.8.8]",
+            McpConfig.normalizeServerUrl("https://[64:ff9b::8.8.8.8]"),
+        )
+        assertEquals(
+            "http://[::ffff:127.0.0.1]:8000",
+            McpConfig.normalizeServerUrl("http://[::ffff:127.0.0.1]:8000"),
         )
     }
 

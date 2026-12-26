@@ -92,6 +92,7 @@ class CallsBinding(
     override val rootView: View,
 ) : ScreenViewBinding() {
     val rvCalls: RecyclerView? = rootView.findViewById(R.id.rv_calls)
+    val layoutTabs: View? = rootView.findViewById(R.id.layout_calls_tabs)
     val tabAll: TextView? = rootView.findViewById(R.id.tab_calls_all)
     val tabMissed: TextView? = rootView.findViewById(R.id.tab_calls_missed)
     val emptyLayout: View? = rootView.findViewById(R.id.layout_calls_empty)
