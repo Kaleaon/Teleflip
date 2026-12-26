@@ -78,7 +78,9 @@ data class McpConfig(
          *   transitional-deviation characters (ß, ς, ZWJ,
          *   ZWNJ), the characters the platform conversion
          *   silently drops (soft hyphen, Mongolian hyphen,
-         *   zero-width space, word joiner, BOM), and
+         *   zero-width space, word joiner, BOM, the
+         *   variation selectors, the combining grapheme
+         *   joiner), and
          *   compatibility characters it maps onto plain
          *   ASCII (fullwidth letters, circled letters,
          *   superscripts, ligatures, fullwidth dots) →
@@ -86,6 +88,13 @@ data class McpConfig(
          *   a different name than the modern one, so
          *   converting would point the client at a host
          *   other than the one typed
+         * - a label beginning or ending with a hyphen, or
+         *   beginning with a combining mark → null: no
+         *   registrar takes that name in any spelling, but
+         *   the platform conversion happily punycodes the
+         *   unicode form past the ASCII judgement, and the
+         *   punycode spelling decodes canonically, so both
+         *   are judged on the name they carry
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -223,9 +232,12 @@ data class McpConfig(
 // final sigma ς to σ, and ZWJ/ZWNJ are dropped, where
 // the modern UTS46 non-transitional name is a different
 // punycode label. Its ignored characters (soft hyphen,
-// Mongolian hyphen, zero-width space, word joiner, BOM)
-// are dropped wherever they sit, so a host typed with
-// one collapses onto the plain name. Its nameprep also
+// Mongolian hyphen, zero-width space, word joiner, BOM,
+// the variation selectors U+FE00..U+FE0F, and the
+// combining grapheme joiner U+034F) are dropped wherever
+// they sit, so a host typed with one collapses onto the
+// plain name — "localhost" carrying a variation selector
+// would even earn plaintext http. Its nameprep also
 // applies compatibility mapping: fullwidth letters, a
 // circled letter, a superscript, a ligature, or a
 // fullwidth dot collapse onto plain ASCII, so the
@@ -254,7 +266,17 @@ private fun withAsciiHost(url: String): String? {
     if (hostPort.startsWith("[")) return url
     val host = hostPort.substringBefore(':')
     if (host.all { it.code < 0x80 }) return url
-    if (host.any { it in "ßς\u00AD\u1806\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
+    // A label may not begin or end with a hyphen, nor
+    // begin with a combining mark: no registrar takes
+    // that name, but IDN converts it to a punycode label
+    // URI accepts, where the ASCII spelling is refused
+    // by URI parsing. Judge the typed labels here; the
+    // punycode spelling is judged on its decoded name.
+    val labels = host.split('.')
+    if (labels.any { it.startsWith("-") || it.endsWith("-") }) return null
+    if (labels.any { it.isNotEmpty() && isCombiningMark(it.codePointAt(0)) }) return null
+    if (host.any { it in "ßς\u00AD\u034F\u1806\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
+    if (host.any { it in '\uFE00'..'\uFE0F' }) return null
     if (Normalizer.normalize(host, Normalizer.Form.NFKC) !=
         Normalizer.normalize(host, Normalizer.Form.NFC)
     ) {
@@ -271,6 +293,18 @@ private fun withAsciiHost(url: String): String? {
     val suffix = url.substring(authorityStart + hostStart + host.length)
     return prefix + ascii + suffix
 }
+
+// A combining mark (non-spacing, spacing-combining, or
+// enclosing): it needs a base character before it, so a
+// label beginning with one is not a registrable name.
+private fun isCombiningMark(codePoint: Int): Boolean =
+    when (Character.getType(codePoint).toByte()) {
+        Character.NON_SPACING_MARK,
+        Character.COMBINING_SPACING_MARK,
+        Character.ENCLOSING_MARK,
+        -> true
+        else -> false
+    }
 
 // One host label as a number: plain decimal digits, or
 // the 0x hex form some resolvers also read as an address
@@ -419,6 +453,13 @@ private fun isValidPunycodeLabel(label: String): Boolean {
     // C1 controls and the no-break space are not name
     // characters in any IDNA profile.
     if (decoded.any { it in 0x80..0xA0 }) return false
+    // Nor is a name a registrar would refuse in unicode:
+    // a hyphen at either edge, or a combining mark with
+    // no base character before it. The encoding is
+    // canonical, so only judging the decoded name
+    // catches the punycode spelling.
+    if (decoded.first() == '-'.code || decoded.last() == '-'.code) return false
+    if (isCombiningMark(decoded.first())) return false
     return encodePunycode(decoded) == label.drop(4)
 }
 
