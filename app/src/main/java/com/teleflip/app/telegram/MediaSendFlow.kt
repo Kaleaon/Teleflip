@@ -179,9 +179,10 @@ class MediaSendFlow(
                     if (replyToMessageId != 0L) {
                         this.replyTo = TdApi.InputMessageReplyToMessage().apply { this.messageId = replyToMessageId }
                     }
-                    val topic = chatMap[chatId]?.activeTopicId ?: 0L
+                    val chat = chatMap[chatId]
+                    val topic = chat?.activeTopicId ?: 0L
                     if (topic != 0L) {
-                        this.topicId = TdApi.MessageTopicForum(topic.toInt())
+                        this.topicId = messageTopicFor(chat, topic)
                     }
                 }
             if (onComplete == null) {

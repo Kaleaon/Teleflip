@@ -100,6 +100,13 @@ object GroupSettingsPolicy {
         ): String = "${if (selected) "✅" else "⬜"} $emoji"
     }
 
+    /** Direct messages configuration for a broadcast channel. */
+    data class DirectMessagesSettings(
+        val isEnabled: Boolean = false,
+        val paidMessageStarCount: Long = 0L,
+        val directMessagesChatId: Long = 0L,
+    )
+
     /** Per-setting eligibility & permission flags for the signed-in user. */
     data class Capabilities(
         val canEditUsername: Boolean = false,
@@ -107,6 +114,7 @@ object GroupSettingsPolicy {
         val canToggleHistory: Boolean = false,
         val canToggleSignMessages: Boolean = false,
         val canManageDiscussionGroup: Boolean = false,
+        val canManageDirectMessages: Boolean = false,
         val canToggleTopics: Boolean = false,
         val canManageReactions: Boolean = false,
     ) {
@@ -117,6 +125,7 @@ object GroupSettingsPolicy {
                     canToggleHistory ||
                     canToggleSignMessages ||
                     canManageDiscussionGroup ||
+                    canManageDirectMessages ||
                     canToggleTopics ||
                     canManageReactions
     }
@@ -130,6 +139,7 @@ object GroupSettingsPolicy {
         val username: String = "",
         val flags: Flags = Flags(),
         val linkedChat: LinkedChat = LinkedChat(),
+        val directMessages: DirectMessagesSettings = DirectMessagesSettings(),
         val reactions: ReactionSettings = ReactionSettings(),
         val capabilities: Capabilities = Capabilities(),
     ) {
@@ -180,12 +190,13 @@ object GroupSettingsPolicy {
         adminCanChangeInfo: Boolean,
     ): Boolean = hasChangeInfoRight(status, adminCanChangeInfo)
 
-    /** Compute all seven capability flags for a chat and role. */
+    /** Compute all capability flags for a chat and role. */
     fun capabilitiesFor(
         status: GroupInfoEditPolicy.SelfStatus,
         adminCanChangeInfo: Boolean,
         isSupergroup: Boolean,
         isChannel: Boolean,
+        adminCanManageDirectMessages: Boolean = false,
     ): Capabilities =
         Capabilities(
             canEditUsername = canEditUsername(status, isSupergroup),
@@ -193,6 +204,13 @@ object GroupSettingsPolicy {
             canToggleHistory = canToggleHistory(status, adminCanChangeInfo, isSupergroup, isChannel),
             canToggleSignMessages = canToggleSignMessages(status, adminCanChangeInfo, isChannel),
             canManageDiscussionGroup = canManageDiscussionGroup(status, adminCanChangeInfo, isChannel),
+            canManageDirectMessages =
+                DirectMessagesPolicy.canManageDirectMessages(
+                    status = status,
+                    adminCanChangeInfo = adminCanChangeInfo,
+                    adminCanManageDirectMessages = adminCanManageDirectMessages,
+                    isChannel = isChannel,
+                ),
             canToggleTopics = canToggleTopics(status, isSupergroup, isChannel),
             canManageReactions = canManageReactions(status, adminCanChangeInfo),
         )
@@ -203,7 +221,15 @@ object GroupSettingsPolicy {
         adminCanChangeInfo: Boolean,
         isSupergroup: Boolean,
         isChannel: Boolean,
-    ): Boolean = capabilitiesFor(status, adminCanChangeInfo, isSupergroup, isChannel).hasAnySetting
+        adminCanManageDirectMessages: Boolean = false,
+    ): Boolean =
+        capabilitiesFor(
+            status = status,
+            adminCanChangeInfo = adminCanChangeInfo,
+            isSupergroup = isSupergroup,
+            isChannel = isChannel,
+            adminCanManageDirectMessages = adminCanManageDirectMessages,
+        ).hasAnySetting
 
     /**
      * Normalizes a public username input.

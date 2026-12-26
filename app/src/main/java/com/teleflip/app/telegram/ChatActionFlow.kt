@@ -66,12 +66,13 @@ class ChatActionFlow(
                 }
                 lastSentChatAction[chatId] = action.constructor to now
             }
-            val resolvedThreadId = if (messageThreadId != 0L) messageThreadId else (chatMap[chatId]?.activeTopicId ?: 0L)
+            val chat = chatMap[chatId]
+            val resolvedThreadId = if (messageThreadId != 0L) messageThreadId else (chat?.activeTopicId ?: 0L)
             val req =
                 TdApi.SendChatAction().apply {
                     this.chatId = chatId
                     if (resolvedThreadId != 0L) {
-                        this.topicId = TdApi.MessageTopicForum(resolvedThreadId.toInt())
+                        this.topicId = messageTopicFor(chat, resolvedThreadId)
                     }
                     this.action = action
                 }
