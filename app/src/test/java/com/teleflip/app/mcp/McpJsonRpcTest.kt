@@ -126,6 +126,22 @@ class McpJsonRpcTest {
                 // Boolean/object/array id is rejected.
             }
         }
+        // A request-shaped frame is not a response, even when it also
+        // carries a result or an error, on either reply shape.
+        val requestShaped =
+            listOf(
+                """{"jsonrpc":"2.0","id":1,"method":"ping","result":{}}""",
+                """{"jsonrpc":"2.0","id":1,"params":{},"result":{}}""",
+                """{"jsonrpc":"2.0","id":1,"method":"ping","error":{"code":-32601,"message":"x"}}""",
+            )
+        for (body in requestShaped) {
+            try {
+                McpJsonRpc.parseResponse(body)
+                throw AssertionError("accepted request-shaped reply: $body")
+            } catch (expected: McpProtocolException) {
+                // method/params member is rejected.
+            }
+        }
     }
 
     @Test

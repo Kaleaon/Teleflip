@@ -188,9 +188,13 @@ object McpJsonRpc {
      * exactly `"2.0"`, a missing id or an id that is neither a string
      * nor a number (JSON-RPC 2.0 section 5; a boolean/object/array id
      * cannot be the id this client sent, mirroring the server-side
-     * request guard, slice 707), a reply that is neither a result
-     * nor an error, a reply carrying both (JSON-RPC 2.0 section 5
-     * forbids it; the error must not silently win over a result), or a
+     * request guard, slice 707), a request-shaped reply carrying a
+     * `method` or `params` member (a request or notification is not
+     * a response, however result-shaped the rest looks; mirroring the
+     * server-side unknown-member guard, slice 722), a reply that is
+     * neither a result nor an error, a reply carrying both (JSON-RPC
+     * 2.0 section 5 forbids it; the error must not silently win over
+     * a result), or a
      * result that is not an object. A missing `jsonrpc` member is
      * tolerated, mirroring the server-side request guard (slice 712):
      * plain-JSON servers that omit it still work, but one that names a
@@ -204,6 +208,9 @@ object McpJsonRpc {
             throw McpProtocolException("Server reply is not JSON-RPC 2.0")
         }
         val id = requireResponseId(obj)
+        if (obj.entries.containsKey("method") || obj.entries.containsKey("params")) {
+            throw McpProtocolException("Server reply is request-shaped")
+        }
         if (obj.entries.containsKey("result") && obj.entries.containsKey("error")) {
             throw McpProtocolException("Server reply has both result and error")
         }
