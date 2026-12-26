@@ -74,21 +74,51 @@ class BrowserLinkStepper(
         }
     }
 
+    private var pendingRefreshRunnable: Runnable? = null
+    private var observerReindexedSinceClick: Boolean = false
+    private var lastObserverCount: Int = 0
+    private var lastObserverPreservedIndex: Int = -1
+
+    /** Records that the DOM MutationObserver already reindexed the page after activation. */
+    fun onObserverReindexed(
+        count: Int,
+        preservedIndex: Int,
+    ) {
+        observerReindexedSinceClick = true
+        lastObserverCount = count
+        lastObserverPreservedIndex = preservedIndex
+    }
+
     /** Activates the currently highlighted element (form dialog or direct click) and schedules a post-click DOM refresh. */
     fun clickCurrentLink() {
         val index = controller.currentIndex
         if (index >= 0) {
+            cancelPendingRefresh()
             val previousMetadata = announcer?.lastMetadata
             val forms = formController
             if (forms != null) {
                 forms.activateElement(index) {
-                    webView.postDelayed({ refreshAfterClick(previousMetadata) }, postClickRefreshDelayMs)
+                    scheduleRefreshAfterClick(previousMetadata)
                 }
             } else {
                 BrowserFocusIndexer.click(webView, index)
-                webView.postDelayed({ refreshAfterClick(previousMetadata) }, postClickRefreshDelayMs)
+                scheduleRefreshAfterClick(previousMetadata)
             }
         }
+    }
+
+    private fun cancelPendingRefresh() {
+        pendingRefreshRunnable?.let(webView::removeCallbacks)
+        pendingRefreshRunnable = null
+    }
+
+    private fun scheduleRefreshAfterClick(previousMetadata: BrowserFocusMetadata?) {
+        cancelPendingRefresh()
+        observerReindexedSinceClick = false
+        lastObserverPreservedIndex = -1
+        val runnable = Runnable { refreshAfterClick(previousMetadata) }
+        pendingRefreshRunnable = runnable
+        webView.postDelayed(runnable, postClickRefreshDelayMs)
     }
 
     private fun announceFocused(
@@ -103,18 +133,32 @@ class BrowserLinkStepper(
         }
     }
 
+    private fun announcePostClickStateChange(
+        previousMetadata: BrowserFocusMetadata?,
+        index: Int,
+        preservedIndex: Int,
+    ) {
+        val linkAnnouncer = announcer ?: return
+        if (controller.mode != BrowserMode.LINK_JUMP || index < 0 || preservedIndex < 0) return
+        BrowserFocusIndexer.describe(webView, index) { current ->
+            linkAnnouncer.announceStateChange(previousMetadata, current)
+        }
+    }
+
     private fun refreshAfterClick(previousMetadata: BrowserFocusMetadata?) {
+        pendingRefreshRunnable = null
         if (!webView.settings.javaScriptEnabled) return
+        if (observerReindexedSinceClick) {
+            observerReindexedSinceClick = false
+            announcePostClickStateChange(previousMetadata, controller.currentIndex, lastObserverPreservedIndex)
+            onReindexed?.invoke(lastObserverCount)
+            return
+        }
         BrowserFocusIndexer.reindex(webView) { count, preservedIndex ->
             val updatedIndex = controller.onDomReindexed(count, preservedIndex)
             if (controller.mode == BrowserMode.LINK_JUMP && updatedIndex >= 0) {
                 BrowserFocusIndexer.highlight(webView, updatedIndex, scrollIntoView = false)
-                val linkAnnouncer = announcer
-                if (preservedIndex >= 0 && linkAnnouncer != null) {
-                    BrowserFocusIndexer.describe(webView, updatedIndex) { current ->
-                        linkAnnouncer.announceStateChange(previousMetadata, current)
-                    }
-                }
+                announcePostClickStateChange(previousMetadata, updatedIndex, preservedIndex)
             } else if (count == 0) {
                 pauseBrowserDomObserver(webView)
                 BrowserFocusIndexer.highlight(webView, -1, scrollIntoView = false)
