@@ -279,7 +279,7 @@ class ChecklistDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackOrCancel()
     }
 
