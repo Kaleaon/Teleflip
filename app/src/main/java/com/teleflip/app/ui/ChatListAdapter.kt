@@ -17,8 +17,11 @@ class ChatListAdapter(
     private val onChatFocused: ((ChatModel) -> Unit)? = null,
     private val onChatAction: ((actionId: Int, chat: ChatModel) -> Boolean)? = null,
     private val onChatSelected: (ChatModel) -> Unit = {},
+    private val onChatLongPressed: ((ChatModel) -> Unit)? = null,
 ) : RecyclerView.Adapter<ChatListAdapter.ChatViewHolder>() {
     private val differ = BoundedListDiffer(this, ChatDiffCallback())
+    private var isSelectionMode: Boolean = false
+    private var selectedChatIds: Set<Long> = emptySet()
 
     private val chatAccessibilityActionListener =
         AccessibilityActionListener<ChatModel> { actionId, item ->
@@ -98,6 +101,31 @@ class ChatListAdapter(
         return currentList.indexOfFirst { it.id == chatId }
     }
 
+    fun setSelectionState(
+        selectionMode: Boolean,
+        selectedIds: Set<Long>,
+    ) {
+        val nextIds = selectedIds.toSet()
+        val modeChanged = isSelectionMode != selectionMode
+        val oldIds = selectedChatIds
+        if (!modeChanged && oldIds == nextIds) return
+        isSelectionMode = selectionMode
+        selectedChatIds = nextIds
+        if (modeChanged) {
+            if (itemCount > 0) {
+                notifyItemRangeChanged(0, itemCount, PAYLOAD_SELECTION)
+            }
+            return
+        }
+        val changedIds = (oldIds - nextIds) + (nextIds - oldIds)
+        for (chatId in changedIds) {
+            val pos = getPositionForChatId(chatId)
+            if (pos != RecyclerView.NO_POSITION) {
+                notifyItemChanged(pos, PAYLOAD_SELECTION)
+            }
+        }
+    }
+
     override fun onCreateViewHolder(
         parent: ViewGroup,
         viewType: Int,
@@ -124,17 +152,26 @@ class ChatListAdapter(
         }
         var mask = 0
         var hasKnownPayload = false
+        var hasSelectionPayload = false
         for (payload in payloads) {
-            if (payload is Int && (payload and ChatDiffCallback.PAYLOAD_ALL) != 0) {
+            if (payload == PAYLOAD_SELECTION) {
+                hasSelectionPayload = true
+            } else if (payload is Int && (payload and ChatDiffCallback.PAYLOAD_ALL) != 0) {
                 mask = mask or payload
                 hasKnownPayload = true
             }
         }
-        if (!hasKnownPayload) {
+        if (!hasKnownPayload && !hasSelectionPayload) {
             super.onBindViewHolder(holder, position, payloads)
             return
         }
-        holder.bindPartial(getItem(position), mask)
+        val chat = getItem(position)
+        if (hasKnownPayload) {
+            holder.bindPartial(chat, mask)
+        }
+        if (hasSelectionPayload) {
+            holder.bindSelection(chat)
+        }
     }
 
     override fun onViewRecycled(holder: ChatViewHolder) {
@@ -146,6 +183,7 @@ class ChatListAdapter(
 
     inner class ChatViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val tvShortcut: TextView = itemView.findViewById(R.id.tv_shortcut_num)
+        private val tvSelectionCheckbox: TextView? = itemView.findViewById(R.id.tv_selection_checkbox)
         private val ivAvatar: ImageView = itemView.findViewById(R.id.iv_avatar)
         private val tvAvatar: TextView = itemView.findViewById(R.id.tv_avatar)
         private val tvTitle: TextView = itemView.findViewById(R.id.tv_chat_title)
@@ -167,6 +205,13 @@ class ChatListAdapter(
 
             itemView.setOnClickListener {
                 boundChat?.let { onChatSelected(it) }
+            }
+
+            itemView.setOnLongClickListener {
+                val callback = onChatLongPressed ?: return@setOnLongClickListener false
+                val chat = boundChat ?: return@setOnLongClickListener false
+                callback.invoke(chat)
+                true
             }
         }
 
@@ -206,8 +251,30 @@ class ChatListAdapter(
             bindMeta(chat)
             bindLastMessage(chat)
             bindUnreadBadge(chat)
+            bindSelection(chat)
 
             AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
+        }
+
+        fun bindSelection(chat: ChatModel) {
+            boundChat = chat
+            val isSelected = isSelectionMode && chat.id in selectedChatIds
+            itemView.isActivated = isSelected
+            tvSelectionCheckbox?.visibility = if (isSelectionMode) View.VISIBLE else View.GONE
+            tvSelectionCheckbox?.text = if (isSelected) "✓" else ""
+            tvSelectionCheckbox?.setBackgroundResource(
+                if (isSelected) {
+                    R.drawable.bg_selection_checkbox_checked
+                } else {
+                    R.drawable.bg_selection_checkbox_unchecked
+                },
+            )
+            itemView.contentDescription =
+                if (isSelectionMode) {
+                    "${chat.title}, ${if (isSelected) "selected" else "not selected"}"
+                } else {
+                    null
+                }
         }
 
         fun bindPartial(
@@ -290,6 +357,10 @@ class ChatListAdapter(
         fun clearImage() {
             ivAvatar.clearCoilImage()
         }
+    }
+
+    companion object {
+        const val PAYLOAD_SELECTION = "chat_selection_state"
     }
 }
 

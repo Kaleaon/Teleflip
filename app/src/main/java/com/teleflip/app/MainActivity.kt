@@ -92,6 +92,7 @@ import com.teleflip.app.ui.ChatListRenderHost
 import com.teleflip.app.ui.ChatListRenderState
 import com.teleflip.app.ui.ChatListRenderTabs
 import com.teleflip.app.ui.ChatListRenderViews
+import com.teleflip.app.ui.ChatListSelectionFlow
 import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
 import com.teleflip.app.ui.ChatTranslationCoordinator
@@ -552,6 +553,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // into ui/ChatListTabFilter (same lazy-holder pattern as above).
     // Providers, not values, so delegating state properties below can
     // be touched before telegramManager exists.
+    private val chatListSelectionFlow by lazy {
+        ChatListSelectionFlow(
+            chatListAdapter = { chatListAdapter },
+            rvChats = { rvChats },
+            applyChatListSoftkeys = { applyChatListSoftkeys() },
+        )
+    }
+
     private val chatListTabFilter by lazy {
         ChatListTabFilter(
             activity = this,
@@ -561,6 +570,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             getChatListAdapter = { chatListAdapter },
             getTabDebounceJob = { tabDebounceJob },
             setTabDebounceJob = { tabDebounceJob = it },
+            onTabChanged = { chatListSelectionFlow.exitSelectionMode() },
         )
     }
 
@@ -577,6 +587,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     softkeyManager = { softkeyManager },
                     inCallScreen = { inCallScreen },
                     callsScreen = { callsScreen },
+                    chatListSelectionFlow = { chatListSelectionFlow },
                 ),
             voicePlayer = { voicePlayer },
             state =
@@ -636,6 +647,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                     override fun updateComposeSoftkeys(chat: ChatModel) {
                         this@MainActivity.updateComposeSoftkeys(chat)
+                    }
+
+                    override fun showBatchChatActionsMenu() {
+                        val visibleChats = chatListAdapter?.currentList ?: filterChatsForCurrentTab(telegramManager.chats.value)
+                        val selected = chatListSelectionFlow.selectedChatsIn(visibleChats)
+                        chatListOptionsDialogs.showBatchChatActionsMenu(selected)
                     }
                 },
             focusHost =
@@ -941,6 +958,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     conversationFocusFlow = { conversationFocusFlow },
                     overlaySoftkeySync = { overlaySoftkeySync },
                     chatListTabFilter = { chatListTabFilter },
+                    chatListSelectionFlow = { chatListSelectionFlow },
                 ),
             actions =
                 KeyDispatchActions(
@@ -1000,6 +1018,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     onChatListUpdated = { allChats ->
                         chatListTabFilter.updateUnreadTabBadge(allChats)
                         chatListTabFilter.updateEmptyStateText()
+                        chatListSelectionFlow.pruneSelection(filterChatsForCurrentTab(allChats))
                     },
                     focusSelectedTabView = { focusSelectedTabView() },
                 ),
@@ -1333,6 +1352,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     inCallScreen = { inCallScreen },
                     shareDeepLinkDialogs = { shareDeepLinkDialogs },
                     savedMessagesDialogs = { savedMessagesDialogs },
+                    chatListSelectionFlow = { chatListSelectionFlow },
                 ),
             constants =
                 ActivityCreateConstants(
@@ -1577,6 +1597,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     onChatListUpdated = { allChats ->
                         chatListTabFilter.updateUnreadTabBadge(allChats)
                         chatListTabFilter.updateEmptyStateText()
+                        chatListSelectionFlow.pruneSelection(filterChatsForCurrentTab(allChats))
                     },
                     focusSelectedTabView = { focusSelectedTabView() },
                     updateJumpToBottomButton = { chat ->
@@ -1733,6 +1754,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                     override fun focusSelectedTabView(): Boolean = chatListTabFilter.findSelectedTabView()?.requestFocus() == true
                 },
+            selectionFlow = { chatListSelectionFlow },
         )
     }
 
@@ -2336,6 +2358,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         override fun folderOpenerView(): View? = savedFocusView ?: currentFocus
 
                         override fun selectAllFolderChats() {
+                            if (activeFolderId != null || activeFolderFilter != null) {
+                                chatListSelectionFlow.exitSelectionMode()
+                            }
                             activeFolderId = null
                             activeFolderFilter = null
                             applyChatFilterAndDebounce(null, foldersMode = true)
@@ -2345,6 +2370,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             folderId: Int,
                             folderTitle: String,
                         ) {
+                            if (activeFolderId != folderId) {
+                                chatListSelectionFlow.exitSelectionMode()
+                            }
                             activeFolderId = folderId
                             activeFolderFilter = folderTitle
                             telegramManager.loadFolderChats(folderId)
@@ -2527,6 +2555,18 @@ class MainActivity : AppCompatActivity(), DialogHost {
                                     .filter { com.teleflip.app.ui.UnreadJumpPolicy.isUnread(it) }
 
                             override fun activeTabName(): String = chatListTabFilter.activeTabDisplayName()
+
+                            override fun enterSelectionMode(initialChat: ChatModel?) {
+                                chatListSelectionFlow.enterSelectionMode(initialChat)
+                            }
+
+                            override fun exitSelectionMode() {
+                                chatListSelectionFlow.exitSelectionMode()
+                            }
+
+                            override fun archiveOrUnarchiveChats(chats: List<ChatModel>) {
+                                undoFlow.archiveOrUnarchiveChatsWithUndo(chats)
+                            }
                         },
                     showCalls = { onlyMissed -> showCallsScreen(onlyMissed) },
                     showChatDetails = { chat -> showProfileScreen(chat) },
@@ -3292,6 +3332,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         folderId: Int,
                         folderTitle: String,
                     ) {
+                        if (activeFolderId != folderId) {
+                            chatListSelectionFlow.exitSelectionMode()
+                        }
                         activeFolderId = folderId
                         activeFolderFilter = folderTitle
                         telegramManager.loadFolderChats(folderId)
@@ -3935,6 +3978,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
     ) {
         if (currentScreen == Screen.IN_CALL && targetScreen != Screen.IN_CALL) {
             inCallScreen.cleanupInCallAudio()
+        }
+        if (currentScreen == Screen.CHAT_LIST && targetScreen != Screen.CHAT_LIST) {
+            chatListSelectionFlow.exitSelectionMode()
         }
         if (currentScreen == Screen.CONVERSATION &&
             targetScreen != Screen.CONVERSATION &&

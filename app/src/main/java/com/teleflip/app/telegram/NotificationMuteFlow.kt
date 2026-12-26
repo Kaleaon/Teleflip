@@ -604,6 +604,34 @@ class NotificationMuteFlow(
         )
     }
 
+    fun setChatsNotificationMute(
+        chatIds: Collection<Long>,
+        muteForSeconds: Int,
+        onResult: ((succeeded: Int, failed: Int) -> Unit)? = null,
+    ) {
+        val uniqueIds = chatIds.distinct()
+        if (uniqueIds.isEmpty()) {
+            onResult?.invoke(0, 0)
+            return
+        }
+        val targetMuted = muteForSeconds > 0
+        val remaining = java.util.concurrent.atomic.AtomicInteger(uniqueIds.size)
+        val succeeded = java.util.concurrent.atomic.AtomicInteger(0)
+        val failed = java.util.concurrent.atomic.AtomicInteger(0)
+        uniqueIds.forEach { chatId ->
+            setChatNotificationMute(chatId, muteForSeconds) { isNowMuted ->
+                if (isNowMuted == targetMuted) {
+                    succeeded.incrementAndGet()
+                } else {
+                    failed.incrementAndGet()
+                }
+                if (remaining.decrementAndGet() == 0) {
+                    onResult?.invoke(succeeded.get(), failed.get())
+                }
+            }
+        }
+    }
+
     fun setChatNotificationSettings(
         chatId: Long,
         muteForSeconds: Int,

@@ -56,6 +56,7 @@ class OverlaySoftkeySiblings(
     val softkeyManager: () -> SoftkeyManager,
     val inCallScreen: () -> InCallScreen,
     val callsScreen: (() -> CallsScreen)? = null,
+    val chatListSelectionFlow: () -> ChatListSelectionFlow? = { null },
 )
 
 /** Host seams [OverlaySoftkeySync] needs back into
@@ -80,6 +81,8 @@ interface OverlaySoftkeyHost {
     fun isConversationControlFocused(): Boolean
 
     fun updateComposeSoftkeys(chat: ChatModel)
+
+    fun showBatchChatActionsMenu() {}
 }
 
 /** Focus seams [OverlaySoftkeySync] needs back into
@@ -193,6 +196,25 @@ class OverlaySoftkeySync(
     }
 
     fun applyChatListSoftkeys() {
+        val selection = siblings.chatListSelectionFlow()
+        val isSelectionMode = selection?.isSelectionMode == true
+        val tvTitle = activity.findViewById<TextView>(R.id.tv_app_title)
+        val tvHint = activity.findViewById<TextView>(R.id.tv_chat_list_hint)
+        if (isSelectionMode) {
+            tvTitle?.text = ChatListSelectionPolicy.headerTitle(selection?.selectedCount ?: 0)
+            tvHint?.text = ChatListSelectionPolicy.SELECTION_HINT_TEXT
+            siblings.softkeyManager().update(
+                left = "Actions",
+                center = "Toggle",
+                right = "Cancel",
+                onLeft = { host.showBatchChatActionsMenu() },
+                onCenter = { handleChatListCenterSoftkey() },
+                onRight = { selection?.exitSelectionMode() },
+            )
+            return
+        }
+        tvTitle?.text = ChatListSelectionPolicy.DEFAULT_APP_TITLE
+        tvHint?.text = ChatListSelectionPolicy.DEFAULT_HINT_TEXT
         val currentFocused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
         val centerLabel = if (currentFocused?.id == R.id.tv_connection_status) "Status" else "Open"
         siblings.softkeyManager().update(
@@ -208,19 +230,27 @@ class OverlaySoftkeySync(
     private fun handleChatListCenterSoftkey() {
         val focusedView = activity.currentFocus ?: activity.window?.decorView?.findFocus() ?: return
         val rv = views.rvChats()
+        val selection = siblings.chatListSelectionFlow()
+        val isSelectionMode = selection?.isSelectionMode == true
         if (focusHost.isTabViewFocused() || focusedView.id == R.id.tv_connection_status) {
             focusedView.performClick()
         } else if (rv != null) {
             val itemView = rv.findContainingItemView(focusedView)
-            if (itemView != null) {
-                val pos = rv.getChildAdapterPosition(itemView)
-                if (pos != RecyclerView.NO_POSITION) {
-                    val item = views.chatListAdapter()?.getItemAt(pos)
-                    if (item != null) host.openConversation(item)
+            val targetChat =
+                if (itemView != null) {
+                    val pos = rv.getChildAdapterPosition(itemView)
+                    if (pos != RecyclerView.NO_POSITION) views.chatListAdapter()?.getItemAt(pos) else null
+                } else if ((views.chatListAdapter()?.itemCount ?: 0) > 0) {
+                    views.chatListAdapter()?.getItemAt(0)
+                } else {
+                    null
                 }
-            } else if ((views.chatListAdapter()?.itemCount ?: 0) > 0) {
-                val item = views.chatListAdapter()?.getItemAt(0)
-                if (item != null) host.openConversation(item)
+            if (targetChat != null) {
+                if (isSelectionMode) {
+                    selection?.toggleChatSelection(targetChat)
+                } else {
+                    host.openConversation(targetChat)
+                }
             }
         }
     }

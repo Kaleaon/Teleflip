@@ -30,6 +30,7 @@ class ChatListTabFilter(
     private val getChatListAdapter: () -> ChatListAdapter? = { null },
     private val getTabDebounceJob: () -> Job? = { null },
     private val setTabDebounceJob: (Job?) -> Unit = {},
+    private val onTabChanged: () -> Unit = {},
 ) {
     var currentChatTypeFilter: ChatType? = null
     var isUnreadTabSelected: Boolean = false
@@ -225,10 +226,18 @@ class ChatListTabFilter(
     ) {
         getTabDebounceJob()?.cancel()
         setTabDebounceJob(null)
+        val tabChanged =
+            filter != currentChatTypeFilter ||
+                archivedMode != isArchivedTabSelected ||
+                foldersMode != isFoldersTabSelected ||
+                unreadMode != isUnreadTabSelected
         currentChatTypeFilter = filter
         isArchivedTabSelected = archivedMode
         isFoldersTabSelected = foldersMode
         isUnreadTabSelected = unreadMode
+        if (tabChanged) {
+            onTabChanged()
+        }
 
         updateTabSelectionStates(filter, archivedMode, foldersMode, unreadMode)
 

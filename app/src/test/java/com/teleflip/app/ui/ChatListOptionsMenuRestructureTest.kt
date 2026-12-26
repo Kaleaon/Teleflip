@@ -104,19 +104,20 @@ class ChatListOptionsMenuRestructureTest {
         val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertNotNull(dialog)
         val header = dialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString()
-        assertEquals("Chat Options", header)
+        assertEquals("Chat Options • 1/2", header)
 
         val options = extractMenuOptions(dialog)
-        assertEquals(9, options.size)
+        assertEquals(10, options.size)
         assertEquals("➕ New Chat / Group / Channel", options[0].title)
         assertEquals("🔍 Search (Chats, Contacts, Messages)", options[1].title)
         assertEquals("💬 This Chat: Mom ▸", options[2].title)
-        assertEquals("⭐ Saved Messages", options[3].title)
-        assertEquals("👥 Telegram Contacts", options[4].title)
-        assertTrue(options[5].title.startsWith("📞 Calls"))
-        assertTrue(options[6].title.startsWith("📖 Stories"))
-        assertEquals("⚙️ Settings (shortcut: 0)", options[7].title)
-        assertEquals("⋯ More Tools ▸", options[8].title)
+        assertEquals("☑ Select Chats", options[3].title)
+        assertEquals("⭐ Saved Messages", options[4].title)
+        assertEquals("👥 Telegram Contacts", options[5].title)
+        assertTrue(options[6].title.startsWith("📞 Calls"))
+        assertTrue(options[7].title.startsWith("📖 Stories"))
+        assertEquals("⚙️ Settings (shortcut: 0)", options[8].title)
+        assertEquals("⋯ More Tools ▸", options[9].title)
 
         val removedTitles = listOf("MCP Speech Test", "Diagnostics & Error Log", "Chat Folders", "Proxy Settings", "Log Out")
         removedTitles.forEach { forbidden ->
@@ -165,7 +166,7 @@ class ChatListOptionsMenuRestructureTest {
         assertNotNull(thisChatDialog)
         assertEquals("This Chat: Mom", thisChatDialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
         val chatOptions = extractMenuOptions(thisChatDialog)
-        assertEquals(8, chatOptions.size)
+        assertEquals(9, chatOptions.size)
         assertEquals("ℹ️ Chat Details", chatOptions[0].title)
         assertTrue(chatOptions[1].title.contains("Pin Mom"))
         assertTrue(chatOptions[2].title.contains("Mute Notifications"))
@@ -173,10 +174,11 @@ class ChatListOptionsMenuRestructureTest {
         assertTrue(chatOptions[4].title.contains("Archive Mom"))
         assertTrue(chatOptions[5].title.contains("Assign Mom to Folder"))
         assertTrue(chatOptions[6].title.contains("Delete"))
-        assertEquals("⚙️ More Chat Settings ▸", chatOptions[7].title)
+        assertEquals("☑ Select Multiple Chats", chatOptions[7].title)
+        assertEquals("⚙️ More Chat Settings ▸", chatOptions[8].title)
 
-        // Open More Chat Settings (slot 8)
-        thisChatDialog.onKeyDown(KeyEvent.KEYCODE_8, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8))
+        // Open More Chat Settings (slot 9)
+        thisChatDialog.onKeyDown(KeyEvent.KEYCODE_9, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9))
         ShadowLooper.idleMainLooper()
         val moreSettingsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertNotNull(moreSettingsDialog)
@@ -197,7 +199,7 @@ class ChatListOptionsMenuRestructureTest {
         returnedThisChat!!.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedRoot = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-        assertEquals("Chat Options", returnedRoot?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+        assertEquals("Chat Options • 1/2", returnedRoot?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
         returnedRoot?.dismiss()
     }
 
@@ -240,7 +242,10 @@ class ChatListOptionsMenuRestructureTest {
         ShadowLooper.idleMainLooper()
 
         val rootDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        rootDialog.onKeyDown(KeyEvent.KEYCODE_9, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9))
+        // Page 2 slot 1 is More Tools
+        rootDialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        ShadowLooper.idleMainLooper()
+        rootDialog.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
         ShadowLooper.idleMainLooper()
 
         val moreToolsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
@@ -259,7 +264,7 @@ class ChatListOptionsMenuRestructureTest {
         moreToolsDialog.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedRoot = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-        assertEquals("Chat Options", returnedRoot?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+        assertEquals("Chat Options • 1/2", returnedRoot?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
         returnedRoot?.dismiss()
     }
 
