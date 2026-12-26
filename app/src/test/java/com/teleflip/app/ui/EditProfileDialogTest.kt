@@ -11,23 +11,30 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
+import com.teleflip.app.model.PersonalChatOption
+import com.teleflip.app.model.ProfileBirthdate
 import com.teleflip.app.model.UserProfileModel
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.any
+import org.mockito.Mockito.anyLong
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.eq
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(AndroidJUnit4::class)
 class EditProfileDialogTest {
@@ -67,6 +74,11 @@ class EditProfileDialogTest {
                 phoneNumber = "+15551234567",
                 username = "adalovelace",
                 bio = "First programmer",
+                birthdateDay = 10,
+                birthdateMonth = 12,
+                birthdateYear = 1992,
+                personalChatId = -10042L,
+                personalChatTitle = "Analytical Updates",
             )
 
         val dialog = EditProfileDialog(context, mockTelegramManager)
@@ -76,11 +88,15 @@ class EditProfileDialogTest {
         val etLast = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_last_name).editText
         val etUsername = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_username).editText
         val etBio = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_bio).editText
+        val etBirthdate = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_birthdate).editText
+        val btnChannel = dialog.findViewById<Button>(R.id.btn_edit_profile_personal_channel)
 
         assertEquals("Ada", etFirst.text.toString())
         assertEquals("Lovelace", etLast.text.toString())
         assertEquals("adalovelace", etUsername.text.toString())
         assertEquals("First programmer", etBio.text.toString())
+        assertEquals("1992-12-10", etBirthdate.text.toString())
+        assertEquals("Personal Channel: Analytical Updates ›", btnChannel.text.toString())
         dialog.dismiss()
     }
 
@@ -273,7 +289,7 @@ class EditProfileDialogTest {
         var updatedCallbackCalled = false
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            val callback = invocation.getArgument(4) as (Boolean, String?) -> Unit
+            val callback = invocation.getArgument(6) as (Boolean, String?) -> Unit
             callback(true, null)
             null
         }.`when`(mockTelegramManager).updateProfile(
@@ -281,6 +297,8 @@ class EditProfileDialogTest {
             anyKotlin(),
             anyKotlin(),
             anyKotlin(),
+            anyKotlin(),
+            anyLong(),
             anyKotlin(),
         )
 
@@ -296,6 +314,7 @@ class EditProfileDialogTest {
         val etLast = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_last_name).editText
         val etUsername = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_username).editText
         val etBio = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_bio).editText
+        val etBirthdate = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_birthdate).editText
 
         etFirst.requestFocus()
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
@@ -303,6 +322,7 @@ class EditProfileDialogTest {
         etLast.setText("  Hopper ")
         etUsername.setText(" grace ")
         etBio.setText(" Compiler pioneer ")
+        etBirthdate.setText("1906-12-09")
 
         dialog.findViewById<Button>(R.id.btn_edit_profile_save).performClick()
 
@@ -311,6 +331,8 @@ class EditProfileDialogTest {
             eqKotlin("Hopper"),
             eqKotlin("Compiler pioneer"),
             eqKotlin("grace"),
+            eqKotlin(ProfileBirthdate(day = 9, month = 12, year = 1906)),
+            eq(0L),
             anyKotlin(),
         )
         assertTrue(updatedCallbackCalled)
@@ -322,7 +344,7 @@ class EditProfileDialogTest {
         var shouldSucceed = false
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            val callback = invocation.getArgument(4) as (Boolean, String?) -> Unit
+            val callback = invocation.getArgument(6) as (Boolean, String?) -> Unit
             if (shouldSucceed) {
                 callback(true, null)
             } else {
@@ -334,6 +356,8 @@ class EditProfileDialogTest {
             anyKotlin(),
             anyKotlin(),
             anyKotlin(),
+            anyKotlin(),
+            anyLong(),
             anyKotlin(),
         )
 
@@ -360,13 +384,15 @@ class EditProfileDialogTest {
         var capturedCallback: ((Boolean, String?) -> Unit)? = null
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            capturedCallback = invocation.getArgument(4) as (Boolean, String?) -> Unit
+            capturedCallback = invocation.getArgument(6) as (Boolean, String?) -> Unit
             null
         }.`when`(mockTelegramManager).updateProfile(
             anyKotlin(),
             anyKotlin(),
             anyKotlin(),
             anyKotlin(),
+            anyKotlin(),
+            anyLong(),
             anyKotlin(),
         )
 
@@ -387,6 +413,8 @@ class EditProfileDialogTest {
             anyKotlin(),
             anyKotlin(),
             anyKotlin(),
+            anyLong(),
+            anyKotlin(),
         )
 
         capturedCallback?.invoke(true, null)
@@ -402,6 +430,8 @@ class EditProfileDialogTest {
         val etLast = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_last_name).editText
         val etUsername = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_username).editText
         val etBio = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_bio).editText
+        val etBirthdate = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_birthdate).editText
+        val btnChannel = dialog.findViewById<Button>(R.id.btn_edit_profile_personal_channel)
         val btnSave = dialog.findViewById<Button>(R.id.btn_edit_profile_save)
         val btnCancel = dialog.findViewById<Button>(R.id.btn_edit_profile_cancel)
 
@@ -412,12 +442,167 @@ class EditProfileDialogTest {
         assertEquals(R.id.liv_edit_profile_last_name, etUsername.nextFocusUpId)
         assertEquals(R.id.liv_edit_profile_bio, etUsername.nextFocusDownId)
         assertEquals(R.id.liv_edit_profile_username, etBio.nextFocusUpId)
-        assertEquals(R.id.btn_edit_profile_save, etBio.nextFocusDownId)
-        assertEquals(R.id.liv_edit_profile_bio, btnSave.nextFocusUpId)
+        assertEquals(R.id.liv_edit_profile_birthdate, etBio.nextFocusDownId)
+        assertEquals(R.id.liv_edit_profile_bio, etBirthdate.nextFocusUpId)
+        assertEquals(R.id.btn_edit_profile_personal_channel, etBirthdate.nextFocusDownId)
+        assertEquals(R.id.liv_edit_profile_birthdate, btnChannel.nextFocusUpId)
+        assertEquals(R.id.btn_edit_profile_save, btnChannel.nextFocusDownId)
+        assertEquals(R.id.btn_edit_profile_personal_channel, btnSave.nextFocusUpId)
         assertEquals(R.id.btn_edit_profile_cancel, btnSave.nextFocusDownId)
         assertEquals(R.id.btn_edit_profile_save, btnCancel.nextFocusUpId)
         assertEquals(R.id.liv_edit_profile_first_name, btnCancel.nextFocusDownId)
         dialog.dismiss()
+    }
+
+    @Test
+    fun testBirthdateUsesNumericModeAndRejectsInvalidInput() {
+        val dialog = EditProfileDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val livBirthdate = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_birthdate)
+        val etBirthdate = livBirthdate.editText
+        val tvError = dialog.findViewById<TextView>(R.id.tv_edit_profile_error)
+
+        etBirthdate.requestFocus()
+        assertEquals(InputMode.NUMERIC, dialog.engines[etBirthdate.id]?.currentMode)
+        assertEquals(View.VISIBLE, livBirthdate.modeView.visibility)
+        assertEquals("[#] 123", livBirthdate.modeView.text.toString())
+
+        etBirthdate.setText("2023-02-29")
+        dialog.findViewById<Button>(R.id.btn_edit_profile_save).performClick()
+
+        assertTrue("Dialog should remain open for invalid birthdate", dialog.isShowing)
+        assertEquals(View.VISIBLE, tvError.visibility)
+        assertTrue(tvError.text.toString().contains("Invalid birthdate"))
+        verify(mockTelegramManager, never()).updateProfile(
+            anyKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyLong(),
+            anyKotlin(),
+        )
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testClearUsernameAndBirthdateSubmitsEmptyUsernameAndNullBirthdate() {
+        currentUserFlow.value =
+            UserProfileModel(
+                userId = 42L,
+                firstName = "Ada",
+                lastName = "Lovelace",
+                phoneNumber = "+15551234567",
+                username = "adalovelace",
+                bio = "Notes",
+                birthdateDay = 10,
+                birthdateMonth = 12,
+                birthdateYear = 1992,
+            )
+        var capturedUsername: String? = null
+        var capturedBirthdate: ProfileBirthdate? = ProfileBirthdate(1, 1, 2000)
+        doAnswer { invocation ->
+            capturedUsername = invocation.getArgument(3) as String
+            capturedBirthdate = invocation.getArgument(4) as ProfileBirthdate?
+            @Suppress("UNCHECKED_CAST")
+            val callback = invocation.getArgument(6) as (Boolean, String?) -> Unit
+            callback(true, null)
+            null
+        }.`when`(mockTelegramManager).updateProfile(
+            anyKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyLong(),
+            anyKotlin(),
+        )
+
+        val dialog = EditProfileDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val etUsername = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_username).editText
+        val etBirthdate = dialog.findViewById<LabeledInputView>(R.id.liv_edit_profile_birthdate).editText
+        etUsername.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+        etBirthdate.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+
+        dialog.findViewById<Button>(R.id.btn_edit_profile_save).performClick()
+
+        assertEquals("", capturedUsername)
+        assertNull(capturedBirthdate)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun testPersonalChannelPickerSelectsChannelAndUnlinks() {
+        currentUserFlow.value =
+            UserProfileModel(
+                userId = 42L,
+                firstName = "Ada",
+                lastName = "Lovelace",
+                phoneNumber = "+15551234567",
+                personalChatId = 0L,
+                personalChatTitle = "",
+            )
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val callback = invocation.getArgument(0) as (List<PersonalChatOption>, String?) -> Unit
+            callback(
+                listOf(
+                    PersonalChatOption(-1001L, "Analytical Updates"),
+                    PersonalChatOption(-1002L, "Engine Log"),
+                ),
+                null,
+            )
+            null
+        }.`when`(mockTelegramManager).loadSuitablePersonalChats(anyKotlin())
+
+        var capturedChatId = -1L
+        doAnswer { invocation ->
+            capturedChatId = invocation.getArgument(5) as Long
+            @Suppress("UNCHECKED_CAST")
+            val callback = invocation.getArgument(6) as (Boolean, String?) -> Unit
+            callback(true, null)
+            null
+        }.`when`(mockTelegramManager).updateProfile(
+            anyKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyKotlin(),
+            anyLong(),
+            anyKotlin(),
+        )
+
+        val dialog = EditProfileDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val btnChannel = dialog.findViewById<Button>(R.id.btn_edit_profile_personal_channel)
+        btnChannel.performClick()
+
+        val picker = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(picker.isShowing)
+        // Option 2 is "Analytical Updates" (Option 1 is "None (Unlink)")
+        assertTrue(picker.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals("Personal Channel: Analytical Updates ›", btnChannel.text.toString())
+
+        // Open again and pick Option 1 ("None (Unlink)")
+        btnChannel.performClick()
+        val picker2 = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(picker2.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1)))
+        assertEquals("Personal Channel: None ›", btnChannel.text.toString())
+
+        // Pick Option 2 again and save
+        btnChannel.performClick()
+        val picker3 = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertTrue(picker3.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        dialog.findViewById<Button>(R.id.btn_edit_profile_save).performClick()
+
+        assertEquals(-1001L, capturedChatId)
+        assertFalse(dialog.isShowing)
     }
 
     @Test
@@ -427,7 +612,7 @@ class EditProfileDialogTest {
         prefs.edit().clear().commit()
         val defaultDialog = EditProfileDialog(context, mockTelegramManager)
         defaultDialog.show()
-        assertEquals(4, defaultDialog.engines.size)
+        assertEquals(5, defaultDialog.engines.size)
         assertTrue(defaultDialog.engines.values.all { it.timeoutMs == 500L })
         defaultDialog.dismiss()
 

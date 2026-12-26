@@ -1,5 +1,6 @@
 package com.teleflip.app.mcp
 
+import java.net.IDN
 import java.net.URI
 
 /**
@@ -25,11 +26,13 @@ data class McpConfig(
          * - blank → null
          * - no scheme → `https://` is prepended (never silently `http://`)
          * - `http://` is allowed only for a local host (`localhost`,
-         *   loopback, and the RFC 1918 private ranges `10.0.0.0/8`,
-         *   `172.16.0.0/12`, `192.168.0.0/16` as literals, plus
-         *   their IPv6 counterparts: `::1`, the unique-local
-         *   `fc00::/7`, and IPv4-mapped literals wrapping a local
-         *   IPv4 address) — the dev-server case
+         *   loopback, the `0.0.0.0/8` "this host" range a dev
+         *   server log names, and the RFC 1918 private ranges
+         *   `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` as
+         *   literals, plus their IPv6 counterparts: `::`, `::1`,
+         *   the unique-local `fc00::/7`, and IPv4-mapped
+         *   literals wrapping a local IPv4 address) — the
+         *   dev-server case
          * - userinfo (`user:pass@`) → null: it would be silently
          *   dropped when the URL is rebuilt, so credentials typed
          *   into the address must not vanish unnoticed (the bearer
@@ -44,6 +47,33 @@ data class McpConfig(
          *   choice and is kept
          * - a host label over 63 chars or a host over 253 → null
          *   (DNS can never resolve it)
+         * - a host made only of numbers that is not a plain
+         *   dotted quad (one big integer, a hex form, a
+         *   leading-zero octet) → null: resolvers disagree on
+         *   what address it names, so it could land on a
+         *   different host than the one typed
+         * - an `xn--` label that is not the canonical
+         *   punycode encoding of a unicode name (`xn--a`
+         *   decodes to a lone control character, `xn--abc-`
+         *   to plain ASCII) → null: no resolver can ever
+         *   resolve it. A real A-label is judged by decoding
+         *   and re-encoding it, never by a round trip through
+         *   the platform IDN conversion, which would also
+         *   refuse `xn--fa-hia` — the punycode form is the
+         *   only way to name a host carrying a
+         *   transitional-deviation character
+         * - an IPv6 zone suffix (`[fd00::1%25eth0]`) → null: the
+         *   zone names an interface on the machine the address
+         *   was copied from, and the client's URL connection
+         *   cannot use it, so it would save and only fail at
+         *   first connect
+         * - a unicode (IDN) host is converted to its punycode
+         *   A-label form and stored as that, except the
+         *   transitional-deviation characters (ß, ς, ZWJ,
+         *   ZWNJ) → null: the platform IDN conversion maps
+         *   those to a different name than the modern one,
+         *   so converting would point the client at a host
+         *   other than the one typed
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -52,7 +82,7 @@ data class McpConfig(
             val uri = parseServerUri(raw) ?: return null
             val scheme = uri.scheme?.lowercase() ?: return null
             val host = uri.host?.lowercase()?.removeSuffix(".") ?: return null
-            if (host.isBlank() || !isResolvableHostShape(host)) return null
+            if (host.isBlank() || '%' in host || !isResolvableHostShape(host)) return null
             if (hasRejectedParts(uri)) return null
             if (scheme == "http" && !isLocalHost(host)) return null
             val normalizedPath = normalizePath(uri.path ?: "") ?: return null
@@ -80,18 +110,29 @@ data class McpConfig(
         // name at most 253. An overlong name saves fine today
         // and only fails at first connect. IP literals (the
         // colon form) are not DNS names and skip the check.
+        // A host made only of numbers must be a plain dotted
+        // quad: the integer (2130706433), hex (0x7f000001),
+        // and leading-zero (0177.0.0.1) spellings name
+        // different addresses to different resolvers — some
+        // read them as an address, some as a DNS name — so
+        // the client could land on a host other than the one
+        // typed, bearer token included.
         private fun isResolvableHostShape(host: String): Boolean {
             if (':' in host) return true
-            return host.length <= 253 && host.split('.').all { it.length in 1..63 }
+            val labels = host.split('.')
+            if (host.length > 253 || labels.any { it.length !in 1..63 }) return false
+            if (labels.any { it.startsWith("xn--") && !isValidPunycodeLabel(it) }) return false
+            return !labels.all { isNumericLabel(it) } || parseIpv4Octets(host) != null
         }
 
         private fun parseServerUri(raw: String): URI? {
             val trimmed = raw.trim()
             if (trimmed.isBlank()) return null
             val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+            val ascii = withAsciiHost(withScheme) ?: return null
             val uri =
                 try {
-                    URI(withScheme)
+                    URI(ascii)
                 } catch (ignored: Exception) {
                     return null
                 }
@@ -152,6 +193,53 @@ data class McpConfig(
     }
 }
 
+// The URL with a unicode (IDN) host converted to its
+// punycode A-label form, or null when the host cannot
+// be converted safely. URI parses a unicode host as
+// host=null, so without this the same server typed in
+// punycode worked and typed in unicode was refused.
+// java.net.IDN is IDNA2003-transitional: ß maps to "ss",
+// final sigma ς to σ, and ZWJ/ZWNJ are dropped, where
+// the modern UTS46 non-transitional name is a different
+// punycode label — converting those four would point
+// the client (bearer token included) at a host other
+// than the one typed, so they refuse instead and the
+// punycode form remains the way to name that server.
+// Only the host is touched: userinfo, port, and path
+// pass through for the caller's own judgement, and an
+// IP literal or plain ASCII host is returned as-is.
+private fun withAsciiHost(url: String): String? {
+    val authorityStart = url.indexOf("://") + 3
+    val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), authorityStart)
+    val end = if (authorityEnd >= 0) authorityEnd else url.length
+    val authority = url.substring(authorityStart, end)
+    val hostStart = authority.lastIndexOf('@') + 1
+    val hostPort = authority.substring(hostStart)
+    if (hostPort.startsWith("[")) return url
+    val host = hostPort.substringBefore(':')
+    if (host.all { it.code < 0x80 }) return url
+    if (host.any { it in "ßς\u200C\u200D" }) return null
+    val ascii =
+        try {
+            IDN.toASCII(host)
+        } catch (ignored: IllegalArgumentException) {
+            return null
+        }
+    if (ascii.isEmpty() || ascii.any { it.code >= 0x80 }) return null
+    val prefix = url.substring(0, authorityStart + hostStart)
+    val suffix = url.substring(authorityStart + hostStart + host.length)
+    return prefix + ascii + suffix
+}
+
+// One host label as a number: plain decimal digits, or
+// the 0x hex form some resolvers also read as an address
+// part. The host is already lowercased by the caller.
+private fun isNumericLabel(label: String): Boolean {
+    if (label.all { it in '0'..'9' }) return true
+    if (!label.startsWith("0x") || label.length <= 2) return false
+    return label.drop(2).all { it in '0'..'9' || it in 'a'..'f' }
+}
+
 // The ":port" suffix to store, or "" when there is no
 // port to name: none typed, or the scheme's own default
 // (https 443, http 80), which names the same server.
@@ -163,16 +251,21 @@ private fun portSuffix(
     return if (port == -1 || port == defaultPort) "" else ":$port"
 }
 
-// Loopback plus all three RFC 1918 private ranges;
-// 172.16.0.0/12 is only 172.16-172.31 in the second
-// octet, the rest of 172/8 is public.
+// Loopback, the 0.0.0.0/8 "this host on this network"
+// range (the address a dev server log prints; as a
+// literal it can only reach this device or fail, never
+// a remote host), plus all three RFC 1918 private
+// ranges; 172.16.0.0/12 is only 172.16-172.31 in the
+// second octet, the rest of 172/8 is public.
 private fun isLocalIpv4(octets: List<Int>): Boolean =
-    octets[0] == 127 ||
+    octets[0] == 0 ||
+        octets[0] == 127 ||
         octets[0] == 10 ||
         (octets[0] == 172 && octets[1] in 16..31) ||
         (octets[0] == 192 && octets[1] == 168)
 
-// IPv6 counterparts of the IPv4 judgement: ::1
+// IPv6 counterparts of the IPv4 judgement: ::
+// unspecified (the 0.0.0.0 counterpart) and ::1
 // loopback, fc00::/7 unique-local (the private range;
 // link-local fe80::/10 stays out, like 169.254.0.0/16),
 // and an IPv4-mapped literal (::ffff:a.b.c.d, either
@@ -181,6 +274,7 @@ private fun isLocalIpv4(octets: List<Int>): Boolean =
 // leading-zero spellings of one address agree.
 private fun isLocalIpv6(host: String): Boolean {
     val groups = parseIpv6Groups(host) ?: return false
+    if (groups.all { it == 0 }) return true
     if (groups.dropLast(1).all { it == 0 } && groups.last() == 1) return true
     if (groups[0] in 0xFC00..0xFDFF) return true
     val mapped = groups.take(5).all { it == 0 } && groups[5] == 0xFFFF
@@ -196,10 +290,11 @@ private fun isLocalIpv6(host: String): Boolean {
 }
 
 // The eight 16-bit groups of an IPv6 literal, or null
-// when it is not one. A zone suffix (%eth0) names the
-// interface, not the address, so it is set aside for
-// the judgement. An embedded IPv4 tail counts as the
-// last two groups.
+// when it is not one. A zone suffix (%eth0) is rejected
+// by normalizeServerUrl before this runs; setting it
+// aside here keeps the judgement address-only if a
+// zoned host ever reaches it another way. An embedded
+// IPv4 tail counts as the last two groups.
 private fun parseIpv6Groups(host: String): List<Int>? {
     var body = host.substringBefore('%')
     var tail = emptyList<Int>()
@@ -256,4 +351,176 @@ private fun parseIpv4Octets(host: String): List<Int>? {
             part.toInt().takeIf { it <= 255 } ?: return null
         }
     return octets
+}
+
+// Punycode (RFC 3492) parameters for A-label judging.
+private const val PUNYCODE_BASE = 36
+private const val PUNYCODE_TMIN = 1
+private const val PUNYCODE_TMAX = 26
+private const val PUNYCODE_SKEW = 38
+private const val PUNYCODE_DAMP = 700
+private const val PUNYCODE_INITIAL_BIAS = 72
+private const val PUNYCODE_INITIAL_N = 128
+private const val MAX_CODE_POINT = 0x10FFFF
+
+// An xn-- label is valid only as the canonical punycode
+// encoding of a name that actually carries a non-ASCII
+// character: xn--a decodes to a lone control character
+// and xn--abc- to plain ASCII, and neither can ever
+// resolve. Judged by decoding and re-encoding by hand
+// rather than round-tripping java.net.IDN, whose
+// transitional mapping would also refuse xn--fa-hia
+// (faß) — the punycode form is the only way to name a
+// transitional-deviation host, so it must stay valid.
+private fun isValidPunycodeLabel(label: String): Boolean {
+    val decoded = decodePunycode(label.drop(4)) ?: return false
+    if (decoded.none { it >= PUNYCODE_INITIAL_N }) return false
+    // C1 controls and the no-break space are not name
+    // characters in any IDNA profile.
+    if (decoded.any { it in 0x80..0xA0 }) return false
+    return encodePunycode(decoded) == label.drop(4)
+}
+
+private fun punycodeDigitValue(char: Char): Int? =
+    when (char) {
+        in 'a'..'z' -> char - 'a'
+        in '0'..'9' -> char - '0' + 26
+        else -> null
+    }
+
+private fun punycodeDigitChar(value: Int): Char = if (value < 26) 'a' + value else '0' + (value - 26)
+
+private fun punycodeThreshold(
+    k: Int,
+    bias: Int,
+): Int =
+    when {
+        k <= bias -> PUNYCODE_TMIN
+        k >= bias + PUNYCODE_TMAX -> PUNYCODE_TMAX
+        else -> k - bias
+    }
+
+private fun punycodeAdapt(
+    deltaIn: Int,
+    numPoints: Int,
+    firstTime: Boolean,
+): Int {
+    var delta = if (firstTime) deltaIn / PUNYCODE_DAMP else deltaIn / 2
+    delta += delta / numPoints
+    var k = 0
+    while (delta > (PUNYCODE_BASE - PUNYCODE_TMIN) * PUNYCODE_TMAX / 2) {
+        delta /= PUNYCODE_BASE - PUNYCODE_TMIN
+        k += PUNYCODE_BASE
+    }
+    return k + (PUNYCODE_BASE - PUNYCODE_TMIN + 1) * delta / (delta + PUNYCODE_SKEW)
+}
+
+// The code points a punycode body (the label after
+// xn--) encodes, or null when it does not decode:
+// a truncated or non-digit tail, an overflowing
+// delta, or a code point past the unicode range or
+// inside the surrogate halves.
+private fun decodePunycode(body: String): List<Int>? {
+    if (body.isEmpty()) return null
+    val delimiter = body.lastIndexOf('-')
+    val output = mutableListOf<Int>()
+    if (delimiter > 0) {
+        body.substring(0, delimiter).forEach { output.add(it.code) }
+    }
+    var index = if (delimiter >= 0) delimiter + 1 else 0
+    var n = PUNYCODE_INITIAL_N
+    var i = 0
+    var bias = PUNYCODE_INITIAL_BIAS
+    while (index < body.length) {
+        val oldI = i
+        val read = readPunycodeDelta(body, index, i, bias) ?: return null
+        i = read.first
+        index = read.second
+        bias = punycodeAdapt(i - oldI, output.size + 1, oldI == 0)
+        n += i / (output.size + 1)
+        if (n > MAX_CODE_POINT || n in 0xD800..0xDFFF) return null
+        i %= output.size + 1
+        output.add(i, n)
+        i++
+    }
+    return output
+}
+
+// The canonical punycode body for a decoded name; an
+// A-label is valid only when this reproduces the body
+// as typed, so a non-canonical spelling (a leading
+// delimiter, an ASCII character smuggled through the
+// encoded tail) is refused with the undecodable ones.
+private fun encodePunycode(codePoints: List<Int>): String {
+    val output = StringBuilder()
+    codePoints.filter { it < PUNYCODE_INITIAL_N }.forEach { output.append(it.toChar()) }
+    val basicCount = output.length
+    if (basicCount > 0 && basicCount < codePoints.size) output.append('-')
+    var handled = basicCount
+    var n = PUNYCODE_INITIAL_N
+    var delta = 0
+    var bias = PUNYCODE_INITIAL_BIAS
+    while (handled < codePoints.size) {
+        val next = codePoints.filter { it >= n }.min()
+        delta += (next - n) * (handled + 1)
+        n = next
+        for (codePoint in codePoints) {
+            if (codePoint < n) delta++
+            if (codePoint == n) {
+                appendPunycodeDelta(output, delta, bias)
+                bias = punycodeAdapt(delta, handled + 1, handled == basicCount)
+                delta = 0
+                handled++
+            }
+        }
+        delta++
+        n++
+    }
+    return output.toString()
+}
+
+// One generalized variable-length integer from the
+// encoded tail: the accumulated index and the position
+// after it, or null on a truncated tail, a non-digit,
+// or an overflowing delta.
+private fun readPunycodeDelta(
+    body: String,
+    startIndex: Int,
+    startI: Int,
+    bias: Int,
+): Pair<Int, Int>? {
+    var index = startIndex
+    var i = startI
+    var weight = 1
+    var k = PUNYCODE_BASE
+    while (true) {
+        if (index >= body.length) return null
+        val digit = punycodeDigitValue(body[index++]) ?: return null
+        if (digit > (Int.MAX_VALUE - i) / weight) return null
+        i += digit * weight
+        val threshold = punycodeThreshold(k, bias)
+        if (digit < threshold) return i to index
+        if (weight > Int.MAX_VALUE / (PUNYCODE_BASE - threshold)) return null
+        weight *= PUNYCODE_BASE - threshold
+        k += PUNYCODE_BASE
+    }
+}
+
+// The generalized variable-length integer form of one
+// delta, appended to the encoded body being built.
+private fun appendPunycodeDelta(
+    output: StringBuilder,
+    delta: Int,
+    bias: Int,
+) {
+    var q = delta
+    var k = PUNYCODE_BASE
+    while (true) {
+        val threshold = punycodeThreshold(k, bias)
+        if (q < threshold) break
+        output.append(punycodeDigitChar(threshold + (q - threshold) % (PUNYCODE_BASE - threshold)))
+        q = (q - threshold) / (PUNYCODE_BASE - threshold)
+        k += PUNYCODE_BASE
+    }
+    output.append(punycodeDigitChar(q))
 }

@@ -157,6 +157,9 @@ import com.teleflip.app.ui.InCallHosts
 import com.teleflip.app.ui.InCallNavHost
 import com.teleflip.app.ui.InCallScreen
 import com.teleflip.app.ui.InCallStateHost
+import com.teleflip.app.ui.InChatSearchBannerViews
+import com.teleflip.app.ui.InChatSearchSessionController
+import com.teleflip.app.ui.InChatSearchSessionHost
 import com.teleflip.app.ui.InlineBotDrawerController
 import com.teleflip.app.ui.InlineBotDrawerHost
 import com.teleflip.app.ui.IntentTargetActions
@@ -348,6 +351,69 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 openConversation(chat, targetMessageId)
             },
             showChatList = { showChatListScreen() },
+        )
+    }
+
+    private val inChatSearchSessionController: InChatSearchSessionController by lazy {
+        InChatSearchSessionController(
+            views =
+                InChatSearchBannerViews(
+                    layoutBanner = { screenBindingHost.current<ConversationBinding>()?.layoutInChatSearchBanner },
+                    tvQuery = { screenBindingHost.current<ConversationBinding>()?.tvInChatSearchQuery },
+                    tvCounter = { screenBindingHost.current<ConversationBinding>()?.tvInChatSearchCounter },
+                    btnPrev = { screenBindingHost.current<ConversationBinding>()?.btnInChatSearchPrev },
+                    btnNext = { screenBindingHost.current<ConversationBinding>()?.btnInChatSearchNext },
+                    btnList = { screenBindingHost.current<ConversationBinding>()?.btnInChatSearchList },
+                    btnClose = { screenBindingHost.current<ConversationBinding>()?.btnInChatSearchClose },
+                ),
+            host =
+                InChatSearchSessionHost(
+                    activeChatId = { activeChat?.id },
+                    isConversationVisible = { currentScreen == Screen.CONVERSATION },
+                    currentFocus = { currentFocus ?: window?.decorView?.findFocus() },
+                    searchChatMessagesFiltered = { params, onResult ->
+                        telegramManager.searchChatMessagesFiltered(params) { outcome ->
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    onResult(outcome)
+                                }
+                            }
+                        }
+                    },
+                    focusLoadedMessage = { messageId ->
+                        val pos = messageAdapter?.getPositionForMessageId(messageId) ?: -1
+                        if (pos == -1) {
+                            false
+                        } else {
+                            rvMessages?.scrollToPosition(pos)
+                            focusMessageAt(pos)
+                            true
+                        }
+                    },
+                    jumpToUnloadedMessage = { chatId, messageId ->
+                        chatHistoryDialogs.jumpConversationToMessage(chatId, messageId)
+                    },
+                    reopenSearchDialog = { session ->
+                        val chat = activeChat?.takeIf { it.id == session.chatId }
+                        if (chat != null) {
+                            chatHistoryDialogs.showSearchInChatDialog(chat, initialSession = session)
+                        }
+                    },
+                    restoreFocusToMessages = {
+                        restoreFocusAfterConversationControlHidden(preferTopMessage = false)
+                    },
+                    announce = { text ->
+                        @Suppress("DEPRECATION")
+                        (screenBindingHost.current<ConversationBinding>()?.layoutInChatSearchBanner ?: rvMessages)
+                            ?.announceForAccessibility(text)
+                    },
+                    showToast = { text, isError -> showToast(text, isError) },
+                    onSessionStateChanged = {
+                        if (currentScreen == Screen.CONVERSATION && ::softkeyManager.isInitialized) {
+                            softkeyManager.updateRightLabel(conversationRightSoftkeyLabel())
+                        }
+                    },
+                ),
         )
     }
 
@@ -784,6 +850,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     btnJumpUnreadReaction = { btnJumpUnreadReaction },
                     layoutSavedFilterBanner = { layoutSavedFilterBanner },
                     btnJumpToBottom = { btnJumpToBottom },
+                    inChatSearchButtons = {
+                        val binding = screenBindingHost.current<ConversationBinding>()
+                        listOfNotNull(
+                            binding?.btnInChatSearchPrev,
+                            binding?.btnInChatSearchNext,
+                            binding?.btnInChatSearchList,
+                            binding?.btnInChatSearchClose,
+                        )
+                    },
                 ),
             actions =
                 ConversationDpadActions(
@@ -809,6 +884,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     cycleTopBanner = { delta -> conversationBannerCoordinator.cycleTopBanner(delta) },
                     expandTopBannerAndFocus = { conversationBannerCoordinator.expandTopBannerAndFocus() },
+                    focusInChatSearchBannerIfVisible = { inChatSearchSessionController.focusFirstButton() },
                     visibleJumpPills = { conversationBannerCoordinator.visibleJumpPills() },
                 ),
         )
@@ -830,6 +906,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     hasJumpBackHistory = { conversationJumpBackStack.hasEntries(activeChat?.id) },
                     isMediaCaptionEditActive = { replyEditComposeFlow.isCaptionableMedia(activeEditMessage) },
                     isJumpToBottomVisible = { btnJumpToBottom?.visibility == View.VISIBLE },
+                    isInChatSearchActive = { inChatSearchSessionController.isActiveForChat(activeChat?.id) },
                 ),
             actions =
                 ConversationKeypadActions(
@@ -844,6 +921,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showQuickReplies = { chat -> showQuickRepliesMenu(chat) },
                     jumpToBottom = { btnJumpToBottom?.performClick() == true },
                     toggleFocusedVoiceMessage = { voicePlaybackFlow.toggleFocusedVoiceMessage() },
+                    stepInChatSearchPrevious = { inChatSearchSessionController.stepPrevious() },
+                    stepInChatSearchNext = { inChatSearchSessionController.stepNext() },
+                    clearInChatSearch = { inChatSearchSessionController.clearSession(restoreFocus = true, announce = true) },
                     quickReactFocusedMessage = { quickReactFocusedMessage() },
                 ),
         )
@@ -898,6 +978,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         ConversationTopBannerViews(
                             layoutTranslationBanner = { layoutTranslationBanner },
                             layoutSavedFilterBanner = { layoutSavedFilterBanner },
+                            btnInChatSearchPrev = { screenBindingHost.current<ConversationBinding>()?.btnInChatSearchPrev },
+                            btnInChatSearchNext = { screenBindingHost.current<ConversationBinding>()?.btnInChatSearchNext },
+                            btnInChatSearchList = { screenBindingHost.current<ConversationBinding>()?.btnInChatSearchList },
+                            btnInChatSearchClose = { screenBindingHost.current<ConversationBinding>()?.btnInChatSearchClose },
                         ),
                 ),
             state =
@@ -1042,15 +1126,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     startDictationFlow = { chat -> dictationFlow.startDictationFlow(chat) },
                     showSettingsScreen = { showSettingsScreen() },
                     openConversation = { chat -> openConversation(chat) },
-                    previewFocusedChat = {
-                        val focused = getFocusedOrTopChat()
-                        if (focused != null) {
-                            chatListOptionsDialogs.showChatPreviewDialog(focused)
-                        } else {
-                            showToast("No chat to preview", false)
-                        }
-                    },
                     superDispatch = { event -> super.dispatchKeyEvent(event) },
+                    openGlobalSearchDialog = { chatListOptionsDialogs.showSearchDialog() },
                 ),
             callsScreen = { callsScreen },
             showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed) },
@@ -1436,6 +1513,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     inCallScreen = { inCallScreen },
                     shareDeepLinkDialogs = { shareDeepLinkDialogs },
                     savedMessagesDialogs = { savedMessagesDialogs },
+                    inChatSearchController = { inChatSearchSessionController },
                     chatListSelectionFlow = { chatListSelectionFlow },
                 ),
             constants =
@@ -1588,6 +1666,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     unreadJumpBarFlow = { unreadJumpBarFlow },
                     savedMessagesDialogs = { savedMessagesDialogs },
                     bannerCoordinator = { conversationBannerCoordinator },
+                    inChatSearchController = { inChatSearchSessionController },
                 ),
         )
     }
@@ -2200,6 +2279,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             rvMessages?.findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus()
                         }
                         return true
+                    }
+
+                    override fun startInChatSearchSession(
+                        session: com.teleflip.app.model.InChatSearchSession,
+                        navigateToCurrent: Boolean,
+                    ) {
+                        inChatSearchSessionController.startSession(session, navigateToCurrent = navigateToCurrent)
                     }
 
                     override fun openConversation(
@@ -3497,6 +3583,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         showReactionPickerDialog(msg)
                     }
 
+                    override fun deleteMessageWithUndo(msg: MessageModel) {
+                        undoFlow.deleteMessageWithUndo(msg)
+                    }
+
                     override fun transcribeVoice(msg: MessageModel) {
                         handleTranscribeVoiceMessage(msg)
                     }
@@ -4118,6 +4208,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             targetScreen != Screen.PASSCODE_LOCK
         ) {
             conversationJumpBackStack.clearChat(activeChat?.id)
+            inChatSearchSessionController.clearSession(restoreFocus = false, announce = false)
         }
         if (PasscodeManager.isLocked(this) && targetScreen != Screen.PASSCODE_LOCK) {
             pendingNavigationAction = action
@@ -4389,6 +4480,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_sync_contacts to "Toggle",
                 R.id.btn_delete_synced_contacts to "Delete",
                 R.id.btn_profile_photo to "Edit",
+                R.id.btn_my_qr_code to "Open",
                 R.id.btn_change_phone to "Change",
                 R.id.btn_accounts to "Open",
                 R.id.btn_chat_folders to "Open",
@@ -4398,6 +4490,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_account_ttl to "Select",
                 R.id.btn_two_step to "Open",
                 R.id.btn_active_sessions to "Open",
+                R.id.btn_connected_websites to "Open",
                 R.id.btn_blocked_users to "Open",
                 R.id.btn_passcode_lock to "Open",
                 R.id.btn_proxy_settings to "Open",
@@ -4729,6 +4822,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
         val previousChatId = activeChat?.id
         if (previousChatId != null && previousChatId != chat.id) {
             conversationJumpBackStack.clearChat(previousChatId)
+            inChatSearchSessionController.clearSession(restoreFocus = false, announce = false)
         }
         conversationRenderFlow.renderConversation(chat, targetMessageId)
     }
@@ -5022,6 +5116,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // itself lives in ui/ContactsProfileDialogs (CODE-01 slice 9).
     private fun showActiveSessionsMenu() {
         contactsProfileDialogs.showActiveSessionsMenu()
+    }
+
+    private fun showConnectedWebsitesMenu() {
+        contactsProfileDialogs.showConnectedWebsitesMenu()
     }
 
     // =========================================================================

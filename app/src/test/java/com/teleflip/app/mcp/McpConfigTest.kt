@@ -139,6 +139,27 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeAllowsHttpOnUnspecifiedThisHostForms() {
+        // 0.0.0.0/8 is "this host on this network" and [::]
+        // is the unspecified address: a dev server log line
+        // ("listening on 0.0.0.0:8000") is exactly what gets
+        // typed into the address field. As IP literals they
+        // can only reach this device or fail — never a
+        // remote host — so http there is as safe as
+        // loopback, while the public address either side
+        // of the range stays refused.
+        assertEquals("http://0.0.0.0:8000", McpConfig.normalizeServerUrl("http://0.0.0.0:8000"))
+        assertEquals("http://0.1.2.3:8000", McpConfig.normalizeServerUrl("http://0.1.2.3:8000"))
+        assertEquals("http://[::]:8000", McpConfig.normalizeServerUrl("http://[::]:8000"))
+        assertEquals(
+            "http://[::ffff:0.0.0.0]:8000",
+            McpConfig.normalizeServerUrl("http://[::ffff:0.0.0.0]:8000"),
+        )
+        assertNull(McpConfig.normalizeServerUrl("http://1.0.0.0:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::2]:8000"))
+    }
+
+    @Test
     fun testNormalizeAllowsHttpOnIpv6LocalForms() {
         // fc00::/7 is IPv6's private range (the RFC 1918
         // counterpart), and an IPv4-mapped literal carries the
@@ -201,6 +222,147 @@ class McpConfigTest {
         )
         val longHost = List(5) { "a".repeat(63) }.joinToString(".")
         assertNull(McpConfig.normalizeServerUrl("https://$longHost"))
+    }
+
+    @Test
+    fun testNormalizeRejectsIpv6ZoneSuffix() {
+        // A zone suffix names an interface on the machine the
+        // address was copied from (%25eth0, %25wlan0); it is
+        // stored verbatim today and the client's URL connection
+        // cannot use it, so the address saves and only fails at
+        // first connect. Reject it at save time like the other
+        // unconnectable shapes; the plain literal still works.
+        assertNull(McpConfig.normalizeServerUrl("http://[fd00::1%25eth0]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::1%25lo]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("https://[2001:db8::1%25eth0]:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://[fe80::1%25wlan0]:8443"))
+        assertEquals("http://[fd00::1]:8000", McpConfig.normalizeServerUrl("http://[fd00::1]:8000"))
+    }
+
+    @Test
+    fun testNormalizeConvertsUnicodeHostToPunycode() {
+        // A unicode (IDN) host parsed with host=null and was
+        // refused at save time, though the same server typed
+        // in punycode worked. Convert it to the A-label form
+        // the resolver needs and store that, so one server
+        // has one stored form however it was typed.
+        assertEquals(
+            "https://xn--mnchen-3ya.example/mcp",
+            McpConfig.normalizeServerUrl("https://münchen.example/mcp"),
+        )
+        assertEquals(
+            "https://xn--bcher-kva.example:8443",
+            McpConfig.normalizeServerUrl("bücher.example:8443"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://MÜNCHEN.example."),
+        )
+        // The punycode form itself is unchanged, and a
+        // unicode host still gets no plaintext http.
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://xn--mnchen-3ya.example"),
+        )
+        assertNull(McpConfig.normalizeServerUrl("http://münchen.example:8000"))
+    }
+
+    @Test
+    fun testNormalizeRejectsTransitionalDeviationHost() {
+        // java.net.IDN is IDNA2003-transitional: it maps
+        // ß to "ss" and drops ZWJ/ZWNJ, where the modern
+        // (UTS46 non-transitional) name is a different
+        // punycode label. Converting those would silently
+        // point the client — bearer token included — at a
+        // different host than the one typed, so refuse
+        // them at save time; the punycode form still works.
+        assertNull(McpConfig.normalizeServerUrl("https://faß.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://ς.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u200Db.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u200Cb.example"))
+    }
+
+    @Test
+    fun testNormalizeRejectsAmbiguousNumericIpv4Spellings() {
+        // A host made only of numbers that is not a plain
+        // dotted quad — one big integer, a hex form, or a
+        // leading-zero octet — means different addresses to
+        // different resolvers (0177 is 127 in octal, 177 in
+        // decimal), and some read it as a DNS name instead.
+        // It saved today and only failed, or landed on the
+        // wrong host, at first connect; reject it at save
+        // time. The plain dotted quad and numeric labels
+        // under a real name still work.
+        assertNull(McpConfig.normalizeServerUrl("https://2130706433:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://4294967295"))
+        assertNull(McpConfig.normalizeServerUrl("https://0"))
+        assertNull(McpConfig.normalizeServerUrl("https://0x7f000001:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://0X7F000001"))
+        assertNull(McpConfig.normalizeServerUrl("https://0177.0.0.1:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://1.2.3.04"))
+        assertNull(McpConfig.normalizeServerUrl("https://00.0.0.0"))
+        assertEquals("https://127.0.0.1:8443", McpConfig.normalizeServerUrl("https://127.0.0.1:8443"))
+        assertEquals("https://123.example.com", McpConfig.normalizeServerUrl("https://123.example.com"))
+        assertEquals("https://0x7f.example.com", McpConfig.normalizeServerUrl("https://0x7f.example.com"))
+    }
+
+    @Test
+    fun testNormalizeRejectsHyphenEdgeHostLabels() {
+        // A DNS label may not begin or end with a hyphen
+        // (RFC 1035 preferred name syntax, kept by every
+        // registrar and resolver): -example.com and
+        // example-.com can never be registered or resolved,
+        // so they saved today and only failed at first
+        // connect. Reject them at save time, in any label
+        // position; an internal hyphen is the ordinary
+        // case and keeps working, punycode included.
+        assertNull(McpConfig.normalizeServerUrl("https://-example.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://example-.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.-example.com:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.example-.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://-.example.com"))
+        assertNull(McpConfig.normalizeServerUrl("http://-localhost:8000"))
+        assertEquals(
+            "https://my-mcp.example-host.com",
+            McpConfig.normalizeServerUrl("https://my-mcp.example-host.com"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://xn--mnchen-3ya.example"),
+        )
+    }
+
+    @Test
+    fun testNormalizeRejectsInvalidPunycodeLabels() {
+        // An xn-- label is a promise that the rest is the
+        // punycode encoding of a unicode name. xn--a decodes
+        // to a lone control character and xn--abc- to plain
+        // ASCII: no resolver can ever resolve either, so
+        // they saved today and only failed at first
+        // connect. Reject a label that does not decode, or
+        // whose decoded name re-encodes to a different
+        // label, at save time. Real A-labels keep working,
+        // including xn--fa-hia: ß is the transitional-
+        // deviation character the unicode path refuses, so
+        // its punycode form is the only way to name that
+        // server and must not be judged by a round trip
+        // through the platform IDN conversion.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--abc-.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://mcp.xn--a.example:8443"))
+        assertEquals(
+            "https://xn--bcher-kva.example",
+            McpConfig.normalizeServerUrl("https://xn--bcher-kva.example"),
+        )
+        assertEquals(
+            "https://xn--fa-hia.example",
+            McpConfig.normalizeServerUrl("https://xn--fa-hia.example"),
+        )
+        assertEquals(
+            "https://xn--n3h.example",
+            McpConfig.normalizeServerUrl("https://xn--n3h.example"),
+        )
     }
 
     @Test

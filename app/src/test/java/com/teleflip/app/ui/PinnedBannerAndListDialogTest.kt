@@ -10,6 +10,7 @@ import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatAdminPinRights
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -216,7 +217,6 @@ class PinnedBannerAndListDialogTest {
                 chatType = ChatType.GROUP,
                 avatarLetters = "DT",
                 pinnedMessageIds = listOf(101L, 102L, 103L, 104L, 105L),
-                isPinningOffGroup = false,
             )
 
         openConversation(chat, messages)
@@ -283,7 +283,6 @@ class PinnedBannerAndListDialogTest {
                 chatType = ChatType.GROUP,
                 avatarLetters = "TC",
                 pinnedMessageIds = listOf(201L, 202L),
-                isPinningOffGroup = false,
             )
 
         openConversation(chat, messages)
@@ -347,7 +346,7 @@ class PinnedBannerAndListDialogTest {
                 chatType = ChatType.CHANNEL,
                 avatarLetters = "AN",
                 pinnedMessageIds = listOf(301L),
-                myRoleState = 1,
+                secondaryMetadata = ChatSecondaryMetadata(myRoleState = 1),
             )
         telegramManager.setChatAdminPinRightsForTesting(
             channelId,

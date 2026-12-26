@@ -72,7 +72,7 @@ class ChatAdminFlow(
         onResult: (ReportChatPolicy.Step?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ChatAdminFlow"))
             return
         }
         scope.launch {
@@ -149,7 +149,7 @@ class ChatAdminFlow(
 
         val client = tdClient()
         if (client == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ChatAdminFlow"))
             return
         }
 

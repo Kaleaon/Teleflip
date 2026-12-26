@@ -297,6 +297,7 @@ internal class SettingsHubNavigator(
                 viewsByIds(
                     container,
                     R.id.btn_profile_photo,
+                    R.id.btn_my_qr_code,
                     R.id.btn_change_phone,
                     R.id.btn_accounts,
                     R.id.btn_chat_folders,
@@ -318,6 +319,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_account_ttl,
                     R.id.btn_two_step,
                     R.id.btn_active_sessions,
+                    R.id.btn_connected_websites,
                     R.id.btn_blocked_users,
                     R.id.btn_passcode_lock,
                     R.id.btn_proxy_settings,

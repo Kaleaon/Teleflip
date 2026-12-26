@@ -243,6 +243,7 @@ class SettingsRenderFlow(
         onProfileViewsBound: (Button?, Button?) -> Unit,
     ) {
         val btnProfilePhoto = container.findViewById<Button>(R.id.btn_profile_photo)
+        val btnMyQrCode = container.findViewById<Button>(R.id.btn_my_qr_code)
         val btnChangePhone = container.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = container.findViewById<Button>(R.id.btn_accounts)
         val btnChatFolders = container.findViewById<Button>(R.id.btn_chat_folders)
@@ -255,6 +256,7 @@ class SettingsRenderFlow(
         }
 
         btnProfilePhoto?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfilePhotoMenu() }
+        btnMyQrCode?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfileQrDialog() }
         btnChangePhone?.setOnClickListener { dialogsA.contactsProfileDialogs().showChangePhoneFlow() }
 
         // Accounts (parity B12 slice 2): label names the active
@@ -349,6 +351,7 @@ class SettingsRenderFlow(
         val btnAccountTtl = container.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = container.findViewById<Button>(R.id.btn_two_step)
         val btnActiveSessions = container.findViewById<Button>(R.id.btn_active_sessions)
+        val btnConnectedWebsites = container.findViewById<Button>(R.id.btn_connected_websites)
         val btnBlockedUsers = container.findViewById<Button>(R.id.btn_blocked_users)
         val btnPasscodeLock = container.findViewById<Button>(R.id.btn_passcode_lock)
         val btnProxySettings = container.findViewById<Button>(R.id.btn_proxy_settings)
@@ -358,6 +361,7 @@ class SettingsRenderFlow(
         bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         btnActiveSessions?.setOnClickListener { actionsA.showActiveSessionsMenu() }
+        btnConnectedWebsites?.setOnClickListener { dialogsA.contactsProfileDialogs().showConnectedWebsitesMenu() }
         btnBlockedUsers?.setOnClickListener { dialogsA.chatMuteBlockedUsersDialogs().showBlockedUsersDialog() }
 
         fun updatePasscodeLabel() {
@@ -569,9 +573,14 @@ class SettingsRenderFlow(
         }
         // On-device voice model (parity B10 slice 2): label carries
         // the download state; selecting downloads/cancels/manages it.
-        btnVoiceModel?.text = dialogsA.voiceModelSettings().settingsLabel()
+        val voiceModel = dialogsA.voiceModelSettings()
+        btnVoiceModel?.text = voiceModel.settingsLabel()
+        if (btnVoiceModel != null) {
+            binding.onUnbindVoiceModel = { voiceModel.detachLabelUpdater() }
+            voiceModel.refreshModelState { label -> btnVoiceModel.text = label }
+        }
         btnVoiceModel?.setOnClickListener {
-            dialogsA.voiceModelSettings().onSettingsClick { label -> btnVoiceModel.text = label }
+            voiceModel.onSettingsClick { label -> btnVoiceModel.text = label }
         }
     }
 
