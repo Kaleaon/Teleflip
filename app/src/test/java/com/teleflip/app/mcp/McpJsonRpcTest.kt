@@ -71,6 +71,7 @@ class McpJsonRpcTest {
         assertEquals(listOf("{\"a\":1}", "{\"b\":2}"), McpJsonRpc.extractSseData(body))
         assertBomReplyFraming()
         assertResponseIdCorrelation()
+        assertInitializeResultShape()
     }
 
     @Test
@@ -1497,4 +1498,31 @@ private fun assertResponseIdCorrelation() {
         parseSpeakStreamResponse(ByteArrayInputStream(sseSpeak.toByteArray(Charsets.UTF_8)), sseOut, 2)
     assertEquals(SpeakStreamResponse.Audio("audio/wav", null), sseResponse)
     assertArrayEquals(raw, sseOut.toByteArray())
+}
+
+// The initialize handshake accepted any success object, so
+// a malformed initialize result opened the session and
+// only failed later on the first real call. Present-but-
+// wrong members now fail the handshake (client cases in
+// McpClientTest); missing members, any string version,
+// and unknown members stay tolerated here.
+// Top-level for detekt LargeClass headroom.
+private fun assertInitializeResultShape() {
+    fun result(json: String): JsonValue {
+        val frame = """{"jsonrpc":"2.0","id":1,"result":$json}"""
+        return (McpJsonRpc.parseResponse(frame) as McpResponse.Success).result
+    }
+    assertTrue(isInitializeResult(result("{}")))
+    assertTrue(isInitializeResult(result("""{"protocolVersion":"2024-11-05"}""")))
+    assertTrue(
+        isInitializeResult(
+            result(
+                """{"protocolVersion":"2025-03-26","capabilities":{"tools":{}},""" +
+                    """"serverInfo":{"name":"test","version":"0"},"instructions":"hi"}""",
+            ),
+        ),
+    )
+    assertFalse(isInitializeResult(JsonValue.JsonString("nope")))
+    assertFalse(isInitializeResult(result("""{"capabilities":null}""")))
+    assertFalse(isInitializeResult(result("""{"serverInfo":{"name":null}}""")))
 }

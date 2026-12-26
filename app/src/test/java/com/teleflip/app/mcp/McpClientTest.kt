@@ -72,6 +72,44 @@ class McpClientTest {
     }
 
     @Test
+    fun testInitializeMalformedResultIsProtocolFailure() {
+        runBlocking {
+            // A success-shaped initialize reply whose result is
+            // not an MCP initialize result (numeric/null
+            // protocolVersion, non-object capabilities or
+            // serverInfo, non-string serverInfo name/version)
+            // previously opened the session anyway and only
+            // failed later, opaquely, on the first real call.
+            val malformedResults =
+                listOf(
+                    """{"protocolVersion":20250326}""",
+                    """{"protocolVersion":null}""",
+                    """{"capabilities":"tools"}""",
+                    """{"serverInfo":"test"}""",
+                    """{"serverInfo":{"name":7}}""",
+                    """{"serverInfo":{"version":0}}""",
+                )
+            for (result in malformedResults) {
+                val body = """{"jsonrpc":"2.0","id":1,"result":$result}"""
+                val transport =
+                    FakeMcpTransport { request ->
+                        when {
+                            request.body.contains("\"method\":\"initialize\"") ->
+                                McpHttpResponse(200, emptyMap(), body)
+                            request.body.contains("notifications/initialized") ->
+                                McpHttpResponse(200, emptyMap(), "")
+                            else -> transcribeSuccessResponse()
+                        }
+                    }
+                val outcome = McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+                val failure = (outcome as TranscribeOutcome.Failure).failure as McpFailure.Protocol
+                assertTrue(failure.message.contains("doesn't speak MCP"))
+                assertEquals(1, transport.requests.size)
+            }
+        }
+    }
+
+    @Test
     fun testToolsCallNon2xxIsServerError() {
         runBlocking {
             val transport =

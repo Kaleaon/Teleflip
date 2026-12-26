@@ -360,6 +360,37 @@ fun parseResponseBody(
 }
 
 /**
+ * Whether an `initialize` success result is shaped like an
+ * MCP initialize result. The handshake previously accepted
+ * any success object, so a numeric/null protocolVersion or
+ * a non-object capabilities/serverInfo (or a non-string
+ * serverInfo name/version) opened the session anyway and
+ * only failed later, opaquely, on the first real call --
+ * mirroring the server-side initialize-params guard. A
+ * present protocolVersion must be a string (any string:
+ * version negotiation answers with the server's supported
+ * version, per MCP), capabilities/serverInfo when present
+ * must be objects, and serverInfo's name/version when
+ * present must be strings. Missing members and unknown
+ * members (instructions and the like) stay tolerated for
+ * plain-JSON servers, matching the missing-"jsonrpc"
+ * tolerance in [McpJsonRpc.parseResponse].
+ */
+fun isInitializeResult(result: JsonValue): Boolean {
+    val obj = result as? JsonValue.JsonObject ?: return false
+    val version = obj.entries["protocolVersion"]
+    if (version != null && version !is JsonValue.JsonString) return false
+    val capabilities = obj.entries["capabilities"]
+    if (capabilities != null && capabilities !is JsonValue.JsonObject) return false
+    val serverInfo = obj.entries["serverInfo"] ?: return true
+    if (serverInfo !is JsonValue.JsonObject) return false
+    val name = serverInfo.entries["name"]
+    if (name != null && name !is JsonValue.JsonString) return false
+    val serverVersion = serverInfo.entries["version"]
+    return serverVersion == null || serverVersion is JsonValue.JsonString
+}
+
+/**
  * Arguments object for `describe_image` (see the tool contract).
  * Package-visible, next to [parseDescribeResult]: the object stays
  * under detekt's function-count threshold.

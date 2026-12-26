@@ -656,6 +656,9 @@ class McpClient(
         if (initParsed is McpResponse.Error) {
             return McpFailure.Protocol("Server doesn't speak MCP here — check the address")
         }
+        if (initParsed is McpResponse.Success && !isInitializeResult(initParsed.result)) {
+            return McpFailure.Protocol("Server doesn't speak MCP here — check the address")
+        }
         initResponse.headers.entries
             .firstOrNull { it.key.equals(SESSION_HEADER, ignoreCase = true) }
             ?.value
