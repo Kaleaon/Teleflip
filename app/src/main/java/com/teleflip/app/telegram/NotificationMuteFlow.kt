@@ -20,7 +20,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
@@ -500,7 +499,7 @@ class NotificationMuteFlow(
         onResult: (List<NotificationExceptionChat>, String?) -> Unit,
     ) {
         val missingIds = missingIndices.map { chatIds[it] }
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val fetched =
                 ChatHydration.hydrateChats(
                     chatIds = missingIds,
@@ -512,9 +511,7 @@ class NotificationMuteFlow(
                 val chatId = chatIds[index]
                 resolved[index] = buildFetchedException(chatId, fetched[chatId], fallbackType)
             }
-            withContext(Dispatchers.Main) {
-                onResult(resolved.filterNotNull(), null)
-            }
+            onResult(resolved.filterNotNull(), null)
         }
     }
 
