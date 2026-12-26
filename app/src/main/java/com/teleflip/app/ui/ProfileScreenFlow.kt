@@ -59,6 +59,7 @@ class ProfileScreenDialogs(
     val forumTopicDialogs: () -> ForumTopicDialogs,
     val inCallScreen: () -> InCallScreen,
     val mediaMessageActions: () -> MediaMessageActions,
+    val storiesDialogs: (() -> StoriesDialogs)? = null,
 )
 
 /**
@@ -117,6 +118,7 @@ class ProfileScreenFlow(
         val btnEditContact = view.findViewById<Button>(R.id.btn_profile_edit_contact)
         val btnDeleteContact = view.findViewById<Button>(R.id.btn_profile_delete_contact)
         val btnBlock = view.findViewById<Button>(R.id.btn_profile_block_user)
+        val btnPostedStories = view.findViewById<Button>(R.id.btn_profile_posted_stories)
         val btnMediaPhotosVideos = view.findViewById<Button>(R.id.btn_profile_media_photos_videos)
         val btnMediaFiles = view.findViewById<Button>(R.id.btn_profile_media_files)
         val btnMediaLinks = view.findViewById<Button>(R.id.btn_profile_media_links)
@@ -180,7 +182,7 @@ class ProfileScreenFlow(
         }
 
         bindProfileHighlights(chat, tvHighlights)
-        btnPrivacyPolicy?.setOnClickListener { openBotPrivacyPolicy(chat) }
+        btnPrivacyPolicy?.setOnClickListener { openBotPrivacyPolicy(activity, actions.notify, chat) }
         btnMoreDetails?.setOnClickListener { openChatDetailsDialog(chat) }
 
         val focusableControls =
@@ -203,6 +205,7 @@ class ProfileScreenFlow(
                 btnEditContact,
                 btnDeleteContact,
                 btnBlock,
+                btnPostedStories,
                 btnMediaPhotosVideos,
                 btnMediaFiles,
                 btnMediaLinks,
@@ -278,6 +281,7 @@ class ProfileScreenFlow(
                     R.id.btn_profile_edit_contact -> ProfileSoftkeyAction("Edit", "Edit", { btnEditContact.performClick() })
                     R.id.btn_profile_delete_contact -> ProfileSoftkeyAction("Delete", "Delete", { btnDeleteContact.performClick() })
                     R.id.btn_profile_block_user -> ProfileSoftkeyAction("Block", "Block", { btnBlock.performClick() })
+                    R.id.btn_profile_posted_stories -> ProfileSoftkeyAction("Open", "Select", { btnPostedStories.performClick() })
                     R.id.btn_profile_media_photos_videos,
                     R.id.btn_profile_media_files,
                     R.id.btn_profile_media_links,
@@ -383,6 +387,14 @@ class ProfileScreenFlow(
         btnForumTopics?.setOnClickListener {
             dialogs.forumTopicDialogs().showForumTopicsMenu(chat)
         }
+        bindPostedStoriesButton(
+            btnPostedStories = btnPostedStories,
+            chat = chat,
+            binding = binding,
+            telegramManager = state.telegramManager(),
+            storiesDialogs = dialogs.storiesDialogs,
+            resolveTitle = { currentProfile?.title ?: chat.title },
+        )
 
         tvTitle.text = chat.title
         tvPremium.visibility = if (chat.isPremium) View.VISIBLE else View.GONE
@@ -688,26 +700,6 @@ class ProfileScreenFlow(
         }
     }
 
-    private fun openBotPrivacyPolicy(chat: ChatModel) {
-        val rawUrl = BotPrivacyPolicyLabel.normalize(chat.botPrivacyPolicyUrl)
-        if (rawUrl.isEmpty()) return
-        val normalizedUrl = BrowserUrl.normalize(rawUrl)
-        val opened =
-            if (normalizedUrl != null) {
-                try {
-                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalizedUrl)))
-                    true
-                } catch (_: Exception) {
-                    false
-                }
-            } else {
-                false
-            }
-        if (!opened) {
-            copyProfileText(activity, actions.notify, "Privacy Policy", rawUrl, "Copied privacy policy URL to clipboard")
-        }
-    }
-
     private fun openChatDetailsDialog(chat: ChatModel) {
         actions.commitActiveInputEngines()
         ChatDetailsDialog(
@@ -715,6 +707,55 @@ class ProfileScreenFlow(
             chat = chat,
             onCopied = { actions.notify("Copied chat details to clipboard", false) },
         ).show()
+    }
+}
+
+private fun openBotPrivacyPolicy(
+    activity: AppCompatActivity,
+    notify: (String, Boolean) -> Unit,
+    chat: ChatModel,
+) {
+    val rawUrl = BotPrivacyPolicyLabel.normalize(chat.botPrivacyPolicyUrl)
+    if (rawUrl.isEmpty()) return
+    val normalizedUrl = BrowserUrl.normalize(rawUrl)
+    val opened =
+        if (normalizedUrl != null) {
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalizedUrl)))
+                true
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            false
+        }
+    if (!opened) {
+        copyProfileText(activity, notify, "Privacy Policy", rawUrl, "Copied privacy policy URL to clipboard")
+    }
+}
+
+private fun bindPostedStoriesButton(
+    btnPostedStories: Button?,
+    chat: ChatModel,
+    binding: ProfileBinding,
+    telegramManager: TelegramManager,
+    storiesDialogs: (() -> StoriesDialogs)?,
+    resolveTitle: () -> String,
+) {
+    if (btnPostedStories == null) return
+    if (chat.isSecretChat) {
+        btnPostedStories.visibility = View.GONE
+        return
+    }
+    btnPostedStories.visibility = View.VISIBLE
+    btnPostedStories.text = "📖 Posted Stories"
+    btnPostedStories.setOnClickListener {
+        storiesDialogs?.invoke()?.showPostedStories(chat.id, resolveTitle())
+    }
+    telegramManager.fetchPostedStories(chat.id, fromStoryId = 0, limit = 1) { _, total, error ->
+        if (!binding.isUnbound && error == null && total > 0) {
+            btnPostedStories.text = "📖 Posted Stories ($total)"
+        }
     }
 }
 

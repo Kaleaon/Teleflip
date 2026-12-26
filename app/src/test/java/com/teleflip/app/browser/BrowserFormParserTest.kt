@@ -141,7 +141,7 @@ class BrowserFormParserTest {
 
     @Test
     fun classify_setsPreferLowercaseAndMultilineFlags() {
-        for (type in listOf("email", "url")) {
+        for (type in listOf("email", "url", "password")) {
             val action =
                 BrowserFormParser.classify(
                     BrowserFormElement(BrowserElementKind.TEXT, type, "", ""),
@@ -150,7 +150,7 @@ class BrowserFormParserTest {
             assertFalse("Expected single-line for $type", action.config.multiline)
         }
 
-        for (type in listOf("text", "search", "password", "number", "tel")) {
+        for (type in listOf("text", "search", "number", "tel")) {
             val action =
                 BrowserFormParser.classify(
                     BrowserFormElement(BrowserElementKind.TEXT, type, "", ""),

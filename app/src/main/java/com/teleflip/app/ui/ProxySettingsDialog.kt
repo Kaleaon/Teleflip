@@ -112,6 +112,9 @@ class ProxySettingsDialog(
             engines[field.id] = engine
             registerKeypadInput(field, engine)
         }
+        listOfNotNull(etServer, etUsername, etSecret).forEach { field ->
+            engines[field.id]?.setMode(InputMode.LOWER)
+        }
         etPort?.id?.let { portId ->
             engines[portId]?.apply {
                 isModeSwitchingEnabled = false
@@ -266,10 +269,14 @@ class ProxySettingsDialog(
                         layoutParams = lp
                     }
 
+                val proxyLabel = formatProxyAccessibilityLabel(proxy, index)
+                val actionLabel = if (proxy.isEnabled) "Disable" else "Enable"
+
                 val btnToggle =
                     Button(context).apply {
                         id = View.generateViewId()
-                        text = if (proxy.isEnabled) "Disable" else "Enable"
+                        text = actionLabel
+                        contentDescription = "$actionLabel $proxyLabel"
                         textSize = 11f
                         setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextPrimary))
                         setBackgroundResource(if (proxy.isEnabled) R.drawable.bg_item_selector else R.drawable.bg_button_selector)
@@ -305,6 +312,7 @@ class ProxySettingsDialog(
                     Button(context).apply {
                         id = View.generateViewId()
                         text = "Delete"
+                        contentDescription = "Delete $proxyLabel"
                         textSize = 11f
                         setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextError))
                         setBackgroundResource(R.drawable.bg_item_selector)
@@ -439,6 +447,18 @@ class ProxySettingsDialog(
         btnClose?.setOnClickListener {
             commitAllKeypadEngines()
             dismiss()
+        }
+    }
+
+    private fun formatProxyAccessibilityLabel(
+        proxy: ProxyItem,
+        index: Int,
+    ): String {
+        val host = proxy.server.trim()
+        return if (host.isNotEmpty()) {
+            "${proxy.type.name} $host:${proxy.port}"
+        } else {
+            "${proxy.type.name} proxy ${index + 1}"
         }
     }
 

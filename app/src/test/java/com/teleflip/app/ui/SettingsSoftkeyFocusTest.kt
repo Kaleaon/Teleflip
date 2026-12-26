@@ -38,6 +38,7 @@ import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 27], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
+@Suppress("LargeClass")
 class SettingsSoftkeyFocusTest {
     private lateinit var context: Context
 
@@ -80,7 +81,8 @@ class SettingsSoftkeyFocusTest {
     }
 
     private fun expectedHubControls(activity: MainActivity): List<View> =
-        listOf(
+        viewsForIds(
+            activity,
             R.id.layout_settings_profile_card,
             R.id.row_settings_cat_account,
             R.id.row_settings_cat_notifications,
@@ -90,11 +92,7 @@ class SettingsSoftkeyFocusTest {
             R.id.row_settings_cat_backup,
             R.id.row_settings_cat_developer,
             R.id.btn_logout,
-        ).map { id ->
-            val v = activity.findViewById<View>(id)
-            assertNotNull("Expected hub view for id=$id", v)
-            v
-        }
+        )
 
     private fun getSettingsInputEngines(activity: MainActivity): Map<Int, KeypadInputEngine> {
         return activity.screenBindingHost.current<SettingsBinding>()?.settingsInputEngines ?: emptyMap()
@@ -687,6 +685,7 @@ private fun expectedCategoryControls(
                 R.id.btn_account_ttl,
                 R.id.btn_two_step,
                 R.id.btn_active_sessions,
+                R.id.btn_connected_websites,
                 R.id.btn_blocked_users,
                 R.id.btn_passcode_lock,
                 R.id.btn_proxy_settings,
@@ -697,6 +696,7 @@ private fun expectedCategoryControls(
                 R.id.btn_theme,
                 R.id.btn_night_mode,
                 R.id.btn_font_size,
+                R.id.btn_reduce_motion,
                 R.id.btn_translation_language,
                 R.id.btn_keypad_timeout,
                 R.id.btn_undo_timeout,

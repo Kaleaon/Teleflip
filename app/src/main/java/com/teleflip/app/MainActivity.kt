@@ -1458,6 +1458,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     forumTopicDialogs = { forumTopicDialogs },
                     inCallScreen = { inCallScreen },
                     mediaMessageActions = { mediaMessageActions },
+                    storiesDialogs = { storiesDialogs },
                 ),
         )
     }
@@ -2506,6 +2507,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             onStepAdjacent = onStepAdjacent,
                             onOptions = onOptions,
                         )
+
+                    override fun showChatPickerDialog(config: ChatPickerConfig) {
+                        shareDeepLinkDialogs.showChatPickerDialog(config)
+                    }
                 },
         )
     }
@@ -4495,6 +4500,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_account_ttl to "Select",
                 R.id.btn_two_step to "Open",
                 R.id.btn_active_sessions to "Open",
+                R.id.btn_connected_websites to "Open",
                 R.id.btn_blocked_users to "Open",
                 R.id.btn_passcode_lock to "Open",
                 R.id.btn_proxy_settings to "Open",
@@ -4505,6 +4511,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_theme to "Switch",
                 R.id.btn_night_mode to "Switch",
                 R.id.btn_font_size to "Switch",
+                R.id.btn_reduce_motion to "Toggle",
                 R.id.btn_translation_language to "Select",
                 R.id.btn_quick_reaction to "Select",
                 R.id.btn_keypad to "Open",
@@ -5120,6 +5127,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
     // itself lives in ui/ContactsProfileDialogs (CODE-01 slice 9).
     private fun showActiveSessionsMenu() {
         contactsProfileDialogs.showActiveSessionsMenu()
+    }
+
+    private fun showConnectedWebsitesMenu() {
+        contactsProfileDialogs.showConnectedWebsitesMenu()
     }
 
     // =========================================================================
