@@ -299,6 +299,18 @@ class ChatOpsFlow(
         return uniqueIds.size
     }
 
+    fun markChatsAsUnread(chatIds: Collection<Long>): Int {
+        val uniqueIds = chatIds.distinct()
+        uniqueIds.forEach { chatId ->
+            tdClient()?.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, true), resultHandler)
+            mutateChat(chatId) { it.copy(isMarkedUnread = true) }
+        }
+        if (uniqueIds.isNotEmpty()) {
+            flushChatListNow()
+        }
+        return uniqueIds.size
+    }
+
     private fun dispatchBulkMarkReadRpcs(
         uniqueIds: List<Long>,
         chatSnapshots: Map<Long, ChatModel>,

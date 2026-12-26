@@ -1337,6 +1337,13 @@ class TelegramManager(
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) = pinFlow.setPinnedChats(chatList, chatIds, onResult)
 
+    fun setChatsPinned(
+        chatIds: Collection<Long>,
+        pin: Boolean,
+        chatList: ChatListTarget = ChatListTarget.Main,
+        onResult: (succeeded: Int, failed: Int, firstError: String?) -> Unit,
+    ) = pinFlow.setChatsPinned(chatIds, pin, chatList, onResult)
+
     fun togglePinMessage(
         chatId: Long,
         messageId: Long,
@@ -1389,6 +1396,8 @@ class TelegramManager(
     fun markChatAsRead(chatId: Long) = chatOpsFlow.markChatAsRead(chatId)
 
     fun markChatsAsRead(chatIds: Collection<Long>): Int = chatOpsFlow.markChatsAsRead(chatIds)
+
+    fun markChatsAsUnread(chatIds: Collection<Long>): Int = chatOpsFlow.markChatsAsUnread(chatIds)
 
     fun saveChatDraft(
         chatId: Long,
@@ -1907,6 +1916,13 @@ class TelegramManager(
         include: Boolean,
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) = chatFoldersFlow.toggleChatInFolder(chatId, folderId, include, onResult)
+
+    fun setChatsInFolder(
+        chatIds: Collection<Long>,
+        folderId: Int,
+        include: Boolean,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = chatFoldersFlow.setChatsInFolder(chatIds, folderId, include, onResult)
 
     fun createChatFolder(
         model: ChatFolderModel,
@@ -3226,6 +3242,12 @@ class TelegramManager(
         onComplete,
     )
 
+    fun deleteChats(
+        chats: List<ChatModel>,
+        revoke: Boolean = false,
+        onResult: ((succeeded: Int, failed: Int, firstError: String?) -> Unit)? = null,
+    ) = historyFlow.deleteChats(chats, revoke, onResult)
+
     // =========================================================================
     // Contact Management
     // =========================================================================
@@ -3723,6 +3745,12 @@ class TelegramManager(
         muteForSeconds: Int,
         onResult: ((Boolean) -> Unit)? = null,
     ) = notificationMuteFlow.setChatNotificationMute(chatId, muteForSeconds, onResult)
+
+    fun setChatsNotificationMute(
+        chatIds: Collection<Long>,
+        muteForSeconds: Int,
+        onResult: ((succeeded: Int, failed: Int) -> Unit)? = null,
+    ) = notificationMuteFlow.setChatsNotificationMute(chatIds, muteForSeconds, onResult)
 
     fun setChatNotificationSettings(
         chatId: Long,
