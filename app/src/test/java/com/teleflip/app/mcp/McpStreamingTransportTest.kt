@@ -1,5 +1,6 @@
 package com.teleflip.app.mcp
 
+import com.teleflip.app.json.JsonValue
 import com.teleflip.app.mcp.tools.MAX_AUDIO_BYTES
 import com.teleflip.app.mcp.tools.MAX_IMAGE_BYTES
 import com.teleflip.app.mcp.tools.describeImageFile

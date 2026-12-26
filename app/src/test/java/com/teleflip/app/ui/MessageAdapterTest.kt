@@ -536,9 +536,9 @@ class MessageAdapterTest {
             listOfNotNull(
                 com.teleflip.app.model.ViewCountLabel.contentDescription(rich.viewCount, rich.forwardCount, rich.replyCount),
                 com.teleflip.app.model.ViaBotLabel.contentDescription(rich.viaBotUsername),
-                com.teleflip.app.model.UnreadMentionLabel.contentDescription(rich.containsUnreadMention),
+                com.teleflip.app.model.BooleanMetadataLabel.UNREAD_MENTION.contentDescription(rich.containsUnreadMention),
                 com.teleflip.app.model.ProtectedContentLabel.contentDescription(rich.canBeSaved),
-                com.teleflip.app.model.EphemeralLabel.contentDescription(rich.isEphemeral),
+                com.teleflip.app.model.BooleanMetadataLabel.EPHEMERAL.contentDescription(rich.isEphemeral),
             ).joinToString(", "),
             metaContentDescription(rich),
         )

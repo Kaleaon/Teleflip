@@ -26,6 +26,7 @@ import com.teleflip.app.media.DeviceTts
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.storage.VoiceRecordingCachePruner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,6 +58,9 @@ class McpTestDialog(
     private var recorder: VoiceRecorder? = null
     private var sendJob: Job? = null
     private var recording = false
+    private var startingRecording = false
+    private var stoppingRecording = false
+    private var recordSessionToken = 0L
     private var ttsPlayer: VoicePlayer? = null
     private var ttsJob: Job? = null
     private var ttsFile: File? = null
@@ -74,6 +78,7 @@ class McpTestDialog(
     private var btnTtsDeviceTest: Button? = null
     private var btnTranslateTest: Button? = null
     private var btnSummarizeTest: Button? = null
+    private var focusableButtons: List<Button> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,28 +100,23 @@ class McpTestDialog(
             View.OnFocusChangeListener { _, _ ->
                 updateSoftkeys()
             }
-        listOfNotNull(btnRecord, btnSendLast, btnTtsTest, btnTtsDeviceTest, btnVisionTest, btnTranslateTest, btnSummarizeTest, btnClose).forEach {
+        focusableButtons =
+            listOfNotNull(
+                btnRecord,
+                btnSendLast,
+                btnTtsTest,
+                btnTtsDeviceTest,
+                btnVisionTest,
+                btnTranslateTest,
+                btnSummarizeTest,
+                btnClose,
+            )
+        focusableButtons.forEach {
             it.onFocusChangeListener = focusChangeListener
         }
         window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
             updateSoftkeys()
         }
-
-        btnRecord?.nextFocusUpId = R.id.btn_mcp_close
-        btnRecord?.nextFocusDownId = R.id.btn_mcp_send_last
-        btnSendLast?.nextFocusUpId = R.id.btn_mcp_record
-        btnSendLast?.nextFocusDownId = R.id.btn_mcp_tts_test
-        btnTtsTest?.nextFocusUpId = R.id.btn_mcp_send_last
-        btnTtsTest?.nextFocusDownId = R.id.btn_mcp_tts_device_test
-        btnTtsDeviceTest?.nextFocusUpId = R.id.btn_mcp_tts_test
-        btnTtsDeviceTest?.nextFocusDownId = R.id.btn_mcp_vision_test
-        btnVisionTest?.nextFocusUpId = R.id.btn_mcp_tts_device_test
-        btnVisionTest?.nextFocusDownId = R.id.btn_mcp_translate_test
-        btnTranslateTest?.nextFocusUpId = R.id.btn_mcp_vision_test
-        btnTranslateTest?.nextFocusDownId = R.id.btn_mcp_summarize_test
-        btnSummarizeTest?.nextFocusUpId = R.id.btn_mcp_translate_test
-        btnSummarizeTest?.nextFocusDownId = R.id.btn_mcp_close
-        btnClose?.nextFocusUpId = R.id.btn_mcp_summarize_test
 
         if (!McpConfig.isConfigured(config)) {
             tvStatus?.text = context.getString(R.string.mcp_not_configured)
@@ -125,6 +125,7 @@ class McpTestDialog(
                 dismiss()
                 onOpenSettings?.invoke()
             }
+            btnSendLast?.visibility = View.GONE
             btnTtsTest?.visibility = View.GONE
             btnTtsDeviceTest?.visibility = View.GONE
             btnVisionTest?.visibility = View.GONE
@@ -133,6 +134,7 @@ class McpTestDialog(
         } else {
             tvStatus?.text = "Ready — record a clip, or send the last one"
             btnRecord?.setOnClickListener {
+                if (startingRecording || stoppingRecording) return@setOnClickListener
                 if (recording) stopAndSend() else startRecording()
             }
             btnTtsTest?.setOnClickListener { startTtsTest() }
@@ -145,49 +147,90 @@ class McpTestDialog(
             val engine = DeviceTts(context)
             deviceTts = engine
             engine.ensureReady { available ->
+                if (!isShowing) return@ensureReady
                 btnTtsDeviceTest?.visibility = if (available) View.VISIBLE else View.GONE
+                rebuildFocusChain()
             }
         }
 
         btnSendLast?.setOnClickListener { sendLastRecording() }
         btnClose?.setOnClickListener { dismiss() }
+        rebuildFocusChain(requestInitialFocus = true)
         updateSoftkeys()
+    }
+
+    private fun rebuildFocusChain(requestInitialFocus: Boolean = false) {
+        val visibleButtons = focusableButtons.filter { it.visibility == View.VISIBLE && it.isEnabled }
+        focusableButtons.forEach { button ->
+            if (button !in visibleButtons) {
+                button.nextFocusUpId = View.NO_ID
+                button.nextFocusDownId = View.NO_ID
+            }
+        }
+        if (visibleButtons.isEmpty()) return
+        val count = visibleButtons.size
+        visibleButtons.forEachIndexed { index, button ->
+            button.nextFocusUpId = visibleButtons[(index - 1 + count) % count].id
+            button.nextFocusDownId = visibleButtons[(index + 1) % count].id
+        }
+        val focused = currentFocus
+        if (requestInitialFocus || focused == null || focused !in visibleButtons) {
+            visibleButtons.first().requestFocus()
+        }
     }
 
     private fun startRecording() {
+        if (startingRecording || stoppingRecording || recording) return
+        startingRecording = true
+        val token = ++recordSessionToken
         val voiceRecorder = VoiceRecorder(context)
         recorder = voiceRecorder
-        val started =
-            voiceRecorder.startRecording { elapsed ->
-                tvStatus?.text = "Recording… (${formatElapsed(elapsed)})"
-            }
-        if (!started) {
-            recorder = null
-            tvStatus?.text = "Recording failed"
-            return
-        }
-        recording = true
-        btnRecord?.text = context.getString(R.string.mcp_stop_and_send)
-        tvStatus?.text = "Recording… (0:00)"
-        updateSoftkeys()
+        tvStatus?.text = "Starting recording…"
+        voiceRecorder.startRecording(
+            onTick = { elapsed ->
+                if (token == recordSessionToken && recording) {
+                    tvStatus?.text = "Recording… (${formatElapsed(elapsed)})"
+                }
+            },
+            onStarted = { started ->
+                if (token != recordSessionToken || !startingRecording) return@startRecording
+                startingRecording = false
+                if (!started) {
+                    recorder = null
+                    tvStatus?.text = "Recording failed"
+                    return@startRecording
+                }
+                recording = true
+                btnRecord?.text = context.getString(R.string.mcp_stop_and_send)
+                tvStatus?.text = "Recording… (0:00)"
+                updateSoftkeys()
+            },
+        )
     }
 
     private fun stopAndSend() {
+        if (!recording || stoppingRecording) return
         val voiceRecorder = recorder ?: return
         recording = false
+        stoppingRecording = true
+        val token = recordSessionToken
         btnRecord?.text = context.getString(R.string.mcp_record_clip)
-        val clip = voiceRecorder.stopRecording()
-        recorder = null
-        if (clip == null) {
-            tvStatus?.text = "Recording failed"
-            return
+        tvStatus?.text = "Stopping…"
+        voiceRecorder.stopRecording { clip ->
+            if (token != recordSessionToken) return@stopRecording
+            stoppingRecording = false
+            recorder = null
+            if (clip == null) {
+                tvStatus?.text = "Recording failed"
+                return@stopRecording
+            }
+            tvStatus?.text = "Recorded (${clip.durationSeconds} s, ${clip.file.length() / BYTES_PER_KB} KB)"
+            sendFile(clip.file)
         }
-        tvStatus?.text = "Recorded (${clip.durationSeconds} s, ${clip.file.length() / BYTES_PER_KB} KB)"
-        sendFile(clip.file)
     }
 
     private fun sendLastRecording() {
-        val dir = StorageManager.getCacheSubdirectory(context, "voice_recordings")
+        val dir = StorageManager.getCacheSubdirectory(context, VoiceRecordingCachePruner.SUBDIR_NAME)
         val latest =
             dir
                 .listFiles { file -> file.isFile && file.name.endsWith(".m4a") }
@@ -519,9 +562,13 @@ class McpTestDialog(
         stopDeviceTtsTest()
         deviceTts?.shutdown()
         deviceTts = null
-        if (recording) {
+        recordSessionToken++
+        val shouldCancel = recording || startingRecording || stoppingRecording || recorder != null
+        startingRecording = false
+        stoppingRecording = false
+        recording = false
+        if (shouldCancel) {
             recorder?.cancelRecording()
-            recording = false
         }
         recorder = null
         super.dismiss()
