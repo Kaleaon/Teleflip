@@ -735,9 +735,25 @@ private class SpeakEnvelopeParser(
         consume('{')
         skipWhitespaceChars(source)
         if (consume('}')) return
+        // A repeated member inside a skipped object is not
+        // well-formed either, mirroring parseResponse's
+        // duplicate-member rejection at any nesting (and the
+        // envelope guards above): skipped values discarded
+        // their keys unread, so a duplicate inside an unknown
+        // member, an error's data, an extra content block, or
+        // a non-string field's object value passed silently
+        // while the same frame through parseResponse was
+        // rejected. Sibling objects may still reuse a name.
+        // The guard fires before the repeated member's value
+        // is read; throwParseError keeps the outer/inner
+        // unreadable-vs-protocol-error split.
+        val seenMembers = mutableSetOf<String>()
         while (true) {
             skipWhitespaceChars(source)
-            skipString()
+            val key = readSmallString()
+            if (!seenMembers.add(key)) {
+                throwParseError("Duplicate member in JSON object")
+            }
             skipWhitespaceChars(source)
             if (!consume(':')) throwParseError("Expected ':' in JSON object")
             skipWhitespaceChars(source)

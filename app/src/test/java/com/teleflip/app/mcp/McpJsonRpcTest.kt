@@ -566,6 +566,12 @@ class McpJsonRpcTest {
                 """{"mime_type":7,"mime_type":"audio/wav","audio_base64":"UklGRg=="}""",
                 """{"duration_seconds":"1.5","duration_seconds":1.5,"audio_base64":"UklGRg=="}""",
                 """{"language":"en","language":"fr","audio_base64":"UklGRg=="}""",
+                // A repeated member inside a skipped nested
+                // value is not well-formed either: skipped
+                // objects discarded their keys unread.
+                """{"meta":{"a":1,"a":2},"audio_base64":"UklGRg=="}""",
+                """{"meta":[{"a":1,"a":2}],"audio_base64":"UklGRg=="}""",
+                """{"mime_type":{"a":1,"a":2},"audio_base64":"UklGRg=="}""",
                 "not json at all",
             )
         for (inner in badCases) {
@@ -625,6 +631,18 @@ class McpJsonRpcTest {
                 ByteArrayOutputStream(),
             ),
         )
+        // Sibling objects inside a skipped value may reuse a
+        // member name; only repeats within one object fail.
+        assertEquals(
+            SpeakStreamResponse.RpcError(-32601, "Method not found"),
+            parseSpeakStreamResponse(
+                ByteArrayInputStream(
+                    """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found","data":{"a":{"x":1},"b":{"x":2}}}}"""
+                        .toByteArray(Charsets.UTF_8),
+                ),
+                ByteArrayOutputStream(),
+            ),
+        )
         // An SSE frame that is not this protocol's response (bad
         // id, bad version, unknown member, both error+result, or
         // a repeated id) is skipped for the next data frame,
@@ -639,6 +657,7 @@ class McpJsonRpcTest {
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":1.5,\"code\":-1,\"message\":\"old\"}}",
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":true,\"isError\":false,\"content\":[]}}",
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"image\",\"type\":\"text\",\"text\":\"x\"}]}}",
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\",\"data\":{\"a\":1,\"a\":2}}}",
             )
         val sseGoodFrame =
             "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":" +
@@ -724,6 +743,15 @@ private fun speakBadEnvelopeBodies(): List<String> {
             """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":7,"type":"text","text":"x"}]}}""",
             """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"x","text":"x"}]}}""",
             """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","annotations":1,"annotations":2,"text":"x"}]}}""",
+            // A repeated member inside a skipped nested value
+            // (error data, unknown result member, a non-text
+            // block's annotations, an extra block after the
+            // text block) passed silently: skipped objects
+            // discarded their keys unread.
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","data":{"a":1,"a":2}}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"structuredContent":{"a":1,"a":2},"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"image","annotations":{"a":1,"a":2}},{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"x"},{"type":"image","type":"image"}]}}""",
         )
     return bodies
 }
