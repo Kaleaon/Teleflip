@@ -8,7 +8,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
@@ -180,11 +179,6 @@ class ChatNotificationSettingsDialog(
                 )
             buttons.forEach { (m, btn) ->
                 val isSelected = m == selectedMode
-                if (isSelected) {
-                    btn?.setBackgroundResource(R.drawable.bg_button_selector)
-                } else {
-                    btn?.setBackgroundResource(R.drawable.bg_item_selector)
-                }
                 AccessibilitySemantics.applyRadioOption(btn, selected = isSelected)
             }
             if (selectedMode == MuteDurationMode.CUSTOM) {
@@ -208,9 +202,6 @@ class ChatNotificationSettingsDialog(
             val isMinutes = unit == CustomTimeUnit.MINUTES
             val isHours = unit == CustomTimeUnit.HOURS
             val isDays = unit == CustomTimeUnit.DAYS
-            btnMinutes?.setBackgroundResource(if (isMinutes) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
-            btnHours?.setBackgroundResource(if (isHours) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
-            btnDays?.setBackgroundResource(if (isDays) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
             AccessibilitySemantics.applyRadioOption(btnMinutes, selected = isMinutes)
             AccessibilitySemantics.applyRadioOption(btnHours, selected = isHours)
             AccessibilitySemantics.applyRadioOption(btnDays, selected = isDays)
@@ -286,7 +277,7 @@ class ChatNotificationSettingsDialog(
             ) { isMuted ->
                 val statusMsg = if (isMuted) "Muted $chatTitle" else "Unmuted $chatTitle"
                 val soundMsg = if (isSoundMuted) " (Sound Off)" else ""
-                Toast.makeText(context, "$statusMsg$soundMsg", Toast.LENGTH_SHORT).show()
+                StatusMessageDispatcher.showStatus(context, "$statusMsg$soundMsg", isError = false)
                 onSettingsChanged?.invoke(isMuted)
             }
             dismiss()

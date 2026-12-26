@@ -66,6 +66,48 @@ class CallLogFlow(
         }
     }
 
+    fun deleteCallMessage(
+        chatId: Long,
+        messageId: Long,
+        revoke: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, "Not connected to Telegram")
+            }
+            return
+        }
+        client.send(TdApi.DeleteMessages(chatId, longArrayOf(messageId), revoke)) { result ->
+            when (result) {
+                is TdApi.Ok -> scope.launch(Dispatchers.Main) { onResult(true, null) }
+                is TdApi.Error -> scope.launch(Dispatchers.Main) { onResult(false, result.message) }
+                else -> scope.launch(Dispatchers.Main) { onResult(false, "Unexpected delete call response") }
+            }
+        }
+    }
+
+    fun deleteAllCallMessages(
+        revoke: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, "Not connected to Telegram")
+            }
+            return
+        }
+        client.send(TdApi.DeleteAllCallMessages(revoke)) { result ->
+            when (result) {
+                is TdApi.Ok -> scope.launch(Dispatchers.Main) { onResult(true, null) }
+                is TdApi.Error -> scope.launch(Dispatchers.Main) { onResult(false, result.message) }
+                else -> scope.launch(Dispatchers.Main) { onResult(false, "Unexpected clear call history response") }
+            }
+        }
+    }
+
     private fun mapCallLogMessage(msg: TdApi.Message): CallLogEntry? {
         val call = msg.content as? TdApi.MessageCall ?: return null
         val chat = chatMap[msg.chatId]

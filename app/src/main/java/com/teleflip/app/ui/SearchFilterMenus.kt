@@ -3,7 +3,6 @@
 package com.teleflip.app.ui
 
 import android.content.Context
-import android.widget.Toast
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.SearchFilterPolicy
@@ -62,11 +61,11 @@ internal object SearchFilterMenus {
                             TimeZone.getDefault(),
                         )
                     if (bounds == null) {
-                        Toast.makeText(
+                        StatusMessageDispatcher.showStatus(
                             context,
                             "Enter a valid past date as YYYYMMDD, e.g. 20260115",
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                            isError = true,
+                        )
                     } else {
                         onDateFilterSelected(bounds)
                     }
@@ -84,11 +83,11 @@ internal object SearchFilterMenus {
                                 TimeZone.getDefault(),
                             )
                         if (epochSec == null) {
-                            Toast.makeText(
+                            StatusMessageDispatcher.showStatus(
                                 context,
                                 "Enter a valid past date as YYYYMMDD, e.g. 20260115",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                                isError = true,
+                            )
                         } else {
                             onJumpToDate(epochSec)
                         }

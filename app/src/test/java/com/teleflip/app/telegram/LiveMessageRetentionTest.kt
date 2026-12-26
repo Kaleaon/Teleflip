@@ -13,9 +13,11 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.StickerItem
+import com.teleflip.app.storage.AutoDownloadMediaType
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
@@ -40,6 +43,8 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 @Suppress("LargeClass")
 class LiveMessageRetentionTest {
@@ -252,9 +257,10 @@ class LiveMessageRetentionTest {
         toModel: (TdApi.Message) -> MessageModel = { msg ->
             modelMessage(msg.chatId, msg.id, (msg.content as? TdApi.MessageText)?.text?.text.orEmpty())
         },
-        extractMedia: (TdApi.MessageContent?) -> Pair<Int, String?> = { 0 to null },
-        requestDownload: (Int, Int) -> Unit = { _, _ -> },
-        isActiveChat: () -> Boolean = { true },
+        inspectMedia: (TdApi.MessageContent?) -> MediaFileInfoFlow.InspectedMediaFile? = { null },
+        requestEphemeral: (Int, Int) -> Boolean = { _, _ -> false },
+        cancelEphemeral: (Int) -> Boolean = { false },
+        awaitEphemeral: suspend (Int, () -> Boolean) -> Boolean = { _, startDownload -> startDownload() },
     ): HistoryFlow =
         HistoryFlow(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
@@ -268,14 +274,16 @@ class LiveMessageRetentionTest {
             sendQuery = { TdApi.Ok() },
             toMessageModel = toModel,
             getSenderDisplayName = { "Alice" },
-            extractMediaFileInfo = extractMedia,
-            requestFileDownload = requestDownload,
+            inspectMediaFile = inspectMedia,
+            requestEphemeralDownload = requestEphemeral,
+            cancelEphemeralDownload = cancelEphemeral,
+            awaitEphemeralDownload = awaitEphemeral,
             downloadFileSuspending = { null },
             activeChatCacheStore = { ChatCacheStore(cacheDir) },
             scheduleChatListFlush = {},
             reportOperationError = {},
             applyMessageRetention = { current, cid, updated ->
-                val trimmed = LiveMessageRetentionPolicy.trimMessages(updated, isActiveChat = isActiveChat())
+                val trimmed = LiveMessageRetentionPolicy.trimMessages(updated, isActiveChat = true)
                 current + (cid to trimmed)
             },
         )
@@ -304,8 +312,9 @@ class LiveMessageRetentionTest {
             val messagesFlow = MutableStateFlow(mapOf(chatId to existing))
             val replacedIds = BoundedCache<Pair<Long, Long>, Long>(16).apply { this[chatId to 500L] = 999L }
             var conversionCount = 0
-            val queuedDownloads = mutableListOf<Int>()
-            val progressEvents = mutableListOf<Pair<Int, Int>>()
+            val inspectedIds = CopyOnWriteArrayList<Long>()
+            val queuedDownloads = CopyOnWriteArrayList<Int>()
+            val progressEvents = CopyOnWriteArrayList<Pair<Int, Int>>()
 
             val flow =
                 buildHistoryFlow(
@@ -315,15 +324,33 @@ class LiveMessageRetentionTest {
                         conversionCount++
                         modelMessage(msg.chatId, msg.id, (msg.content as? TdApi.MessageText)?.text?.text.orEmpty())
                     },
-                    extractMedia = { content ->
+                    inspectMedia = { content ->
                         val id = (content as? TdApi.MessageText)?.text?.text?.removePrefix("cloud-")?.toLongOrNull() ?: 0L
+                        inspectedIds.add(id)
                         when {
-                            id % 10L == 0L -> id.toInt() to null
-                            id % 10L == 5L -> id.toInt() to "/already/downloaded/$id"
-                            else -> 0 to null
+                            id % 10L == 0L ->
+                                MediaFileInfoFlow.InspectedMediaFile(
+                                    fileId = id.toInt(),
+                                    localPath = null,
+                                    mediaType = AutoDownloadMediaType.PHOTOS,
+                                    fileBytes = 100_000L,
+                                    canAutoDownload = true,
+                                )
+                            id % 10L == 5L ->
+                                MediaFileInfoFlow.InspectedMediaFile(
+                                    fileId = id.toInt(),
+                                    localPath = "/already/downloaded/$id",
+                                    mediaType = AutoDownloadMediaType.PHOTOS,
+                                    fileBytes = 100_000L,
+                                    canAutoDownload = false,
+                                )
+                            else -> null
                         }
                     },
-                    requestDownload = { fileId, _ -> queuedDownloads.add(fileId) },
+                    requestEphemeral = { fileId, _ ->
+                        queuedDownloads.add(fileId)
+                        true
+                    },
                 )
 
             val result =
@@ -332,10 +359,12 @@ class LiveMessageRetentionTest {
                 }
 
             assertEquals(600, result.first)
-            assertEquals(60, result.second)
-            assertEquals(60, queuedDownloads.size)
-            assertEquals(6, progressEvents.size)
-            assertEquals(600 to 60, progressEvents.last())
+            assertEquals(25, result.second)
+            assertEquals(25, queuedDownloads.size)
+            assertTrue("Only retained message media should be queued", queuedDownloads.all { it in 350..600 && it != 500 })
+            assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, inspectedIds.size)
+            assertTrue("Only retained messages should be inspected", inspectedIds.all { it in 350L..600L && it != 500L })
+            assertEquals(600 to 25, progressEvents.last())
             assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, conversionCount)
 
             val retained = messagesFlow.value.getValue(chatId)
@@ -344,6 +373,136 @@ class LiveMessageRetentionTest {
             assertEquals(600L, retained.last().id)
             assertFalse("Replaced message ID 500 must be excluded", retained.any { it.id == 500L })
             assertEquals("Existing message must win over cloud duplicate", "local-550", retained.first { it.id == 550L }.text)
+        }
+
+    @Test
+    fun importChatHistoryFromCloudBoundsConcurrencyAndCancelsActiveEphemeralDownloads(): Unit =
+        runBlocking {
+            val chatId = 780L
+            val allCloud = (10L downTo 1L).map { id -> tdMessage(chatId, id, "cloud-$id") }
+            doAnswer { invocation ->
+                val query = invocation.getArgument<TdApi.Function<*>>(0)
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                if (query is TdApi.GetChatHistory) {
+                    val page = if (query.fromMessageId == 0L) allCloud else emptyList()
+                    handler.onResult(TdApi.Messages(page.size, page.toTypedArray()))
+                }
+                null
+            }.`when`(mockClient).send(any(), any())
+
+            val activeNow = AtomicInteger(0)
+            val maxActive = AtomicInteger(0)
+            val startedIds = CopyOnWriteArrayList<Int>()
+            val cancelledIds = CopyOnWriteArrayList<Int>()
+            val twoActive = CompletableDeferred<Unit>()
+            val releaseGate = CompletableDeferred<Unit>()
+
+            val flow =
+                buildHistoryFlow(
+                    messagesFlow = MutableStateFlow(emptyMap()),
+                    inspectMedia = { content ->
+                        val id = (content as? TdApi.MessageText)?.text?.text?.removePrefix("cloud-")?.toIntOrNull() ?: 0
+                        MediaFileInfoFlow.InspectedMediaFile(
+                            fileId = id,
+                            localPath = null,
+                            mediaType = AutoDownloadMediaType.PHOTOS,
+                            fileBytes = 100_000L,
+                            canAutoDownload = id > 0,
+                        )
+                    },
+                    requestEphemeral = { fileId, _ ->
+                        startedIds.add(fileId)
+                        true
+                    },
+                    cancelEphemeral = { fileId ->
+                        cancelledIds.add(fileId)
+                        true
+                    },
+                    awaitEphemeral = { _, startDownload ->
+                        if (!startDownload()) {
+                            false
+                        } else {
+                            val current = activeNow.incrementAndGet()
+                            maxActive.accumulateAndGet(current, Math::max)
+                            if (current == HistoryFlow.MAX_CONCURRENT_IMPORT_DOWNLOADS) {
+                                twoActive.complete(Unit)
+                            }
+                            try {
+                                releaseGate.await()
+                                true
+                            } finally {
+                                activeNow.decrementAndGet()
+                            }
+                        }
+                    },
+                )
+
+            var caughtCancellation = false
+            val importJob =
+                launch {
+                    try {
+                        flow.importChatHistoryFromCloud(chatId, autoDownloadMedia = true)
+                    } catch (_: CancellationException) {
+                        caughtCancellation = true
+                    }
+                }
+
+            withTimeout(5_000L) { twoActive.await() }
+            assertEquals(HistoryFlow.MAX_CONCURRENT_IMPORT_DOWNLOADS, maxActive.get())
+            assertEquals(HistoryFlow.MAX_CONCURRENT_IMPORT_DOWNLOADS, startedIds.size)
+
+            importJob.cancel()
+            importJob.join()
+
+            assertTrue("Cancelled import must throw CancellationException", caughtCancellation)
+            assertEquals(startedIds.toSet(), cancelledIds.toSet())
+            assertEquals(0, activeNow.get())
+        }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun fetchAllCloudMessagesRespectsMaxBoundAndCancellation(): Unit =
+        runBlocking {
+            val chatId = 781L
+            val allCloud = (400L downTo 1L).map { id -> tdMessage(chatId, id) }
+            var getHistoryCalls = 0
+            doAnswer { invocation ->
+                val query = invocation.getArgument<TdApi.Function<*>>(0)
+                val handler = invocation.getArgument<Client.ResultHandler>(1)
+                if (query is TdApi.GetChatHistory) {
+                    getHistoryCalls++
+                    val page =
+                        if (query.fromMessageId == 0L) {
+                            allCloud.take(query.limit)
+                        } else {
+                            allCloud.filter { it.id < query.fromMessageId }.take(query.limit)
+                        }
+                    handler.onResult(TdApi.Messages(page.size, page.toTypedArray()))
+                }
+                null
+            }.`when`(mockClient).send(any(), any())
+
+            val flow = buildHistoryFlow(messagesFlow = MutableStateFlow(emptyMap()))
+            val bounded = flow.fetchAllCloudMessages(chatId)
+            assertEquals(LiveMessageRetentionPolicy.ACTIVE_CHAT_MESSAGE_LIMIT, bounded.size)
+            assertEquals(3, getHistoryCalls)
+
+            getHistoryCalls = 0
+            var caughtCancellation = false
+            val job =
+                launch {
+                    try {
+                        flow.fetchAllCloudMessages(chatId) {
+                            cancel("stop paging")
+                        }
+                    } catch (_: CancellationException) {
+                        caughtCancellation = true
+                    }
+                }
+            job.join()
+
+            assertTrue("Cancelled fetchAllCloudMessages must throw CancellationException", caughtCancellation)
+            assertEquals("Cancellation after first page must stop GetChatHistory calls", 1, getHistoryCalls)
         }
 
     @Test

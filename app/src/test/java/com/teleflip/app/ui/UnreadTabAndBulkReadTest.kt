@@ -25,7 +25,6 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowDialog
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(AndroidJUnit4::class)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -161,10 +160,10 @@ class UnreadTabAndBulkReadTest {
         }
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, adapter.currentList.size)
-        ShadowToast.reset()
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND))
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("No unread chats in this tab", ShadowToast.getTextOfLatestToast())
+        assertEquals("No unread chats in this tab", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 
     @Test
@@ -224,6 +223,7 @@ class UnreadTabAndBulkReadTest {
 
         // Confirm -> clears non-archived unread chats, leaves archived chat untouched
         confirmDialog.findViewById<Button>(R.id.btn_destructive_confirm)?.performClick()
+        tm.flushChatListNowForTesting()
         shadowOf(Looper.getMainLooper()).idle()
 
         val chatsAfter = tm.chats.value.associateBy { it.id }

@@ -274,8 +274,7 @@ class BaseDialogTest {
                     setupSoftkeys(left = "Opt", right = "Back")
                 }
 
-                @Suppress("DEPRECATION")
-                override fun onBackPressed() {
+                override fun handleBackPress() {
                     backCount++
                 }
             }
@@ -294,6 +293,63 @@ class BaseDialogTest {
         }
 
         dialog.dismiss()
+    }
+
+    @Test
+    fun testOnBackPressedDispatcherCommitsKeypadAndInvokesHandleBackPress() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val dialog = TestDialogWithKeypad(context)
+        dialog.show()
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)))
+        assertTrue(dialog.engine.hasPendingInput)
+
+        dialog.onBackPressedDispatcher.onBackPressed()
+        assertFalse(dialog.engine.hasPendingInput)
+        assertEquals("D", dialog.editText.text.toString())
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun testDefaultHandleBackPressRespectsCancelableAndSurvivesReshow() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        var backCount = 0
+        val nonCancelableDialog =
+            object : BaseDialog(context) {
+                override fun onCreate(savedInstanceState: Bundle?) {
+                    super.onCreate(savedInstanceState)
+                    setContentView(TextView(context))
+                }
+            }
+        nonCancelableDialog.setCancelable(false)
+        nonCancelableDialog.show()
+        nonCancelableDialog.onBackPressedDispatcher.onBackPressed()
+        assertTrue("Non-cancelable dialog should stay showing on back", nonCancelableDialog.isShowing)
+        nonCancelableDialog.dismiss()
+
+        val reshowDialog =
+            object : BaseDialog(context) {
+                override fun onCreate(savedInstanceState: Bundle?) {
+                    super.onCreate(savedInstanceState)
+                    setContentView(TextView(context))
+                }
+
+                override fun handleBackPress() {
+                    backCount++
+                    dismiss()
+                }
+            }
+        reshowDialog.show()
+        reshowDialog.onBackPressedDispatcher.onBackPressed()
+        assertEquals(1, backCount)
+        assertFalse(reshowDialog.isShowing)
+
+        reshowDialog.show()
+        reshowDialog.onBackPressedDispatcher.onBackPressed()
+        assertEquals(2, backCount)
+        assertFalse(reshowDialog.isShowing)
     }
 
     private class TestDialogWithScroll(

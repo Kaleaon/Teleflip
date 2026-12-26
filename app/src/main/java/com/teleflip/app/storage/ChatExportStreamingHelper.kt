@@ -11,7 +11,13 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.Writer
@@ -19,8 +25,13 @@ import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val STREAM_JSON_FLUSH_INTERVAL = 200
+internal const val DEFAULT_MEDIA_DOWNLOAD_CONCURRENCY = 4
+
+@Volatile
+internal var mediaDownloadConcurrency: Int = DEFAULT_MEDIA_DOWNLOAD_CONCURRENCY
 
 internal class StreamingExportRequest(
     val context: Context,
@@ -131,31 +142,46 @@ private suspend fun stageStreamingBatches(
         checkActive()
         if (batch.isEmpty()) return@batchProducer
 
-        val stagedRecords = ArrayList<StagedChatMessage>(batch.size)
-        for (msg in batch) {
-            checkActive()
+        val mediaTasks = ArrayList<MediaCopyTask>()
+        val mediaTaskBatchIndices = ArrayList<Int>()
+        batch.forEachIndexed { index, msg ->
             val targetFolder = targetFolderForMedia(msg.mediaType, mediaFolders)
-            val relativePath =
-                if (targetFolder != null) {
-                    totalMedia++
-                    val copied = copyMessageMediaIfNeeded(msg, targetFolder, request.fileDownloader)
-                    mediaDownloaded++
-                    request.onProgress?.invoke(
-                        ChatExportProgress(
-                            stage = ExportStage.DOWNLOADING_MEDIA,
-                            messagesProcessed = totalMessages,
-                            totalMessages = totalMessages,
-                            mediaDownloaded = mediaDownloaded,
-                            totalMedia = totalMedia,
-                            statusText = "Exporting media: $mediaDownloaded/$totalMedia",
-                            exportDir = exportDir,
-                        ),
-                    )
-                    copied
-                } else {
-                    null
-                }
-            stagedRecords.add(
+            if (targetFolder != null) {
+                mediaTasks.add(MediaCopyTask(msg, targetFolder))
+                mediaTaskBatchIndices.add(index)
+            }
+        }
+
+        val mediaDownloadedBeforeBatch = mediaDownloaded
+        totalMedia += mediaTasks.size
+
+        val copiedPaths =
+            copyMediaBatchConcurrently(
+                tasks = mediaTasks,
+                fileDownloader = request.fileDownloader,
+            ) { completedInBatch ->
+                val currentDownloaded = mediaDownloadedBeforeBatch + completedInBatch
+                request.onProgress?.invoke(
+                    ChatExportProgress(
+                        stage = ExportStage.DOWNLOADING_MEDIA,
+                        messagesProcessed = totalMessages,
+                        totalMessages = totalMessages,
+                        mediaDownloaded = currentDownloaded,
+                        totalMedia = totalMedia,
+                        statusText = "Exporting media: $currentDownloaded/$totalMedia",
+                        exportDir = exportDir,
+                    ),
+                )
+            }
+        mediaDownloaded += mediaTasks.size
+
+        val relativePathsByIndex = arrayOfNulls<String>(batch.size)
+        mediaTaskBatchIndices.forEachIndexed { taskIndex, batchIndex ->
+            relativePathsByIndex[batchIndex] = copiedPaths[taskIndex]
+        }
+
+        val stagedRecords =
+            batch.mapIndexed { index, msg ->
                 StagedChatMessage(
                     id = msg.id,
                     chatId = msg.chatId,
@@ -164,10 +190,9 @@ private suspend fun stageStreamingBatches(
                     time = msg.time,
                     text = msg.text,
                     mediaType = msg.mediaType,
-                    localRelativePath = relativePath,
-                ),
-            )
-        }
+                    localRelativePath = relativePathsByIndex[index],
+                )
+            }
 
         ensureStagingSpace(stagingDir)
         writeStagedChatChunk(stagingChunkFile(stagingDir, chunkCount), stagedRecords)
@@ -284,6 +309,44 @@ internal fun targetFolderForMedia(
         else -> null
     }
 
+internal data class MediaCopyTask(
+    val message: MessageModel,
+    val targetDir: File,
+)
+
+internal suspend fun copyMediaBatchConcurrently(
+    tasks: List<MediaCopyTask>,
+    fileDownloader: (suspend (fileId: Int) -> String?)?,
+    maxConcurrency: Int = mediaDownloadConcurrency,
+    onItemCompleted: ((completedCount: Int) -> Unit)? = null,
+): List<String?> {
+    if (tasks.isEmpty()) return emptyList()
+    val semaphore = Semaphore(maxConcurrency.coerceAtLeast(1))
+    val completedCounter = AtomicInteger(0)
+    val progressLock = Any()
+    return coroutineScope {
+        tasks
+            .map { task ->
+                async {
+                    semaphore.withPermit {
+                        ensureActive()
+                        val copied = copyMessageMediaIfNeeded(task.message, task.targetDir, fileDownloader)
+                        ensureActive()
+                        if (onItemCompleted != null) {
+                            synchronized(progressLock) {
+                                val completed = completedCounter.incrementAndGet()
+                                onItemCompleted(completed)
+                            }
+                        } else {
+                            completedCounter.incrementAndGet()
+                        }
+                        copied
+                    }
+                }
+            }.awaitAll()
+    }
+}
+
 internal suspend fun copyMessageMediaIfNeeded(
     msg: MessageModel,
     targetDir: File,
@@ -299,25 +362,27 @@ internal suspend fun copyMessageMediaIfNeeded(
     val srcFile = File(localPath)
     if (!srcFile.exists() || !srcFile.isFile) return null
 
-    val ext =
-        srcFile.extension.ifBlank {
-            when (msg.mediaType) {
-                MediaType.PHOTO -> "jpg"
-                MediaType.ANIMATION -> "gif"
-                MediaType.VIDEO -> "mp4"
-                MediaType.VOICE, MediaType.AUDIO -> "ogg"
-                else -> "dat"
-            }
-        }
+    val ext = srcFile.extension.ifBlank { fallbackMediaExtension(msg.mediaType) }
     val destName = "msg_${msg.id}_${ChatExportManager.sanitizeFilename(srcFile.nameWithoutExtension)}.$ext"
     val destFile = File(targetDir, destName)
     return try {
         srcFile.copyTo(destFile, overwrite = true)
         "${targetDir.name}/$destName"
+    } catch (e: CancellationException) {
+        throw e
     } catch (_: Exception) {
         null
     }
 }
+
+private fun fallbackMediaExtension(mediaType: MediaType): String =
+    when (mediaType) {
+        MediaType.PHOTO -> "jpg"
+        MediaType.ANIMATION -> "gif"
+        MediaType.VIDEO -> "mp4"
+        MediaType.VOICE, MediaType.AUDIO -> "ogg"
+        else -> "dat"
+    }
 
 internal fun writeStagedChatChunk(
     chunkFile: File,

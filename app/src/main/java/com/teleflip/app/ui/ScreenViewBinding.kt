@@ -212,6 +212,8 @@ class SettingsBinding(
     var storageLabelsJob: Job? = null
     var proxyLabelJob: Job? = null
     var mcpLabelJob: Job? = null
+    var bugReportsJob: Job? = null
+    var defaultReactionJob: Job? = null
     var mcpControlDialog: McpControlDialog? = null
     var onUnbindVoiceModel: (() -> Unit)? = null
 
@@ -238,6 +240,10 @@ class SettingsBinding(
         proxyLabelJob = null
         mcpLabelJob?.cancel()
         mcpLabelJob = null
+        bugReportsJob?.cancel()
+        bugReportsJob = null
+        defaultReactionJob?.cancel()
+        defaultReactionJob = null
         settingsInputEngines.values.forEach { it.release() }
         settingsInputEngines.clear()
         settingsFocusControls = emptyList()

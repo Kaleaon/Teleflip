@@ -13,6 +13,18 @@
         </attr>
         <attr name="inputSingleLine" format="boolean" />
         <attr name="inputMaxLines" format="integer" />
+        <attr name="inputAutofillHint" format="enum">
+            <enum name="none" value="0" />
+            <enum name="phone" value="1" />
+            <enum name="emailAddress" value="2" />
+            <enum name="username" value="3" />
+            <enum name="password" value="4" />
+            <enum name="newPassword" value="5" />
+            <enum name="givenName" value="6" />
+            <enum name="familyName" value="7" />
+            <enum name="smsOtp" value="8" />
+            <enum name="emailOtp" value="9" />
+        </attr>
     </declare-styleable>
 
     <!-- Semantic theme attributes for the TeleFlip theme picker (1.1.0
