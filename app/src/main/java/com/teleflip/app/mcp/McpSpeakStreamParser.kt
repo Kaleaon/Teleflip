@@ -11,6 +11,15 @@ internal fun parseSpeakStream(
 ): SpeakStreamResponse {
     val source = BufferedCharSource(InputStreamReader(input, Charsets.UTF_8))
     skipWhitespaceChars(source)
+    // A leading UTF-8 BOM survives the reader as U+FEFF: it
+    // sent a plain-JSON reply down the SSE path and hid an
+    // SSE stream's first line, so a well-formed reply read
+    // as unreadable. It is transport framing, as in the
+    // buffered parser; strip one, then judge the reply.
+    if (source.peek() == '\uFEFF'.code) {
+        source.read()
+        skipWhitespaceChars(source)
+    }
     val first = source.peek()
     if (first == -1) return SpeakStreamResponse.EmptyReply
     if (first == '{'.code) {

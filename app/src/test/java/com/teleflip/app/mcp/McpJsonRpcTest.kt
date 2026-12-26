@@ -69,6 +69,7 @@ class McpJsonRpcTest {
     fun testExtractSseDataSkipsDoneAndNonDataLines() {
         val body = "event: message\ndata: {\"a\":1}\n\ndata: [DONE]\n\ndata: {\"b\":2}\n\n"
         assertEquals(listOf("{\"a\":1}", "{\"b\":2}"), McpJsonRpc.extractSseData(body))
+        assertBomReplyFraming()
     }
 
     @Test
@@ -553,6 +554,7 @@ class McpJsonRpcTest {
         val response = parseSpeakStreamResponse(ByteArrayInputStream(sse.toByteArray(Charsets.UTF_8)), out)
         assertEquals(SpeakStreamResponse.Audio("audio/wav", 0.5), response)
         assertArrayEquals(raw, out.toByteArray())
+        assertBomSpeakStreamFraming(sse, raw)
     }
 
     @Test
@@ -1370,5 +1372,36 @@ private fun assertInnerJsonArrayRejected() {
                 // Inner JSON array is rejected.
             }
         }
+    }
+}
+
+// A leading UTF-8 BOM is transport framing a server or
+// proxy may add, not part of the reply: ahead of a
+// plain-JSON body it hid the object, ahead of an SSE
+// stream it hid the first data line, and parseResponse
+// rejected the reply as malformed. Top-level for detekt
+// LargeClass headroom.
+private fun assertBomReplyFraming() {
+    assertEquals(listOf("{\"a\":1}"), McpJsonRpc.extractSseData("\uFEFFdata: {\"a\":1}\n\n"))
+    assertEquals(
+        listOf("{\"jsonrpc\":\"2.0\",\"id\":1}"),
+        McpJsonRpc.extractSseData("\uFEFF{\"jsonrpc\":\"2.0\",\"id\":1}"),
+    )
+    val bomParsed = McpJsonRpc.parseResponse("\uFEFF{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}")
+    assertTrue(bomParsed is McpResponse.Success)
+}
+
+// Same framing on the streaming speak parser: a BOM sent
+// a plain-JSON reply down the SSE path and hid an SSE
+// stream's first line, so both read as unreadable.
+private fun assertBomSpeakStreamFraming(
+    sse: String,
+    raw: ByteArray,
+) {
+    for (bomBody in listOf("\uFEFF$sse", "\uFEFF" + sse.substringAfterLast("data: ").trim())) {
+        val bomOut = ByteArrayOutputStream()
+        val bomResponse = parseSpeakStreamResponse(ByteArrayInputStream(bomBody.toByteArray(Charsets.UTF_8)), bomOut)
+        assertEquals(SpeakStreamResponse.Audio("audio/wav", 0.5), bomResponse)
+        assertArrayEquals(raw, bomOut.toByteArray())
     }
 }

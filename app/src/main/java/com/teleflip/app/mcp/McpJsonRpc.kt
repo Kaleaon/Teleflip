@@ -207,7 +207,12 @@ object McpJsonRpc {
      * different version is not speaking this protocol.
      */
     fun parseResponse(json: String): McpResponse {
-        val parsed = JsonParser(json).parse()
+        // A leading UTF-8 BOM is transport framing a server
+        // or proxy may add, not part of the reply: it made a
+        // well-formed reply fail as malformed JSON. Strip one
+        // BOM (after any leading whitespace); a BOM anywhere
+        // else stays malformed.
+        val parsed = JsonParser(json.trimStart().removePrefix("\uFEFF")).parse()
         val obj = parsed as? JsonValue.JsonObject ?: throw McpProtocolException("Server reply is not an object")
         val version = obj.entries["jsonrpc"]
         if (version != null && (version as? JsonValue.JsonString)?.value != "2.0") {
@@ -270,10 +275,13 @@ object McpJsonRpc {
      * can try JSON first and SSE second without branching.
      */
     fun extractSseData(body: String): List<String> {
-        val trimmed = body.trim()
+        // Strip one leading UTF-8 BOM, as in parseResponse:
+        // ahead of a plain-JSON body it hid the object, and
+        // ahead of an SSE stream it hid the first data line.
+        val trimmed = body.trim().removePrefix("\uFEFF").trim()
         if (trimmed.startsWith("{")) return listOf(trimmed)
         val items = mutableListOf<String>()
-        for (rawLine in body.lines()) {
+        for (rawLine in trimmed.lines()) {
             val line = rawLine.trim()
             if (!line.startsWith("data:")) continue
             val payload = line.removePrefix("data:").trim()
