@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
@@ -94,6 +95,16 @@ class SettingsCollectorCleanupTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    private fun openCategory(
+        activity: MainActivity,
+        category: SettingsCategory,
+    ) {
+        val keyCode = KeyEvent.KEYCODE_1 + category.keyIndex - 1
+        activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, keyCode, 0))
+        activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, keyCode, 0))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     @Test
     fun repeatedRenderSettingsScreen_keepsSingleCollectorAndUpdatesOnlyLatestViews() {
         val controller = createController()
@@ -105,6 +116,7 @@ class SettingsCollectorCleanupTest {
             invokeNoArg(activity, "showSettingsScreen")
             assertEquals(Screen.SETTINGS, activity.currentScreen)
             assertEquals(baselineSubscribers + 1, userFlow.subscriptionCount.value)
+            openCategory(activity, SettingsCategory.ACCOUNT_PROFILE)
 
             val firstTvUser = activity.findViewById<TextView>(R.id.tv_settings_user)
             val firstTvStatus = activity.findViewById<TextView>(R.id.tv_settings_status)
@@ -131,6 +143,7 @@ class SettingsCollectorCleanupTest {
             invokeNoArg(activity, "renderSettingsScreen")
             invokeNoArg(activity, "renderSettingsScreen")
             assertEquals(baselineSubscribers + 1, userFlow.subscriptionCount.value)
+            openCategory(activity, SettingsCategory.ACCOUNT_PROFILE)
 
             val latestTvUser = activity.findViewById<TextView>(R.id.tv_settings_user)
             val latestTvStatus = activity.findViewById<TextView>(R.id.tv_settings_status)
@@ -178,6 +191,8 @@ class SettingsCollectorCleanupTest {
             invokeNoArg(activity, "showSettingsScreen")
             assertEquals(Screen.SETTINGS, activity.currentScreen)
             assertEquals(baselineSubscribers + 1, userFlow.subscriptionCount.value)
+            assertTrue(settingsInputEngines(activity).isEmpty())
+            openCategory(activity, SettingsCategory.DEVELOPER_API)
             assertTrue(settingsInputEngines(activity).isNotEmpty())
             assertTrue(settingsFocusControls(activity).isNotEmpty())
             assertNotNull(settingsSoftkeyUpdater(activity))
@@ -231,6 +246,7 @@ class SettingsCollectorCleanupTest {
             invokeNoArg(activity, "showSettingsScreen")
             assertEquals(Screen.SETTINGS, activity.currentScreen)
             assertEquals(baselineSubscribers + 1, userFlow.subscriptionCount.value)
+            openCategory(activity, SettingsCategory.DEVELOPER_API)
             assertTrue(settingsInputEngines(activity).isNotEmpty())
             assertTrue(settingsFocusControls(activity).isNotEmpty())
             assertNotNull(settingsSoftkeyUpdater(activity))

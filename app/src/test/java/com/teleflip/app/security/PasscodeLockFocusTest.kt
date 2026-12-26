@@ -8,8 +8,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.ui.DestructiveActionDialog
 import com.teleflip.app.ui.PasscodeLockDialogs
-import com.teleflip.app.ui.PasscodeResetConfirmDialog
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -107,8 +107,8 @@ class PasscodeLockFocusTest {
         ShadowLooper.idleMainLooper()
 
         assertTrue("KEYCODE_SOFT_LEFT should be handled", handled)
-        val latestDialog = ShadowDialog.getLatestDialog() as? PasscodeResetConfirmDialog
-        assertNotNull("PasscodeResetConfirmDialog should be displayed on KEYCODE_SOFT_LEFT", latestDialog)
+        val latestDialog = ShadowDialog.getLatestDialog() as? DestructiveActionDialog
+        assertNotNull("DestructiveActionDialog should be displayed on KEYCODE_SOFT_LEFT", latestDialog)
         assertTrue("Dialog should be showing", latestDialog!!.isShowing)
     }
 
@@ -139,8 +139,8 @@ class PasscodeLockFocusTest {
         assertTrue("Center key should be handled", activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
         ShadowLooper.idleMainLooper()
 
-        val latestDialog = ShadowDialog.getLatestDialog() as? PasscodeResetConfirmDialog
-        assertNotNull("PasscodeResetConfirmDialog should be displayed on D-pad down + center", latestDialog)
+        val latestDialog = ShadowDialog.getLatestDialog() as? DestructiveActionDialog
+        assertNotNull("DestructiveActionDialog should be displayed on D-pad down + center", latestDialog)
         assertTrue("Dialog should be showing", latestDialog!!.isShowing)
     }
 
@@ -187,7 +187,7 @@ class PasscodeLockFocusTest {
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         ShadowLooper.idleMainLooper()
 
-        val dialog = ShadowDialog.getLatestDialog() as PasscodeResetConfirmDialog
+        val dialog = ShadowDialog.getLatestDialog() as DestructiveActionDialog
         assertTrue("Dialog should be showing", dialog.isShowing)
         dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
         ShadowLooper.idleMainLooper()
@@ -220,9 +220,18 @@ class PasscodeLockFocusTest {
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
         ShadowLooper.idleMainLooper()
 
-        val dialog = ShadowDialog.getLatestDialog() as PasscodeResetConfirmDialog
+        val dialog = ShadowDialog.getLatestDialog() as DestructiveActionDialog
         assertTrue("Dialog should be showing", dialog.isShowing)
+        // Left softkey must be a no-op on destructive confirmation
         dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Dialog must remain showing after left softkey press", dialog.isShowing)
+
+        // Focus Log Out & Reset button and confirm via center key
+        val btnConfirm = dialog.findViewById<Button>(R.id.btn_destructive_confirm)
+        assertNotNull("Confirm button should be present", btnConfirm)
+        btnConfirm.requestFocus()
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         ShadowLooper.idleMainLooper()
 
         assertEquals(0L, activity.pendingTargetChatId)
@@ -249,8 +258,8 @@ class PasscodeLockFocusTest {
         // Direct touch/click on the button should still present the dialog
         btnForgot.performClick()
 
-        val latestDialog = ShadowDialog.getLatestDialog() as? PasscodeResetConfirmDialog
-        assertNotNull("PasscodeResetConfirmDialog should be displayed when forgot button is clicked directly", latestDialog)
+        val latestDialog = ShadowDialog.getLatestDialog() as? DestructiveActionDialog
+        assertNotNull("DestructiveActionDialog should be displayed when forgot button is clicked directly", latestDialog)
         assertTrue("Dialog should be showing", latestDialog!!.isShowing)
     }
 

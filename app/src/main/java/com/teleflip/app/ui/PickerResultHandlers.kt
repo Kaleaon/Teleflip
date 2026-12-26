@@ -11,6 +11,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.StorageManager
+import com.teleflip.app.telegram.AlbumMediaItem
 import com.teleflip.app.telegram.MarkdownEntitySerializer
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
@@ -249,6 +250,7 @@ class PickerResultHandlers(
         normalLabel: String,
         allowSpoiler: Boolean,
         itemKind: String,
+        allowCaptionAbove: Boolean = false,
         sendAction: (
             chatId: Long,
             path: String,
@@ -285,6 +287,8 @@ class PickerResultHandlers(
                         title = title,
                         normalLabel = normalLabel,
                         allowSpoiler = allowSpoiler,
+                        allowCaptionAbove = allowCaptionAbove && caption.isNotEmpty(),
+                        captionPreview = caption,
                         onCancel = { tempFile.delete() },
                         onSelected = dispatch,
                     )
@@ -418,58 +422,68 @@ class PickerResultHandlers(
         if (resultCode != Activity.RESULT_OK || data == null) return
         val uris = data.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } } ?: listOfNotNull(data.data)
         if (uris.size !in 2..10) {
-            notify("Select 2–10 photos for an album", true)
+            notify("Select 2–10 photos or videos for an album", true)
             return
         }
         activity.lifecycleScope.launch {
-            val files = mutableListOf<File>()
+            val prepared = mutableListOf<PreparedAlbumItem>()
             try {
                 withContext(Dispatchers.IO) {
                     val albumCacheDir = StorageManager.getCacheDirectory(activity)
                     uris.forEach { uri ->
                         host.takePickerUriPermission(uri)
                         val mime = activity.contentResolver.getType(uri).orEmpty()
-                        if (!mime.startsWith("image/")) {
-                            throw AlbumValidationException("Choose image files only")
-                        }
-                        val file = File.createTempFile("album_", ".image", albumCacheDir)
-                        files.add(file)
+                        val isVideo =
+                            when {
+                                mime.startsWith("image/") -> false
+                                mime.startsWith("video/") -> true
+                                else -> throw AlbumValidationException("Choose photos or videos only (2–10 items)")
+                            }
+                        val suffix = if (isVideo) ".mp4" else ".jpg"
+                        val file = File.createTempFile("album_", suffix, albumCacheDir)
+                        prepared.add(PreparedAlbumItem(file = file, isVideo = isVideo))
                         val stream =
                             activity.contentResolver.openInputStream(uri)
-                                ?: throw AlbumValidationException("Cannot read selected photo")
+                                ?: throw AlbumValidationException("Cannot read selected media")
                         stream.use { source -> file.outputStream().use { target -> source.copyTo(target) } }
                         if (file.length() <= 0L) {
-                            throw AlbumValidationException("Selected photo is empty")
+                            throw AlbumValidationException("Selected media file is empty")
                         }
                     }
                 }
                 if (activity.isDestroyed || activity.isFinishing) {
-                    files.forEach { it.delete() }
+                    prepared.forEach { it.file.delete() }
                 } else {
                     val dialogs = sendOptionsDialogs?.invoke()
+                    val photoCount = prepared.count { !it.isVideo }
+                    val videoCount = prepared.count { it.isVideo }
+                    val trimmedCaption = caption.trim()
                     if (dialogs != null) {
                         dialogs.showMediaDeliveryMenu(
                             chat = chat,
-                            title = "Send Album (${files.size} photos)",
-                            normalLabel = "🖼️ Send Album",
-                            allowSpoiler = false,
-                            onCancel = { files.forEach { it.delete() } },
-                            onSelected = { selection -> dispatchAlbum(chat, files, caption, replyId, selection) },
+                            title = formatAlbumDeliveryTitle(photoCount, videoCount),
+                            normalLabel = "Send Album Now",
+                            allowSpoiler = true,
+                            allowViewOnce = false,
+                            allowCaptionAbove = trimmedCaption.isNotEmpty(),
+                            captionPreview = trimmedCaption,
+                            onCancel = { prepared.forEach { it.file.delete() } },
+                            onSelected = { selection -> dispatchAlbum(chat, prepared, caption, replyId, selection) },
                         )
                     } else {
-                        dispatchAlbum(chat, files, caption, replyId, MediaDeliverySelection())
+                        dispatchAlbum(chat, prepared, caption, replyId, MediaDeliverySelection())
                     }
                 }
             } catch (error: AlbumValidationException) {
-                files.forEach { it.delete() }
+                prepared.forEach { it.file.delete() }
                 notify(error.userMessage, true)
             } catch (error: Exception) {
-                files.forEach { it.delete() }
+                prepared.forEach { it.file.delete() }
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 notify(
                     com.teleflip.app.model.UserErrorFormatter.formatException(
                         error,
-                        "Could not prepare album. Pick other photos and try again.",
+                        "Could not prepare album. Pick other photos or videos and try again.",
                     ),
                     true,
                 )
@@ -479,7 +493,7 @@ class PickerResultHandlers(
 
     private fun dispatchAlbum(
         chat: ChatModel,
-        files: List<File>,
+        items: List<PreparedAlbumItem>,
         caption: String,
         replyId: Long,
         selection: MediaDeliverySelection,
@@ -488,19 +502,19 @@ class PickerResultHandlers(
         if (coordinator != null) {
             coordinator.confirmAndSend(
                 chat = chat,
-                messageCount = files.size,
-                onCancel = { files.forEach { it.delete() } },
+                messageCount = items.size,
+                onCancel = { items.forEach { it.file.delete() } },
             ) { paidStarCount ->
-                sendAlbumWithPrice(chat, files, caption, replyId, selection, paidStarCount)
+                sendAlbumWithPrice(chat, items, caption, replyId, selection, paidStarCount)
             }
         } else {
-            sendAlbumWithPrice(chat, files, caption, replyId, selection, 0L)
+            sendAlbumWithPrice(chat, items, caption, replyId, selection, 0L)
         }
     }
 
     private fun sendAlbumWithPrice(
         chat: ChatModel,
-        files: List<File>,
+        items: List<PreparedAlbumItem>,
         caption: String,
         replyId: Long,
         selection: MediaDeliverySelection,
@@ -509,22 +523,24 @@ class PickerResultHandlers(
         val chatId = chat.id
         telegramManager.features.sendAlbum(
             chatId = chatId,
-            paths = files.map { it.absolutePath },
+            items = items.map { AlbumMediaItem(path = it.file.absolutePath, isVideo = it.isVideo) },
             caption = caption,
             replyId = replyId,
             disableNotification = selection.disableNotification,
             schedulingState = selection.schedulingState,
             paidMessageStarCount = paidStarCount,
+            hasSpoiler = selection.hasSpoiler,
+            showCaptionAboveMedia = selection.showCaptionAboveMedia,
         ) { result ->
             activity.runOnUiThread {
                 if (activity.isDestroyed || activity.isFinishing) {
-                    if (result.isFailure) files.forEach { it.delete() }
+                    if (result.isFailure) items.forEach { it.file.delete() }
                     return@runOnUiThread
                 }
                 if (result.isSuccess) {
                     handleAlbumSuccess(chatId, caption, replyId, selection)
                 } else {
-                    handleAlbumFailure(chat, files, caption, replyId, selection, result.exceptionOrNull()?.message)
+                    handleAlbumFailure(chat, items, caption, replyId, selection, result.exceptionOrNull()?.message)
                 }
             }
         }
@@ -542,6 +558,7 @@ class PickerResultHandlers(
                     "Album scheduled for when online"
                 selection.schedulingState != null -> "Album scheduled"
                 selection.disableNotification -> "Album queued silently"
+                selection.hasSpoiler -> "Spoiler album queued for sending"
                 else -> "Album queued for sending"
             }
         notify(toast, false)
@@ -556,7 +573,7 @@ class PickerResultHandlers(
 
     private fun handleAlbumFailure(
         chat: ChatModel,
-        files: List<File>,
+        items: List<PreparedAlbumItem>,
         caption: String,
         replyId: Long,
         selection: MediaDeliverySelection,
@@ -565,13 +582,13 @@ class PickerResultHandlers(
         val handled =
             paidMessageSendCoordinator?.invoke()?.handleAlbumSendFailure(
                 chat = chat,
-                messageCount = files.size,
+                messageCount = items.size,
                 errorMessage = errMsg,
             ) { retryStarCount ->
-                sendAlbumWithPrice(chat, files, caption, replyId, selection, retryStarCount)
+                sendAlbumWithPrice(chat, items, caption, replyId, selection, retryStarCount)
             } == true
         if (!handled) {
-            files.forEach { it.delete() }
+            items.forEach { it.file.delete() }
             notify(
                 com.teleflip.app.model.UserErrorFormatter.formatCallbackError(errMsg, "Album could not be sent."),
                 true,
@@ -579,6 +596,23 @@ class PickerResultHandlers(
         }
     }
 }
+
+internal fun formatAlbumDeliveryTitle(
+    photoCount: Int,
+    videoCount: Int,
+): String {
+    val parts =
+        buildList {
+            if (photoCount > 0) add(if (photoCount == 1) "1 photo" else "$photoCount photos")
+            if (videoCount > 0) add(if (videoCount == 1) "1 video" else "$videoCount videos")
+        }
+    return if (parts.isEmpty()) "Send Album" else "Send Album (${parts.joinToString(", ")})"
+}
+
+private data class PreparedAlbumItem(
+    val file: File,
+    val isVideo: Boolean,
+)
 
 private class AlbumValidationException(
     val userMessage: String,

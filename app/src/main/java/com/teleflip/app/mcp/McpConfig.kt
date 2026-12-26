@@ -39,8 +39,16 @@ data class McpConfig(
          * - a trailing-dot host (`localhost.`) is the same host in
          *   fully-qualified form: the dot is stripped so it judges
          *   and stores as the plain name
+         * - the scheme's default port (`https` 443, `http` 80) is
+         *   stripped for the same reason; any other port is a real
+         *   choice and is kept
          * - a host label over 63 chars or a host over 253 → null
          *   (DNS can never resolve it)
+         * - an IPv6 zone suffix (`[fd00::1%25eth0]`) → null: the
+         *   zone names an interface on the machine the address
+         *   was copied from, and the client's URL connection
+         *   cannot use it, so it would save and only fail at
+         *   first connect
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -49,11 +57,11 @@ data class McpConfig(
             val uri = parseServerUri(raw) ?: return null
             val scheme = uri.scheme?.lowercase() ?: return null
             val host = uri.host?.lowercase()?.removeSuffix(".") ?: return null
-            if (host.isBlank() || !isResolvableHostShape(host)) return null
+            if (host.isBlank() || '%' in host || !isResolvableHostShape(host)) return null
             if (hasRejectedParts(uri)) return null
             if (scheme == "http" && !isLocalHost(host)) return null
             val normalizedPath = normalizePath(uri.path ?: "") ?: return null
-            val port = if (uri.port == -1) "" else ":${uri.port}"
+            val port = portSuffix(scheme, uri.port)
             // An IPv6 literal needs its brackets in a URL; some
             // URI implementations hand the host back without them.
             val displayHost = if (':' in host && !host.startsWith("[")) "[$host]" else host
@@ -149,6 +157,17 @@ data class McpConfig(
     }
 }
 
+// The ":port" suffix to store, or "" when there is no
+// port to name: none typed, or the scheme's own default
+// (https 443, http 80), which names the same server.
+private fun portSuffix(
+    scheme: String,
+    port: Int,
+): String {
+    val defaultPort = if (scheme == "https") 443 else 80
+    return if (port == -1 || port == defaultPort) "" else ":$port"
+}
+
 // Loopback plus all three RFC 1918 private ranges;
 // 172.16.0.0/12 is only 172.16-172.31 in the second
 // octet, the rest of 172/8 is public.
@@ -182,10 +201,11 @@ private fun isLocalIpv6(host: String): Boolean {
 }
 
 // The eight 16-bit groups of an IPv6 literal, or null
-// when it is not one. A zone suffix (%eth0) names the
-// interface, not the address, so it is set aside for
-// the judgement. An embedded IPv4 tail counts as the
-// last two groups.
+// when it is not one. A zone suffix (%eth0) is rejected
+// by normalizeServerUrl before this runs; setting it
+// aside here keeps the judgement address-only if a
+// zoned host ever reaches it another way. An embedded
+// IPv4 tail counts as the last two groups.
 private fun parseIpv6Groups(host: String): List<Int>? {
     var body = host.substringBefore('%')
     var tail = emptyList<Int>()

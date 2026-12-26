@@ -265,14 +265,20 @@ class MessageSelectionDialogsTest {
         actionsDialog.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
-        // Chat picker should exclude secretChat and groupChat, leaving only personalChat
+        // Batch forward now routes through the multi-select
+        // ChatPickerDialog (ForwardSaveDialogs.showBatchForwardDialog),
+        // not the old category OptionsMenuDialog. It must exclude
+        // secretChat and the source groupChat, leaving only personalChat.
         val chatPicker = ShadowDialog.getLatestDialog() as ChatPickerDialog
         assertEquals(listOf(personalChat.id), chatPicker.visibleChatsForTesting().map { it.id })
 
-        // Filter to Personal category and confirm personalChat
+        // The Personal tab keeps the same single target.
         chatPicker.selectCategory(ForwardTargetCategory.PERSONAL)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(listOf(personalChat.id), chatPicker.visibleChatsForTesting().map { it.id })
+
         chatPicker.toggleChatSelection(personalChat)
+        assertEquals(listOf(personalChat.id), chatPicker.selectedChatsForTesting().map { it.id })
         chatPicker.handleConfirmPress()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
@@ -333,7 +339,11 @@ class MessageSelectionDialogsTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        // Batch forward routes through ChatPickerDialog; only
+        // personalChat is an eligible target here.
         val chatPicker = ShadowDialog.getLatestDialog() as ChatPickerDialog
+        assertEquals(listOf(personalChat.id), chatPicker.visibleChatsForTesting().map { it.id })
         chatPicker.toggleChatSelection(personalChat)
         chatPicker.handleConfirmPress()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()

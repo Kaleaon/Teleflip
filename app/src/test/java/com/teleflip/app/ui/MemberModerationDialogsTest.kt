@@ -166,7 +166,7 @@ class MemberModerationDialogsTest {
         assertEquals("Opening child modal must not invoke parent onBack", 0, backCalled)
 
         // Press Back in duration modal -> returns to editor with toggled draft preserved
-        durationDialog.onBackPressed()
+        durationDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val returnedEditor = ShadowDialog.getLatestDialog() as OptionsMenuDialog
@@ -182,7 +182,7 @@ class MemberModerationDialogsTest {
         assertEquals(toggledLabel, restoredLabel)
 
         // Press Back in editor -> invokes parent onBack
-        returnedEditor.onBackPressed()
+        returnedEditor.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(1, backCalled)
         assertFalse(returnedEditor.isShowing)
@@ -194,7 +194,7 @@ class MemberModerationDialogsTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        dialog.onBackPressed()
+        dialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         assertFalse(dialog.isShowing)
@@ -306,7 +306,7 @@ class MemberModerationDialogsTest {
         assertEquals(toggledLabel, restoredLabel)
 
         // Back in returned editor still reaches parent onBack
-        returnedEditor.onBackPressed()
+        returnedEditor.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(1, backCalled)
         assertFalse(returnedEditor.isShowing)
@@ -333,7 +333,7 @@ class MemberModerationDialogsTest {
         val actionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertTrue(actionsDialog.findViewById<TextView>(R.id.tv_menu_title).text.toString().contains("Alice"))
 
-        actionsDialog.onBackPressed()
+        actionsDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val returnedList = ShadowDialog.getLatestDialog() as OptionsMenuDialog
