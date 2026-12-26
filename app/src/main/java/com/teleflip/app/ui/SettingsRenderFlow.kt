@@ -175,6 +175,7 @@ class SettingsRenderFlow(
                 }
             }
 
+        AccessibilitySemantics.applyButtonRole(layoutProfileCard)
         layoutProfileCard?.setOnClickListener { dialogsA.contactsProfileDialogs().showEditProfileMenu() }
         btnLogout?.setOnClickListener {
             actionsA.showLogoutConfirmation(

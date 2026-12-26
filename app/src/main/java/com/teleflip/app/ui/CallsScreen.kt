@@ -507,8 +507,11 @@ class CallsScreen(
     }
 
     private fun updateTabHighlight() {
+        AccessibilitySemantics.applyTabContainer(binding?.layoutTabs, 2)
         AccessibilitySemantics.applyTabSelection(tabAll, !isOnlyMissedTab)
         AccessibilitySemantics.applyTabSelection(tabMissed, isOnlyMissedTab)
+        AccessibilitySemantics.applyTabRole(tabAll, selected = !isOnlyMissedTab, index = 0)
+        AccessibilitySemantics.applyTabRole(tabMissed, selected = isOnlyMissedTab, index = 1)
     }
 
     private fun loadNextPageIfNeeded() {
