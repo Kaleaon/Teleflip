@@ -552,6 +552,7 @@ class McpJsonRpcTest {
         val respAfter = parseSpeakStreamResponse(ByteArrayInputStream(afterBody.toByteArray(Charsets.UTF_8)), outAfter)
         assertEquals(SpeakStreamResponse.ToolError("synthesis failed\nretry"), respAfter)
         assertEquals(0, outAfter.size())
+        assertUnconfirmedTextBlockNotStreamed()
     }
 
     @Test
@@ -1244,4 +1245,47 @@ private fun assertNonBooleanIsErrorRejected() {
             }
         }
     }
+}
+
+// A content block's text is read before its type is known
+// when text comes first, so a block that never confirms
+// type:"text" (image, missing, or non-string type) streamed
+// its audio ahead of the real text block and the reply read
+// as Audio with both concatenated. Such a reply is a
+// protocol error instead; text before a confirming
+// type:"text" still streams, and an isError reply still
+// reads its error text. Top-level for detekt headroom.
+private fun assertUnconfirmedTextBlockNotStreamed() {
+    val inner = McpJsonRpc.jsonEscape("""{"audio_base64":"UklGRg=="}""")
+    val validBlock = """{"type":"text","text":"$inner"}"""
+    val unconfirmedBlocks =
+        listOf(
+            """{"text":"$inner","type":"image"}""",
+            """{"text":"$inner"}""",
+            """{"type":7,"text":"$inner"}""",
+        )
+    for (block in unconfirmedBlocks) {
+        val body =
+            """{"jsonrpc":"2.0","id":2,"result":{"content":[$block,$validBlock],"isError":false}}"""
+        val response =
+            parseSpeakStreamResponse(
+                ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)),
+                ByteArrayOutputStream(),
+            )
+        assertTrue("Expected ProtocolError for $block, got $response", response is SpeakStreamResponse.ProtocolError)
+    }
+    val confirmedBody =
+        """{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"$inner","type":"text"}],"isError":false}}"""
+    val confirmedOut = ByteArrayOutputStream()
+    val confirmed =
+        parseSpeakStreamResponse(ByteArrayInputStream(confirmedBody.toByteArray(Charsets.UTF_8)), confirmedOut)
+    assertEquals(SpeakStreamResponse.Audio(null, null), confirmed)
+    assertArrayEquals(byteArrayOf(0x52, 0x49, 0x46, 0x46), confirmedOut.toByteArray())
+    val errorBody =
+        """{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":""" +
+            """[{"text":"boom","type":"image"},{"type":"text","text":"real error"}]}}"""
+    val errorOut = ByteArrayOutputStream()
+    val error = parseSpeakStreamResponse(ByteArrayInputStream(errorBody.toByteArray(Charsets.UTF_8)), errorOut)
+    assertEquals(SpeakStreamResponse.ToolError("real error"), error)
+    assertEquals(0, errorOut.size())
 }

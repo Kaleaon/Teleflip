@@ -347,6 +347,7 @@ private class ResultScanState {
     var durationSeconds: Double? = null
     var errorText: String? = null
     var innerError: ToolResultProtocolException? = null
+    var unconfirmedTextStreamed: Boolean = false
 }
 
 private class SpeakEnvelopeParser(
@@ -569,6 +570,16 @@ private class SpeakEnvelopeParser(
         if (!state.foundTextBlock) return SpeakStreamResponse.ProtocolError("Tool result has no text block")
         if (!state.foundTextField) return SpeakStreamResponse.ProtocolError("Tool result text block has no text")
         if (state.isError) return SpeakStreamResponse.ToolError(state.errorText)
+        // Audio from a block that never confirmed type:"text"
+        // is already in the output ahead of the real block's,
+        // so the reply cannot read as Audio; a protocol error
+        // makes the caller discard the whole output. An
+        // isError reply above is unaffected: its text was
+        // drained as error text, never streamed as audio
+        // ahead of a success.
+        if (state.unconfirmedTextStreamed) {
+            return SpeakStreamResponse.ProtocolError("Tool result content block is not a text block")
+        }
         val innerError = state.innerError
         if (innerError != null) return SpeakStreamResponse.ProtocolError(innerError.message ?: "Bad tool result from server")
         return SpeakStreamResponse.Audio(state.mimeType, state.durationSeconds)
@@ -595,6 +606,7 @@ private class SpeakEnvelopeParser(
         consume('{')
         var blockType: String? = null
         var sawTextInBlock = false
+        var textReadUnconfirmed = false
         // A repeated member inside a content block is not a
         // block, mirroring parseResponse's duplicate-member
         // rejection (and the result/error-object guards above):
@@ -617,6 +629,15 @@ private class SpeakEnvelopeParser(
                 key == "type" && source.peek() == '"'.code -> blockType = readSmallString().text
                 key == "text" && source.peek() == '"'.code && (blockType == null || blockType == "text") -> {
                     sawTextInBlock = true
+                    // Text ahead of the type member streams
+                    // before the block is known to be a text
+                    // block; remember that, so a block that
+                    // never confirms type:"text" (image,
+                    // missing, or non-string type) cannot
+                    // prepend its audio to the real block's
+                    // and still read as Audio. Text before a
+                    // confirming type:"text" is unaffected.
+                    if (blockType == null) textReadUnconfirmed = true
                     readSpeakTextValue(state)
                 }
                 else -> skipValue(4)
@@ -625,6 +646,8 @@ private class SpeakEnvelopeParser(
         if (blockType == "text") {
             state.foundTextBlock = true
             state.foundTextField = sawTextInBlock
+        } else if (textReadUnconfirmed) {
+            state.unconfirmedTextStreamed = true
         }
     }
 
