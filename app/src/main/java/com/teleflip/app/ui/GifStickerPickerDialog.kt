@@ -29,6 +29,35 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 private const val PICKER_THUMB_SIZE_DP = 48
+private const val GRID_COLUMNS = 3
+
+private val REACTION_GIFS =
+    listOf(
+        "🎉 Party / Celebration",
+        "👋 Hello / Wave",
+        "👏 Applause / Bravo",
+        "🤣 Laughing Out Loud",
+        "👍 Thumbs Up",
+        "🔥 Fire / Awesome",
+        "💃 Dance / Groove",
+        "🤝 Deal / Handshake",
+    )
+
+private val POPULAR_STICKERS =
+    listOf(
+        "👍" to "Thumbs Up",
+        "❤️" to "Red Heart",
+        "😂" to "Laughing",
+        "🔥" to "Fire",
+        "🎉" to "Celebrate",
+        "🙏" to "Thank You",
+        "😎" to "Cool",
+        "🚀" to "Rocket",
+        "👏" to "Applause",
+        "💯" to "100",
+        "🤔" to "Thinking",
+        "😢" to "Crying",
+    )
 
 data class PickerItem(
     val id: String,
@@ -82,6 +111,8 @@ class GifStickerPickerDialog(
         get() = packs.getOrNull(currentPackIndex)
 
     private var adapter: PickerGridAdapter? = null
+    private var lastFocusedPosition: Int = RecyclerView.NO_POSITION
+    private var activeSearchDialog: KeypadTextDialog? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val activePickerDownloadIds = ConcurrentHashMap.newKeySet<Int>()
     private val currentPackFileIds = ConcurrentHashMap.newKeySet<Int>()
@@ -104,38 +135,6 @@ class GifStickerPickerDialog(
         }
     }
 
-    companion object {
-        private const val GRID_COLUMNS = 3
-
-        private val REACTION_GIFS =
-            listOf(
-                "🎉 Party / Celebration",
-                "👋 Hello / Wave",
-                "👏 Applause / Bravo",
-                "🤣 Laughing Out Loud",
-                "👍 Thumbs Up",
-                "🔥 Fire / Awesome",
-                "💃 Dance / Groove",
-                "🤝 Deal / Handshake",
-            )
-
-        private val POPULAR_STICKERS =
-            listOf(
-                "👍" to "Thumbs Up",
-                "❤️" to "Red Heart",
-                "😂" to "Laughing",
-                "🔥" to "Fire",
-                "🎉" to "Celebrate",
-                "🙏" to "Thank You",
-                "😎" to "Cool",
-                "🚀" to "Rocket",
-                "👏" to "Applause",
-                "💯" to "100",
-                "🤔" to "Thinking",
-                "😢" to "Crying",
-            )
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_gif_sticker_picker)
@@ -155,7 +154,10 @@ class GifStickerPickerDialog(
         adapter =
             PickerGridAdapter(
                 onItemClick = { item -> activateItem(item) },
-                onItemFocused = { item -> updateSoftkeys(item) },
+                onItemFocused = { position, item ->
+                    lastFocusedPosition = position
+                    updateSoftkeys(item)
+                },
                 onItemBound = { position -> requestVisibleThumbnails(position) },
             )
         rv?.adapter = adapter
@@ -171,47 +173,21 @@ class GifStickerPickerDialog(
         registerFileUpdateListener()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            restoreGridFocus()
+        }
+    }
+
     private fun buildInitialPacks() {
         packs.clear()
-
-        // 1. Saved GIFs Pack
-        val savedGifItems = telegramManager.getLocalSavedGifs().mapIndexed { idx, gif -> gif.toSavedGifPickerItem(idx) }
-        packs.add(PickerPack("Saved GIFs", isGif = true, items = savedGifItems, kind = PickerPackKind.SAVED_GIFS))
-
-        // 2. Popular Reaction GIFs Pack
-        val reactionItems =
-            REACTION_GIFS.mapIndexed { idx, title ->
-                PickerItem(
-                    id = "reaction_gif_$idx",
-                    title = title,
-                    isGif = true,
-                )
-            }
-        packs.add(PickerPack("Reaction GIFs", isGif = true, items = reactionItems, kind = PickerPackKind.BUILTIN))
-
-        // 3. Saved Stickers Pack
-        val savedStickerItems = telegramManager.getLocalSavedStickers().mapIndexed { idx, st -> st.toSavedStickerPickerItem(idx) }
-        packs.add(PickerPack("Saved Stickers", isGif = false, items = savedStickerItems, kind = PickerPackKind.SAVED_STICKERS))
-
-        // 4. Popular Emoji Stickers Pack
-        val popularStickerItems =
-            POPULAR_STICKERS.mapIndexed { idx, (emoji, name) ->
-                PickerItem(
-                    id = "popular_sticker_$idx",
-                    title = "$emoji $name",
-                    emoji = emoji,
-                    isGif = false,
-                )
-            }
-        packs.add(PickerPack("Popular Stickers", isGif = false, items = popularStickerItems, kind = PickerPackKind.BUILTIN))
-
-        // Select initial pack index based on whether opened as GIF or Sticker
+        packs.addAll(buildInitialPickerPacks(telegramManager))
         currentPackIndex =
             if (initialIsGif) {
                 0
             } else {
-                val stickerIndex = packs.indexOfFirst { !it.isGif }
-                if (stickerIndex >= 0) stickerIndex else 0
+                packs.indexOfFirst { !it.isGif }.takeIf { it >= 0 } ?: 0
             }
     }
 
@@ -327,12 +303,22 @@ class GifStickerPickerDialog(
 
     /** '*' opens keyword search for whichever kind of pack is showing. */
     private fun openSearch() {
+        if (activeSearchDialog?.isShowing == true) return
         val isGif = currentPack?.isGif ?: initialIsGif
-        KeypadTextDialog(
-            context = context,
-            title = if (isGif) "Search GIFs" else "Search stickers",
-            submitLabel = "Search",
-        ) { raw -> performSearch(raw, isGif) }.show()
+        val dialog =
+            KeypadTextDialog(
+                context = context,
+                title = if (isGif) "Search GIFs" else "Search stickers",
+                submitLabel = "Search",
+            ) { raw -> performSearch(raw, isGif) }
+        activeSearchDialog = dialog
+        dialog.setOnDismissListener {
+            if (activeSearchDialog == dialog) {
+                activeSearchDialog = null
+            }
+            restoreGridFocus()
+        }
+        dialog.show()
     }
 
     internal fun performSearch(
@@ -356,36 +342,12 @@ class GifStickerPickerDialog(
         if (isGif) {
             telegramManager.searchInlineGifsOutcome(query, chat.id) { outcome ->
                 if (!isShowing || generation != searchGeneration) return@searchInlineGifsOutcome
-                when (outcome) {
-                    is ListLoadOutcome.Success -> {
-                        val items = mapGifSearchItems(outcome.data)
-                        showSearchPack(searchPack(isGif = true, query = query, items = items))
-                    }
-                    is ListLoadOutcome.StaleWithError -> {
-                        val items = mapGifSearchItems(outcome.data)
-                        showSearchPack(searchPack(isGif = true, query = query, items = items, error = outcome.error))
-                    }
-                    is ListLoadOutcome.Failure -> {
-                        showSearchPack(searchPack(isGif = true, query = query, items = emptyList(), error = outcome.error))
-                    }
-                }
+                showSearchPack(outcomeToSearchPack(isGif = true, query = query, outcome = outcome, mapItems = ::mapGifSearchItems))
             }
         } else {
             telegramManager.searchStickersOutcome(query) { outcome ->
                 if (!isShowing || generation != searchGeneration) return@searchStickersOutcome
-                when (outcome) {
-                    is ListLoadOutcome.Success -> {
-                        val items = mapStickerSearchItems(outcome.data)
-                        showSearchPack(searchPack(isGif = false, query = query, items = items))
-                    }
-                    is ListLoadOutcome.StaleWithError -> {
-                        val items = mapStickerSearchItems(outcome.data)
-                        showSearchPack(searchPack(isGif = false, query = query, items = items, error = outcome.error))
-                    }
-                    is ListLoadOutcome.Failure -> {
-                        showSearchPack(searchPack(isGif = false, query = query, items = emptyList(), error = outcome.error))
-                    }
-                }
+                showSearchPack(outcomeToSearchPack(isGif = false, query = query, outcome = outcome, mapItems = ::mapStickerSearchItems))
             }
         }
     }
@@ -427,6 +389,7 @@ class GifStickerPickerDialog(
         updatePackTitle()
         findViewById<TextView>(R.id.tv_picker_pack_name)?.text = pack.title
         if (pack.items.isEmpty()) {
+            lastFocusedPosition = RecyclerView.NO_POSITION
             currentPackFileIds.clear()
             adapter?.submitItems(emptyList())
             val errorReason = if (pack.isSearching) null else resolveActivePackError(pack, installedStickersError)
@@ -452,10 +415,14 @@ class GifStickerPickerDialog(
         emptyView?.visibility = View.GONE
         findViewById<View>(R.id.layout_picker_error)?.visibility = View.GONE
         adapter?.submitItems(items)
+        lastFocusedPosition = if (targetPosition in items.indices) targetPosition else RecyclerView.NO_POSITION
         updateSoftkeys(items.getOrNull(targetPosition))
         rv?.scrollToPosition(targetPosition)
         rv?.post {
-            rv.findViewHolderForAdapterPosition(targetPosition)?.itemView?.requestFocus()
+            val activeItems = currentPack?.items
+            if (isShowing && activeItems != null && targetPosition in activeItems.indices) {
+                rv.findViewHolderForAdapterPosition(targetPosition)?.itemView?.requestFocus()
+            }
         }
     }
 
@@ -551,7 +518,7 @@ class GifStickerPickerDialog(
                 onNextPack = { nextPack() },
                 onSearch = { openSearch() },
                 onUninstallPack = {
-                    showUninstallPackConfirm(context, pack, telegramManager, mainHandler) { success, message ->
+                    showUninstallPackConfirm(context, pack, telegramManager, mainHandler, onDismiss = { restoreGridFocus() }) { success, message ->
                         if (!isShowing) return@showUninstallPackConfirm
                         if (success) {
                             val idx = packs.indexOfFirst { it.kind == PickerPackKind.INSTALLED_STICKER_SET && it.setId == pack.setId }
@@ -566,7 +533,7 @@ class GifStickerPickerDialog(
                     }
                 },
                 onRemoveSavedItem = { item ->
-                    showRemoveSavedItemConfirm(context, pack, item, telegramManager, mainHandler) { message ->
+                    showRemoveSavedItemConfirm(context, pack, item, telegramManager, mainHandler, onDismiss = { restoreGridFocus() }) { message ->
                         if (!isShowing) return@showRemoveSavedItemConfirm
                         val packIdx = packs.indexOfFirst { it.kind == pack.kind }
                         if (packIdx >= 0) {
@@ -586,20 +553,48 @@ class GifStickerPickerDialog(
                     }
                 },
             )
-        OptionsMenuDialog(context, pack.title, options).show()
+        OptionsMenuDialog(context, pack.title, options).apply {
+            setOnDismissListener { restoreGridFocus() }
+            show()
+        }
     }
 
     private fun focusedAdapterPosition(pack: PickerPack): Int {
         if (pack.items.isEmpty()) return RecyclerView.NO_POSITION
         val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
         val focused = rv?.findFocus()
-        val pos =
+        val livePos =
             if (rv != null && focused != null) {
                 rv.findContainingViewHolder(focused)?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
             } else {
                 RecyclerView.NO_POSITION
             }
-        return if (pos in pack.items.indices) pos else 0
+        return when {
+            livePos in pack.items.indices -> {
+                lastFocusedPosition = livePos
+                livePos
+            }
+            lastFocusedPosition in pack.items.indices -> lastFocusedPosition
+            else -> 0
+        }
+    }
+
+    private fun restoreGridFocus(targetPos: Int = lastFocusedPosition) {
+        val items = currentPack?.items ?: return
+        if (!isShowing || activeSearchDialog?.isShowing == true || targetPos !in items.indices) return
+        val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
+        val livePos =
+            rv?.findFocus()?.let { rv.findContainingViewHolder(it)?.bindingAdapterPosition }
+                ?: RecyclerView.NO_POSITION
+        if (rv != null && livePos != targetPos) {
+            rv.scrollToPosition(targetPos)
+            rv.post {
+                val activeItems = currentPack?.items
+                if (isShowing && activeItems != null && targetPos in activeItems.indices) {
+                    rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+                }
+            }
+        }
     }
 
     private fun focusedItem(): PickerItem? {
@@ -630,7 +625,10 @@ class GifStickerPickerDialog(
             title = item.title,
             filePath = path,
             onSend = { sendItem(item) },
-        ).show()
+        ).apply {
+            setOnDismissListener { restoreGridFocus() }
+            show()
+        }
     }
 
     private fun sendItem(item: PickerItem) {
@@ -688,15 +686,15 @@ class GifStickerPickerDialog(
 
         return when (keyCode) {
             KeyEvent.KEYCODE_0 -> {
-                nextPack()
+                if (event.repeatCount == 0) nextPack()
                 true
             }
             KeyEvent.KEYCODE_POUND -> {
-                prevPack()
+                if (event.repeatCount == 0) prevPack()
                 true
             }
             KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_SEARCH -> {
-                openSearch()
+                if (event.repeatCount == 0) openSearch()
                 true
             }
             else -> super.onKeyDown(keyCode, event)
@@ -704,6 +702,8 @@ class GifStickerPickerDialog(
     }
 
     override fun onStop() {
+        activeSearchDialog = null
+        lastFocusedPosition = RecyclerView.NO_POSITION
         cancelPickerDownloads()
         unregisterFileUpdateListener()
         currentPackFileIds.clear()
@@ -719,11 +719,49 @@ class GifStickerPickerDialog(
         packs.clear()
         super.onStop()
     }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
 }
+
+private fun buildInitialPickerPacks(telegramManager: TelegramManager): List<PickerPack> {
+    val savedGifItems = telegramManager.getLocalSavedGifs().mapIndexed { idx, gif -> gif.toSavedGifPickerItem(idx) }
+    val reactionItems =
+        REACTION_GIFS.mapIndexed { idx, title ->
+            PickerItem(
+                id = "reaction_gif_$idx",
+                title = title,
+                isGif = true,
+            )
+        }
+    val savedStickerItems = telegramManager.getLocalSavedStickers().mapIndexed { idx, st -> st.toSavedStickerPickerItem(idx) }
+    val popularStickerItems =
+        POPULAR_STICKERS.mapIndexed { idx, (emoji, name) ->
+            PickerItem(
+                id = "popular_sticker_$idx",
+                title = "$emoji $name",
+                emoji = emoji,
+                isGif = false,
+            )
+        }
+    return listOf(
+        PickerPack("Saved GIFs", isGif = true, items = savedGifItems, kind = PickerPackKind.SAVED_GIFS),
+        PickerPack("Reaction GIFs", isGif = true, items = reactionItems, kind = PickerPackKind.BUILTIN),
+        PickerPack("Saved Stickers", isGif = false, items = savedStickerItems, kind = PickerPackKind.SAVED_STICKERS),
+        PickerPack("Popular Stickers", isGif = false, items = popularStickerItems, kind = PickerPackKind.BUILTIN),
+    )
+}
+
+private fun <T> outcomeToSearchPack(
+    isGif: Boolean,
+    query: String,
+    outcome: ListLoadOutcome<List<T>>,
+    mapItems: (List<T>) -> List<PickerItem>,
+): PickerPack =
+    when (outcome) {
+        is ListLoadOutcome.Success -> searchPack(isGif = isGif, query = query, items = mapItems(outcome.data))
+        is ListLoadOutcome.StaleWithError ->
+            searchPack(isGif = isGif, query = query, items = mapItems(outcome.data), error = outcome.error)
+        is ListLoadOutcome.Failure ->
+            searchPack(isGif = isGif, query = query, items = emptyList(), error = outcome.error)
+    }
 
 private fun PickerItem.withFilePath(newFilePath: String): PickerItem =
     copy(
@@ -809,7 +847,7 @@ private fun renderPickerEmptyOrErrorState(
 
 private class PickerGridAdapter(
     private val onItemClick: (PickerItem) -> Unit,
-    private val onItemFocused: (PickerItem) -> Unit,
+    private val onItemFocused: (Int, PickerItem) -> Unit,
     private val onItemBound: (Int) -> Unit,
 ) : RecyclerView.Adapter<PickerGridAdapter.PickerViewHolder>() {
     private val items = mutableListOf<PickerItem>()
@@ -878,7 +916,7 @@ private class PickerGridAdapter(
     class PickerViewHolder(
         itemView: View,
         private val onItemClick: (PickerItem) -> Unit,
-        private val onItemFocused: (PickerItem) -> Unit,
+        private val onItemFocused: (Int, PickerItem) -> Unit,
     ) : RecyclerView.ViewHolder(itemView) {
         private val ivThumb: ImageView = itemView.findViewById(R.id.iv_picker_thumb)
         private val tvEmoji: TextView = itemView.findViewById(R.id.tv_picker_emoji)
@@ -891,7 +929,11 @@ private class PickerGridAdapter(
             }
             itemView.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
-                    boundItem?.let(onItemFocused)
+                    val pos = bindingAdapterPosition
+                    val item = boundItem
+                    if (pos != RecyclerView.NO_POSITION && item != null) {
+                        onItemFocused(pos, item)
+                    }
                 }
             }
         }
@@ -1014,6 +1056,7 @@ private fun showUninstallPackConfirm(
     pack: PickerPack,
     telegramManager: TelegramManager,
     mainHandler: Handler,
+    onDismiss: () -> Unit = {},
     onDone: (Boolean, String) -> Unit,
 ) {
     val label = pack.title.removePrefix("📦 ").trim().ifBlank { "this pack" }
@@ -1033,7 +1076,10 @@ private fun showUninstallPackConfirm(
                 }
             },
         ),
-    ).show()
+    ).apply {
+        setOnDismissListener { onDismiss() }
+        show()
+    }
 }
 
 private fun showRemoveSavedItemConfirm(
@@ -1042,6 +1088,7 @@ private fun showRemoveSavedItemConfirm(
     item: PickerItem,
     telegramManager: TelegramManager,
     mainHandler: Handler,
+    onDismiss: () -> Unit = {},
     onDone: (String) -> Unit,
 ) {
     val isGif = pack.kind == PickerPackKind.SAVED_GIFS
@@ -1063,7 +1110,10 @@ private fun showRemoveSavedItemConfirm(
                 }
             },
         ),
-    ).show()
+    ).apply {
+        setOnDismissListener { onDismiss() }
+        show()
+    }
 }
 
 private fun showDialogStatus(

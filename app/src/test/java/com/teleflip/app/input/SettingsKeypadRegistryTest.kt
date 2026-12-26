@@ -3,6 +3,7 @@ package com.teleflip.app.input
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.ViewStub
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
@@ -10,6 +11,7 @@ import com.teleflip.app.R
 import com.teleflip.app.ui.LabeledInputView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -35,10 +37,15 @@ class SettingsKeypadRegistryTest {
 
         val tvMode = view.findViewById<TextView>(R.id.tv_settings_input_mode)
         assertNotNull("tv_settings_input_mode should exist in view_settings.xml", tvMode)
+        assertNull("liv_api_id should be deferred behind ViewStub before Developer inflation", view.findViewById<LabeledInputView>(R.id.liv_api_id))
+        val devStub = view.findViewById<ViewStub>(R.id.stub_settings_cat_developer)
+        assertNotNull("stub_settings_cat_developer should exist in view_settings.xml", devStub)
+        devStub.inflate()
+
         val etId = view.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
-        assertNotNull("liv_api_id should exist in view_settings.xml", etId)
+        assertNotNull("liv_api_id should exist after inflating stub_settings_cat_developer", etId)
         val etHash = view.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
-        assertNotNull("liv_api_hash should exist in view_settings.xml", etHash)
+        assertNotNull("liv_api_hash should exist after inflating stub_settings_cat_developer", etHash)
     }
 
     @Test

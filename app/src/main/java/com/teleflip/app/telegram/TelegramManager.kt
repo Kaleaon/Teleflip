@@ -17,6 +17,7 @@ import com.teleflip.app.model.ActiveCall
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.CallAudioRoute
+import com.teleflip.app.model.ChatAdminPinRights
 import com.teleflip.app.model.ChatEventLogPolicy
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatListTarget
@@ -45,6 +46,8 @@ import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PaidReactorSummary
+import com.teleflip.app.model.PinnedBannerPolicy
+import com.teleflip.app.model.PinnedMessagePreview
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
@@ -442,6 +445,9 @@ class TelegramManager(
         BoundedCache<Long, Boolean>(FORUM_TOPICS_CACHE_LIMIT)
     private val forumDeleteRightsCache =
         BoundedCache<Long, Boolean>(FORUM_TOPICS_CACHE_LIMIT)
+    private val pinnedPreviewCache = PinnedPreviewCache()
+    private val chatAdminPinRightsCache =
+        BoundedCache<Long, ChatAdminPinRights>(USER_SIDE_CACHE_LIMIT)
 
     // Message effects (B13): effectId -> (emoji, isPremium), resolved
     // via GetMessageEffect; pending guards duplicate lookups.
@@ -966,7 +972,11 @@ class TelegramManager(
                 _paidMessageSendError.value = null
             },
             clearRequestedReplyPreviews = { messageAppendFlow.clearRequestedReplyPreviews() },
-            clearPinnedSeedRequested = { messageLoadFlow.clearPinnedSeedRequested() },
+            clearPinnedSeedRequested = {
+                messageLoadFlow.clearPinnedSeedRequested()
+                pinnedPreviewCache.clearAll()
+                chatAdminPinRightsCache.clear()
+            },
             clearPendingSenderRefs = { messageLoadFlow.clearPendingSenderRefs() },
             resetChatCacheSavedState = { chatCacheFlow.resetSavedState() },
             clearSavedMessages = { savedMessagesFlow.clear() },
@@ -1341,6 +1351,41 @@ class TelegramManager(
         onResult,
     )
 
+    fun unpinAllMessages(
+        chatId: Long,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) = pinFlow.unpinAllMessages(chatId, onResult)
+
+    fun getPinnedMessagePreview(
+        chatId: Long,
+        messageId: Long,
+    ): PinnedMessagePreview? = pinnedPreviewCache.get(chatId, messageId)
+
+    fun getChatSnapshot(chatId: Long): ChatModel? = synchronized(chatMap) { chatMap[chatId] }
+
+    fun canUnpinAllMessages(chat: ChatModel): Boolean =
+        PinnedBannerPolicy.canUnpinAll(
+            chat = chat,
+            isSavedMessages = isSavedMessagesChat(chat.id),
+            adminRights = chatAdminPinRightsCache[chat.id],
+        )
+
+    @androidx.annotation.VisibleForTesting
+    internal fun putPinnedMessagePreviewForTesting(
+        chatId: Long,
+        preview: PinnedMessagePreview,
+    ) {
+        pinnedPreviewCache.put(chatId, preview)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setChatAdminPinRightsForTesting(
+        chatId: Long,
+        rights: ChatAdminPinRights,
+    ) {
+        chatAdminPinRightsCache[chatId] = rights
+    }
+
     fun markChatAsRead(chatId: Long) = chatOpsFlow.markChatAsRead(chatId)
 
     fun markChatsAsRead(chatIds: Collection<Long>): Int = chatOpsFlow.markChatsAsRead(chatIds)
@@ -1388,6 +1433,7 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendPhoto(
         chatId,
         filePath,
@@ -1398,6 +1444,7 @@ class TelegramManager(
         replyToMessageId,
         isViewOnce,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     fun sendDocument(
@@ -1699,6 +1746,7 @@ class TelegramManager(
         replyToMessageId: Long = 0L,
         isViewOnce: Boolean = false,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendVideo(
         chatId,
         filePath,
@@ -1710,6 +1758,7 @@ class TelegramManager(
         replyToMessageId,
         isViewOnce,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     @Suppress("LongParameterList")
@@ -1722,6 +1771,7 @@ class TelegramManager(
         hasSpoiler: Boolean = false,
         replyToMessageId: Long = 0L,
         paidMessageStarCount: Long = 0L,
+        showCaptionAboveMedia: Boolean = false,
     ) = mediaSendFlow.sendAnimation(
         chatId,
         filePath,
@@ -1731,6 +1781,7 @@ class TelegramManager(
         hasSpoiler,
         replyToMessageId,
         paidMessageStarCount,
+        showCaptionAboveMedia,
     )
 
     @Suppress("LongParameterList")
@@ -3025,6 +3076,8 @@ class TelegramManager(
             pollMessageIds.clear()
             synchronized(pollTargetsByPollId) { pollTargetsByPollId.clear() }
             messageLoadFlow.clearPinnedSeedRequested()
+            pinnedPreviewCache.clearAll()
+            chatAdminPinRightsCache.clear()
             messageAppendFlow.clearRequestedReplyPreviews()
             lastProgressEmittedAtMs.clear()
             lastProgressEmittedPercent.clear()
@@ -3536,6 +3589,18 @@ class TelegramManager(
         onResult: (CallLogPage?, String?) -> Unit,
     ) = callLogFlow.searchCallMessages(offset, limit, onlyMissed, onResult)
 
+    fun deleteCallMessage(
+        chatId: Long,
+        messageId: Long,
+        revoke: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = callLogFlow.deleteCallMessage(chatId, messageId, revoke, onResult)
+
+    fun deleteAllCallMessages(
+        revoke: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = callLogFlow.deleteAllCallMessages(revoke, onResult)
+
     private val callLogFlow: CallLogFlow by lazy {
         CallLogFlow(
             scope = scope,
@@ -3842,6 +3907,15 @@ class TelegramManager(
                 savedMessagesFlow.updateScopedMessageReactions(msgId, reactions, canGetAdded)
             },
             removeSavedMessagesDeleted = { deletedIds -> savedMessagesFlow.removeDeletedScopedMessages(deletedIds) },
+            onMessagePinPreviewSync = { chatId, messageId, isPinned ->
+                if (isPinned) {
+                    _messages.value[chatId]
+                        ?.find { it.id == messageId }
+                        ?.let { pinnedPreviewCache.put(chatId, PinnedBannerPolicy.previewFromMessage(it)) }
+                } else {
+                    pinnedPreviewCache.remove(chatId, messageId)
+                }
+            },
         )
     }
 
@@ -4523,6 +4597,7 @@ class TelegramManager(
             onMessagesLoaded = { chatId, topicId ->
                 messageLoadFlow.markMessagesLoaded(chatId, topicId)
             },
+            pinnedPreviewCache = pinnedPreviewCache,
         )
     }
 
@@ -4699,6 +4774,9 @@ class TelegramManager(
                 tag = tag,
                 openChatId = { openChatId },
                 currentUserId = { _currentUser.value?.userId },
+                onChatAdminPinRights = { chatId, rights ->
+                    chatAdminPinRightsCache[chatId] = rights
+                },
             )
         }
 
@@ -4817,6 +4895,8 @@ class TelegramManager(
             onMessagesResult = { chatId, topicId, msgs ->
                 messageListFlow.handleMessagesList(msgs, requestedChatId = chatId, requestedTopicId = topicId)
             },
+            pinnedPreviewCache = pinnedPreviewCache,
+            extractMessageText = { msg -> extractMessageTextForMessage(msg) },
         )
     }
 
@@ -5102,6 +5182,7 @@ class TelegramManager(
                 chatListFlushFlow.mutateChat(chatId, needsSort = needsSort, transform = transform)
             },
             reportOperationError = { message -> reportOperationError(message) },
+            pinnedPreviewCache = pinnedPreviewCache,
         )
     }
 

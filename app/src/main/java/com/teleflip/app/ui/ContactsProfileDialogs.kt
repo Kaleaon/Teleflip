@@ -122,7 +122,12 @@ class ContactsProfileDialogs(
                     confirmDeleteContact(contact, displayName)
                 },
             )
-        OptionsMenuDialog(activity, "👤 $displayName", actions).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "👤 $displayName",
+            options = actions,
+            onCancel = { showContactsMenu() },
+        ).show()
     }
 
     private fun showEditContactDialog(contact: com.teleflip.app.model.ContactModel) {
@@ -476,6 +481,7 @@ class ContactsProfileDialogs(
                 val prefix = if (days == currentTtlDays) "✓ " else ""
                 MenuOption(idx + 1, "$prefix$label") {
                     telegramManager.setInactiveSessionTtl(days) { ok, err ->
+                        if (activity.isFinishing || activity.isDestroyed) return@setInactiveSessionTtl
                         if (ok) {
                             notify("Auto-terminate set to $label", false)
                             showActiveSessionsMenu()
@@ -485,7 +491,12 @@ class ContactsProfileDialogs(
                     }
                 }
             }
-        OptionsMenuDialog(activity, "⏳ Auto-Terminate Inactive", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "⏳ Auto-Terminate Inactive",
+            options = options,
+            onCancel = { showActiveSessionsMenu() },
+        ).show()
     }
 
     fun startLinkDesktopDeviceFlow() {

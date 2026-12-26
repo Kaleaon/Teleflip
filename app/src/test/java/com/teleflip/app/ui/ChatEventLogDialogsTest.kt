@@ -522,7 +522,7 @@ class ChatEventLogDialogsTest {
         val options = extractOptions(logDialog)
         options.last().action.invoke()
         assertEquals(2, pendingCallbacks.size)
-        logDialog.onBackPressed()
+        logDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
 
         assertNull(readField(dialogs, "activeChat"))

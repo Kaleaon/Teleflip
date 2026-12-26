@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.view.KeyEvent
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
@@ -165,18 +166,19 @@ class ChatListOptionsMenuRestructureTest {
         assertNotNull(thisChatDialog)
         assertEquals("This Chat: Mom", thisChatDialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
         val chatOptions = extractMenuOptions(thisChatDialog)
-        assertEquals(8, chatOptions.size)
-        assertEquals("ℹ️ Chat Details", chatOptions[0].title)
-        assertTrue(chatOptions[1].title.contains("Pin Mom"))
-        assertTrue(chatOptions[2].title.contains("Mute Notifications"))
-        assertEquals("✓✓ Mark Mom Read", chatOptions[3].title)
-        assertTrue(chatOptions[4].title.contains("Archive Mom"))
-        assertTrue(chatOptions[5].title.contains("Assign Mom to Folder"))
-        assertTrue(chatOptions[6].title.contains("Delete"))
-        assertEquals("⚙️ More Chat Settings ▸", chatOptions[7].title)
+        assertEquals(9, chatOptions.size)
+        assertEquals("👁 Preview Chat (*)", chatOptions[0].title)
+        assertEquals("ℹ️ Chat Details", chatOptions[1].title)
+        assertTrue(chatOptions[2].title.contains("Pin Mom"))
+        assertTrue(chatOptions[3].title.contains("Mute Notifications"))
+        assertEquals("✓✓ Mark Mom Read", chatOptions[4].title)
+        assertTrue(chatOptions[5].title.contains("Archive Mom"))
+        assertTrue(chatOptions[6].title.contains("Assign Mom to Folder"))
+        assertTrue(chatOptions[7].title.contains("Delete"))
+        assertEquals("⚙️ More Chat Settings ▸", chatOptions[8].title)
 
-        // Open More Chat Settings (slot 8)
-        thisChatDialog.onKeyDown(KeyEvent.KEYCODE_8, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8))
+        // Open More Chat Settings (slot 9)
+        thisChatDialog.onKeyDown(KeyEvent.KEYCODE_9, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9))
         ShadowLooper.idleMainLooper()
         val moreSettingsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertNotNull(moreSettingsDialog)
@@ -188,13 +190,13 @@ class ChatListOptionsMenuRestructureTest {
         assertEquals("📥 Export Chat History", moreSettingsOptions[2].title)
 
         // Back from More Chat Settings returns to This Chat: Mom
-        moreSettingsDialog.onBackPressed()
+        moreSettingsDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedThisChat = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertEquals("This Chat: Mom", returnedThisChat?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
 
         // Back from This Chat: Mom returns to Chat Options
-        returnedThisChat!!.onBackPressed()
+        returnedThisChat!!.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedRoot = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertEquals("Chat Options", returnedRoot?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
@@ -212,7 +214,7 @@ class ChatListOptionsMenuRestructureTest {
         )
         ShadowLooper.idleMainLooper()
         val markedDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals("✓✓ Clear unread mark", extractMenuOptions(markedDialog)[3].title)
+        assertEquals("✓✓ Clear unread mark", extractMenuOptions(markedDialog)[4].title)
         markedDialog.dismiss()
 
         activity.telegramManager.setChatsForTesting(listOf(sampleChat(id = 1L, title = "Mom", unreadCount = 0, isMarkedUnread = false)))
@@ -229,7 +231,7 @@ class ChatListOptionsMenuRestructureTest {
         )
         ShadowLooper.idleMainLooper()
         val readDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals("Mark as unread", extractMenuOptions(readDialog)[3].title)
+        assertEquals("Mark as unread", extractMenuOptions(readDialog)[4].title)
         readDialog.dismiss()
     }
 
@@ -256,7 +258,7 @@ class ChatListOptionsMenuRestructureTest {
         assertTrue(options.any { it.title.contains("Refresh Chats") })
         assertTrue(options.any { it.title.contains("Reconnect") })
 
-        moreToolsDialog.onBackPressed()
+        moreToolsDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         val returnedRoot = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertEquals("Chat Options", returnedRoot?.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
@@ -270,7 +272,9 @@ class ChatListOptionsMenuRestructureTest {
         activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0, 0))
         ShadowLooper.idleMainLooper()
 
-        // 1. Speech Server -> MCP Speech Test opens McpTestDialog
+        // 1. Developer & API -> Speech Server -> MCP Speech Test opens McpTestDialog
+        activity.findViewById<View>(R.id.row_settings_cat_developer).performClick()
+        ShadowLooper.idleMainLooper()
         activity.findViewById<Button>(R.id.btn_mcp_settings).performClick()
         ShadowLooper.idleMainLooper()
         val mcpSettings = ShadowDialog.getLatestDialog() as? McpSettingsDialog
@@ -280,9 +284,14 @@ class ChatListOptionsMenuRestructureTest {
         val mcpTest = ShadowDialog.getLatestDialog() as? McpTestDialog
         assertNotNull("Expected McpTestDialog to open from McpSettingsDialog", mcpTest)
         mcpTest!!.dismiss()
+        if (mcpSettings.isShowing) mcpSettings.dismiss()
         ShadowLooper.idleMainLooper()
 
-        // 2. Help & Support -> Diagnostics & Error Log opens DiagnosticsDialog
+        // 2. Backup & Support -> Diagnostics & Error Log opens DiagnosticsDialog
+        activity.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        activity.findViewById<View>(R.id.row_settings_cat_backup).performClick()
+        ShadowLooper.idleMainLooper()
         val btnDiagnostics = activity.findViewById<Button>(R.id.btn_diagnostics)
         assertNotNull(btnDiagnostics)
         btnDiagnostics.performClick()
