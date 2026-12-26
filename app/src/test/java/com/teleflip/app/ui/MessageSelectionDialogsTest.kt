@@ -265,18 +265,17 @@ class MessageSelectionDialogsTest {
         actionsDialog.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
-        // Category picker should exclude secretChat and groupChat, leaving only personalChat (count 1)
-        val categoryDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        val categories = visibleRowTitles(categoryDialog)
-        assertEquals(listOf("All chats (1)", "Personal (1)"), categories)
+        // ChatPickerDialog should exclude secretChat and groupChat, leaving only personalChat
+        val chatPicker = ShadowDialog.getLatestDialog() as ChatPickerDialog
+        assertEquals(listOf(personalChat.id), chatPicker.visibleChatsForTesting().map { it.id })
 
-        // Choose "Personal (1)" (key 2)
-        categoryDialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        // Switch to Personal category and verify personalChat remains visible
+        chatPicker.selectCategory(ForwardTargetCategory.PERSONAL)
+        assertEquals(listOf(personalChat.id), chatPicker.visibleChatsForTesting().map { it.id })
 
-        val chatPicker = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals(listOf("↪ Alex DM — Person"), visibleRowTitles(chatPicker))
-        chatPicker.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        // Select personalChat and confirm via left softkey ("Next (1)")
+        chatPicker.toggleChatSelection(personalChat)
+        chatPicker.findViewById<TextView>(R.id.tv_softkey_left).performClick()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         // Forward Options dialog should offer Hide Sender Name AND Remove Caption
@@ -336,9 +335,9 @@ class MessageSelectionDialogsTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        val chatPicker = ShadowDialog.getLatestDialog() as ChatPickerDialog
+        chatPicker.toggleChatSelection(personalChat)
+        chatPicker.findViewById<TextView>(R.id.tv_softkey_left).performClick()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val optionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
