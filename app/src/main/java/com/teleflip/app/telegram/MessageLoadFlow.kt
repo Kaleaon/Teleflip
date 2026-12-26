@@ -4,6 +4,8 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ForumTopicNavPolicy
+import com.teleflip.app.model.PinnedBannerPolicy
+import com.teleflip.app.model.PinnedMessagePreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +36,8 @@ class MessageLoadFlow(
     private val pinnedSeedCacheLimit: Int,
     private val pendingSenderCacheLimit: Int = TelegramManager.PENDING_SENDER_CACHE_LIMIT,
     private val onMessagesResult: (Long, Long, Array<TdApi.Message>) -> Unit = { _, _, _ -> },
+    private val pinnedPreviewCache: PinnedPreviewCache? = null,
+    private val extractMessageText: (TdApi.Message) -> String = { "" },
 ) {
     private val _messageLoadStates = MutableStateFlow<Map<MessageLoadKey, LoadState>>(emptyMap())
     val messageLoadStates: StateFlow<Map<MessageLoadKey, LoadState>> = _messageLoadStates.asStateFlow()
@@ -161,6 +165,20 @@ class MessageLoadFlow(
             }
         client.send(req) { obj ->
             if (obj is TdApi.FoundChatMessages) {
+                val previews =
+                    obj.messages.map { msg ->
+                        val rawText = extractMessageText(msg)
+                        val snippet =
+                            PinnedBannerPolicy.sanitizeSnippet(rawText)
+                                .ifBlank { PinnedBannerPolicy.DEFAULT_PINNED_SNIPPET }
+                        PinnedMessagePreview(
+                            messageId = msg.id,
+                            senderName = getSenderDisplayName(msg),
+                            snippet = snippet,
+                            timestampSeconds = msg.date,
+                        )
+                    }
+                pinnedPreviewCache?.putAll(chatId, previews)
                 applyPinnedMessageSeed(chatId, obj.messages.map { it.id })
             }
         }

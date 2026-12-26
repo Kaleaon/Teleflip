@@ -150,7 +150,7 @@ class NotificationTonePickerDialog(
         previewStrip?.visibility = View.GONE
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         cancelPicker()
     }
 

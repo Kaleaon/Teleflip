@@ -289,4 +289,84 @@ class TelegramCallHistoryTest {
         }
         assertEquals("📞 Outgoing Call (1:30)", manager.chatMap[2003L]?.lastMessage)
     }
+
+    @Test
+    fun deleteCallMessageSendsDeleteMessagesAndHandlesOkErrorAndDisconnected() {
+        var success: Boolean? = null
+        var error: String? = null
+        manager.deleteCallMessage(chatId = 1001L, messageId = 501L, revoke = true) { ok, err ->
+            success = ok
+            error = err
+        }
+
+        assertEquals(1, sentFunctions.size)
+        val req = sentFunctions[0] as TdApi.DeleteMessages
+        assertEquals(1001L, req.chatId)
+        assertEquals(listOf(501L), req.messageIds.toList())
+        assertTrue(req.revoke)
+
+        sentHandlers[0].onResult(TdApi.Ok())
+        dispatcher.scheduler.runCurrent()
+        assertEquals(true, success)
+        assertNull(error)
+
+        manager.deleteCallMessage(chatId = 1001L, messageId = 502L, revoke = false) { ok, err ->
+            success = ok
+            error = err
+        }
+        val req2 = sentFunctions[1] as TdApi.DeleteMessages
+        assertEquals(false, req2.revoke)
+        sentHandlers[1].onResult(TdApi.Error(400, "Message not found"))
+        dispatcher.scheduler.runCurrent()
+        assertEquals(false, success)
+        assertEquals("Message not found", error)
+
+        manager.setTdClientForTesting(null)
+        manager.deleteCallMessage(chatId = 1001L, messageId = 503L, revoke = false) { ok, err ->
+            success = ok
+            error = err
+        }
+        dispatcher.scheduler.runCurrent()
+        assertEquals(false, success)
+        assertEquals("Not connected to Telegram", error)
+    }
+
+    @Test
+    fun deleteAllCallMessagesSendsDeleteAllCallMessagesAndHandlesOkErrorAndDisconnected() {
+        var success: Boolean? = null
+        var error: String? = null
+        manager.deleteAllCallMessages(revoke = false) { ok, err ->
+            success = ok
+            error = err
+        }
+
+        assertEquals(1, sentFunctions.size)
+        val req = sentFunctions[0] as TdApi.DeleteAllCallMessages
+        assertEquals(false, req.revoke)
+
+        sentHandlers[0].onResult(TdApi.Ok())
+        dispatcher.scheduler.runCurrent()
+        assertEquals(true, success)
+        assertNull(error)
+
+        manager.deleteAllCallMessages(revoke = true) { ok, err ->
+            success = ok
+            error = err
+        }
+        val req2 = sentFunctions[1] as TdApi.DeleteAllCallMessages
+        assertTrue(req2.revoke)
+        sentHandlers[1].onResult(TdApi.Error(500, "Failed to clear"))
+        dispatcher.scheduler.runCurrent()
+        assertEquals(false, success)
+        assertEquals("Failed to clear", error)
+
+        manager.setTdClientForTesting(null)
+        manager.deleteAllCallMessages(revoke = false) { ok, err ->
+            success = ok
+            error = err
+        }
+        dispatcher.scheduler.runCurrent()
+        assertEquals(false, success)
+        assertEquals("Not connected to Telegram", error)
+    }
 }
