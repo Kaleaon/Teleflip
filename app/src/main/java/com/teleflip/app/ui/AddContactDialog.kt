@@ -124,6 +124,7 @@ class AddContactDialog(
         etPhone?.id?.let { phoneId ->
             engines[phoneId]?.apply {
                 isModeSwitchingEnabled = false
+                isPhonePlusEnabled = true
                 setMode(InputMode.NUMERIC)
             }
         }
