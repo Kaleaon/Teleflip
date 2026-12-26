@@ -15,8 +15,22 @@ package com.teleflip.app.model
  */
 object MessageSenderLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasMessageSenderChoice: Boolean): String? = if (hasMessageSenderChoice) " · send as" else null
+    fun metaSuffix(
+        hasMessageSenderChoice: Boolean,
+        senderName: String = "",
+    ): String? {
+        if (!hasMessageSenderChoice) return null
+        val trimmed = senderName.trim()
+        return if (trimmed.isNotEmpty()) " · send as $trimmed" else " · send as"
+    }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasMessageSenderChoice: Boolean): String? = if (hasMessageSenderChoice) "send-as identity set" else null
+    fun contentDescription(
+        hasMessageSenderChoice: Boolean,
+        senderName: String = "",
+    ): String? {
+        if (!hasMessageSenderChoice) return null
+        val trimmed = senderName.trim()
+        return if (trimmed.isNotEmpty()) "sending as $trimmed" else "send-as identity set"
+    }
 }

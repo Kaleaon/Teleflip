@@ -2,6 +2,8 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.util.Log
+import com.teleflip.app.model.AvailableMessageSender
+import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.ChatCacheStore
@@ -51,6 +53,7 @@ class ChatOpsFlow(
         anyChanged
     },
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object = TdQueryFlow(tdClient)::sendQuery,
+    private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
 ) {
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
@@ -80,6 +83,102 @@ class ChatOpsFlow(
                     onResult(false, "Unable to add member")
                 }
             }
+        }
+    }
+
+    fun getChatAvailableMessageSenders(
+        chatId: Long,
+        onResult: (List<AvailableMessageSender>?, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(null, "Not connected")
+            }
+            return
+        }
+        scope.launch(ioDispatcher) {
+            val result =
+                runCatching { sendQuery(TdApi.GetChatAvailableMessageSenders(chatId)) }
+                    .getOrNull()
+            val (senders, error) =
+                when (result) {
+                    is TdApi.ChatMessageSenders -> {
+                        val resolved =
+                            result.senders.orEmpty().mapNotNull { tdSender ->
+                                val displayName = resolveMessageSenderDisplayName(tdSender.sender)
+                                toAvailableMessageSender(chatId, tdSender, displayName)
+                            }
+                        resolved to null
+                    }
+                    is TdApi.Error -> null to result.message.ifBlank { "Unable to load message senders" }
+                    else -> null to "Unable to load message senders"
+                }
+            withContext(Dispatchers.Main) {
+                onResult(senders, error)
+            }
+        }
+    }
+
+    fun setChatMessageSender(
+        chatId: Long,
+        sender: AvailableMessageSender,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, "Not connected")
+            }
+            return
+        }
+        val tdSender: TdApi.MessageSender =
+            if (sender.isUser) {
+                TdApi.MessageSenderUser(sender.userId)
+            } else {
+                TdApi.MessageSenderChat(sender.chatId)
+            }
+        scope.launch(ioDispatcher) {
+            val result =
+                runCatching { sendQuery(TdApi.SetChatMessageSender(chatId, tdSender)) }
+                    .getOrNull()
+            val (ok, error) =
+                when (result) {
+                    is TdApi.Ok -> {
+                        mutateChat(chatId) { current ->
+                            current.copy(
+                                hasMessageSenderChoice = true,
+                                messageSenderInfo =
+                                    ChatMessageSenderInfo(
+                                        userId = sender.userId,
+                                        chatId = sender.chatId,
+                                        displayName = sender.displayName,
+                                    ),
+                            )
+                        }
+                        flushChatListNow()
+                        true to null
+                    }
+                    is TdApi.Error -> false to result.message.ifBlank { "Unable to change sender" }
+                    else -> false to "Unable to change sender"
+                }
+            withContext(Dispatchers.Main) {
+                onResult(ok, error)
+            }
+        }
+    }
+
+    private suspend fun resolveMessageSenderDisplayName(sender: TdApi.MessageSender?): String {
+        val cached = resolveCachedSenderName(sender).trim()
+        if (cached.isNotEmpty()) return cached
+        return when (sender) {
+            is TdApi.MessageSenderUser -> {
+                val user = runCatching { sendQuery(TdApi.GetUser(sender.userId)) }.getOrNull() as? TdApi.User
+                user?.let(::formatTdUserDisplayName) ?: "User ${sender.userId}"
+            }
+            is TdApi.MessageSenderChat -> {
+                val chat = runCatching { sendQuery(TdApi.GetChat(sender.chatId)) }.getOrNull() as? TdApi.Chat
+                chat?.title?.trim()?.takeIf { it.isNotEmpty() } ?: "Channel ${sender.chatId}"
+            }
+            else -> ""
         }
     }
 

@@ -188,7 +188,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> =
         TextCompositionLabel.translateMetaSuffix(chat.aiTranslateLanguage),
         TextCompositionLabel.styleMetaSuffix(chat.aiStyleName),
         AvailableReactionsLabel.metaSuffix(chat.availableReactionsState),
-        MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice),
+        MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice, chat.messageSenderName),
         BusinessBotLabel.metaSuffix(chat.hasBusinessBotManageBar),
         BusinessBotLabel.pausedMetaSuffix(chat.businessBotPaused),
         BusinessBotLabel.cannotReplyMetaSuffix(chat.businessBotCannotReply),
