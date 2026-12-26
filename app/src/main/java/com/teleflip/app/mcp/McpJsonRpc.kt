@@ -536,7 +536,7 @@ private fun parseTranscriptText(text: String): SttResult {
     val obj = parsed as? JsonValue.JsonObject
     val transcript = (obj?.entries?.get("transcript") as? JsonValue.JsonString)?.value
     if (transcript != null) {
-        val language = (obj.entries["language"] as? JsonValue.JsonString)?.value
+        val language = parseLanguageMetadata((obj.entries["language"] as? JsonValue.JsonString)?.value)
         return SttResult(transcript = transcript, language = language, isError = false, errorText = null)
     }
     return SttResult(transcript = text, language = null, isError = false, errorText = null)
@@ -562,8 +562,7 @@ private fun parseTranslateText(text: String): TranslationResult {
             (obj.entries["translation"] as? JsonValue.JsonString)?.value
                 ?: throw McpProtocolException("Translation is empty")
         if (translation.isBlank()) throw McpProtocolException("Translation is empty")
-        val sourceLanguage =
-            (obj.entries["source_language"] as? JsonValue.JsonString)?.value?.takeIf { it.isNotBlank() }
+        val sourceLanguage = parseLanguageMetadata((obj.entries["source_language"] as? JsonValue.JsonString)?.value)
         return TranslationResult(translation = translation, sourceLanguage = sourceLanguage, isError = false, errorText = null)
     }
     if (text.isBlank()) throw McpProtocolException("Translation is empty")
@@ -669,6 +668,17 @@ internal fun parseDurationSeconds(raw: String?): Double? = raw?.toDoubleOrNull()
 private const val MAX_MIME_TYPE_CHARS = 1024
 
 private fun parseMimeType(raw: String?): String? = raw?.takeIf { it.length <= MAX_MIME_TYPE_CHARS }
+
+/**
+ * A language code for display, or null. Like [parseMimeType] it is
+ * short metadata, but `language` and `source_language` passed
+ * through whole, so a server could hand the UI a megabyte-long
+ * "language"; a blank STT language also stayed blank while a
+ * blank `source_language` already read as absent. Past the same
+ * cap, or blank, it reads as absent like a non-string; the
+ * transcript/translation itself is unaffected.
+ */
+private fun parseLanguageMetadata(raw: String?): String? = raw?.takeIf { it.isNotBlank() && it.length <= MAX_MIME_TYPE_CHARS }
 
 /**
  * Recursive-descent JSON parser for the small responses this layer reads.

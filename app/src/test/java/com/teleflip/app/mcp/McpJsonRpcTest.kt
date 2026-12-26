@@ -942,6 +942,7 @@ private fun assertSpeakLongMemberNamesAndMime() {
 // dialog. Non-error text is not capped. Top-level for detekt
 // LargeClass headroom.
 private fun assertErrorDisplayTextBounded() {
+    assertLanguageMetadataBounded()
     val longMessage = "x".repeat(5000)
     val rpcBody = """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"$longMessage"}}"""
     val rpcError = McpJsonRpc.parseResponse(rpcBody) as McpResponse.Error
@@ -1010,4 +1011,27 @@ private fun assertSpeakErrorTruncationSurrogateBoundary() {
         SpeakStreamResponse.ToolError(atCapError),
         parseSpeakStreamResponse(ByteArrayInputStream(atCapErrorBody.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
     )
+}
+
+// Language metadata is a short code for display, like mime_type:
+// past the 1024-char cap it reads as absent instead of handing
+// the UI a megabyte-long "language", and a blank STT language
+// reads as absent like a blank source_language already did.
+// Transcript/translation text is unaffected. Top-level for
+// detekt LargeClass headroom.
+private fun assertLanguageMetadataBounded() {
+    for ((language, expected) in listOf("l".repeat(1024) to "l".repeat(1024), "l".repeat(1025) to null, "  " to null)) {
+        val inner = """{"transcript":"hello","language":"$language"}"""
+        val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(inner)))
+        val result = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(block))))
+        val parsed = McpJsonRpc.parseToolsCallResult(result)
+        assertEquals(expected, parsed.language)
+        assertEquals("hello", parsed.transcript)
+        val translated = """{"translation":"hola","source_language":"$language"}"""
+        val tBlock = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(translated)))
+        val tResult = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(tBlock))))
+        val tParsed = parseTranslateResult(tResult)
+        assertEquals(expected, tParsed.sourceLanguage)
+        assertEquals("hola", tParsed.translation)
+    }
 }
