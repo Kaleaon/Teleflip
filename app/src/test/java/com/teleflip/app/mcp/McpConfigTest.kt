@@ -262,6 +262,30 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsAmbiguousNumericIpv4Spellings() {
+        // A host made only of numbers that is not a plain
+        // dotted quad — one big integer, a hex form, or a
+        // leading-zero octet — means different addresses to
+        // different resolvers (0177 is 127 in octal, 177 in
+        // decimal), and some read it as a DNS name instead.
+        // It saved today and only failed, or landed on the
+        // wrong host, at first connect; reject it at save
+        // time. The plain dotted quad and numeric labels
+        // under a real name still work.
+        assertNull(McpConfig.normalizeServerUrl("https://2130706433:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://4294967295"))
+        assertNull(McpConfig.normalizeServerUrl("https://0"))
+        assertNull(McpConfig.normalizeServerUrl("https://0x7f000001:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://0X7F000001"))
+        assertNull(McpConfig.normalizeServerUrl("https://0177.0.0.1:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://1.2.3.04"))
+        assertNull(McpConfig.normalizeServerUrl("https://00.0.0.0"))
+        assertEquals("https://127.0.0.1:8443", McpConfig.normalizeServerUrl("https://127.0.0.1:8443"))
+        assertEquals("https://123.example.com", McpConfig.normalizeServerUrl("https://123.example.com"))
+        assertEquals("https://0x7f.example.com", McpConfig.normalizeServerUrl("https://0x7f.example.com"))
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))

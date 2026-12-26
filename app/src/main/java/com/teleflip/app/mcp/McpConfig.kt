@@ -45,6 +45,11 @@ data class McpConfig(
          *   choice and is kept
          * - a host label over 63 chars or a host over 253 → null
          *   (DNS can never resolve it)
+         * - a host made only of numbers that is not a plain
+         *   dotted quad (one big integer, a hex form, a
+         *   leading-zero octet) → null: resolvers disagree on
+         *   what address it names, so it could land on a
+         *   different host than the one typed
          * - an IPv6 zone suffix (`[fd00::1%25eth0]`) → null: the
          *   zone names an interface on the machine the address
          *   was copied from, and the client's URL connection
@@ -93,9 +98,18 @@ data class McpConfig(
         // name at most 253. An overlong name saves fine today
         // and only fails at first connect. IP literals (the
         // colon form) are not DNS names and skip the check.
+        // A host made only of numbers must be a plain dotted
+        // quad: the integer (2130706433), hex (0x7f000001),
+        // and leading-zero (0177.0.0.1) spellings name
+        // different addresses to different resolvers — some
+        // read them as an address, some as a DNS name — so
+        // the client could land on a host other than the one
+        // typed, bearer token included.
         private fun isResolvableHostShape(host: String): Boolean {
             if (':' in host) return true
-            return host.length <= 253 && host.split('.').all { it.length in 1..63 }
+            val labels = host.split('.')
+            if (host.length > 253 || labels.any { it.length !in 1..63 }) return false
+            return !labels.all { isNumericLabel(it) } || parseIpv4Octets(host) != null
         }
 
         private fun parseServerUri(raw: String): URI? {
@@ -202,6 +216,15 @@ private fun withAsciiHost(url: String): String? {
     val prefix = url.substring(0, authorityStart + hostStart)
     val suffix = url.substring(authorityStart + hostStart + host.length)
     return prefix + ascii + suffix
+}
+
+// One host label as a number: plain decimal digits, or
+// the 0x hex form some resolvers also read as an address
+// part. The host is already lowercased by the caller.
+private fun isNumericLabel(label: String): Boolean {
+    if (label.all { it in '0'..'9' }) return true
+    if (!label.startsWith("0x") || label.length <= 2) return false
+    return label.drop(2).all { it in '0'..'9' || it in 'a'..'f' }
 }
 
 // The ":port" suffix to store, or "" when there is no
