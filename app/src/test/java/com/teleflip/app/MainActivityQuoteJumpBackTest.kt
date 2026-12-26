@@ -11,6 +11,7 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.ui.StatusMessageDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -32,7 +33,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w320dp-h640dp")
@@ -84,6 +84,7 @@ class MainActivityQuoteJumpBackTest {
 
     @Before
     fun setUp() {
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         activity = controller.get()
         mockClient = mock(Client::class.java)
@@ -228,7 +229,7 @@ class MainActivityQuoteJumpBackTest {
         assertNull(getField("pendingTargetMessageId"))
         assertEquals(View.GONE, btnJumpBack.visibility)
         assertEquals("Back", tvRightSoftkey.text.toString())
-        assertEquals("Quoted message not found", ShadowToast.getTextOfLatestToast())
+        assertEquals("Quoted message not found", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 
     @Test

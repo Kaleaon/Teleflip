@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.ActiveStoryLabel
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.VideoChatLabel
 import org.junit.After
@@ -55,13 +56,16 @@ class ChatListAdapterMetaLayoutTest {
                 chatType = ChatType.DIRECT,
                 avatarLetters = "AL",
                 isPinned = true,
-                publicUsername = "alice_super_long_username_handle",
-                activeStoryState = ActiveStoryLabel.UNREAD,
-                isCloseFriend = true,
-                isMutualContact = true,
-                isVerified = true,
                 verificationWarningState = 1,
                 paidMessageStarCount = 5L,
+                secondaryMetadata =
+                    ChatSecondaryMetadata(
+                        publicUsername = "alice_super_long_username_handle",
+                        activeStoryState = ActiveStoryLabel.UNREAD,
+                        isCloseFriend = true,
+                        isMutualContact = true,
+                        isVerified = true,
+                    ),
             )
 
         val holder = bindAndMeasureAtWidthDp(chat, widthDp = 240f)
@@ -95,15 +99,18 @@ class ChatListAdapterMetaLayoutTest {
                 chatType = ChatType.GROUP,
                 avatarLetters = "TD",
                 isForum = true,
-                memberCount = 420,
-                supergroupCreatedDate = 1704067200,
-                hasForumTabs = true,
-                hasForumSidebar = true,
-                isSlowModeEnabled = true,
-                isReadOnlyGroup = true,
-                isReactionsOffGroup = true,
-                isInfoLockedGroup = true,
-                isTopicsLockedGroup = true,
+                secondaryMetadata =
+                    ChatSecondaryMetadata(
+                        memberCount = 420,
+                        supergroupCreatedDate = 1704067200,
+                        hasForumTabs = true,
+                        hasForumSidebar = true,
+                        isSlowModeEnabled = true,
+                        isReadOnlyGroup = true,
+                        isReactionsOffGroup = true,
+                        isInfoLockedGroup = true,
+                        isTopicsLockedGroup = true,
+                    ),
             )
 
         val holder = bindAndMeasureAtWidthDp(chat, widthDp = 240f)
@@ -131,8 +138,7 @@ class ChatListAdapterMetaLayoutTest {
                 avatarLetters = "PC",
                 paidMessageStarCount = 10L,
                 unreadMentionCount = 2,
-                videoChatState = VideoChatLabel.LIVE,
-                publicUsername = "paid_user",
+                secondaryMetadata = ChatSecondaryMetadata(videoChatState = VideoChatLabel.LIVE, publicUsername = "paid_user"),
             )
         val paidHolder = bindAndMeasureAtWidthDp(paidVsActionable, widthDp = 240f)
         assertEquals(
@@ -149,11 +155,14 @@ class ChatListAdapterMetaLayoutTest {
                 unreadCount = 0,
                 chatType = ChatType.GROUP,
                 avatarLetters = "LG",
-                videoChatState = VideoChatLabel.LIVE,
-                pendingJoinRequestCount = 4,
-                publicUsername = "live_group",
-                memberCount = 99,
-                supergroupCreatedDate = 1704067200,
+                secondaryMetadata =
+                    ChatSecondaryMetadata(
+                        videoChatState = VideoChatLabel.LIVE,
+                        pendingJoinRequestCount = 4,
+                        publicUsername = "live_group",
+                        memberCount = 99,
+                        supergroupCreatedDate = 1704067200,
+                    ),
             )
         val actionableHolder = bindAndMeasureAtWidthDp(actionableVsIdentity, widthDp = 240f)
         assertEquals(
@@ -175,8 +184,7 @@ class ChatListAdapterMetaLayoutTest {
                 avatarLetters = "BT",
                 verificationWarningState = 2,
                 paidMessageStarCount = 3L,
-                publicUsername = "should_be_capped",
-                isMutualContact = true,
+                secondaryMetadata = ChatSecondaryMetadata(publicUsername = "should_be_capped", isMutualContact = true),
             )
 
         val holder = bindAndMeasureAtWidthDp(chat, widthDp = 240f)
@@ -211,7 +219,7 @@ class ChatListAdapterMetaLayoutTest {
                 unreadCount = 0,
                 chatType = ChatType.DIRECT,
                 avatarLetters = "BL",
-                publicUsername = "extremely_long_telegram_username_handle_2026",
+                secondaryMetadata = ChatSecondaryMetadata(publicUsername = "extremely_long_telegram_username_handle_2026"),
             )
 
         val holder = bindAndMeasureAtWidthDp(chat, widthDp = 240f)

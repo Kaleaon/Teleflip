@@ -11,6 +11,7 @@ import com.teleflip.app.ui.KeypadTextDialog
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.PromptDialog
 import com.teleflip.app.ui.ShareDeepLinkDialogs
+import com.teleflip.app.ui.StatusMessageDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -31,7 +32,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivitySessionsTest {
@@ -42,6 +42,7 @@ class MainActivitySessionsTest {
 
     @Before
     fun setUp() {
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         TelegramManager.resetInstanceForTesting()
         activityController = Robolectric.buildActivity(MainActivity::class.java).setup()
         activity = activityController.get()
@@ -127,7 +128,7 @@ class MainActivitySessionsTest {
         options[3].action.invoke()
         ShadowLooper.idleMainLooper()
 
-        assertEquals("Current device session cannot be removed", ShadowToast.getTextOfLatestToast())
+        assertEquals("Current device session cannot be removed", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 
     @Test
@@ -179,7 +180,7 @@ class MainActivitySessionsTest {
         termHandlerCaptor.allValues.last().onResult(TdApi.Ok())
         ShadowLooper.idleMainLooper()
 
-        assertEquals("Session terminated", ShadowToast.getTextOfLatestToast())
+        assertEquals("Session terminated", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 
     @Test
@@ -217,7 +218,7 @@ class MainActivitySessionsTest {
         handlerCaptor.allValues.last().onResult(TdApi.Ok())
         ShadowLooper.idleMainLooper()
 
-        assertEquals("Auto-terminate set to 1 week", ShadowToast.getTextOfLatestToast())
+        assertEquals("Auto-terminate set to 1 week", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 
     @Test

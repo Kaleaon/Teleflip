@@ -436,6 +436,48 @@ class HistoryFlow(
         }
     }
 
+    fun deleteChats(
+        chats: List<ChatModel>,
+        revoke: Boolean = false,
+        onResult: ((succeeded: Int, failed: Int, firstError: String?) -> Unit)? = null,
+    ) {
+        if (chats.isEmpty()) {
+            onResult?.invoke(0, 0, null)
+            return
+        }
+        scope.launch {
+            var succeeded = 0
+            var failed = 0
+            var firstError: String? = null
+            for (chat in chats) {
+                try {
+                    when {
+                        chat.isSecretChat && chat.secretChatId != 0 -> {
+                            sendQuery(TdApi.CloseSecretChat(chat.secretChatId))
+                            sendQuery(TdApi.DeleteChatHistory(chat.id, true, false))
+                        }
+                        chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL -> {
+                            sendQuery(TdApi.LeaveChat(chat.id))
+                        }
+                        else -> {
+                            sendQuery(TdApi.DeleteChatHistory(chat.id, true, revoke))
+                        }
+                    }
+                    purgeChatLocalState(chat.id, removeFromChatList = true)
+                    succeeded++
+                } catch (e: Exception) {
+                    failed++
+                    val err = e.message ?: "Could not delete ${chat.title}"
+                    if (firstError == null) firstError = err
+                    reportOperationError(err)
+                }
+            }
+            withContext(Dispatchers.Main) {
+                onResult?.invoke(succeeded, failed, firstError)
+            }
+        }
+    }
+
     private fun purgeChatLocalState(
         chatId: Long,
         removeFromChatList: Boolean,

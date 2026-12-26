@@ -341,4 +341,225 @@ class SearchDialogErrorRetryTest {
 
         dialog.dismiss()
     }
+
+    @Test
+    fun btnSearchRetryPreservesFocusAcrossLoadingSuccessEmptyAndRepeatedFailure() {
+        val context = themedContext()
+        val tm = mock(TelegramManager::class.java)
+        var pendingCallback: ((SearchOutcome<MessageSearchResult>) -> Unit)? = null
+
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            pendingCallback = invocation.getArgument(6) as (SearchOutcome<MessageSearchResult>) -> Unit
+            null
+        }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin(), anyInt(), anyInt(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+        dialog.selectTab(SearchDialog.SearchTab.MESSAGES)
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val retryBtn = dialog.findViewById<TextView>(R.id.btn_search_retry)
+        val rv = layoutRecycler(dialog)
+
+        input.setText("dinner")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        pendingCallback?.invoke(SearchOutcome.Failure(SearchErrorReason.NETWORK_UNAVAILABLE))
+        assertTrue("Initial failure should focus retry button", retryBtn.hasFocus())
+
+        // Retry -> focus moves to input while loading -> repeated failure refocuses retry button
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue("Input should hold focus while inline retry is loading", input.hasFocus())
+        pendingCallback?.invoke(SearchOutcome.Failure(SearchErrorReason.TIMEOUT))
+        assertTrue("Repeated failure should refocus retry button", retryBtn.hasFocus())
+
+        // Retry -> focus moves to input while loading -> empty success keeps focus on input
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue("Input should hold focus while retrying", input.hasFocus())
+        pendingCallback?.invoke(SearchOutcome.Success(emptyList(), totalCount = 0, nextOffset = ""))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("Empty retry result should keep focus on search input", input.hasFocus())
+
+        // Fail again and retry with non-empty results -> focus moves to first result row
+        input.setText("lunch")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        pendingCallback?.invoke(SearchOutcome.Failure(SearchErrorReason.NETWORK_UNAVAILABLE))
+        assertTrue(retryBtn.hasFocus())
+
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(input.hasFocus())
+        pendingCallback?.invoke(SearchOutcome.Success(sampleMessages(2), totalCount = 2, nextOffset = ""))
+        rv.layout(0, 0, 320, 480)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val focused = dialog.currentFocus
+        assertNotNull("Focus should remain set after successful inline retry", focused)
+        val containing = rv.findContainingItemView(focused!!)
+        assertNotNull("Focus should move to results after successful inline retry", containing)
+        assertEquals(0, rv.getChildAdapterPosition(containing!!))
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun partialErrorBannerRetryPreservesFocusAcrossSuccessPartialAndTotalFailure() {
+        val context = themedContext()
+        val tm = mock(TelegramManager::class.java)
+        val localContact = ChatModel(20L, "Bob Local", "Hey", "12:01", 0, ChatType.DIRECT, "BL")
+        var pendingContactsCallback: ((SearchOutcome<ChatModel>) -> Unit)? = null
+
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            pendingContactsCallback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            null
+        }.`when`(tm).searchContacts(anyString(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+        dialog.selectTab(SearchDialog.SearchTab.CONTACTS)
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val banner = dialog.findViewById<TextView>(R.id.banner_search_partial_error)
+        val retryBtn = dialog.findViewById<TextView>(R.id.btn_search_retry)
+        val rv = layoutRecycler(dialog)
+
+        input.setText("Bob")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        pendingContactsCallback?.invoke(SearchOutcome.Partial(listOf(localContact), SearchErrorReason.NETWORK_UNAVAILABLE))
+        rv.layout(0, 0, 320, 480)
+        assertEquals(View.VISIBLE, banner.visibility)
+
+        // Focus partial error banner (input -> tab bar -> banner) and retry
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN)
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue("Banner should be focused", banner.hasFocus())
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(View.GONE, banner.visibility)
+        assertTrue("Input should hold focus while partial banner retry is loading", input.hasFocus())
+
+        pendingContactsCallback?.invoke(SearchOutcome.Partial(listOf(localContact), SearchErrorReason.TIMEOUT))
+        rv.layout(0, 0, 320, 480)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, banner.visibility)
+        val partialFocused = rv.findContainingItemView(dialog.currentFocus!!)
+        assertNotNull("Repeated partial retry with items should focus first result", partialFocused)
+        assertEquals(0, rv.getChildAdapterPosition(partialFocused!!))
+
+        // Navigate back up to banner and retry -> full success focuses first result
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(banner.hasFocus())
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(input.hasFocus())
+        pendingContactsCallback?.invoke(SearchOutcome.Success(listOf(localContact)))
+        rv.layout(0, 0, 320, 480)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, banner.visibility)
+        val successFocused = rv.findContainingItemView(dialog.currentFocus!!)
+        assertNotNull("Successful banner retry should focus first result", successFocused)
+        assertEquals(0, rv.getChildAdapterPosition(successFocused!!))
+
+        // Trigger partial again -> retry fails completely -> retry button takes focus
+        input.setText("Bobby")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        pendingContactsCallback?.invoke(SearchOutcome.Partial(listOf(localContact), SearchErrorReason.NETWORK_UNAVAILABLE))
+        banner.requestFocus()
+        assertTrue(banner.hasFocus())
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(input.hasFocus())
+        pendingContactsCallback?.invoke(SearchOutcome.Failure(SearchErrorReason.TIMEOUT))
+        assertTrue("Total failure after banner retry should focus retry button", retryBtn.hasFocus())
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun paginationRetryFooterPreservesFocusAcrossSuccessFailureZeroItemsAndNavigation() {
+        val context = themedContext()
+        val tm = mock(TelegramManager::class.java)
+        var pendingPageCallback: ((SearchOutcome<MessageSearchResult>) -> Unit)? = null
+
+        doAnswer { invocation ->
+            val offset = invocation.getArgument(1) as String
+
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument(6) as (SearchOutcome<MessageSearchResult>) -> Unit
+            if (offset.isEmpty()) {
+                cb(SearchOutcome.Success(sampleMessages(4, startId = 1L), totalCount = 10, nextOffset = "cursor_2"))
+            } else {
+                pendingPageCallback = cb
+            }
+            null
+        }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin(), anyInt(), anyInt(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+        dialog.selectTab(SearchDialog.SearchTab.MESSAGES)
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val rv = layoutRecycler(dialog)
+        input.setText("dinner")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        rv.layout(0, 0, 320, 480)
+
+        // Trigger page 2 failure so retry footer appears at position 4
+        dialog.loadMoreMessageResults()
+        pendingPageCallback?.invoke(SearchOutcome.Failure(SearchErrorReason.NETWORK_UNAVAILABLE))
+        rv.layout(0, 0, 320, 480)
+
+        // Navigate down to retry footer (index 4): input -> tab bar -> filter -> 0 -> 1 -> 2 -> 3 -> 4
+        repeat(7) { dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN) }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(4, rv.getChildAdapterPosition(rv.findContainingItemView(dialog.currentFocus!!)!!))
+
+        // Press OK on retry footer -> focus moves temporarily to previousCount - 1 (index 3) while loading
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        rv.layout(0, 0, 320, 480)
+        assertEquals(3, rv.getChildAdapterPosition(rv.findContainingItemView(dialog.currentFocus!!)!!))
+
+        // Repeated pagination failure -> focus returns to re-inserted retry footer (index 4)
+        pendingPageCallback?.invoke(SearchOutcome.Failure(SearchErrorReason.TIMEOUT))
+        rv.layout(0, 0, 320, 480)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(4, rv.getChildAdapterPosition(rv.findContainingItemView(dialog.currentFocus!!)!!))
+
+        // Retry again with zero-item response -> focus stays on previousCount - 1 (index 3)
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        rv.layout(0, 0, 320, 480)
+        assertEquals(3, rv.getChildAdapterPosition(rv.findContainingItemView(dialog.currentFocus!!)!!))
+        pendingPageCallback?.invoke(SearchOutcome.Success(emptyList(), totalCount = 10, nextOffset = "cursor_2"))
+        rv.layout(0, 0, 320, 480)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(3, rv.getChildAdapterPosition(rv.findContainingItemView(dialog.currentFocus!!)!!))
+
+        // Trigger failure again, retry with appended items -> focus moves to first appended item (index 4)
+        dialog.loadMoreMessageResults()
+        pendingPageCallback?.invoke(SearchOutcome.Failure(SearchErrorReason.NETWORK_UNAVAILABLE))
+        rv.layout(0, 0, 320, 480)
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals(4, rv.getChildAdapterPosition(rv.findContainingItemView(dialog.currentFocus!!)!!))
+
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        rv.layout(0, 0, 320, 480)
+        assertEquals(3, rv.getChildAdapterPosition(rv.findContainingItemView(dialog.currentFocus!!)!!))
+        pendingPageCallback?.invoke(SearchOutcome.Success(sampleMessages(2, startId = 5L), totalCount = 10, nextOffset = "cursor_3"))
+        rv.layout(0, 0, 320, 480)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(4, rv.getChildAdapterPosition(rv.findContainingItemView(dialog.currentFocus!!)!!))
+
+        // Guard: if user navigates to search input while pagination retry is loading, completion must not steal focus
+        dialog.loadMoreMessageResults()
+        pendingPageCallback?.invoke(SearchOutcome.Failure(SearchErrorReason.NETWORK_UNAVAILABLE))
+        rv.layout(0, 0, 320, 480)
+        repeat(2) { dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertEquals(6, rv.getChildAdapterPosition(rv.findContainingItemView(dialog.currentFocus!!)!!))
+
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        input.requestFocus()
+        assertTrue(input.hasFocus())
+        pendingPageCallback?.invoke(SearchOutcome.Success(sampleMessages(2, startId = 7L), totalCount = 10, nextOffset = ""))
+        rv.layout(0, 0, 320, 480)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("Pagination completion must not steal focus from search input", input.hasFocus())
+
+        dialog.dismiss()
+    }
 }

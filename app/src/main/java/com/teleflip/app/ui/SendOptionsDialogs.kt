@@ -1,16 +1,23 @@
 package com.teleflip.app.ui
 
+import android.os.Build
 import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.media.MediaStoreMediaScanner
+import com.teleflip.app.media.PickedMediaItem
 import com.teleflip.app.media.RecentAttachmentScanner
+import com.teleflip.app.media.stagePickedMediaPath
+import com.teleflip.app.model.AvailableMessageSender
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.ScheduleSendPolicy
+import com.teleflip.app.model.SendAsPolicy
 import com.teleflip.app.report.CoroutineFailureHandler
+import com.teleflip.app.storage.LegacyPublicStorage
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +32,7 @@ data class MediaDeliverySelection(
     val schedulingState: TdApi.MessageSchedulingState? = null,
     val hasSpoiler: Boolean = false,
     val isViewOnce: Boolean = false,
+    val showCaptionAboveMedia: Boolean = false,
 )
 
 /**
@@ -75,36 +83,55 @@ class SendOptionsDialogs(
     private val host: SendOptionsHost,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
-    internal var scanRecentVideos: suspend (List<File?>, Set<String>) -> List<File> = { dirs, allowedExts ->
+    private val defaultLegacyVideoScanner: suspend (List<File?>, Set<String>) -> List<File> = { dirs, allowedExts ->
         RecentAttachmentScanner.scanRecentFiles(roots = dirs, allowedExtensions = allowedExts)
     }
 
+    internal var scanRecentVideos: suspend (List<File?>, Set<String>) -> List<File> =
+        defaultLegacyVideoScanner
+
+    internal var scanRecentMediaStoreVideos: suspend (Set<String>) -> List<PickedMediaItem> = { allowedExts ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStoreMediaScanner.scanRecentVideosOrGifs(activity, allowedExts)
+        } else {
+            emptyList()
+        }
+    }
+
     fun showSendOptionsMenu(chat: ChatModel) {
+        val currentChat = latestChat(chat)
         val options = mutableListOf<MenuOption>()
         options.add(
             MenuOption(1, "🔕 Send Silently") {
-                host.dispatchOutbound(chat, disableNotification = true)
+                host.dispatchOutbound(currentChat, disableNotification = true)
             },
         )
         options.add(
             MenuOption(2, "📅 Schedule Message") {
-                showScheduleTimePickerMenu(chat) { schedulingState ->
-                    host.dispatchOutbound(chat, schedulingState = schedulingState)
+                showScheduleTimePickerMenu(currentChat) { schedulingState ->
+                    host.dispatchOutbound(currentChat, schedulingState = schedulingState)
                 }
             },
         )
         options.add(
             MenuOption(3, "✉️ Send Normally") {
-                host.dispatchOutbound(chat, disableNotification = false)
+                host.dispatchOutbound(currentChat, disableNotification = false)
             },
         )
+        if (currentChat.hasMessageSenderChoice) {
+            options.add(
+                MenuOption(options.size + 1, SendAsPolicy.menuLabel(currentChat)) {
+                    showSendAsPicker(currentChat)
+                },
+            )
+        }
         // B2 step 2: offer the bare-link send only when the draft
         // holds a link TDLib would preview (never while editing).
         val draft = host.draftText()
         if (LinkPreviewSendPolicy.shouldOfferNoPreview(draft, host.isEditing())) {
             options.add(
                 MenuOption(options.size + 1, "🔗 Send Without Link Preview") {
-                    host.dispatchOutbound(chat, disableLinkPreview = true)
+                    host.dispatchOutbound(currentChat, disableLinkPreview = true)
                 },
             )
         }
@@ -119,12 +146,74 @@ class SendOptionsDialogs(
         ) {
             options.add(
                 MenuOption(options.size + 1, "✨ Send With Message Effect...") {
-                    showMessageEffectPicker(chat)
+                    showMessageEffectPicker(currentChat)
                 },
             )
         }
         OptionsMenuDialog(activity, "Send Options", options).show()
     }
+
+    fun showSendAsPicker(chat: ChatModel) {
+        val currentChat = latestChat(chat)
+        telegramManager.getChatAvailableMessageSenders(currentChat.id) { senders, error ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (error != null) {
+                    notify(error, true)
+                    return@runOnUiThread
+                }
+                if (senders.isNullOrEmpty()) {
+                    notify("No selectable message senders available", true)
+                    return@runOnUiThread
+                }
+                val refreshedChat = latestChat(currentChat)
+                val userIsPremium = telegramManager.currentUserIsPremium
+                val activeIndex = SendAsPolicy.activeIndex(refreshedChat, senders)
+                val options =
+                    senders.mapIndexed { index, sender ->
+                        val isActive = index == activeIndex
+                        MenuOption(
+                            id = index + 1,
+                            title = SendAsPolicy.rowTitle(sender, isActive),
+                            subtitle = SendAsPolicy.rowSubtitle(sender, isActive),
+                        ) {
+                            handleSendAsSelection(refreshedChat, sender, isActive, userIsPremium)
+                        }
+                    }
+                val dialog = OptionsMenuDialog(activity, "Send As", options)
+                dialog.subtitleBanner = SendAsPolicy.bannerText(refreshedChat, senders)
+                dialog.initialFocusIndex = activeIndex.coerceAtLeast(0)
+                dialog.show()
+            }
+        }
+    }
+
+    private fun handleSendAsSelection(
+        chat: ChatModel,
+        sender: AvailableMessageSender,
+        isActive: Boolean,
+        userIsPremium: Boolean,
+    ) {
+        if (sender.needsPremium && !userIsPremium) {
+            notify("Posting as ${sender.displayName} requires Telegram Premium", true)
+            return
+        }
+        if (isActive) {
+            notify("Already sending as ${sender.displayName}", false)
+            return
+        }
+        telegramManager.setChatMessageSender(chat.id, sender) { ok, error ->
+            activity.runOnUiThread {
+                if (ok) {
+                    notify("Sending as ${sender.displayName}", false)
+                } else {
+                    notify(error ?: "Unable to change sender", true)
+                }
+            }
+        }
+    }
+
+    private fun latestChat(chat: ChatModel): ChatModel = telegramManager.chats?.value?.firstOrNull { it.id == chat.id } ?: chat
 
     /**
      * B13 slice 2: D-pad list of the effects TDLib says Joe can
@@ -164,48 +253,136 @@ class SendOptionsDialogs(
         }
     }
 
+    @Suppress("LongParameterList")
     fun showMediaDeliveryMenu(
         chat: ChatModel,
         title: String,
         normalLabel: String,
         allowSpoiler: Boolean = false,
         allowViewOnce: Boolean = false,
+        allowCaptionAbove: Boolean = false,
+        captionPreview: String = "",
         onCancel: (() -> Unit)? = null,
         onSelected: (MediaDeliverySelection) -> Unit,
     ) {
-        val options = mutableListOf<MenuOption>()
-        options.add(
-            MenuOption(options.size + 1, normalLabel) {
-                onSelected(MediaDeliverySelection())
-            },
-        )
-        if (allowSpoiler) {
+        var hasSpoiler = false
+        var showCaptionAboveMedia = false
+        var disableNotification = false
+        var isViewOnce = false
+        val canViewOnce = allowViewOnce && chat.chatType == ChatType.DIRECT && !chat.isSecretChat
+        var dialogRef: OptionsMenuDialog? = null
+
+        fun currentSelection(schedulingState: TdApi.MessageSchedulingState? = null): MediaDeliverySelection =
+            MediaDeliverySelection(
+                disableNotification = disableNotification,
+                schedulingState = schedulingState,
+                hasSpoiler = hasSpoiler,
+                isViewOnce = isViewOnce,
+                showCaptionAboveMedia = showCaptionAboveMedia,
+            )
+
+        fun buildOptions(): List<MenuOption> {
+            val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(options.size + 1, "🙈 Send as Spoiler") {
-                    onSelected(MediaDeliverySelection(hasSpoiler = true))
+                MenuOption(
+                    id = options.size + 1,
+                    title = normalLabel,
+                    centerSoftkeyLabel = "Send",
+                ) {
+                    dialogRef?.dismiss()
+                    onSelected(currentSelection())
                 },
             )
-        }
-        if (allowViewOnce && chat.chatType == ChatType.DIRECT && !chat.isSecretChat) {
+            if (allowSpoiler) {
+                options.add(
+                    MenuOption(
+                        id = options.size + 1,
+                        title = "Hide with Spoiler",
+                        centerSoftkeyLabel = "Toggle",
+                        trailingLabel = if (hasSpoiler) "ON" else "OFF",
+                        trailingActive = hasSpoiler,
+                    ) {
+                        hasSpoiler = !hasSpoiler
+                        dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
+                    },
+                )
+            }
+            if (allowCaptionAbove) {
+                options.add(
+                    MenuOption(
+                        id = options.size + 1,
+                        title = "Caption Above Media",
+                        centerSoftkeyLabel = "Toggle",
+                        trailingLabel = if (showCaptionAboveMedia) "ON" else "OFF",
+                        trailingActive = showCaptionAboveMedia,
+                    ) {
+                        showCaptionAboveMedia = !showCaptionAboveMedia
+                        dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
+                    },
+                )
+            }
             options.add(
-                MenuOption(options.size + 1, "1️⃣ Send View Once") {
-                    onSelected(MediaDeliverySelection(isViewOnce = true))
+                MenuOption(
+                    id = options.size + 1,
+                    title = "Send Silently",
+                    centerSoftkeyLabel = "Toggle",
+                    trailingLabel = if (disableNotification) "ON" else "OFF",
+                    trailingActive = disableNotification,
+                ) {
+                    disableNotification = !disableNotification
+                    dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
                 },
             )
+            if (canViewOnce) {
+                options.add(
+                    MenuOption(
+                        id = options.size + 1,
+                        title = "View Once",
+                        centerSoftkeyLabel = "Toggle",
+                        trailingLabel = if (isViewOnce) "ON" else "OFF",
+                        trailingActive = isViewOnce,
+                    ) {
+                        isViewOnce = !isViewOnce
+                        dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
+                    },
+                )
+            }
+            options.add(
+                MenuOption(
+                    id = options.size + 1,
+                    title = "Schedule Send...",
+                    centerSoftkeyLabel = "Select",
+                    trailingLabel = "›",
+                ) {
+                    dialogRef?.dismiss()
+                    showScheduleTimePickerMenu(chat, onCancel = onCancel) { schedulingState ->
+                        onSelected(currentSelection(schedulingState))
+                    }
+                },
+            )
+            return options
         }
-        options.add(
-            MenuOption(options.size + 1, "🔕 Send Silently") {
-                onSelected(MediaDeliverySelection(disableNotification = true))
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "📅 Schedule Send") {
-                showScheduleTimePickerMenu(chat, onCancel = onCancel) { schedulingState ->
-                    onSelected(MediaDeliverySelection(schedulingState = schedulingState))
-                }
-            },
-        )
-        OptionsMenuDialog(activity, title, options, onCancel = onCancel).show()
+
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = title,
+                options = buildOptions(),
+                onCancel = onCancel,
+                dismissOnSelect = false,
+                centerSoftkeyLabel = "Toggle",
+                leftLabel = "Send",
+                onLeft = {
+                    dialogRef?.dismiss()
+                    onSelected(currentSelection())
+                },
+            )
+        val trimmedCaption = captionPreview.trim()
+        if (trimmedCaption.isNotEmpty()) {
+            dialog.subtitleBanner = "Caption: \"$trimmedCaption\""
+        }
+        dialogRef = dialog
+        dialog.show()
     }
 
     fun showScheduleTimePickerMenu(
@@ -213,64 +390,14 @@ class SendOptionsDialogs(
         onCancel: (() -> Unit)? = null,
         onScheduleSelected: (TdApi.MessageSchedulingState) -> Unit,
     ) {
-        val options = mutableListOf<MenuOption>()
-        val nowSec = (System.currentTimeMillis() / 1000).toInt()
-
-        options.add(
-            MenuOption(options.size + 1, "In 10 minutes") {
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 10 * 60, 0))
-            },
+        showSharedScheduleTimePickerMenu(
+            activity = activity,
+            chat = chat,
+            notify = notify,
+            timeoutMs = telegramManager.keypadTimeoutMs,
+            onCancel = onCancel,
+            onScheduleSelected = onScheduleSelected,
         )
-        options.add(
-            MenuOption(options.size + 1, "In 30 minutes") {
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 30 * 60, 0))
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "In 1 hour") {
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 60 * 60, 0))
-            },
-        )
-        options.add(
-            MenuOption(options.size + 1, "Tomorrow morning (09:00 AM)") {
-                val calendar = java.util.Calendar.getInstance()
-                calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
-                calendar.set(java.util.Calendar.HOUR_OF_DAY, 9)
-                calendar.set(java.util.Calendar.MINUTE, 0)
-                calendar.set(java.util.Calendar.SECOND, 0)
-                val sendAtDate = (calendar.timeInMillis / 1000).toInt()
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(sendAtDate, 0))
-            },
-        )
-        if (ScheduleSendPolicy.supportsSendWhenOnline(chat)) {
-            options.add(
-                MenuOption(options.size + 1, "🟢 Send when online") {
-                    onScheduleSelected(TdApi.MessageSchedulingStateSendWhenOnline())
-                },
-            )
-        }
-        options.add(
-            MenuOption(options.size + 1, "Custom delay (minutes)") {
-                showCustomScheduleDelayDialog(onCancel, onScheduleSelected)
-            },
-        )
-        OptionsMenuDialog(activity, "Schedule Message", options, onCancel = onCancel).show()
-    }
-
-    private fun showCustomScheduleDelayDialog(
-        onCancel: (() -> Unit)?,
-        onScheduleSelected: (TdApi.MessageSchedulingState) -> Unit,
-    ) {
-        KeypadTextDialog(activity, "Schedule delay in minutes", numeric = true, onCancel = onCancel) { value ->
-            val minutes = value.trim().toLongOrNull()
-            val now = System.currentTimeMillis() / 1000
-            if (minutes == null || minutes !in 1..525600 || now + minutes * 60 > Int.MAX_VALUE) {
-                notify("Choose 1–525600 minutes", false)
-                onCancel?.invoke()
-            } else {
-                onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate((now + minutes * 60).toInt(), 0))
-            }
-        }.show()
     }
 
     /** Dice games (parity queue C8): pick a game, Telegram rolls it. */
@@ -369,12 +496,6 @@ class SendOptionsDialogs(
     }
 
     fun showSendVideoOrGifPicker(chat: ChatModel) {
-        val searchDirs =
-            listOf(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            )
         val allowedExts = VIDEO_OR_GIF_EXTENSIONS
         val browseOption =
             MenuOption(1, "📂 Browse System Videos / GIFs...") {
@@ -392,18 +513,18 @@ class SendOptionsDialogs(
         dialog.show()
         scanJob =
             activity.lifecycleScope.launch(CoroutineFailureHandler.handler("SendOptionsDialogs")) {
-                val recentFiles =
+                val recentItems =
                     withContext(Dispatchers.IO) {
-                        scanRecentVideos(searchDirs, allowedExts)
+                        loadRecentVideos(allowedExts)
                     }
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
                 val options = mutableListOf(browseOption)
-                recentFiles.forEach { file ->
-                    val isGif = file.extension.equals("gif", ignoreCase = true)
+                recentItems.forEach { item ->
+                    val isGif = item.extension.equals("gif", ignoreCase = true)
                     val icon = if (isGif) "🎞️" else "📹"
                     options.add(
-                        MenuOption(options.size + 1, "$icon ${file.name}") {
-                            showVideoOrGifSendOptions(chat, file.absolutePath, file.name, isGif, caption)
+                        MenuOption(options.size + 1, "$icon ${item.name}") {
+                            showVideoOrGifSendOptions(chat, item, isGif, caption)
                         },
                     )
                 }
@@ -411,47 +532,71 @@ class SendOptionsDialogs(
             }
     }
 
+    private suspend fun loadRecentVideos(allowedExts: Set<String>): List<PickedMediaItem> {
+        if (scanRecentVideos === defaultLegacyVideoScanner && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return scanRecentMediaStoreVideos(allowedExts)
+        }
+        val searchDirs =
+            LegacyPublicStorage.publicDirectories(
+                Environment.DIRECTORY_MOVIES,
+                Environment.DIRECTORY_DCIM,
+                Environment.DIRECTORY_DOWNLOADS,
+            )
+        return scanRecentVideos(searchDirs, allowedExts).map(PickedMediaItem::fromFile)
+    }
+
     private fun showVideoOrGifSendOptions(
         chat: ChatModel,
-        filePath: String,
-        fileName: String,
+        item: PickedMediaItem,
         isGif: Boolean,
         caption: String,
     ) {
         val kind = if (isGif) "GIF" else "video"
         val normalLabel = if (isGif) "🎞️ Send GIF" else "📹 Send Video"
         val title = if (isGif) "Send GIF" else "Send Video"
-        showMediaDeliveryMenu(chat, title, normalLabel, allowSpoiler = true, allowViewOnce = !isGif) { selection ->
+        showMediaDeliveryMenu(
+            chat = chat,
+            title = title,
+            normalLabel = normalLabel,
+            allowSpoiler = true,
+            allowViewOnce = !isGif,
+            allowCaptionAbove = caption.isNotEmpty(),
+            captionPreview = caption,
+        ) { selection ->
             confirmPaidSend(chat) { paidStarCount ->
-                if (isGif) {
-                    telegramManager.sendAnimation(
-                        chat.id,
-                        filePath,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = host.activeReplyMessageId(),
-                        paidMessageStarCount = paidStarCount,
-                    )
-                } else {
-                    telegramManager.sendVideo(
-                        chat.id,
-                        filePath,
-                        0,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = host.activeReplyMessageId(),
-                        isViewOnce = selection.isViewOnce,
-                        paidMessageStarCount = paidStarCount,
-                    )
-                }
-                notify(formatMediaDeliveryToast(kind, fileName, selection), false)
-                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                if (caption.isNotEmpty()) {
-                    host.clearDraft()
+                stagePickedMediaPath(activity, "SendOptionsDialogs", item, notify) { filePath ->
+                    if (isGif) {
+                        telegramManager.sendAnimation(
+                            chat.id,
+                            filePath,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                        )
+                    } else {
+                        telegramManager.sendVideo(
+                            chat.id,
+                            filePath,
+                            0,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            isViewOnce = selection.isViewOnce,
+                            paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                        )
+                    }
+                    notify(formatMediaDeliveryToast(kind, item.name, selection), false)
+                    if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                    if (caption.isNotEmpty()) {
+                        host.clearDraft()
+                    }
                 }
             }
         }
@@ -472,6 +617,87 @@ class SendOptionsDialogs(
     companion object {
         private val VIDEO_OR_GIF_EXTENSIONS = setOf("mp4", "mkv", "webm", "3gp", "gif")
     }
+}
+
+internal fun showSharedScheduleTimePickerMenu(
+    activity: AppCompatActivity,
+    chat: ChatModel,
+    notify: (String, Boolean) -> Unit,
+    timeoutMs: Long,
+    onCancel: (() -> Unit)? = null,
+    onScheduleSelected: (TdApi.MessageSchedulingState) -> Unit,
+) {
+    val options = mutableListOf<MenuOption>()
+    val nowSec = (System.currentTimeMillis() / 1000).toInt()
+
+    options.add(
+        MenuOption(options.size + 1, "In 10 minutes") {
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 10 * 60, 0))
+        },
+    )
+    options.add(
+        MenuOption(options.size + 1, "In 30 minutes") {
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 30 * 60, 0))
+        },
+    )
+    options.add(
+        MenuOption(options.size + 1, "In 1 hour") {
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(nowSec + 60 * 60, 0))
+        },
+    )
+    options.add(
+        MenuOption(options.size + 1, "Tomorrow morning (09:00 AM)") {
+            val calendar = java.util.Calendar.getInstance()
+            calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
+            calendar.set(java.util.Calendar.HOUR_OF_DAY, 9)
+            calendar.set(java.util.Calendar.MINUTE, 0)
+            calendar.set(java.util.Calendar.SECOND, 0)
+            val sendAtDate = (calendar.timeInMillis / 1000).toInt()
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate(sendAtDate, 0))
+        },
+    )
+    if (ScheduleSendPolicy.supportsSendWhenOnline(chat)) {
+        options.add(
+            MenuOption(options.size + 1, "🟢 Send when online") {
+                onScheduleSelected(TdApi.MessageSchedulingStateSendWhenOnline())
+            },
+        )
+    }
+    options.add(
+        MenuOption(options.size + 1, "Enter date & time...") {
+            ScheduleDateTimeDialog(
+                context = activity,
+                timeoutMs = timeoutMs,
+                onError = { message -> notify(message, true) },
+                onCancel = onCancel,
+                onScheduleSelected = onScheduleSelected,
+            ).show()
+        },
+    )
+    options.add(
+        MenuOption(options.size + 1, "Custom delay (minutes)") {
+            showCustomScheduleDelayDialog(activity, notify, onCancel, onScheduleSelected)
+        },
+    )
+    OptionsMenuDialog(activity, "Schedule Message", options, onCancel = onCancel).show()
+}
+
+private fun showCustomScheduleDelayDialog(
+    activity: AppCompatActivity,
+    notify: (String, Boolean) -> Unit,
+    onCancel: (() -> Unit)?,
+    onScheduleSelected: (TdApi.MessageSchedulingState) -> Unit,
+) {
+    KeypadTextDialog(activity, "Schedule delay in minutes", numeric = true, onCancel = onCancel) { value ->
+        val minutes = value.trim().toLongOrNull()
+        val now = System.currentTimeMillis() / 1000
+        if (minutes == null || minutes !in 1..525600 || now + minutes * 60 > Int.MAX_VALUE) {
+            notify("Choose 1–525600 minutes", false)
+            onCancel?.invoke()
+        } else {
+            onScheduleSelected(TdApi.MessageSchedulingStateSendAtDate((now + minutes * 60).toInt(), 0))
+        }
+    }.show()
 }
 
 internal fun formatMediaDeliveryToast(

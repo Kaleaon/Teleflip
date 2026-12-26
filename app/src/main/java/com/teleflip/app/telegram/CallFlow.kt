@@ -434,7 +434,7 @@ class CallFlow(
         if (client == null) {
             releaseCallAudio(callId)
             activeCall.update { if (it?.callId == callId) it.copy(state = CallState.DISCARDED) else it }
-            onResult?.invoke(false, "TDLib is not initialized")
+            onResult?.invoke(false, TelegramCallbackErrors.notInitialized("CallFlow"))
             return
         }
         releaseCallAudio(callId)

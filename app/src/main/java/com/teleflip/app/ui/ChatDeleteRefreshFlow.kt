@@ -81,17 +81,25 @@ class ChatDeleteRefreshFlow(
     fun refreshVisibleConversationMessages(chatId: Long) {
         if (state.currentScreen() != Screen.CONVERSATION || state.activeChat()?.id != chatId) return
         val chat = state.activeChat() ?: return
+        val undoController = state.pendingUndoController()
         val rawList =
-            if (state.pendingUndoController().isHistoryHidden(chatId)) {
+            if (undoController.isHistoryHidden(chatId)) {
                 emptyList()
             } else {
                 state.telegramManager().messages.value[chatId] ?: emptyList()
             }
-        val list =
+        val topicList =
             if (chat.isForum && chat.activeTopicId != 0L) {
                 rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
             } else {
                 rawList
+            }
+        val hiddenMessageId = undoController.hiddenMessageIdForChat(chatId)
+        val list =
+            if (hiddenMessageId != null) {
+                topicList.filterNot { it.id == hiddenMessageId }
+            } else {
+                topicList
             }
         state.messageAdapter()?.submitList(list)
         val progressView = activity.findViewById<View>(R.id.progress_messages)
