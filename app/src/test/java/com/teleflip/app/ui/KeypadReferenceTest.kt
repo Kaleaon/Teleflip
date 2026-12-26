@@ -262,10 +262,10 @@ class KeypadReferenceTest {
 
     @Test
     fun settingsButtonIsKeypadOperable() {
-        val file = repoFile("app/src/main/res/layout/view_settings.xml")
+        val file = repoFile("app/src/main/res/layout/view_settings_cat_appearance.xml")
         val doc = parseXml(file)
         val node = findNodeById(doc, "@+id/btn_keypad")
-        assertNotNull("btn_keypad should exist in view_settings.xml", node)
+        assertNotNull("btn_keypad should exist in view_settings_cat_appearance.xml", node)
         assertEquals("btn_keypad must be a Button", "Button", node?.nodeName)
         assertEquals(
             "btn_keypad must be focusable for D-pad navigation",

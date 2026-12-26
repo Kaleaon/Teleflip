@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.view.KeyEvent
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
@@ -271,7 +272,9 @@ class ChatListOptionsMenuRestructureTest {
         activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0, 0))
         ShadowLooper.idleMainLooper()
 
-        // 1. Speech Server -> MCP Speech Test opens McpTestDialog
+        // 1. Developer & API -> Speech Server -> MCP Speech Test opens McpTestDialog
+        activity.findViewById<View>(R.id.row_settings_cat_developer).performClick()
+        ShadowLooper.idleMainLooper()
         activity.findViewById<Button>(R.id.btn_mcp_settings).performClick()
         ShadowLooper.idleMainLooper()
         val mcpSettings = ShadowDialog.getLatestDialog() as? McpSettingsDialog
@@ -281,9 +284,14 @@ class ChatListOptionsMenuRestructureTest {
         val mcpTest = ShadowDialog.getLatestDialog() as? McpTestDialog
         assertNotNull("Expected McpTestDialog to open from McpSettingsDialog", mcpTest)
         mcpTest!!.dismiss()
+        if (mcpSettings.isShowing) mcpSettings.dismiss()
         ShadowLooper.idleMainLooper()
 
-        // 2. Help & Support -> Diagnostics & Error Log opens DiagnosticsDialog
+        // 2. Backup & Support -> Diagnostics & Error Log opens DiagnosticsDialog
+        activity.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        activity.findViewById<View>(R.id.row_settings_cat_backup).performClick()
+        ShadowLooper.idleMainLooper()
         val btnDiagnostics = activity.findViewById<Button>(R.id.btn_diagnostics)
         assertNotNull(btnDiagnostics)
         btnDiagnostics.performClick()
