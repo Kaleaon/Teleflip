@@ -444,8 +444,10 @@ class GroupMembersDialog(
         super.onStop()
     }
 
+    @Suppress("DEPRECATION")
     override fun onBackPressed() {
         cancelAndDismiss()
+        super.onBackPressed()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
