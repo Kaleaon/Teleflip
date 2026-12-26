@@ -365,6 +365,7 @@ class McpJsonRpcTest {
         assertEquals("just words", parsed.transcript)
         assertNull(parsed.language)
         assertTranscriptlessJsonObjectRejected()
+        assertInnerJsonArrayRejected()
     }
 
     @Test
@@ -1316,6 +1317,36 @@ private fun assertTranscriptlessJsonObjectRejected() {
             throw AssertionError("accepted transcript-less JSON object: $bad")
         } catch (expected: McpProtocolException) {
             // Transcript-less JSON object is rejected.
+        }
+    }
+}
+
+// An inner JSON array is structured payload with no field to
+// read, but it parsed as non-object and fell back to the raw
+// text in all four bare-text parsers, so ["hi"] was inserted
+// as literal JSON. Number/boolean/quoted-string text stays
+// bare (plausible spoken or translated words). Top-level for
+// detekt headroom.
+private fun assertInnerJsonArrayRejected() {
+    val badTexts = listOf("""["hi"]""", "[]", """[["hi"]]""", "[123]")
+    for (bad in badTexts) {
+        val block =
+            JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(bad)))
+        val result = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(block))))
+        val parsers: List<() -> Any> =
+            listOf(
+                { McpJsonRpc.parseToolsCallResult(result) },
+                { parseDescribeResult(result) },
+                { parseTranslateResult(result) },
+                { parseSummarizeResult(result) },
+            )
+        for (parse in parsers) {
+            try {
+                parse()
+                throw AssertionError("accepted inner JSON array: $bad")
+            } catch (expected: McpProtocolException) {
+                // Inner JSON array is rejected.
+            }
         }
     }
 }

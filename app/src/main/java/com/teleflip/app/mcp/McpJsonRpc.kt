@@ -574,7 +574,9 @@ private fun extractToolText(result: JsonValue.JsonObject): String {
  * string `transcript` throws [McpProtocolException], like the
  * translate/summarize/describe parsers: it previously fell back
  * to the raw text, so `{"transcript":123}` was inserted into
- * the message as literal JSON.
+ * the message as literal JSON. An inner JSON array throws the
+ * same way in all four parsers; number/boolean/quoted-string
+ * text stays bare (plausible spoken words).
  */
 private fun parseTranscriptText(text: String): SttResult {
     val parsed =
@@ -591,6 +593,7 @@ private fun parseTranscriptText(text: String): SttResult {
         val language = parseLanguageMetadata((obj.entries["language"] as? JsonValue.JsonString)?.value)
         return SttResult(transcript = transcript, language = language, isError = false, errorText = null)
     }
+    if (parsed is JsonValue.JsonArray) throw McpProtocolException("Transcript is empty")
     return SttResult(transcript = text, language = null, isError = false, errorText = null)
 }
 
@@ -617,6 +620,7 @@ private fun parseTranslateText(text: String): TranslationResult {
         val sourceLanguage = parseLanguageMetadata((obj.entries["source_language"] as? JsonValue.JsonString)?.value)
         return TranslationResult(translation = translation, sourceLanguage = sourceLanguage, isError = false, errorText = null)
     }
+    if (parsed is JsonValue.JsonArray) throw McpProtocolException("Translation is empty")
     if (text.isBlank()) throw McpProtocolException("Translation is empty")
     return TranslationResult(translation = text, sourceLanguage = null, isError = false, errorText = null)
 }
@@ -642,6 +646,7 @@ private fun parseSummarizeText(text: String): SummaryResult {
         if (summary.isBlank()) throw McpProtocolException("Summary is empty")
         return SummaryResult(summary = summary, isError = false, errorText = null)
     }
+    if (parsed is JsonValue.JsonArray) throw McpProtocolException("Summary is empty")
     if (text.isBlank()) throw McpProtocolException("Summary is empty")
     return SummaryResult(summary = text, isError = false, errorText = null)
 }
@@ -667,6 +672,7 @@ private fun parseDescribeText(text: String): VisionResult {
         if (description.isBlank()) throw McpProtocolException("Image description is empty")
         return VisionResult(description = description, isError = false, errorText = null)
     }
+    if (parsed is JsonValue.JsonArray) throw McpProtocolException("Image description is empty")
     if (text.isBlank()) throw McpProtocolException("Image description is empty")
     return VisionResult(description = text, isError = false, errorText = null)
 }
