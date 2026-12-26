@@ -326,4 +326,21 @@ class ChatNotificationSettingsDialogTest {
         assertFalse(dialog.isShowing)
         assertFalse("dismiss() must commit pending input", engine.hasPendingInput)
     }
+
+    @Test
+    fun testSelectRingtoneButton_opensNotificationTonePickerDialog() {
+        val dialog = ChatNotificationSettingsDialog(context, mockTelegramManager, 101L, "Test Chat")
+        dialog.show()
+
+        val btnSelectTone = dialog.findViewById<Button>(R.id.btn_select_ringtone)
+        btnSelectTone.performClick()
+
+        val latest = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(
+            "Clicking Ringtone should open NotificationTonePickerDialog",
+            latest is NotificationTonePickerDialog,
+        )
+        latest.dismiss()
+        dialog.dismiss()
+    }
 }

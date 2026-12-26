@@ -3547,9 +3547,64 @@ class TelegramManager(
 
     fun loadScopeNotificationSettings() = notificationMuteFlow.loadScopeNotificationSettings()
 
+    @Volatile
+    var isAppInForeground: Boolean = false
+
     fun isScopeMuted(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeMuted(scope)
 
     fun isScopeShowPreview(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeShowPreview(scope)
+
+    fun isScopeSoundMuted(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeSoundMuted(scope)
+
+    fun getScopeSoundUri(scope: TdApi.NotificationSettingsScope): String? = notificationMuteFlow.getScopeSoundUri(scope)
+
+    fun setScopeSoundUri(
+        scope: TdApi.NotificationSettingsScope,
+        uri: String?,
+    ) = notificationMuteFlow.setScopeSoundUri(scope, uri)
+
+    fun isScopeVibrateEnabled(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeVibrateEnabled(scope)
+
+    fun setScopeVibrateEnabled(
+        scope: TdApi.NotificationSettingsScope,
+        enabled: Boolean,
+    ) = notificationMuteFlow.setScopeVibrateEnabled(scope, enabled)
+
+    fun isScopeDisablePinnedMessages(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeDisablePinnedMessages(scope)
+
+    fun isScopeDisableMentions(scope: TdApi.NotificationSettingsScope): Boolean = notificationMuteFlow.isScopeDisableMentions(scope)
+
+    fun getChatVibrateEnabled(chatId: Long): Boolean? = notificationMuteFlow.getChatVibrateEnabled(chatId)
+
+    fun setChatVibrateEnabled(
+        chatId: Long,
+        enabled: Boolean?,
+    ) = notificationMuteFlow.setChatVibrateEnabled(chatId, enabled)
+
+    fun getBadgeCounterPrefs(): BadgeCounterPrefs = notificationMuteFlow.getBadgeCounterPrefs()
+
+    fun setBadgeCounterPrefs(prefs: BadgeCounterPrefs) = notificationMuteFlow.setBadgeCounterPrefs(prefs)
+
+    fun getInAppNotificationPrefs(): InAppNotificationPrefs = notificationMuteFlow.getInAppNotificationPrefs()
+
+    fun setInAppNotificationPrefs(prefs: InAppNotificationPrefs) = notificationMuteFlow.setInAppNotificationPrefs(prefs)
+
+    fun computeUnreadBadgeCount(): Int = notificationMuteFlow.computeUnreadBadgeCount()
+
+    fun resolveEffectiveSoundMuted(
+        chatId: Long,
+        chatTypeOverride: ChatType? = null,
+    ): Boolean = notificationMuteFlow.resolveEffectiveSoundMuted(chatId, chatTypeOverride)
+
+    fun resolveEffectiveSoundUri(
+        chatId: Long,
+        chatTypeOverride: ChatType? = null,
+    ): String? = notificationMuteFlow.resolveEffectiveSoundUri(chatId, chatTypeOverride)
+
+    fun resolveEffectiveVibrateEnabled(
+        chatId: Long,
+        chatTypeOverride: ChatType? = null,
+    ): Boolean = notificationMuteFlow.resolveEffectiveVibrateEnabled(chatId, chatTypeOverride)
 
     fun getScopeNotificationSettings(scope: TdApi.NotificationSettingsScope): TdApi.ScopeNotificationSettings {
         return notificationMuteFlow.getScopeNotificationSettings(scope)
@@ -3559,8 +3614,19 @@ class TelegramManager(
         scope: TdApi.NotificationSettingsScope,
         muteFor: Int,
         showPreview: Boolean,
+        disablePinnedMessageNotifications: Boolean? = null,
+        disableMentionNotifications: Boolean? = null,
+        isSoundMuted: Boolean? = null,
         onResult: ((Boolean, String?) -> Unit)? = null,
-    ) = notificationMuteFlow.setScopeNotificationSettings(scope, muteFor, showPreview, onResult)
+    ) = notificationMuteFlow.setScopeNotificationSettings(
+        scopeType = scope,
+        muteFor = muteFor,
+        showPreview = showPreview,
+        disablePinnedMessageNotifications = disablePinnedMessageNotifications,
+        disableMentionNotifications = disableMentionNotifications,
+        isSoundMuted = isSoundMuted,
+        onResult = onResult,
+    )
 
     fun getChatNotificationSettingsExceptions(
         scope: TdApi.NotificationSettingsScope,
@@ -4583,6 +4649,13 @@ class TelegramManager(
             updateOutgoingPaidMessageStarCount = { chatId, starCount ->
                 paidMessagePriceFlow.updateOutgoingPaidMessageStarCount(chatId, starCount)
             },
+            isAppInForeground = { isAppInForeground },
+            resolveEffectiveSoundMuted = { chatId, chatType -> resolveEffectiveSoundMuted(chatId, chatType) },
+            resolveEffectiveSoundUri = { chatId, chatType -> resolveEffectiveSoundUri(chatId, chatType) },
+            resolveEffectiveVibrateEnabled = { chatId, chatType -> resolveEffectiveVibrateEnabled(chatId, chatType) },
+            getBadgeCounterPrefs = { getBadgeCounterPrefs() },
+            getInAppNotificationPrefs = { getInAppNotificationPrefs() },
+            computeUnreadBadgeCount = { computeUnreadBadgeCount() },
         )
     }
 

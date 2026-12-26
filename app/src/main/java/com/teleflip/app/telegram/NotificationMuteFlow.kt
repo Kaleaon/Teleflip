@@ -15,6 +15,7 @@ import com.teleflip.app.model.PinnedNotificationsLabel
 import com.teleflip.app.model.PreviewHiddenLabel
 import com.teleflip.app.model.StoryPosterHiddenLabel
 import com.teleflip.app.notifications.NotificationHelper
+import com.teleflip.app.notifications.deleteAllCustomChannels
 import com.teleflip.app.storage.AccountSlots
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -98,8 +99,8 @@ class NotificationMuteFlow(
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
-    private val chatMap: MutableMap<Long, ChatModel>,
-    private val chatNotificationSettingsCache: BoundedCache<Long, TdApi.ChatNotificationSettings>,
+    internal val chatMap: MutableMap<Long, ChatModel>,
+    internal val chatNotificationSettingsCache: BoundedCache<Long, TdApi.ChatNotificationSettings>,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val mutateAllChats: ((ChatModel) -> ChatModel) -> Boolean,
     private val reportOperationError: (String) -> Unit,
@@ -110,7 +111,7 @@ class NotificationMuteFlow(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     flushDebounceMs: Long = NotificationMuteStore.DEFAULT_FLUSH_DEBOUNCE_MS,
 ) {
-    private val store =
+    internal val store =
         NotificationMuteStore(
             context = context,
             legacyPrefs = prefs,
@@ -120,6 +121,8 @@ class NotificationMuteFlow(
             ioDispatcher = ioDispatcher,
             flushDebounceMs = flushDebounceMs,
         )
+
+    internal val extraPrefs = NotificationExtraPrefsStore(context, mutePrefsProvider, activeSlotProvider)
 
     var scopePrivateChatsMuted: Boolean
         get() = store.scopePrivateChatsMuted
@@ -157,13 +160,14 @@ class NotificationMuteFlow(
             store.scopeChannelChatsShowPreview = value
         }
 
-    private val scopeSettingsCache = ConcurrentHashMap<Int, TdApi.ScopeNotificationSettings>()
+    internal val scopeSettingsCache = ConcurrentHashMap<Int, TdApi.ScopeNotificationSettings>()
 
     fun flushPendingWrites() = store.flushPendingWrites()
 
     fun onAccountSlotSwitched(newSlot: Int) {
         scopeSettingsCache.clear()
         store.switchToSlot(newSlot)
+        extraPrefs.switchToSlot(newSlot)
     }
 
     fun clearSlotOnLogout(loggedOutSlot: Int) {
@@ -214,7 +218,10 @@ class NotificationMuteFlow(
         }
         return TdApi.ScopeNotificationSettings().apply {
             muteFor = if (isScopeMuted(scopeType)) TelegramManager.DEFAULT_MUTE_DURATION_SECONDS else 0
+            soundId = if (extraPrefs.isScopeSoundMuted(scopeType)) 0L else 1L
             showPreview = isScopeShowPreview(scopeType)
+            disablePinnedMessageNotifications = extraPrefs.isScopeDisablePinnedMessages(scopeType)
+            disableMentionNotifications = extraPrefs.isScopeDisableMentions(scopeType)
         }
     }
 
@@ -340,6 +347,12 @@ class NotificationMuteFlow(
         val isScopeMuted = notificationSettings.muteFor > 0
         val showPreview = notificationSettings.showPreview
         store.setScopeFlags(scopeType, isScopeMuted, showPreview, immediate = false)
+        if (notificationSettings.disablePinnedMessageNotifications != extraPrefs.isScopeDisablePinnedMessages(scopeType)) {
+            extraPrefs.setScopeDisablePinnedMessages(scopeType, notificationSettings.disablePinnedMessageNotifications)
+        }
+        if (notificationSettings.disableMentionNotifications != extraPrefs.isScopeDisableMentions(scopeType)) {
+            extraPrefs.setScopeDisableMentions(scopeType, notificationSettings.disableMentionNotifications)
+        }
         mutateAllChats { chat ->
             if (!matchesScope(scopeType, chat.chatType)) {
                 return@mutateAllChats chat
@@ -372,10 +385,40 @@ class NotificationMuteFlow(
         applyScopeNotificationSettings(scope, notificationSettings, immediate = false)
     }
 
+    private fun buildUpdatedScopeSettings(
+        previousEffective: TdApi.ScopeNotificationSettings,
+        muteFor: Int,
+        showPreview: Boolean,
+        disablePinnedMessageNotifications: Boolean?,
+        disableMentionNotifications: Boolean?,
+        isSoundMuted: Boolean?,
+    ): TdApi.ScopeNotificationSettings {
+        val resolvedSoundId =
+            when (isSoundMuted) {
+                true -> 0L
+                false -> if (previousEffective.soundId != 0L) previousEffective.soundId else 1L
+                null -> previousEffective.soundId
+            }
+        return TdApi.ScopeNotificationSettings(
+            muteFor,
+            resolvedSoundId,
+            showPreview,
+            previousEffective.useDefaultMuteStories,
+            previousEffective.muteStories,
+            previousEffective.storySoundId,
+            previousEffective.showStoryPoster,
+            disablePinnedMessageNotifications ?: previousEffective.disablePinnedMessageNotifications,
+            disableMentionNotifications ?: previousEffective.disableMentionNotifications,
+        )
+    }
+
     fun setScopeNotificationSettings(
         scopeType: TdApi.NotificationSettingsScope,
         muteFor: Int,
         showPreview: Boolean,
+        disablePinnedMessageNotifications: Boolean? = null,
+        disableMentionNotifications: Boolean? = null,
+        isSoundMuted: Boolean? = null,
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) {
         val client = tdClient()
@@ -387,31 +430,31 @@ class NotificationMuteFlow(
         }
         val previousCached = scopeSettingsCache[scopeType.constructor]?.let { copyScopeSettings(it) }
         val previousEffective = previousCached ?: getScopeNotificationSettings(scopeType)
+        val previousSoundMuted = extraPrefs.isScopeSoundMuted(scopeType)
         val newSettings =
-            TdApi.ScopeNotificationSettings(
-                muteFor,
-                previousEffective.soundId,
-                showPreview,
-                previousEffective.useDefaultMuteStories,
-                previousEffective.muteStories,
-                previousEffective.storySoundId,
-                previousEffective.showStoryPoster,
-                previousEffective.disablePinnedMessageNotifications,
-                previousEffective.disableMentionNotifications,
+            buildUpdatedScopeSettings(
+                previousEffective = previousEffective,
+                muteFor = muteFor,
+                showPreview = showPreview,
+                disablePinnedMessageNotifications = disablePinnedMessageNotifications,
+                disableMentionNotifications = disableMentionNotifications,
+                isSoundMuted = isSoundMuted,
             )
+        if (isSoundMuted != null) {
+            extraPrefs.setScopeSoundMuted(scopeType, isSoundMuted)
+        }
         applyScopeNotificationSettings(scopeType, newSettings, immediate = true)
         val req = TdApi.SetScopeNotificationSettings(scopeType, newSettings)
         client.send(req) { obj ->
             if (obj is TdApi.Ok) {
-                if (onResult != null) {
-                    scope.launch(Dispatchers.Main) {
-                        onResult(true, null)
-                    }
-                }
+                onResult?.let { cb -> scope.launch(Dispatchers.Main) { cb(true, null) } }
             } else {
                 val errMsg =
                     (obj as? TdApi.Error)?.message?.takeIf { it.isNotBlank() }
                         ?: "Failed to update notification settings"
+                if (isSoundMuted != null) {
+                    extraPrefs.setScopeSoundMuted(scopeType, previousSoundMuted)
+                }
                 applyScopeNotificationSettings(
                     scopeType = scopeType,
                     notificationSettings = previousEffective,
@@ -419,11 +462,7 @@ class NotificationMuteFlow(
                     immediate = true,
                 )
                 reportOperationError(errMsg)
-                if (onResult != null) {
-                    scope.launch(Dispatchers.Main) {
-                        onResult(false, errMsg)
-                    }
-                }
+                onResult?.let { cb -> scope.launch(Dispatchers.Main) { cb(false, errMsg) } }
             }
         }
     }
@@ -572,6 +611,7 @@ class NotificationMuteFlow(
         chatNotificationSettingsCache.clear()
         scopeSettingsCache.clear()
         store.clearActiveSlotPreferences()
+        NotificationHelper.deleteAllCustomChannels(context)
         mutateAllChats { chat -> if (chat.isMuted) chat.copy(isMuted = false) else chat }
     }
 
