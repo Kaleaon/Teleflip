@@ -106,7 +106,8 @@ class ChatListRenderFlow(
         }
         tvConnectionStatus?.setOnFocusChangeListener { _, _ ->
             if (state.currentScreen() == Screen.CHAT_LIST &&
-                activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() != true
+                activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() != true &&
+                activity.findViewById<View>(R.id.layout_audio_mini_player)?.hasFocus() != true
             ) {
                 tabs.applyChatListSoftkeys()
             }

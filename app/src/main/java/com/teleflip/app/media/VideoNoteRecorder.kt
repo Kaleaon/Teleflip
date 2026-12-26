@@ -13,11 +13,11 @@ import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import androidx.core.content.ContextCompat
+import com.teleflip.app.IdleTimeoutExecutors
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.VideoNoteCachePruner
 import java.io.File
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -330,11 +330,7 @@ class VideoNoteRecorder(private val context: Context) {
         private const val AUDIO_SAMPLE_RATE = 44100
 
         private val sharedWorkerExecutor: ExecutorService =
-            Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "VideoNoteRecorderWorker").apply {
-                    isDaemon = true
-                }
-            }
+            IdleTimeoutExecutors.newSingleThreadExecutor("VideoNoteRecorderWorker")
 
         /** Runtime permissions the record dialog must hold first. */
         val requiredPermissions: Array<String> =

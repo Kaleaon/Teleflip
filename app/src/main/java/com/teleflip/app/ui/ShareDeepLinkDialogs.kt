@@ -385,10 +385,19 @@ class ShareDeepLinkDialogs(
         }
     }
 
-    // Shows the factored chat picker for a share (spec §2d). The
-    // preview line rides in the title — the picker has no header row —
-    // and the open is announced. Cancelling deletes the cache copies;
-    // choosing a chat sends (§2e).
+    private val shareContentSender by lazy {
+        ShareContentSender(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            openConversation = { chat -> host.openConversation(chat) },
+            paidMessageSendCoordinator = paidMessageSendCoordinator,
+        )
+    }
+
+    // Shows the searchable, uncapped multi-select chat picker for a share.
+    // Cancelling deletes all temporary cache copies; confirming fans out to
+    // every selected chat and deletes album copies after the last target finishes.
     private fun openShareChatPicker(
         parsed: ShareIntentParser.ParsedShare,
         files: List<File>,
@@ -401,175 +410,27 @@ class ShareDeepLinkDialogs(
             return
         }
         showChatPickerDialog(
-            title = "${activity.getString(R.string.share_picker_title)}\n$preview",
-            chats = chats,
-            onChatChosen = { chat -> sendSharedContent(parsed, files, chat) },
-            onCancel = { files.forEach { it.delete() } },
+            ChatPickerConfig(
+                title = activity.getString(R.string.share_picker_title),
+                subtitle = preview,
+                chats = chats,
+                confirmLabel = "Send",
+                onChatsChosen = { selected -> sendSharedContent(parsed, files, selected) },
+                onCancel = { files.forEach { it.delete() } },
+            ),
         )
         activity.window?.decorView?.announceForAccessibility(activity.getString(R.string.share_choose_chat))
     }
 
-    // Chat picker factored out of showForwardDialog (spec §2d): the
-    // forward dialog calls it unchanged, the share flow calls it with
-    // its own title and send action. D-pad moves, Center chooses,
-    // RSK / Back cancels ([onCancel], when given).
-    fun showChatPickerDialog(
-        title: String,
-        chats: List<ChatModel>,
-        onChatChosen: (ChatModel) -> Unit,
-        onCancel: (() -> Unit)? = null,
-        rowLabel: (ChatModel) -> String = { chat -> "${chat.title} (${chat.chatType})" },
-    ) {
-        val options =
-            chats.take(20).mapIndexed { idx, chat ->
-                MenuOption(idx + 1, rowLabel(chat)) {
-                    onChatChosen(chat)
-                }
-            }
-        OptionsMenuDialog(activity, title, options, onCancel = onCancel).show()
+    fun showChatPickerDialog(config: ChatPickerConfig) {
+        ChatPickerDialog(activity, telegramManager, config).show()
     }
 
-    // Send wiring (spec §2e): reuses the existing send paths, no new
-    // TDLib calls. Text → sendMessage; single image → photo send,
-    // anything else → document send; multiple images → album (caption
-    // on the first item, a lone image goes as a photo); multiple
-    // videos → one document send per file, caption on the first.
-    // After the send is dispatched the chat opens so Joe sees the
-    // message land.
-    private fun sendSharedContent(
+    internal fun sendSharedContent(
         parsed: ShareIntentParser.ParsedShare,
         files: List<File>,
-        targetChat: ChatModel,
+        targetChats: List<ChatModel>,
     ) {
-        when (parsed) {
-            is ShareIntentParser.ParsedShare.TextShare -> {
-                confirmPaidSend(targetChat, 1) { paidStarCount ->
-                    telegramManager.sendMessage(targetChat.id, parsed.text, paidMessageStarCount = paidStarCount)
-                    shareSendSucceeded(targetChat)
-                }
-            }
-            is ShareIntentParser.ParsedShare.SingleFileShare -> {
-                val path = files.singleOrNull()?.absolutePath ?: return
-                confirmPaidSend(targetChat, 1, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
-                    when (parsed.kind) {
-                        ShareIntentParser.ShareFileKind.Image ->
-                            telegramManager.sendPhoto(targetChat.id, path, parsed.caption, paidMessageStarCount = paidStarCount)
-                        else ->
-                            telegramManager.sendDocument(targetChat.id, path, parsed.caption, paidMessageStarCount = paidStarCount)
-                    }
-                    shareSendSucceeded(targetChat)
-                }
-            }
-            is ShareIntentParser.ParsedShare.MultiFileShare -> {
-                when (parsed.kind) {
-                    ShareIntentParser.ShareFileKind.Image -> sendSharedImages(parsed, files, targetChat)
-                    else -> sendSharedDocuments(parsed, files, targetChat)
-                }
-            }
-            is ShareIntentParser.ParsedShare.NothingToShare -> {
-                // Nothing to send — the picker never opens for this.
-            }
-        }
-    }
-
-    // Multiple images: album (caption on the first item, a lone
-    // image goes as a photo).
-    private fun sendSharedImages(
-        parsed: ShareIntentParser.ParsedShare.MultiFileShare,
-        files: List<File>,
-        targetChat: ChatModel,
-    ) {
-        val paths = files.map { it.absolutePath }
-        if (paths.size == 1) {
-            confirmPaidSend(targetChat, 1, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
-                telegramManager.sendPhoto(targetChat.id, paths.single(), parsed.caption, paidMessageStarCount = paidStarCount)
-                shareSendSucceeded(targetChat)
-            }
-        } else {
-            confirmPaidSend(targetChat, paths.size, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
-                sendSharedAlbum(targetChat, files, paths, parsed.caption, paidStarCount)
-            }
-        }
-    }
-
-    private fun sendSharedAlbum(
-        targetChat: ChatModel,
-        files: List<File>,
-        paths: List<String>,
-        caption: String,
-        paidStarCount: Long,
-    ) {
-        telegramManager.features.sendAlbum(
-            chatId = targetChat.id,
-            paths = paths,
-            caption = caption,
-            replyId = 0L,
-            paidMessageStarCount = paidStarCount,
-        ) { result ->
-            activity.runOnUiThread {
-                if (activity.isDestroyed || activity.isFinishing) {
-                    files.forEach { it.delete() }
-                    return@runOnUiThread
-                }
-                if (result.isSuccess) {
-                    files.forEach { it.delete() }
-                    shareSendSucceeded(targetChat)
-                } else {
-                    val errMsg = result.exceptionOrNull()?.message
-                    val handled =
-                        paidMessageSendCoordinator?.invoke()?.handleAlbumSendFailure(
-                            chat = targetChat,
-                            messageCount = paths.size,
-                            errorMessage = errMsg,
-                        ) { retryStarCount ->
-                            sendSharedAlbum(targetChat, files, paths, caption, retryStarCount)
-                        } == true
-                    if (!handled) {
-                        files.forEach { it.delete() }
-                        notify(errMsg ?: "Album could not be sent", true)
-                    }
-                }
-            }
-        }
-    }
-
-    // Multiple videos / other files: one document send per file,
-    // caption on the first.
-    private fun sendSharedDocuments(
-        parsed: ShareIntentParser.ParsedShare.MultiFileShare,
-        files: List<File>,
-        targetChat: ChatModel,
-    ) {
-        val paths = files.map { it.absolutePath }
-        confirmPaidSend(targetChat, paths.size, onCancel = { files.forEach { it.delete() } }) { paidStarCount ->
-            paths.forEachIndexed { index, path ->
-                telegramManager.sendDocument(
-                    targetChat.id,
-                    path,
-                    if (index == 0) parsed.caption else "",
-                    paidMessageStarCount = paidStarCount,
-                )
-            }
-            shareSendSucceeded(targetChat)
-        }
-    }
-
-    private fun confirmPaidSend(
-        chat: ChatModel,
-        messageCount: Int,
-        onCancel: () -> Unit = {},
-        onConfirm: (Long) -> Unit,
-    ) {
-        val coordinator = paidMessageSendCoordinator?.invoke()
-        if (coordinator != null) {
-            coordinator.confirmAndSend(chat = chat, messageCount = messageCount, onCancel = onCancel, onConfirm = onConfirm)
-        } else {
-            onConfirm(0L)
-        }
-    }
-
-    private fun shareSendSucceeded(targetChat: ChatModel) {
-        notify(activity.getString(R.string.share_sent_to, targetChat.title), false)
-        host.openConversation(targetChat)
+        shareContentSender.send(parsed, files, targetChats)
     }
 }

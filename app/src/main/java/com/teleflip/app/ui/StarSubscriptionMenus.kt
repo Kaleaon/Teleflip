@@ -3,16 +3,18 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.StarSubscriptionPolicy
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.editStarSubscription
 import com.teleflip.app.telegram.reuseStarSubscription
 import com.teleflip.app.telegram.starSubscriptions
+import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Keypad-first dialogs for paid channel invite links and Settings Star
@@ -27,6 +29,7 @@ class StarSubscriptionMenus(
     private val notify: (String, Boolean) -> Unit,
     private val openChat: (ChatModel) -> Unit,
     private val starsTopUpRecovery: StarsTopUpRecoveryCoordinator? = null,
+    private val maxConcurrentChatFetches: Int = ChatHydration.DEFAULT_MAX_CONCURRENCY,
 ) {
     fun handleInvite(
         link: String,
@@ -223,15 +226,15 @@ class StarSubscriptionMenus(
         subscriptions: List<TdApi.StarSubscription>,
         done: (Map<String, String>) -> Unit,
     ) {
-        val cachedChats = manager.chats.value.associate { it.id to it.title }
+        val cachedTitle = ChatHydration.cachedChatTitleLookup(manager)
         val titles = ConcurrentHashMap<String, String>()
         val missingChatIds = LinkedHashSet<Long>()
         for (sub in subscriptions) {
             val botTitle = (sub.type as? TdApi.StarSubscriptionTypeBot)?.title.orEmpty().trim()
-            val cached = cachedChats[sub.chatId].orEmpty().trim()
+            val cached = cachedTitle(sub.chatId)
             when {
                 botTitle.isNotEmpty() -> titles[sub.id] = botTitle
-                cached.isNotEmpty() -> titles[sub.id] = cached
+                cached != null -> titles[sub.id] = cached
                 sub.chatId != 0L -> missingChatIds.add(sub.chatId)
                 else -> titles[sub.id] = fallbackTitle(sub)
             }
@@ -240,20 +243,21 @@ class StarSubscriptionMenus(
             done(titles)
             return
         }
-        val chatTitles = ConcurrentHashMap<Long, String>()
-        val remaining = AtomicInteger(missingChatIds.size)
-        for (chatId in missingChatIds) {
-            api().chat(chatId) { result ->
-                result.getOrNull()?.title?.takeIf { it.isNotBlank() }?.let { chatTitles[chatId] = it }
-                if (remaining.decrementAndGet() == 0) {
-                    for (sub in subscriptions) {
-                        if (!titles.containsKey(sub.id)) {
-                            titles[sub.id] = chatTitles[sub.chatId] ?: fallbackTitle(sub)
-                        }
-                    }
-                    runOnActiveUi { done(titles) }
+        activity.lifecycleScope.launch {
+            val chatTitles =
+                ChatHydration.hydrateChatTitles(
+                    chatIds = missingChatIds,
+                    cachedTitle = cachedTitle,
+                    maxConcurrency = maxConcurrentChatFetches,
+                ) { chatId ->
+                    ChatHydration.fetchChat(api(), chatId)
+                }
+            for (sub in subscriptions) {
+                if (!titles.containsKey(sub.id)) {
+                    titles[sub.id] = chatTitles[sub.chatId] ?: fallbackTitle(sub)
                 }
             }
+            runOnActiveUi { done(titles) }
         }
     }
 

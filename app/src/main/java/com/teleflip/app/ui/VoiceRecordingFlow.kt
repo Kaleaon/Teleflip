@@ -461,7 +461,10 @@ class VoiceRecordingFlow(
         return true
     }
 
-    fun cancelActiveVoiceOperations(targetChat: ChatModel? = host.activeChat()) {
+    fun cancelActiveVoiceOperations(
+        targetChat: ChatModel? = host.activeChat(),
+        stopMessagePlayback: Boolean = true,
+    ) {
         host.cancelDictation()
         host.stopTts()
         var needsUiRestore = false
@@ -477,7 +480,7 @@ class VoiceRecordingFlow(
         }
         if (clearPendingVoiceRecording()) {
             needsUiRestore = true
-        } else {
+        } else if (stopMessagePlayback) {
             voicePlayer().stop()
         }
         if (needsUiRestore) {

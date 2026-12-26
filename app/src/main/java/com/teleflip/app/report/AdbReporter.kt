@@ -179,27 +179,9 @@ object AdbReporter {
     fun inspectPreviousRun(context: Context) {
         if (!inspectionArmed()) return
         val appContext = context.applicationContext ?: context
-        postToWorker {
-            if (!inspectionArmed()) return@postToWorker
-            try {
-                val covering =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        inspectApi30Exits(appContext)
-                    } else {
-                        emptyList()
-                    }
-                val finding = CleanShutdownMarker.inspect(appContext.filesDir, covering)
-                if (finding != null && finding.reportOwed) {
-                    enqueueSystemExitReport(CleanShutdownMarker.messageFor(finding), null)
-                }
-                CleanShutdownMarker.write(appContext.filesDir)
-            } catch (_: Throwable) {
-                // Throwable, not Exception (1.1.4): a linkage Error in
-                // this path must never take the app down with it — the
-                // reporter is a witness, never a cause.
-                Log.e(TAG, "Failed to inspect previous run exit")
-            }
-        }
+        val startupToken = CleanShutdownMarker.beginStartupInspection()
+        val posted = postToWorker { executeStartupInspection(appContext, startupToken) }
+        if (!posted) CleanShutdownMarker.cancelStartupInspectionIfPending(startupToken)
     }
 
     /** Whether [inspectPreviousRun] may run: a queue is attached and no test reset disabled it. */
@@ -776,6 +758,7 @@ object AdbReporter {
         if (Thread.currentThread().name != WORKER_THREAD_NAME) {
             awaitWorkerForTest()
         }
+        CleanShutdownMarker.resetForTest()
     }
 
     /**
@@ -788,15 +771,17 @@ object AdbReporter {
         latch.await(timeoutMs, TimeUnit.MILLISECONDS)
     }
 
-    private fun postToWorker(task: () -> Unit) {
+    private fun postToWorker(task: () -> Unit): Boolean =
         try {
             workerExecutor.execute(task)
+            true
         } catch (_: Exception) {
             Log.e(TAG, "Failed to post task to AdbReporter worker")
+            false
         } catch (_: OutOfMemoryError) {
             Log.e(TAG, "Failed to post task to AdbReporter worker: out of memory")
+            false
         }
-    }
 
     private fun writeToFile(
         text: String,
@@ -905,6 +890,37 @@ private fun inspectApi30Exits(context: Context): List<Long> {
     } catch (_: Throwable) {
         Log.e(AdbReporter.TAG, "Failed to inspect previous process exits")
         emptyList()
+    }
+}
+
+private fun executeStartupInspection(
+    appContext: Context,
+    startupToken: Any,
+) {
+    try {
+        if (!AdbReporter.inspectionArmed()) return
+        val covering =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                inspectApi30Exits(appContext)
+            } else {
+                emptyList()
+            }
+        val finding =
+            CleanShutdownMarker.completeStartupInspection(
+                appContext.filesDir,
+                covering,
+                startupToken,
+            )
+        if (finding != null && finding.reportOwed) {
+            AdbReporter.enqueueSystemExitReport(CleanShutdownMarker.messageFor(finding), null)
+        }
+    } catch (_: Throwable) {
+        // Throwable, not Exception (1.1.4): a linkage Error in
+        // this path must never take the app down with it — the
+        // reporter is a witness, never a cause.
+        Log.e(AdbReporter.TAG, "Failed to inspect previous run exit")
+    } finally {
+        CleanShutdownMarker.cancelStartupInspectionIfPending(startupToken)
     }
 }
 
