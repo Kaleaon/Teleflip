@@ -5,6 +5,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PaidMediaItem
+import com.teleflip.app.model.PinnedBannerPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -40,6 +41,7 @@ class MessageListFlow(
     ) -> Map<Long, List<MessageModel>>,
     private val resolveReplyPreviewAsync: (Long, Long) -> Unit,
     private val onMessagesLoaded: (Long, Long) -> Unit = { _, _ -> },
+    private val pinnedPreviewCache: PinnedPreviewCache? = null,
 ) {
     fun handleMessagesList(
         msgs: Array<TdApi.Message>,
@@ -160,8 +162,17 @@ class MessageListFlow(
         chatId: Long,
         chat: ChatModel?,
     ) {
+        val loadedMessages = messages.value[chatId].orEmpty()
+        val pinnedIdsSet = chat?.getEffectivePinnedMessageIds()?.toSet().orEmpty()
+        val pinnedLoaded = loadedMessages.filter { it.isPinned || it.id in pinnedIdsSet }
+        if (pinnedLoaded.isNotEmpty()) {
+            pinnedPreviewCache?.putAll(
+                chatId,
+                pinnedLoaded.map { PinnedBannerPolicy.previewFromMessage(it) },
+            )
+        }
         if (chat == null) return
-        val allPinnedMsgIds = messages.value[chatId].orEmpty().filter { it.isPinned }.map { it.id }
+        val allPinnedMsgIds = loadedMessages.filter { it.isPinned }.map { it.id }
         if (allPinnedMsgIds.isNotEmpty()) {
             val updatedPinnedIds = (chat.getEffectivePinnedMessageIds() + allPinnedMsgIds).distinct()
             if (updatedPinnedIds != chat.pinnedMessageIds) {

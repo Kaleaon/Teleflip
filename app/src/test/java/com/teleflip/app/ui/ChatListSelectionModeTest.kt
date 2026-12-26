@@ -320,7 +320,7 @@ class ChatListSelectionModeTest {
             )
         val activity = launchReadyActivity(chats)
 
-        // Open Chat Options -> 3 (This Chat: Alice) -> 8 (Select Multiple Chats)
+        // Open Chat Options -> 3 (This Chat: Alice) -> 9 (Select Multiple Chats)
         extractOptionsDialogs(activity).showChatListOptionsMenu()
         flushMainLooper()
         (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onKeyDown(
@@ -329,8 +329,8 @@ class ChatListSelectionModeTest {
         )
         flushMainLooper()
         (ShadowDialog.getLatestDialog() as OptionsMenuDialog).onKeyDown(
-            KeyEvent.KEYCODE_8,
-            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8),
+            KeyEvent.KEYCODE_9,
+            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_9),
         )
         flushMainLooper()
 

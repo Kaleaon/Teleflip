@@ -333,7 +333,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
     internal fun currentAudioCaptureMode(): AudioCaptureMode =
         AudioCaptureMode.resolve(
             isDictating = dictationFlow.isDictating(),
-            isVoiceRecording = ::voiceRecorder.isInitialized && voiceRecorder.isRecording(),
+            isVoiceRecording = ::voiceRecorder.isInitialized && (voiceRecorder.isRecording() || voiceRecorder.isStarting()),
             hasPendingVoiceRecording = pendingVoiceRecording != null,
         )
 
@@ -926,6 +926,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     clearSavedMessagesFilter = { chat -> savedMessagesDialogs.clearTagOrQueryFilter(chat) },
                     focusDisplayedTopBanner = { conversationBannerCoordinator.focusDisplayedTopBanner() },
                     expandTopBannerAndFocus = { conversationBannerCoordinator.expandTopBannerAndFocus() },
+                    showPinnedMessagesDialog = { chat ->
+                        pinnedBannerFlow.showPinnedMessagesDialog(
+                            chat = chat,
+                            messagesList = telegramManager.messages.value[chat.id].orEmpty(),
+                        )
+                    },
                 ),
         )
     }
@@ -1036,6 +1042,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     startDictationFlow = { chat -> dictationFlow.startDictationFlow(chat) },
                     showSettingsScreen = { showSettingsScreen() },
                     openConversation = { chat -> openConversation(chat) },
+                    previewFocusedChat = {
+                        val focused = getFocusedOrTopChat()
+                        if (focused != null) {
+                            chatListOptionsDialogs.showChatPreviewDialog(focused)
+                        } else {
+                            showToast("No chat to preview", false)
+                        }
+                    },
                     superDispatch = { event -> super.dispatchKeyEvent(event) },
                 ),
             callsScreen = { callsScreen },
@@ -1340,6 +1354,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     activeChat = { activeChat },
                     setCurrentScreen = { currentScreen = it },
                     swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
+                    activeDialogCount = { activeDialogCount },
                 ),
             views =
                 ProfileScreenViews(
@@ -3188,6 +3203,19 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         targetMessageId: Long,
                     ) {
                         recordJumpBackAnchor(chatId, targetMessageId)
+                    }
+
+                    override fun showToast(
+                        message: String,
+                        isError: Boolean,
+                    ) {
+                        this@MainActivity.showToast(message, isError)
+                    }
+
+                    override fun onChatPinsUpdated(chat: ChatModel) {
+                        if (activeChat?.id == chat.id) {
+                            activeChat = chat
+                        }
                     }
                 },
             onTopBannerStateChanged = { active ->
