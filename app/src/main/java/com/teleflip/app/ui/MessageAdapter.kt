@@ -32,14 +32,12 @@ import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.AutoDeleteLabel
+import com.teleflip.app.model.BooleanMetadataLabel
 import com.teleflip.app.model.BusinessBotLabel
-import com.teleflip.app.model.ChannelPostLabel
 import com.teleflip.app.model.ChecklistPolicy
 import com.teleflip.app.model.DateDividerPolicy
 import com.teleflip.app.model.DocumentMediaPolicy
-import com.teleflip.app.model.EphemeralLabel
 import com.teleflip.app.model.FactCheckLabel
-import com.teleflip.app.model.GuestBotLabel
 import com.teleflip.app.model.ImportedMessageLabel
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
@@ -50,7 +48,6 @@ import com.teleflip.app.model.MessageEffectLabel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.MessageSummaryLabel
-import com.teleflip.app.model.OfflineMessageLabel
 import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.PaidSuggestedPostLabel
 import com.teleflip.app.model.PollBeingChosenLabel
@@ -76,8 +73,6 @@ import com.teleflip.app.model.SuggestedPostLabel
 import com.teleflip.app.model.TimestampedMediaLabel
 import com.teleflip.app.model.TranslationLanguagePolicy
 import com.teleflip.app.model.UnreadDividerPolicy
-import com.teleflip.app.model.UnreadMentionLabel
-import com.teleflip.app.model.UnreadPollVotesLabel
 import com.teleflip.app.model.UnreadReactionsLabel
 import com.teleflip.app.model.VenuePolicy
 import com.teleflip.app.model.ViaBotLabel
@@ -1678,19 +1673,19 @@ internal fun metaLineSuffixes(message: MessageModel): String {
     sb.appendIfNotNull(PaidMessageLabel.metaSuffix(message.paidMessageStarCount))
     sb.appendIfNotNull(SenderBoostLabel.metaSuffix(message.senderBoostCount))
     sb.appendIfNotNull(ViaBotLabel.metaSuffix(message.viaBotUsername))
-    sb.appendIfNotNull(UnreadMentionLabel.metaSuffix(message.containsUnreadMention))
-    sb.appendIfNotNull(UnreadPollVotesLabel.metaSuffix(message.containsUnreadPollVotes))
+    sb.appendIfNotNull(BooleanMetadataLabel.UNREAD_MENTION.metaSuffix(message.containsUnreadMention))
+    sb.appendIfNotNull(BooleanMetadataLabel.UNREAD_POLL_VOTES.metaSuffix(message.containsUnreadPollVotes))
     sb.appendIfNotNull(RestrictionLabel.metaSuffix(message.hasSensitiveContent, message.restrictionReason))
     sb.appendIfNotNull(ImportedMessageLabel.metaSuffix(message.importedSenderName, message.importedDateSeconds))
     sb.appendIfNotNull(TimestampedMediaLabel.metaSuffix(message.hasTimestampedMedia))
     sb.appendIfNotNull(UnreadReactionsLabel.metaSuffix(message.unreadReactionCount))
     sb.appendIfNotNull(AutoDeleteLabel.metaSuffix(message.autoDeleteInSeconds))
     sb.appendIfNotNull(BusinessBotLabel.metaSuffix(message.senderBusinessBotUserId))
-    sb.appendIfNotNull(OfflineMessageLabel.metaSuffix(message.isFromOffline))
-    sb.appendIfNotNull(ChannelPostLabel.metaSuffix(message.isChannelPost))
+    sb.appendIfNotNull(BooleanMetadataLabel.OFFLINE_MESSAGE.metaSuffix(message.isFromOffline))
+    sb.appendIfNotNull(BooleanMetadataLabel.CHANNEL_POST.metaSuffix(message.isChannelPost))
     sb.appendIfNotNull(ProtectedContentLabel.metaSuffix(message.canBeSaved))
     sb.appendIfNotNull(MediaAlbumLabel.metaSuffix(message.mediaAlbumId))
-    sb.appendIfNotNull(GuestBotLabel.metaSuffix(message.hasGuestBotCaller))
+    sb.appendIfNotNull(BooleanMetadataLabel.GUEST_BOT.metaSuffix(message.hasGuestBotCaller))
     sb.appendIfNotNull(
         PaidSuggestedPostLabel.metaSuffix(
             message.isPaidStarSuggestedPost,
@@ -1706,7 +1701,7 @@ internal fun metaLineSuffixes(message: MessageModel): String {
     )
     sb.appendIfNotNull(MessageSummaryLabel.metaSuffix(message.summaryLanguageCode))
     sb.appendIfNotNull(SelfDestructLabel.metaSuffix(message.selfDestructInSeconds))
-    sb.appendIfNotNull(EphemeralLabel.metaSuffix(message.isEphemeral))
+    sb.appendIfNotNull(BooleanMetadataLabel.EPHEMERAL.metaSuffix(message.isEphemeral))
     return if (sb.isEmpty()) "" else sb.toString()
 }
 
@@ -1748,8 +1743,8 @@ internal fun metaContentDescription(message: MessageModel): String? {
         ),
     )
     sb.appendCommaSeparated(ViaBotLabel.contentDescription(message.viaBotUsername))
-    sb.appendCommaSeparated(UnreadMentionLabel.contentDescription(message.containsUnreadMention))
-    sb.appendCommaSeparated(UnreadPollVotesLabel.contentDescription(message.containsUnreadPollVotes))
+    sb.appendCommaSeparated(BooleanMetadataLabel.UNREAD_MENTION.contentDescription(message.containsUnreadMention))
+    sb.appendCommaSeparated(BooleanMetadataLabel.UNREAD_POLL_VOTES.contentDescription(message.containsUnreadPollVotes))
     sb.appendCommaSeparated(
         RestrictionLabel.contentDescription(
             message.hasSensitiveContent,
@@ -1766,11 +1761,11 @@ internal fun metaContentDescription(message: MessageModel): String? {
     sb.appendCommaSeparated(UnreadReactionsLabel.contentDescription(message.unreadReactionCount))
     sb.appendCommaSeparated(AutoDeleteLabel.contentDescription(message.autoDeleteInSeconds))
     sb.appendCommaSeparated(BusinessBotLabel.contentDescription(message.senderBusinessBotUserId))
-    sb.appendCommaSeparated(OfflineMessageLabel.contentDescription(message.isFromOffline))
-    sb.appendCommaSeparated(ChannelPostLabel.contentDescription(message.isChannelPost))
+    sb.appendCommaSeparated(BooleanMetadataLabel.OFFLINE_MESSAGE.contentDescription(message.isFromOffline))
+    sb.appendCommaSeparated(BooleanMetadataLabel.CHANNEL_POST.contentDescription(message.isChannelPost))
     sb.appendCommaSeparated(ProtectedContentLabel.contentDescription(message.canBeSaved))
     sb.appendCommaSeparated(MediaAlbumLabel.contentDescription(message.mediaAlbumId))
-    sb.appendCommaSeparated(GuestBotLabel.contentDescription(message.hasGuestBotCaller))
+    sb.appendCommaSeparated(BooleanMetadataLabel.GUEST_BOT.contentDescription(message.hasGuestBotCaller))
     sb.appendCommaSeparated(
         PaidSuggestedPostLabel.contentDescription(
             message.isPaidStarSuggestedPost,
@@ -1786,6 +1781,6 @@ internal fun metaContentDescription(message: MessageModel): String? {
     )
     sb.appendCommaSeparated(MessageSummaryLabel.contentDescription(message.summaryLanguageCode))
     sb.appendCommaSeparated(SelfDestructLabel.contentDescription(message.selfDestructInSeconds))
-    sb.appendCommaSeparated(EphemeralLabel.contentDescription(message.isEphemeral))
+    sb.appendCommaSeparated(BooleanMetadataLabel.EPHEMERAL.contentDescription(message.isEphemeral))
     return if (sb.isEmpty()) null else sb.toString()
 }
