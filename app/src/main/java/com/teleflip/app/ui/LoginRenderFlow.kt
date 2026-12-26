@@ -132,7 +132,7 @@ class LoginRenderFlow(
         val btnForgotPassword = view.findViewById<Button>(R.id.btn_forgot_password)
         val btnResetAccount = view.findViewById<Button>(R.id.btn_reset_account)
         val btnUseSim = view.findViewById<Button>(R.id.btn_use_sim_number)
-        configureSwitchAccountButton(view)
+        configureSwitchAccountButton(activity, view) { actionsB.showAccountsDialog() }
 
         btnQrLogin?.setOnClickListener {
             stateA.telegramManager().requestQrCodeLogin()
@@ -610,15 +610,6 @@ class LoginRenderFlow(
         OptionsMenuDialog(activity, "Login Options", options).show()
     }
 
-    private fun configureSwitchAccountButton(view: View) {
-        val btnSwitchAccount = view.findViewById<Button>(R.id.btn_switch_account) ?: return
-        val activeSlot = AccountSlots.activeSlot(activity)
-        val occupiedSlots = AccountSlots.occupiedSlots(activity)
-        val hasOtherOccupied = AccountSlotPolicy.hasOtherOccupiedSlot(activeSlot, occupiedSlots)
-        btnSwitchAccount.visibility = if (hasOtherOccupied) View.VISIBLE else View.GONE
-        btnSwitchAccount.setOnClickListener { actionsB.showAccountsDialog() }
-    }
-
     private fun renderWaitEmailAddressState(
         state: AuthState.WaitEmailAddress,
         view: View,
@@ -731,4 +722,17 @@ class LoginRenderFlow(
             }
         }
     }
+}
+
+private fun configureSwitchAccountButton(
+    activity: AppCompatActivity,
+    view: View,
+    showAccountsDialog: () -> Unit,
+) {
+    val btnSwitchAccount = view.findViewById<Button>(R.id.btn_switch_account) ?: return
+    val activeSlot = AccountSlots.activeSlot(activity)
+    val occupiedSlots = AccountSlots.occupiedSlots(activity)
+    val hasOtherOccupied = AccountSlotPolicy.hasOtherOccupiedSlot(activeSlot, occupiedSlots)
+    btnSwitchAccount.visibility = if (hasOtherOccupied) View.VISIBLE else View.GONE
+    btnSwitchAccount.setOnClickListener { showAccountsDialog() }
 }
