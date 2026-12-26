@@ -3,9 +3,14 @@
 package com.teleflip.app.media
 
 import android.content.Context
-import android.hardware.Camera
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.params.StreamConfigurationMap
 import android.media.MediaRecorder
+import android.os.Handler
 import android.os.Looper
+import android.util.Size
 import android.view.Surface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,9 +24,9 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
+import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
-import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
@@ -35,80 +40,91 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-@Suppress("DEPRECATION")
 @RunWith(RobolectricTestRunner::class)
 class VideoNoteRecorderTest {
     @Test
-    fun startRecording_releasesCameraWhenSetDisplayOrientationThrows() {
-        val mockCamera = mock(Camera::class.java)
-        doThrow(RuntimeException("orientation unsupported")).`when`(mockCamera).setDisplayOrientation(anyInt())
+    fun preferredCameraId_prefersFrontCameraOverBack() {
+        val backChars = mockCharacteristics(CameraCharacteristics.LENS_FACING_BACK, listOf(Size(384, 384)))
+        val frontChars = mockCharacteristics(CameraCharacteristics.LENS_FACING_FRONT, listOf(Size(384, 384)))
+        val recorder =
+            VideoNoteRecorder(mock(Context::class.java)).apply {
+                cameraIdListProvider = { arrayOf("0", "1") }
+                cameraCharacteristicsProvider = { id -> if (id == "0") backChars else frontChars }
+            }
 
-        val recorder = createRecorder(mockCamera = mockCamera)
+        assertEquals("1", recorder.preferredCameraId())
+    }
+
+    @Test
+    fun startRecording_failsCleanlyWhenCharacteristicsReadThrows() {
+        val env = mockCamera2Environment(listOf(384 to 384))
+        val recorder =
+            createRecorder(env).apply {
+                cameraCharacteristicsProvider = { throw RuntimeException("camera disconnected") }
+            }
+
         val started = startAndAwait(recorder)
 
         assertFalse(started)
         assertFalse(recorder.isRecording())
-        assertNull(recorder.camera)
+        assertNull(recorder.cameraDevice)
         assertNull(recorder.recorder)
-        assertNull(recorder.currentFile)
-        verify(mockCamera).release()
     }
 
     @Test
-    fun startRecording_releasesCameraWhenChooseLengthThrows() {
-        val mockCamera = mock(Camera::class.java)
-        `when`(mockCamera.parameters).thenThrow(RuntimeException("camera disconnected"))
+    fun startRecording_failsCleanlyWhenNoSquareSizeAvailable() {
+        val env = mockCamera2Environment(listOf(640 to 480))
+        val openCalled = AtomicBoolean(false)
+        val recorder =
+            createRecorder(env).apply {
+                cameraOpener = { _, callback, _ ->
+                    openCalled.set(true)
+                    callback.onOpened(env.device)
+                }
+            }
 
-        val recorder = createRecorder(mockCamera = mockCamera)
         val started = startAndAwait(recorder)
 
         assertFalse(started)
         assertFalse(recorder.isRecording())
-        assertNull(recorder.camera)
-        verify(mockCamera).lock()
-        verify(mockCamera).release()
+        assertFalse("Camera must not be opened when no square size is available", openCalled.get())
+        assertNull(recorder.cameraDevice)
     }
 
     @Test
-    fun startRecording_releasesCameraWhenNoSquareSizeAvailable() {
-        val mockCamera = mockCameraWithSizes(listOf(640 to 480))
-
-        val recorder = createRecorder(mockCamera = mockCamera)
-        val started = startAndAwait(recorder)
-
-        assertFalse(started)
-        assertFalse(recorder.isRecording())
-        assertNull(recorder.camera)
-        verify(mockCamera).lock()
-        verify(mockCamera).release()
-    }
-
-    @Test
-    fun startRecording_releasesCameraAndDeletesFileWhenUnlockThrows() {
-        val tempDir = Files.createTempDirectory("videonote_unlock_err").toFile()
+    fun startRecording_releasesCameraAndDeletesFileWhenCaptureSessionConfigureFails() {
+        val tempDir = Files.createTempDirectory("videonote_session_err").toFile()
         try {
-            val mockCamera = mockCameraWithSizes(listOf(384 to 384))
-            val recorder = createRecorder(mockCamera = mockCamera, outputDir = tempDir)
-            var createdFile: File? = null
-            doAnswer {
-                val file = recorder.currentFile
-                assertTrue("Expected currentFile to be pre-assigned before unlock", file != null)
-                file!!.writeBytes(byteArrayOf(1, 2, 3))
-                createdFile = file
-                throw RuntimeException("unlock failed")
-            }.`when`(mockCamera).unlock()
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder()
+            var outputFile: File? = null
+            doAnswer { invocation ->
+                val path = invocation.getArgument<String>(0)
+                outputFile = File(path).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+                null
+            }.`when`(mockMediaRecorder).setOutputFile(anyString())
+
+            val recorder =
+                createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir).apply {
+                    captureSessionCreator = { _, _, callback, _ ->
+                        callback.onConfigureFailed(env.session)
+                    }
+                }
 
             val started = startAndAwait(recorder)
 
             assertFalse(started)
             assertFalse(recorder.isRecording())
-            assertNull(recorder.camera)
+            assertNull(recorder.cameraDevice)
+            assertNull(recorder.captureSession)
             assertNull(recorder.recorder)
             assertNull(recorder.currentFile)
-            assertTrue("Expected partial file to have been created", createdFile != null)
-            assertFalse("Partial file must be deleted on unlock failure", createdFile!!.exists())
-            verify(mockCamera).lock()
-            verify(mockCamera).release()
+            assertNotNull("Expected partial file to have been created", outputFile)
+            assertFalse("Partial file must be deleted on session failure", outputFile!!.exists())
+            verify(mockMediaRecorder, never()).stop()
+            verify(mockMediaRecorder).reset()
+            verify(mockMediaRecorder).release()
+            verify(env.device).close()
         } finally {
             tempDir.deleteRecursively()
         }
@@ -118,30 +134,24 @@ class VideoNoteRecorderTest {
     fun startRecording_releasesRecorderCameraAndFileWhenSetVideoSizeThrows() {
         val tempDir = Files.createTempDirectory("videonote_size_err").toFile()
         try {
-            val mockCamera = mockCameraWithSizes(listOf(384 to 384))
-            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder()
             doThrow(IllegalArgumentException("unsupported size"))
                 .`when`(mockMediaRecorder)
                 .setVideoSize(anyInt(), anyInt())
 
-            val recorder =
-                createRecorder(
-                    mockCamera = mockCamera,
-                    mockMediaRecorder = mockMediaRecorder,
-                    outputDir = tempDir,
-                )
+            val recorder = createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir)
             val started = startAndAwait(recorder)
 
             assertFalse(started)
             assertFalse(recorder.isRecording())
-            assertNull(recorder.camera)
+            assertNull(recorder.cameraDevice)
             assertNull(recorder.recorder)
             assertNull(recorder.currentFile)
             verify(mockMediaRecorder, never()).stop()
             verify(mockMediaRecorder).reset()
             verify(mockMediaRecorder).release()
-            verify(mockCamera).lock()
-            verify(mockCamera).release()
+            verify(env.device).close()
         } finally {
             tempDir.deleteRecursively()
         }
@@ -151,8 +161,8 @@ class VideoNoteRecorderTest {
     fun startRecording_releasesRecorderCameraAndDeletesPartialFileWhenPrepareThrows() {
         val tempDir = Files.createTempDirectory("videonote_prepare_err").toFile()
         try {
-            val mockCamera = mockCameraWithSizes(listOf(384 to 384))
-            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder()
             var outputFile: File? = null
             doAnswer { invocation ->
                 val path = invocation.getArgument<String>(0)
@@ -161,37 +171,31 @@ class VideoNoteRecorderTest {
             }.`when`(mockMediaRecorder).setOutputFile(anyString())
             doThrow(IOException("prepare failed")).`when`(mockMediaRecorder).prepare()
 
-            val recorder =
-                createRecorder(
-                    mockCamera = mockCamera,
-                    mockMediaRecorder = mockMediaRecorder,
-                    outputDir = tempDir,
-                )
+            val recorder = createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir)
             val started = startAndAwait(recorder)
 
             assertFalse(started)
             assertFalse(recorder.isRecording())
-            assertNull(recorder.camera)
+            assertNull(recorder.cameraDevice)
             assertNull(recorder.recorder)
             assertNull(recorder.currentFile)
-            assertTrue("Expected setOutputFile to be called", outputFile != null)
+            assertNotNull("Expected setOutputFile to be called", outputFile)
             assertFalse("Partial output file must be deleted on prepare failure", outputFile!!.exists())
             verify(mockMediaRecorder, never()).stop()
             verify(mockMediaRecorder).reset()
             verify(mockMediaRecorder).release()
-            verify(mockCamera).lock()
-            verify(mockCamera).release()
+            verify(env.device).close()
         } finally {
             tempDir.deleteRecursively()
         }
     }
 
     @Test
-    fun startRecording_releasesRecorderCameraAndDeletesPartialFileWhenStartThrows() {
+    fun startRecording_releasesRecorderSessionCameraAndDeletesPartialFileWhenStartThrows() {
         val tempDir = Files.createTempDirectory("videonote_start_err").toFile()
         try {
-            val mockCamera = mockCameraWithSizes(listOf(384 to 384))
-            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder()
             var outputFile: File? = null
             doAnswer { invocation ->
                 val path = invocation.getArgument<String>(0)
@@ -200,26 +204,80 @@ class VideoNoteRecorderTest {
             }.`when`(mockMediaRecorder).setOutputFile(anyString())
             doThrow(RuntimeException("start failed")).`when`(mockMediaRecorder).start()
 
-            val recorder =
-                createRecorder(
-                    mockCamera = mockCamera,
-                    mockMediaRecorder = mockMediaRecorder,
-                    outputDir = tempDir,
-                )
+            val recorder = createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir)
             val started = startAndAwait(recorder)
 
             assertFalse(started)
             assertFalse(recorder.isRecording())
-            assertNull(recorder.camera)
+            assertNull(recorder.cameraDevice)
+            assertNull(recorder.captureSession)
             assertNull(recorder.recorder)
             assertNull(recorder.currentFile)
-            assertTrue("Expected setOutputFile to be called", outputFile != null)
+            assertNotNull("Expected setOutputFile to be called", outputFile)
             assertFalse("Partial output file must be deleted on start failure", outputFile!!.exists())
+            verify(env.session).close()
             verify(mockMediaRecorder, never()).stop()
             verify(mockMediaRecorder).reset()
             verify(mockMediaRecorder).release()
-            verify(mockCamera).lock()
-            verify(mockCamera).release()
+            verify(env.device).close()
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun startRecording_preparesSurfaceSourceBeforeCreatingRecordSession() {
+        val tempDir = Files.createTempDirectory("videonote_surface_order").toFile()
+        try {
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder(env.recorderSurface)
+            val previewSurface = mock(Surface::class.java)
+            val boundSurfaces = AtomicReference<List<Surface>>()
+            val recordTargets = AtomicReference<List<Surface>>()
+            val preparedBeforeSession = AtomicBoolean(false)
+            val prepared = AtomicBoolean(false)
+
+            doAnswer {
+                prepared.set(true)
+                null
+            }.`when`(mockMediaRecorder).prepare()
+
+            val recorder =
+                createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir).apply {
+                    captureSessionCreator = { _, surfaces, callback, _ ->
+                        preparedBeforeSession.set(prepared.get())
+                        boundSurfaces.set(surfaces)
+                        callback.onConfigured(env.session)
+                    }
+                    recordRequestStarter = { _, _, targets, _ ->
+                        recordTargets.set(targets)
+                    }
+                }
+
+            val latch = CountDownLatch(1)
+            val started = AtomicBoolean(false)
+            recorder.startRecording(
+                preview = previewSurface,
+                onTick = {},
+                onAutoStop = {},
+                onStarted = { ok ->
+                    started.set(ok)
+                    latch.countDown()
+                },
+            )
+            awaitLatchAndIdleMain(latch)
+
+            assertTrue(started.get())
+            assertTrue("MediaRecorder.prepare() must run before session creation", preparedBeforeSession.get())
+            assertEquals(listOf(previewSurface, env.recorderSurface), boundSurfaces.get())
+            assertEquals(listOf(previewSurface, env.recorderSurface), recordTargets.get())
+            verify(mockMediaRecorder).setVideoSource(MediaRecorder.VideoSource.SURFACE)
+
+            val order = inOrder(mockMediaRecorder)
+            order.verify(mockMediaRecorder).prepare()
+            order.verify(mockMediaRecorder).start()
+
+            cancelAndAwait(recorder)
         } finally {
             tempDir.deleteRecursively()
         }
@@ -236,24 +294,20 @@ class VideoNoteRecorderTest {
             val releaseGate = CountDownLatch(1)
             val startedLatch = CountDownLatch(1)
 
-            val mockCamera = mockCameraWithSizes(listOf(384 to 384))
-            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder(env.recorderSurface)
             doAnswer {
                 prepareThread.set(Thread.currentThread())
                 null
             }.`when`(mockMediaRecorder).prepare()
 
             val recorder =
-                createRecorder(
-                    mockCamera = mockCamera,
-                    mockMediaRecorder = mockMediaRecorder,
-                    outputDir = tempDir,
-                ).apply {
-                    cameraOpener = {
+                createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir).apply {
+                    cameraOpener = { _, callback, _ ->
                         openThread.set(Thread.currentThread())
                         releaseGate.await(5, TimeUnit.SECONDS)
                         openRanBeforeReturn.set(true)
-                        mockCamera
+                        callback.onOpened(env.device)
                     }
                 }
 
@@ -264,13 +318,13 @@ class VideoNoteRecorderTest {
                 onStarted = { startedLatch.countDown() },
             )
 
-            assertFalse("Camera.open must not block or execute synchronously on caller thread", openRanBeforeReturn.get())
+            assertFalse("CameraManager.openCamera must not block caller thread", openRanBeforeReturn.get())
             releaseGate.countDown()
             awaitLatchAndIdleMain(startedLatch)
 
-            assertNotNull("Expected Camera.open to run", openThread.get())
+            assertNotNull("Expected camera open to run", openThread.get())
             assertNotNull("Expected MediaRecorder.prepare to run", prepareThread.get())
-            assertNotEquals("Camera.open must run off caller thread", callerThread, openThread.get())
+            assertNotEquals("Camera open must run off caller thread", callerThread, openThread.get())
             assertNotEquals("MediaRecorder.prepare must run off caller thread", callerThread, prepareThread.get())
 
             cancelAndAwait(recorder)
@@ -291,8 +345,8 @@ class VideoNoteRecorderTest {
             val onStopThread = AtomicReference<Thread?>()
             val nowMs = AtomicLong(1_000L)
 
-            val mockCamera = mockCameraWithSizes(listOf(384 to 384))
-            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder(env.recorderSurface)
             doAnswer { invocation ->
                 val path = invocation.getArgument<String>(0)
                 File(path).writeBytes(ByteArray(1024) { 1 })
@@ -304,15 +358,11 @@ class VideoNoteRecorderTest {
             }.`when`(mockMediaRecorder).stop()
 
             val recorder =
-                createRecorder(
-                    mockCamera = mockCamera,
-                    mockMediaRecorder = mockMediaRecorder,
-                    outputDir = tempDir,
-                ).apply {
+                createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir).apply {
                     timeProvider = { nowMs.get() }
-                    cameraOpener = {
+                    cameraOpener = { _, callback, _ ->
                         openThread.set(Thread.currentThread())
-                        mockCamera
+                        callback.onOpened(env.device)
                     }
                     outputDirProvider = {
                         dirThread.set(Thread.currentThread())
@@ -354,33 +404,50 @@ class VideoNoteRecorderTest {
             assertEquals(384, recording.length)
             assertEquals(mainThread, onStopThread.get())
             assertNotEquals(mainThread, stopThread.get())
+            verify(env.session).close()
+            verify(env.device).close()
         } finally {
             tempDir.deleteRecursively()
         }
     }
 
     @Test
-    fun chooseLength_cachesCameraParametersOnceWhenFallingBackToPreviewSizes() {
-        val tempDir = Files.createTempDirectory("videonote_params_cache").toFile()
-        try {
-            val mockCamera = mock(Camera::class.java)
-            val mockParams = mock(Camera.Parameters::class.java)
-            val size =
-                mock(Camera.Size::class.java).apply {
-                    width = 384
-                    height = 384
-                }
-            `when`(mockParams.supportedVideoSizes).thenReturn(null)
-            `when`(mockParams.supportedPreviewSizes).thenReturn(listOf(size))
-            `when`(mockCamera.parameters).thenReturn(mockParams)
+    fun cancelRecordingWhileCameraOpenInFlightClosesDeviceWithoutStarting() {
+        val env = mockCamera2Environment(listOf(384 to 384))
+        val openEntered = CountDownLatch(1)
+        val openReleaseGate = CountDownLatch(1)
+        val startedResult = AtomicBoolean(true)
+        val startLatch = CountDownLatch(1)
 
-            val recorder = createRecorder(mockCamera = mockCamera, outputDir = tempDir)
-            assertTrue(startAndAwait(recorder))
-            verify(mockCamera, times(1)).parameters
-            cancelAndAwait(recorder)
-        } finally {
-            tempDir.deleteRecursively()
-        }
+        val recorder =
+            createRecorder(env).apply {
+                cameraOpener = { _, callback, _ ->
+                    openEntered.countDown()
+                    openReleaseGate.await(5, TimeUnit.SECONDS)
+                    callback.onOpened(env.device)
+                }
+            }
+
+        recorder.startRecording(
+            preview = mock(Surface::class.java),
+            onTick = {},
+            onAutoStop = {},
+            onStarted = { ok ->
+                startedResult.set(ok)
+                startLatch.countDown()
+            },
+        )
+        assertTrue("Expected camera open to begin", openEntered.await(5, TimeUnit.SECONDS))
+
+        val cancelLatch = CountDownLatch(1)
+        recorder.cancelRecording { cancelLatch.countDown() }
+        openReleaseGate.countDown()
+        awaitLatchAndIdleMain(startLatch)
+        awaitLatchAndIdleMain(cancelLatch)
+
+        assertFalse(startedResult.get())
+        assertFalse(recorder.isRecording())
+        verify(env.device).close()
     }
 
     @Test
@@ -394,8 +461,8 @@ class VideoNoteRecorderTest {
             val autoStopLatch = CountDownLatch(1)
             val nowMs = AtomicLong(10_000L)
 
-            val mockCamera = mockCameraWithSizes(listOf(384 to 384))
-            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder(env.recorderSurface)
             doAnswer { invocation ->
                 val path = invocation.getArgument<String>(0)
                 File(path).writeBytes(ByteArray(2048) { 2 })
@@ -407,11 +474,7 @@ class VideoNoteRecorderTest {
             }.`when`(mockMediaRecorder).stop()
 
             val recorder =
-                createRecorder(
-                    mockCamera = mockCamera,
-                    mockMediaRecorder = mockMediaRecorder,
-                    outputDir = tempDir,
-                ).apply {
+                createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir).apply {
                     timeProvider = { nowMs.get() }
                 }
 
@@ -445,8 +508,8 @@ class VideoNoteRecorderTest {
     fun startAndStopDispatchLatencyStaysUnderFiveMillisecondsWhenWorkerBlocks() {
         val tempDir = Files.createTempDirectory("videonote_latency").toFile()
         try {
-            val mockCamera = mockCameraWithSizes(listOf(384 to 384))
-            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder(env.recorderSurface)
             doAnswer { invocation ->
                 val path = invocation.getArgument<String>(0)
                 File(path).writeBytes(ByteArray(512) { 3 })
@@ -458,14 +521,10 @@ class VideoNoteRecorderTest {
             }.`when`(mockMediaRecorder).stop()
 
             val recorder =
-                createRecorder(
-                    mockCamera = mockCamera,
-                    mockMediaRecorder = mockMediaRecorder,
-                    outputDir = tempDir,
-                ).apply {
-                    cameraOpener = {
+                createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir).apply {
+                    cameraOpener = { _, callback, _ ->
                         Thread.sleep(50)
-                        mockCamera
+                        callback.onOpened(env.device)
                     }
                 }
 
@@ -494,6 +553,60 @@ class VideoNoteRecorderTest {
             tempDir.deleteRecursively()
         }
     }
+
+    private data class Camera2Env(
+        val characteristics: CameraCharacteristics,
+        val device: CameraDevice,
+        val session: CameraCaptureSession,
+        val recorderSurface: Surface,
+    )
+
+    private fun mockCamera2Environment(dimensions: List<Pair<Int, Int>>): Camera2Env {
+        val characteristics =
+            mockCharacteristics(
+                CameraCharacteristics.LENS_FACING_FRONT,
+                dimensions.map { (w, h) -> Size(w, h) },
+            )
+        val device = mock(CameraDevice::class.java)
+        val session = mock(CameraCaptureSession::class.java)
+        val recorderSurface = mock(Surface::class.java)
+        return Camera2Env(characteristics, device, session, recorderSurface)
+    }
+
+    private fun mockCharacteristics(
+        lensFacing: Int,
+        outputSizes: List<Size>,
+        sensorOrientation: Int = 270,
+    ): CameraCharacteristics {
+        val characteristics = mock(CameraCharacteristics::class.java)
+        val streamMap = mock(StreamConfigurationMap::class.java)
+        `when`(streamMap.getOutputSizes(MediaRecorder::class.java)).thenReturn(outputSizes.toTypedArray())
+        `when`(characteristics.get(CameraCharacteristics.LENS_FACING)).thenReturn(lensFacing)
+        `when`(characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION)).thenReturn(sensorOrientation)
+        `when`(characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)).thenReturn(streamMap)
+        return characteristics
+    }
+
+    private fun mockMediaRecorder(recorderSurface: Surface = mock(Surface::class.java)): MediaRecorder =
+        mock(MediaRecorder::class.java).apply {
+            `when`(surface).thenReturn(recorderSurface)
+        }
+
+    private fun createRecorder(
+        env: Camera2Env,
+        mockMediaRecorder: MediaRecorder = mockMediaRecorder(env.recorderSurface),
+        outputDir: File = File("/tmp"),
+    ): VideoNoteRecorder =
+        VideoNoteRecorder(mock(Context::class.java)).apply {
+            cameraIdListProvider = { arrayOf("0") }
+            cameraCharacteristicsProvider = { env.characteristics }
+            cameraOpener = { _, callback, _ -> callback.onOpened(env.device) }
+            captureSessionCreator = { _, _, callback, _ -> callback.onConfigured(env.session) }
+            recordRequestStarter = { _, _, _, _ -> }
+            cameraHandlerProvider = { mock(Handler::class.java) }
+            mediaRecorderFactory = { mockMediaRecorder }
+            outputDirProvider = { outputDir }
+        }
 
     private fun startAndAwait(recorder: VideoNoteRecorder): Boolean {
         val latch = CountDownLatch(1)
@@ -531,36 +644,5 @@ class VideoNoteRecorderTest {
         val start = System.nanoTime()
         block()
         return System.nanoTime() - start
-    }
-
-    private fun createRecorder(
-        mockCamera: Camera,
-        mockMediaRecorder: MediaRecorder = mock(MediaRecorder::class.java),
-        outputDir: File = File("/tmp"),
-    ): VideoNoteRecorder =
-        VideoNoteRecorder(mock(Context::class.java)).apply {
-            cameraCountProvider = { 1 }
-            cameraInfoProvider = { _, info ->
-                info.facing = Camera.CameraInfo.CAMERA_FACING_FRONT
-                info.orientation = 90
-            }
-            cameraOpener = { mockCamera }
-            mediaRecorderFactory = { mockMediaRecorder }
-            outputDirProvider = { outputDir }
-        }
-
-    private fun mockCameraWithSizes(dimensions: List<Pair<Int, Int>>): Camera {
-        val mockCamera = mock(Camera::class.java)
-        val mockParams = mock(Camera.Parameters::class.java)
-        val sizes =
-            dimensions.map { (w, h) ->
-                mock(Camera.Size::class.java).apply {
-                    width = w
-                    height = h
-                }
-            }
-        `when`(mockParams.supportedVideoSizes).thenReturn(sizes)
-        `when`(mockCamera.parameters).thenReturn(mockParams)
-        return mockCamera
     }
 }
