@@ -196,8 +196,7 @@ class SendOptionsDialogs(
         }
     }
 
-    private fun latestChat(chat: ChatModel): ChatModel =
-        telegramManager.chats?.value?.firstOrNull { it.id == chat.id } ?: chat
+    private fun latestChat(chat: ChatModel): ChatModel = telegramManager.chats?.value?.firstOrNull { it.id == chat.id } ?: chat
 
     /**
      * B13 slice 2: D-pad list of the effects TDLib says Joe can

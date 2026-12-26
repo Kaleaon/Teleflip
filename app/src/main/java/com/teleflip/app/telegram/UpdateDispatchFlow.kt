@@ -136,6 +136,7 @@ class UpdateDispatchFlow(
     private val applyBasicGroupState: (TdApi.BasicGroup) -> Unit = {},
     private val applyBasicGroupFullInfo: (Long, TdApi.BasicGroupFullInfo) -> Unit = { _, _ -> },
     private val applySecretChatState: (TdApi.SecretChat) -> Unit = {},
+    private val onMessagePinPreviewSync: (Long, Long, Boolean) -> Unit = { _, _, _ -> },
     private val handleDefaultReactionTypeUpdated: (TdApi.ReactionType?) -> Unit = {},
 ) {
     fun onResult(obj: TdApi.Object?) {
@@ -554,6 +555,7 @@ class UpdateDispatchFlow(
                         existing
                     }
                 }
+                onMessagePinPreviewSync(update.chatId, update.messageId, update.isPinned)
             }
             TdApi.UpdateMessageInteractionInfo.CONSTRUCTOR -> {
                 // C7 + reactions: live view/forward counts and structured reactions.

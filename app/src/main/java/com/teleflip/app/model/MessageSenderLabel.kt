@@ -21,7 +21,11 @@ object MessageSenderLabel {
     ): String? {
         if (!hasMessageSenderChoice) return null
         val trimmed = senderName.trim()
-        return if (trimmed.isNotEmpty()) " · send as $trimmed" else " · send as"
+        return if (trimmed.isNotEmpty()) {
+            " · send as $trimmed"
+        } else {
+            BooleanMetadataLabel.MESSAGE_SENDER.metaSuffix(true)
+        }
     }
 
     /** Spoken form for accessibility, or null when none. */
@@ -31,6 +35,10 @@ object MessageSenderLabel {
     ): String? {
         if (!hasMessageSenderChoice) return null
         val trimmed = senderName.trim()
-        return if (trimmed.isNotEmpty()) "sending as $trimmed" else "send-as identity set"
+        return if (trimmed.isNotEmpty()) {
+            "sending as $trimmed"
+        } else {
+            BooleanMetadataLabel.MESSAGE_SENDER.contentDescription(true)
+        }
     }
 }
