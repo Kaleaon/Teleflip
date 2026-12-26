@@ -13,6 +13,8 @@
     <string name="cd_video_state_playing">Video playing</string>
     <string name="cd_video_state_paused">Video paused</string>
     <string name="cd_video_state_ended">Video ended</string>
+    <string name="cd_animation_state_playing">Animation playing</string>
+    <string name="cd_animation_state_paused">Animation paused</string>
     <string name="cd_zoom_scale_format">Zoom scale %1$s</string>
     <string name="cd_symbol_question_mark">Question mark</string>
     <string name="cd_symbol_exclamation_mark">Exclamation mark</string>
@@ -281,4 +283,3 @@
     <string name="large_paste_keep_editing">Keep editing</string>
     <string name="large_paste_send_as_txt">📄 Send as .txt file</string>
 </resources>
-

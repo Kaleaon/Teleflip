@@ -3,12 +3,10 @@
 package com.teleflip.app.ui
 
 import android.content.res.ColorStateList
-import android.text.format.DateFormat
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.model.ContactModel
@@ -19,6 +17,7 @@ import com.teleflip.app.telegram.formatLastSeenMillis
  * rows with online/offline status dots and focused action hints.
  */
 internal class ContactsDialogAdapter(
+    private val is24Hour: Boolean,
     private val onContactSelected: (ContactModel, String) -> Unit,
 ) : RecyclerView.Adapter<ContactsDialogAdapter.ContactViewHolder>() {
     private var items: List<ContactModel> = emptyList()
@@ -72,7 +71,7 @@ internal class ContactsDialogAdapter(
                 if (!contact.isOnline && contact.lastSeenMillis != null) {
                     formatLastSeenMillis(
                         contact.lastSeenMillis,
-                        is24Hour = DateFormat.is24HourFormat(ctx),
+                        is24Hour = is24Hour,
                     )
                 } else {
                     null
@@ -86,9 +85,9 @@ internal class ContactsDialogAdapter(
             }
 
             val dotColor =
-                ContextCompat.getColor(
+                ThemeApplier.resolveColor(
                     ctx,
-                    if (contact.isOnline) R.color.online_indicator else R.color.offline_indicator,
+                    if (contact.isOnline) R.attr.tfOnline else R.attr.tfOffline,
                 )
             statusDot.backgroundTintList = ColorStateList.valueOf(dotColor)
 

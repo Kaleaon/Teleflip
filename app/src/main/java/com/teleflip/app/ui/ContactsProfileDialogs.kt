@@ -58,6 +58,7 @@ class ContactsProfileDialogs(
                 context = activity,
                 allContacts = contacts,
                 timeoutMs = telegramManager.keypadTimeoutMs,
+                is24Hour = telegramManager.is24HourClock(),
                 onAddContact = { showAddContactDialog() },
                 onMyQrCode = { showProfileQrDialog() },
                 onContactSelected = { contact, displayName ->
@@ -651,7 +652,7 @@ class ContactsProfileDialogs(
 
     fun showManualQrLinkDialog() {
         commitInputEngines()
-        val initialLink = readClipboardQrLoginLink()
+        val initialLink = readClipboardQrLoginLink(activity)
         KeypadTextDialog(
             context = activity,
             title = "Link Desktop Device",
@@ -670,14 +671,6 @@ class ContactsProfileDialogs(
         }.show()
     }
 
-    private fun readClipboardQrLoginLink(): String {
-        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
-        val clip = clipboard.primaryClip ?: return ""
-        if (clip.itemCount <= 0) return ""
-        val candidate = clip.getItemAt(0)?.coerceToText(activity)?.toString()
-        return QrLoginLinkValidator.normalize(candidate).orEmpty()
-    }
-
     private fun confirmQrLoginLink(link: String) {
         telegramManager.confirmQrCodeAuthentication(link) { session, err ->
             if (session != null) {
@@ -689,4 +682,12 @@ class ContactsProfileDialogs(
             }
         }
     }
+}
+
+private fun readClipboardQrLoginLink(activity: Context): String {
+    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+    val clip = clipboard.primaryClip ?: return ""
+    if (clip.itemCount <= 0) return ""
+    val candidate = clip.getItemAt(0)?.coerceToText(activity)?.toString()
+    return QrLoginLinkValidator.normalize(candidate).orEmpty()
 }

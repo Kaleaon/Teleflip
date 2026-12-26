@@ -148,6 +148,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_contacts.xml",
             "app/src/main/res/layout/item_contact_row.xml",
             "app/src/main/res/layout/dialog_profile_qr.xml",
+            "app/src/main/res/layout/dialog_group_members.xml",
             "app/src/main/res/layout/view_audio_mini_player.xml",
         )
 

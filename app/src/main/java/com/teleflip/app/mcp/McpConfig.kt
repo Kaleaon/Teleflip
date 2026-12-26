@@ -2,6 +2,7 @@ package com.teleflip.app.mcp
 
 import java.net.IDN
 import java.net.URI
+import java.text.Normalizer
 
 /**
  * MCP client configuration (Phase 3a, Route B — hand-rolled JSON-RPC).
@@ -62,6 +63,11 @@ data class McpConfig(
          *   refuse `xn--fa-hia` — the punycode form is the
          *   only way to name a host carrying a
          *   transitional-deviation character
+         * - a non-canonical embedded IPv4 tail in an IPv6
+         *   literal (`[::ffff:0177.0.0.1]`) → null: the
+         *   dotted tail is an IPv4 address and carries the
+         *   same leading-zero ambiguity as the plain form,
+         *   so it must be a plain dotted quad too
          * - an IPv6 zone suffix (`[fd00::1%25eth0]`) → null: the
          *   zone names an interface on the machine the address
          *   was copied from, and the client's URL connection
@@ -70,13 +76,18 @@ data class McpConfig(
          * - a unicode (IDN) host is converted to its punycode
          *   A-label form and stored as that, except the
          *   transitional-deviation characters (ß, ς, ZWJ,
-         *   ZWNJ) and the characters the platform conversion
+         *   ZWNJ), the characters the platform conversion
          *   silently drops (soft hyphen, Mongolian hyphen,
-         *   zero-width space, word joiner, BOM) → null: the
-         *   conversion maps or drops those into a different
-         *   name than the modern one, so converting would
-         *   point the client at a host other than the one
-         *   typed
+         *   zero-width space, word joiner, BOM, the
+         *   variation selectors, the combining grapheme
+         *   joiner), and
+         *   compatibility characters it maps onto plain
+         *   ASCII (fullwidth letters, circled letters,
+         *   superscripts, ligatures, fullwidth dots) →
+         *   null: the conversion maps or drops those into
+         *   a different name than the modern one, so
+         *   converting would point the client at a host
+         *   other than the one typed
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -112,7 +123,12 @@ data class McpConfig(
         // DNS limits: one label at most 63 chars, the whole
         // name at most 253. An overlong name saves fine today
         // and only fails at first connect. IP literals (the
-        // colon form) are not DNS names and skip the check.
+        // colon form) are not DNS names and skip the check,
+        // except their dotted tail: that tail is an IPv4
+        // address, so it must be a plain dotted quad like
+        // the unembedded form — a leading-zero octet
+        // ([::ffff:0177.0.0.1]) names different addresses
+        // to different resolvers.
         // A host made only of numbers must be a plain dotted
         // quad: the integer (2130706433), hex (0x7f000001),
         // and leading-zero (0177.0.0.1) spellings name
@@ -121,7 +137,11 @@ data class McpConfig(
         // the client could land on a host other than the one
         // typed, bearer token included.
         private fun isResolvableHostShape(host: String): Boolean {
-            if (':' in host) return true
+            if (':' in host) {
+                val bare = host.removeSurrounding("[", "]")
+                if ('.' !in bare) return true
+                return parseIpv4Octets(bare.substringAfterLast(':')) != null
+            }
             val labels = host.split('.')
             if (host.length > 253 || labels.any { it.length !in 1..63 }) return false
             if (labels.any { it.startsWith("xn--") && !isValidPunycodeLabel(it) }) return false
@@ -205,13 +225,27 @@ data class McpConfig(
 // final sigma ς to σ, and ZWJ/ZWNJ are dropped, where
 // the modern UTS46 non-transitional name is a different
 // punycode label. Its ignored characters (soft hyphen,
-// Mongolian hyphen, zero-width space, word joiner, BOM)
-// are dropped wherever they sit, so a host typed with
-// one collapses onto the plain name. Converting any of
-// those would point the client (bearer token included)
-// at a host other than the one typed, so they refuse
-// instead and the punycode form remains the way to name
-// that server.
+// Mongolian hyphen, zero-width space, word joiner, BOM,
+// the variation selectors U+FE00..U+FE0F, and the
+// combining grapheme joiner U+034F) are dropped wherever
+// they sit, so a host typed with one collapses onto the
+// plain name — "localhost" carrying a variation selector
+// would even earn plaintext http. Its nameprep also
+// applies compatibility mapping: fullwidth letters, a
+// circled letter, a superscript, a ligature, or a
+// fullwidth dot collapse onto plain ASCII, so the
+// stored host is again a different name than the one
+// typed (a fullwidth "localhost" would even earn
+// plaintext http). A host whose compatibility form
+// (NFKC) differs from its canonical form (NFC) carries
+// such a character; the ideographic full stop maps to
+// a label dot without either form showing it, so it is
+// named beside them. Canonical equivalence is not
+// compatibility: a decomposed accent still converts.
+// Converting any of those would point the client
+// (bearer token included) at a host other than the
+// one typed, so they refuse instead and the punycode
+// form remains the way to name that server.
 // Only the host is touched: userinfo, port, and path
 // pass through for the caller's own judgement, and an
 // IP literal or plain ASCII host is returned as-is.
@@ -225,7 +259,13 @@ private fun withAsciiHost(url: String): String? {
     if (hostPort.startsWith("[")) return url
     val host = hostPort.substringBefore(':')
     if (host.all { it.code < 0x80 }) return url
-    if (host.any { it in "ßς\u00AD\u1806\u200B\u200C\u200D\u2060\uFEFF" }) return null
+    if (host.any { it in "ßς\u00AD\u034F\u1806\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
+    if (host.any { it in '\uFE00'..'\uFE0F' }) return null
+    if (Normalizer.normalize(host, Normalizer.Form.NFKC) !=
+        Normalizer.normalize(host, Normalizer.Form.NFC)
+    ) {
+        return null
+    }
     val ascii =
         try {
             IDN.toASCII(host)

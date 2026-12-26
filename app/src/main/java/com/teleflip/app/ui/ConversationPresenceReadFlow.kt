@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import android.text.format.DateFormat
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -73,8 +72,9 @@ class ConversationPresenceReadFlow(
      */
     fun conversationStatusText(chat: ChatModel): String {
         if (chat.chatType != ChatType.DIRECT) return ""
-        val userId = telegramManager().getDirectChatUserId(chat.id) ?: return ""
-        return telegramManager().getUserStatus(userId)?.let { userStatusText(it, is24Hour = DateFormat.is24HourFormat(activity)) } ?: ""
+        val manager = telegramManager()
+        val userId = manager.getDirectChatUserId(chat.id) ?: return ""
+        return manager.getUserStatus(userId)?.let { userStatusText(it, is24Hour = manager.is24HourClock()) } ?: ""
     }
 
     /**
