@@ -99,7 +99,7 @@ class MainActivityProxyTest {
     }
 
     @Test
-    fun testPreLoginScreenIncludesProxySettingsButtonWithFocusChain() {
+    fun testPreLoginScreenMovesProxySettingsToOptionsMenuWithCleanFocusChain() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
 
@@ -111,14 +111,8 @@ class MainActivityProxyTest {
         val btnRetry = activity.findViewById<Button>(R.id.btn_retry_connection)
         val btnPhoneLogin = activity.findViewById<Button>(R.id.btn_phone_login)
         val btnQr = activity.findViewById<Button>(R.id.btn_qr_login)
-        val btnProxy = activity.findViewById<Button>(R.id.btn_login_proxy)
-        val btnConfig = activity.findViewById<Button>(R.id.btn_config_credentials)
 
-        assertNotNull("btn_login_proxy must exist in view_login.xml", btnProxy)
-        assertEquals(View.VISIBLE, btnProxy.visibility)
-        assertEquals("Proxy Settings", btnProxy.text.toString())
-
-        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnSubmit, btnQr, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnSubmit, btnQr))
         assertEquals(View.NO_ID, btnPhoneLogin.nextFocusUpId)
         assertEquals(View.NO_ID, btnPhoneLogin.nextFocusDownId)
         assertEquals(View.NO_ID, btnRetry.nextFocusUpId)
@@ -128,13 +122,33 @@ class MainActivityProxyTest {
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
         assertEquals(View.VISIBLE, btnRetry.visibility)
-        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnSubmit, btnRetry, btnQr, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnSubmit, btnRetry, btnQr))
 
         // Recovering from Init error removes btn_retry_connection and restores links
         activity.telegramManager.setConnectionStateForTesting("Connected")
         ShadowLooper.idleMainLooper()
         assertEquals(View.GONE, btnRetry.visibility)
-        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnSubmit, btnQr, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnSubmit, btnQr))
+
+        // Left softkey "Options" opens login menu with Proxy Settings -> ProxySettingsDialog
+        val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
+        assertEquals("Options", tvLeft.text.toString())
+        tvLeft.performClick()
+        ShadowLooper.idleMainLooper()
+
+        val optionsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Options softkey must open OptionsMenuDialog", optionsDialog)
+        val options = extractMenuOptions(optionsDialog!!)
+        val proxyOption = options.firstOrNull { it.title == "Proxy Settings" }
+        assertNotNull("Login Options menu must include Proxy Settings", proxyOption)
+
+        optionsDialog.dismiss()
+        proxyOption!!.action()
+        ShadowLooper.idleMainLooper()
+
+        val proxyDialog = ShadowDialog.getLatestDialog() as? ProxySettingsDialog
+        assertNotNull("Proxy Settings option must open ProxySettingsDialog", proxyDialog)
+        proxyDialog?.dismiss()
     }
 
     @Test
@@ -148,13 +162,11 @@ class MainActivityProxyTest {
         var btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
         val btnEditPhone = activity.findViewById<Button>(R.id.btn_edit_phone)
         var btnRetry = activity.findViewById<Button>(R.id.btn_retry_connection)
-        var btnProxy = activity.findViewById<Button>(R.id.btn_login_proxy)
-        var btnConfig = activity.findViewById<Button>(R.id.btn_config_credentials)
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnEditPhone, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnEditPhone))
 
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnEditPhone, btnRetry, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnEditPhone, btnRetry))
 
         // 2. WaitPassword
         setLoginState(activity, AuthState.WaitPassword(hint = "hint"), "Offline")
@@ -163,13 +175,11 @@ class MainActivityProxyTest {
         btnRetry = activity.findViewById(R.id.btn_retry_connection)
         val btnForgot = activity.findViewById<Button>(R.id.btn_forgot_password)
         val btnReset = activity.findViewById<Button>(R.id.btn_reset_account)
-        btnProxy = activity.findViewById(R.id.btn_login_proxy)
-        btnConfig = activity.findViewById(R.id.btn_config_credentials)
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnForgot, btnReset, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnForgot, btnReset))
 
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnRetry, btnForgot, btnReset, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnRetry, btnForgot, btnReset))
 
         // 3. WaitPasswordRecoveryCode
         setLoginState(activity, AuthState.WaitPasswordRecoveryCode("a***@b.com"), "Offline")
@@ -178,41 +188,35 @@ class MainActivityProxyTest {
         val btnResend = activity.findViewById<Button>(R.id.btn_resend_code)
         btnRetry = activity.findViewById(R.id.btn_retry_connection)
         val btnResetRecovery = activity.findViewById<Button>(R.id.btn_reset_account)
-        btnProxy = activity.findViewById(R.id.btn_login_proxy)
-        btnConfig = activity.findViewById(R.id.btn_config_credentials)
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnResend, btnResetRecovery, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnResend, btnResetRecovery))
 
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnResend, btnRetry, btnResetRecovery, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnResend, btnRetry, btnResetRecovery))
 
         // 4. Error
         setLoginState(activity, AuthState.Error("Network failed"), "Offline")
         etInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
         btnSubmit = activity.findViewById(R.id.btn_login_submit)
         btnRetry = activity.findViewById(R.id.btn_retry_connection)
-        btnProxy = activity.findViewById(R.id.btn_login_proxy)
-        btnConfig = activity.findViewById(R.id.btn_config_credentials)
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit))
 
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
-        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnRetry, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(etInput, btnSubmit, btnRetry))
 
         // 5. WaitOtherDeviceConfirmation (QR mode)
         setLoginState(activity, AuthState.WaitOtherDeviceConfirmation("tg://login?token=abc"), "Offline")
         etInput = activity.findViewById<LabeledInputView>(R.id.liv_login_input).editText
         val btnPhoneLogin = activity.findViewById<Button>(R.id.btn_phone_login)
         btnRetry = activity.findViewById(R.id.btn_retry_connection)
-        btnProxy = activity.findViewById(R.id.btn_login_proxy)
-        btnConfig = activity.findViewById(R.id.btn_config_credentials)
-        assertBidirectionalFocusChain(listOf(btnPhoneLogin, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnPhoneLogin))
         assertEquals(View.NO_ID, etInput.nextFocusUpId)
         assertEquals(View.NO_ID, etInput.nextFocusDownId)
 
         activity.telegramManager.setConnectionStateForTesting("Init error")
         ShadowLooper.idleMainLooper()
-        assertBidirectionalFocusChain(listOf(btnPhoneLogin, btnRetry, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnPhoneLogin, btnRetry))
     }
 
     @Test
@@ -231,15 +235,13 @@ class MainActivityProxyTest {
         val btnSubmit = activity.findViewById<Button>(R.id.btn_login_submit)
         val btnUseSim = activity.findViewById<Button>(R.id.btn_use_sim_number)
         val btnQr = activity.findViewById<Button>(R.id.btn_qr_login)
-        val btnProxy = activity.findViewById<Button>(R.id.btn_login_proxy)
-        val btnConfig = activity.findViewById<Button>(R.id.btn_config_credentials)
 
         assertEquals(View.VISIBLE, btnPaste.visibility)
         btnUseSim.visibility = View.VISIBLE
         activity.telegramManager.setConnectionStateForTesting("Connected")
         ShadowLooper.idleMainLooper()
 
-        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnPaste, btnSubmit, btnUseSim, btnQr, btnProxy, btnConfig))
+        assertBidirectionalFocusChain(listOf(btnCountry, etInput, btnPaste, btnSubmit, btnUseSim, btnQr))
     }
 
     @Test
@@ -254,20 +256,18 @@ class MainActivityProxyTest {
 
         // WaitPhoneNumber softkeys & button focus routing
         setLoginState(activity, AuthState.WaitPhoneNumber(null), "Init error")
-        assertEquals("Settings", tvLeft.text.toString())
+        assertEquals("Options", tvLeft.text.toString())
         assertEquals("Send", tvCenter.text.toString())
         assertEquals("Exit", tvRight.text.toString())
 
         val btnQr = activity.findViewById<Button>(R.id.btn_qr_login)
-        val btnProxy = activity.findViewById<Button>(R.id.btn_login_proxy)
         val btnRetry = activity.findViewById<Button>(R.id.btn_retry_connection)
-        val btnConfig = activity.findViewById<Button>(R.id.btn_config_credentials)
 
         var qrClicks = 0
         btnQr.setOnClickListener { qrClicks++ }
         btnQr.requestFocus()
         assertEquals("QR Login", tvCenter.text.toString())
-        assertEquals("Settings", tvLeft.text.toString())
+        assertEquals("Options", tvLeft.text.toString())
         assertEquals("Exit", tvRight.text.toString())
 
         tvCenter.performClick()
@@ -279,18 +279,12 @@ class MainActivityProxyTest {
         )
         assertEquals("KEYCODE_CALL should click focused btn_qr_login", 2, qrClicks)
 
-        var proxyClicks = 0
-        btnProxy.setOnClickListener { proxyClicks++ }
-        btnProxy.requestFocus()
-        assertEquals("Proxy", tvCenter.text.toString())
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL))
-        assertEquals("KEYCODE_CALL should click focused btn_login_proxy", 1, proxyClicks)
-
+        var retryClicks = 0
+        btnRetry.setOnClickListener { retryClicks++ }
         btnRetry.requestFocus()
         assertEquals("Retry", tvCenter.text.toString())
-
-        btnConfig.requestFocus()
-        assertEquals("Settings", tvCenter.text.toString())
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL))
+        assertEquals("KEYCODE_CALL should click focused btn_retry_connection", 1, retryClicks)
 
         // WaitPassword preserves Symbols left softkey and Exit right softkey across button focus
         setLoginState(activity, AuthState.WaitPassword(hint = "cloud"), "Offline")
