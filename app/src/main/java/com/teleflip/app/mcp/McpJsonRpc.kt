@@ -290,7 +290,7 @@ object McpJsonRpc {
      */
     fun parseToolsCallResult(result: JsonValue): SttResult {
         val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-        val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+        val isError = toolResultIsError(obj)
         val text = extractToolText(obj)
         if (isError) return SttResult(transcript = "", language = null, isError = true, errorText = boundedToolErrorText(text))
         return parseTranscriptText(text)
@@ -303,7 +303,7 @@ object McpJsonRpc {
      */
     fun parseSpeakResult(result: JsonValue): TtsResult {
         val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-        val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+        val isError = toolResultIsError(obj)
         val text = extractToolText(obj)
         if (isError) {
             return TtsResult(
@@ -326,6 +326,20 @@ object McpJsonRpc {
 private val RESPONSE_MEMBERS = setOf("jsonrpc", "id", "result", "error")
 
 private val ERROR_MEMBERS = setOf("code", "message", "data")
+
+// A present isError must be a boolean: it previously
+// defaulted to false when it was anything else, so a tool
+// error flagged "true", 1, or null read its error text as a
+// transcript, description, translation, summary, or speech
+// instead of an error. A missing member stays tolerated
+// for servers that omit it on success. Shared by every
+// buffered tools/call result parser; the streaming speak
+// parser judges the same way.
+private fun toolResultIsError(obj: JsonValue.JsonObject): Boolean {
+    val raw = obj.entries["isError"] ?: return false
+    return (raw as? JsonValue.JsonBoolean)?.value
+        ?: throw McpProtocolException("Tool result isError is not a boolean")
+}
 
 private fun requireResponseMembers(obj: JsonValue.JsonObject) {
     if (obj.entries.containsKey("method") || obj.entries.containsKey("params")) {
@@ -454,7 +468,7 @@ private class NonClosingOutputStream(
  */
 fun parseDescribeResult(result: JsonValue): VisionResult {
     val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-    val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+    val isError = toolResultIsError(obj)
     val text = extractToolText(obj)
     if (isError) return VisionResult(description = "", isError = true, errorText = boundedToolErrorText(text))
     return parseDescribeText(text)
@@ -481,7 +495,7 @@ fun buildTranslateArguments(
  */
 fun parseTranslateResult(result: JsonValue): TranslationResult {
     val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-    val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+    val isError = toolResultIsError(obj)
     val text = extractToolText(obj)
     if (isError) return TranslationResult(translation = "", sourceLanguage = null, isError = true, errorText = boundedToolErrorText(text))
     return parseTranslateText(text)
@@ -504,7 +518,7 @@ fun buildSummarizeArguments(text: String): String = """{"text":${jsonString(text
  */
 fun parseSummarizeResult(result: JsonValue): SummaryResult {
     val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-    val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+    val isError = toolResultIsError(obj)
     val text = extractToolText(obj)
     if (isError) return SummaryResult(summary = "", isError = true, errorText = boundedToolErrorText(text))
     return parseSummarizeText(text)

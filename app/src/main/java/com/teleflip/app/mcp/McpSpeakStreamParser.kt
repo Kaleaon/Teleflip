@@ -535,11 +535,19 @@ private class SpeakEnvelopeParser(
                 throw EnvelopeProtocolException("Server result repeats the $key member")
             }
             when (key) {
+                // A present isError must be a boolean, as in
+                // the buffered parsers: a non-boolean value was
+                // skipped and defaulted to false, so a tool
+                // error flagged "true", 1, or null read its
+                // error text as speech. The guard fires at the
+                // member's position; one after the content
+                // still ends the envelope unreadable, the same
+                // ordering caveat the duplicate guard has.
                 "isError" -> {
                     if (source.peek() == 't'.code || source.peek() == 'f'.code) {
                         state.isError = parseBoolean()
                     } else {
-                        skipValue(2)
+                        throw EnvelopeProtocolException("Tool result isError is not a boolean")
                     }
                 }
                 "content" -> {

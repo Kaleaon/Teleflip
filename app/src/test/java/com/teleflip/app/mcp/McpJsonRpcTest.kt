@@ -389,6 +389,7 @@ class McpJsonRpcTest {
         assertTrue(parsed.isError)
         assertEquals("audio too quiet", parsed.errorText)
         assertEquals("", parsed.transcript)
+        assertNonBooleanIsErrorRejected()
     }
 
     @Test(expected = McpProtocolException::class)
@@ -819,6 +820,15 @@ private fun speakBadEnvelopeBodies(): List<String> {
             """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","extra":1}}""",
             """{"jsonrpc":"2.0","id":2,"error":{"extra":1,"code":-32601,"message":"x"}}""",
             """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","mesage":"y"}}""",
+            // A present isError that is not a boolean is not a
+            // result: it was skipped and defaulted to false, so
+            // a tool error flagged "true"/1/null read its error
+            // text as speech (or a transcript) instead.
+            """{"jsonrpc":"2.0","id":2,"result":{"isError":"true","content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"isError":1,"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"isError":null,"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"isError":{},"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":2,"result":{"isError":[],"content":[{"type":"text","text":"x"}]}}""",
         )
     return bodies
 }
@@ -888,6 +898,7 @@ private fun speakBadSseFirstFrames(): List<String> =
         "{\"jsonrpc\":\"2.0\",\"id\":\"" + "i".repeat(129) + "\",\"error\":{\"code\":-1,\"message\":\"old\"}}",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"\\uD800\"}}",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\",\"extra\":1}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":\"true\",\"content\":[]}}",
     )
 
 // A mime_type past the streaming parser's small-string cap reads
@@ -1182,6 +1193,55 @@ private fun assertUnknownErrorMembersRejected() {
             throw AssertionError("accepted unknown error-member reply: $body")
         } catch (expected: McpProtocolException) {
             // Unknown error-object member is rejected.
+        }
+    }
+}
+
+// A present isError that is not a boolean is not a result: it
+// defaulted to false, so a tool error flagged "true"/1/null
+// read its error text as a transcript, description,
+// translation, summary, or speech. Missing stays tolerated
+// (bare-text cases above). Top-level for detekt LargeClass
+// headroom.
+private fun assertNonBooleanIsErrorRejected() {
+    val badValues =
+        listOf(
+            JsonValue.JsonString("true"),
+            JsonValue.JsonNumber("1"),
+            JsonValue.JsonNull,
+            JsonValue.JsonObject(emptyMap()),
+            JsonValue.JsonArray(emptyList()),
+        )
+    for (bad in badValues) {
+        val block =
+            JsonValue.JsonObject(
+                mapOf(
+                    "type" to JsonValue.JsonString("text"),
+                    "text" to JsonValue.JsonString("synthesis failed"),
+                ),
+            )
+        val result =
+            JsonValue.JsonObject(
+                mapOf(
+                    "content" to JsonValue.JsonArray(listOf(block)),
+                    "isError" to bad,
+                ),
+            )
+        val parsers: List<() -> Any> =
+            listOf(
+                { McpJsonRpc.parseToolsCallResult(result) },
+                { McpJsonRpc.parseSpeakResult(result) },
+                { parseDescribeResult(result) },
+                { parseTranslateResult(result) },
+                { parseSummarizeResult(result) },
+            )
+        for (parse in parsers) {
+            try {
+                parse()
+                throw AssertionError("accepted non-boolean isError: $bad")
+            } catch (expected: McpProtocolException) {
+                // Non-boolean isError is rejected.
+            }
         }
     }
 }
