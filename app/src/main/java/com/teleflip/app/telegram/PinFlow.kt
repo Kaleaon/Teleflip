@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Chat-pin and message-pin toggling with optimistic local state
@@ -167,6 +169,99 @@ class PinFlow(
                     onResult.invoke(finalPinned)
                 }
             }
+        }
+    }
+
+    fun setChatsPinned(
+        chatIds: Collection<Long>,
+        pin: Boolean,
+        chatList: ChatListTarget = ChatListTarget.Main,
+        onResult: (succeeded: Int, failed: Int, firstError: String?) -> Unit,
+    ) {
+        val uniqueIds = chatIds.distinct()
+        if (uniqueIds.isEmpty()) {
+            onResult(0, 0, null)
+            return
+        }
+        val remaining = AtomicInteger(uniqueIds.size)
+        val succeeded = AtomicInteger(0)
+        val failed = AtomicInteger(0)
+        val firstError = AtomicReference<String?>(null)
+
+        fun finishIfDone() {
+            if (remaining.decrementAndGet() == 0) {
+                val okCount = succeeded.get()
+                val failCount = failed.get()
+                val errMsg = firstError.get()
+                try {
+                    scope.launch(Dispatchers.Main) { onResult(okCount, failCount, errMsg) }
+                } catch (_: Throwable) {
+                    onResult(okCount, failCount, errMsg)
+                }
+            }
+        }
+
+        for (chatId in uniqueIds) {
+            sendBatchPinForChat(
+                chatId = chatId,
+                pin = pin,
+                chatList = chatList,
+                succeeded = succeeded,
+                failed = failed,
+                firstError = firstError,
+                onOneFinished = ::finishIfDone,
+            )
+        }
+    }
+
+    private fun sendBatchPinForChat(
+        chatId: Long,
+        pin: Boolean,
+        chatList: ChatListTarget,
+        succeeded: AtomicInteger,
+        failed: AtomicInteger,
+        firstError: AtomicReference<String?>,
+        onOneFinished: () -> Unit,
+    ) {
+        val folderId = (chatList as? ChatListTarget.Folder)?.folderId
+        val previousFolderPosition =
+            folderId?.let { id -> synchronized(chatMap) { chatMap[chatId]?.folderPositions?.get(id) } }
+        val previousFolderPinnedIds =
+            folderId?.let { id -> chatFolders.value.find { it.id == id }?.pinnedChatIds }
+        when (chatList) {
+            is ChatListTarget.Folder -> applyFolderPin(chatId, chatList.folderId, pin)
+            is ChatListTarget.Main, is ChatListTarget.Archive -> applyMainOrArchivePin(chatId, pin)
+        }
+        val client = tdClient()
+        if (client == null) {
+            succeeded.incrementAndGet()
+            onOneFinished()
+            return
+        }
+        val request =
+            TdApi.ToggleChatIsPinned().apply {
+                this.chatList = chatList.toTdApiChatList()
+                this.chatId = chatId
+                this.isPinned = pin
+            }
+        client.send(request) { result ->
+            if (result is TdApi.Ok) {
+                succeeded.incrementAndGet()
+            } else {
+                failed.incrementAndGet()
+                val err = (result as? TdApi.Error)?.message
+                if (!err.isNullOrBlank()) {
+                    firstError.compareAndSet(null, err)
+                    reportOperationError(err)
+                }
+                when (chatList) {
+                    is ChatListTarget.Folder ->
+                        rollbackFolderPin(chatId, chatList.folderId, previousFolderPosition, previousFolderPinnedIds)
+                    is ChatListTarget.Main, is ChatListTarget.Archive ->
+                        applyMainOrArchivePin(chatId, !pin)
+                }
+            }
+            onOneFinished()
         }
     }
 

@@ -148,7 +148,7 @@ class UpdateDispatchFlow(
         // under detekt's LargeClass limit). Reflects TDLib state
         // only; never marks anything read itself.
         if (applyChatCountUpdate(mutateChat, obj) ||
-            applyChatFlagUpdate(mutateChat, obj) ||
+            applyChatFlagUpdate(mutateChat, obj, resolveCachedSenderName, tdClient) ||
             applySavedMessagesUpdate(
                 obj,
                 applySavedMessagesTopic,
@@ -1113,6 +1113,8 @@ private fun applyChatCountUpdate(
 private fun applyChatFlagUpdate(
     mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     obj: TdApi.Object,
+    resolveCachedSenderName: (TdApi.MessageSender?) -> String,
+    tdClient: () -> Client?,
 ): Boolean {
     when (obj.constructor) {
         TdApi.UpdateChatHasWelcomeMessages.CONSTRUCTOR ->
@@ -1136,7 +1138,7 @@ private fun applyChatFlagUpdate(
             applyReplyMarkup(mutateChat, obj as TdApi.UpdateChatReplyMarkup)
         TdApi.UpdateChatAccentColors.CONSTRUCTOR ->
             applyAccentColors(mutateChat, obj as TdApi.UpdateChatAccentColors)
-        else -> return applyChatFlagUpdateMore(mutateChat, obj)
+        else -> return applyChatFlagUpdateMore(mutateChat, obj, resolveCachedSenderName, tdClient)
     }
     return true
 }
@@ -1148,6 +1150,8 @@ private fun applyChatFlagUpdate(
 private fun applyChatFlagUpdateMore(
     mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     obj: TdApi.Object,
+    resolveCachedSenderName: (TdApi.MessageSender?) -> String,
+    tdClient: () -> Client?,
 ): Boolean {
     when (obj.constructor) {
         TdApi.UpdateChatBusinessBotManageBar.CONSTRUCTOR ->
@@ -1174,6 +1178,8 @@ private fun applyChatFlagUpdateMore(
             applyMessageSender(
                 mutateChat,
                 obj as TdApi.UpdateChatMessageSender,
+                resolveCachedSenderName,
+                tdClient,
             )
         TdApi.UpdateChatOnlineMemberCount.CONSTRUCTOR ->
             applyOnlineMemberCount(
@@ -1569,17 +1575,75 @@ private fun applyTextCompositionParameters(
 private fun applyMessageSender(
     mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     update: TdApi.UpdateChatMessageSender,
+    resolveCachedSenderName: (TdApi.MessageSender?) -> String,
+    tdClient: () -> Client?,
 ) {
-    val hasMessageSenderChoice =
-        update.messageSenderId != null
-    mutateChat(update.chatId) {
-        if (it.hasMessageSenderChoice != hasMessageSenderChoice) {
-            it.copy(
-                hasMessageSenderChoice = hasMessageSenderChoice,
+    var needsNameFetch = false
+    mutateChat(update.chatId) { current ->
+        val identity =
+            extractMessageSenderIdentity(
+                sender = update.messageSenderId,
+                existingModel = current,
+                targetChatId = update.chatId,
+                fallbackChatTitle = current.title,
+                resolveCachedSenderName = resolveCachedSenderName,
             )
+        needsNameFetch = identity.hasChoice && identity.displayName.isEmpty()
+        val info = identity.toInfoOrNull()
+        val unchanged =
+            current.hasMessageSenderChoice == identity.hasChoice &&
+                current.messageSenderInfo == info
+        if (unchanged) {
+            current
         } else {
-            it
+            current.copy(
+                hasMessageSenderChoice = identity.hasChoice,
+                messageSenderInfo = info,
+            )
         }
+    }
+    if (needsNameFetch) {
+        fetchMissingSenderName(update.chatId, update.messageSenderId, mutateChat, tdClient)
+    }
+}
+
+private fun fetchMissingSenderName(
+    chatId: Long,
+    sender: TdApi.MessageSender?,
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    tdClient: () -> Client?,
+) {
+    val client = tdClient() ?: return
+    when (sender) {
+        is TdApi.MessageSenderUser ->
+            client.send(TdApi.GetUser(sender.userId)) { obj ->
+                val resolved = (obj as? TdApi.User)?.let(::formatTdUserDisplayName).orEmpty()
+                if (resolved.isNotEmpty()) {
+                    mutateChat(chatId) { current ->
+                        val info = current.messageSenderInfo
+                        if (info != null && info.userId == sender.userId && info.displayName != resolved) {
+                            current.copy(messageSenderInfo = info.copy(displayName = resolved))
+                        } else {
+                            current
+                        }
+                    }
+                }
+            }
+        is TdApi.MessageSenderChat ->
+            client.send(TdApi.GetChat(sender.chatId)) { obj ->
+                val resolved = (obj as? TdApi.Chat)?.title?.trim().orEmpty()
+                if (resolved.isNotEmpty()) {
+                    mutateChat(chatId) { current ->
+                        val info = current.messageSenderInfo
+                        if (info != null && info.chatId == sender.chatId && info.displayName != resolved) {
+                            current.copy(messageSenderInfo = info.copy(displayName = resolved))
+                        } else {
+                            current
+                        }
+                    }
+                }
+            }
+        else -> Unit
     }
 }
 

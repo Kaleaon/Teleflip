@@ -6,6 +6,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.FolderUnreadCount
@@ -102,7 +103,7 @@ class ChatFolderTabs(
                     background = ContextCompat.getDrawable(context, R.drawable.bg_tab_indicator)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    isSelected = isFolderCurrentlySelected(folder)
+                    AccessibilitySemantics.applyTabSelection(this, isFolderCurrentlySelected(folder))
 
                     setOnClickListener {
                         if (isFolderCurrentlySelected(folder)) {

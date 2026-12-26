@@ -27,12 +27,20 @@ class McpControlDialog(
 ) : BaseDialog(context) {
     private val handler = Handler(Looper.getMainLooper())
     private var refreshAction: (() -> Unit)? = null
+    private var autoRefreshPaused: Boolean = false
+    private var lastStatusText: String? = null
+    private var lastMcpEnabled: Boolean? = null
+    private var lastEventsText: String? = null
+    private var lastAutoRefreshPaused: Boolean? = null
     private val refreshTicker =
         object : Runnable {
             override fun run() {
+                if (autoRefreshPaused) return
                 val action = refreshAction ?: return
                 action.invoke()
-                handler.postDelayed(this, REFRESH_INTERVAL_MS)
+                if (!autoRefreshPaused) {
+                    handler.postDelayed(this, REFRESH_INTERVAL_MS)
+                }
             }
         }
 
@@ -41,15 +49,21 @@ class McpControlDialog(
         setContentView(R.layout.dialog_mcp_control)
         setupDismissKeys()
 
+        lastStatusText = null
+        lastMcpEnabled = null
+        lastEventsText = null
+        lastAutoRefreshPaused = null
+
         val tvStatus = findViewById<TextView>(R.id.tv_mcp_control_status)
         val tvEvents = findViewById<TextView>(R.id.tv_mcp_control_events)
         val btnToggle = findViewById<Button>(R.id.btn_mcp_control_toggle)
         val btnCopy = findViewById<Button>(R.id.btn_mcp_control_copy)
+        val btnAutoRefresh = findViewById<Button>(R.id.btn_mcp_control_auto_refresh)
         val btnClear = findViewById<Button>(R.id.btn_mcp_control_clear)
         val btnClose = findViewById<Button>(R.id.btn_mcp_control_close)
 
         refreshAction = {
-            refreshViews(tvStatus, tvEvents, btnToggle, btnCopy, btnClear)
+            refreshViews(tvStatus, tvEvents, btnToggle, btnCopy, btnAutoRefresh)
         }
 
         btnToggle?.setOnClickListener {
@@ -65,6 +79,18 @@ class McpControlDialog(
             onChanged?.invoke()
         }
         btnCopy?.setOnClickListener { copyBlock() }
+        btnAutoRefresh?.setOnClickListener {
+            autoRefreshPaused = !autoRefreshPaused
+            syncAutoRefreshButton(btnAutoRefresh)
+            if (autoRefreshPaused) {
+                stopRefreshTicker()
+                StatusMessageDispatcher.showStatus(context, "Auto-refresh paused", isError = false)
+            } else {
+                refreshAction?.invoke()
+                startRefreshTicker()
+                StatusMessageDispatcher.showStatus(context, "Auto-refresh resumed", isError = false)
+            }
+        }
         btnClear?.setOnClickListener {
             McpControl.clearEvents(context)
             refreshAction?.invoke()
@@ -77,7 +103,7 @@ class McpControlDialog(
                     updateCenterSoftkey(view)
                 }
             }
-        listOfNotNull(btnToggle, btnCopy, btnClear, btnClose).forEach { button ->
+        listOfNotNull(btnToggle, btnCopy, btnAutoRefresh, btnClear, btnClose).forEach { button ->
             button.onFocusChangeListener = focusListener
         }
 
@@ -95,34 +121,59 @@ class McpControlDialog(
         btnToggle?.requestFocus()
     }
 
+    private fun syncAutoRefreshButton(btnAutoRefresh: Button?) {
+        if (autoRefreshPaused == lastAutoRefreshPaused) return
+        lastAutoRefreshPaused = autoRefreshPaused
+        btnAutoRefresh?.text = if (autoRefreshPaused) "Resume auto-refresh" else "Pause auto-refresh"
+        AccessibilitySemantics.applyToggle(
+            view = btnAutoRefresh,
+            checked = !autoRefreshPaused,
+            role = AccessibilitySemantics.ToggleRole.SWITCH,
+            label = "Auto-refresh",
+        )
+        updateCenterSoftkey()
+    }
+
     private fun refreshViews(
         tvStatus: TextView?,
         tvEvents: TextView?,
         btnToggle: Button?,
         btnCopy: Button?,
-        btnClear: Button?,
+        btnAutoRefresh: Button?,
     ) {
-        val enabled = McpControl.enabled
-        tvStatus?.text = "Status: ${McpControl.statusLine()}"
-        btnToggle?.text = if (enabled) "Turn MCP controls OFF" else "Turn MCP controls ON"
-        AccessibilitySemantics.applyToggle(
-            view = btnToggle,
-            checked = enabled,
-            role = AccessibilitySemantics.ToggleRole.SWITCH,
-            label = "MCP controls",
-        )
-        val movedFocusToToggle = !enabled && btnCopy?.hasFocus() == true
-        if (movedFocusToToggle) {
-            btnToggle?.requestFocus()
+        val statusText = "Status: ${McpControl.statusLine()}"
+        if (statusText != lastStatusText) {
+            lastStatusText = statusText
+            tvStatus?.text = statusText
         }
-        btnCopy?.isEnabled = enabled
-        btnCopy?.isFocusable = enabled
-        btnCopy?.isFocusableInTouchMode = enabled
-        btnToggle?.nextFocusDownId = if (enabled) R.id.btn_mcp_control_copy else R.id.btn_mcp_control_clear
-        btnClear?.nextFocusUpId = if (enabled) R.id.btn_mcp_control_copy else R.id.btn_mcp_control_toggle
+        val enabled = McpControl.enabled
+        if (enabled != lastMcpEnabled) {
+            lastMcpEnabled = enabled
+            btnToggle?.text = if (enabled) "Turn MCP controls OFF" else "Turn MCP controls ON"
+            AccessibilitySemantics.applyToggle(
+                view = btnToggle,
+                checked = enabled,
+                role = AccessibilitySemantics.ToggleRole.SWITCH,
+                label = "MCP controls",
+            )
+            val movedFocusToToggle = !enabled && btnCopy?.hasFocus() == true
+            if (movedFocusToToggle) {
+                btnToggle?.requestFocus()
+            }
+            btnCopy?.isEnabled = enabled
+            btnCopy?.isFocusable = enabled
+            btnCopy?.isFocusableInTouchMode = enabled
+            btnToggle?.nextFocusDownId = if (enabled) R.id.btn_mcp_control_copy else R.id.btn_mcp_control_auto_refresh
+            btnAutoRefresh?.nextFocusUpId = if (enabled) R.id.btn_mcp_control_copy else R.id.btn_mcp_control_toggle
+            updateCenterSoftkey(if (movedFocusToToggle) btnToggle else currentFocus ?: window?.decorView?.findFocus())
+        }
+        syncAutoRefreshButton(btnAutoRefresh)
         val recent = McpControl.events(context).takeLast(12)
-        tvEvents?.text = if (recent.isEmpty()) "No events yet." else recent.joinToString("\n")
-        updateCenterSoftkey(if (movedFocusToToggle) btnToggle else currentFocus ?: window?.decorView?.findFocus())
+        val eventsText = if (recent.isEmpty()) "No events yet." else recent.joinToString("\n")
+        if (eventsText != lastEventsText) {
+            lastEventsText = eventsText
+            tvEvents?.text = eventsText
+        }
     }
 
     private fun copyBlock() {
@@ -161,6 +212,7 @@ class McpControlDialog(
         when (view?.id) {
             R.id.btn_mcp_control_toggle -> if (McpControl.enabled) "Turn Off" else "Turn On"
             R.id.btn_mcp_control_copy -> "Copy"
+            R.id.btn_mcp_control_auto_refresh -> if (autoRefreshPaused) "Resume" else "Pause"
             R.id.btn_mcp_control_clear -> "Clear"
             R.id.btn_mcp_control_close -> "Close"
             else -> if (McpControl.enabled) "Turn Off" else "Turn On"
@@ -172,7 +224,7 @@ class McpControlDialog(
 
     private fun startRefreshTicker() {
         handler.removeCallbacks(refreshTicker)
-        if (refreshAction != null) {
+        if (refreshAction != null && !autoRefreshPaused) {
             handler.postDelayed(refreshTicker, REFRESH_INTERVAL_MS)
         }
     }

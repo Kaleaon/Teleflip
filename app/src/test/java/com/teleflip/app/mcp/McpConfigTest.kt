@@ -204,6 +204,21 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsIpv6ZoneSuffix() {
+        // A zone suffix names an interface on the machine the
+        // address was copied from (%25eth0, %25wlan0); it is
+        // stored verbatim today and the client's URL connection
+        // cannot use it, so the address saves and only fails at
+        // first connect. Reject it at save time like the other
+        // unconnectable shapes; the plain literal still works.
+        assertNull(McpConfig.normalizeServerUrl("http://[fd00::1%25eth0]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::1%25lo]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("https://[2001:db8::1%25eth0]:8443"))
+        assertNull(McpConfig.normalizeServerUrl("https://[fe80::1%25wlan0]:8443"))
+        assertEquals("http://[fd00::1]:8000", McpConfig.normalizeServerUrl("http://[fd00::1]:8000"))
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))

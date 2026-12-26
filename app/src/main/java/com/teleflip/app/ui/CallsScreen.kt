@@ -3,7 +3,6 @@
 package com.teleflip.app.ui
 
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -16,6 +15,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.calls.CallLogEntry
 import com.teleflip.app.calls.CallLogPage
 import com.teleflip.app.calls.CallLogPagination
@@ -507,10 +507,8 @@ class CallsScreen(
     }
 
     private fun updateTabHighlight() {
-        tabAll?.isSelected = !isOnlyMissedTab
-        tabMissed?.isSelected = isOnlyMissedTab
-        tabAll?.setTypeface(null, if (!isOnlyMissedTab) Typeface.BOLD else Typeface.NORMAL)
-        tabMissed?.setTypeface(null, if (isOnlyMissedTab) Typeface.BOLD else Typeface.NORMAL)
+        AccessibilitySemantics.applyTabSelection(tabAll, !isOnlyMissedTab)
+        AccessibilitySemantics.applyTabSelection(tabMissed, isOnlyMissedTab)
     }
 
     private fun loadNextPageIfNeeded() {

@@ -1,14 +1,9 @@
 package com.teleflip.app.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.location.LocationHelper
@@ -19,7 +14,6 @@ import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesRecallPolicy
 import com.teleflip.app.notifications.NotificationHelper
-import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
@@ -71,6 +65,7 @@ class ActivityCreateDialogs(
     val shareDeepLinkDialogs: () -> ShareDeepLinkDialogs,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
     val directMessagesTopicDialogs: () -> DirectMessagesTopicDialogs? = { null },
+    val chatListSelectionFlow: () -> ChatListSelectionFlow? = { null },
 )
 
 /** MainActivity request-code / intent-extra constants. */
@@ -116,30 +111,6 @@ class ActivityCreateFlow(
         // the log file / queue and does not re-wrap the handler.
         dialogs.selfUpdateReportFlow().initCrashReporter()
         dialogs.selfUpdateReportFlow().registerReportFlushNetworkCallback()
-
-        val phonePerms = mutableListOf<String>()
-        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            phonePerms.add(Manifest.permission.READ_PHONE_STATE)
-        }
-        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_PHONE_NUMBERS) != PackageManager.PERMISSION_GRANTED) {
-            phonePerms.add(Manifest.permission.READ_PHONE_NUMBERS)
-        }
-        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            phonePerms.add(Manifest.permission.READ_CONTACTS)
-        }
-        if (phonePerms.isNotEmpty()) {
-            ActivityCompat.requestPermissions(activity, phonePerms.toTypedArray(), constants.phonePermRequestCode)
-        }
-        // MAN-01: POST_NOTIFICATIONS is a runtime permission from API 33;
-        // without asking, message alerts stay silently off on newer phones.
-        // Below API 33 it is auto-granted, so the gate skips the request.
-        if (NotificationPermission.shouldRequest(
-                Build.VERSION.SDK_INT,
-                ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
-            )
-        ) {
-            ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), constants.notificationPermRequestCode)
-        }
 
         views.setMainContainer(activity.findViewById(R.id.main_container))
 
@@ -213,7 +184,7 @@ class ActivityCreateFlow(
                             }
                         }
                         Screen.CALLS -> actions.showChatListScreen()
-                        Screen.CHAT_LIST -> activity.finish()
+                        Screen.CHAT_LIST -> if (dialogs.chatListSelectionFlow()?.exitSelectionMode() != true) activity.finish()
                     }
                 }
             },
