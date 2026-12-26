@@ -9,7 +9,6 @@ import android.os.Message
 import android.view.View
 import android.webkit.ClientCertRequest
 import android.webkit.ConsoleMessage
-import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
@@ -91,115 +90,75 @@ class BrowserModeControllers(
     private val openExternalController =
         BrowserOpenExternalController(webView, activity, announce, allowOpenExternal = allowModes)
     private val booleanToggleControllers =
-        run {
-            val entry: (
-                BrowserBooleanTogglePolicy,
-                (Context) -> Boolean,
-                (Context, Boolean) -> Unit,
-                (WebView, Boolean) -> Unit,
-            ) -> Pair<BrowserBooleanTogglePolicy, BrowserBooleanToggleController> = { policy, read, write, apply ->
-                policy to BrowserBooleanToggleController(webView, activity, announce, policy, read, write, apply, allowModes)
-            }
-            mapOf(
-                entry(
-                    BrowserBooleanTogglePolicy.KEEP_SCREEN_ON,
-                    BrowserStorage::isKeepScreenOnEnabled,
-                    BrowserStorage::setKeepScreenOnEnabled,
-                ) { w, on -> w.keepScreenOn = on },
-                entry(
-                    BrowserBooleanTogglePolicy.COOKIES,
-                    BrowserStorage::isCookiesEnabled,
-                    BrowserStorage::setCookiesEnabled,
-                ) { _, on -> CookieManager.getInstance().setAcceptCookie(on) },
-                entry(
-                    BrowserBooleanTogglePolicy.THIRD_PARTY_COOKIES,
-                    BrowserStorage::isThirdPartyCookiesEnabled,
-                    BrowserStorage::setThirdPartyCookiesEnabled,
-                ) { w, on -> CookieManager.getInstance().setAcceptThirdPartyCookies(w, on) },
-                entry(
-                    BrowserBooleanTogglePolicy.DOM_STORAGE,
-                    BrowserStorage::isDomStorageEnabled,
-                    BrowserStorage::setDomStorageEnabled,
-                ) { w, on -> w.settings.domStorageEnabled = on },
-                entry(
-                    BrowserBooleanTogglePolicy.MEDIA_AUTOPLAY,
-                    BrowserStorage::isMediaAutoplayEnabled,
-                    BrowserStorage::setMediaAutoplayEnabled,
-                ) { w, on -> w.settings.mediaPlaybackRequiresUserGesture = !on },
-                entry(
-                    BrowserBooleanTogglePolicy.SAFE_BROWSING,
-                    BrowserStorage::isSafeBrowsingEnabled,
-                    BrowserStorage::setSafeBrowsingEnabled,
-                ) { w, on -> w.settings.safeBrowsingEnabled = on },
-                entry(
-                    BrowserBooleanTogglePolicy.MIXED_CONTENT,
-                    BrowserStorage::isMixedContentEnabled,
-                    BrowserStorage::setMixedContentEnabled,
-                ) { w, on ->
-                    w.settings.mixedContentMode =
-                        if (on) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW else WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                },
-                entry(
-                    BrowserBooleanTogglePolicy.OFFLINE_MODE,
-                    BrowserStorage::isOfflineModeEnabled,
-                    BrowserStorage::setOfflineModeEnabled,
-                ) { w, on -> w.settings.blockNetworkLoads = on },
-                entry(
-                    BrowserBooleanTogglePolicy.POPUPS,
-                    BrowserStorage::isPopupsEnabled,
-                    BrowserStorage::setPopupsEnabled,
-                ) { w, on -> w.settings.javaScriptCanOpenWindowsAutomatically = on },
-                entry(
-                    BrowserBooleanTogglePolicy.CONTENT_ACCESS,
-                    BrowserStorage::isContentAccessEnabled,
-                    BrowserStorage::setContentAccessEnabled,
-                ) { w, on -> w.settings.allowContentAccess = on },
-                entry(
-                    BrowserBooleanTogglePolicy.SCROLL_BARS,
-                    BrowserStorage::isScrollBarsEnabled,
-                    BrowserStorage::setScrollBarsEnabled,
-                ) { w, on ->
-                    w.isVerticalScrollBarEnabled = on
-                    w.isHorizontalScrollBarEnabled = on
-                },
-                entry(
-                    BrowserBooleanTogglePolicy.EDGE_GLOW,
-                    BrowserStorage::isEdgeGlowEnabled,
-                    BrowserStorage::setEdgeGlowEnabled,
-                ) { w, on -> w.overScrollMode = if (on) View.OVER_SCROLL_ALWAYS else View.OVER_SCROLL_NEVER },
-                entry(
-                    BrowserBooleanTogglePolicy.SCROLL_BAR_FADING,
-                    BrowserStorage::isScrollBarFadingEnabled,
-                    BrowserStorage::setScrollBarFadingEnabled,
-                ) { w, on -> w.isScrollbarFadingEnabled = on },
-                entry(
-                    BrowserBooleanTogglePolicy.FIT_PAGE_WIDTH,
-                    BrowserStorage::isFitPageWidthEnabled,
-                    BrowserStorage::setFitPageWidthEnabled,
-                ) { w, on ->
-                    w.settings.useWideViewPort = on
-                    w.settings.loadWithOverviewMode = on
-                },
-            )
-        }
+        createBrowserBooleanToggleControllers(webView, activity, announce, allowModes)
     private val cacheModeController =
-        BrowserCacheModeController(
+        BrowserCycleController(
             webView,
             activity,
             announce,
-            isPrivateModeOn = { privateModeController.isPrivateMode },
-            allowCacheChoice = allowModes,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.CACHE_MODE,
+                readStored = BrowserStorage::cacheMode,
+                writeStored = BrowserStorage::setCacheMode,
+                applyValue = { view, mode ->
+                    view.settings.cacheMode =
+                        when (mode) {
+                            BrowserCyclePolicies.CACHE_PREFER_SAVED_MODE -> WebSettings.LOAD_CACHE_ELSE_NETWORK
+                            BrowserCyclePolicies.CACHE_ALWAYS_FRESH_MODE -> WebSettings.LOAD_NO_CACHE
+                            else -> WebSettings.LOAD_DEFAULT
+                        }
+                },
+                reloadOnCycle = true,
+                shouldApplyOnCycle = { !privateModeController.isPrivateMode },
+                announcementFor = { mode ->
+                    BrowserCyclePolicies.cacheModeAnnouncement(mode, privateModeController.isPrivateMode)
+                },
+            ),
+            allowChoice = allowModes,
         )
     private val textEncodingController =
-        BrowserTextEncodingController(webView, activity, announce, allowEncodingChoice = allowModes)
-    private val minFontSizeController =
-        BrowserMinFontSizeController(webView, activity, announce, allowMinFontChoice = allowModes)
-    private val defaultFontSizeController =
-        BrowserDefaultFontSizeController(webView, activity, announce, allowFontSizeChoice = allowModes)
-    private val fixedFontSizeController =
-        BrowserFixedFontSizeController(webView, activity, announce, allowFixedSizeChoice = allowModes)
-    private val minLogicalFontSizeController =
-        BrowserMinLogicalFontSizeController(webView, activity, announce, allowMinLogicalChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.TEXT_ENCODING,
+                readStored = BrowserStorage::getTextEncoding,
+                writeStored = BrowserStorage::setTextEncoding,
+                applyValue = { view, choice -> view.settings.defaultTextEncodingName = choice.id },
+                reloadOnCycle = true,
+            ),
+            allowChoice = allowModes,
+        )
+    private val fontSizeControllers =
+        run {
+            val create: (
+                BrowserFontSizePolicy,
+                (Context) -> Int,
+                (Context, Int) -> Unit,
+                (WebSettings, Int) -> Unit,
+            ) -> BrowserFontSizeController = { policy, read, write, apply ->
+                BrowserFontSizeController(webView, activity, announce, policy, read, write, apply, allowModes)
+            }
+            listOf(
+                create(BrowserFontSizePolicy.MINIMUM, BrowserStorage::getMinFontSize, BrowserStorage::setMinFontSize) { s, size ->
+                    s.minimumFontSize = size
+                },
+                create(BrowserFontSizePolicy.DEFAULT, BrowserStorage::getDefaultFontSize, BrowserStorage::setDefaultFontSize) { s, size ->
+                    s.defaultFontSize = size
+                },
+                create(BrowserFontSizePolicy.FIXED, BrowserStorage::getFixedFontSize, BrowserStorage::setFixedFontSize) { s, size ->
+                    s.defaultFixedFontSize = size
+                },
+                create(
+                    BrowserFontSizePolicy.MINIMUM_LOGICAL,
+                    BrowserStorage::getMinLogicalFontSize,
+                    BrowserStorage::setMinLogicalFontSize,
+                ) { s, size ->
+                    s.minimumLogicalFontSize = size
+                },
+            )
+        }
     private val fontFamilyControllers =
         run {
             val create: (
@@ -232,19 +191,116 @@ class BrowserModeControllers(
             )
         }
     private val layoutAlgorithmController =
-        BrowserLayoutAlgorithmController(webView, activity, announce, allowLayoutChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.LAYOUT_ALGORITHM,
+                readStored = BrowserStorage::getLayoutAlgorithm,
+                writeStored = BrowserStorage::setLayoutAlgorithm,
+                applyValue = { view, layout ->
+                    @Suppress("DEPRECATION")
+                    view.settings.layoutAlgorithm =
+                        when (layout) {
+                            "single-column" -> WebSettings.LayoutAlgorithm.SINGLE_COLUMN
+                            "normal" -> WebSettings.LayoutAlgorithm.NORMAL
+                            else -> WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+                        }
+                },
+                reloadOnCycle = true,
+            ),
+            allowChoice = allowModes,
+        )
     private val offscreenPreRasterController =
         BrowserOffscreenPreRasterController(webView, activity, announce, allowPreRasterToggle = allowModes)
     private val scrollBarStyleController =
-        BrowserScrollBarStyleController(webView, activity, announce, allowStyleChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_STYLE,
+                readStored = BrowserStorage::getScrollBarStyle,
+                writeStored = BrowserStorage::setScrollBarStyle,
+                applyValue = { view, style ->
+                    view.scrollBarStyle =
+                        when (style) {
+                            "inside-inset" -> View.SCROLLBARS_INSIDE_INSET
+                            "outside-overlay" -> View.SCROLLBARS_OUTSIDE_OVERLAY
+                            "outside-inset" -> View.SCROLLBARS_OUTSIDE_INSET
+                            else -> View.SCROLLBARS_INSIDE_OVERLAY
+                        }
+                },
+            ),
+            allowChoice = allowModes,
+        )
     private val scrollBarSideController =
-        BrowserScrollBarSideController(webView, activity, announce, allowSideChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_SIDE,
+                readStored = BrowserStorage::getScrollBarSide,
+                writeStored = BrowserStorage::setScrollBarSide,
+                applyValue = { view, side ->
+                    view.verticalScrollbarPosition =
+                        when (side) {
+                            "left" -> View.SCROLLBAR_POSITION_LEFT
+                            else -> View.SCROLLBAR_POSITION_RIGHT
+                        }
+                },
+            ),
+            allowChoice = allowModes,
+        )
     private val scrollBarFadeDelayController =
-        BrowserScrollBarFadeDelayController(webView, activity, announce, allowDelayChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_FADE_DELAY,
+                readStored = BrowserStorage::scrollBarFadeDelayMs,
+                writeStored = BrowserStorage::setScrollBarFadeDelayMs,
+                applyValue = { view, delayMs -> view.scrollBarDefaultDelayBeforeFade = delayMs },
+            ),
+            allowChoice = allowModes,
+        )
     private val scrollBarFadeDurationController =
-        BrowserScrollBarFadeDurationController(webView, activity, announce, allowDurationChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_FADE_DURATION,
+                readStored = BrowserStorage::scrollBarFadeDurationMs,
+                writeStored = BrowserStorage::setScrollBarFadeDurationMs,
+                applyValue = { view, durationMs -> view.scrollBarFadeDuration = durationMs },
+            ),
+            allowChoice = allowModes,
+        )
+    private val defaultScrollBarSizePx = webView.scrollBarSize
     private val scrollBarSizeController =
-        BrowserScrollBarSizeController(webView, activity, announce, allowSizeChoice = allowModes)
+        BrowserCycleController(
+            webView,
+            activity,
+            announce,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.SCROLL_BAR_SIZE,
+                readStored = BrowserStorage::scrollBarSizeDp,
+                writeStored = BrowserStorage::setScrollBarSizeDp,
+                applyValue = { view, sizeDp ->
+                    view.scrollBarSize =
+                        BrowserCyclePolicies.scrollBarSizePx(
+                            sizeDp,
+                            activity.resources.displayMetrics.density,
+                            defaultScrollBarSizePx,
+                        )
+                },
+            ),
+            allowChoice = allowModes,
+        )
     private val softwareRenderingController =
         BrowserSoftwareRenderingController(
             webView,
@@ -253,11 +309,17 @@ class BrowserModeControllers(
             allowSoftwareRenderingToggle = allowModes,
         )
     private val pageBackgroundController =
-        BrowserPageBackgroundController(
+        BrowserCycleController(
             webView,
             activity,
             announce,
-            allowBackgroundChoice = allowModes,
+            BrowserCycleBinding(
+                policy = BrowserCyclePolicies.PAGE_BACKGROUND,
+                readStored = BrowserStorage::pageBackgroundColour,
+                writeStored = BrowserStorage::setPageBackgroundColour,
+                applyValue = { view, colour -> view.setBackgroundColor(colour) },
+            ),
+            allowChoice = allowModes,
         )
 
     // Not mode toggles: location and camera/microphone
@@ -421,10 +483,7 @@ class BrowserModeControllers(
                 booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.MEDIA_AUTOPLAY).addMenuEntry(options)
             }
             BrowserMenuGroup.FONTS_AND_LAYOUT -> {
-                minFontSizeController.addMenuEntry(options)
-                defaultFontSizeController.addMenuEntry(options)
-                fixedFontSizeController.addMenuEntry(options)
-                minLogicalFontSizeController.addMenuEntry(options)
+                fontSizeControllers.forEach { it.addMenuEntry(options) }
                 fontFamilyControllers.forEach { it.addMenuEntry(options) }
                 textEncodingController.addMenuEntry(options)
                 layoutAlgorithmController.addMenuEntry(options)

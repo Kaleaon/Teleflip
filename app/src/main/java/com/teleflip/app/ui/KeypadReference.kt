@@ -63,7 +63,7 @@ object KeypadReference {
                         Row("Right Softkey (RSK)", "Exit app"),
                         Row("Keys 1 – 9", "Quick-open Chat 1–9"),
                         Row("Key 0", "Open Settings"),
-                        Row("Key *", null),
+                        Row("Key *", "Preview focused chat"),
                         Row("Key #", "Jump to next unread chat"),
                         Row("Call / Green Button", "Open Calls"),
                         Row("End Call", null),

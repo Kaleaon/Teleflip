@@ -1,7 +1,11 @@
 package com.teleflip.app.browser
 
 import android.content.Context
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebSettings
 import android.webkit.WebView
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.ui.MenuOption
 
 /**
@@ -60,4 +64,100 @@ class BrowserBooleanToggleController(
     private fun apply(enabled: Boolean) {
         applySetting(webView, enabled)
     }
+}
+
+internal fun createBrowserBooleanToggleControllers(
+    webView: WebView,
+    context: Context,
+    announce: (String) -> Unit,
+    allowToggle: Boolean,
+): Map<BrowserBooleanTogglePolicy, BrowserBooleanToggleController> {
+    fun entry(
+        policy: BrowserBooleanTogglePolicy,
+        read: (Context) -> Boolean,
+        write: (Context, Boolean) -> Unit,
+        apply: (WebView, Boolean) -> Unit,
+    ) = policy to BrowserBooleanToggleController(webView, context, announce, policy, read, write, apply, allowToggle)
+
+    return mapOf(
+        entry(
+            BrowserBooleanTogglePolicy.KEEP_SCREEN_ON,
+            BrowserStorage::isKeepScreenOnEnabled,
+            BrowserStorage::setKeepScreenOnEnabled,
+        ) { w, on -> w.keepScreenOn = on },
+        entry(
+            BrowserBooleanTogglePolicy.COOKIES,
+            BrowserStorage::isCookiesEnabled,
+            BrowserStorage::setCookiesEnabled,
+        ) { _, on -> CookieManager.getInstance().setAcceptCookie(on) },
+        entry(
+            BrowserBooleanTogglePolicy.THIRD_PARTY_COOKIES,
+            BrowserStorage::isThirdPartyCookiesEnabled,
+            BrowserStorage::setThirdPartyCookiesEnabled,
+        ) { w, on -> CookieManager.getInstance().setAcceptThirdPartyCookies(w, on) },
+        entry(
+            BrowserBooleanTogglePolicy.DOM_STORAGE,
+            BrowserStorage::isDomStorageEnabled,
+            BrowserStorage::setDomStorageEnabled,
+        ) { w, on -> w.settings.domStorageEnabled = on },
+        entry(
+            BrowserBooleanTogglePolicy.MEDIA_AUTOPLAY,
+            BrowserStorage::isMediaAutoplayEnabled,
+            BrowserStorage::setMediaAutoplayEnabled,
+        ) { w, on -> w.settings.mediaPlaybackRequiresUserGesture = !on },
+        entry(
+            BrowserBooleanTogglePolicy.SAFE_BROWSING,
+            BrowserStorage::isSafeBrowsingEnabled,
+            BrowserStorage::setSafeBrowsingEnabled,
+        ) { w, on -> w.settings.safeBrowsingEnabled = on },
+        entry(
+            BrowserBooleanTogglePolicy.MIXED_CONTENT,
+            BrowserStorage::isMixedContentEnabled,
+            BrowserStorage::setMixedContentEnabled,
+        ) { w, on ->
+            w.settings.mixedContentMode =
+                if (on) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW else WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        },
+        entry(
+            BrowserBooleanTogglePolicy.OFFLINE_MODE,
+            BrowserStorage::isOfflineModeEnabled,
+            BrowserStorage::setOfflineModeEnabled,
+        ) { w, on -> w.settings.blockNetworkLoads = on },
+        entry(
+            BrowserBooleanTogglePolicy.POPUPS,
+            BrowserStorage::isPopupsEnabled,
+            BrowserStorage::setPopupsEnabled,
+        ) { w, on -> w.settings.javaScriptCanOpenWindowsAutomatically = on },
+        entry(
+            BrowserBooleanTogglePolicy.CONTENT_ACCESS,
+            BrowserStorage::isContentAccessEnabled,
+            BrowserStorage::setContentAccessEnabled,
+        ) { w, on -> w.settings.allowContentAccess = on },
+        entry(
+            BrowserBooleanTogglePolicy.SCROLL_BARS,
+            BrowserStorage::isScrollBarsEnabled,
+            BrowserStorage::setScrollBarsEnabled,
+        ) { w, on ->
+            w.isVerticalScrollBarEnabled = on
+            w.isHorizontalScrollBarEnabled = on
+        },
+        entry(
+            BrowserBooleanTogglePolicy.EDGE_GLOW,
+            BrowserStorage::isEdgeGlowEnabled,
+            BrowserStorage::setEdgeGlowEnabled,
+        ) { w, on -> w.overScrollMode = if (on) View.OVER_SCROLL_ALWAYS else View.OVER_SCROLL_NEVER },
+        entry(
+            BrowserBooleanTogglePolicy.SCROLL_BAR_FADING,
+            BrowserStorage::isScrollBarFadingEnabled,
+            BrowserStorage::setScrollBarFadingEnabled,
+        ) { w, on -> w.isScrollbarFadingEnabled = on },
+        entry(
+            BrowserBooleanTogglePolicy.FIT_PAGE_WIDTH,
+            BrowserStorage::isFitPageWidthEnabled,
+            BrowserStorage::setFitPageWidthEnabled,
+        ) { w, on ->
+            w.settings.useWideViewPort = on
+            w.settings.loadWithOverviewMode = on
+        },
+    )
 }

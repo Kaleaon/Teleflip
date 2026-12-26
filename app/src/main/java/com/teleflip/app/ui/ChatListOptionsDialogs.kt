@@ -41,6 +41,12 @@ interface ChatListChatHost {
     fun unreadChatsInActiveTab(): List<ChatModel> = emptyList()
 
     fun activeTabName(): String = "All"
+
+    fun enterSelectionMode(initialChat: ChatModel? = null) {}
+
+    fun exitSelectionMode() {}
+
+    fun archiveOrUnarchiveChats(chats: List<ChatModel>) {}
 }
 
 /** The two host seams, grouped (detekt interface thresholds). */
@@ -80,6 +86,22 @@ class ChatListOptionsDialogs(
     private val holders: ChatListMenuHolders,
     private val hosts: ChatListOptionsHosts,
 ) {
+    private val batchActionsDialogs by lazy {
+        ChatListBatchActionsDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+            activeChatListTarget = { hosts.chat.activeChatListTarget() },
+            archiveOrUnarchiveChats = { chats -> hosts.chat.archiveOrUnarchiveChats(chats) },
+            exitSelectionMode = { hosts.chat.exitSelectionMode() },
+        )
+    }
+
+    fun showBatchChatActionsMenu(selectedChats: List<ChatModel>) {
+        batchActionsDialogs.showBatchActionsMenu(selectedChats)
+    }
+
     private fun requireNonBlankNewChatInput(
         raw: String,
         errorMessage: String,
@@ -174,6 +196,11 @@ class ChatListOptionsDialogs(
                     showFocusedChatOptionsMenu(focusedChat)
                 },
             )
+            options.add(
+                MenuOption(options.size + 1, "☑ Select Chats") {
+                    hosts.chat.enterSelectionMode(null)
+                },
+            )
         }
         options.add(
             MenuOption(options.size + 1, "⭐ Saved Messages") {
@@ -218,8 +245,28 @@ class ChatListOptionsDialogs(
         OptionsMenuDialog(activity, "Chat Options", options).show()
     }
 
+    fun showChatPreviewDialog(chat: ChatModel) {
+        commitInputEngines()
+        ChatPreviewDialog(
+            context = activity,
+            telegramManager = telegramManager,
+            chat = chat,
+            onOpenChat = { target -> hosts.nav.openConversation(target) },
+            onMarkRead = { target ->
+                telegramManager.markChatAsRead(target.id)
+                notify("Marked ${target.title} as read", false)
+            },
+            onToggleUnread = { target -> holders.featureMenus.unread(target) },
+        ).show()
+    }
+
     private fun showFocusedChatOptionsMenu(focusedChat: ChatModel) {
         val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, "👁 Preview Chat (*)") {
+                showChatPreviewDialog(focusedChat)
+            },
+        )
         options.add(
             MenuOption(options.size + 1, "ℹ️ Chat Details") {
                 hosts.showChatDetails(focusedChat)
@@ -285,6 +332,11 @@ class ChatListOptionsDialogs(
         options.add(
             MenuOption(options.size + 1, ChatDeletionPolicy.deleteMenuLabel(focusedChat)) {
                 hosts.chat.showDeleteChat(focusedChat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, "☑ Select Multiple Chats") {
+                hosts.chat.enterSelectionMode(focusedChat)
             },
         )
         options.add(
