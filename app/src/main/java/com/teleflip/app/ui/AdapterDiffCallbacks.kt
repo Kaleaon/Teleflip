@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import androidx.recyclerview.widget.DiffUtil
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.MessageModel
 
 /**
@@ -39,12 +40,11 @@ class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
                 unreadMentionCount = newItem.unreadMentionCount,
                 unreadReactionCount = newItem.unreadReactionCount,
                 unreadPollVoteCount = newItem.unreadPollVoteCount,
-                hasMessageSenderChoice = newItem.hasMessageSenderChoice,
-                messageSenderInfo = newItem.messageSenderInfo,
                 order = newItem.order,
                 lastMessageDate = newItem.lastMessageDate,
                 lastMessageId = newItem.lastMessageId,
                 lastReadInboxMessageId = newItem.lastReadInboxMessageId,
+                secondaryMetadata = normalizeSecondaryForDiff(oldItem, newItem),
             )
         if (normalizedOld != newItem) return null
 
@@ -79,6 +79,18 @@ class ChatDiffCallback : DiffUtil.ItemCallback<ChatModel>() {
     ): Boolean =
         oldItem.hasMessageSenderChoice != newItem.hasMessageSenderChoice ||
             oldItem.messageSenderInfo != newItem.messageSenderInfo
+
+    private fun normalizeSecondaryForDiff(
+        oldItem: ChatModel,
+        newItem: ChatModel,
+    ): ChatSecondaryMetadata? {
+        if (!senderChanged(oldItem, newItem)) return oldItem.secondaryMetadata
+        return (oldItem.secondaryMetadata ?: ChatSecondaryMetadata.EMPTY)
+            .copy(
+                hasMessageSenderChoice = newItem.hasMessageSenderChoice,
+                messageSenderInfo = newItem.messageSenderInfo,
+            ).orNullIfEmpty()
+    }
 
     companion object {
         const val PAYLOAD_PREVIEW = 1 shl 0

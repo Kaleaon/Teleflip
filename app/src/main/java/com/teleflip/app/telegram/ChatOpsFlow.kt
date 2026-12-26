@@ -145,15 +145,17 @@ class ChatOpsFlow(
                 when (result) {
                     is TdApi.Ok -> {
                         mutateChat(chatId) { current ->
-                            current.copy(
-                                hasMessageSenderChoice = true,
-                                messageSenderInfo =
-                                    ChatMessageSenderInfo(
-                                        userId = sender.userId,
-                                        chatId = sender.chatId,
-                                        displayName = sender.displayName,
-                                    ),
-                            )
+                            current.withSecondaryMetadata { meta ->
+                                meta.copy(
+                                    hasMessageSenderChoice = true,
+                                    messageSenderInfo =
+                                        ChatMessageSenderInfo(
+                                            userId = sender.userId,
+                                            chatId = sender.chatId,
+                                            displayName = sender.displayName,
+                                        ),
+                                )
+                            }
                         }
                         flushChatListNow()
                         true to null
@@ -196,7 +198,14 @@ class ChatOpsFlow(
         client.send(req) { obj ->
             if (obj is TdApi.Ok) {
                 mutateChat(chatId) {
-                    it.copy(actionBarState = 0, actionBarInfo = null)
+                    if (it.actionBarState == 0 && it.actionBarInfo == null) {
+                        it
+                    } else {
+                        it.copy(
+                            actionBarInfo = null,
+                            secondaryMetadata = it.secondaryMetadata?.copy(actionBarState = 0)?.orNullIfEmpty(),
+                        )
+                    }
                 }
             }
             scope.launch(Dispatchers.Main) {

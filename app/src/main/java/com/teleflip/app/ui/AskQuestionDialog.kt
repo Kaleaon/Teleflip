@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
 
@@ -41,7 +42,10 @@ class AskQuestionDialog(
                                 if (chat != null) {
                                     openConversation(chat)
                                 } else {
-                                    notify(err ?: "Could not open Telegram Support", true)
+                                    notify(
+                                        UserErrorFormatter.formatCallbackError(err, "Could not open Telegram Support"),
+                                        true,
+                                    )
                                 }
                             }
                         }

@@ -92,6 +92,7 @@ class BrowserFormBridgeTest {
             (passwordEdit.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) ==
                 InputType.TYPE_TEXT_VARIATION_PASSWORD,
         )
+        assertEquals(InputMode.LOWER, passwordDialog.engine!!.currentMode)
         passwordDialog.dismiss()
 
         formController.handleInspectionResult(

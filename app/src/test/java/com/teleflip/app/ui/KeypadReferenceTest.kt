@@ -166,7 +166,7 @@ class KeypadReferenceTest {
 
         val chatList = text.substringAfter("IN CHAT LIST").substringBefore("IN CONVERSATION")
         assertTrue("Chat List must map Key 0 to Settings", chatList.contains("Key 0 — Open Settings"))
-        assertTrue("Chat List must map Key * to preview focused chat", chatList.contains("Key * — Preview focused chat"))
+        assertTrue("Chat List must map Key * to global search", chatList.contains("Key * — Open global search"))
         assertTrue("Chat List must map Key # to next unread", chatList.contains("Key # — Jump to next unread chat"))
         assertTrue("Chat List must map Call / Green Button to Calls", chatList.contains("Call / Green Button — Open Calls"))
 

@@ -52,6 +52,16 @@ data class McpConfig(
          *   leading-zero octet) → null: resolvers disagree on
          *   what address it names, so it could land on a
          *   different host than the one typed
+         * - an `xn--` label that is not the canonical
+         *   punycode encoding of a unicode name (`xn--a`
+         *   decodes to a lone control character, `xn--abc-`
+         *   to plain ASCII) → null: no resolver can ever
+         *   resolve it. A real A-label is judged by decoding
+         *   and re-encoding it, never by a round trip through
+         *   the platform IDN conversion, which would also
+         *   refuse `xn--fa-hia` — the punycode form is the
+         *   only way to name a host carrying a
+         *   transitional-deviation character
          * - an IPv6 zone suffix (`[fd00::1%25eth0]`) → null: the
          *   zone names an interface on the machine the address
          *   was copied from, and the client's URL connection
@@ -60,10 +70,13 @@ data class McpConfig(
          * - a unicode (IDN) host is converted to its punycode
          *   A-label form and stored as that, except the
          *   transitional-deviation characters (ß, ς, ZWJ,
-         *   ZWNJ) → null: the platform IDN conversion maps
-         *   those to a different name than the modern one,
-         *   so converting would point the client at a host
-         *   other than the one typed
+         *   ZWNJ) and the characters the platform conversion
+         *   silently drops (soft hyphen, Mongolian hyphen,
+         *   zero-width space, word joiner, BOM) → null: the
+         *   conversion maps or drops those into a different
+         *   name than the modern one, so converting would
+         *   point the client at a host other than the one
+         *   typed
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -111,6 +124,7 @@ data class McpConfig(
             if (':' in host) return true
             val labels = host.split('.')
             if (host.length > 253 || labels.any { it.length !in 1..63 }) return false
+            if (labels.any { it.startsWith("xn--") && !isValidPunycodeLabel(it) }) return false
             return !labels.all { isNumericLabel(it) } || parseIpv4Octets(host) != null
         }
 
@@ -190,10 +204,14 @@ data class McpConfig(
 // java.net.IDN is IDNA2003-transitional: ß maps to "ss",
 // final sigma ς to σ, and ZWJ/ZWNJ are dropped, where
 // the modern UTS46 non-transitional name is a different
-// punycode label — converting those four would point
-// the client (bearer token included) at a host other
-// than the one typed, so they refuse instead and the
-// punycode form remains the way to name that server.
+// punycode label. Its ignored characters (soft hyphen,
+// Mongolian hyphen, zero-width space, word joiner, BOM)
+// are dropped wherever they sit, so a host typed with
+// one collapses onto the plain name. Converting any of
+// those would point the client (bearer token included)
+// at a host other than the one typed, so they refuse
+// instead and the punycode form remains the way to name
+// that server.
 // Only the host is touched: userinfo, port, and path
 // pass through for the caller's own judgement, and an
 // IP literal or plain ASCII host is returned as-is.
@@ -207,7 +225,7 @@ private fun withAsciiHost(url: String): String? {
     if (hostPort.startsWith("[")) return url
     val host = hostPort.substringBefore(':')
     if (host.all { it.code < 0x80 }) return url
-    if (host.any { it in "ßς\u200C\u200D" }) return null
+    if (host.any { it in "ßς\u00AD\u1806\u200B\u200C\u200D\u2060\uFEFF" }) return null
     val ascii =
         try {
             IDN.toASCII(host)
@@ -340,4 +358,176 @@ private fun parseIpv4Octets(host: String): List<Int>? {
             part.toInt().takeIf { it <= 255 } ?: return null
         }
     return octets
+}
+
+// Punycode (RFC 3492) parameters for A-label judging.
+private const val PUNYCODE_BASE = 36
+private const val PUNYCODE_TMIN = 1
+private const val PUNYCODE_TMAX = 26
+private const val PUNYCODE_SKEW = 38
+private const val PUNYCODE_DAMP = 700
+private const val PUNYCODE_INITIAL_BIAS = 72
+private const val PUNYCODE_INITIAL_N = 128
+private const val MAX_CODE_POINT = 0x10FFFF
+
+// An xn-- label is valid only as the canonical punycode
+// encoding of a name that actually carries a non-ASCII
+// character: xn--a decodes to a lone control character
+// and xn--abc- to plain ASCII, and neither can ever
+// resolve. Judged by decoding and re-encoding by hand
+// rather than round-tripping java.net.IDN, whose
+// transitional mapping would also refuse xn--fa-hia
+// (faß) — the punycode form is the only way to name a
+// transitional-deviation host, so it must stay valid.
+private fun isValidPunycodeLabel(label: String): Boolean {
+    val decoded = decodePunycode(label.drop(4)) ?: return false
+    if (decoded.none { it >= PUNYCODE_INITIAL_N }) return false
+    // C1 controls and the no-break space are not name
+    // characters in any IDNA profile.
+    if (decoded.any { it in 0x80..0xA0 }) return false
+    return encodePunycode(decoded) == label.drop(4)
+}
+
+private fun punycodeDigitValue(char: Char): Int? =
+    when (char) {
+        in 'a'..'z' -> char - 'a'
+        in '0'..'9' -> char - '0' + 26
+        else -> null
+    }
+
+private fun punycodeDigitChar(value: Int): Char = if (value < 26) 'a' + value else '0' + (value - 26)
+
+private fun punycodeThreshold(
+    k: Int,
+    bias: Int,
+): Int =
+    when {
+        k <= bias -> PUNYCODE_TMIN
+        k >= bias + PUNYCODE_TMAX -> PUNYCODE_TMAX
+        else -> k - bias
+    }
+
+private fun punycodeAdapt(
+    deltaIn: Int,
+    numPoints: Int,
+    firstTime: Boolean,
+): Int {
+    var delta = if (firstTime) deltaIn / PUNYCODE_DAMP else deltaIn / 2
+    delta += delta / numPoints
+    var k = 0
+    while (delta > (PUNYCODE_BASE - PUNYCODE_TMIN) * PUNYCODE_TMAX / 2) {
+        delta /= PUNYCODE_BASE - PUNYCODE_TMIN
+        k += PUNYCODE_BASE
+    }
+    return k + (PUNYCODE_BASE - PUNYCODE_TMIN + 1) * delta / (delta + PUNYCODE_SKEW)
+}
+
+// The code points a punycode body (the label after
+// xn--) encodes, or null when it does not decode:
+// a truncated or non-digit tail, an overflowing
+// delta, or a code point past the unicode range or
+// inside the surrogate halves.
+private fun decodePunycode(body: String): List<Int>? {
+    if (body.isEmpty()) return null
+    val delimiter = body.lastIndexOf('-')
+    val output = mutableListOf<Int>()
+    if (delimiter > 0) {
+        body.substring(0, delimiter).forEach { output.add(it.code) }
+    }
+    var index = if (delimiter >= 0) delimiter + 1 else 0
+    var n = PUNYCODE_INITIAL_N
+    var i = 0
+    var bias = PUNYCODE_INITIAL_BIAS
+    while (index < body.length) {
+        val oldI = i
+        val read = readPunycodeDelta(body, index, i, bias) ?: return null
+        i = read.first
+        index = read.second
+        bias = punycodeAdapt(i - oldI, output.size + 1, oldI == 0)
+        n += i / (output.size + 1)
+        if (n > MAX_CODE_POINT || n in 0xD800..0xDFFF) return null
+        i %= output.size + 1
+        output.add(i, n)
+        i++
+    }
+    return output
+}
+
+// The canonical punycode body for a decoded name; an
+// A-label is valid only when this reproduces the body
+// as typed, so a non-canonical spelling (a leading
+// delimiter, an ASCII character smuggled through the
+// encoded tail) is refused with the undecodable ones.
+private fun encodePunycode(codePoints: List<Int>): String {
+    val output = StringBuilder()
+    codePoints.filter { it < PUNYCODE_INITIAL_N }.forEach { output.append(it.toChar()) }
+    val basicCount = output.length
+    if (basicCount > 0 && basicCount < codePoints.size) output.append('-')
+    var handled = basicCount
+    var n = PUNYCODE_INITIAL_N
+    var delta = 0
+    var bias = PUNYCODE_INITIAL_BIAS
+    while (handled < codePoints.size) {
+        val next = codePoints.filter { it >= n }.min()
+        delta += (next - n) * (handled + 1)
+        n = next
+        for (codePoint in codePoints) {
+            if (codePoint < n) delta++
+            if (codePoint == n) {
+                appendPunycodeDelta(output, delta, bias)
+                bias = punycodeAdapt(delta, handled + 1, handled == basicCount)
+                delta = 0
+                handled++
+            }
+        }
+        delta++
+        n++
+    }
+    return output.toString()
+}
+
+// One generalized variable-length integer from the
+// encoded tail: the accumulated index and the position
+// after it, or null on a truncated tail, a non-digit,
+// or an overflowing delta.
+private fun readPunycodeDelta(
+    body: String,
+    startIndex: Int,
+    startI: Int,
+    bias: Int,
+): Pair<Int, Int>? {
+    var index = startIndex
+    var i = startI
+    var weight = 1
+    var k = PUNYCODE_BASE
+    while (true) {
+        if (index >= body.length) return null
+        val digit = punycodeDigitValue(body[index++]) ?: return null
+        if (digit > (Int.MAX_VALUE - i) / weight) return null
+        i += digit * weight
+        val threshold = punycodeThreshold(k, bias)
+        if (digit < threshold) return i to index
+        if (weight > Int.MAX_VALUE / (PUNYCODE_BASE - threshold)) return null
+        weight *= PUNYCODE_BASE - threshold
+        k += PUNYCODE_BASE
+    }
+}
+
+// The generalized variable-length integer form of one
+// delta, appended to the encoded body being built.
+private fun appendPunycodeDelta(
+    output: StringBuilder,
+    delta: Int,
+    bias: Int,
+) {
+    var q = delta
+    var k = PUNYCODE_BASE
+    while (true) {
+        val threshold = punycodeThreshold(k, bias)
+        if (q < threshold) break
+        output.append(punycodeDigitChar(threshold + (q - threshold) % (PUNYCODE_BASE - threshold)))
+        q = (q - threshold) / (PUNYCODE_BASE - threshold)
+        k += PUNYCODE_BASE
+    }
+    output.append(punycodeDigitChar(q))
 }

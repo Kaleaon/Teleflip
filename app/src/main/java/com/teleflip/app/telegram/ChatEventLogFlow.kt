@@ -39,7 +39,7 @@ class ChatEventLogFlow(
         onResult: (ChatEventLogPolicy.Page?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ChatEventLogFlow"))
             return
         }
         scope.launch {
@@ -94,7 +94,7 @@ class ChatEventLogFlow(
         onResult: (List<ChatEventLogPolicy.AdminOption>, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("ChatEventLogFlow"))
             return
         }
         scope.launch {

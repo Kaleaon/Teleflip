@@ -144,7 +144,7 @@ class ChatPreviewDialogTest {
         }
 
     @Test
-    fun starKeyOnChatListOpensPreviewWithoutReadReceiptsOrScreenChange() {
+    fun previewFromThisChatMenuOpensPreviewWithoutReadReceiptsOrScreenChange() {
         val chat = sampleChat(id = 100L, title = "Family Group", unreadCount = 4)
         historyResponses[0L] =
             listOf(
@@ -153,12 +153,21 @@ class ChatPreviewDialogTest {
             )
         val activity = launchReadyActivity(listOf(chat))
 
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR))
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_STAR))
+        // Open Chat Options (LSK) -> 3 (This Chat) -> 1 (Preview Chat)
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.idleMainLooper()
+        val rootMenu = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("LSK on chat list must open Chat Options menu", rootMenu)
+        rootMenu!!.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        ShadowLooper.idleMainLooper()
+        val thisChatMenu = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Slot 3 must open This Chat submenu", thisChatMenu)
+        thisChatMenu!!.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
         ShadowLooper.idleMainLooper()
 
         val dialog = ShadowDialog.getLatestDialog() as? ChatPreviewDialog
-        assertNotNull("Pressing * on Screen.CHAT_LIST must open ChatPreviewDialog", dialog)
+        assertNotNull("Selecting Preview Chat from This Chat menu must open ChatPreviewDialog", dialog)
         assertEquals(Screen.CHAT_LIST, currentScreenOf(activity))
         assertEquals("Preview: Family Group", dialog!!.findViewById<TextView>(R.id.tv_preview_title).text.toString())
         assertEquals(
