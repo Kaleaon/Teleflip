@@ -146,6 +146,7 @@ class ConversationRenderSiblingsB(
     val unreadJumpBarFlow: () -> UnreadJumpBarFlow,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
     val bannerCoordinator: () -> ConversationBannerCoordinator? = { null },
+    val inChatSearchController: () -> InChatSearchSessionController? = { null },
 )
 
 /**
@@ -181,6 +182,8 @@ class ConversationRenderFlow(
             )
         siblingsB.swapScreenBinding(binding)
         siblingsB.bannerCoordinator()?.reset()
+        siblingsB.inChatSearchController()?.clearIfDifferentChat(chat.id)
+        siblingsB.inChatSearchController()?.bindBannerViews()
         binding.tvTopBannerCounter?.setOnClickListener {
             siblingsB.bannerCoordinator()?.cycleTopBanner(1)
         }

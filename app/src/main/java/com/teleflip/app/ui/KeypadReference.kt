@@ -85,7 +85,8 @@ object KeypadReference {
                         Row("Right Softkey (RSK)", "Back to Chat List (or Close / Cancel / Return)"),
                         Row(
                             "Keys 1 – 9",
-                            "Type into compose (T9); 4/6 seek focused playing or paused voice note ±5s",
+                            "Type into compose (T9); 4/6 seek focused playing or paused voice note ±5s; " +
+                                "4/6/9 in-chat search prev/next/clear",
                         ),
                         Row(
                             "Key 0",
