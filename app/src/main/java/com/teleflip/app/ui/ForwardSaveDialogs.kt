@@ -14,6 +14,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSelectPolicy
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.storage.DownloadDirectory
 import com.teleflip.app.storage.MediaSaveTarget
 import com.teleflip.app.storage.MediaStoreSaver
@@ -266,7 +267,7 @@ class ForwardSaveDialogs(
                     },
                     onFailure = { err ->
                         failed.incrementAndGet()
-                        lastSingleError = err.message
+                        lastSingleError = UserErrorFormatter.formatCallbackError(err, "Could not forward messages")
                     },
                 )
                 if (remaining.decrementAndGet() == 0) {

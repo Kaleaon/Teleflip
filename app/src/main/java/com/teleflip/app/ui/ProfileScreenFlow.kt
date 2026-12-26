@@ -18,6 +18,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.SearchFilterPolicy
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramManager
 
 /** Live MainActivity state the profile screen reads/writes. */
@@ -382,7 +383,10 @@ class ProfileScreenFlow(
                     actions.notify("🔒 Secret Chat started with ${secretChat.title}", false)
                     actions.openConversation(secretChat)
                 } else {
-                    actions.notify(err ?: "Unable to start Secret Chat", true)
+                    actions.notify(
+                        UserErrorFormatter.formatCallbackError(err, "Unable to start Secret Chat"),
+                        true,
+                    )
                 }
             }
         }
@@ -618,7 +622,10 @@ class ProfileScreenFlow(
                     actions.notify(msg, false)
                     onSaved(first, last, phone)
                 } else {
-                    actions.notify("Error saving contact: ${err ?: "Unknown"}", true)
+                    actions.notify(
+                        UserErrorFormatter.formatCallbackError(err, "Could not save contact."),
+                        true,
+                    )
                 }
             }
         }.show()
@@ -642,7 +649,10 @@ class ProfileScreenFlow(
                                 actions.notify("Contact deleted: $displayName", false)
                                 onDeleted()
                             } else {
-                                actions.notify("Error deleting contact: ${err ?: "Unknown"}", true)
+                                actions.notify(
+                                    UserErrorFormatter.formatCallbackError(err, "Could not delete contact."),
+                                    true,
+                                )
                             }
                         }
                     },
@@ -699,7 +709,10 @@ class ProfileScreenFlow(
                     onCopied = { actions.notify("Fingerprint copied", false) },
                 ).show()
             } else {
-                actions.notify(err ?: "Unable to load encryption key", true)
+                actions.notify(
+                    UserErrorFormatter.formatCallbackError(err, "Unable to load encryption key"),
+                    true,
+                )
             }
         }
     }

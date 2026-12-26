@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -127,5 +128,46 @@ class StatusMessageDispatcherTest {
             actionLabel = "Undo",
             onAction = {},
         )
+    }
+
+    @Test
+    fun testShowStatusSanitizesRawTdlibAndProtocolTokensWhenIsErrorTrue() {
+        val controller = Robolectric.buildActivity(RecordingContentActivity::class.java).setup()
+        val hostActivity = controller.get()
+
+        StatusMessageDispatcher.showStatus(hostActivity, "TDLib is not connected", isError = true)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(
+            hostActivity.recordingRoot.announcements.contains("Connecting to Telegram. Try again in a moment."),
+        )
+        assertFalse(hostActivity.recordingRoot.announcements.any { it.contains("TDLib") })
+
+        StatusMessageDispatcher.showStatus(hostActivity, "UNKNOWN_PROTOCOL_TOKEN", isError = true)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(
+            hostActivity.recordingRoot.announcements.contains("Something went wrong. Please try again."),
+        )
+        assertFalse(hostActivity.recordingRoot.announcements.any { it.contains("UNKNOWN_PROTOCOL_TOKEN") })
+
+        controller.destroy()
+    }
+
+    @Test
+    fun testShowStatusPreservesNonErrorAndPlainErrorMessages() {
+        StatusMessageDispatcher.showStatus(
+            activity.applicationContext,
+            "Failed to update timeout",
+            isError = true,
+        )
+        assertEquals("Failed to update timeout", ShadowToast.getTextOfLatestToast())
+
+        StatusMessageDispatcher.showStatus(
+            activity.applicationContext,
+            "TDLib info message",
+            isError = false,
+        )
+        assertEquals("TDLib info message", ShadowToast.getTextOfLatestToast())
     }
 }

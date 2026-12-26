@@ -120,7 +120,17 @@ class ChatListFolderFlow(
         isError: Boolean = false,
     ) {
         com.teleflip.app.report.AdbReporter.reportPopup("UI_Popup", msg, isError)
-        android.widget.Toast.makeText(activity, msg, if (isError) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show()
-        com.teleflip.app.ui.StatusMessageDispatcher.showStatus(activity, msg, isError)
+        val displayMsg =
+            if (isError) {
+                com.teleflip.app.model.UserErrorFormatter.sanitizeErrorAlert(msg)
+            } else {
+                msg
+            }
+        android.widget.Toast.makeText(
+            activity,
+            displayMsg,
+            if (isError) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT,
+        ).show()
+        com.teleflip.app.ui.StatusMessageDispatcher.showStatus(activity, displayMsg, isError)
     }
 }
