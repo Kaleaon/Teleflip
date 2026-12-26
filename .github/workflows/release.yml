@@ -48,3 +48,14 @@ jobs:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: ./gradlew assembleRelease --no-daemon
+
+      - name: Upload release unit test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-unit-test-reports
+          path: |
+            app/build/reports/tests/testReleaseUnitTest/
+            app/build/test-results/testReleaseUnitTest/
+          retention-days: 14
+          if-no-files-found: ignore
