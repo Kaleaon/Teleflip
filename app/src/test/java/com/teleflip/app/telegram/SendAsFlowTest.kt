@@ -4,6 +4,7 @@ import android.content.Context
 import com.teleflip.app.model.AvailableMessageSender
 import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageSenderKind
 import kotlinx.coroutines.Dispatchers
@@ -48,8 +49,11 @@ class SendAsFlowTest {
             unreadCount = 0,
             chatType = ChatType.GROUP,
             avatarLetters = "TN",
-            hasMessageSenderChoice = true,
-            messageSenderInfo = ChatMessageSenderInfo(userId = 42L, displayName = "Alex Mercer"),
+            secondaryMetadata =
+                ChatSecondaryMetadata(
+                    hasMessageSenderChoice = true,
+                    messageSenderInfo = ChatMessageSenderInfo(userId = 42L, displayName = "Alex Mercer"),
+                ),
         )
 
     @Test
@@ -274,15 +278,17 @@ class SendAsFlowTest {
     @Test
     fun cachedChat_roundTripsMessageSenderInfoAndLegacyDefaults() {
         val model =
-            sampleChat(-1001L).copy(
-                hasMessageSenderChoice = true,
-                messageSenderInfo =
-                    ChatMessageSenderInfo(
-                        userId = 0L,
-                        chatId = -2002L,
-                        displayName = "FlipPhone Daily",
-                    ),
-            )
+            sampleChat(-1001L).withSecondaryMetadata {
+                it.copy(
+                    hasMessageSenderChoice = true,
+                    messageSenderInfo =
+                        ChatMessageSenderInfo(
+                            userId = 0L,
+                            chatId = -2002L,
+                            displayName = "FlipPhone Daily",
+                        ),
+                )
+            }
         val cached = com.teleflip.app.storage.CachedChat.fromModel(model)
         val encoded = com.teleflip.app.storage.ChatCacheCodec.encodeChat(cached)
         val decoded = com.teleflip.app.storage.ChatCacheCodec.decodeChat(encoded)

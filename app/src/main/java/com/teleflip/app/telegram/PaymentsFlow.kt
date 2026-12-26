@@ -49,7 +49,7 @@ class PaymentsFlow(
     ) {
         val client =
             tdClient() ?: run {
-                callback(null, "TDLib is not initialized")
+                callback(null, TelegramCallbackErrors.notInitialized("PaymentsFlow"))
                 return
             }
         client.send(TdApi.GetPaymentForm(TdApi.InputInvoiceMessage(chatId, messageId), null)) { result ->
@@ -88,7 +88,7 @@ class PaymentsFlow(
                 callback(
                     StarsPurchaseResult.Failure(
                         kind = StarsPaymentErrorKind.NOT_INITIALIZED,
-                        message = "TDLib is not initialized",
+                        message = TelegramCallbackErrors.notInitialized("PaymentsFlow"),
                         requiredStars = quote.stars,
                     ),
                 )
@@ -126,7 +126,7 @@ class PaymentsFlow(
     fun openPremiumBotChat(onResult: (ChatModel?, String?) -> Unit) {
         val client =
             tdClient() ?: run {
-                onResult(null, "TDLib is not initialized")
+                onResult(null, TelegramCallbackErrors.notInitialized("PaymentsFlow"))
                 return
             }
         client.send(TdApi.SearchPublicChat(TelegramManager.PREMIUM_BOT_USERNAME)) { result ->
@@ -179,7 +179,7 @@ class PaymentsFlow(
     ) {
         val client =
             tdClient() ?: run {
-                callback(null, "TDLib is not initialized")
+                callback(null, TelegramCallbackErrors.notInitialized("PaymentsFlow"))
                 return
             }
         client.send(TdApi.GetPaymentForm(inputInvoice, null)) { result ->
@@ -289,7 +289,7 @@ class PaymentsFlow(
                 callback(
                     StarsPurchaseResult.Failure(
                         kind = StarsPaymentErrorKind.NOT_INITIALIZED,
-                        message = "TDLib is not initialized",
+                        message = TelegramCallbackErrors.notInitialized("PaymentsFlow"),
                         requiredStars = quote.stars,
                     ),
                 )
@@ -387,7 +387,7 @@ class PaymentsFlow(
     ) {
         val client =
             tdClient() ?: run {
-                callback(null, "TDLib is not initialized")
+                callback(null, TelegramCallbackErrors.notInitialized("PaymentsFlow"))
                 return
             }
         client.send(TdApi.GetPaymentReceipt(chatId, messageId)) { result ->
@@ -478,7 +478,7 @@ class PaymentsFlow(
     ) {
         val client =
             tdClient() ?: run {
-                callback(null, "TDLib is not initialized")
+                callback(null, TelegramCallbackErrors.notInitialized("PaymentsFlow"))
                 return
             }
         val normalizedLink = inviteLink.trim()
@@ -543,7 +543,7 @@ class PaymentsFlow(
                 callback(
                     StarsPurchaseResult.Failure(
                         kind = StarsPaymentErrorKind.NOT_INITIALIZED,
-                        message = "TDLib is not initialized",
+                        message = TelegramCallbackErrors.notInitialized("PaymentsFlow"),
                         requiredStars = quote.stars,
                     ),
                 )

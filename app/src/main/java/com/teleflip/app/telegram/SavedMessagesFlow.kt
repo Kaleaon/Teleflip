@@ -141,7 +141,7 @@ class SavedMessagesFlow(
         onResult: ((List<SavedMessagesTopicModel>, String?) -> Unit)? = null,
     ) {
         if (!hasClient()) {
-            onResult?.invoke(_topics.value, "TDLib is not initialized")
+            onResult?.invoke(_topics.value, TelegramCallbackErrors.notInitialized("SavedMessagesFlow"))
             return
         }
         scope.launch {
@@ -213,7 +213,7 @@ class SavedMessagesFlow(
         onResult: ((List<SavedMessagesTagModel>, String?) -> Unit)? = null,
     ) {
         if (!hasClient()) {
-            onResult?.invoke(_tagsByTopic.value[topicId].orEmpty(), "TDLib is not initialized")
+            onResult?.invoke(_tagsByTopic.value[topicId].orEmpty(), TelegramCallbackErrors.notInitialized("SavedMessagesFlow"))
             return
         }
         scope.launch {
@@ -258,7 +258,7 @@ class SavedMessagesFlow(
     ) {
         val reactionType = ReactionMapper.toTdReactionType(reactionKey)
         if (!hasClient() || reactionType == null) {
-            val msg = if (reactionType == null) "Unsupported tag reaction" else "TDLib is not initialized"
+            val msg = if (reactionType == null) "Unsupported tag reaction" else TelegramCallbackErrors.notInitialized("SavedMessagesFlow")
             onResult(false, msg)
             return
         }
@@ -289,7 +289,7 @@ class SavedMessagesFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (!hasClient()) {
-            onResult(currentPinned, "TDLib is not initialized")
+            onResult(currentPinned, TelegramCallbackErrors.notInitialized("SavedMessagesFlow"))
             return
         }
         val targetPinned = !currentPinned
@@ -334,7 +334,7 @@ class SavedMessagesFlow(
         onResult: ((List<MessageModel>, String?) -> Unit)? = null,
     ) {
         if (!hasClient()) {
-            onResult?.invoke(topicHistoryCache[topicId].orEmpty(), "TDLib is not initialized")
+            onResult?.invoke(topicHistoryCache[topicId].orEmpty(), TelegramCallbackErrors.notInitialized("SavedMessagesFlow"))
             return
         }
         scope.launch {
@@ -379,7 +379,7 @@ class SavedMessagesFlow(
         onResult: ((List<MessageModel>, Long, String?) -> Unit)? = null,
     ) {
         if (!hasClient()) {
-            onResult?.invoke(emptyList(), 0L, "TDLib is not initialized")
+            onResult?.invoke(emptyList(), 0L, TelegramCallbackErrors.notInitialized("SavedMessagesFlow"))
             return
         }
         val reactionType = tagKey?.takeIf { it.isNotBlank() }?.let { ReactionMapper.toTdReactionType(it) }

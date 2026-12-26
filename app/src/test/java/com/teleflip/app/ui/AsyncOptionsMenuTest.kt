@@ -322,11 +322,13 @@ class AsyncOptionsMenuTest {
                     },
             )
         contactsDialogs.showContactsMenu()
-        val contactsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals(listOf("⏳ Loading contacts..."), optionLabels(contactsDialog))
+        val contactsLoadingDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals(listOf("⏳ Loading contacts..."), optionLabels(contactsLoadingDialog))
         contactsCb!!.invoke(emptyList())
-        assertEquals("👥 Contacts (0)", titleOf(contactsDialog))
-        assertTrue(optionLabels(contactsDialog).any { it.contains("No contacts yet") })
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertFalse(contactsLoadingDialog.isShowing)
+        val contactsDialog = ShadowDialog.getLatestDialog() as ContactsDialog
+        assertEquals("Contacts (0)", contactsDialog.headerTitleForTesting())
         contactsDialog.dismiss()
 
         contactsDialogs.showActiveSessionsMenu()

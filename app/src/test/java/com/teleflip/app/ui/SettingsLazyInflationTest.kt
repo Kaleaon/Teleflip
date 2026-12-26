@@ -243,14 +243,21 @@ class SettingsLazyInflationTest {
             activity.telegramManager.setAuthStateForTesting(AuthState.WaitPhoneNumber())
             ShadowLooper.idleMainLooper()
 
-            val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
-            assertNotNull(tvLeft)
-            tvLeft.performClick()
+            val tvLeftLogin = activity.findViewById<TextView>(R.id.tv_softkey_left)
+            assertEquals("Options", tvLeftLogin.text.toString())
+            tvLeftLogin.performClick()
             ShadowLooper.idleMainLooper()
 
             val optionsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-            assertNotNull(optionsDialog)
-            optionsDialog!!.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+            assertNotNull("Options softkey must open OptionsMenuDialog", optionsDialog)
+            val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
+            optionsField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val options = optionsField.get(optionsDialog) as List<MenuOption>
+            val apiOption = options.firstOrNull { it.title == "API Credentials & Settings" }
+            assertNotNull("Login Options menu must include API Credentials & Settings", apiOption)
+            optionsDialog?.dismiss()
+            apiOption!!.action()
             ShadowLooper.idleMainLooper()
 
             assertEquals(Screen.SETTINGS, activity.currentScreen)

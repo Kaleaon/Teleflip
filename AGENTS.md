@@ -38,12 +38,39 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
      ```bash
      pre-commit run --all-files
      ```
+   - Verify that all external GitHub Actions in `.github/workflows/` are pinned to full 40-character lowercase commit SHAs (the same check enforced by CI) before opening a pull request:
+     ```bash
+     unpinned=$(find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \) | sort | xargs awk '
+       BEGIN { sq = sprintf("%c", 39) }
+       /^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+/ {
+         ref = $0
+         sub(/\r$/, "", ref)
+         sub(/^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+/, "", ref)
+         sub(/[[:space:]]+#.*$/, "", ref)
+         gsub(/^[[:space:]]+|[[:space:]]+$/, "", ref)
+         if ((substr(ref, 1, 1) == "\"" && substr(ref, length(ref), 1) == "\"") ||
+             (substr(ref, 1, 1) == sq && substr(ref, length(ref), 1) == sq)) {
+           ref = substr(ref, 2, length(ref) - 2)
+         }
+         if (ref ~ /^\.\//) next
+         n = split(ref, parts, "@")
+         if (n != 2 || parts[1] == "" || parts[1] ~ /[[:space:]]/ || length(parts[2]) != 40 || parts[2] !~ /^[0-9a-f]+$/) {
+           printf "%s:%d: %s\n", FILENAME, FNR, $0
+         }
+       }
+     ')
+     if [ -n "$unpinned" ]; then
+       echo "Unpinned GitHub Action reference(s) detected:"
+       printf '%s\n' "$unpinned"
+       exit 1
+     fi
+     ```
 
 4. **Android Compilation & Verification**:
-   - Build debug APK and execute unit tests / linting:
+   - CI runs three parallel verification jobs (`static-analysis`, `lint-and-assemble`, and `unit-tests`) behind the `build-and-test` gate using these Gradle commands:
      ```bash
-     ./gradlew assembleDebug
-     ./gradlew test
-     ./gradlew lintDebug
+     ./gradlew ktlintCheck detekt
+     ./gradlew lintDebug assembleDebug
+     ./gradlew testDebugUnitTest
      ```
    - Local route (maintainer VM, no Gradle): pure-JUnit tests only via `~/workspace/teleflip-webview-mcp/verify/run-pure-tests.sh` (Robolectric suites run on CI, not locally), and the full-app compile + APK via the manual SDK pipeline (`aapt2` → `kotlinc` → `d8` → `zipalign` → `apksigner`) in `~/workspace/teleflip-bridge-kit/manual-build/` (`build.sh`, `package.sh`). **NO MINIFICATION — permanent (Joe, Dec 7, 2026):** R8 minification (BUILD-03) shipped in 1.1.2/1.1.3 and both builds would not launch on the Schok SC3218 (Android 8.1 Go); the plain-d8 1.1.1 packaging runs. `app/build.gradle` keeps `minifyEnabled false` (CI fails if it is ever set true), `package.sh` refuses R8 outright, and `app/proguard-rules.pro` is deleted. Do not re-add a minify step without Joe's word. The version lives in four places — `app/build.gradle`, the `aapt2` link flags and the `BuildConfig` heredoc in `build.sh`, and the `OUT` name in `package.sh` — bump all four and verify the packaged APK's badging (`aapt2 dump badging`).

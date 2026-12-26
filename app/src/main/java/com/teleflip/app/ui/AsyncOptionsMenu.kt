@@ -55,6 +55,14 @@ class AsyncOptionsMenuController internal constructor(
 
     fun isActive(): Boolean = !cancelled && dialog.isShowing && !activity.isFinishing && !activity.isDestroyed
 
+    fun runIfActive(block: () -> Unit) {
+        runOnMain {
+            if (isActive()) {
+                block()
+            }
+        }
+    }
+
     internal fun start() {
         dialog.show()
         beginLoad(showLoadingRow = false)

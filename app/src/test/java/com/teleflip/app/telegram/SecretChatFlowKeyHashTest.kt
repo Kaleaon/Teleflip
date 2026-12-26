@@ -59,7 +59,7 @@ class SecretChatFlowKeyHashTest {
         }
 
         assertNull(receivedHash)
-        assertEquals("TDLib is not initialized", receivedErr)
+        assertEquals("Connecting to Telegram. Try again in a moment.", receivedErr)
     }
 
     @Test

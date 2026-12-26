@@ -105,6 +105,135 @@
 
     </LinearLayout>
 
+    <!-- Persistent In-Chat Search Banner (single compact row) -->
+    <LinearLayout
+        android:id="@+id/layout_in_chat_search_banner"
+        style="@style/Widget.TeleFlip.HeaderBar.Bar32"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="?attr/tfSurface"
+        android:paddingStart="0dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="2dp"
+            android:layout_height="match_parent"
+            android:background="?attr/tfFocusGold" />
+
+        <TextView
+            android:id="@+id/tv_in_chat_search_query"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:text="🔍"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:focusable="false" />
+
+        <TextView
+            android:id="@+id/tv_in_chat_search_counter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:text="1 of 1"
+            android:textColor="?attr/tfFocusGold"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:focusable="false" />
+
+        <Button
+            android:id="@+id/btn_in_chat_search_prev"
+            style="@style/Widget.TeleFlip.Button.Compact24"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:text="Prev"
+            android:textAllCaps="false"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:contentDescription="Previous match, key 4"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:clickable="true" />
+
+        <Button
+            android:id="@+id/btn_in_chat_search_next"
+            style="@style/Widget.TeleFlip.Button.Compact24"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:layout_marginStart="2dp"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:text="Next"
+            android:textAllCaps="false"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:contentDescription="Next match, key 6"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:clickable="true" />
+
+        <Button
+            android:id="@+id/btn_in_chat_search_list"
+            style="@style/Widget.TeleFlip.Button.Compact24"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:layout_marginStart="2dp"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:text="List"
+            android:textAllCaps="false"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:contentDescription="Open search match list"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:clickable="true" />
+
+        <Button
+            android:id="@+id/btn_in_chat_search_close"
+            style="@style/Widget.TeleFlip.Button.Compact24"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="24dp"
+            android:layout_marginStart="2dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="✕"
+            android:textAllCaps="false"
+            android:textColor="?attr/tfTextSecondary"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:contentDescription="Close search, key 9"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:clickable="true" />
+
+    </LinearLayout>
+
     <!-- Single-Slot Prioritized Top Banner Container (capped at 32dp) -->
     <LinearLayout
         android:id="@+id/layout_top_banner_slot"
