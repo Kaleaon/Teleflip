@@ -39,6 +39,9 @@ data class McpConfig(
          * - a trailing-dot host (`localhost.`) is the same host in
          *   fully-qualified form: the dot is stripped so it judges
          *   and stores as the plain name
+         * - the scheme's default port (`https` 443, `http` 80) is
+         *   stripped for the same reason; any other port is a real
+         *   choice and is kept
          * - a host label over 63 chars or a host over 253 → null
          *   (DNS can never resolve it)
          * - a path other than ``, `/` or `/mcp` → null (the client owns
@@ -53,7 +56,7 @@ data class McpConfig(
             if (hasRejectedParts(uri)) return null
             if (scheme == "http" && !isLocalHost(host)) return null
             val normalizedPath = normalizePath(uri.path ?: "") ?: return null
-            val port = if (uri.port == -1) "" else ":${uri.port}"
+            val port = portSuffix(scheme, uri.port)
             // An IPv6 literal needs its brackets in a URL; some
             // URI implementations hand the host back without them.
             val displayHost = if (':' in host && !host.startsWith("[")) "[$host]" else host
@@ -147,6 +150,17 @@ data class McpConfig(
             return isLocalIpv4(octets)
         }
     }
+}
+
+// The ":port" suffix to store, or "" when there is no
+// port to name: none typed, or the scheme's own default
+// (https 443, http 80), which names the same server.
+private fun portSuffix(
+    scheme: String,
+    port: Int,
+): String {
+    val defaultPort = if (scheme == "https") 443 else 80
+    return if (port == -1 || port == defaultPort) "" else ":$port"
 }
 
 // Loopback plus all three RFC 1918 private ranges;
