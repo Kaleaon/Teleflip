@@ -10,6 +10,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.media.PlayerState
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
@@ -192,7 +193,7 @@ class VoiceRecordingFlow(
         }
 
         host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
-        views.layoutVoiceRecording()?.announceForAccessibility("Voice recording started")
+        AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording started")
 
         updateActiveRecordingSoftkeys(chat, isPaused = false)
     }
@@ -218,7 +219,7 @@ class VoiceRecordingFlow(
             if (recorder.resumeRecording()) {
                 views.tvRecordIcon()?.text = "🔴"
                 views.tvRecordStatus()?.text = "Recording… (LSK: Pause, OK: Stop)"
-                views.layoutVoiceRecording()?.announceForAccessibility("Voice recording resumed")
+                AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording resumed")
                 host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
                 updateActiveRecordingSoftkeys(chat, isPaused = false)
             }
@@ -226,7 +227,7 @@ class VoiceRecordingFlow(
             if (recorder.pauseRecording()) {
                 views.tvRecordIcon()?.text = "⏸"
                 views.tvRecordStatus()?.text = "Paused (LSK: Resume, OK: Stop)"
-                views.layoutVoiceRecording()?.announceForAccessibility("Voice recording paused")
+                AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording paused")
                 host.onVoiceRecordingAction(chat, TdApi.ChatActionCancel())
                 updateActiveRecordingSoftkeys(chat, isPaused = true)
             }
@@ -249,7 +250,7 @@ class VoiceRecordingFlow(
         views.tvRecordIcon()?.text = "🔴"
         views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
         views.tvRecordStatus()?.text = "Preview ready (OK: Play)"
-        views.layoutVoiceRecording()?.announceForAccessibility("Voice recording ready for review")
+        AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording ready for review")
         updateVoiceReviewSoftkeys(chat, isPlaying = false)
     }
 

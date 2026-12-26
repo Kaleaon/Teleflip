@@ -80,10 +80,11 @@ class RegistrationFlow(
         val tvStatus = view.findViewById<TextView>(R.id.tv_login_status) ?: return
         if (state.errorMessage != null) {
             val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
+            tvStatus.contentDescription = null
             tvStatus.text = errorMessage
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-            tvStatus.announceForAccessibility(errorMessage)
         } else {
+            tvStatus.contentDescription = null
             tvStatus.text = "New number! Enter your name to create your Telegram account."
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
@@ -115,9 +116,9 @@ class RegistrationFlow(
                     livRegisterLastName?.setError(result.message)
                     views.etRegisterLastName()?.requestFocus()
                 }
+                tvStatus.contentDescription = null
                 tvStatus.text = warning
                 tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                tvStatus.announceForAccessibility(warning)
                 notify(result.message, true)
             }
             is com.teleflip.app.model.RegistrationPolicy.ValidationResult.Valid -> {

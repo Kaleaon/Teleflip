@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.View
 import android.widget.Toast
 import com.google.android.material.snackbar.Snackbar
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import java.lang.ref.WeakReference
 
 object StatusMessageDispatcher {
@@ -59,7 +60,7 @@ object StatusMessageDispatcher {
         onAction: (() -> Unit)? = null,
     ) {
         // Ensure screen readers immediately announce status updates
-        view.announceForAccessibility(message)
+        AccessibilityAnnouncer.announce(view, message)
 
         try {
             val hasCustomAction = !actionLabel.isNullOrBlank() && onAction != null

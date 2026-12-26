@@ -227,7 +227,7 @@ class McpTestDialog(
                 tvStatus?.text = "Done"
                 val transcript = outcome.result.transcript
                 tvTranscript?.text = "${context.getString(R.string.mcp_transcript_label)} \"$transcript\""
-                tvTranscript?.announceForAccessibility(transcript)
+                tvTranscript?.contentDescription = transcript
             }
             is TranscribeOutcome.Failure -> {
                 tvStatus?.text =
@@ -398,7 +398,7 @@ class McpTestDialog(
                 tvStatus?.text = "Done"
                 val description = outcome.result.description
                 tvTranscript?.text = "${context.getString(R.string.mcp_description_label)} $description"
-                tvTranscript?.announceForAccessibility(description)
+                tvTranscript?.contentDescription = description
             }
             is VisionOutcome.Failure -> {
                 tvStatus?.text =
@@ -438,7 +438,7 @@ class McpTestDialog(
                 val sourceLine =
                     result.sourceLanguage?.let { "\n${context.getString(R.string.mcp_translated_from, translateLanguageName(it))}" }.orEmpty()
                 tvTranscript?.text = "${context.getString(R.string.mcp_translation_label)} ${result.translation}$sourceLine"
-                tvTranscript?.announceForAccessibility(result.translation)
+                tvTranscript?.contentDescription = result.translation
             }
             is TranslationOutcome.Failure -> {
                 tvStatus?.text =
@@ -476,7 +476,7 @@ class McpTestDialog(
                 tvStatus?.text = "Done"
                 val summary = outcome.result.summary
                 tvTranscript?.text = "${context.getString(R.string.mcp_summary_label)} $summary"
-                tvTranscript?.announceForAccessibility(summary)
+                tvTranscript?.contentDescription = summary
             }
             is SummarizeOutcome.Failure -> {
                 tvStatus?.text =

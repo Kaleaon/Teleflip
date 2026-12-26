@@ -97,7 +97,6 @@ class UpdateDialog(
         resetDpadScroll()
         tvTitle?.text = content.title
         tvMessage?.text = content.message
-        tvMessage?.announceForAccessibility(content.message)
         val detail = content.detail
         if (detail != null) {
             tvDetail?.text = detail

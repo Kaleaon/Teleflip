@@ -674,27 +674,28 @@ class KeypadInputEngineTest {
                 showModeIndicatorOnlyWhenFocused = true,
             )
 
+        org.mockito.Mockito.verify(modeIndicator).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         org.mockito.Mockito.verify(modeIndicator).visibility = View.GONE
         org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).visibility = View.VISIBLE
-        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).announceForAccessibility(org.mockito.Mockito.any())
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).contentDescription = org.mockito.Mockito.any()
 
         // Unfocused setMode and isModeSwitchingEnabled must not show or announce
         engine.setMode(InputMode.LOWER)
         engine.isModeSwitchingEnabled = true
         org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).visibility = View.VISIBLE
-        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).announceForAccessibility(org.mockito.Mockito.any())
+        org.mockito.Mockito.verify(modeIndicator, org.mockito.Mockito.never()).contentDescription = org.mockito.Mockito.any()
 
-        // Gaining focus shows badge and announces current mode once
+        // Gaining focus shows badge and updates live-region description once
         `when`(editText.hasFocus()).thenReturn(true)
         focusChangeListener?.onFocusChange(editText, true)
         org.mockito.Mockito.verify(modeIndicator).visibility = View.VISIBLE
         org.mockito.Mockito.verify(modeIndicator).text = "[#] abc"
-        org.mockito.Mockito.verify(modeIndicator).announceForAccessibility("Input mode abc")
+        org.mockito.Mockito.verify(modeIndicator).contentDescription = "Input mode abc"
 
-        // Pressing '#' while focused updates text and announces
+        // Pressing '#' while focused updates text and live-region description
         engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, createDownEvent(KeyEvent.KEYCODE_POUND))
         org.mockito.Mockito.verify(modeIndicator).text = "[#] ABC"
-        org.mockito.Mockito.verify(modeIndicator).announceForAccessibility("Input mode ABC")
+        org.mockito.Mockito.verify(modeIndicator).contentDescription = "Input mode ABC"
 
         // Pending char + focus loss commits char and hides badge
         engine.handleKeyEvent(KeyEvent.KEYCODE_2, createDownEvent(KeyEvent.KEYCODE_2))

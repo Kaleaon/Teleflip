@@ -6,6 +6,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.Screen
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.media.PlayerState
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.formatElapsedTotal
@@ -191,7 +192,7 @@ class VoicePlaybackFlow(
         val newSpeed = voicePlayer().cyclePlaybackSpeed()
         syncSpeed(newSpeed)
         val badge = AudioMiniPlayerFormatter.speedBadge(newSpeed) ?: "1x"
-        activity.window?.decorView?.announceForAccessibility("Playback speed $badge")
+        AccessibilityAnnouncer.announce(activity.window?.decorView, "Playback speed $badge")
         return newSpeed
     }
 
@@ -758,5 +759,5 @@ private fun announceSeekPosition(
     val positionText = formatElapsedTotal(newPosition, totalMs)
     val spoken = if (totalMs > 0) positionText.replace(" / ", " of ") else positionText.substringBefore(" / ")
     val direction = if (deltaMs < 0) "Back" else "Forward"
-    activity.window?.decorView?.announceForAccessibility("$direction 5 seconds, $spoken")
+    AccessibilityAnnouncer.announce(activity.window?.decorView, "$direction 5 seconds, $spoken")
 }

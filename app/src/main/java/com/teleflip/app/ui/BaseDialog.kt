@@ -80,9 +80,14 @@ abstract class BaseDialog(
     ) {
         val errorTv = getErrorTextView()
         if (errorTv != null) {
+            if (errorTv.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_NONE) {
+                errorTv.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
+            }
+            if (errorTv.visibility == View.VISIBLE && errorTv.text?.toString() == message) {
+                errorTv.text = ""
+            }
             errorTv.text = message
             errorTv.visibility = View.VISIBLE
-            errorTv.announceForAccessibility(message)
         } else {
             val root = window?.decorView ?: context.findActivity()?.window?.decorView
             if (root != null) {

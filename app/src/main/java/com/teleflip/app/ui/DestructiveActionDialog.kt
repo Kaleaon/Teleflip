@@ -12,6 +12,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 
 class DestructiveActionDialog(
     context: Context,
@@ -99,7 +100,10 @@ class DestructiveActionDialog(
                 } else {
                     ""
                 }
-            btnCancel.announceForAccessibility("${spec.title} ${spec.message}$scopeAnnouncement Focus is on ${spec.cancelLabel}.")
+            AccessibilityAnnouncer.announce(
+                btnCancel,
+                "${spec.title} ${spec.message}$scopeAnnouncement Focus is on ${spec.cancelLabel}.",
+            )
         }
     }
 
@@ -131,7 +135,7 @@ class DestructiveActionDialog(
                     if (isChecked) {
                         selectedScopeIndex = index
                         tvScopeDesc?.text = option.description
-                        buttonView.announceForAccessibility("Selected: ${option.label}. ${option.description}")
+                        AccessibilityAnnouncer.announce(buttonView, "Selected: ${option.label}. ${option.description}")
                     }
                 }
             }

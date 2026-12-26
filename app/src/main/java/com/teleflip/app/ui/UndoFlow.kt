@@ -10,6 +10,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
@@ -100,7 +101,7 @@ class UndoFlow(
                     if (state != null && state.action != lastAnnouncedUndoAction) {
                         lastAnnouncedUndoAction = state.action
                         val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
-                        announceTarget.announceForAccessibility(state.initialAnnouncement)
+                        AccessibilityAnnouncer.announce(announceTarget, state.initialAnnouncement)
                     } else if (state == null && lastAnnouncedUndoAction != null) {
                         lastAnnouncedUndoAction = null
                         restoreFocusAfterUndoIfNeeded()
@@ -183,7 +184,7 @@ class UndoFlow(
                 val msg = "Deletion of folder ${action.folderTitle} cancelled"
                 host.showToast(msg)
                 val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
-                announceTarget.announceForAccessibility(msg)
+                AccessibilityAnnouncer.announce(announceTarget, msg)
             }
         }
         restoreFocusAfterUndoIfNeeded()

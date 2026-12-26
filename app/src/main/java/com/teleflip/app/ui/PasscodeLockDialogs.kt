@@ -319,8 +319,10 @@ class PasscodeLockDialogs(
                     } else {
                         updatePasscodeDotsDisplay()
                         val errorMsg = "Incorrect PIN. Try again."
+                        if (tvPasscodeError?.text?.toString() == errorMsg) {
+                            tvPasscodeError?.text = ""
+                        }
                         tvPasscodeError?.text = errorMsg
-                        tvPasscodeError?.announceForAccessibility(errorMsg)
                     }
                 } finally {
                     isUnlockInFlight = false

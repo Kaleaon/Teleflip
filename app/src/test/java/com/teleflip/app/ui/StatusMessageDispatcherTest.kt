@@ -4,41 +4,37 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Bundle
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowToast
 
 @RunWith(AndroidJUnit4::class)
 class StatusMessageDispatcherTest {
-    private class RecordingRootView(context: Context) : FrameLayout(context) {
-        val announcements = mutableListOf<String>()
-
-        @Suppress("DEPRECATION")
-        override fun announceForAccessibility(text: CharSequence?) {
-            announcements.add(text?.toString().orEmpty())
-            super.announceForAccessibility(text)
-        }
-    }
-
     private class RecordingContentActivity : AppCompatActivity() {
-        lateinit var recordingRoot: RecordingRootView
+        lateinit var recordingRoot: FrameLayout
 
         override fun onCreate(savedInstanceState: Bundle?) {
             setTheme(R.style.Theme_TeleFlip)
             super.onCreate(savedInstanceState)
-            recordingRoot = RecordingRootView(this)
+            recordingRoot = FrameLayout(this)
             setContentView(recordingRoot)
         }
 
@@ -76,14 +72,24 @@ class StatusMessageDispatcherTest {
     fun testShowStatusWithNonMainActivityContextDispatchesAccessibilityAnnouncement() {
         val controller = Robolectric.buildActivity(RecordingContentActivity::class.java).setup()
         val hostActivity = controller.get()
+        val accessibilityManager = hostActivity.getSystemService(AccessibilityManager::class.java)
+        val shadowAm = shadowOf(accessibilityManager)
+        shadowAm.setEnabled(true)
 
         val wrappedContext: Context = ContextWrapper(hostActivity)
         StatusMessageDispatcher.showStatus(wrappedContext, "Search engine: DuckDuckGo", isError = false)
         ShadowLooper.idleMainLooper()
 
+        val announcer = AccessibilityAnnouncer.findAnnouncerView(hostActivity.recordingRoot)
+        assertNotNull("Expected shared live-region announcer view to be attached", announcer)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, announcer?.accessibilityLiveRegion)
+        assertFalse(announcer?.isFocusable ?: true)
+        assertEquals("Search engine: DuckDuckGo", announcer?.text?.toString())
+        val contentChangedEvents =
+            shadowAm.sentAccessibilityEvents.filter { it.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED }
         assertTrue(
-            "Expected accessibility announcement for non-MainActivity Context, got: ${hostActivity.recordingRoot.announcements}",
-            hostActivity.recordingRoot.announcements.contains("Search engine: DuckDuckGo"),
+            "Expected TYPE_WINDOW_CONTENT_CHANGED live-region event for non-MainActivity Context",
+            contentChangedEvents.isNotEmpty(),
         )
         assertNull("Expected Snackbar instead of Toast fallback for Activity context", ShadowToast.getLatestToast())
 

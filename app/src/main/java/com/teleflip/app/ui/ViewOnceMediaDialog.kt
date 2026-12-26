@@ -17,6 +17,7 @@ import coil.dispose
 import coil.load
 import coil.request.CachePolicy
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.report.CoroutineFailureHandler
@@ -66,7 +67,7 @@ class ViewOnceMediaDialog(
             context = context,
             onTransientLoss = { pauseVideoPlayback() },
             onFullLoss = { stopVideoForFocusLoss() },
-            onAnnounce = { text -> window?.decorView?.announceForAccessibility(text) },
+            onAnnounce = { text -> AccessibilityAnnouncer.announce(window?.decorView, text) },
         )
 
     private var tvSender: TextView? = null

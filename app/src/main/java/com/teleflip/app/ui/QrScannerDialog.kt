@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.teleflip.app.R
@@ -46,6 +47,7 @@ class QrScannerDialog(
         )
 
         statusLabel = findViewById(R.id.tv_qr_scanner_status)
+        statusLabel.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         hintLabel = findViewById(R.id.tv_qr_scanner_hint)
         statusLabel.text = DEFAULT_STATUS_TEXT
         hintLabel.text = DEFAULT_HINT_TEXT
@@ -162,9 +164,11 @@ class QrScannerDialog(
 
     private fun handleInvalidQr() {
         if (finished) return
+        if (statusLabel.text?.toString() == INVALID_QR_STATUS_TEXT) {
+            statusLabel.text = ""
+        }
         statusLabel.text = INVALID_QR_STATUS_TEXT
         hintLabel.text = INVALID_QR_HINT_TEXT
-        statusLabel.announceForAccessibility(INVALID_QR_STATUS_TEXT)
         onStatus(INVALID_QR_STATUS_TEXT, true)
     }
 

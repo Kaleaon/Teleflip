@@ -75,6 +75,7 @@ class KeypadInputEngine(
         )
 
     init {
+        modeIndicator?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         if (isNumericOnlyInputType()) {
             currentMode = InputMode.NUMERIC
         }
@@ -421,7 +422,7 @@ class KeypadInputEngine(
         updateModeIndicatorVisibility(isFocused)
         modeIndicator?.text = "[#] ${currentMode.label}"
         if (canSwitchMode()) {
-            modeIndicator?.announceForAccessibility("Input mode ${currentMode.label}")
+            modeIndicator?.contentDescription = "Input mode ${currentMode.label}"
         }
     }
 
