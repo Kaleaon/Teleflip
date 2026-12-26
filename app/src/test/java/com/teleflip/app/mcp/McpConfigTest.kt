@@ -523,6 +523,40 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsFakeALabelHyphens() {
+        // Hyphens in the third and fourth positions are
+        // reserved for the xn-- A-label prefix: a label
+        // carrying them without that prefix (ab--cd) is a
+        // fake A-label no registrar takes and strict
+        // resolvers refuse, yet it saved as a plain name.
+        // The unicode spelling and the punycode spelling
+        // of a name carrying them are the same name, so
+        // all three spellings refuse; hyphens anywhere
+        // else, and a real xn-- A-label, keep working.
+        assertNull(McpConfig.normalizeServerUrl("https://ab--cd.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://example.ab--cd"))
+        assertNull(McpConfig.normalizeServerUrl("https://ab--\u00E9.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab---epa.example"))
+        assertEquals(
+            "https://a--b.example",
+            McpConfig.normalizeServerUrl("https://a--b.example"),
+        )
+        assertEquals(
+            "https://abc--d.example",
+            McpConfig.normalizeServerUrl("https://abc--d.example"),
+        )
+        assertEquals(
+            "https://ab-cd.example",
+            McpConfig.normalizeServerUrl("https://ab-cd.example"),
+        )
+        assertEquals(
+            "https://xn--fa-hia.example",
+            McpConfig.normalizeServerUrl("https://xn--fa-hia.example"),
+        )
+        assertNull(McpConfig.normalizeServerUrl("https://xn--\u00E9.example"))
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))
