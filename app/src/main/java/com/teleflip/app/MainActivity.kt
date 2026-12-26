@@ -1126,15 +1126,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     startDictationFlow = { chat -> dictationFlow.startDictationFlow(chat) },
                     showSettingsScreen = { showSettingsScreen() },
                     openConversation = { chat -> openConversation(chat) },
-                    previewFocusedChat = {
-                        val focused = getFocusedOrTopChat()
-                        if (focused != null) {
-                            chatListOptionsDialogs.showChatPreviewDialog(focused)
-                        } else {
-                            showToast("No chat to preview", false)
-                        }
-                    },
                     superDispatch = { event -> super.dispatchKeyEvent(event) },
+                    openGlobalSearchDialog = { chatListOptionsDialogs.showSearchDialog() },
                 ),
             callsScreen = { callsScreen },
             showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed) },
