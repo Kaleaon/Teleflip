@@ -42,7 +42,7 @@ sealed interface McpFailure {
     ) : McpFailure
 }
 
-/** The outcome of one [McpClient.transcribeAudio] call. Never throws. */
+/** The outcome of one [McpClient.transcribeAudioFile] call. Never throws. */
 sealed interface TranscribeOutcome {
     data class Success(
         val result: SttResult,
@@ -51,17 +51,6 @@ sealed interface TranscribeOutcome {
     data class Failure(
         val failure: McpFailure,
     ) : TranscribeOutcome
-}
-
-/** The outcome of one [McpClient.speakText] call. Never throws. */
-sealed interface TtsOutcome {
-    data class Success(
-        val result: TtsResult,
-    ) : TtsOutcome
-
-    data class Failure(
-        val failure: McpFailure,
-    ) : TtsOutcome
 }
 
 /** Metadata returned when `speak_text` streams audio directly to a file. */
@@ -432,7 +421,7 @@ private class LocalFileOutputStream(
  * transcription, no connection held open — which also matches the
  * record-then-send rule (the mic is never streamed).
  *
- * [transcribeAudio], [speakText], [describeImage], [translateText]
+ * [transcribeAudioFile], [speakTextToFile], [describeImage], [translateText]
  * and [summarizeText] never throw: transport and protocol failures come
  * back as outcome failures.
  */
@@ -440,30 +429,6 @@ class McpClient(
     private val transport: McpTransport,
     private val config: McpConfig,
 ) {
-    suspend fun transcribeAudio(
-        audioBytes: ByteArray,
-        mimeType: String,
-        language: String?,
-    ): TranscribeOutcome {
-        val (endpoint, headers) = prepareCall() ?: return TranscribeOutcome.Failure(McpFailure.NotConfigured)
-
-        return try {
-            val initFailure = initializeSession(endpoint, headers)
-            if (initFailure != null) return TranscribeOutcome.Failure(initFailure)
-            callTranscribeStream(endpoint, headers) { out ->
-                ByteArrayInputStream(audioBytes).use { input ->
-                    writeTranscribeToolsCall(out, TOOLS_CALL_ID, input, mimeType, language)
-                }
-            }
-        } catch (ignored: IOException) {
-            TranscribeOutcome.Failure(McpFailure.Unreachable)
-        } catch (e: McpProtocolException) {
-            TranscribeOutcome.Failure(McpFailure.Protocol(e.message ?: UNREADABLE_REPLY_MESSAGE))
-        } catch (ignored: OutOfMemoryError) {
-            TranscribeOutcome.Failure(McpFailure.ToolError(OUT_OF_MEMORY_MESSAGE))
-        }
-    }
-
     /**
      * Stream [audioFile] from disk to the `transcribe_audio` tool without loading
      * the full recording into memory. Completes [initializeSession] before opening
@@ -498,28 +463,6 @@ class McpClient(
             TranscribeOutcome.Failure(McpFailure.Protocol(e.message ?: UNREADABLE_REPLY_MESSAGE))
         } catch (ignored: OutOfMemoryError) {
             TranscribeOutcome.Failure(McpFailure.ToolError(OUT_OF_MEMORY_MESSAGE))
-        }
-    }
-
-    /** Send [text] to the `speak_text` tool; the reply carries a WAV. */
-    suspend fun speakText(
-        text: String,
-        voice: String? = null,
-        language: String? = "en",
-    ): TtsOutcome {
-        val (endpoint, headers) = prepareCall() ?: return TtsOutcome.Failure(McpFailure.NotConfigured)
-        val arguments = McpJsonRpc.buildSpeakArguments(text, voice, language)
-
-        return try {
-            val initFailure = initializeSession(endpoint, headers)
-            if (initFailure != null) return TtsOutcome.Failure(initFailure)
-            callSpeak(endpoint, headers, arguments)
-        } catch (ignored: IOException) {
-            TtsOutcome.Failure(McpFailure.Unreachable)
-        } catch (e: McpProtocolException) {
-            TtsOutcome.Failure(McpFailure.Protocol(e.message ?: UNREADABLE_REPLY_MESSAGE))
-        } catch (ignored: OutOfMemoryError) {
-            TtsOutcome.Failure(McpFailure.ToolError(OUT_OF_MEMORY_MESSAGE))
         }
     }
 
@@ -762,28 +705,6 @@ class McpClient(
                     TranscribeOutcome.Success(result)
                 }
             }
-        }
-    }
-
-    /** The `tools/call` round-trip for `speak_text`, streamed to memory via [ByteArrayOutputStream]. */
-    private suspend fun callSpeak(
-        endpoint: String,
-        headers: Map<String, String>,
-        arguments: String,
-    ): TtsOutcome {
-        val audioOut = ByteArrayOutputStream()
-        return when (val outcome = callSpeakToStream(endpoint, headers, arguments, audioOut)) {
-            is StreamSpeakOutcome.Failure -> TtsOutcome.Failure(outcome.failure)
-            is StreamSpeakOutcome.Success ->
-                TtsOutcome.Success(
-                    TtsResult(
-                        audioBytes = audioOut.toByteArray(),
-                        mimeType = outcome.mimeType,
-                        durationSeconds = outcome.durationSeconds,
-                        isError = false,
-                        errorText = null,
-                    ),
-                )
         }
     }
 

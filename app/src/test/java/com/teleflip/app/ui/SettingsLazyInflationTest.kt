@@ -249,13 +249,13 @@ class SettingsLazyInflationTest {
             ShadowLooper.idleMainLooper()
 
             val optionsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-            assertNotNull(optionsDialog)
+            assertNotNull("Options softkey must open OptionsMenuDialog", optionsDialog)
             val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
             optionsField.isAccessible = true
             @Suppress("UNCHECKED_CAST")
             val options = optionsField.get(optionsDialog) as List<MenuOption>
             val apiOption = options.firstOrNull { it.title == "API Credentials & Settings" }
-            assertNotNull(apiOption)
+            assertNotNull("Login Options menu must include API Credentials & Settings", apiOption)
             optionsDialog?.dismiss()
             apiOption!!.action()
             ShadowLooper.idleMainLooper()

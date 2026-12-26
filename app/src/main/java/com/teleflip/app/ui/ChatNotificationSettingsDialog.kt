@@ -294,34 +294,19 @@ class ChatNotificationSettingsDialog(
 
     private fun updateSoftkeys() {
         val focused = currentFocus
-        if (focused is EditText) {
-            setupSoftkeys(
-                left = "Clear",
-                center = "Save",
-                right = "Cancel",
-                onLeft = {
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = focused is EditText,
+                onClear = {
+                    val edit = focused as? EditText ?: return@EditableForm
                     commitAllKeypadEngines()
-                    focused.setText("")
+                    edit.setText("")
                 },
-                onCenter = {
-                    commitAllKeypadEngines()
-                    findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
-                },
-                onRight = {
-                    commitAllKeypadEngines()
-                    dismiss()
-                },
-            )
-        } else {
-            setupSoftkeys(
-                left = "Save",
-                center = "Select",
-                right = "Cancel",
-                onLeft = {
+                onSubmit = {
                     commitAllKeypadEngines()
                     findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
                 },
-                onCenter = {
+                onSelect = {
                     commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
@@ -330,12 +315,12 @@ class ChatNotificationSettingsDialog(
                         findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
                     }
                 },
-                onRight = {
+                onCancel = {
                     commitAllKeypadEngines()
                     dismiss()
                 },
-            )
-        }
+            ),
+        )
     }
 
     override fun onKeyDown(

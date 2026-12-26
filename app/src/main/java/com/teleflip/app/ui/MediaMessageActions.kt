@@ -379,7 +379,7 @@ class MediaMessageActions(
         }
         if (msg.isOutbound) {
             options.add(
-                MenuOption(options.size + 1, "🛑 Close / Stop Poll") {
+                closePollMenuOption(options.size + 1) {
                     telegramManager.stopPoll(msg.chatId, msg.id)
                     notify("Poll closed", false)
                 },
@@ -712,3 +712,18 @@ private fun openViewerWithChatOptions(
         onOptions = onOptions,
     ).also { viewer = it }
 }
+
+private fun closePollMenuOption(
+    id: Int,
+    onConfirm: () -> Unit,
+): MenuOption =
+    MenuOption(
+        id = id,
+        title = "🛑 Close / Stop Poll",
+        isDestructive = true,
+        requiresConfirmation = true,
+        confirmTitle = "Close Poll?",
+        confirmMessage = "Once closed, no one can vote or change their vote in this poll.",
+        confirmLabel = "Close Poll",
+        action = onConfirm,
+    )

@@ -2459,6 +2459,17 @@ data class ContactModel(
     val lastSeenMillis: Long? = null,
 )
 
+data class ProfileBirthdate(
+    val day: Int,
+    val month: Int,
+    val year: Int = 0,
+)
+
+data class PersonalChatOption(
+    val chatId: Long,
+    val title: String,
+)
+
 data class UserProfileModel(
     val userId: Long,
     val firstName: String,
@@ -2468,6 +2479,11 @@ data class UserProfileModel(
     val bio: String = "",
     /** TDLib id of the current profile photo, 0 when none (C12). */
     val profilePhotoId: Long = 0L,
+    val birthdateDay: Int? = null,
+    val birthdateMonth: Int? = null,
+    val birthdateYear: Int? = null,
+    val personalChatId: Long = 0L,
+    val personalChatTitle: String = "",
 )
 
 data class SessionModel(

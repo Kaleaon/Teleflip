@@ -317,10 +317,21 @@ class ProxySettingsDialog(
                             minHeightDp = ScalableControls.COMPACT_36_MIN_HEIGHT_DP,
                         )
                         setOnClickListener {
-                            telegramManager.deleteProxy(proxy.id) { _, _ ->
-                                refreshSavedProxiesList(focusRowIndex = index)
-                                onProxyChanged?.invoke()
-                            }
+                            showDestructiveConfirmation(
+                                context = context,
+                                title = "Delete Proxy?",
+                                message = "Delete saved proxy ${proxy.server}:${proxy.port}?",
+                                confirmLabel = "Delete Proxy",
+                                onConfirm = {
+                                    telegramManager.deleteProxy(proxy.id) { _, _ ->
+                                        refreshSavedProxiesList(focusRowIndex = index)
+                                        onProxyChanged?.invoke()
+                                    }
+                                },
+                                onCancel = {
+                                    requestFocus()
+                                },
+                            )
                         }
                     }
 
@@ -433,31 +444,19 @@ class ProxySettingsDialog(
 
     private fun updateSoftkeys() {
         val focused = currentFocus
-        if (focused is EditText) {
-            setupSoftkeys(
-                left = "Clear",
-                center = "Save",
-                right = "Close",
-                onLeft = {
-                    engines[focused.id]?.commitCurrentChar()
-                    focused.setText("")
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = focused is EditText,
+                onClear = {
+                    val edit = focused as? EditText ?: return@EditableForm
+                    engines[edit.id]?.commitCurrentChar()
+                    edit.setText("")
                 },
-                onCenter = {
+                onSubmit = {
                     commitAllKeypadEngines()
                     findViewById<Button>(R.id.btn_proxy_save_enable)?.performClick()
                 },
-                onRight = {
-                    commitAllKeypadEngines()
-                    dismiss()
-                },
-            )
-        } else {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = "Close",
-                onLeft = null,
-                onCenter = {
+                onSelect = {
                     commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
@@ -466,12 +465,12 @@ class ProxySettingsDialog(
                         findViewById<Button>(R.id.btn_proxy_save_enable)?.performClick()
                     }
                 },
-                onRight = {
+                onCancel = {
                     commitAllKeypadEngines()
                     dismiss()
                 },
-            )
-        }
+            ),
+        )
     }
 
     override fun onKeyDown(
