@@ -40,25 +40,39 @@ internal class MemberModerationDialogs(
 
     fun showRestrictedMembersMenu(chat: ChatModel) {
         commitInputEngines()
-        telegramManager.loadRestrictedMembers(chat.id) { members, error ->
-            if (error != null) {
-                notify(error, true)
-                return@loadRestrictedMembers
-            }
-            if (members.isEmpty()) {
-                notify("No restricted members in ${chat.title}", false)
-                return@loadRestrictedMembers
-            }
-            val options =
-                members.mapIndexed { idx, member ->
-                    MenuOption(
-                        idx + 1,
-                        "🔇 ${member.name} (${MemberRestrictionPolicy.restrictedUntilLabel(member.restrictedUntilDate)})",
-                    ) {
-                        showRestrictedMemberActionsMenu(chat, member)
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "🔇 Restricted",
+                    loadingLabel = "⏳ Loading restricted members...",
+                    loadingSubtitle = "Fetching restricted list from Telegram...",
+                ),
+        ) { complete ->
+            telegramManager.loadRestrictedMembers(chat.id) { members, error ->
+                val result =
+                    when {
+                        error != null -> AsyncMenuResult.Error(error)
+                        members.isEmpty() ->
+                            AsyncMenuResult.Empty(
+                                message = "✓ No restricted members in ${chat.title}",
+                                title = "🔇 Restricted (0)",
+                            )
+                        else -> {
+                            val options =
+                                members.mapIndexed { idx, member ->
+                                    MenuOption(
+                                        idx + 1,
+                                        "🔇 ${member.name} (${MemberRestrictionPolicy.restrictedUntilLabel(member.restrictedUntilDate)})",
+                                    ) {
+                                        showRestrictedMemberActionsMenu(chat, member)
+                                    }
+                                }
+                            AsyncMenuResult.Loaded(options, title = "🔇 Restricted (${members.size})")
+                        }
                     }
-                }
-            OptionsMenuDialog(activity, "🔇 Restricted (${members.size})", options).show()
+                complete(result)
+            }
         }
     }
 

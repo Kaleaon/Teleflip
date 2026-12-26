@@ -73,80 +73,76 @@ class GroupAdminDialogs(
 
     fun showGroupMembersMenu(chat: ChatModel) {
         commitInputEngines()
-        telegramManager.loadGroupMembers(chat.id) { members, error ->
-            if (error != null) notify(UserErrorFormatter.formatCallbackError(error, "Could not load group members."), true)
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "➕ Add Member to Group") {
-                    host.showAddMember(chat)
-                },
-            )
-            options.add(
-                MenuOption(2, "🚫 Banned Members") {
-                    showBannedMembersMenu(chat)
-                },
-            )
-            options.add(
-                MenuOption(3, "🔇 Restricted Members") {
-                    moderationDialogs.showRestrictedMembersMenu(chat)
-                },
-            )
-            options.add(
-                MenuOption(4, "🔗 Invite Links") {
-                    host.showInviteLinks(chat)
-                },
-            )
-            options.add(
-                MenuOption(5, "🙋 Join Requests") {
-                    host.showJoinRequests(chat)
-                },
-            )
-            options.add(
-                MenuOption(6, "📊 Statistics") {
-                    host.showChatStatistics(chat)
-                },
-            )
-            options.add(
-                MenuOption(7, "🚀 Boosts & Giveaways") {
-                    host.showChatBoost(chat)
-                },
-            )
-            options.add(
-                MenuOption(8, "📋 Recent Actions") {
-                    host.showRecentActions(chat)
-                },
-            )
-            members.forEachIndexed { idx, member ->
-                val badge =
-                    when {
-                        member.isCreator -> "👑 Owner"
-                        member.isAdmin -> "🛡️ Admin"
-                        else -> "👤 Member"
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "👥 Members",
+                    loadingLabel = "⏳ Loading group members...",
+                    loadingSubtitle = "Fetching members from Telegram...",
+                ),
+        ) { complete ->
+            telegramManager.loadGroupMembers(chat.id) { members, error ->
+                if (error != null) {
+                    complete(AsyncMenuResult.Error(UserErrorFormatter.formatCallbackError(error, "Could not load group members.")))
+                    return@loadGroupMembers
+                }
+                val options = mutableListOf<MenuOption>()
+                options.add(MenuOption(1, "➕ Add Member to Group") { host.showAddMember(chat) })
+                options.add(MenuOption(2, "🚫 Banned Members") { showBannedMembersMenu(chat) })
+                options.add(MenuOption(3, "🔇 Restricted Members") { moderationDialogs.showRestrictedMembersMenu(chat) })
+                options.add(MenuOption(4, "🔗 Invite Links") { host.showInviteLinks(chat) })
+                options.add(MenuOption(5, "🙋 Join Requests") { host.showJoinRequests(chat) })
+                options.add(MenuOption(6, "📊 Statistics") { host.showChatStatistics(chat) })
+                options.add(MenuOption(7, "🚀 Boosts & Giveaways") { host.showChatBoost(chat) })
+                options.add(MenuOption(8, "📋 Recent Actions") { host.showRecentActions(chat) })
+                if (members.isEmpty()) {
+                    options.add(AsyncOptionsMenuController.nonInteractiveRow(9, "✓ No members listed"))
+                } else {
+                    members.forEachIndexed { idx, member ->
+                        val badge =
+                            when {
+                                member.isCreator -> "👑 Owner"
+                                member.isAdmin -> "🛡️ Admin"
+                                else -> "👤 Member"
+                            }
+                        options.add(
+                            MenuOption(idx + 9, "${member.name} ($badge • ${member.status})") {
+                                showMemberAdminActionsMenu(chat, member)
+                            },
+                        )
                     }
-                options.add(
-                    MenuOption(idx + 9, "${member.name} ($badge • ${member.status})") {
-                        showMemberAdminActionsMenu(chat, member)
-                    },
-                )
+                }
+                complete(AsyncMenuResult.Loaded(options, title = "👥 Members (${members.size})"))
             }
-            OptionsMenuDialog(activity, "👥 Members (${members.size})", options).show()
         }
     }
 
     fun showGroupInfoEditMenu(chat: ChatModel) {
         commitInputEngines()
-        telegramManager.loadGroupInfo(chat.id) { info, error ->
-            when {
-                info == null -> notify(UserErrorFormatter.formatCallbackError(error, "Could not load group info."), true)
-                !info.hasAnyEditableControl ->
-                    notify(
-                        "You need the Change info permission to edit this chat",
-                        true,
-                    )
-                else -> {
-                    val options = buildGroupInfoMenuOptions(chat, info)
-                    OptionsMenuDialog(activity, "Edit Info: ${info.title}", options).show()
-                }
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "Edit Info: ${chat.title}",
+                    loadingLabel = "⏳ Loading group info...",
+                    loadingSubtitle = "Fetching chat settings from Telegram...",
+                ),
+        ) { complete ->
+            telegramManager.loadGroupInfo(chat.id) { info, error ->
+                val result =
+                    when {
+                        info == null ->
+                            AsyncMenuResult.Error(UserErrorFormatter.formatCallbackError(error, "Could not load group info."))
+                        !info.hasAnyEditableControl ->
+                            AsyncMenuResult.Empty(
+                                message = "⚠ You need the Change info permission to edit this chat",
+                                title = "Edit Info: ${info.title}",
+                            )
+                        else ->
+                            AsyncMenuResult.Loaded(buildGroupInfoMenuOptions(chat, info), title = "Edit Info: ${info.title}")
+                    }
+                complete(result)
             }
         }
     }
@@ -456,74 +452,83 @@ class GroupAdminDialogs(
         chat: ChatModel,
         member: com.teleflip.app.model.GroupMember,
     ) {
-        telegramManager.loadMemberModerationContext(chat.id, member.userId) { context, error ->
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "💬 Message ${member.name}") {
-                    // By user id, not display name: name resolution
-                    // (SearchPublicChat) only finds public usernames,
-                    // so this silently did nothing for most members.
-                    telegramManager.openDirectChat(member.userId) { directChat, openError ->
-                        if (directChat != null) {
-                            host.openConversation(directChat)
-                        } else {
-                            notify(
-                                UserErrorFormatter.formatCallbackError(openError, "Could not open a chat with ${member.name}."),
-                                true,
-                            )
+        val title = member.name + MemberJoinedLabel.titleSuffix(member.joinedChatDate).orEmpty()
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = title,
+                    loadingLabel = "⏳ Loading member actions...",
+                ),
+        ) { complete ->
+            telegramManager.loadMemberModerationContext(chat.id, member.userId) { context, error ->
+                val options = mutableListOf<MenuOption>()
+                options.add(
+                    MenuOption(1, "💬 Message ${member.name}") {
+                        // By user id, not display name: name resolution
+                        // (SearchPublicChat) only finds public usernames,
+                        // so this silently did nothing for most members.
+                        telegramManager.openDirectChat(member.userId) { directChat, openError ->
+                            if (directChat != null) {
+                                host.openConversation(directChat)
+                            } else {
+                                notify(
+                                    UserErrorFormatter.formatCallbackError(openError, "Could not open a chat with ${member.name}."),
+                                    true,
+                                )
+                            }
                         }
+                    },
+                )
+                if (!member.isCreator && context?.targetIsSelf != true) {
+                    if (context != null && context.canRestrictMembers) {
+                        options.add(
+                            MenuOption(options.size + 1, "🔇 Restrict / Mute...") {
+                                moderationDialogs.openRestrictMemberEditor(
+                                    chat = chat,
+                                    member = member,
+                                    context = context,
+                                    onBack = { showMemberAdminActionsMenu(chat, member) },
+                                )
+                            },
+                        )
                     }
-                },
-            )
-            if (!member.isCreator && context?.targetIsSelf != true) {
-                if (context != null && context.canRestrictMembers) {
+                    val adminActionLabel = if (member.isAdmin) "🛡️ Edit Admin Rights..." else "🛡️ Promote to Admin..."
                     options.add(
-                        MenuOption(options.size + 1, "🔇 Restrict / Mute...") {
-                            moderationDialogs.openRestrictMemberEditor(
-                                chat = chat,
-                                member = member,
-                                context = context,
-                                onBack = { showMemberAdminActionsMenu(chat, member) },
-                            )
+                        MenuOption(options.size + 1, adminActionLabel) {
+                            if (context != null) {
+                                moderationDialogs.openAdminRightsEditor(
+                                    chat = chat,
+                                    member = member,
+                                    context = context,
+                                    onBack = { showMemberAdminActionsMenu(chat, member) },
+                                )
+                            } else {
+                                notify(
+                                    UserErrorFormatter.formatCallbackError(error, "Could not load administrator permissions."),
+                                    true,
+                                )
+                            }
+                        },
+                    )
+                    options.add(
+                        MenuOption(options.size + 1, "🚫 Remove from ${chat.title}") {
+                            telegramManager.removeChatMember(chat.id, member.userId) { success ->
+                                notify(
+                                    if (success) "Removed ${member.name}" else "Could not remove member",
+                                    !success,
+                                )
+                            }
+                        },
+                    )
+                    options.add(
+                        MenuOption(options.size + 1, "⛔ Ban from ${chat.title}...") {
+                            showBanConfirmMenu(chat, member)
                         },
                     )
                 }
-                val adminActionLabel = if (member.isAdmin) "🛡️ Edit Admin Rights..." else "🛡️ Promote to Admin..."
-                options.add(
-                    MenuOption(options.size + 1, adminActionLabel) {
-                        if (context != null) {
-                            moderationDialogs.openAdminRightsEditor(
-                                chat = chat,
-                                member = member,
-                                context = context,
-                                onBack = { showMemberAdminActionsMenu(chat, member) },
-                            )
-                        } else {
-                            notify(
-                                UserErrorFormatter.formatCallbackError(error, "Could not load administrator permissions."),
-                                true,
-                            )
-                        }
-                    },
-                )
-                options.add(
-                    MenuOption(options.size + 1, "🚫 Remove from ${chat.title}") {
-                        telegramManager.removeChatMember(chat.id, member.userId) { success ->
-                            notify(
-                                if (success) "Removed ${member.name}" else "Could not remove member",
-                                !success,
-                            )
-                        }
-                    },
-                )
-                options.add(
-                    MenuOption(options.size + 1, "⛔ Ban from ${chat.title}...") {
-                        showBanConfirmMenu(chat, member)
-                    },
-                )
+                complete(AsyncMenuResult.Loaded(options, title = title))
             }
-            val title = member.name + MemberJoinedLabel.titleSuffix(member.joinedChatDate).orEmpty()
-            OptionsMenuDialog(activity, title, options).show()
         }
     }
 
@@ -563,25 +568,37 @@ class GroupAdminDialogs(
     /** C2: banned list with per-person unban; basic groups explain. */
     private fun showBannedMembersMenu(chat: ChatModel) {
         commitInputEngines()
-        telegramManager.loadBannedMembers(chat.id) { members, error ->
-            if (error != null) {
-                notify(UserErrorFormatter.formatCallbackError(error, "Could not load banned members."), true)
-                return@loadBannedMembers
-            }
-            if (members.isEmpty()) {
-                notify("No banned members in ${chat.title}", false)
-                return@loadBannedMembers
-            }
-            val options =
-                members.mapIndexed { idx, member ->
-                    MenuOption(
-                        idx + 1,
-                        "⛔ ${member.name} (${MemberBanPolicy.bannedUntilLabel(member.bannedUntilDate)})",
-                    ) {
-                        showUnbanConfirmMenu(chat, member)
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "🚫 Banned",
+                    loadingLabel = "⏳ Loading banned members...",
+                    loadingSubtitle = "Fetching banned list from Telegram...",
+                ),
+        ) { complete ->
+            telegramManager.loadBannedMembers(chat.id) { members, error ->
+                val result =
+                    when {
+                        error != null ->
+                            AsyncMenuResult.Error(UserErrorFormatter.formatCallbackError(error, "Could not load banned members."))
+                        members.isEmpty() ->
+                            AsyncMenuResult.Empty("✓ No banned members in ${chat.title}", title = "🚫 Banned (0)")
+                        else -> {
+                            val options =
+                                members.mapIndexed { idx, member ->
+                                    MenuOption(
+                                        idx + 1,
+                                        "⛔ ${member.name} (${MemberBanPolicy.bannedUntilLabel(member.bannedUntilDate)})",
+                                    ) {
+                                        showUnbanConfirmMenu(chat, member)
+                                    }
+                                }
+                            AsyncMenuResult.Loaded(options, title = "🚫 Banned (${members.size})")
+                        }
                     }
-                }
-            OptionsMenuDialog(activity, "🚫 Banned (${members.size})", options).show()
+                complete(result)
+            }
         }
     }
 

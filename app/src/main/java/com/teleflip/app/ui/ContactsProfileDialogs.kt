@@ -50,30 +50,44 @@ class ContactsProfileDialogs(
 ) {
     fun showContactsMenu() {
         commitInputEngines()
-        telegramManager.loadContacts { contacts ->
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "➕ Add New Contact") {
-                    showAddContactDialog()
-                },
-            )
-            contacts.forEachIndexed { idx, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
-                val statusIcon = if (contact.isOnline) "🟢" else "👤"
-                val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
-                val lastSeenSuffix =
-                    if (!contact.isOnline && contact.lastSeenMillis != null) {
-                        " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis, is24Hour = DateFormat.is24HourFormat(activity))}"
-                    } else {
-                        ""
-                    }
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "👥 Contacts",
+                    loadingLabel = "⏳ Loading contacts...",
+                    loadingSubtitle = "Fetching contacts from Telegram...",
+                ),
+        ) { complete ->
+            telegramManager.loadContacts { contacts ->
+                val options = mutableListOf<MenuOption>()
                 options.add(
-                    MenuOption(idx + 2, "$statusIcon $name$phoneSnippet$lastSeenSuffix") {
-                        showContactActionsMenu(contact, name)
+                    MenuOption(1, "➕ Add New Contact") {
+                        showAddContactDialog()
                     },
                 )
+                if (contacts.isEmpty()) {
+                    options.add(AsyncOptionsMenuController.nonInteractiveRow(2, "✓ No contacts yet"))
+                } else {
+                    contacts.forEachIndexed { idx, contact ->
+                        val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
+                        val statusIcon = if (contact.isOnline) "🟢" else "👤"
+                        val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
+                        val lastSeenSuffix =
+                            if (!contact.isOnline && contact.lastSeenMillis != null) {
+                                " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis, is24Hour = DateFormat.is24HourFormat(activity))}"
+                            } else {
+                                ""
+                            }
+                        options.add(
+                            MenuOption(idx + 2, "$statusIcon $name$phoneSnippet$lastSeenSuffix") {
+                                showContactActionsMenu(contact, name)
+                            },
+                        )
+                    }
+                }
+                complete(AsyncMenuResult.Loaded(options, title = "👥 Contacts (${contacts.size})"))
             }
-            OptionsMenuDialog(activity, "👥 Contacts (${contacts.size})", options).show()
         }
     }
 
@@ -353,47 +367,61 @@ class ContactsProfileDialogs(
 
     fun showActiveSessionsMenu() {
         commitInputEngines()
-        telegramManager.loadActiveSessionsWithTtl { result ->
-            val sessions = result.sessions
-            val ttlDays = result.inactiveSessionTtlDays
-            val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, "📷 Link Desktop Device") {
-                    startLinkDesktopDeviceFlow()
-                },
-            )
-            options.add(
-                MenuOption(2, "⏳ Auto-Terminate Inactive ($ttlLabel)") {
-                    showInactiveSessionTtlMenu(ttlDays)
-                },
-            )
-            options.add(
-                MenuOption(3, "🚫 Terminate All Other Sessions") {
-                    telegramManager.terminateAllOtherSessions { ok, err ->
-                        if (ok) {
-                            notify("All other sessions terminated", false)
-                            showActiveSessionsMenu()
-                        } else {
-                            notify("Error: ${err ?: "Failed"}", true)
-                        }
-                    }
-                },
-            )
-            sessions.forEachIndexed { idx, session ->
-                val currentBadge = if (session.isCurrent) " [This Device]" else ""
-                val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "📱 Active Sessions",
+                    loadingLabel = "⏳ Loading active sessions...",
+                    loadingSubtitle = "Fetching signed-in devices...",
+                ),
+        ) { complete ->
+            telegramManager.loadActiveSessionsWithTtl { result ->
+                val sessions = result.sessions
+                val ttlDays = result.inactiveSessionTtlDays
+                val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
+                val options = mutableListOf<MenuOption>()
                 options.add(
-                    MenuOption(idx + 4, "📱 $info") {
-                        if (session.isCurrent) {
-                            notify("Current device session cannot be removed", false)
-                        } else {
-                            confirmTerminateSession(session)
+                    MenuOption(1, "📷 Link Desktop Device") {
+                        startLinkDesktopDeviceFlow()
+                    },
+                )
+                options.add(
+                    MenuOption(2, "⏳ Auto-Terminate Inactive ($ttlLabel)") {
+                        showInactiveSessionTtlMenu(ttlDays)
+                    },
+                )
+                options.add(
+                    MenuOption(3, "🚫 Terminate All Other Sessions") {
+                        telegramManager.terminateAllOtherSessions { ok, err ->
+                            if (ok) {
+                                notify("All other sessions terminated", false)
+                                showActiveSessionsMenu()
+                            } else {
+                                notify("Error: ${err ?: "Failed"}", true)
+                            }
                         }
                     },
                 )
+                if (sessions.isEmpty()) {
+                    options.add(AsyncOptionsMenuController.nonInteractiveRow(4, "✓ No active sessions found"))
+                } else {
+                    sessions.forEachIndexed { idx, session ->
+                        val currentBadge = if (session.isCurrent) " [This Device]" else ""
+                        val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
+                        options.add(
+                            MenuOption(idx + 4, "📱 $info") {
+                                if (session.isCurrent) {
+                                    notify("Current device session cannot be removed", false)
+                                } else {
+                                    confirmTerminateSession(session)
+                                }
+                            },
+                        )
+                    }
+                }
+                complete(AsyncMenuResult.Loaded(options, title = "📱 Active Sessions (${sessions.size})"))
             }
-            OptionsMenuDialog(activity, "📱 Active Sessions (${sessions.size})", options).show()
         }
     }
 
