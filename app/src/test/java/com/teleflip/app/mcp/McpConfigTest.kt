@@ -84,6 +84,35 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsUserinfo() {
+        // Userinfo was silently dropped when the URL was rebuilt,
+        // so credentials typed into the address vanished and calls
+        // went out unauthenticated; reject instead of dropping.
+        assertNull(McpConfig.normalizeServerUrl("https://user:pass@example.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://user@example.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://@example.com"))
+        assertNull(McpConfig.normalizeServerUrl("http://user@localhost:8000"))
+    }
+
+    @Test
+    fun testNormalizeRejectsOutOfRangePort() {
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:0"))
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:65536"))
+        assertNull(McpConfig.normalizeServerUrl("https://example.com:99999"))
+        assertEquals("https://example.com:65535", McpConfig.normalizeServerUrl("https://example.com:65535"))
+        assertEquals("https://example.com:1", McpConfig.normalizeServerUrl("https://example.com:1"))
+    }
+
+    @Test
+    fun testNormalizeAllowsHttpOnLoopbackLiterals() {
+        assertEquals("http://127.0.0.1:8000", McpConfig.normalizeServerUrl("http://127.0.0.1:8000"))
+        assertEquals("http://127.0.0.2:8000", McpConfig.normalizeServerUrl("http://127.0.0.2:8000"))
+        assertEquals("http://[::1]:8000", McpConfig.normalizeServerUrl("http://[::1]:8000"))
+        assertEquals("https://[2001:db8::1]:8443/mcp", McpConfig.normalizeServerUrl("https://[2001:db8::1]:8443/mcp"))
+        assertNull(McpConfig.normalizeServerUrl("http://[2001:db8::1]:8000"))
+    }
+
+    @Test
     fun testIsConfiguredNeedsEnabledAndValidUrl() {
         assertTrue(McpConfig.isConfigured(McpConfig("example.com", "", true)))
         assertFalse(McpConfig.isConfigured(McpConfig("example.com", "", false)))

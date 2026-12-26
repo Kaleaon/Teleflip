@@ -23,8 +23,13 @@ data class McpConfig(
          * - blank → null
          * - no scheme → `https://` is prepended (never silently `http://`)
          * - `http://` is allowed only for a local host (`localhost`,
-         *   `10.0.0.0/8`, `192.168.0.0/16` as literal IPv4) — the
-         *   dev-server case
+         *   loopback, `10.0.0.0/8`, `192.168.0.0/16` as literals) —
+         *   the dev-server case
+         * - userinfo (`user:pass@`) → null: it would be silently
+         *   dropped when the URL is rebuilt, so credentials typed
+         *   into the address must not vanish unnoticed (the bearer
+         *   token has its own field)
+         * - a port outside 1..65535 → null (it could never connect)
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -34,12 +39,24 @@ data class McpConfig(
             val scheme = uri.scheme?.lowercase() ?: return null
             val host = uri.host?.lowercase() ?: return null
             if (host.isBlank()) return null
-            if (uri.rawQuery != null || uri.fragment != null) return null
+            if (hasRejectedParts(uri)) return null
             if (scheme == "http" && !isLocalHost(host)) return null
             val normalizedPath = normalizePath(uri.path ?: "") ?: return null
             val port = if (uri.port == -1) "" else ":${uri.port}"
-            return "$scheme://$host$port$normalizedPath"
+            // An IPv6 literal needs its brackets in a URL; some
+            // URI implementations hand the host back without them.
+            val displayHost = if (':' in host && !host.startsWith("[")) "[$host]" else host
+            return "$scheme://$displayHost$port$normalizedPath"
         }
+
+        // Userinfo would be dropped on rebuild, an out-of-range
+        // port could never connect, and the client owns the path
+        // so a query/fragment has nowhere to go.
+        private fun hasRejectedParts(uri: URI): Boolean =
+            uri.rawUserInfo != null ||
+                (uri.port != -1 && uri.port !in 1..65535) ||
+                uri.rawQuery != null ||
+                uri.fragment != null
 
         private fun parseServerUri(raw: String): URI? {
             val trimmed = raw.trim()
@@ -73,8 +90,12 @@ data class McpConfig(
         // plaintext HTTP to whoever registers that name.
         private fun isLocalHost(host: String): Boolean {
             if (host == "localhost") return true
+            // IPv6 loopback, bracketed or not depending on the
+            // URI implementation; expanded zero forms included.
+            val bare = host.removeSurrounding("[", "]")
+            if (bare == "::1" || bare == "0:0:0:0:0:0:0:1") return true
             val octets = parseIpv4Octets(host) ?: return false
-            return octets[0] == 10 || (octets[0] == 192 && octets[1] == 168)
+            return octets[0] == 127 || octets[0] == 10 || (octets[0] == 192 && octets[1] == 168)
         }
 
         private fun parseIpv4Octets(host: String): List<Int>? {
