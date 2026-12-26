@@ -4297,6 +4297,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_notification_scopes to "Open",
                 R.id.btn_sync_contacts to "Toggle",
                 R.id.btn_profile_photo to "Edit",
+                R.id.btn_my_qr_code to "Open",
                 R.id.btn_change_phone to "Change",
                 R.id.btn_accounts to "Open",
                 R.id.btn_chat_folders to "Open",

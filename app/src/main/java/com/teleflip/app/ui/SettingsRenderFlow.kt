@@ -157,6 +157,7 @@ class SettingsRenderFlow(
         val btnNotificationScopes = view.findViewById<Button>(R.id.btn_notification_scopes)
         val btnSyncContacts = view.findViewById<Button>(R.id.btn_sync_contacts)
         val btnProfilePhoto = view.findViewById<Button>(R.id.btn_profile_photo)
+        val btnMyQrCode = view.findViewById<Button>(R.id.btn_my_qr_code)
         val btnChangePhone = view.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = view.findViewById<Button>(R.id.btn_accounts)
         val btnChatFolders = view.findViewById<Button>(R.id.btn_chat_folders)
@@ -259,6 +260,7 @@ class SettingsRenderFlow(
 
         layoutProfileCard?.setOnClickListener { dialogsA.contactsProfileDialogs().showEditProfileMenu() }
         btnProfilePhoto?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfilePhotoMenu() }
+        btnMyQrCode?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfileQrDialog() }
         btnChangePhone?.setOnClickListener { dialogsA.contactsProfileDialogs().showChangePhoneFlow() }
 
         // Accounts (parity B12 slice 2): label names the active

@@ -98,6 +98,7 @@ class SettingsSoftkeyFocusTest {
                 viewsForIds(
                     activity,
                     R.id.btn_profile_photo,
+                    R.id.btn_my_qr_code,
                     R.id.btn_change_phone,
                     R.id.btn_accounts,
                     R.id.btn_chat_folders,

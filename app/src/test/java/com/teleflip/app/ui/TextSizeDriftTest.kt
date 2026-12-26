@@ -136,6 +136,9 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_qr_scanner.xml",
             "app/src/main/res/layout/dialog_chat_picker.xml",
             "app/src/main/res/layout/item_chat_picker_row.xml",
+            "app/src/main/res/layout/dialog_contacts.xml",
+            "app/src/main/res/layout/item_contact_row.xml",
+            "app/src/main/res/layout/dialog_profile_qr.xml",
         )
 
     /**
@@ -344,6 +347,19 @@ class TextSizeDriftTest {
                 listOf("@+id/tv_saved_hub_title" to minPrimarySp),
             "app/src/main/res/layout/item_saved_messages_hub.xml" to
                 listOf("@+id/tv_saved_hub_row_title" to minPrimarySp),
+            "app/src/main/res/layout/dialog_contacts.xml" to
+                listOf(
+                    "@+id/tv_contacts_title" to minPrimarySp,
+                    "@+id/btn_contacts_add" to minPrimarySp,
+                    "@+id/btn_contacts_my_qr" to minPrimarySp,
+                ),
+            "app/src/main/res/layout/item_contact_row.xml" to
+                listOf("@+id/tv_contact_name" to minPrimarySp),
+            "app/src/main/res/layout/dialog_profile_qr.xml" to
+                listOf(
+                    "@+id/tv_profile_qr_title" to minPrimarySp,
+                    "@+id/btn_profile_qr_edit_profile" to minPrimarySp,
+                ),
         )
 
     /** Resolve a repo-relative file from the usual runner directories. */
