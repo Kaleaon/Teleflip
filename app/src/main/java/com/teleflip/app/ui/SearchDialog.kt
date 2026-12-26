@@ -278,9 +278,13 @@ class SearchDialog(
         val focusTarget = keyRouter.captureTabSwitchFocusTarget(currentFocus)
         val effectiveTab = if (isChatScoped) SearchTab.MESSAGES else tab
         currentTab = effectiveTab
+        AccessibilitySemantics.applyTabContainer(layoutTabs, SearchTab.values().size)
         AccessibilitySemantics.applyTabSelection(tabChats, effectiveTab == SearchTab.CHATS)
         AccessibilitySemantics.applyTabSelection(tabContacts, effectiveTab == SearchTab.CONTACTS)
         AccessibilitySemantics.applyTabSelection(tabMessages, effectiveTab == SearchTab.MESSAGES)
+        AccessibilitySemantics.applyTabRole(tabChats, selected = effectiveTab == SearchTab.CHATS, index = 0)
+        AccessibilitySemantics.applyTabRole(tabContacts, selected = effectiveTab == SearchTab.CONTACTS, index = 1)
+        AccessibilitySemantics.applyTabRole(tabMessages, selected = effectiveTab == SearchTab.MESSAGES, index = 2)
 
         layoutFilters.visibility = if (effectiveTab == SearchTab.MESSAGES) View.VISIBLE else View.GONE
 
@@ -929,17 +933,26 @@ private fun updateSearchFilterChips(
     btnFilterSender: TextView,
 ) {
     btnFilterType.text = "Type: ${dialog.currentAttachmentFilter.chipLabel}"
-    btnFilterType.isSelected = dialog.currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL
-    btnFilterType.contentDescription = "Attachment filter: ${dialog.currentAttachmentFilter.spokenLabel}"
+    AccessibilitySemantics.applyFilterChipRole(
+        view = btnFilterType,
+        active = dialog.currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL,
+        label = "Attachment filter: ${dialog.currentAttachmentFilter.spokenLabel}",
+    )
 
     btnFilterDate.text = "Date: ${dialog.currentDateBounds.chipLabel}"
-    btnFilterDate.isSelected = dialog.currentDateBounds.isActive
-    btnFilterDate.contentDescription = "Date filter: ${dialog.currentDateBounds.spokenLabel}"
+    AccessibilitySemantics.applyFilterChipRole(
+        view = btnFilterDate,
+        active = dialog.currentDateBounds.isActive,
+        label = "Date filter: ${dialog.currentDateBounds.spokenLabel}",
+    )
 
     val senderLabel = dialog.currentSenderName?.takeIf { it.isNotBlank() } ?: "Any"
     btnFilterSender.text = "Sender: $senderLabel"
-    btnFilterSender.isSelected = dialog.currentSenderUserId != null
-    btnFilterSender.contentDescription = "Sender filter: $senderLabel"
+    AccessibilitySemantics.applyFilterChipRole(
+        view = btnFilterSender,
+        active = dialog.currentSenderUserId != null,
+        label = "Sender filter: $senderLabel",
+    )
 }
 
 private fun handleOpenMessageMatch(

@@ -58,6 +58,7 @@ class ContactsProfileDialogs(
                 context = activity,
                 allContacts = contacts,
                 timeoutMs = telegramManager.keypadTimeoutMs,
+                is24Hour = telegramManager.is24HourClock(),
                 onAddContact = { showAddContactDialog() },
                 onMyQrCode = { showProfileQrDialog() },
                 onContactSelected = { contact, displayName ->

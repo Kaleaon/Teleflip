@@ -129,7 +129,7 @@ class MediaViewerDialog(
         currentDownloadState = state
         downloadViews?.renderDownloadState(context, state)
         val controlButtons =
-            listOfNotNull(btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave) +
+            listOfNotNull(btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave, photoAnimationController?.btnAnimPlayPause) +
                 footerButtons
         setMediaButtonsEnabled(controlButtons, enabled = state.phase == ViewerDownloadPhase.IDLE)
         refreshSoftkeys()
@@ -153,6 +153,7 @@ class MediaViewerDialog(
     private var btnNext: Button? = null
     private var layoutFooterActions: View? = null
     private var footerButtons: List<Button> = emptyList()
+    private var photoAnimationController: MediaViewerAnimationController? = null
 
     /**
      * D-pad focus over the on-screen buttons; built in onCreate
@@ -174,6 +175,8 @@ class MediaViewerDialog(
     private val playbackSpeedSteps = listOf(1.0f, 1.25f, 1.5f, 2.0f)
     private val panStepPx = 48f
     private var isVideoPlaying = false
+    private val isActiveMediaPlaying: Boolean
+        get() = if (photoAnimationController?.isAnimated == true) photoAnimationController?.isPlaying == true else isVideoPlaying
 
     /**
      * A clip sent as a file is a DOCUMENT message; classify it
@@ -408,24 +411,24 @@ class MediaViewerDialog(
             button?.setOnClickListener { action() }
         }
 
-        captionController =
-            MediaViewerCaptionController.bindMediaViewer(
-                this,
-                { currentSurface.isVideo },
-                onCaptionStateChanged,
-                { if (::buttonFocus.isInitialized) buttonFocus.ensureValid() },
-                ::announce,
+        val ensureValidFocus: () -> Unit = { if (::buttonFocus.isInitialized) buttonFocus.ensureValid() }
+        photoAnimationController =
+            MediaViewerAnimationController.bindMediaViewer(
+                this, ivPhoto, tvZoomBadge, btnPlayPause, { currentSurface.isVideo }, { zoomLevel },
+                refreshSoftkeys, ensureValidFocus, ::announce,
             )
+        captionController =
+            MediaViewerCaptionController.bindMediaViewer(this, { currentSurface.isVideo }, onCaptionStateChanged, ensureValidFocus, ::announce)
         buttonFocus =
             mediaViewerButtonFocus(
                 rows =
                     listOf(
                         listOfNotNull(captionController?.videoCaptionButton, btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave),
-                        listOfNotNull(captionController?.photoCaptionButton) + footerButtons,
+                        listOfNotNull(captionController?.photoCaptionButton, photoAnimationController?.btnAnimPlayPause) + footerButtons,
                         listOfNotNull(btnPrev, btnNext),
                     ),
                 currentFocus = { currentFocus },
-                labelFor = { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) },
+                labelFor = { mediaViewerButtonLabel(it, isActiveMediaPlaying, formatSpeedLabel(playbackSpeed)) },
                 state =
                     MediaViewerFocusState(
                         isVideo = { currentSurface.isVideo },
@@ -462,6 +465,7 @@ class MediaViewerDialog(
         val currentMessage = message
         vvVideo?.stopPlayback()
         vvVideo?.visibility = View.GONE
+        photoAnimationController?.reset()
         ivPhoto?.clearCoilImage()
         ivPhoto?.visibility = View.GONE
         captionController?.bindCaption(formatViewerCaption(currentMessage))
@@ -535,6 +539,7 @@ class MediaViewerDialog(
                     ivPhoto?.visibility = View.VISIBLE
                     downloadViews?.hide()
                     applyPhotoTransform()
+                    photoAnimationController?.onPhotoDrawableLoaded()
                 },
                 onError = { _, _ ->
                     ivPhoto?.visibility = View.GONE
@@ -626,6 +631,7 @@ class MediaViewerDialog(
                     listener(
                         onSuccess = { _, _ ->
                             downloadViews?.showPlainStatus(context, "Showing preview; animation codec unavailable on this device.")
+                            photoAnimationController?.onPhotoDrawableLoaded()
                         },
                         onError = { _, _ ->
                             ivPhoto?.visibility = View.GONE
@@ -697,15 +703,19 @@ class MediaViewerDialog(
         ivPhoto?.scaleY = zoomLevel
         ivPhoto?.translationX = panX
         ivPhoto?.translationY = panY
-        tvZoomBadge?.text =
-            if (zoomLevel <= 1.0f && currentSurface.defaultBadge != null) {
-                currentSurface.defaultBadge
-            } else {
-                String.format(Locale.US, "%.1fx", zoomLevel)
-            }
-        val zoomDesc = ContentDescriptionFormatter.getZoomDescription(context, zoomLevel)
-        ivPhoto?.let { ViewCompat.setStateDescription(it, zoomDesc) }
-        tvZoomBadge?.let { ViewCompat.setStateDescription(it, zoomDesc) }
+        if (photoAnimationController?.isAnimated == true) {
+            photoAnimationController?.syncUiState(announceTransition = false)
+        } else {
+            tvZoomBadge?.text =
+                if (zoomLevel <= 1.0f && currentSurface.defaultBadge != null) {
+                    currentSurface.defaultBadge
+                } else {
+                    String.format(Locale.US, "%.1fx", zoomLevel)
+                }
+            val zoomDesc = ContentDescriptionFormatter.getZoomDescription(context, zoomLevel)
+            ivPhoto?.let { ViewCompat.setStateDescription(it, zoomDesc) }
+            tvZoomBadge?.let { ViewCompat.setStateDescription(it, zoomDesc) }
+        }
         updatePhotoControlsState()
     }
 
@@ -782,6 +792,10 @@ class MediaViewerDialog(
     }
 
     private fun toggleVideoPlayback() {
+        if (photoAnimationController?.isAnimated == true) {
+            photoAnimationController?.toggle()
+            return
+        }
         val vv = vvVideo ?: return
         if (vv.isPlaying) {
             pauseVideoPlayback()
@@ -889,6 +903,7 @@ class MediaViewerDialog(
             updatePhotoControlsState()
         }
         captionController?.updateCaptionButtonVisibility()
+        photoAnimationController?.updateButtonVisibility()
     }
 
     /**
@@ -948,6 +963,10 @@ class MediaViewerDialog(
     }
 
     private fun restartVideo() {
+        if (photoAnimationController?.isAnimated == true) {
+            photoAnimationController?.restart()
+            return
+        }
         clearVideoResumePosition()
         vvVideo?.seekTo(0)
         vvVideo?.start()
@@ -982,12 +1001,20 @@ class MediaViewerDialog(
         // so the center label names that button; in stage mode
         // Center zooms, as before.
         val focused = if (::buttonFocus.isInitialized && buttonFocus.buttonMode) buttonFocus.focusedButton() else null
+        val spec =
+            photoAnimationController?.resolvePhotoSoftkeys(onOptions, ::cycleZoomIn)
+                ?: PhotoSoftkeyActionSpec(
+                    leftLabel = if (onOptions != null) "Actions" else "Zoom",
+                    onLeft = onOptions ?: { cycleZoomIn() },
+                    stageCenterLabel = "Zoom",
+                    onStageCenter = { cycleZoomIn() },
+                )
         softkeyManager?.update(
-            left = if (onOptions != null) "Actions" else "Zoom",
-            center = focused?.let { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) } ?: "Zoom",
+            left = spec.leftLabel,
+            center = focused?.let { mediaViewerButtonLabel(it, isActiveMediaPlaying, formatSpeedLabel(playbackSpeed)) } ?: spec.stageCenterLabel,
             right = "Back",
-            onLeft = onOptions ?: { cycleZoomIn() },
-            onCenter = { if (focused != null) focused.performClick() else cycleZoomIn() },
+            onLeft = spec.onLeft,
+            onCenter = { if (focused != null) focused.performClick() else spec.onStageCenter() },
             onRight = { dismiss() },
         )
     }
@@ -1024,8 +1051,8 @@ class MediaViewerDialog(
         }
         val focused = if (::buttonFocus.isInitialized && buttonFocus.buttonMode) buttonFocus.focusedButton() else null
         val centerLabel =
-            focused?.let { mediaViewerButtonLabel(it, isVideoPlaying, formatSpeedLabel(playbackSpeed)) }
-                ?: if (isVideoPlaying) "Pause" else "Play"
+            focused?.let { mediaViewerButtonLabel(it, isActiveMediaPlaying, formatSpeedLabel(playbackSpeed)) }
+                ?: if (isActiveMediaPlaying) "Pause" else "Play"
         softkeyManager?.update(
             left = if (onOptions != null) "Actions" else "Restart",
             center = centerLabel,
@@ -1067,6 +1094,7 @@ class MediaViewerDialog(
         }
         mediaPlayer = null
         videoAudioController.abandonVideoAudioFocus()
+        photoAnimationController?.stop()
         ivPhoto?.clearCoilImage()
         dialogJob.cancelChildren()
         super.onStop()
