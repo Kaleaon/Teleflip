@@ -146,6 +146,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/item_chat_picker_row.xml",
             "app/src/main/res/layout/view_audio_mini_player.xml",
             "app/src/main/res/layout/item_emoji_grid.xml",
+            "app/src/main/res/layout/dialog_group_members.xml",
         )
 
     /**

@@ -655,13 +655,7 @@ class LoginRenderFlow(
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
 
-        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
-        btnEditPhone?.visibility = View.VISIBLE
-        btnEditPhone?.setOnClickListener {
-            if (!stateA.telegramManager().isAuthQueryInProgress) {
-                stateA.telegramManager().showPhoneNumberLogin()
-            }
-        }
+        bindEditPhoneButton(view)
     }
 
     private fun renderWaitEmailCodeState(
@@ -723,11 +717,16 @@ class LoginRenderFlow(
             }
         }
 
-        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
-        btnEditPhone?.visibility = View.VISIBLE
-        btnEditPhone?.setOnClickListener {
-            if (!stateA.telegramManager().isAuthQueryInProgress) {
-                stateA.telegramManager().showPhoneNumberLogin()
+        bindEditPhoneButton(view)
+    }
+
+    private fun bindEditPhoneButton(view: View) {
+        view.findViewById<Button>(R.id.btn_edit_phone)?.apply {
+            visibility = View.VISIBLE
+            setOnClickListener {
+                if (!stateA.telegramManager().isAuthQueryInProgress) {
+                    stateA.telegramManager().showPhoneNumberLogin()
+                }
             }
         }
     }
