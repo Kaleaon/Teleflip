@@ -315,10 +315,21 @@ class ProxySettingsDialog(
                         val lp = LinearLayout.LayoutParams(0, 36, 1f)
                         layoutParams = lp
                         setOnClickListener {
-                            telegramManager.deleteProxy(proxy.id) { _, _ ->
-                                refreshSavedProxiesList(focusRowIndex = index)
-                                onProxyChanged?.invoke()
-                            }
+                            showDestructiveConfirmation(
+                                context = context,
+                                title = "Delete Proxy?",
+                                message = "Delete saved proxy ${proxy.server}:${proxy.port}?",
+                                confirmLabel = "Delete Proxy",
+                                onConfirm = {
+                                    telegramManager.deleteProxy(proxy.id) { _, _ ->
+                                        refreshSavedProxiesList(focusRowIndex = index)
+                                        onProxyChanged?.invoke()
+                                    }
+                                },
+                                onCancel = {
+                                    requestFocus()
+                                },
+                            )
                         }
                     }
 

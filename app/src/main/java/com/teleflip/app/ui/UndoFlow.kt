@@ -11,6 +11,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.MessageModel
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -128,6 +129,16 @@ class UndoFlow(
         }
     }
 
+    fun deleteMessageWithUndo(msg: MessageModel) {
+        controller.schedule(
+            PendingUndoAction.DeleteMessage(
+                chatId = msg.chatId,
+                messageId = msg.id,
+            ),
+        )
+        host.refreshVisibleConversationMessages(msg.chatId)
+    }
+
     private fun executePendingUndoCommit(action: PendingUndoAction) {
         when (action) {
             is PendingUndoAction.DeleteChat -> {
@@ -158,6 +169,9 @@ class UndoFlow(
                     }
                 }
             }
+            is PendingUndoAction.DeleteMessage -> {
+                telegramManager.deleteMessage(action.chatId, action.messageId)
+            }
         }
     }
 
@@ -181,6 +195,13 @@ class UndoFlow(
             is PendingUndoAction.DeleteFolder -> {
                 host.refreshVisibleFolders()
                 val msg = "Deletion of folder ${action.folderTitle} cancelled"
+                host.showToast(msg)
+                val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
+                announceTarget.announceForAccessibility(msg)
+            }
+            is PendingUndoAction.DeleteMessage -> {
+                host.refreshVisibleConversationMessages(action.chatId)
+                val msg = "Message deletion cancelled"
                 host.showToast(msg)
                 val announceTarget = activity.findViewById<View>(R.id.layout_undo_banner) ?: views.mainContainer()
                 announceTarget.announceForAccessibility(msg)

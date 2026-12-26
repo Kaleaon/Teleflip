@@ -3425,6 +3425,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         showReactionPickerDialog(msg)
                     }
 
+                    override fun deleteMessageWithUndo(msg: MessageModel) {
+                        undoFlow.deleteMessageWithUndo(msg)
+                    }
+
                     override fun transcribeVoice(msg: MessageModel) {
                         handleTranscribeVoiceMessage(msg)
                     }

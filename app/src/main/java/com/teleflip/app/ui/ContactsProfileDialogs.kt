@@ -369,7 +369,15 @@ class ContactsProfileDialogs(
                 },
             )
             options.add(
-                MenuOption(3, "🚫 Terminate All Other Sessions") {
+                MenuOption(
+                    id = 3,
+                    title = "🚫 Terminate All Other Sessions",
+                    isDestructive = true,
+                    requiresConfirmation = true,
+                    confirmTitle = "Terminate All Other Sessions?",
+                    confirmMessage = "This logs out every other device signed into your account. Only this device will stay logged in.",
+                    confirmLabel = "Terminate All",
+                ) {
                     telegramManager.terminateAllOtherSessions { ok, err ->
                         if (ok) {
                             notify("All other sessions terminated", false)

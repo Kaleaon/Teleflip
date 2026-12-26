@@ -292,7 +292,15 @@ class GroupAdminDialogs(
         )
         if (info.hasPhoto) {
             options.add(
-                MenuOption(options.size + 1, "🗑️ Remove Photo") {
+                MenuOption(
+                    id = options.size + 1,
+                    title = "🗑️ Remove Photo",
+                    isDestructive = true,
+                    requiresConfirmation = true,
+                    confirmTitle = "Remove Group Photo?",
+                    confirmMessage = "Remove the photo for ${info.title}?",
+                    confirmLabel = "Remove Photo",
+                ) {
                     telegramManager.removeGroupPhoto(chat.id) { ok, err ->
                         if (ok) {
                             notify("Photo removed", false)
@@ -507,7 +515,15 @@ class GroupAdminDialogs(
                     },
                 )
                 options.add(
-                    MenuOption(options.size + 1, "🚫 Remove from ${chat.title}") {
+                    MenuOption(
+                        id = options.size + 1,
+                        title = "🚫 Remove from ${chat.title}",
+                        isDestructive = true,
+                        requiresConfirmation = true,
+                        confirmTitle = "Remove Member?",
+                        confirmMessage = "Remove ${member.name} from ${chat.title}?",
+                        confirmLabel = "Remove Member",
+                    ) {
                         telegramManager.removeChatMember(chat.id, member.userId) { success ->
                             notify(
                                 if (success) "Removed ${member.name}" else "Could not remove member",

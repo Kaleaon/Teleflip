@@ -169,6 +169,7 @@ class TelegramStateFlow(
     private var lastRenderedMessageTopicId: Long = 0L
     private var lastRenderedSavedFilter: SavedMessagesFilter = SavedMessagesFilter()
     private var lastRenderedHistoryHidden: Boolean = false
+    private var lastRenderedHiddenMessageId: Long? = null
     private var lastRenderedRawMessages: List<MessageModel>? = null
     private var lastRenderedMessageAdapter: MessageAdapter? = null
     private var lastAppliedSlowModeChatId: Long? = null
@@ -653,6 +654,7 @@ class TelegramStateFlow(
         chat: ChatModel,
         savedFilter: SavedMessagesFilter,
         historyHidden: Boolean,
+        hiddenMessageId: Long?,
         rawChatMessages: List<MessageModel>?,
         adapter: MessageAdapter?,
     ): Boolean {
@@ -660,6 +662,7 @@ class TelegramStateFlow(
         if (chat.activeTopicId != lastRenderedMessageTopicId) return false
         if (savedFilter != lastRenderedSavedFilter) return false
         if (historyHidden != lastRenderedHistoryHidden) return false
+        if (hiddenMessageId != lastRenderedHiddenMessageId) return false
         if (rawChatMessages !== lastRenderedRawMessages) return false
         return adapter === lastRenderedMessageAdapter
     }
@@ -669,6 +672,7 @@ class TelegramStateFlow(
         lastRenderedMessageTopicId = 0L
         lastRenderedSavedFilter = SavedMessagesFilter()
         lastRenderedHistoryHidden = false
+        lastRenderedHiddenMessageId = null
         lastRenderedRawMessages = null
         lastRenderedMessageAdapter = null
     }
@@ -676,13 +680,20 @@ class TelegramStateFlow(
     private fun visibleMessagesForChat(
         chat: ChatModel,
         historyHidden: Boolean,
+        hiddenMessageId: Long?,
         rawChatMessages: List<MessageModel>?,
     ): List<MessageModel> {
         val rawList = if (historyHidden) emptyList() else rawChatMessages ?: emptyList()
-        return if (chat.isForum && chat.activeTopicId != 0L) {
-            rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
+        val topicList =
+            if (chat.isForum && chat.activeTopicId != 0L) {
+                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
+            } else {
+                rawList
+            }
+        return if (hiddenMessageId != null) {
+            topicList.filterNot { it.id == hiddenMessageId }
         } else {
-            rawList
+            topicList
         }
     }
 
@@ -704,21 +715,24 @@ class TelegramStateFlow(
             resetRenderedMessageTracking()
             return
         }
-        val historyHidden = siblings.pendingUndoController().isHistoryHidden(chat.id)
+        val undoController = siblings.pendingUndoController()
+        val historyHidden = undoController.isHistoryHidden(chat.id)
+        val hiddenMessageId = undoController.hiddenMessageIdForChat(chat.id)
         val (savedFilter, rawChatMessages) = resolveSavedFilterAndMessages(chat, map)
         val adapter = stateC.messageAdapter()
-        if (isUnchangedConversationMessages(chat, savedFilter, historyHidden, rawChatMessages, adapter)) {
+        if (isUnchangedConversationMessages(chat, savedFilter, historyHidden, hiddenMessageId, rawChatMessages, adapter)) {
             return
         }
         lastRenderedMessageChatId = chat.id
         lastRenderedMessageTopicId = chat.activeTopicId
         lastRenderedSavedFilter = savedFilter
         lastRenderedHistoryHidden = historyHidden
+        lastRenderedHiddenMessageId = hiddenMessageId
         lastRenderedRawMessages = rawChatMessages
         lastRenderedMessageAdapter = adapter
 
-        actionsC.stopVoiceIfExpired(if (historyHidden) emptyList() else rawChatMessages ?: emptyList())
-        val list = visibleMessagesForChat(chat, historyHidden, rawChatMessages)
+        val list = visibleMessagesForChat(chat, historyHidden, hiddenMessageId, rawChatMessages)
+        actionsC.stopVoiceIfExpired(list)
         val rv = stateC.rvMessages()
         val lm = rv?.layoutManager as? LinearLayoutManager
         val previousCount = adapter?.itemCount ?: 0
@@ -754,9 +768,11 @@ class TelegramStateFlow(
     private fun updateActiveConversationLoadStateUi() {
         val chat = stateB.activeChat() ?: return
         if (stateA.currentScreen() != Screen.CONVERSATION) return
-        val historyHidden = siblings.pendingUndoController().isHistoryHidden(chat.id)
+        val undoController = siblings.pendingUndoController()
+        val historyHidden = undoController.isHistoryHidden(chat.id)
+        val hiddenMessageId = undoController.hiddenMessageIdForChat(chat.id)
         val (_, rawChatMessages) = resolveSavedFilterAndMessages(chat, stateA.telegramManager().messages.value)
-        val visible = visibleMessagesForChat(chat, historyHidden, rawChatMessages)
+        val visible = visibleMessagesForChat(chat, historyHidden, hiddenMessageId, rawChatMessages)
         updateConversationLoadStateUi(chat, visible)
     }
 
@@ -842,13 +858,11 @@ class TelegramStateFlow(
                 if (targetTop != null && newPos != anchorOldPos) {
                     lm?.scrollToPositionWithOffset(newPos, targetTop)
                 }
-                rv?.post {
-                    val vh = rv.findViewHolderForAdapterPosition(newPos)
-                    if (vh != null && !vh.itemView.hasFocus() && stateC.etComposeInput()?.hasFocus() != true) {
-                        vh.itemView.requestFocus()
-                    }
-                    actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
-                }
+                requestFocusOnMessagePosition(rv, newPos, chat)
+            } else if (list.isNotEmpty() && anchorOldPos >= 0) {
+                val fallbackPos = anchorOldPos.coerceIn(0, list.lastIndex)
+                rv?.scrollToPosition(fallbackPos)
+                requestFocusOnMessagePosition(rv, fallbackPos, chat)
             }
         } else if (!stateC.initialConversationScrollDone() && list.isNotEmpty()) {
             rv?.scrollToPosition(list.size - 1)
@@ -869,6 +883,20 @@ class TelegramStateFlow(
             } else {
                 actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
             }
+        }
+    }
+
+    private fun requestFocusOnMessagePosition(
+        rv: RecyclerView?,
+        position: Int,
+        chat: ChatModel,
+    ) {
+        rv?.post {
+            val vh = rv.findViewHolderForAdapterPosition(position)
+            if (vh != null && !vh.itemView.hasFocus() && stateC.etComposeInput()?.hasFocus() != true) {
+                vh.itemView.requestFocus()
+            }
+            actionsC.updateJumpToBottomButton(stateB.activeChat() ?: chat)
         }
     }
 
