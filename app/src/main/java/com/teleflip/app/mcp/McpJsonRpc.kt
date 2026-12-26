@@ -185,13 +185,18 @@ object McpJsonRpc {
     /**
      * Parse one JSON-RPC response object. Fails closed (throws
      * [McpProtocolException]) on a missing id, a reply that is neither a
-     * result nor an error, or a result that is not an object.
+     * result nor an error, a reply carrying both (JSON-RPC 2.0 section 5
+     * forbids it; the error must not silently win over a result), or a
+     * result that is not an object.
      */
     fun parseResponse(json: String): McpResponse {
         val parsed = JsonParser(json).parse()
         val obj = parsed as? JsonValue.JsonObject ?: throw McpProtocolException("Server reply is not an object")
         val id = obj.entries["id"] ?: throw McpProtocolException("Server reply has no id")
         if (id is JsonValue.JsonNull) throw McpProtocolException("Server reply has no id")
+        if (obj.entries.containsKey("result") && obj.entries.containsKey("error")) {
+            throw McpProtocolException("Server reply has both result and error")
+        }
         val error = obj.entries["error"]
         if (error != null) {
             val errorObj = error as? JsonValue.JsonObject ?: throw McpProtocolException("Server error is not an object")

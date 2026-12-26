@@ -94,6 +94,24 @@ class McpJsonRpcTest {
         val error = parsed as McpResponse.Error
         assertEquals(-32601, error.code)
         assertEquals("Method not found", error.message)
+        // A reply carrying both result and error is malformed
+        // (JSON-RPC 2.0 section 5); neither side may silently win,
+        // including when one side is null.
+        val both =
+            listOf(
+                """{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"x"},"result":{}}""",
+                """{"jsonrpc":"2.0","id":1,"result":{},"error":null}""",
+                """{"jsonrpc":"2.0","id":1,"result":null,"error":{"code":-32601,"message":"x"}}""",
+            )
+        for (body in both) {
+            try {
+                McpJsonRpc.parseResponse(body)
+                throw AssertionError("accepted result+error reply: $body")
+            } catch (expected: McpProtocolException) {
+                // Both result and error present is rejected.
+            }
+        }
     }
 
     @Test(expected = McpProtocolException::class)
