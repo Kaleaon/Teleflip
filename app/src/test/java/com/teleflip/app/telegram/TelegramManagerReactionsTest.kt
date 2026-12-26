@@ -187,4 +187,79 @@ class TelegramManagerReactionsTest {
         assertEquals(8, result!!.options.size)
         assertFalse(result!!.options.isEmpty())
     }
+
+    @Test
+    fun updateDefaultReactionTypeSyncsEmojiAndFallsBackForCustomOrEmpty() {
+        assertEquals("👍", manager.defaultReactionEmoji.value)
+
+        manager.onResult(TdApi.UpdateDefaultReactionType(TdApi.ReactionTypeEmoji("❤️")))
+        assertEquals("❤️", manager.defaultReactionEmoji.value)
+
+        manager.onResult(TdApi.UpdateDefaultReactionType(TdApi.ReactionTypeCustomEmoji(12345L)))
+        assertEquals("👍", manager.defaultReactionEmoji.value)
+
+        manager.onResult(TdApi.UpdateDefaultReactionType(TdApi.ReactionTypeEmoji("🔥")))
+        assertEquals("🔥", manager.defaultReactionEmoji.value)
+
+        manager.onResult(TdApi.UpdateDefaultReactionType(TdApi.ReactionTypeEmoji("")))
+        assertEquals("👍", manager.defaultReactionEmoji.value)
+    }
+
+    @Test
+    fun setDefaultReactionTypeDispatchesTdApiAndRevertsOnError() {
+        val mockClient = Mockito.mock(Client::class.java)
+        var capturedFunction: TdApi.Function<*>? = null
+        var capturedHandler: Client.ResultHandler? = null
+        Mockito.doAnswer { invocation ->
+            capturedFunction = invocation.getArgument(0)
+            capturedHandler = invocation.getArgument(1)
+            null
+        }.`when`(mockClient).send(anyKotlin<TdApi.Function<*>>(), anyKotlin<Client.ResultHandler>())
+
+        manager.setTdClientForTesting(mockClient)
+
+        var callbackOk: Boolean? = null
+        var callbackErr: String? = null
+        manager.setDefaultReactionType("🔥") { ok, err ->
+            callbackOk = ok
+            callbackErr = err
+        }
+
+        assertTrue("Should dispatch SetDefaultReactionType", capturedFunction is TdApi.SetDefaultReactionType)
+        val sentType = (capturedFunction as TdApi.SetDefaultReactionType).reactionType as? TdApi.ReactionTypeEmoji
+        assertEquals("🔥", sentType?.emoji)
+        assertEquals("🔥", manager.defaultReactionEmoji.value)
+
+        capturedHandler?.onResult(TdApi.Error(400, "REACTION_INVALID"))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("👍", manager.defaultReactionEmoji.value)
+        assertEquals(false, callbackOk)
+        assertEquals("REACTION_INVALID", callbackErr)
+    }
+
+    @Test
+    fun setDefaultReactionTypeCommitsOnTdApiOk() {
+        val mockClient = Mockito.mock(Client::class.java)
+        var capturedHandler: Client.ResultHandler? = null
+        Mockito.doAnswer { invocation ->
+            capturedHandler = invocation.getArgument(1)
+            null
+        }.`when`(mockClient).send(anyKotlin<TdApi.Function<*>>(), anyKotlin<Client.ResultHandler>())
+
+        manager.setTdClientForTesting(mockClient)
+
+        var callbackOk: Boolean? = null
+        manager.setDefaultReactionType("🎉") { ok, _ ->
+            callbackOk = ok
+        }
+
+        assertEquals("🎉", manager.defaultReactionEmoji.value)
+
+        capturedHandler?.onResult(TdApi.Ok())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("🎉", manager.defaultReactionEmoji.value)
+        assertEquals(true, callbackOk)
+    }
 }

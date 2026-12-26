@@ -91,7 +91,7 @@ object KeypadReference {
                             "Key 0",
                             "Jump to Bottom (when scrolled up and not typing) or insert space in compose",
                         ),
-                        Row("Key *", "Symbols & Emoji picker in compose"),
+                        Row("Key *", "Symbols & Emoji picker in compose, or quick reaction on focused message"),
                         Row("Key #", "Toggle Case Mode (Abc/abc/ABC/123) in compose"),
                         Row("Call / Green Button", "Start Call / Voice Recording"),
                         Row("End Call", null),
