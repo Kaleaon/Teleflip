@@ -5,6 +5,8 @@ import com.teleflip.app.model.ChatFolderPosition
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PinnedBannerPolicy
+import com.teleflip.app.model.PinnedMessagePreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,7 @@ class PinFlow(
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
     private val mutateChat: (Long, Boolean, (ChatModel) -> ChatModel) -> Boolean,
     private val reportOperationError: (String) -> Unit,
+    private val pinnedPreviewCache: PinnedPreviewCache? = null,
 ) {
     private fun ChatListTarget.toTdApiChatList(): TdApi.ChatList =
         when (this) {
@@ -354,7 +357,9 @@ class PinFlow(
         onResult: ((Boolean) -> Unit)? = null,
     ) {
         val newPinned = !currentPinned
+        val previousPreview = pinnedPreviewCache?.get(chatId, messageId)
         updateLocalPinnedState(chatId, messageId, newPinned)
+        syncSinglePinnedPreview(chatId, messageId, newPinned, previousPreview = null)
 
         val client = tdClient()
         if (client == null) {
@@ -375,6 +380,7 @@ class PinFlow(
         client.send(request) { result ->
             if (result is TdApi.Ok) {
                 updateLocalPinnedState(chatId, messageId, newPinned)
+                syncSinglePinnedPreview(chatId, messageId, newPinned, previousPreview = null)
             } else if (result is TdApi.Error) {
                 reportOperationError(result.message)
                 // The server refused the pin change: roll the optimistic
@@ -382,6 +388,7 @@ class PinFlow(
                 // server does not have (same rule toggleChatPin
                 // already applies to chat pins).
                 updateLocalPinnedState(chatId, messageId, currentPinned)
+                syncSinglePinnedPreview(chatId, messageId, currentPinned, previousPreview = previousPreview)
             }
             if (onResult != null) {
                 try {
@@ -390,6 +397,107 @@ class PinFlow(
                     onResult.invoke(if (result is TdApi.Ok) newPinned else currentPinned)
                 }
             }
+        }
+    }
+
+    fun unpinAllMessages(
+        chatId: Long,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        val previousChatPinnedIds = synchronized(chatMap) { chatMap[chatId]?.getEffectivePinnedMessageIds().orEmpty() }
+        val previousChatPinnedSingleId = synchronized(chatMap) { chatMap[chatId]?.pinnedMessageId ?: 0L }
+        val previousLoadedPinnedIds =
+            messages.value[chatId]
+                .orEmpty()
+                .filter { it.isPinned }
+                .map { it.id }
+                .toSet()
+        val previousPreviews = pinnedPreviewCache?.getAllForChat(chatId).orEmpty()
+
+        clearLocalPinnedMessages(chatId)
+        pinnedPreviewCache?.clearChat(chatId)
+
+        val client = tdClient()
+        if (client == null) {
+            dispatchSetPinnedResult(onResult, success = true, errorMessage = null)
+            return
+        }
+
+        val request = TdApi.UnpinAllChatMessages(chatId)
+        client.send(request) { result ->
+            if (result is TdApi.Error) {
+                reportOperationError(result.message)
+                restoreLocalPinnedMessages(
+                    chatId = chatId,
+                    previousPinnedIds = previousChatPinnedIds,
+                    previousPinnedSingleId = previousChatPinnedSingleId,
+                    previousLoadedPinnedIds = previousLoadedPinnedIds,
+                )
+                pinnedPreviewCache?.restoreChat(chatId, previousPreviews)
+                dispatchSetPinnedResult(onResult, success = false, errorMessage = result.message)
+            } else {
+                dispatchSetPinnedResult(onResult, success = true, errorMessage = null)
+            }
+        }
+    }
+
+    private fun syncSinglePinnedPreview(
+        chatId: Long,
+        messageId: Long,
+        isPinned: Boolean,
+        previousPreview: PinnedMessagePreview?,
+    ) {
+        val cache = pinnedPreviewCache ?: return
+        if (isPinned) {
+            val loaded = messages.value[chatId]?.find { it.id == messageId }
+            val preview = loaded?.let { PinnedBannerPolicy.previewFromMessage(it) } ?: previousPreview
+            if (preview != null) {
+                cache.put(chatId, preview)
+            }
+        } else {
+            cache.remove(chatId, messageId)
+        }
+    }
+
+    private fun clearLocalPinnedMessages(chatId: Long) {
+        messages.update { current ->
+            val chatMsgs = current[chatId] ?: return@update current
+            if (chatMsgs.none { it.isPinned }) {
+                current
+            } else {
+                current + (chatId to chatMsgs.map { if (it.isPinned) it.copy(isPinned = false) else it })
+            }
+        }
+        mutateChat(chatId, false) { existing ->
+            existing.copy(
+                pinnedMessageId = 0L,
+                pinnedMessageIds = emptyList(),
+            )
+        }
+    }
+
+    private fun restoreLocalPinnedMessages(
+        chatId: Long,
+        previousPinnedIds: List<Long>,
+        previousPinnedSingleId: Long,
+        previousLoadedPinnedIds: Set<Long>,
+    ) {
+        if (previousLoadedPinnedIds.isNotEmpty()) {
+            messages.update { current ->
+                val chatMsgs = current[chatId] ?: return@update current
+                current + (
+                    chatId to
+                        chatMsgs.map { msg ->
+                            if (msg.id in previousLoadedPinnedIds) msg.copy(isPinned = true) else msg
+                        }
+                )
+            }
+        }
+        mutateChat(chatId, false) { existing ->
+            existing.copy(
+                pinnedMessageId = previousPinnedSingleId,
+                pinnedMessageIds = previousPinnedIds,
+            )
         }
     }
 }
