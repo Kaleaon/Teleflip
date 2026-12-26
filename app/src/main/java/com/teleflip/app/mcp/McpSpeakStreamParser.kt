@@ -490,8 +490,11 @@ private class SpeakEnvelopeParser(
         // non-string message followed by a valid one read as a
         // clean RPC error, and two codes silently picked the
         // second. The guard fires before the repeated member's
-        // value is read. Unknown members (data included) stay
-        // tolerated once, as in parseResponse.
+        // value is read. Only code/message/data belong in an
+        // error object (JSON-RPC 2.0 section 5.1), as in
+        // parseResponse: an unknown member was skipped unread
+        // and the frame read as a clean RPC error. The data
+        // member stays tolerated once.
         val seenMembers = mutableSetOf<String>()
         forEachObjectEntry { key, identity ->
             if (!seenMembers.add(identity)) {
@@ -500,7 +503,8 @@ private class SpeakEnvelopeParser(
             when (key) {
                 "code" -> code = readNumberRaw().toIntOrNull()
                 "message" -> message = readOptionalString(2)
-                else -> skipValue(2)
+                "data" -> skipValue(2)
+                else -> throw EnvelopeProtocolException("Server error has an unknown member")
             }
         }
         val finalCode = code ?: throw EnvelopeProtocolException("Server error has no code")

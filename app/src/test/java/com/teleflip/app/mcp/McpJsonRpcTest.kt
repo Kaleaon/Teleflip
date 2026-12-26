@@ -185,6 +185,7 @@ class McpJsonRpcTest {
                 // Both result and error present is rejected.
             }
         }
+        assertUnknownErrorMembersRejected()
     }
 
     @Test(expected = McpProtocolException::class)
@@ -668,7 +669,7 @@ class McpJsonRpcTest {
         // An SSE frame that is not this protocol's response (bad
         // id, bad version, unknown member, both error+result, or
         // a repeated id) is skipped for the next data frame,
-        // streaming nothing; error-object members stay tolerated.
+        // streaming nothing; the error data member stays tolerated.
         val sseBadFirstFrames = speakBadSseFirstFrames()
         val sseGoodFrame =
             "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":" +
@@ -809,6 +810,15 @@ private fun speakBadEnvelopeBodies(): List<String> {
             """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\u+041"}}""",
             """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\uＡ041"}}""",
             """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"\u٠41"}}""",
+            // An unknown member inside the error object is
+            // not an error: only code/message/data belong
+            // there (JSON-RPC 2.0 section 5.1), but the
+            // envelope skipped any other member unread and
+            // read the frame as a clean RPC error where
+            // parseResponse rejects it.
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","extra":1}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"extra":1,"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","mesage":"y"}}""",
         )
     return bodies
 }
@@ -877,6 +887,7 @@ private fun speakBadSseFirstFrames(): List<String> =
         "{\"jsonrpc\":\"2.0\",\"id\":1.5,\"error\":{\"code\":-1,\"message\":\"old\"}}",
         "{\"jsonrpc\":\"2.0\",\"id\":\"" + "i".repeat(129) + "\",\"error\":{\"code\":-1,\"message\":\"old\"}}",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"\\uD800\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\",\"extra\":1}}",
     )
 
 // A mime_type past the streaming parser's small-string cap reads
@@ -949,14 +960,14 @@ private fun assertSpeakLongMemberNamesAndMime() {
     val prefix = "x".repeat(1024)
     val distinct =
         """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found",""" +
-            """"${prefix}a":1,"${prefix}b":2,"data":{"${prefix}a":1,"${prefix}b":2}}}"""
+            """"data":{"${prefix}a":1,"${prefix}b":2}}}"""
     assertEquals(
         SpeakStreamResponse.RpcError(-32601, "Method not found"),
         parseSpeakStreamResponse(ByteArrayInputStream(distinct.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
     )
     val repeated =
         """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found",""" +
-            """"${prefix}a":1,"${prefix}a":2}}"""
+            """"data":{"${prefix}a":1,"${prefix}a":2}}}"""
     assertEquals(
         SpeakStreamResponse.UnreadableReply,
         parseSpeakStreamResponse(ByteArrayInputStream(repeated.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
@@ -1145,5 +1156,32 @@ private fun assertStrictNumberForms() {
         val parsed = McpJsonRpc.parseResponse("""{"jsonrpc":"2.0","id":1,"result":{"n":$valid}}""")
         val result = (parsed as McpResponse.Success).result as JsonValue.JsonObject
         assertEquals(JsonValue.JsonNumber(valid), result.entries["n"])
+    }
+}
+
+// Only code/message/data belong in an error object (JSON-RPC
+// 2.0 section 5.1); any other member is rejected, mirroring
+// the unknown top-level member guard. The data member itself
+// stays tolerated. Top-level for detekt LargeClass headroom.
+private fun assertUnknownErrorMembersRejected() {
+    val withData =
+        McpJsonRpc.parseResponse(
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","data":{"a":1}}}""",
+        )
+    assertEquals(-32601, (withData as McpResponse.Error).code)
+    val unknownErrorMembers =
+        listOf(
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","extra":1}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"extra":1,"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","mesage":"y"}}""",
+            """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","result":{}}}""",
+        )
+    for (body in unknownErrorMembers) {
+        try {
+            McpJsonRpc.parseResponse(body)
+            throw AssertionError("accepted unknown error-member reply: $body")
+        } catch (expected: McpProtocolException) {
+            // Unknown error-object member is rejected.
+        }
     }
 }

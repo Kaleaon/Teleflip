@@ -221,6 +221,14 @@ object McpJsonRpc {
         val error = obj.entries["error"]
         if (error != null) {
             val errorObj = error as? JsonValue.JsonObject ?: throw McpProtocolException("Server error is not an object")
+            // Only code/message/data belong in an error object
+            // (JSON-RPC 2.0 section 5.1), mirroring the unknown
+            // top-level member guard: a typo'd "mesage" beside a
+            // valid message, or a stray relay field, is not this
+            // protocol. The data member stays tolerated.
+            if (errorObj.entries.keys.any { it !in ERROR_MEMBERS }) {
+                throw McpProtocolException("Server error has an unknown member")
+            }
             val code =
                 (errorObj.entries["code"] as? JsonValue.JsonNumber)?.raw?.toIntOrNull()
                     ?: throw McpProtocolException("Server error has no code")
@@ -316,6 +324,8 @@ object McpJsonRpc {
  * under detekt's function-count threshold.
  */
 private val RESPONSE_MEMBERS = setOf("jsonrpc", "id", "result", "error")
+
+private val ERROR_MEMBERS = setOf("code", "message", "data")
 
 private fun requireResponseMembers(obj: JsonValue.JsonObject) {
     if (obj.entries.containsKey("method") || obj.entries.containsKey("params")) {
