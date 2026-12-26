@@ -142,16 +142,12 @@ class ProxySettingsDialog(
             selectedType = type
             val isSocks5 = type == ProxyType.SOCKS5
             if (isSocks5) {
-                btnSocks5?.setBackgroundResource(R.drawable.bg_button_selector)
-                btnMtproto?.setBackgroundResource(R.drawable.bg_item_selector)
                 layoutSocks5?.visibility = View.VISIBLE
                 layoutMtproto?.visibility = View.GONE
                 livPort?.nextFocusDownId = R.id.liv_proxy_username
                 etPort?.nextFocusDownId = R.id.liv_proxy_username
                 btnSaveEnable?.nextFocusUpId = R.id.liv_proxy_password
             } else {
-                btnSocks5?.setBackgroundResource(R.drawable.bg_item_selector)
-                btnMtproto?.setBackgroundResource(R.drawable.bg_button_selector)
                 layoutSocks5?.visibility = View.GONE
                 layoutMtproto?.visibility = View.VISIBLE
                 livPort?.nextFocusDownId = R.id.liv_proxy_secret

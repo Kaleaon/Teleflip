@@ -1,5 +1,6 @@
 package com.teleflip.app.accessibility
 
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
@@ -7,6 +8,8 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.RadioButton
 import android.widget.Switch
+import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.AppCompatButton
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
@@ -26,6 +29,7 @@ import com.teleflip.app.report.AdbReporter
  */
 object AccessibilitySemantics {
     private const val TAG = "AccessibilitySemantics"
+    private const val RADIO_CHECK_PADDING_DP = 4
 
     enum class ToggleRole(val className: String) {
         CHECK_BOX(CheckBox::class.java.name),
@@ -123,6 +127,15 @@ object AccessibilitySemantics {
         setStateDescriptionSafe(view, resolvedState)
     }
 
+    fun applyTabSelection(
+        view: TextView?,
+        selected: Boolean,
+    ) {
+        view ?: return
+        view.isSelected = selected
+        view.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+    }
+
     fun applyRadioOption(
         view: View?,
         selected: Boolean,
@@ -139,6 +152,26 @@ object AccessibilitySemantics {
             selected = selected,
         )
         view.isSelected = selected
+        if (view is TextView) {
+            view.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            val checkDrawable =
+                if (selected) {
+                    AppCompatResources.getDrawable(view.context, R.drawable.ic_selected_check)
+                } else {
+                    null
+                }
+            val existing = view.compoundDrawablesRelative
+            view.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                checkDrawable,
+                existing[1],
+                existing[2],
+                existing[3],
+            )
+            if (selected) {
+                view.compoundDrawablePadding =
+                    (RADIO_CHECK_PADDING_DP * view.resources.displayMetrics.density).toInt()
+            }
+        }
         if (label != null) {
             view.contentDescription = label
         }
