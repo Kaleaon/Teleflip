@@ -342,6 +342,7 @@ class McpJsonRpcTest {
         assertEquals("en", parsed.language)
         assertFalse(parsed.isError)
         assertNull(parsed.errorText)
+        assertInnerBomToolText()
     }
 
     @Test
@@ -1404,4 +1405,41 @@ private fun assertBomSpeakStreamFraming(
         assertEquals(SpeakStreamResponse.Audio("audio/wav", 0.5), bomResponse)
         assertArrayEquals(raw, bomOut.toByteArray())
     }
+    // The same framing inside the tool text: a BOM ahead of
+    // the inner speech JSON read as a protocol error here
+    // and as literal JSON / no audio in the buffered parsers.
+    val b64 = Base64.getEncoder().encodeToString(raw)
+    val innerText = McpJsonRpc.jsonEscape("\uFEFF{\"audio_base64\":\"$b64\",\"mime_type\":\"audio/wav\"}")
+    val body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"$innerText"}]}}"""
+    val out = ByteArrayOutputStream()
+    val response = parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out)
+    assertEquals(SpeakStreamResponse.Audio("audio/wav", null), response)
+    assertArrayEquals(raw, out.toByteArray())
+}
+
+// A BOM ahead of the inner tool-text JSON (the framing
+// slice 773 strips from the reply itself) hid the object:
+// transcript/translate/summarize/describe fell back to
+// showing the literal JSON as bare text, and speak failed
+// as not JSON. Top-level for detekt LargeClass headroom.
+private fun assertInnerBomToolText() {
+    val bom = "\uFEFF"
+    assertEquals(
+        "hello",
+        McpJsonRpc.parseToolsCallResult(speakResult("$bom{\"transcript\":\"hello\"}", isError = false)).transcript,
+    )
+    assertEquals(
+        "hola",
+        parseTranslateResult(speakResult("$bom{\"translation\":\"hola\"}", isError = false)).translation,
+    )
+    assertEquals(
+        "short",
+        parseSummarizeResult(speakResult("$bom{\"summary\":\"short\"}", isError = false)).summary,
+    )
+    assertEquals(
+        "a house",
+        parseDescribeResult(speakResult("$bom{\"description\":\"a house\"}", isError = false)).description,
+    )
+    val audio = McpJsonRpc.parseSpeakResult(speakResult("$bom{\"audio_base64\":\"QUJD\"}", isError = false))
+    assertArrayEquals(byteArrayOf(0x41, 0x42, 0x43), audio.audioBytes)
 }

@@ -575,6 +575,20 @@ private fun extractToolText(result: JsonValue.JsonObject): String {
         ?: throw McpProtocolException("Tool result text block has no text")
 }
 
+// Inner tool-text JSON, or null when the text is not JSON
+// (the bare-text leniency). One leading BOM is stripped,
+// as in parseResponse: ahead of the inner object it hid
+// the JSON, so transcript/translate/summarize/describe
+// showed the literal JSON as bare text and speak failed
+// as not JSON. A BOM anywhere else stays malformed, and
+// bare text itself is returned to callers untouched.
+private fun parseInnerToolText(text: String): JsonValue? =
+    try {
+        JsonParser(text.trimStart { it in " \t\r\n" }.removePrefix("\uFEFF")).parse()
+    } catch (ignored: McpProtocolException) {
+        null
+    }
+
 /**
  * Parse the text of a `transcribe_audio` result into [SttResult].
  * A JSON `{"transcript", "language"}` wins; otherwise the bare
@@ -587,12 +601,7 @@ private fun extractToolText(result: JsonValue.JsonObject): String {
  * text stays bare (plausible spoken words).
  */
 private fun parseTranscriptText(text: String): SttResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
+    val parsed = parseInnerToolText(text)
     val obj = parsed as? JsonValue.JsonObject
     if (obj != null) {
         val transcript =
@@ -613,12 +622,7 @@ private fun parseTranscriptText(text: String): SttResult {
  * present-but-blank `source_language` reads as null.
  */
 private fun parseTranslateText(text: String): TranslationResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
+    val parsed = parseInnerToolText(text)
     val obj = parsed as? JsonValue.JsonObject
     if (obj != null) {
         val translation =
@@ -640,12 +644,7 @@ private fun parseTranslateText(text: String): TranslationResult {
  * summary is not a summary.
  */
 private fun parseSummarizeText(text: String): SummaryResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
+    val parsed = parseInnerToolText(text)
     val obj = parsed as? JsonValue.JsonObject
     if (obj != null) {
         val summary =
@@ -666,12 +665,7 @@ private fun parseSummarizeText(text: String): SummaryResult {
  * description — an empty description is not a description.
  */
 private fun parseDescribeText(text: String): VisionResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
+    val parsed = parseInnerToolText(text)
     val obj = parsed as? JsonValue.JsonObject
     if (obj != null) {
         val description =
@@ -692,12 +686,7 @@ private fun parseDescribeText(text: String): VisionResult {
  * crash the caller, and zero bytes is not speech.
  */
 private fun parseSpeakText(text: String): TtsResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
+    val parsed = parseInnerToolText(text)
     val obj = parsed as? JsonValue.JsonObject ?: throw McpProtocolException("Speech result is not JSON")
     val audioBase64 =
         (obj.entries["audio_base64"] as? JsonValue.JsonString)?.value

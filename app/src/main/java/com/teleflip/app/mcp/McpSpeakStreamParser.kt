@@ -691,6 +691,13 @@ private class SpeakEnvelopeParser(
 
     fun parseInnerSpeakJson(): SpeakStreamResponse.Audio {
         skipWhitespaceChars(source)
+        // One leading BOM is framing, as at the reply level:
+        // ahead of the inner speech JSON it read as not JSON
+        // here and hid the object in the buffered parsers.
+        if (source.peek() == '\uFEFF'.code) {
+            source.read()
+            skipWhitespaceChars(source)
+        }
         if (!consume('{')) throw ToolResultProtocolException("Speech result is not JSON")
         var hasAudio = false
         var mimeType: String? = null
