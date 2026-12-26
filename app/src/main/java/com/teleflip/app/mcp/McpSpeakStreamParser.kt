@@ -698,7 +698,7 @@ private class SpeakEnvelopeParser(
             skipValue(1)
             return null
         }
-        return readNumberRaw().toDoubleOrNull()
+        return parseDurationSeconds(readNumberRaw())
     }
 
     private fun readSmallString(): String {

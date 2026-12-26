@@ -613,9 +613,19 @@ private fun parseSpeakText(text: String): TtsResult {
             throw McpProtocolException("Speech result audio is not valid base64")
         }
     val mimeType = (obj.entries["mime_type"] as? JsonValue.JsonString)?.value
-    val durationSeconds = (obj.entries["duration_seconds"] as? JsonValue.JsonNumber)?.raw?.toDoubleOrNull()
+    val durationSeconds = parseDurationSeconds((obj.entries["duration_seconds"] as? JsonValue.JsonNumber)?.raw)
     return TtsResult(audioBytes = audioBytes, mimeType = mimeType, durationSeconds = durationSeconds, isError = false, errorText = null)
 }
+
+/**
+ * A speech duration the UI can show, or null. The field is optional
+ * metadata, so a value no clock can show — overflow to Infinity
+ * (`1e999` is a legal JSON number) or a negative length — reads as
+ * absent, like a non-number, instead of poisoning the result; the
+ * audio itself is unaffected. Shared by the buffered and streaming
+ * speak parsers so both judge the same reply the same way.
+ */
+internal fun parseDurationSeconds(raw: String?): Double? = raw?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
 
 /**
  * Recursive-descent JSON parser for the small responses this layer reads.

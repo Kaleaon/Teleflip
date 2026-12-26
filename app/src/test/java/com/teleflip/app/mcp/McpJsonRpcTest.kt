@@ -423,6 +423,7 @@ class McpJsonRpcTest {
         assertEquals("audio/wav", parsed.mimeType)
         assertEquals(1.5, parsed.durationSeconds!!, 0.001)
         assertEquals(listOf<Byte>(0x52, 0x49, 0x46, 0x46), parsed.audioBytes.toList())
+        assertUnshowableDurationsDropped()
     }
 
     @Test
@@ -851,3 +852,22 @@ private fun speakBadSseFirstFrames(): List<String> =
         "{\"jsonrpc\":\"2.0\",\"id\":01,\"error\":{\"code\":-1,\"message\":\"old\"}}",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"\\uD800\"}}",
     )
+
+// A duration no clock can show (overflow to Infinity, or negative)
+// is dropped like a non-number one in both speak parsers; the audio
+// itself stays. Top-level for detekt LargeClass headroom.
+private fun assertUnshowableDurationsDropped() {
+    for (bad in listOf("1e999", "-1e999", "-2.5")) {
+        val inner = """{"audio_base64":"UklGRg==","duration_seconds":$bad}"""
+        val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(inner)))
+        val result = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(block))))
+        val parsed = McpJsonRpc.parseSpeakResult(result)
+        assertNull("duration $bad", parsed.durationSeconds)
+        assertEquals(4, parsed.audioBytes.size)
+        val body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"${McpJsonRpc.jsonEscape(inner)}"}]}}"""
+        val out = ByteArrayOutputStream()
+        val response = parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out)
+        assertEquals("duration $bad", SpeakStreamResponse.Audio(null, null), response)
+        assertEquals(4, out.size())
+    }
+}
