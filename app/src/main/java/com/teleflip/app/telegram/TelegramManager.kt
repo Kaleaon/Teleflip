@@ -947,6 +947,7 @@ class TelegramManager(
             lastReadOutboxIds = lastReadOutboxIds,
             replacedMessageIds = replacedMessageIds,
             pollMessageIds = pollMessageIds,
+            pollTargetsByPollId = pollTargetsByPollId,
             recentMessageChatOrder = recentMessageChatOrder,
             setMainChatListPosition = { position -> mainChatListPosition = position },
             setCurrentUserIsPremium = { premium -> currentUserIsPremium = premium },
@@ -2917,6 +2918,8 @@ class TelegramManager(
 
     fun addRecentlyFoundChat(chatId: Long) = searchFlow.addRecentlyFoundChat(chatId)
 
+    fun hasCachedChat(chatId: Long): Boolean = searchFlow.hasCachedChat(chatId)
+
     /**
      * Public-group search (Joe-requested Dec 9 2026: "properly search
      * for groups ... so it works fully"). [TdApi.SearchPublicChats]
@@ -3006,6 +3009,7 @@ class TelegramManager(
             forumDeleteRightsCache.clear()
             replacedMessageIds.clear()
             pollMessageIds.clear()
+            synchronized(pollTargetsByPollId) { pollTargetsByPollId.clear() }
             messageLoadFlow.clearPinnedSeedRequested()
             messageAppendFlow.clearRequestedReplyPreviews()
             lastProgressEmittedAtMs.clear()
@@ -3703,7 +3707,7 @@ class TelegramManager(
             mutateChat = { chatId, transform ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
             },
-            pollMessageIds = pollMessageIds,
+            pollTargetsByPollId = pollTargetsByPollId,
             lastReadOutboxIds = lastReadOutboxIds,
             tdClient = { tdClient },
             resultHandler = this,
@@ -3839,6 +3843,8 @@ class TelegramManager(
 
     private val pendingChats = mutableMapOf<Long, ChatModel>()
 
+    fun cachedChat(chatId: Long): ChatModel? = synchronized(pendingChats) { pendingChats[chatId] } ?: chatMap[chatId]
+
     fun handleUserUpdate(user: TdApi.User) = userCacheFlow.handleUserUpdate(user)
 
     // Chat-model build lives in ChatModelFlow
@@ -3923,8 +3929,26 @@ class TelegramManager(
 
     // Heap slice 5: LRU-bounded; an evicted entry only means a
     // live UpdatePoll no longer patches that ancient poll row.
+    // Companion reverse index (pollId -> {(chatId, messageId)})
+    // stays bounded via onEvict; lock order is always
+    // pollMessageIds -> pollTargetsByPollId.
+    private val pollTargetsByPollId = HashMap<Long, MutableSet<Pair<Long, Long>>>()
+
     private val pollMessageIds =
-        BoundedCache<Pair<Long, Long>, Long>(POLL_MESSAGE_CACHE_LIMIT)
+        BoundedCache<Pair<Long, Long>, Long>(
+            maxEntries = POLL_MESSAGE_CACHE_LIMIT,
+            onEvict = { key, pollId ->
+                synchronized(pollTargetsByPollId) {
+                    val targets = pollTargetsByPollId[pollId]
+                    if (targets != null) {
+                        targets.remove(key)
+                        if (targets.isEmpty()) {
+                            pollTargetsByPollId.remove(pollId)
+                        }
+                    }
+                }
+            },
+        )
 
     private fun pollOptions(poll: TdApi.Poll): List<PollOption> = messageModelFlow.pollOptions(poll)
 
@@ -4274,6 +4298,8 @@ class TelegramManager(
             extractMessageTextForMessage = { message -> extractMessageTextForMessage(message) },
             formatTime = { millis -> formatTime(millis) },
             addPublicSearchChat = { chat -> chatModelFlow.addOrUpdatePublicSearchChat(chat) },
+            userCache = userCache,
+            chatIdToUserId = chatIdToUserId,
         )
     }
 
@@ -4446,6 +4472,7 @@ class TelegramManager(
             lastReadOutboxIds = lastReadOutboxIds,
             replacedMessageIds = replacedMessageIds,
             pollMessageIds = pollMessageIds,
+            pollTargetsByPollId = pollTargetsByPollId,
             tdClient = { tdClient },
             resultHandler = this,
             getSenderDisplayName = { msg -> getSenderDisplayName(msg) },
@@ -4871,6 +4898,7 @@ class TelegramManager(
             tdClient = { tdClient },
             sendQuery = { query -> sendQuery(query) },
             userCache = userCache,
+            chatMap = chatMap,
         )
     }
 
@@ -4889,6 +4917,7 @@ class TelegramManager(
                 chatListFlushFlow.mutateAllChats(needsSort = false, transform = transform)
             },
             reportOperationError = { message -> reportOperationError(message) },
+            pendingChats = pendingChats,
         )
     }
 

@@ -115,6 +115,7 @@ class ConversationRenderActions(
     val translationResolver: (MessageModel) -> Pair<String, String>? = { null },
     val updateTranslationBanner: (ChatModel) -> Unit = {},
     val onConversationScrolledForTranslation: (ChatModel) -> Unit = {},
+    val syncActivePlaybackToAdapter: (Long, MessageAdapter) -> Unit = { _, _ -> },
 )
 
 /** Sibling flows the conversation render reaches (first group). */
@@ -303,6 +304,7 @@ class ConversationRenderFlow(
         adapter.translationResolver = actions.translationResolver
         viewsC.setMessageAdapter(adapter)
         viewsA.rvMessages()?.adapter = adapter
+        actions.syncActivePlaybackToAdapter(chat.id, adapter)
 
         val shouldAnchorUnread =
             UnreadDividerPolicy.shouldAnchorToUnread(
@@ -348,6 +350,7 @@ class ConversationRenderFlow(
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
                         updateJumpToBottomButton(state.activeChat() ?: chat)
+                        siblingsB.overlaySoftkeySync().updateAudioMiniPlayerOverlay()
                     }
                 }
 

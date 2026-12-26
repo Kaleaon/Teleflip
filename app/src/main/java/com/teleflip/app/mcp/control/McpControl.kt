@@ -1,8 +1,6 @@
 package com.teleflip.app.mcp.control
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import com.teleflip.app.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,8 +11,6 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.util.Base64
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
@@ -55,14 +51,18 @@ object McpControl {
     private const val MAX_BACKOFF_MS = 60_000L
 
     private val stateLock = Any()
-    private val eventLogCache = McpEventLogCache(PREFS, KEY_EVENTS, MAX_EVENTS)
+    internal val resources = McpControlResources(PREFS, KEY_EVENTS, MAX_EVENTS)
+    private val eventLogCache: McpEventLogCache get() = resources.eventLogCache
 
     private var generation: Long = 0L
     private var relayThread: Thread? = null
     private var socket: Socket? = null
 
-    private val defaultSecureRandom = SecureRandom()
-    internal var secureRandom: SecureRandom = defaultSecureRandom
+    internal var secureRandom: SecureRandom
+        get() = resources.secureRandom
+        set(value) {
+            resources.secureRandom = value
+        }
     internal var socketConnector: (String, Int, Int) -> Socket = ::defaultConnectSocket
     internal var initialBackoffMs: Long = DEFAULT_INITIAL_BACKOFF_MS
     internal var relayReadTickMs: Int = DEFAULT_READ_TICK_MS
@@ -75,9 +75,6 @@ object McpControl {
         set(value) {
             eventLogCache.flushDelayMs = value
         }
-
-    private val closeExecutor: ExecutorService =
-        Executors.newSingleThreadExecutor { Thread(it, "mcp-control-close").apply { isDaemon = true } }
 
     @Volatile var enabled: Boolean = false
         private set
@@ -93,8 +90,6 @@ object McpControl {
     @Volatile private var token: String = ""
 
     @Volatile private var host: Host? = null
-
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun registerHost(newHost: Host) {
         host = newHost
@@ -130,6 +125,7 @@ object McpControl {
             room = newRoom
             token = newToken
             enabled = true
+            McpControlState.isActive = true
             connected = false
             peerOnline = false
             nextThread = Thread({ relayLoop(sessionGen, newRoom, newToken) }, "mcp-control-relay").apply { isDaemon = true }
@@ -147,6 +143,7 @@ object McpControl {
         synchronized(stateLock) {
             generation += 1L
             enabled = false
+            McpControlState.isActive = false
             connected = false
             peerOnline = false
             room = ""
@@ -195,18 +192,11 @@ object McpControl {
         }
     }
 
-    private fun closeSocketAsync(toClose: Socket?) {
-        if (toClose != null) closeExecutor.execute { closeQuietly(toClose) }
-    }
+    private fun closeSocketAsync(toClose: Socket?) = resources.closeSocketAsync(toClose)
 
-    private fun closeQuietly(toClose: Socket?) {
-        if (toClose == null) return
-        try {
-            toClose.close()
-        } catch (ignored: Exception) {
-            // Already gone; disabling must never crash the app.
-        }
-    }
+    private fun closeQuietly(toClose: Socket?) = resources.closeQuietly(toClose)
+
+    internal fun hasRegisteredHostForTesting(): Boolean = host != null
 
     internal fun activeRelayThreadForTesting(): Thread? = synchronized(stateLock) { relayThread }
 
@@ -218,6 +208,7 @@ object McpControl {
         synchronized(stateLock) {
             generation += 1L
             enabled = false
+            McpControlState.isActive = false
             connected = false
             peerOnline = false
             room = ""
@@ -234,10 +225,9 @@ object McpControl {
         } catch (ignored: InterruptedException) {
             Thread.currentThread().interrupt()
         }
-        eventLogCache.resetForTesting()
+        resources.resetForTesting()
         host = null
         socketConnector = ::defaultConnectSocket
-        secureRandom = defaultSecureRandom
         initialBackoffMs = DEFAULT_INITIAL_BACKOFF_MS
         relayReadTickMs = DEFAULT_READ_TICK_MS
         keepalivePingMs = DEFAULT_KEEPALIVE_PING_MS
@@ -733,7 +723,7 @@ object McpControl {
         // report it undone and then run it late anyway.
         val pending = McpPendingCommand()
         val revoked = AtomicBoolean(false)
-        mainHandler.post { pending.run { navigateIfCurrent(sessionGen, action).also { if (it == null) revoked.set(true) } ?: false } }
+        resources.mainHandler.post { pending.run { navigateIfCurrent(sessionGen, action).also { if (it == null) revoked.set(true) } ?: false } }
         val outcome = pending.awaitResult(commandTimeoutMs)
         val done = outcome ?: false
         val failure = pending.failure

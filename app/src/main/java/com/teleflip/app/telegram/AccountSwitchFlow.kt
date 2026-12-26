@@ -74,6 +74,7 @@ class AccountSwitchFlow(
     private val lastReadOutboxIds: BoundedCache<Long, Long>,
     private val replacedMessageIds: BoundedCache<Pair<Long, Long>, Long>,
     private val pollMessageIds: BoundedCache<Pair<Long, Long>, Long>,
+    private val pollTargetsByPollId: MutableMap<Long, MutableSet<Pair<Long, Long>>>,
     private val recentMessageChatOrder: MutableSet<Long>,
     private val setMainChatListPosition: (Int) -> Unit,
     private val setCurrentUserIsPremium: (Boolean) -> Unit,
@@ -207,6 +208,7 @@ class AccountSwitchFlow(
         lastReadOutboxIds.clear()
         replacedMessageIds.clear()
         pollMessageIds.clear()
+        synchronized(pollTargetsByPollId) { pollTargetsByPollId.clear() }
         synchronized(recentMessageChatOrder) { recentMessageChatOrder.clear() }
         resetChatCacheSavedState()
     }
