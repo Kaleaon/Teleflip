@@ -101,7 +101,6 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_option_item.xml",
             "app/src/main/res/layout/dialog_country_select.xml",
             "app/src/main/res/layout/dialog_passcode.xml",
-            "app/src/main/res/layout/dialog_passcode_reset_confirm.xml",
             "app/src/main/res/layout/dialog_qr_scanner.xml",
             "app/src/main/res/layout/dialog_search.xml",
             "app/src/main/res/layout/dialog_symbol_item.xml",

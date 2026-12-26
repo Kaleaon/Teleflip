@@ -127,6 +127,9 @@ class ChatFoldersDialog(
         bindEditorListeners()
         bindPickerListeners()
         bindShareLinksListeners()
+        window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
+            updateSoftkeys()
+        }
 
         if (startInCreateMode) {
             openEditor(null)
@@ -176,6 +179,11 @@ class ChatFoldersDialog(
     private fun setupTitleInput() {
         val field = etTitle ?: return
         field.filters = arrayOf(InputFilter.LengthFilter(ChatFolderPolicy.MAX_FOLDER_TITLE_LENGTH))
+        field.setOnFocusChangeListener { _, _ ->
+            if (mode == Mode.EDITOR) {
+                updateSoftkeys()
+            }
+        }
         titleEngine =
             KeypadInputEngine(
                 editText = field,
@@ -996,49 +1004,51 @@ class ChatFoldersDialog(
     private fun updateSoftkeys() {
         when (mode) {
             Mode.LIST ->
-                setupSoftkeys(
-                    left = "New",
-                    center = "Select",
-                    right = "Close",
-                    onLeft = { openEditor(null) },
-                    onCenter = { currentFocus?.performClick() },
-                    onRight = { dismiss() },
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.Navigation(
+                        leftLabel = "New",
+                        centerLabel = "Select",
+                        onLeft = { openEditor(null) },
+                        onCenter = { currentFocus?.performClick() },
+                        onBack = { dismiss() },
+                    ),
                 )
-            Mode.EDITOR ->
-                setupSoftkeys(
-                    left = "Save",
-                    center = "Select",
-                    right = "Back",
-                    onLeft = { saveCurrentFolder() },
-                    onCenter = {
-                        if (currentFocus === etTitle) {
+            Mode.EDITOR -> {
+                val isTitleFocused = currentFocus === etTitle || etTitle?.hasFocus() == true
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.EditableForm(
+                        isInputFocused = isTitleFocused,
+                        onClear = {
                             commitTitleInput()
-                            btnRuleContacts?.requestFocus()
-                        } else {
-                            currentFocus?.performClick()
-                        }
-                    },
-                    onRight = { handleBackNavigation() },
+                            etTitle?.setText("")
+                        },
+                        onSubmit = { saveCurrentFolder() },
+                        onSelect = { currentFocus?.performClick() },
+                        onCancel = { handleBackNavigation() },
+                    ),
                 )
+            }
             Mode.CHAT_PICKER -> {
                 val centerLabel = if (btnPickerDone?.hasFocus() == true || currentFocus === btnPickerDone) "Done" else "Toggle"
-                setupSoftkeys(
-                    left = "Done",
-                    center = centerLabel,
-                    right = "Back",
-                    onLeft = { confirmChatPicker() },
-                    onCenter = { currentFocus?.performClick() },
-                    onRight = { returnFromChatPicker() },
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.Navigation(
+                        leftLabel = "Done",
+                        centerLabel = centerLabel,
+                        onLeft = { confirmChatPicker() },
+                        onCenter = { currentFocus?.performClick() },
+                        onBack = { returnFromChatPicker() },
+                    ),
                 )
             }
             Mode.SHARE_LINKS ->
-                setupSoftkeys(
-                    left = "New",
-                    center = "Select",
-                    right = "Back",
-                    onLeft = { startInviteLinkChatSelection(existingLink = null) },
-                    onCenter = { currentFocus?.performClick() },
-                    onRight = { returnFromShareLinks() },
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.Navigation(
+                        leftLabel = "New",
+                        centerLabel = "Select",
+                        onLeft = { startInviteLinkChatSelection(existingLink = null) },
+                        onCenter = { currentFocus?.performClick() },
+                        onBack = { returnFromShareLinks() },
+                    ),
                 )
         }
     }
@@ -1056,16 +1066,8 @@ class ChatFoldersDialog(
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (mode == Mode.EDITOR && etTitle?.hasFocus() == true) {
-            if (isBackOrRightSoftKey(code) || isSoftLeftKey(code)) {
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    if (isSoftLeftKey(code)) saveCurrentFolder() else handleBackNavigation()
-                }
-                return true
-            }
-            if (titleEngine?.handleKeyEvent(code, event) == true) {
-                return true
-            }
+        if (mode == Mode.EDITOR && etTitle?.hasFocus() == true && titleEngine?.handleKeyEvent(code, event) == true) {
+            return true
         }
         return super.dispatchKeyEvent(event)
     }

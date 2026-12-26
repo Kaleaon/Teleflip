@@ -105,16 +105,17 @@ class SearchDialog(
         )
 
         bindViewsAndHeader()
-        setupSoftkeys(
-            left = "Clear",
-            center = "Select",
-            right = "Back",
-            onLeft = { handleClearPress() },
-            onCenter = { handleCenterPress() },
-            onRight = {
-                keypadEngine?.commitCurrentChar()
-                dismiss()
-            },
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.Navigation(
+                leftLabel = "Clear",
+                centerLabel = "Select",
+                onLeft = { handleClearPress() },
+                onCenter = { handleCenterPress() },
+                onBack = {
+                    keypadEngine?.commitCurrentChar()
+                    dismiss()
+                },
+            ),
         )
 
         val engine =

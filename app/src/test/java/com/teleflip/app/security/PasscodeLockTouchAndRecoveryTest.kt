@@ -8,7 +8,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
-import com.teleflip.app.ui.PasscodeResetConfirmDialog
+import com.teleflip.app.ui.DestructiveActionDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -68,8 +68,8 @@ class PasscodeLockTouchAndRecoveryTest {
         assertTrue("Left softkey should be consumed on lock screen", handled)
         ShadowLooper.idleMainLooper()
 
-        val dialog = ShadowDialog.getLatestDialog() as? PasscodeResetConfirmDialog
-        assertNotNull("PasscodeResetConfirmDialog should open on LSK press", dialog)
+        val dialog = ShadowDialog.getLatestDialog() as? DestructiveActionDialog
+        assertNotNull("DestructiveActionDialog should open on LSK press", dialog)
         assertTrue("Recovery dialog should be showing", dialog!!.isShowing)
         assertEquals(
             "Activity softkey bar should hide while BaseDialog is showing",
@@ -77,13 +77,30 @@ class PasscodeLockTouchAndRecoveryTest {
             activity.findViewById<View>(R.id.softkey_bar).visibility,
         )
 
+        val btnCancel = dialog.findViewById<Button>(R.id.btn_destructive_cancel)
+        val btnConfirm = dialog.findViewById<Button>(R.id.btn_destructive_confirm)
+        assertNotNull("Cancel button should exist", btnCancel)
+        assertNotNull("Log Out & Reset button should exist", btnConfirm)
+        assertEquals("Cancel", btnCancel.text.toString())
+        assertEquals("Log Out & Reset", btnConfirm.text.toString())
+        assertTrue("Cancel button should have initial focus", btnCancel.hasFocus())
+
         val modalLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val modalCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
         val modalRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
-        assertEquals("Log Out & Reset", modalLeft?.text.toString())
+        assertEquals("", modalLeft?.text.toString())
+        assertEquals("Select", modalCenter?.text.toString())
         assertEquals("Cancel", modalRight?.text.toString())
 
-        // Confirm via left softkey on recovery modal
+        // Left softkey must NOT trigger reset or dismiss
         dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.idleMainLooper()
+        assertTrue("Recovery dialog must stay open after left softkey press", dialog.isShowing)
+        assertTrue("Passcode must remain enabled after left softkey press", PasscodeManager.isEnabled(context))
+
+        // Focus Log Out & Reset button and confirm via center key
+        btnConfirm.requestFocus()
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         ShadowLooper.idleMainLooper()
 
         assertFalse("Recovery dialog should dismiss after confirmation", dialog.isShowing)
