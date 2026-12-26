@@ -94,6 +94,7 @@ import com.teleflip.app.ui.ChatListRenderTabs
 import com.teleflip.app.ui.ChatListRenderViews
 import com.teleflip.app.ui.ChatListTabFilter
 import com.teleflip.app.ui.ChatMuteBlockedUsersDialogs
+import com.teleflip.app.ui.ChatPickerConfig
 import com.teleflip.app.ui.ChatTranslationCoordinator
 import com.teleflip.app.ui.ContactsProfileDialogs
 import com.teleflip.app.ui.ContactsProfileHost
@@ -2263,20 +2264,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
             notify = { text, error -> showToast(text, error) },
             host =
                 object : ForwardSaveHost {
-                    override fun showChatPickerDialog(
-                        title: String,
-                        chats: List<ChatModel>,
-                        onChatChosen: (ChatModel) -> Unit,
-                        onCancel: (() -> Unit)?,
-                        rowLabel: (ChatModel) -> String,
-                    ) {
-                        shareDeepLinkDialogs.showChatPickerDialog(
-                            title,
-                            chats,
-                            onChatChosen,
-                            onCancel,
-                            rowLabel,
-                        )
+                    override fun showChatPickerDialog(config: ChatPickerConfig) {
+                        shareDeepLinkDialogs.showChatPickerDialog(config)
                     }
 
                     override fun withDownloadedMedia(
