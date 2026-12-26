@@ -581,6 +581,42 @@ class McpJsonRpcTest {
             SpeakStreamResponse.UnreadableReply,
             parseSpeakStreamResponse(ByteArrayInputStream("not json or sse".toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
         )
+        // A present jsonrpc member that is not exactly "2.0" is not
+        // this protocol (parseResponse slice 739; the streaming
+        // envelope skipped the member unread), on both shapes.
+        val badVersionBodies =
+            listOf(
+                """{"jsonrpc":"1.0","id":2,"result":{"content":[{"type":"text","text":"x"}]}}""",
+                """{"jsonrpc":2.0,"id":2,"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":null,"id":2,"error":{"code":-32601,"message":"x"}}""",
+                """{"jsonrpc":true,"id":2,"error":{"code":-32601,"message":"x"}}""",
+            )
+        for (body in badVersionBodies) {
+            val out = ByteArrayOutputStream()
+            assertEquals(
+                SpeakStreamResponse.UnreadableReply,
+                parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out),
+            )
+            assertEquals(0, out.size())
+        }
+        // A missing jsonrpc member stays tolerated, and an SSE frame
+        // with a bad version is skipped for the next data frame.
+        assertEquals(
+            SpeakStreamResponse.RpcError(-32601, "Method not found"),
+            parseSpeakStreamResponse(
+                ByteArrayInputStream(
+                    """{"id":2,"error":{"code":-32601,"message":"Method not found"}}""".toByteArray(Charsets.UTF_8),
+                ),
+                ByteArrayOutputStream(),
+            ),
+        )
+        val sseBadThenGood =
+            "data: {\"jsonrpc\":\"1.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\"}}\r\n" +
+                "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\r\n\r\n"
+        assertEquals(
+            SpeakStreamResponse.RpcError(-32601, "Method not found"),
+            parseSpeakStreamResponse(ByteArrayInputStream(sseBadThenGood.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream()),
+        )
     }
 
     private fun speakResult(

@@ -322,6 +322,21 @@ private class SpeakEnvelopeParser(
         var resultResponse: SpeakStreamResponse? = null
         forEachObjectEntry { key ->
             when (key) {
+                // A present jsonrpc member must name exactly "2.0",
+                // mirroring parseResponse (slice 739): this envelope
+                // previously skipped the member unread, so a "1.0",
+                // numeric, or null version streamed audio (or read
+                // as an RPC error) as if it were JSON-RPC 2.0. A
+                // missing member stays tolerated for plain-JSON
+                // servers. The guard fires at the member's position;
+                // a bad version after the result still ends the
+                // envelope unreadable instead of Audio, the same
+                // ordering the id check below already has.
+                "jsonrpc" -> {
+                    if (readOptionalString(1) != "2.0") {
+                        throw EnvelopeProtocolException("Server reply is not JSON-RPC 2.0")
+                    }
+                }
                 "id" -> {
                     if (source.peek() == 'n'.code) {
                         skipLiteral("null")
