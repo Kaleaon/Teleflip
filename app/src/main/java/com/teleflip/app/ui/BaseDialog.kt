@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import android.app.Dialog
 import android.content.Context
 import android.view.KeyEvent
 import android.view.View
@@ -8,21 +7,36 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.ComponentDialog
+import androidx.activity.OnBackPressedCallback
+import androidx.lifecycle.Lifecycle
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 
 abstract class BaseDialog(
     context: Context,
     themeResId: Int = 0,
-) : Dialog(context, themeResId) {
+) : ComponentDialog(context, themeResId) {
     var softkeyManager: SoftkeyManager? = null
         protected set
 
+    private var isDialogCancelable = true
     private val keypadEngines = LinkedHashMap<EditText, KeypadInputEngine>()
     private var dpadScrollController: DialogDpadScrollController? = null
     private var dpadScrollEntryView: (() -> View?)? = null
     private var dpadScrollOnAtTop: (() -> Boolean)? = null
     private var dpadScrollOnAtBottom: (() -> Boolean)? = null
+
+    init {
+        onBackPressedDispatcher.addCallback(
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    commitAllKeypadEngines()
+                    handleBackPress()
+                }
+            },
+        )
+    }
 
     protected fun registerDpadScroll(
         scrollView: ScrollView,
@@ -107,7 +121,9 @@ abstract class BaseDialog(
 
     override fun onStop() {
         commitAllKeypadEngines()
-        super.onStop()
+        if (lifecycle.currentState != Lifecycle.State.INITIALIZED) {
+            super.onStop()
+        }
         context.findDialogHost()?.dialogFocusFlow?.onDialogDismissed()
     }
 
@@ -116,10 +132,15 @@ abstract class BaseDialog(
         super.dismiss()
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        commitAllKeypadEngines()
-        super.onBackPressed()
+    override fun setCancelable(flag: Boolean) {
+        isDialogCancelable = flag
+        super.setCancelable(flag)
+    }
+
+    protected open fun handleBackPress() {
+        if (isDialogCancelable) {
+            cancel()
+        }
     }
 
     override fun setContentView(layoutResID: Int) {
@@ -171,7 +192,7 @@ abstract class BaseDialog(
                 (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) -> {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     commitAllKeypadEngines()
-                    onBackPressed()
+                    onBackPressedDispatcher.onBackPressed()
                 }
                 true
             }
@@ -189,7 +210,7 @@ abstract class BaseDialog(
             keyCode == KeyEvent.KEYCODE_BACK -> {
                 if (event.repeatCount == 0) {
                     commitAllKeypadEngines()
-                    onBackPressed()
+                    onBackPressedDispatcher.onBackPressed()
                 }
                 true
             }

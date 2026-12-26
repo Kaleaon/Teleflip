@@ -227,8 +227,28 @@ class ChatListOptionsDialogs(
         OptionsMenuDialog(activity, "Chat Options", options).show()
     }
 
+    fun showChatPreviewDialog(chat: ChatModel) {
+        commitInputEngines()
+        ChatPreviewDialog(
+            context = activity,
+            telegramManager = telegramManager,
+            chat = chat,
+            onOpenChat = { target -> hosts.nav.openConversation(target) },
+            onMarkRead = { target ->
+                telegramManager.markChatAsRead(target.id)
+                notify("Marked ${target.title} as read", false)
+            },
+            onToggleUnread = { target -> holders.featureMenus.unread(target) },
+        ).show()
+    }
+
     private fun showFocusedChatOptionsMenu(focusedChat: ChatModel) {
         val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, "👁 Preview Chat (*)") {
+                showChatPreviewDialog(focusedChat)
+            },
+        )
         options.add(
             MenuOption(options.size + 1, "ℹ️ Chat Details") {
                 hosts.showChatDetails(focusedChat)

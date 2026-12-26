@@ -242,6 +242,31 @@ class TelegramManagerSendOptionsTest {
     }
 
     @Test
+    fun testSendMediaPropagatesShowCaptionAboveMedia() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+
+        manager.sendPhoto(chatId = 10L, filePath = "/tmp/a.jpg", caption = "Top photo", showCaptionAboveMedia = true)
+        manager.sendVideo(chatId = 10L, filePath = "/tmp/b.mp4", caption = "Top video", showCaptionAboveMedia = true)
+        manager.sendAnimation(chatId = 10L, filePath = "/tmp/c.gif", caption = "Top gif", showCaptionAboveMedia = true)
+        manager.sendPhoto(chatId = 10L, filePath = "/tmp/plain.jpg", caption = "Bottom photo")
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), any())
+
+        val sendReqs = captor.allValues.filterIsInstance<TdApi.SendMessage>()
+        val photoTop = sendReqs[0].inputMessageContent as TdApi.InputMessagePhoto
+        val videoTop = sendReqs[1].inputMessageContent as TdApi.InputMessageVideo
+        val animTop = sendReqs[2].inputMessageContent as TdApi.InputMessageAnimation
+        val photoBottom = sendReqs[3].inputMessageContent as TdApi.InputMessagePhoto
+
+        assertTrue(photoTop.showCaptionAboveMedia)
+        assertTrue(videoTop.showCaptionAboveMedia)
+        assertTrue(animTop.showCaptionAboveMedia)
+        assertFalse(photoBottom.showCaptionAboveMedia)
+    }
+
+    @Test
     fun testSendMediaCarriesReplyTo() {
         val manager = TelegramManager(mockContext)
         manager.setTdClientForTesting(mockClient)

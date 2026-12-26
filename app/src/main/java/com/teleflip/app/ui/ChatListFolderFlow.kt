@@ -126,11 +126,6 @@ class ChatListFolderFlow(
             } else {
                 msg
             }
-        android.widget.Toast.makeText(
-            activity,
-            displayMsg,
-            if (isError) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT,
-        ).show()
         com.teleflip.app.ui.StatusMessageDispatcher.showStatus(activity, displayMsg, isError)
     }
 }

@@ -8,7 +8,6 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
@@ -214,7 +213,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
             StickerGridAdapter(pack.stickers) { item ->
                 telegramManager?.sendSticker(chatId, item.fileId, item.emoji, replyToMessageId = replyToMessageId)
                 consumeReply()
-                Toast.makeText(requireContext(), "Sticker sent", Toast.LENGTH_SHORT).show()
+                StatusMessageDispatcher.showStatus(requireContext(), "Sticker sent", isError = false)
                 dismiss()
             }
         rvMediaGrid.post {
@@ -323,7 +322,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
                     telegramManager?.sendMessage(chatId, "🎞️ [${item.caption}]", replyToMessageId = replyToMessageId)
                 }
                 consumeReply()
-                Toast.makeText(requireContext(), "GIF sent", Toast.LENGTH_SHORT).show()
+                StatusMessageDispatcher.showStatus(requireContext(), "GIF sent", isError = false)
                 dismiss()
             }
         rvMediaGrid.post {
@@ -349,7 +348,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
             SymbolGridAdapter(symbols) { symbol ->
                 telegramManager?.sendStickerEmoji(chatId, symbol, replyToMessageId = replyToMessageId)
                 consumeReply()
-                Toast.makeText(requireContext(), "Emoji $symbol sent", Toast.LENGTH_SHORT).show()
+                StatusMessageDispatcher.showStatus(requireContext(), "Emoji $symbol sent", isError = false)
                 dismiss()
             }
         rvMediaGrid.post {
