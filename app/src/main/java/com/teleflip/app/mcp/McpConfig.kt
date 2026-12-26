@@ -2,6 +2,7 @@ package com.teleflip.app.mcp
 
 import java.net.IDN
 import java.net.URI
+import java.text.Normalizer
 
 /**
  * MCP client configuration (Phase 3a, Route B — hand-rolled JSON-RPC).
@@ -75,13 +76,16 @@ data class McpConfig(
          * - a unicode (IDN) host is converted to its punycode
          *   A-label form and stored as that, except the
          *   transitional-deviation characters (ß, ς, ZWJ,
-         *   ZWNJ) and the characters the platform conversion
+         *   ZWNJ), the characters the platform conversion
          *   silently drops (soft hyphen, Mongolian hyphen,
-         *   zero-width space, word joiner, BOM) → null: the
-         *   conversion maps or drops those into a different
-         *   name than the modern one, so converting would
-         *   point the client at a host other than the one
-         *   typed
+         *   zero-width space, word joiner, BOM), and
+         *   compatibility characters it maps onto plain
+         *   ASCII (fullwidth letters, circled letters,
+         *   superscripts, ligatures, fullwidth dots) →
+         *   null: the conversion maps or drops those into
+         *   a different name than the modern one, so
+         *   converting would point the client at a host
+         *   other than the one typed
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -221,11 +225,22 @@ data class McpConfig(
 // punycode label. Its ignored characters (soft hyphen,
 // Mongolian hyphen, zero-width space, word joiner, BOM)
 // are dropped wherever they sit, so a host typed with
-// one collapses onto the plain name. Converting any of
-// those would point the client (bearer token included)
-// at a host other than the one typed, so they refuse
-// instead and the punycode form remains the way to name
-// that server.
+// one collapses onto the plain name. Its nameprep also
+// applies compatibility mapping: fullwidth letters, a
+// circled letter, a superscript, a ligature, or a
+// fullwidth dot collapse onto plain ASCII, so the
+// stored host is again a different name than the one
+// typed (a fullwidth "localhost" would even earn
+// plaintext http). A host whose compatibility form
+// (NFKC) differs from its canonical form (NFC) carries
+// such a character; the ideographic full stop maps to
+// a label dot without either form showing it, so it is
+// named beside them. Canonical equivalence is not
+// compatibility: a decomposed accent still converts.
+// Converting any of those would point the client
+// (bearer token included) at a host other than the
+// one typed, so they refuse instead and the punycode
+// form remains the way to name that server.
 // Only the host is touched: userinfo, port, and path
 // pass through for the caller's own judgement, and an
 // IP literal or plain ASCII host is returned as-is.
@@ -239,7 +254,12 @@ private fun withAsciiHost(url: String): String? {
     if (hostPort.startsWith("[")) return url
     val host = hostPort.substringBefore(':')
     if (host.all { it.code < 0x80 }) return url
-    if (host.any { it in "ßς\u00AD\u1806\u200B\u200C\u200D\u2060\uFEFF" }) return null
+    if (host.any { it in "ßς\u00AD\u1806\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
+    if (Normalizer.normalize(host, Normalizer.Form.NFKC) !=
+        Normalizer.normalize(host, Normalizer.Form.NFC)
+    ) {
+        return null
+    }
     val ascii =
         try {
             IDN.toASCII(host)
