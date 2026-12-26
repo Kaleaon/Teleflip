@@ -224,6 +224,7 @@ class UnreadTabAndBulkReadTest {
 
         // Confirm -> clears non-archived unread chats, leaves archived chat untouched
         confirmDialog.findViewById<Button>(R.id.btn_destructive_confirm)?.performClick()
+        tm.flushChatListNowForTesting()
         shadowOf(Looper.getMainLooper()).idle()
 
         val chatsAfter = tm.chats.value.associateBy { it.id }
