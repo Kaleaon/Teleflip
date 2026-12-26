@@ -42,18 +42,20 @@ class UserCacheFlow(
     private val applyUserStatus: (Long, TdApi.UserStatus?) -> Unit,
     private val scheduleChatListFlush: () -> Unit,
     private val removePendingSenderRefs: (Long) -> MutableSet<Pair<Long, Long>>?,
+    private val userChatIndex: UserChatIndex = UserChatIndex(),
 ) {
     fun updateUserCache(user: TdApi.User) {
         userCache[user.id] = user
         user.status?.let { applyUserStatus(user.id, it) }
         subscriberCache[user.id] = user.isPremium
-        subscriberCache[user.id] = user.isPremium
         if (!user.phoneNumber.isNullOrBlank()) {
             userPhoneCache[user.id] = user.phoneNumber
         }
+        val candidateChatIds = candidateChatIdsFor(user.id)
         var updated = false
         synchronized(chatMap) {
-            for ((id, chat) in chatMap) {
+            for (id in candidateChatIds) {
+                val chat = chatMap[id] ?: continue
                 val folded = foldUserFlags(id, chat, user)
                 if (folded != null) {
                     chatMap[id] = folded
@@ -65,7 +67,8 @@ class UserCacheFlow(
             scheduleChatListFlush()
         }
         synchronized(pendingChats) {
-            for ((id, chat) in pendingChats) {
+            for (id in candidateChatIds) {
+                val chat = pendingChats[id] ?: continue
                 foldUserFlags(id, chat, user)?.let { pendingChats[id] = it }
             }
         }
@@ -87,6 +90,19 @@ class UserCacheFlow(
                     }
                 }
             }
+        }
+    }
+
+    private fun candidateChatIdsFor(userId: Long): Collection<Long> {
+        val indexed = userChatIndex.chatIdsForUser(userId)
+        return when {
+            indexed.isEmpty() -> listOf(userId)
+            userId in indexed -> indexed
+            else ->
+                LinkedHashSet<Long>(indexed.size + 1).apply {
+                    addAll(indexed)
+                    add(userId)
+                }
         }
     }
 

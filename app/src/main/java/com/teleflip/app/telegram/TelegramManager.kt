@@ -419,7 +419,14 @@ class TelegramManager(
     // evicting it would silently lose a typed draft.
     val subscriberCache = BoundedCache<Long, Boolean>(USER_SIDE_CACHE_LIMIT)
     val userSubscriberCache get() = subscriberCache
-    val chatIdToUserId = BoundedCache<Long, Long>(USER_SIDE_CACHE_LIMIT)
+    internal val userChatIndex = UserChatIndex(USER_SIDE_CACHE_LIMIT)
+    val chatIdToUserId =
+        BoundedCache<Long, Long>(
+            maxEntries = USER_SIDE_CACHE_LIMIT,
+            onEvict = { evictedChatId, evictedUserId ->
+                userChatIndex.prune(evictedUserId, evictedChatId)
+            },
+        )
     val userPhoneCache = BoundedCache<Long, String>(USER_SIDE_CACHE_LIMIT)
     val userCache = BoundedCache<Long, TdApi.User>(USER_CACHE_LIMIT)
     val chatDrafts = java.util.concurrent.ConcurrentHashMap<Long, com.teleflip.app.model.ChatDraft>()
@@ -934,6 +941,7 @@ class TelegramManager(
             downloadedFilePaths = downloadedFilePaths,
             clearCustomEmojiCache = { CustomEmojiRegistry.clear() },
             clearFileReferenceIndex = { fileReferenceIndex.clear() },
+            clearUserChatIndex = { userChatIndex.clear() },
             lastReadOutboxIds = lastReadOutboxIds,
             replacedMessageIds = replacedMessageIds,
             pollMessageIds = pollMessageIds,
@@ -2976,6 +2984,7 @@ class TelegramManager(
             downloadedFilePaths.clear()
             subscriberCache.clear()
             chatIdToUserId.clear()
+            userChatIndex.clear()
             userPhoneCache.clear()
             forumManageRightsCache.clear()
             forumDeleteRightsCache.clear()
@@ -4456,6 +4465,7 @@ class TelegramManager(
             subscriberCache = subscriberCache,
             userPhoneCache = userPhoneCache,
             chatIdToUserId = chatIdToUserId,
+            userChatIndex = userChatIndex,
             chatMap = chatMap,
             pendingChats = pendingChats,
             messages = _messages,
@@ -4473,6 +4483,7 @@ class TelegramManager(
             checkedBasicGroups = checkedBasicGroups,
             lastReadOutboxIds = lastReadOutboxIds,
             chatIdToUserId = chatIdToUserId,
+            userChatIndex = userChatIndex,
             subscriberCache = subscriberCache,
             chatMap = chatMap,
             pendingChats = pendingChats,
