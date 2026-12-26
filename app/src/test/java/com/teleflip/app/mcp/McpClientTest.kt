@@ -39,6 +39,47 @@ class McpClientTest {
     }
 
     @Test
+    fun testProtocolVersionHeaderCarriedAfterInitialize() {
+        runBlocking {
+            // Streamable HTTP servers from the 2025-06-18
+            // revision on require an MCP-Protocol-Version
+            // header on every request after initialize,
+            // carrying the negotiated version; without it
+            // they answer 400 and the call fails after a
+            // clean handshake. A missing or unusable
+            // negotiated version (empty, overlong, or
+            // carrying header-breaking characters) falls
+            // back to the pinned version instead of putting
+            // server-controlled junk in a header.
+            val cases =
+                listOf(
+                    """{"protocolVersion":"2025-06-18"}""" to "2025-06-18",
+                    "{}" to "2025-03-26",
+                    """{"protocolVersion":""}""" to "2025-03-26",
+                    """{"protocolVersion":"2025-06-18\r\nX-Evil: 1"}""" to "2025-03-26",
+                    "{\"protocolVersion\":\"" + "a".repeat(33) + "\"}" to "2025-03-26",
+                )
+            for ((result, expected) in cases) {
+                val body = """{"jsonrpc":"2.0","id":1,"result":$result}"""
+                val transport =
+                    FakeMcpTransport { request ->
+                        when {
+                            request.body.contains("\"method\":\"initialize\"") ->
+                                McpHttpResponse(200, emptyMap(), body)
+                            request.body.contains("notifications/initialized") ->
+                                McpHttpResponse(200, emptyMap(), "")
+                            else -> transcribeSuccessResponse()
+                        }
+                    }
+                McpClient(transport, config).transcribeAudio("x".toByteArray(), "audio/mp4", null)
+                assertFalse(transport.requests[0].headers.containsKey("MCP-Protocol-Version"))
+                assertEquals(expected, transport.requests[1].headers["MCP-Protocol-Version"])
+                assertEquals(expected, transport.requests[2].headers["MCP-Protocol-Version"])
+            }
+        }
+    }
+
+    @Test
     fun testBearerTokenSentOnlyWhenNonBlank() {
         runBlocking {
             val withToken = successTransport()

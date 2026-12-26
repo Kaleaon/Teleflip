@@ -663,6 +663,14 @@ class McpClient(
             .firstOrNull { it.key.equals(SESSION_HEADER, ignoreCase = true) }
             ?.value
             ?.let { headers[SESSION_HEADER] = it }
+        // Name the negotiated protocol version on every
+        // request after initialize (see
+        // negotiatedProtocolVersion): newer Streamable HTTP
+        // servers 400 the notification/tools-call without
+        // the header, older ones ignore it.
+        if (initParsed is McpResponse.Success) {
+            headers[PROTOCOL_VERSION_HEADER] = negotiatedProtocolVersion(initParsed.result)
+        }
         try {
             transport.post(endpoint, headers, McpJsonRpc.INITIALIZED_NOTIFICATION)
         } catch (ignored: IOException) {
@@ -926,6 +934,8 @@ private const val INITIALIZE_ID = 1
 private const val TOOLS_CALL_ID = 2
 private const val METHOD_NOT_FOUND_CODE = -32601
 private const val SESSION_HEADER = "Mcp-Session-Id"
+private const val PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version"
+private const val MAX_PROTOCOL_VERSION_CHARS = 32
 private const val HTTP_OK = HttpURLConnection.HTTP_OK
 private const val HTTP_MULTIPLE_CHOICES = HttpURLConnection.HTTP_MULT_CHOICE
 private const val EMPTY_REPLY_MESSAGE = "Server sent an empty reply"
@@ -934,3 +944,27 @@ private const val RESPONSE_TOO_LARGE_MESSAGE = "Server reply was too large to re
 private const val UNREADABLE_RECORDING_MESSAGE = "Could not read the recording"
 private const val UNWRITABLE_AUDIO_MESSAGE = "Unable to play speech"
 private const val OUT_OF_MEMORY_MESSAGE = "Not enough memory to finish this request"
+
+/**
+ * The protocol version to name in the `MCP-Protocol-Version`
+ * header after initialize. Streamable HTTP servers from the
+ * 2025-06-18 revision on require that header, carrying the
+ * negotiated version, on every request after initialize and
+ * answer 400 without it, so a clean handshake still failed
+ * at the notification/tools-call step. The negotiated value
+ * is server-controlled, so only a short version-shaped
+ * string (letters, digits, `-`, `_`, `.`) is carried into a
+ * header; a missing, empty, overlong, or header-breaking
+ * value falls back to the pinned version this client
+ * offered in initialize.
+ */
+private fun negotiatedProtocolVersion(result: JsonValue): String {
+    val version =
+        ((result as? JsonValue.JsonObject)?.entries?.get("protocolVersion") as? JsonValue.JsonString)?.value
+    if (version.isNullOrEmpty() || version.length > MAX_PROTOCOL_VERSION_CHARS) {
+        return McpJsonRpc.PROTOCOL_VERSION
+    }
+    val versionShaped =
+        version.all { it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' || it == '-' || it == '_' || it == '.' }
+    return if (versionShaped) version else McpJsonRpc.PROTOCOL_VERSION
+}
