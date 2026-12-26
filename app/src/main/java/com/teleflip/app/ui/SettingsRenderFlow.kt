@@ -351,6 +351,7 @@ class SettingsRenderFlow(
         val btnAccountTtl = container.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = container.findViewById<Button>(R.id.btn_two_step)
         val btnActiveSessions = container.findViewById<Button>(R.id.btn_active_sessions)
+        val btnConnectedWebsites = container.findViewById<Button>(R.id.btn_connected_websites)
         val btnBlockedUsers = container.findViewById<Button>(R.id.btn_blocked_users)
         val btnPasscodeLock = container.findViewById<Button>(R.id.btn_passcode_lock)
         val btnProxySettings = container.findViewById<Button>(R.id.btn_proxy_settings)
@@ -360,6 +361,7 @@ class SettingsRenderFlow(
         bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         btnActiveSessions?.setOnClickListener { actionsA.showActiveSessionsMenu() }
+        btnConnectedWebsites?.setOnClickListener { dialogsA.contactsProfileDialogs().showConnectedWebsitesMenu() }
         btnBlockedUsers?.setOnClickListener { dialogsA.chatMuteBlockedUsersDialogs().showBlockedUsersDialog() }
 
         fun updatePasscodeLabel() {

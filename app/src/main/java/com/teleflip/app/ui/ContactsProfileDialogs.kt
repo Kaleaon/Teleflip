@@ -482,6 +482,19 @@ class ContactsProfileDialogs(
         ).show()
     }
 
+    private val connectedWebsitesDialogs: ConnectedWebsitesDialogs by lazy {
+        ConnectedWebsitesDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+        )
+    }
+
+    fun showConnectedWebsitesMenu() {
+        connectedWebsitesDialogs.showConnectedWebsitesMenu()
+    }
+
     fun showActiveSessionsMenu() {
         commitInputEngines()
         telegramManager.loadActiveSessionsWithTtl { result ->

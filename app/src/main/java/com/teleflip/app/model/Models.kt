@@ -1494,6 +1494,18 @@ data class SessionModel(
     val activeDate: String,
 )
 
+data class ConnectedWebsiteModel(
+    val id: Long,
+    val domainName: String,
+    val botUserId: Long,
+    val browser: String,
+    val platform: String,
+    val ipAddress: String,
+    val location: String,
+    val loginDate: String,
+    val lastActiveDate: String,
+)
+
 enum class ProxyType {
     SOCKS5,
     MTPROTO,
