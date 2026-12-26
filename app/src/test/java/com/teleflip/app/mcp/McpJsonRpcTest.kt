@@ -86,6 +86,27 @@ class McpJsonRpcTest {
         assertEquals(JsonValue.JsonNumber("1"), success.id)
         val result = success.result as JsonValue.JsonObject
         assertEquals(JsonValue.JsonString("2025-03-26"), result.entries["protocolVersion"])
+        // A missing jsonrpc member is tolerated (plain-JSON servers),
+        // but a present one must be exactly "2.0": another version, a
+        // number, or null is not this protocol, on either reply shape.
+        val noVersion = McpJsonRpc.parseResponse("""{"id":1,"result":{}}""")
+        assertTrue(noVersion is McpResponse.Success)
+        val wrongVersions =
+            listOf(
+                """{"jsonrpc":"1.0","id":1,"result":{}}""",
+                """{"jsonrpc":"2","id":1,"result":{}}""",
+                """{"jsonrpc":2.0,"id":1,"result":{}}""",
+                """{"jsonrpc":null,"id":1,"result":{}}""",
+                """{"jsonrpc":true,"id":1,"error":{"code":-32601,"message":"x"}}""",
+            )
+        for (body in wrongVersions) {
+            try {
+                McpJsonRpc.parseResponse(body)
+                throw AssertionError("accepted non-2.0 jsonrpc reply: $body")
+            } catch (expected: McpProtocolException) {
+                // Present-but-not-"2.0" jsonrpc is rejected.
+            }
+        }
     }
 
     @Test
