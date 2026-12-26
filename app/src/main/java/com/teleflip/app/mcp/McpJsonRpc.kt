@@ -271,7 +271,9 @@ object McpJsonRpc {
 
     /**
      * Pull the `data:` payloads out of an SSE body. `[DONE]` lines are
-     * skipped. A plain-JSON body is returned as a single item, so callers
+     * skipped, and each run of consecutive `data:` lines also yields
+     * its newline-joined payload last (multi-line SSE events). A
+     * plain-JSON body is returned as a single item, so callers
      * can try JSON first and SSE second without branching.
      */
     fun extractSseData(body: String): List<String> {
@@ -281,14 +283,42 @@ object McpJsonRpc {
         val trimmed = body.trim().removePrefix("\uFEFF").trim()
         if (trimmed.startsWith("{")) return listOf(trimmed)
         val items = mutableListOf<String>()
+        val joined = mutableListOf<String>()
+        var run = mutableListOf<String>()
+        // SSE joins an event's data: lines with newlines, so
+        // a server that pretty-prints its JSON (or splits a
+        // long frame) sends one reply across several data:
+        // lines and no single line parses. Each maximal run
+        // of data: lines therefore also yields its joined
+        // payload -- after every individual payload, so
+        // sloppy servers that send whole frames on
+        // consecutive data: lines with no blank line between
+        // still read frame by frame and the join is only a
+        // fallback. A blank line ends the event; [DONE]
+        // ends it too and is never part of the reply; an
+        // empty data: line contributes its newline.
+
+        fun flushRun() {
+            if (run.size > 1) joined.add(run.joinToString("\n"))
+            run = mutableListOf()
+        }
         for (rawLine in trimmed.lines()) {
             val line = rawLine.trim()
+            if (line.isEmpty()) {
+                flushRun()
+                continue
+            }
             if (!line.startsWith("data:")) continue
             val payload = line.removePrefix("data:").trim()
-            if (payload.isEmpty() || payload == "[DONE]") continue
-            items.add(payload)
+            if (payload == "[DONE]") {
+                flushRun()
+                continue
+            }
+            run.add(payload)
+            if (payload.isNotEmpty()) items.add(payload)
         }
-        return items
+        flushRun()
+        return items + joined
     }
 
     /**

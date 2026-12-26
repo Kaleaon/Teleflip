@@ -70,15 +70,13 @@ class McpJsonRpcTest {
         val body = "event: message\ndata: {\"a\":1}\n\ndata: [DONE]\n\ndata: {\"b\":2}\n\n"
         assertEquals(listOf("{\"a\":1}", "{\"b\":2}"), McpJsonRpc.extractSseData(body))
         assertBomReplyFraming()
+        assertSseMultiLineData()
         assertResponseIdCorrelation()
         assertInitializeResultShape()
     }
 
     @Test
-    fun testExtractSseDataPassesPlainJsonThrough() {
-        val body = "  {\"jsonrpc\":\"2.0\",\"id\":1}  "
-        assertEquals(listOf("{\"jsonrpc\":\"2.0\",\"id\":1}"), McpJsonRpc.extractSseData(body))
-    }
+    fun testExtractSseDataPassesPlainJsonThrough() = assertEquals(listOf("{\"jsonrpc\":\"2.0\",\"id\":1}"), McpJsonRpc.extractSseData(" {\"jsonrpc\":\"2.0\",\"id\":1} "))
 
     @Test
     fun testParseResponseSuccess() {
@@ -1569,4 +1567,58 @@ private fun assertInitializeResultShape() {
     assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":[{"sizes":"48x48"}]}}""")))
     assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":[{"sizes":[48]}]}}""")))
     assertFalse(isInitializeResult(result("""{"serverInfo":{"icons":[{"theme":"blue"}]}}""")))
+}
+
+// SSE joins an event's data: lines with newlines, so a
+// server that pretty-prints its JSON (or splits a long
+// frame) sends one reply across several data: lines.
+// Each line alone is not JSON, so the reply was skipped
+// unread. The joined run is a fallback candidate after
+// the individual payloads, so sloppy servers that send
+// whole frames on consecutive data: lines with no blank
+// line between still read frame by frame.
+private fun assertSseMultiLineData() {
+    val split =
+        "data: {\"jsonrpc\":\"2.0\",\"id\":2,\n" +
+            "data: \"result\":{\"ok\":true}}\n\n"
+    assertEquals(
+        listOf(
+            "{\"jsonrpc\":\"2.0\",\"id\":2,",
+            "\"result\":{\"ok\":true}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\n\"result\":{\"ok\":true}}",
+        ),
+        McpJsonRpc.extractSseData(split),
+    )
+    assertTrue(parseResponseBody(split, 2) is McpResponse.Success)
+    // Pretty-printed over three lines, [DONE] right after
+    // with no blank line: the terminator is not part of
+    // the reply.
+    val pretty =
+        "data: {\n" +
+            "data: \"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"no\"}\n" +
+            "data: }\n" +
+            "data: [DONE]\n"
+    assertTrue(parseResponseBody(pretty, 2) is McpResponse.Error)
+    // An empty data: line inside the run contributes its
+    // newline and does not end the event.
+    val gapped =
+        "data: {\"jsonrpc\":\"2.0\",\"id\":2,\n" +
+            "data:\n" +
+            "data: \"result\":{}}\n\n"
+    assertTrue(parseResponseBody(gapped, 2) is McpResponse.Success)
+    // Whole frames on consecutive data: lines keep reading
+    // individually: a foreign frame first does not hide
+    // the reply answering this request behind the join.
+    val consecutive =
+        "data: {\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{}}\n" +
+            "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}\n"
+    assertTrue(parseResponseBody(consecutive, 2) is McpResponse.Success)
+    // A split foreign frame joins, is skipped by id, and
+    // the own reply after the blank line still lands.
+    val foreignSplit =
+        "data: {\"jsonrpc\":\"2.0\",\"id\":3,\n" +
+            "data: \"result\":{}}\n\n" +
+            "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}\n\n"
+    assertTrue(parseResponseBody(foreignSplit, 2) is McpResponse.Success)
+    assertNull(parseResponseBody(foreignSplit, 9))
 }
