@@ -127,6 +127,7 @@ class PasscodeLockDialogs(
         val lockBinding = PasscodeLockBinding(view)
         host.swapScreenBinding(lockBinding)
         host.setCurrentScreen(Screen.PASSCODE_LOCK)
+        activity.findViewById<View>(R.id.layout_audio_mini_player)?.visibility = View.GONE
 
         setPasscodeEntry("")
 

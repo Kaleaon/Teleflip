@@ -204,6 +204,10 @@ class KeyDispatchFlow(
             return true
         }
 
+        if (flows.focusNavigationFlow().handleAudioMiniPlayerDpad(keyCode, event)) {
+            return true
+        }
+
         if (state.currentScreen() == Screen.CALLS && event.action == KeyEvent.ACTION_DOWN && callsScreen().handleKeyDown(keyCode)) {
             return true
         }
@@ -293,7 +297,7 @@ class KeyDispatchFlow(
                 if (keyCode == KeyEvent.KEYCODE_DPAD_UP &&
                     (
                         flows.overlaySoftkeySync().focusConnectionStatusIfVisible() ||
-                            flows.overlaySoftkeySync().focusActiveCallOverlayIfVisible()
+                            flows.overlaySoftkeySync().focusTopOverlayIfVisible()
                     )
                 ) {
                     return true
@@ -341,7 +345,7 @@ class KeyDispatchFlow(
                             flows.focusNavigationFlow().focusSelectedTabView()
                             return true
                         }
-                    } else if (flows.overlaySoftkeySync().focusActiveCallOverlayIfVisible()) {
+                    } else if (flows.overlaySoftkeySync().focusTopOverlayIfVisible()) {
                         return true
                     }
                 }
@@ -454,7 +458,7 @@ class KeyDispatchFlow(
                 true
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
-                flows.overlaySoftkeySync().focusActiveCallOverlayIfVisible()
+                flows.overlaySoftkeySync().focusTopOverlayIfVisible()
                 true
             }
             else -> false
