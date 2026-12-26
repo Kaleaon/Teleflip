@@ -29,6 +29,21 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeStripsDefaultPort() {
+        // The scheme's own port names the same server as no
+        // port at all; keeping it stores one server under two
+        // forms. The other scheme's port is a real choice and
+        // stays, as does any non-default port.
+        assertEquals("https://example.com", McpConfig.normalizeServerUrl("https://example.com:443"))
+        assertEquals("https://example.com/mcp", McpConfig.normalizeServerUrl("https://example.com:443/mcp"))
+        assertEquals("https://example.com", McpConfig.normalizeServerUrl("example.com:443"))
+        assertEquals("http://localhost", McpConfig.normalizeServerUrl("http://localhost:80"))
+        assertEquals("http://[::1]/mcp", McpConfig.normalizeServerUrl("http://[::1]:80/mcp"))
+        assertEquals("https://example.com:80", McpConfig.normalizeServerUrl("https://example.com:80"))
+        assertEquals("http://localhost:443", McpConfig.normalizeServerUrl("http://localhost:443"))
+    }
+
+    @Test
     fun testNormalizeRejectsOtherPaths() {
         assertNull(McpConfig.normalizeServerUrl("https://example.com/foo"))
         assertNull(McpConfig.normalizeServerUrl("https://example.com/mcp/extra"))
@@ -121,6 +136,45 @@ class McpConfigTest {
         assertEquals("http://[::1]:8000", McpConfig.normalizeServerUrl("http://[::1]:8000"))
         assertEquals("https://[2001:db8::1]:8443/mcp", McpConfig.normalizeServerUrl("https://[2001:db8::1]:8443/mcp"))
         assertNull(McpConfig.normalizeServerUrl("http://[2001:db8::1]:8000"))
+    }
+
+    @Test
+    fun testNormalizeAllowsHttpOnIpv6LocalForms() {
+        // fc00::/7 is IPv6's private range (the RFC 1918
+        // counterpart), and an IPv4-mapped literal carries the
+        // IPv4 judgement of the address inside it; both are
+        // LAN dev-server forms and must qualify for http.
+        assertEquals("http://[fd00::1]:8000", McpConfig.normalizeServerUrl("http://[fd00::1]:8000"))
+        assertEquals("http://[fc00::1]:8000", McpConfig.normalizeServerUrl("http://[fc00::1]:8000"))
+        assertEquals("http://[fdff:ffff::1]:8000", McpConfig.normalizeServerUrl("http://[fdff:ffff::1]:8000"))
+        assertEquals("http://[::ffff:127.0.0.1]:8000", McpConfig.normalizeServerUrl("http://[::ffff:127.0.0.1]:8000"))
+        assertEquals("http://[::ffff:192.168.1.2]:8000", McpConfig.normalizeServerUrl("http://[::ffff:192.168.1.2]:8000"))
+        assertEquals("http://[::ffff:10.0.0.5]:8000", McpConfig.normalizeServerUrl("http://[::ffff:10.0.0.5]:8000"))
+        assertEquals("http://[::ffff:172.31.0.5]:8000", McpConfig.normalizeServerUrl("http://[::ffff:172.31.0.5]:8000"))
+        assertEquals("http://[::ffff:7f00:1]:8000", McpConfig.normalizeServerUrl("http://[::ffff:7f00:1]:8000"))
+        assertEquals(
+            "http://[0:0:0:0:0:ffff:127.0.0.1]:8000",
+            McpConfig.normalizeServerUrl("http://[0:0:0:0:0:ffff:127.0.0.1]:8000"),
+        )
+        // Expanded loopback with leading zeros is still ::1.
+        assertEquals(
+            "http://[0000:0000:0000:0000:0000:0000:0000:0001]:8000",
+            McpConfig.normalizeServerUrl("http://[0000:0000:0000:0000:0000:0000:0000:0001]:8000"),
+        )
+    }
+
+    @Test
+    fun testNormalizeRejectsHttpOnIpv6PublicForms() {
+        // Either side of fc00::/7, link-local, and multicast
+        // are not private; a mapped literal wrapping a public
+        // or link-local IPv4 address is not local either.
+        assertNull(McpConfig.normalizeServerUrl("http://[fbff::1]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[fe00::1]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[fe80::1]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[ff02::1]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::ffff:8.8.8.8]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::ffff:172.32.0.5]:8000"))
+        assertNull(McpConfig.normalizeServerUrl("http://[::ffff:169.254.1.1]:8000"))
     }
 
     @Test

@@ -18,19 +18,28 @@ class GroupSettingsDialogs(
     private val notify: (String, Boolean) -> Unit,
     private val commitInputEngines: () -> Unit,
 ) {
-    fun showGroupSettingsMenu(chat: ChatModel) {
+    fun showGroupSettingsMenu(
+        chat: ChatModel,
+        onBack: (() -> Unit)? = null,
+    ) {
         commitInputEngines()
-        reloadSettingsMenu(chat)
+        reloadSettingsMenu(chat, onBack)
     }
 
-    private fun reloadSettingsMenu(chat: ChatModel) {
+    private fun reloadSettingsMenu(
+        chat: ChatModel,
+        onBack: (() -> Unit)? = null,
+        existingDialog: OptionsMenuDialog? = null,
+    ) {
         telegramManager.loadGroupSettings(chat.id) { settings, error ->
             if (isActivityGone()) return@loadGroupSettings
             when {
                 settings == null -> notify(error ?: "Could not load group settings", true)
-                !settings.capabilities.hasAnySetting ->
+                !settings.capabilities.hasAnySetting -> {
+                    existingDialog?.dismiss()
                     notify("You do not have permission to change these settings", true)
-                else -> showSettingsOptions(chat, settings)
+                }
+                else -> showSettingsOptions(chat, settings, onBack, existingDialog)
             }
         }
     }
@@ -38,31 +47,58 @@ class GroupSettingsDialogs(
     private fun showSettingsOptions(
         chat: ChatModel,
         settings: GroupSettingsPolicy.Settings,
+        onBack: (() -> Unit)? = null,
+        existingDialog: OptionsMenuDialog? = null,
     ) {
+        if (isActivityGone()) return
+        val title = GroupSettingsLabels.submenuTitle(settings.title, settings.isChannel)
+        if (existingDialog != null && existingDialog.isShowing) {
+            val refreshed = buildSettingsOptions(chat, settings, onBack) { existingDialog }
+            existingDialog.updateOptions(refreshed, newTitle = title, preserveFocus = true)
+            return
+        }
+        var dialogRef: OptionsMenuDialog? = null
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = title,
+                options = buildSettingsOptions(chat, settings, onBack) { dialogRef },
+                onCancel = onBack,
+                dismissOnSelect = false,
+            )
+        dialogRef = dialog
+        dialog.show()
+    }
+
+    private fun buildSettingsOptions(
+        chat: ChatModel,
+        settings: GroupSettingsPolicy.Settings,
+        onBack: (() -> Unit)?,
+        dialogProvider: () -> OptionsMenuDialog?,
+    ): List<MenuOption> {
         val options = mutableListOf<MenuOption>()
-        addCommonOptions(options, chat, settings)
-        addGroupAndChannelOptions(options, chat, settings)
+        addCommonOptions(options, chat, settings, onBack, dialogProvider)
+        addGroupAndChannelOptions(options, chat, settings, onBack, dialogProvider)
         if (settings.capabilities.canManageReactions) {
             options.add(
                 MenuOption(
                     options.size + 1,
                     GroupSettingsLabels.allowedReactionsRowLabel(settings.reactions.mode),
                 ) {
-                    showAllowedReactionsMenu(chat, settings)
+                    dialogProvider()?.dismiss()
+                    showAllowedReactionsMenu(chat, settings, onBack)
                 },
             )
         }
-        OptionsMenuDialog(
-            activity,
-            GroupSettingsLabels.submenuTitle(settings.title, settings.isChannel),
-            options,
-        ).show()
+        return options
     }
 
     private fun addCommonOptions(
         options: MutableList<MenuOption>,
         chat: ChatModel,
         settings: GroupSettingsPolicy.Settings,
+        onBack: (() -> Unit)?,
+        dialogProvider: () -> OptionsMenuDialog?,
     ) {
         val caps = settings.capabilities
         if (caps.canEditUsername) {
@@ -71,7 +107,8 @@ class GroupSettingsDialogs(
                     options.size + 1,
                     GroupSettingsLabels.usernameRowLabel(settings.username),
                 ) {
-                    showUsernameDialog(chat, settings)
+                    dialogProvider()?.dismiss()
+                    showUsernameDialog(chat, settings, onBack)
                 },
             )
         }
@@ -88,6 +125,8 @@ class GroupSettingsDialogs(
                             ok = ok,
                             successMessage = GroupSettingsLabels.protectedContentRowLabel(nextEnabled),
                             errorMessage = err ?: "Could not update content protection",
+                            onBack = onBack,
+                            targetDialog = dialogProvider(),
                         )
                     }
                 },
@@ -99,6 +138,8 @@ class GroupSettingsDialogs(
         options: MutableList<MenuOption>,
         chat: ChatModel,
         settings: GroupSettingsPolicy.Settings,
+        onBack: (() -> Unit)?,
+        dialogProvider: () -> OptionsMenuDialog?,
     ) {
         val caps = settings.capabilities
         if (caps.canToggleHistory) {
@@ -114,6 +155,8 @@ class GroupSettingsDialogs(
                             ok = ok,
                             successMessage = GroupSettingsLabels.historyVisibilityRowLabel(nextVisible),
                             errorMessage = err ?: "Could not update chat history visibility",
+                            onBack = onBack,
+                            targetDialog = dialogProvider(),
                         )
                     }
                 },
@@ -132,6 +175,8 @@ class GroupSettingsDialogs(
                             ok = ok,
                             successMessage = GroupSettingsLabels.signMessagesRowLabel(nextSign),
                             errorMessage = err ?: "Could not update post signatures",
+                            onBack = onBack,
+                            targetDialog = dialogProvider(),
                         )
                     }
                 },
@@ -146,7 +191,8 @@ class GroupSettingsDialogs(
                         settings.linkedChat.title,
                     ),
                 ) {
-                    showDiscussionGroupMenu(chat, settings)
+                    dialogProvider()?.dismiss()
+                    showDiscussionGroupMenu(chat, settings, onBack)
                 },
             )
         }
@@ -163,6 +209,8 @@ class GroupSettingsDialogs(
                             ok = ok,
                             successMessage = GroupSettingsLabels.topicsModeRowLabel(nextForum),
                             errorMessage = err ?: "Could not update Topics mode",
+                            onBack = onBack,
+                            targetDialog = dialogProvider(),
                         )
                     }
                 },
@@ -173,12 +221,14 @@ class GroupSettingsDialogs(
     private fun showUsernameDialog(
         chat: ChatModel,
         settings: GroupSettingsPolicy.Settings,
+        onBack: (() -> Unit)?,
     ) {
         KeypadTextDialog(
             context = activity,
             title = "Public username (empty clears)",
             initial = settings.username,
             hint = "5-32 letters, numbers, or _",
+            onCancel = { showSettingsOptions(chat, settings, onBack) },
         ) { raw ->
             telegramManager.updateGroupUsername(chat.id, raw) { ok, err ->
                 if (isActivityGone()) return@updateGroupUsername
@@ -191,7 +241,7 @@ class GroupSettingsDialogs(
                             "Public username set to @$cleaned"
                         }
                     notify(msg, false)
-                    reloadSettingsMenu(chat)
+                    reloadSettingsMenu(chat, onBack)
                 } else {
                     notify(err ?: "Could not update username", true)
                 }
@@ -202,6 +252,7 @@ class GroupSettingsDialogs(
     private fun showDiscussionGroupMenu(
         chat: ChatModel,
         settings: GroupSettingsPolicy.Settings,
+        onBack: (() -> Unit)?,
     ) {
         telegramManager.loadSuitableDiscussionChats(chat.id) { candidates, error ->
             if (isActivityGone()) return@loadSuitableDiscussionChats
@@ -214,7 +265,7 @@ class GroupSettingsDialogs(
                 val linkedName = settings.linkedChat.title ?: "current group"
                 options.add(
                     MenuOption(options.size + 1, "Unlink $linkedName", isDestructive = true) {
-                        applyDiscussionGroup(chat, 0L, "Discussion group unlinked")
+                        applyDiscussionGroup(chat, 0L, "Discussion group unlinked", onBack)
                     },
                 )
             }
@@ -222,7 +273,7 @@ class GroupSettingsDialogs(
                 val prefix = if (candidate.chatId == settings.linkedChat.chatId) "✅ " else ""
                 options.add(
                     MenuOption(options.size + 1, "$prefix${candidate.title}") {
-                        applyDiscussionGroup(chat, candidate.chatId, "Linked to ${candidate.title}")
+                        applyDiscussionGroup(chat, candidate.chatId, "Linked to ${candidate.title}", onBack)
                     },
                 )
             }
@@ -231,9 +282,10 @@ class GroupSettingsDialogs(
                 return@loadSuitableDiscussionChats
             }
             OptionsMenuDialog(
-                activity,
-                "Discussion Group: ${settings.title}",
-                options,
+                context = activity,
+                title = "Discussion Group: ${settings.title}",
+                options = options,
+                onCancel = { showSettingsOptions(chat, settings, onBack) },
             ).show()
         }
     }
@@ -242,6 +294,7 @@ class GroupSettingsDialogs(
         chat: ChatModel,
         discussionChatId: Long,
         successMessage: String,
+        onBack: (() -> Unit)?,
     ) {
         telegramManager.setChannelDiscussionGroup(chat.id, discussionChatId) { ok, err ->
             handleToggleResult(
@@ -249,6 +302,7 @@ class GroupSettingsDialogs(
                 ok = ok,
                 successMessage = successMessage,
                 errorMessage = err ?: "Could not update discussion group",
+                onBack = onBack,
             )
         }
     }
@@ -256,6 +310,7 @@ class GroupSettingsDialogs(
     private fun showAllowedReactionsMenu(
         chat: ChatModel,
         settings: GroupSettingsPolicy.Settings,
+        onBack: (() -> Unit)?,
     ) {
         val currentMode = settings.reactions.mode
         val options =
@@ -267,7 +322,7 @@ class GroupSettingsDialogs(
                         currentMode,
                     ),
                 ) {
-                    applyReactionMode(chat, GroupSettingsPolicy.ReactionMode.ALL, emptyList())
+                    applyReactionMode(chat, GroupSettingsPolicy.ReactionMode.ALL, emptyList(), onBack)
                 },
                 MenuOption(
                     2,
@@ -276,7 +331,7 @@ class GroupSettingsDialogs(
                         currentMode,
                     ),
                 ) {
-                    showSelectedReactionsPicker(chat, settings)
+                    showSelectedReactionsPicker(chat, settings, onBack)
                 },
                 MenuOption(
                     3,
@@ -285,15 +340,21 @@ class GroupSettingsDialogs(
                         currentMode,
                     ),
                 ) {
-                    applyReactionMode(chat, GroupSettingsPolicy.ReactionMode.OFF, emptyList())
+                    applyReactionMode(chat, GroupSettingsPolicy.ReactionMode.OFF, emptyList(), onBack)
                 },
             )
-        OptionsMenuDialog(activity, "Allowed Reactions: ${settings.title}", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "Allowed Reactions: ${settings.title}",
+            options = options,
+            onCancel = { showSettingsOptions(chat, settings, onBack) },
+        ).show()
     }
 
     private fun showSelectedReactionsPicker(
         chat: ChatModel,
         settings: GroupSettingsPolicy.Settings,
+        onBack: (() -> Unit)?,
     ) {
         val selected =
             settings.reactions.selectedEmojis
@@ -309,7 +370,7 @@ class GroupSettingsDialogs(
             }
             dialogRef?.dismiss()
             val ordered = emojiPool.filter { it in selected }
-            applyReactionMode(chat, GroupSettingsPolicy.ReactionMode.LIMITED, ordered)
+            applyReactionMode(chat, GroupSettingsPolicy.ReactionMode.LIMITED, ordered, onBack)
         }
 
         fun buildOptions(): List<MenuOption> {
@@ -340,6 +401,7 @@ class GroupSettingsDialogs(
                 context = activity,
                 title = "Select Reactions: ${settings.title}",
                 options = buildOptions(),
+                onCancel = { showAllowedReactionsMenu(chat, settings, onBack) },
                 dismissOnSelect = false,
                 leftLabel = "Save",
                 onLeft = { saveSelection() },
@@ -352,6 +414,7 @@ class GroupSettingsDialogs(
         chat: ChatModel,
         mode: GroupSettingsPolicy.ReactionMode,
         selectedEmojis: List<String>,
+        onBack: (() -> Unit)?,
     ) {
         telegramManager.setChatAvailableReactions(chat.id, mode, selectedEmojis) { ok, err ->
             handleToggleResult(
@@ -359,6 +422,7 @@ class GroupSettingsDialogs(
                 ok = ok,
                 successMessage = GroupSettingsLabels.allowedReactionsRowLabel(mode),
                 errorMessage = err ?: "Could not update allowed reactions",
+                onBack = onBack,
             )
         }
     }
@@ -368,11 +432,13 @@ class GroupSettingsDialogs(
         ok: Boolean,
         successMessage: String,
         errorMessage: String,
+        onBack: (() -> Unit)? = null,
+        targetDialog: OptionsMenuDialog? = null,
     ) {
         if (isActivityGone()) return
         if (ok) {
             notify(successMessage, false)
-            reloadSettingsMenu(chat)
+            reloadSettingsMenu(chat, onBack, existingDialog = targetDialog)
         } else {
             notify(errorMessage, true)
         }

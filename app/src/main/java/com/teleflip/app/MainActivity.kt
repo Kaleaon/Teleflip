@@ -332,7 +332,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
     internal fun currentAudioCaptureMode(): AudioCaptureMode =
         AudioCaptureMode.resolve(
             isDictating = dictationFlow.isDictating(),
-            isVoiceRecording = ::voiceRecorder.isInitialized && voiceRecorder.isRecording(),
+            isVoiceRecording = ::voiceRecorder.isInitialized && (voiceRecorder.isRecording() || voiceRecorder.isStarting()),
             hasPendingVoiceRecording = pendingVoiceRecording != null,
         )
 
@@ -909,6 +909,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     clearSavedMessagesFilter = { chat -> savedMessagesDialogs.clearTagOrQueryFilter(chat) },
                     focusDisplayedTopBanner = { conversationBannerCoordinator.focusDisplayedTopBanner() },
                     expandTopBannerAndFocus = { conversationBannerCoordinator.expandTopBannerAndFocus() },
+                    showPinnedMessagesDialog = { chat ->
+                        pinnedBannerFlow.showPinnedMessagesDialog(
+                            chat = chat,
+                            messagesList = telegramManager.messages.value[chat.id].orEmpty(),
+                        )
+                    },
                 ),
         )
     }
@@ -1018,6 +1024,14 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     startDictationFlow = { chat -> dictationFlow.startDictationFlow(chat) },
                     showSettingsScreen = { showSettingsScreen() },
                     openConversation = { chat -> openConversation(chat) },
+                    previewFocusedChat = {
+                        val focused = getFocusedOrTopChat()
+                        if (focused != null) {
+                            chatListOptionsDialogs.showChatPreviewDialog(focused)
+                        } else {
+                            showToast("No chat to preview", false)
+                        }
+                    },
                     superDispatch = { event -> super.dispatchKeyEvent(event) },
                 ),
             callsScreen = { callsScreen },
@@ -1321,6 +1335,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     activeChat = { activeChat },
                     setCurrentScreen = { currentScreen = it },
                     swapScreenBinding = { screenBindingHost.swapScreenBinding(it) },
+                    activeDialogCount = { activeDialogCount },
                 ),
             views =
                 ProfileScreenViews(
@@ -1609,6 +1624,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     pendingUnreadAnchorFetch = { pendingUnreadAnchorFetch },
                     setPendingUnreadAnchorFetch = { pendingUnreadAnchorFetch = it },
                     setFocusedMessageId = { focusedMessageId = it },
+                    notificationPermRequestCode = REQ_NOTIFICATION_PERM,
                 ),
             actionsA =
                 TelegramStateActionsA(
@@ -2947,6 +2963,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     collectLoginFocusControls = { collectLoginFocusControls() },
                     isLoginControlVisible = { isLoginControlVisible(it) },
                     updateLoginFocusChain = { updateLoginFocusChain() },
+                    requestSimPhonePrefill = {
+                        loginCountryPhoneFlow.requestSimPhonePrefill(REQ_PHONE_PERM) { msg, isError ->
+                            showToast(msg, isError)
+                        }
+                    },
                 ),
         )
     }
@@ -3148,6 +3169,19 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         targetMessageId: Long,
                     ) {
                         recordJumpBackAnchor(chatId, targetMessageId)
+                    }
+
+                    override fun showToast(
+                        message: String,
+                        isError: Boolean,
+                    ) {
+                        this@MainActivity.showToast(message, isError)
+                    }
+
+                    override fun onChatPinsUpdated(chat: ChatModel) {
+                        if (activeChat?.id == chat.id) {
+                            activeChat = chat
+                        }
                     }
                 },
             onTopBannerStateChanged = { active ->
@@ -3597,7 +3631,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     }
 
                     override fun launchAlbumPicker() {
-                        albumPickerLauncher.launch(pickerIntent("image/*", allowMultiple = true))
+                        albumPickerLauncher.launch(
+                            pickerIntent(
+                                type = "*/*",
+                                allowMultiple = true,
+                                mimeTypes = arrayOf("image/*", "video/*"),
+                            ),
+                        )
                     }
 
                     override fun launchReplaceMediaPicker(mimeType: String) {
@@ -3768,6 +3808,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 title = "Send Photo",
                 normalLabel = "📷 Send Photo",
                 allowSpoiler = true,
+                allowCaptionAbove = true,
                 itemKind = "photo",
             ) { id, path, caption, replyId, selection ->
                 val targetChat = activeChat?.takeIf { it.id == id }
@@ -3782,6 +3823,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             hasSpoiler = selection.hasSpoiler,
                             replyToMessageId = replyId,
                             paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
                 } else {
@@ -3793,6 +3835,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         schedulingState = selection.schedulingState,
                         hasSpoiler = selection.hasSpoiler,
                         replyToMessageId = replyId,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
                     )
                 }
             }
@@ -3806,6 +3849,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 title = "Send Video",
                 normalLabel = "📹 Send Video",
                 allowSpoiler = true,
+                allowCaptionAbove = true,
                 itemKind = "video",
             ) { id, path, caption, replyId, selection ->
                 val targetChat = activeChat?.takeIf { it.id == id }
@@ -3821,6 +3865,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             hasSpoiler = selection.hasSpoiler,
                             replyToMessageId = replyId,
                             paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
                 } else {
@@ -3833,6 +3878,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         schedulingState = selection.schedulingState,
                         hasSpoiler = selection.hasSpoiler,
                         replyToMessageId = replyId,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
                     )
                 }
             }
@@ -3939,11 +3985,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
     internal fun pickerIntent(
         type: String,
         allowMultiple: Boolean = false,
+        mimeTypes: Array<String>? = null,
     ): Intent =
         Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             this.type = type
             addCategory(Intent.CATEGORY_OPENABLE)
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
+            if (!mimeTypes.isNullOrEmpty()) {
+                putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+            }
         }
 
     /**

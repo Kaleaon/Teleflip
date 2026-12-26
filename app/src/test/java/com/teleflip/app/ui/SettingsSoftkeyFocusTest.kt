@@ -28,7 +28,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
-import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 27], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -37,6 +36,7 @@ class SettingsSoftkeyFocusTest {
 
     @Before
     fun setUp() {
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
         context = ApplicationProvider.getApplicationContext()
         PasscodeManager.disablePasscode(context)
     }
@@ -231,10 +231,12 @@ class SettingsSoftkeyFocusTest {
     @Test
     fun testTimeoutPickerPersistsImmediatelyViaNumberKeysAndDpadWithoutReconnect() {
         val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.DEVELOPER_API)
+        dispatchKey(activity, KeyEvent.KEYCODE_SOFT_RIGHT)
         openCategory(activity, SettingsCategory.APPEARANCE_KEYPAD)
         val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
         val engines = getSettingsInputEngines(activity)
-        assertTrue("Settings input engines should be initialized", engines.isNotEmpty())
+        assertTrue("Settings input engines should be initialized after visiting Developer & API", engines.isNotEmpty())
         assertTrue(btnTimeout.text.toString().contains("500 ms (Normal)"))
 
         assertTrue(btnTimeout.requestFocus())
@@ -251,7 +253,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals(300L, activity.telegramManager.keypadTimeoutMs)
         assertTrue("All settings input engines must update to 300L", engines.values.all { it.timeoutMs == 300L })
         assertTrue(btnTimeout.text.toString().contains("300 ms (Fast)"))
-        assertEquals("Multi-tap timeout set to 300 ms (Fast)", ShadowToast.getTextOfLatestToast())
+        assertEquals("Multi-tap timeout set to 300 ms (Fast)", StatusMessageDispatcher.latestDispatchedMessageForTesting())
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertEquals(AuthState.Ready, activity.telegramManager.authState.value)
         assertTrue("Focus must return to btn_keypad_timeout after selection", btnTimeout.hasFocus())
@@ -274,7 +276,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals(900L, activity.telegramManager.keypadTimeoutMs)
         assertTrue("All settings input engines must update to 900L", engines.values.all { it.timeoutMs == 900L })
         assertTrue(btnTimeout.text.toString().contains("900 ms (Slow)"))
-        assertEquals("Multi-tap timeout set to 900 ms (Slow)", ShadowToast.getTextOfLatestToast())
+        assertEquals("Multi-tap timeout set to 900 ms (Slow)", StatusMessageDispatcher.latestDispatchedMessageForTesting())
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertEquals(AuthState.Ready, activity.telegramManager.authState.value)
         assertTrue(btnTimeout.hasFocus())
@@ -306,7 +308,7 @@ class SettingsSoftkeyFocusTest {
         dispatchKey(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         val dialogBack = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertTrue(dialogBack.isShowing)
-        dialogBack.onBackPressed()
+        dialogBack.onBackPressedDispatcher.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertFalse(dialogBack.isShowing)
@@ -365,8 +367,6 @@ class SettingsSoftkeyFocusTest {
         val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
         val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
         val tvRight = activity.findViewById<TextView>(R.id.tv_softkey_right)
-        val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
-        val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
 
         // Verify Hub controls
         expectedHubControls(activity).forEach { control ->
@@ -385,12 +385,14 @@ class SettingsSoftkeyFocusTest {
         for (category in SettingsCategory.values()) {
             openCategory(activity, category)
             val expectedLeft = if (category == SettingsCategory.DEVELOPER_API) "Save" else "Help"
+            val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
+            val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
             expectedCategoryControls(activity, category).forEach { control ->
                 assertTrue("Control ${control.id} should accept focus", control.requestFocus())
                 shadowOf(Looper.getMainLooper()).idle()
 
                 val expectedCenter =
-                    if (control == etId || control == etHash) {
+                    if (category == SettingsCategory.DEVELOPER_API && (control == etId || control == etHash)) {
                         "Save"
                     } else {
                         MainActivity.SETTINGS_CENTER_LABELS[control.id]
@@ -593,7 +595,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals("Notifications: Groups", detailDialog!!.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
 
         // Press RSK / Back to return to parent Notifications & Sounds menu
-        detailDialog.onBackPressed()
+        detailDialog.onBackPressedDispatcher.onBackPressed()
         shadowOf(Looper.getMainLooper()).idle()
 
         val parentDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
