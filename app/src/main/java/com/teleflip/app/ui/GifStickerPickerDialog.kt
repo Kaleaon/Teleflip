@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -29,7 +30,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 private const val PICKER_THUMB_SIZE_DP = 48
-private const val GRID_COLUMNS = 3
+private const val PICKER_GRID_COLUMNS = 3
 
 private val REACTION_GIFS =
     listOf(
@@ -84,6 +85,7 @@ data class PickerPack(
     val items: List<PickerItem>,
     val searchQuery: String? = null,
     val isSearching: Boolean = false,
+    val isLoading: Boolean = false,
     val setId: Long = 0L,
     val kind: PickerPackKind = PickerPackKind.BUILTIN,
     val error: ListLoadErrorReason? = null,
@@ -120,6 +122,7 @@ class GifStickerPickerDialog(
     private var stickersRemoteLoaded = false
     private var installedStickersError: ListLoadErrorReason? = null
     private var fileUpdateListenerRegistered = false
+    private var isStopped = false
     private var searchGeneration = 0
 
     private val fileUpdateListener: (TdApi.File) -> Unit = { file ->
@@ -137,6 +140,7 @@ class GifStickerPickerDialog(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isStopped = false
         setContentView(R.layout.dialog_gif_sticker_picker)
 
         window?.setLayout(
@@ -150,7 +154,7 @@ class GifStickerPickerDialog(
 
         val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
         rv?.itemAnimator = null
-        rv?.layoutManager = GridLayoutManager(context, GRID_COLUMNS)
+        rv?.layoutManager = GridLayoutManager(context, PICKER_GRID_COLUMNS)
         adapter =
             PickerGridAdapter(
                 onItemClick = { item -> activateItem(item) },
@@ -164,12 +168,13 @@ class GifStickerPickerDialog(
         findViewById<View>(R.id.btn_picker_retry)?.setOnClickListener { retryCurrentError() }
 
         registerFileUpdateListener()
-        updatePackDisplay()
         ensureRemotePacksLoaded(initialIsGif)
+        updatePackDisplay()
     }
 
     override fun onStart() {
         super.onStart()
+        isStopped = false
         registerFileUpdateListener()
     }
 
@@ -182,7 +187,13 @@ class GifStickerPickerDialog(
 
     private fun buildInitialPacks() {
         packs.clear()
-        packs.addAll(buildInitialPickerPacks(telegramManager))
+        packs.addAll(
+            buildInitialPickerPacks(
+                telegramManager = telegramManager,
+                gifsRemoteLoaded = gifsRemoteLoaded,
+                stickersRemoteLoaded = stickersRemoteLoaded,
+            ),
+        )
         currentPackIndex =
             if (initialIsGif) {
                 0
@@ -241,19 +252,19 @@ class GifStickerPickerDialog(
     }
 
     internal fun onSavedGifsLoaded(gifs: List<SavedGifItem>) {
-        if (!isShowing || gifs.isEmpty()) return
+        if (isStopped || packs.isEmpty()) return
         val items = gifs.mapIndexed { idx, gif -> gif.toSavedGifPickerItem(idx) }
         refreshSavedPack(title = "Saved GIFs", isGif = true, items = items)
     }
 
     internal fun onSavedStickersLoaded(stickers: List<StickerItem>) {
-        if (!isShowing || stickers.isEmpty()) return
+        if (isStopped || packs.isEmpty()) return
         val items = stickers.mapIndexed { idx, st -> st.toSavedStickerPickerItem(idx) }
         refreshSavedPack(title = "Saved Stickers", isGif = false, items = items)
     }
 
     internal fun onInstalledStickersLoaded(sets: List<StickerSetModel>) {
-        if (!isShowing || sets.isEmpty()) return
+        if (isStopped || packs.isEmpty() || sets.isEmpty()) return
         val installedPacks = sets.map { it.toInstalledPickerPack() }
         // Insert installed packs before Popular Stickers
         val popularIdx = packs.indexOfLast { it.title == "Popular Stickers" }
@@ -273,15 +284,19 @@ class GifStickerPickerDialog(
         val packIdx = packs.indexOfFirst { it.title == title }
         if (packIdx < 0) return
         val oldPack = packs[packIdx]
-        if (oldPack.items == items) return
+        if (oldPack.items == items && !oldPack.isLoading) return
 
         val isActive = currentPackIndex == packIdx
         val previousPosition = if (isActive) focusedAdapterPosition(oldPack) else RecyclerView.NO_POSITION
         val previousItem = oldPack.items.getOrNull(previousPosition)
-        packs[packIdx] = oldPack.copy(title = title, isGif = isGif, items = items)
+        packs[packIdx] = oldPack.copy(title = title, isGif = isGif, items = items, isLoading = false)
         if (isActive) {
-            val targetPos = resolveRestoredFocusIndex(previousItem, previousPosition, items)
-            applyActivePackItems(items, targetPos)
+            if (items.isEmpty()) {
+                updatePackDisplay()
+            } else {
+                val targetPos = resolveRestoredFocusIndex(previousItem, previousPosition, items)
+                applyActivePackItems(items, targetPos)
+            }
         }
     }
 
@@ -289,16 +304,16 @@ class GifStickerPickerDialog(
         if (packs.isEmpty()) return
         if (packs.size > 1) cancelPickerDownloads()
         currentPackIndex = (currentPackIndex + 1) % packs.size
-        updatePackDisplay()
         currentPack?.let { ensureRemotePacksLoaded(it.isGif) }
+        updatePackDisplay()
     }
 
     internal fun prevPack() {
         if (packs.isEmpty()) return
         if (packs.size > 1) cancelPickerDownloads()
         currentPackIndex = (currentPackIndex - 1 + packs.size) % packs.size
-        updatePackDisplay()
         currentPack?.let { ensureRemotePacksLoaded(it.isGif) }
+        updatePackDisplay()
     }
 
     /** '*' opens keyword search for whichever kind of pack is showing. */
@@ -405,6 +420,7 @@ class GifStickerPickerDialog(
         items: List<PickerItem>,
         targetPosition: Int,
     ) {
+        val loadingView = findViewById<ProgressBar>(R.id.pb_picker_loading)
         val emptyView = findViewById<TextView>(R.id.tv_picker_empty)
         val rv = findViewById<RecyclerView>(R.id.rv_picker_grid)
 
@@ -412,6 +428,7 @@ class GifStickerPickerDialog(
         items.forEach { item ->
             if (item.fileId > 0) currentPackFileIds.add(item.fileId)
         }
+        loadingView?.visibility = View.GONE
         emptyView?.visibility = View.GONE
         findViewById<View>(R.id.layout_picker_error)?.visibility = View.GONE
         adapter?.submitItems(items)
@@ -430,7 +447,7 @@ class GifStickerPickerDialog(
         if (!isShowing) return
         val items = currentPack?.items ?: return
         if (boundPosition !in items.indices) return
-        val endPosition = minOf(items.lastIndex, boundPosition + GRID_COLUMNS)
+        val endPosition = minOf(items.lastIndex, boundPosition + PICKER_GRID_COLUMNS)
         for (pos in boundPosition..endPosition) {
             requestThumbnailIfNeeded(items[pos])
         }
@@ -476,8 +493,6 @@ class GifStickerPickerDialog(
             updateSoftkeys(updatedItem)
         }
     }
-
-    private fun shouldPreviewGif(item: PickerItem?): Boolean = item != null && item.isGif && !item.filePath.isNullOrBlank()
 
     private fun updateSoftkeys(activeItem: PickerItem? = focusedItem()) {
         val pack = currentPack
@@ -702,6 +717,7 @@ class GifStickerPickerDialog(
     }
 
     override fun onStop() {
+        isStopped = true
         activeSearchDialog = null
         lastFocusedPosition = RecyclerView.NO_POSITION
         cancelPickerDownloads()
@@ -721,31 +737,30 @@ class GifStickerPickerDialog(
     }
 }
 
-private fun buildInitialPickerPacks(telegramManager: TelegramManager): List<PickerPack> {
+private fun buildInitialPickerPacks(
+    telegramManager: TelegramManager,
+    gifsRemoteLoaded: Boolean,
+    stickersRemoteLoaded: Boolean,
+): List<PickerPack> {
     val savedGifItems = telegramManager.getLocalSavedGifs().mapIndexed { idx, gif -> gif.toSavedGifPickerItem(idx) }
-    val reactionItems =
-        REACTION_GIFS.mapIndexed { idx, title ->
-            PickerItem(
-                id = "reaction_gif_$idx",
-                title = title,
-                isGif = true,
-            )
-        }
     val savedStickerItems = telegramManager.getLocalSavedStickers().mapIndexed { idx, st -> st.toSavedStickerPickerItem(idx) }
-    val popularStickerItems =
-        POPULAR_STICKERS.mapIndexed { idx, (emoji, name) ->
-            PickerItem(
-                id = "popular_sticker_$idx",
-                title = "$emoji $name",
-                emoji = emoji,
-                isGif = false,
-            )
-        }
     return listOf(
-        PickerPack("Saved GIFs", isGif = true, items = savedGifItems, kind = PickerPackKind.SAVED_GIFS),
-        PickerPack("Reaction GIFs", isGif = true, items = reactionItems, kind = PickerPackKind.BUILTIN),
-        PickerPack("Saved Stickers", isGif = false, items = savedStickerItems, kind = PickerPackKind.SAVED_STICKERS),
-        PickerPack("Popular Stickers", isGif = false, items = popularStickerItems, kind = PickerPackKind.BUILTIN),
+        PickerPack(
+            title = "Saved GIFs",
+            isGif = true,
+            items = savedGifItems,
+            isLoading = savedGifItems.isEmpty() && !gifsRemoteLoaded,
+            kind = PickerPackKind.SAVED_GIFS,
+        ),
+        PickerPack("Reaction GIFs", isGif = true, items = buildReactionGifItems(), kind = PickerPackKind.BUILTIN),
+        PickerPack(
+            title = "Saved Stickers",
+            isGif = false,
+            items = savedStickerItems,
+            isLoading = savedStickerItems.isEmpty() && !stickersRemoteLoaded,
+            kind = PickerPackKind.SAVED_STICKERS,
+        ),
+        PickerPack("Popular Stickers", isGif = false, items = buildPopularStickerItems(), kind = PickerPackKind.BUILTIN),
     )
 }
 
@@ -825,9 +840,11 @@ private fun renderPickerEmptyOrErrorState(
     pack: PickerPack,
     errorReason: ListLoadErrorReason?,
 ) {
+    val loadingView = dialog.findViewById<ProgressBar>(R.id.pb_picker_loading)
     val emptyView = dialog.findViewById<TextView>(R.id.tv_picker_empty)
     val errorLayout = dialog.findViewById<View>(R.id.layout_picker_error)
     if (errorReason != null) {
+        loadingView?.visibility = View.GONE
         emptyView?.visibility = View.GONE
         errorLayout?.visibility = View.VISIBLE
         dialog.findViewById<TextView>(R.id.tv_picker_error_title)?.text = errorReason.title
@@ -835,10 +852,12 @@ private fun renderPickerEmptyOrErrorState(
         dialog.findViewById<View>(R.id.btn_picker_retry)?.let { it.requestFocus() || it.requestFocusFromTouch() }
     } else {
         errorLayout?.visibility = View.GONE
+        loadingView?.visibility = if (pack.isLoading || pack.isSearching) View.VISIBLE else View.GONE
         emptyView?.visibility = View.VISIBLE
         emptyView?.text =
             when {
                 pack.isSearching -> "Searching…"
+                pack.isLoading -> "Loading saved ${if (pack.isGif) "GIFs" else "stickers"}…"
                 pack.searchQuery != null -> MediaSearchPolicy.emptyText(pack.isGif, pack.searchQuery)
                 else -> "No ${if (pack.isGif) "GIFs" else "stickers"} saved yet"
             }
@@ -984,6 +1003,27 @@ private class PickerGridAdapter(
         }
     }
 }
+
+private fun shouldPreviewGif(item: PickerItem?): Boolean = item != null && item.isGif && !item.filePath.isNullOrBlank()
+
+private fun buildReactionGifItems(): List<PickerItem> =
+    REACTION_GIFS.mapIndexed { idx, title ->
+        PickerItem(
+            id = "reaction_gif_$idx",
+            title = title,
+            isGif = true,
+        )
+    }
+
+private fun buildPopularStickerItems(): List<PickerItem> =
+    POPULAR_STICKERS.mapIndexed { idx, (emoji, name) ->
+        PickerItem(
+            id = "popular_sticker_$idx",
+            title = "$emoji $name",
+            emoji = emoji,
+            isGif = false,
+        )
+    }
 
 private fun SavedGifItem.toSavedGifPickerItem(idx: Int): PickerItem =
     PickerItem(

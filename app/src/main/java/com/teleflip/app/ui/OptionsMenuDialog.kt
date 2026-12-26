@@ -52,6 +52,7 @@ class OptionsMenuDialog(
     var subtitleBanner: String? = null
     var secondaryHint: String? = null
     var hintActionLabel: String? = null
+    var initialFocusIndex: Int = 0
     private var recyclerView: RecyclerView? = null
     private var headerScrollView: MaxHeightScrollView? = null
     private var headerScrollController: DialogDpadScrollController? = null
@@ -163,19 +164,36 @@ class OptionsMenuDialog(
         rv?.layoutManager = LinearLayoutManager(context)
         rv?.adapter = MenuAdapter()
 
-        updatePage()
-        applySoftkeys()
-        // Focus the first option
+        val clampedInitialIndex = initialFocusIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
+        if (initialFocusIndex > 0) {
+            currentPage = (clampedInitialIndex / PAGE_SIZE).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        }
+        val initialFocusOnPage =
+            if (initialFocusIndex > 0) {
+                (clampedInitialIndex % PAGE_SIZE).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
+            } else {
+                0
+            }
+
+        updatePage(focusPosition = initialFocusOnPage)
+        applySoftkeys(focusIndex = initialFocusOnPage)
+        // Focus the initial option
         rv?.post {
-            rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+            rv.findViewHolderForAdapterPosition(initialFocusOnPage)?.itemView?.requestFocus()
         }
     }
 
-    private fun applySoftkeys() {
+    private fun applySoftkeys(focusIndex: Int? = null) {
         val rv = recyclerView
+        val centerOption =
+            if (focusIndex != null) {
+                visibleOptions.getOrNull(focusIndex)
+            } else {
+                getFocusedOption()
+            }
         setupSoftkeys(
             left = leftLabel,
-            center = visibleOptions.firstOrNull()?.centerSoftkeyLabel ?: centerSoftkeyLabel,
+            center = centerOption?.centerSoftkeyLabel ?: centerSoftkeyLabel,
             right = "Back",
             onLeft = onLeft,
             onCenter = {

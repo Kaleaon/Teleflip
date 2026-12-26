@@ -3,6 +3,8 @@
 package com.teleflip.app.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserProgressLabelTest {
@@ -43,5 +45,68 @@ class BrowserProgressLabelTest {
     fun `neither progress shows nothing`() {
         assertEquals("", BrowserProgressLabel.displayText(null, null))
         assertEquals("", BrowserProgressLabel.displayText(100, null))
+    }
+
+    @Test
+    fun `page progress announces only once when crossing 50 percent`() {
+        assertFalse(BrowserProgressLabel.shouldAnnouncePageProgress(0, midpointAnnounced = false, downloadActive = false))
+        assertFalse(BrowserProgressLabel.shouldAnnouncePageProgress(49, midpointAnnounced = false, downloadActive = false))
+        assertTrue(BrowserProgressLabel.shouldAnnouncePageProgress(50, midpointAnnounced = false, downloadActive = false))
+        assertTrue(BrowserProgressLabel.shouldAnnouncePageProgress(75, midpointAnnounced = false, downloadActive = false))
+        assertFalse(BrowserProgressLabel.shouldAnnouncePageProgress(50, midpointAnnounced = true, downloadActive = false))
+        assertFalse(BrowserProgressLabel.shouldAnnouncePageProgress(100, midpointAnnounced = false, downloadActive = false))
+        assertFalse(BrowserProgressLabel.shouldAnnouncePageProgress(140, midpointAnnounced = false, downloadActive = false))
+    }
+
+    @Test
+    fun `active download suppresses page progress and load ended announcements`() {
+        assertFalse(BrowserProgressLabel.shouldAnnouncePageProgress(50, midpointAnnounced = false, downloadActive = true))
+        assertFalse(BrowserProgressLabel.shouldAnnouncePageLoadEnded(wasPageLoading = true, downloadActive = true))
+        assertFalse(BrowserProgressLabel.shouldAnnouncePageLoadEnded(wasPageLoading = false, downloadActive = false))
+        assertTrue(BrowserProgressLabel.shouldAnnouncePageLoadEnded(wasPageLoading = true, downloadActive = false))
+    }
+
+    @Test
+    fun `download progress announces on start and then throttles by interval`() {
+        assertFalse(
+            BrowserProgressLabel.shouldAnnounceDownloadProgress(
+                label = "  ",
+                lastAnnouncedLabel = null,
+                lastAnnouncedAtMs = null,
+                nowMs = 1_000L,
+            ),
+        )
+        assertTrue(
+            BrowserProgressLabel.shouldAnnounceDownloadProgress(
+                label = "Downloading a.zip — 10%",
+                lastAnnouncedLabel = null,
+                lastAnnouncedAtMs = null,
+                nowMs = 1_000L,
+            ),
+        )
+        assertFalse(
+            BrowserProgressLabel.shouldAnnounceDownloadProgress(
+                label = "Downloading a.zip — 20%",
+                lastAnnouncedLabel = "Downloading a.zip — 10%",
+                lastAnnouncedAtMs = 1_000L,
+                nowMs = 3_999L,
+            ),
+        )
+        assertTrue(
+            BrowserProgressLabel.shouldAnnounceDownloadProgress(
+                label = "Downloading a.zip — 30%",
+                lastAnnouncedLabel = "Downloading a.zip — 10%",
+                lastAnnouncedAtMs = 1_000L,
+                nowMs = 4_000L,
+            ),
+        )
+        assertFalse(
+            BrowserProgressLabel.shouldAnnounceDownloadProgress(
+                label = "Downloading a.zip — 30%",
+                lastAnnouncedLabel = "Downloading a.zip — 30%",
+                lastAnnouncedAtMs = 4_000L,
+                nowMs = 10_000L,
+            ),
+        )
     }
 }

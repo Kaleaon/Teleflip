@@ -62,6 +62,21 @@
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:nextFocusUp="@id/btn_downloads"
+        android:nextFocusDown="@id/btn_media_cache_limit"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Global TDLib Media Cache Size Limit Setting -->
+    <Button
+        android:id="@+id/btn_media_cache_limit"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="📦 Media Cache Limit: 2 GB"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_keep_media"
         android:nextFocusDown="@id/btn_chat_cache_size"
         android:layout_marginBottom="10dp" />
 
@@ -76,7 +91,7 @@
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
-        android:nextFocusUp="@id/btn_keep_media"
+        android:nextFocusUp="@id/btn_media_cache_limit"
         android:nextFocusDown="@id/btn_save_to_gallery"
         android:layout_marginBottom="10dp" />
 

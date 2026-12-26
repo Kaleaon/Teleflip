@@ -31,18 +31,6 @@ data class SttResult(
     val errorText: String?,
 )
 
-/**
- * Audio returned by the `speak_text` tool (Phase 5a). A plain class, not
- * a data class: a `ByteArray` property breaks data-class equality.
- */
-class TtsResult(
-    val audioBytes: ByteArray,
-    val mimeType: String?,
-    val durationSeconds: Double?,
-    val isError: Boolean,
-    val errorText: String?,
-)
-
 /** A parsed JSON-RPC 2.0 response. */
 sealed interface McpResponse {
     data class Success(
@@ -115,16 +103,6 @@ object McpJsonRpc {
     ): String =
         """{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":""" +
             """{"name":${jsonString(name)},"arguments":$argumentsJson}}"""
-
-    /** Arguments object for `transcribe_audio` (see the tool contract). */
-    fun buildTranscribeArguments(
-        audioBase64: String,
-        mimeType: String,
-        language: String?,
-    ): String {
-        val languagePart = if (language.isNullOrBlank()) "" else ""","language":${jsonString(language)}"""
-        return """{"audio_base64":${jsonString(audioBase64)},"mime_type":${jsonString(mimeType)}$languagePart}"""
-    }
 
     /** Arguments object for `speak_text` (see the tool contract). */
     fun buildSpeakArguments(
@@ -311,27 +289,6 @@ object McpJsonRpc {
         if (isError) return SttResult(transcript = "", language = null, isError = true, errorText = boundedToolErrorText(text))
         return parseTranscriptText(text)
     }
-
-    /**
-     * Read a `tools/call` result for `speak_text`: one `text` content
-     * block whose text is `{"audio_base64", "mime_type",
-     * "duration_seconds"}` JSON.
-     */
-    fun parseSpeakResult(result: JsonValue): TtsResult {
-        val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-        val isError = toolResultIsError(obj)
-        val text = extractToolText(obj)
-        if (isError) {
-            return TtsResult(
-                audioBytes = byteArrayOf(),
-                mimeType = null,
-                durationSeconds = null,
-                isError = true,
-                errorText = boundedToolErrorText(text),
-            )
-        }
-        return parseSpeakText(text)
-    }
 }
 
 /**
@@ -454,11 +411,6 @@ private fun isServerCapabilities(capabilities: JsonValue.JsonObject): Boolean {
     return true
 }
 
-/**
- * Arguments object for `describe_image` (see the tool contract).
- * Package-visible, next to [parseDescribeResult]: the object stays
- * under detekt's function-count threshold.
- */
 private val RESPONSE_MEMBERS = setOf("jsonrpc", "id", "result", "error")
 
 private val ERROR_MEMBERS = setOf("code", "message", "data")
@@ -486,16 +438,9 @@ private fun requireResponseMembers(obj: JsonValue.JsonObject) {
     }
 }
 
-fun buildDescribeArguments(
-    imageBase64: String,
-    mimeType: String,
-): String = """{"image_base64":${jsonString(imageBase64)},"mime_type":${jsonString(mimeType)}}"""
-
 /**
  * Stream a `tools/call` JSON-RPC request for `transcribe_audio` directly to [out],
  * Base64-encoding [audioInput] on the fly without buffering the full payload in memory.
- * Produces the exact same wire format as [McpJsonRpc.buildToolsCall] with
- * [McpJsonRpc.buildTranscribeArguments].
  */
 fun writeTranscribeToolsCall(
     out: OutputStream,
@@ -519,8 +464,6 @@ fun writeTranscribeToolsCall(
 /**
  * Stream a `tools/call` JSON-RPC request for `describe_image` directly to [out],
  * Base64-encoding [imageInput] on the fly without buffering the full payload in memory.
- * Produces the exact same wire format as [McpJsonRpc.buildToolsCall] with
- * [buildDescribeArguments].
  */
 fun writeDescribeToolsCall(
     out: OutputStream,
@@ -811,61 +754,21 @@ private fun parseDescribeText(text: String): VisionResult {
 }
 
 /**
- * Parse the JSON text of a `speak_text` result into [TtsResult].
- * Throws [McpProtocolException] on a missing or empty `audio_base64`
- * or audio that is not valid base64 — a corrupt reply must never
- * crash the caller, and zero bytes is not speech.
- */
-private fun parseSpeakText(text: String): TtsResult {
-    val parsed = parseInnerToolText(text)
-    val obj = parsed as? JsonValue.JsonObject ?: throw McpProtocolException("Speech result is not JSON")
-    val audioBase64 =
-        (obj.entries["audio_base64"] as? JsonValue.JsonString)?.value
-            ?: throw McpProtocolException("Speech result has no audio")
-    val audioBytes =
-        try {
-            Base64.getDecoder().decode(audioBase64)
-        } catch (ignored: IllegalArgumentException) {
-            throw McpProtocolException("Speech result audio is not valid base64")
-        }
-    if (audioBytes.isEmpty()) throw McpProtocolException("Speech result has no audio")
-    val mimeType = parseMimeType((obj.entries["mime_type"] as? JsonValue.JsonString)?.value)
-    val durationSeconds = parseDurationSeconds((obj.entries["duration_seconds"] as? JsonValue.JsonNumber)?.raw)
-    return TtsResult(audioBytes = audioBytes, mimeType = mimeType, durationSeconds = durationSeconds, isError = false, errorText = null)
-}
-
-/**
  * A speech duration the UI can show, or null. The field is optional
  * metadata, so a value no clock can show — overflow to Infinity
  * (`1e999` is a legal JSON number) or a negative length — reads as
  * absent, like a non-number, instead of poisoning the result; the
- * audio itself is unaffected. Shared by the buffered and streaming
- * speak parsers so both judge the same reply the same way.
+ * audio itself is unaffected.
  */
 internal fun parseDurationSeconds(raw: String?): Double? = raw?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
 
-/**
- * A speech mime type, or null. The streaming parser caps the field
- * at its small-string limit and reads anything past it as absent
- * (a truncated prefix is not the type the server sent); this plain
- * parser returned the string whole, so the same reply judged
- * differently by shape and the player could be handed a
- * megabyte-long "type". Past the same cap it reads as absent,
- * like a non-string; a blank type is no type at all and also
- * reads as absent, like a blank language (slice 761). The
- * audio itself is unaffected.
- */
-private const val MAX_MIME_TYPE_CHARS = 1024
-
-private fun parseMimeType(raw: String?): String? = raw?.takeIf { it.isNotBlank() && it.length <= MAX_MIME_TYPE_CHARS }
+private const val MAX_LANGUAGE_METADATA_CHARS = 1024
 
 /**
- * A language code for display, or null. Like [parseMimeType] it is
- * short metadata, but `language` and `source_language` passed
- * through whole, so a server could hand the UI a megabyte-long
- * "language"; a blank STT language also stayed blank while a
- * blank `source_language` already read as absent. Past the same
- * cap, or blank, it reads as absent like a non-string; the
- * transcript/translation itself is unaffected.
+ * A language code for display, or null. Short metadata is capped
+ * so a server cannot hand the UI a megabyte-long "language"; a
+ * blank language also reads as absent. Past the cap, or blank, it
+ * reads as absent like a non-string; the transcript/translation
+ * itself is unaffected.
  */
-private fun parseLanguageMetadata(raw: String?): String? = raw?.takeIf { it.isNotBlank() && it.length <= MAX_MIME_TYPE_CHARS }
+private fun parseLanguageMetadata(raw: String?): String? = raw?.takeIf { it.isNotBlank() && it.length <= MAX_LANGUAGE_METADATA_CHARS }
