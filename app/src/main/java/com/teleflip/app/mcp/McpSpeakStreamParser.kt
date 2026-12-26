@@ -40,6 +40,18 @@ private fun parseSseSpeakStream(
             while (source.peek() == ' '.code || source.peek() == '\t'.code) {
                 source.read()
             }
+            // One BOM ahead of the payload is the same
+            // transport framing: the buffered parser accepts
+            // it (extractSseData hands the payload to
+            // parseResponse, which strips one BOM), so this
+            // parser must not skip the frame. A BOM anywhere
+            // else stays malformed.
+            if (source.peek() == '\uFEFF'.code) {
+                source.read()
+                while (source.peek() == ' '.code || source.peek() == '\t'.code) {
+                    source.read()
+                }
+            }
             if (source.peek() == '{'.code) {
                 val lineSource = LineCharSource(source)
                 val parsed = tryParseSpeakEnvelope(lineSource, audioOut)

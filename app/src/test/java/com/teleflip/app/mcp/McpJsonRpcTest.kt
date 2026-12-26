@@ -1399,7 +1399,19 @@ private fun assertBomSpeakStreamFraming(
     sse: String,
     raw: ByteArray,
 ) {
-    for (bomBody in listOf("\uFEFF$sse", "\uFEFF" + sse.substringAfterLast("data: ").trim())) {
+    val payload = sse.substringAfterLast("data: ").trim()
+    // The same framing ahead of an SSE data payload: the
+    // buffered parser accepts it (extractSseData hands the
+    // payload to parseResponse, which strips one BOM), so
+    // the streaming parser must not skip the frame.
+    val bomBodies =
+        listOf(
+            "\uFEFF$sse",
+            "\uFEFF$payload",
+            "data: \uFEFF$payload\r\n\r\n",
+            "data:\uFEFF$payload\r\n\r\n",
+        )
+    for (bomBody in bomBodies) {
         val bomOut = ByteArrayOutputStream()
         val bomResponse = parseSpeakStreamResponse(ByteArrayInputStream(bomBody.toByteArray(Charsets.UTF_8)), bomOut)
         assertEquals(SpeakStreamResponse.Audio("audio/wav", 0.5), bomResponse)
