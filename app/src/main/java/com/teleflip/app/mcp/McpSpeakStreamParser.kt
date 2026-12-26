@@ -445,7 +445,12 @@ private class SpeakEnvelopeParser(
     // 740): a boolean, object, or array id previously counted as
     // valid here, so such a frame streamed audio (or read as an
     // RPC error) as if it answered this request. Null keeps the
-    // existing no-id outcome.
+    // existing no-id outcome. A numeric id must also be a whole
+    // number in Int range, mirroring parseResponse (slice 764):
+    // this client only sends Int ids, so a fractional,
+    // exponent-form, non-finite, or out-of-range numeric id
+    // cannot be an echo of one, yet any number was skipped
+    // unread here and counted valid.
     private fun readEnvelopeId(): Boolean {
         val first = source.peek()
         return when {
@@ -453,8 +458,14 @@ private class SpeakEnvelopeParser(
                 skipLiteral("null")
                 false
             }
-            first == '"'.code || first == '-'.code || first in '0'.code..'9'.code -> {
+            first == '"'.code -> {
                 skipValue(1)
+                true
+            }
+            first == '-'.code || first in '0'.code..'9'.code -> {
+                if (readNumberRaw().toIntOrNull() == null) {
+                    throw EnvelopeProtocolException("Server reply id is not a whole number")
+                }
                 true
             }
             else -> throw EnvelopeProtocolException("Server reply id is not a string or number")

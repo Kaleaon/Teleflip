@@ -773,6 +773,20 @@ private fun speakBadEnvelopeBodies(): List<String> {
             """{"jsonrpc":"2.0","id":2,"error":{"code":01,"message":"x"}}""",
             """{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"x","data":1.}}""",
             """{"jsonrpc":"2.0","id":${"1".repeat(65)},"error":{"code":-32601,"message":"x"}}""",
+            // A numeric id that is not a whole number in Int
+            // range cannot echo an id this client sent: the
+            // envelope skipped any number unread, so a
+            // fractional, exponent-form, non-finite, or
+            // out-of-range id streamed audio (or read as an
+            // RPC error) where parseResponse rejects it
+            // (slice 764).
+            """{"jsonrpc":"2.0","id":1.5,"result":{"content":[{"type":"text","text":"x"}]}}""",
+            """{"jsonrpc":"2.0","id":1.0,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":1e2,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":1e999,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":2147483648,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":-2147483649,"error":{"code":-32601,"message":"x"}}""",
+            """{"jsonrpc":"2.0","id":${"1".repeat(64)},"error":{"code":-32601,"message":"x"}}""",
             // An unpaired surrogate anywhere in the envelope
             // (message, id, key, skipped data, result text), or
             // a non-ASCII-hex unicode escape, is not a
@@ -793,18 +807,20 @@ private fun speakBadEnvelopeBodies(): List<String> {
 }
 
 private fun assertSpeakBoundaryIdAccepted() {
-    // A 64-digit id is at the number-length boundary and
-    // stays valid; 65 digits is unreadable (bad bodies).
-    assertEquals(
-        SpeakStreamResponse.RpcError(-32601, "Method not found"),
-        parseSpeakStreamResponse(
-            ByteArrayInputStream(
-                """{"jsonrpc":"2.0","id":${"1".repeat(64)},"error":{"code":-32601,"message":"Method not found"}}"""
-                    .toByteArray(Charsets.UTF_8),
+    // Int-range boundary ids stay valid; one past either
+    // end is unreadable (bad bodies).
+    for (id in listOf("2147483647", "-2147483648")) {
+        assertEquals(
+            SpeakStreamResponse.RpcError(-32601, "Method not found"),
+            parseSpeakStreamResponse(
+                ByteArrayInputStream(
+                    """{"jsonrpc":"2.0","id":$id,"error":{"code":-32601,"message":"Method not found"}}"""
+                        .toByteArray(Charsets.UTF_8),
+                ),
+                ByteArrayOutputStream(),
             ),
-            ByteArrayOutputStream(),
-        ),
-    )
+        )
+    }
 }
 
 private fun assertSpeakPairedSurrogateAccepted() {
@@ -851,6 +867,7 @@ private fun speakBadSseFirstFrames(): List<String> =
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"image\",\"type\":\"text\",\"text\":\"x\"}]}}",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"old\",\"data\":{\"a\":1,\"a\":2}}}",
         "{\"jsonrpc\":\"2.0\",\"id\":01,\"error\":{\"code\":-1,\"message\":\"old\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":1.5,\"error\":{\"code\":-1,\"message\":\"old\"}}",
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-1,\"message\":\"\\uD800\"}}",
     )
 
