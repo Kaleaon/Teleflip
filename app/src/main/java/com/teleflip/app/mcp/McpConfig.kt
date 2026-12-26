@@ -62,6 +62,11 @@ data class McpConfig(
          *   refuse `xn--fa-hia` — the punycode form is the
          *   only way to name a host carrying a
          *   transitional-deviation character
+         * - a non-canonical embedded IPv4 tail in an IPv6
+         *   literal (`[::ffff:0177.0.0.1]`) → null: the
+         *   dotted tail is an IPv4 address and carries the
+         *   same leading-zero ambiguity as the plain form,
+         *   so it must be a plain dotted quad too
          * - an IPv6 zone suffix (`[fd00::1%25eth0]`) → null: the
          *   zone names an interface on the machine the address
          *   was copied from, and the client's URL connection
@@ -112,7 +117,12 @@ data class McpConfig(
         // DNS limits: one label at most 63 chars, the whole
         // name at most 253. An overlong name saves fine today
         // and only fails at first connect. IP literals (the
-        // colon form) are not DNS names and skip the check.
+        // colon form) are not DNS names and skip the check,
+        // except their dotted tail: that tail is an IPv4
+        // address, so it must be a plain dotted quad like
+        // the unembedded form — a leading-zero octet
+        // ([::ffff:0177.0.0.1]) names different addresses
+        // to different resolvers.
         // A host made only of numbers must be a plain dotted
         // quad: the integer (2130706433), hex (0x7f000001),
         // and leading-zero (0177.0.0.1) spellings name
@@ -121,7 +131,11 @@ data class McpConfig(
         // the client could land on a host other than the one
         // typed, bearer token included.
         private fun isResolvableHostShape(host: String): Boolean {
-            if (':' in host) return true
+            if (':' in host) {
+                val bare = host.removeSurrounding("[", "]")
+                if ('.' !in bare) return true
+                return parseIpv4Octets(bare.substringAfterLast(':')) != null
+            }
             val labels = host.split('.')
             if (host.length > 253 || labels.any { it.length !in 1..63 }) return false
             if (labels.any { it.startsWith("xn--") && !isValidPunycodeLabel(it) }) return false
