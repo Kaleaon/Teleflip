@@ -131,6 +131,7 @@ class SettingsSoftkeyFocusTest {
                     R.id.btn_translation_language,
                     R.id.btn_keypad_timeout,
                     R.id.btn_undo_timeout,
+                    R.id.btn_quick_reaction,
                     R.id.btn_keypad,
                 )
             SettingsCategory.STORAGE_MEDIA ->
@@ -230,10 +231,12 @@ class SettingsSoftkeyFocusTest {
     @Test
     fun testTimeoutPickerPersistsImmediatelyViaNumberKeysAndDpadWithoutReconnect() {
         val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.DEVELOPER_API)
+        dispatchKey(activity, KeyEvent.KEYCODE_SOFT_RIGHT)
         openCategory(activity, SettingsCategory.APPEARANCE_KEYPAD)
         val btnTimeout = activity.findViewById<Button>(R.id.btn_keypad_timeout)
         val engines = getSettingsInputEngines(activity)
-        assertTrue("Settings input engines should be initialized", engines.isNotEmpty())
+        assertTrue("Settings input engines should be initialized after visiting Developer & API", engines.isNotEmpty())
         assertTrue(btnTimeout.text.toString().contains("500 ms (Normal)"))
 
         assertTrue(btnTimeout.requestFocus())
@@ -364,8 +367,6 @@ class SettingsSoftkeyFocusTest {
         val tvLeft = activity.findViewById<TextView>(R.id.tv_softkey_left)
         val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
         val tvRight = activity.findViewById<TextView>(R.id.tv_softkey_right)
-        val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
-        val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
 
         // Verify Hub controls
         expectedHubControls(activity).forEach { control ->
@@ -384,12 +385,14 @@ class SettingsSoftkeyFocusTest {
         for (category in SettingsCategory.values()) {
             openCategory(activity, category)
             val expectedLeft = if (category == SettingsCategory.DEVELOPER_API) "Save" else "Help"
+            val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
+            val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
             expectedCategoryControls(activity, category).forEach { control ->
                 assertTrue("Control ${control.id} should accept focus", control.requestFocus())
                 shadowOf(Looper.getMainLooper()).idle()
 
                 val expectedCenter =
-                    if (control == etId || control == etHash) {
+                    if (category == SettingsCategory.DEVELOPER_API && (control == etId || control == etHash)) {
                         "Save"
                     } else {
                         MainActivity.SETTINGS_CENTER_LABELS[control.id]

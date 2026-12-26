@@ -120,6 +120,16 @@ class SearchFlowTest {
             }
     }
 
+    private fun tdUser(
+        id: Long,
+        firstName: String,
+        lastName: String = "",
+    ) = TdApi.User().apply {
+        this.id = id
+        this.firstName = firstName
+        this.lastName = lastName
+    }
+
     @Test
     fun searchContactsResolvesUnloadedUserIdsAndMergesLocalContacts() {
         val m = manager()
@@ -143,16 +153,13 @@ class SearchFlowTest {
         )
 
         val sendsAfterSearch = capturedSends()
-        val getUserIds = sendsAfterSearch.filter { it.first is TdApi.GetUser }.map { (it.first as TdApi.GetUser).userId }
-        assertTrue(getUserIds.containsAll(listOf(100L, 10L)))
+        val getUserSends = sendsAfterSearch.filter { it.first is TdApi.GetUser }
+        assertEquals(listOf(100L), getUserSends.map { (it.first as TdApi.GetUser).userId })
 
         val createChatSends = sendsAfterSearch.filter { it.first is TdApi.CreatePrivateChat }
-        assertEquals(listOf(100L, 10L), createChatSends.map { (it.first as TdApi.CreatePrivateChat).userId })
-        createChatSends.forEach { (fn, handler) ->
-            val userId = (fn as TdApi.CreatePrivateChat).userId
-            val title = if (userId == 100L) "Alice Remote" else "Alice Local"
-            handler.onResult(privateChat(userId, title))
-        }
+        assertTrue("Contact search must not call CreatePrivateChat", createChatSends.isEmpty())
+
+        getUserSends.first().second.onResult(tdUser(100L, "Alice", "Remote"))
 
         ShadowLooper.idleMainLooper()
         Thread.sleep(200)
@@ -186,8 +193,8 @@ class SearchFlowTest {
         )
 
         // Resolve only 201L and leave 202L stalled so the 2-second timeout fires.
-        val create201 = capturedSends().first { it.first is TdApi.CreatePrivateChat && (it.first as TdApi.CreatePrivateChat).userId == 201L }
-        create201.second.onResult(privateChat(201L, "Bob Remote"))
+        val getUser201 = capturedSends().first { it.first is TdApi.GetUser && (it.first as TdApi.GetUser).userId == 201L }
+        getUser201.second.onResult(tdUser(201L, "Bob", "Remote"))
 
         ShadowLooper.idleMainLooper()
         assertNull(outcome)
@@ -514,5 +521,206 @@ class SearchFlowTest {
 
         assertTrue(outcome is SearchOutcome.Failure)
         assertEquals(SearchErrorReason.NETWORK_UNAVAILABLE, (outcome as SearchOutcome.Failure).error)
+    }
+
+    @Test
+    fun searchChatsUsesCachedChatsWithZeroGetChatRpcs() {
+        val m = manager()
+        val cachedChats =
+            (1L..20L).map { id ->
+                ChatModel(id, "Cached Chat $id", "Msg", "12:00", 0, ChatType.GROUP, "CC")
+            }
+        m.setChatsForTesting(cachedChats)
+
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchChats("cached") { outcome = it }
+
+        val sends = capturedSends()
+        sends.first { it.first is TdApi.SearchChats }.second.onResult(
+            TdApi.Chats().apply {
+                totalCount = 20
+                chatIds = (1L..20L).toList().toLongArray()
+            },
+        )
+        sends.first { it.first is TdApi.SearchChatsOnServer }.second.onResult(
+            TdApi.Chats().apply {
+                totalCount = 0
+                chatIds = LongArray(0)
+            },
+        )
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(100)
+        ShadowLooper.idleMainLooper()
+
+        val getChatCount = capturedSends().count { it.first is TdApi.GetChat }
+        assertEquals("Expected 0 GetChat RPCs for 20 cached chats", 0, getChatCount)
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals((1L..20L).toList(), outcome?.items?.map { it.id })
+    }
+
+    @Test
+    fun getRecentlyOpenedChatsUsesCachedChatsWithZeroGetChatRpcs() {
+        val m = manager()
+        val cachedChats =
+            (101L..120L).map { id ->
+                ChatModel(id, "Recent $id", "Hi", "12:00", 0, ChatType.DIRECT, "RC")
+            }
+        m.setChatsForTesting(cachedChats)
+
+        var recent: List<ChatModel>? = null
+        m.getRecentlyOpenedChats(limit = 20) { recent = it }
+
+        val recentSend = capturedSends().first { it.first is TdApi.GetRecentlyOpenedChats }
+        recentSend.second.onResult(
+            TdApi.Chats().apply {
+                totalCount = 20
+                chatIds = (101L..120L).toList().toLongArray()
+            },
+        )
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(100)
+        ShadowLooper.idleMainLooper()
+
+        val getChatCount = capturedSends().count { it.first is TdApi.GetChat }
+        assertEquals("Expected 0 GetChat RPCs for 20 cached recent chats", 0, getChatCount)
+        assertEquals((101L..120L).toList(), recent?.map { it.id })
+    }
+
+    @Test
+    fun searchChatsBoundsConcurrentGetChatRpcsToSixPermits() {
+        val m = manager()
+        val inFlight = mutableListOf<Pair<Long, Client.ResultHandler>>()
+        var maxConcurrent = 0
+        var active = 0
+        val ids = (1001L..1012L).toList()
+
+        org.mockito.Mockito.doAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            when (fn) {
+                is TdApi.SearchChats ->
+                    handler.onResult(
+                        TdApi.Chats().apply {
+                            totalCount = ids.size
+                            chatIds = ids.toLongArray()
+                        },
+                    )
+                is TdApi.SearchChatsOnServer ->
+                    handler.onResult(
+                        TdApi.Chats().apply {
+                            totalCount = 0
+                            chatIds = LongArray(0)
+                        },
+                    )
+                is TdApi.GetChat -> {
+                    synchronized(inFlight) {
+                        active++
+                        if (active > maxConcurrent) maxConcurrent = active
+                        inFlight.add(fn.chatId to handler)
+                    }
+                }
+            }
+            null
+        }.`when`(mockClient).send(any(), any())
+
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchChats("bounded") { outcome = it }
+
+        assertEquals("Initial in-flight GetChat count must be capped at 6", 6, synchronized(inFlight) { inFlight.size })
+        assertEquals(6, maxConcurrent)
+
+        val completed = mutableSetOf<Long>()
+        val deadline = System.currentTimeMillis() + 3000L
+        while (completed.size < ids.size && System.currentTimeMillis() < deadline) {
+            val batch =
+                synchronized(inFlight) {
+                    val copy = inFlight.toList()
+                    inFlight.clear()
+                    copy
+                }
+            for ((chatId, handler) in batch) {
+                synchronized(inFlight) { active-- }
+                completed.add(chatId)
+                handler.onResult(supergroupChat(chatId, "Group $chatId"))
+            }
+            Thread.sleep(20)
+        }
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(100)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue("Max concurrent GetChat RPCs must not exceed 6", maxConcurrent <= 6)
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals(ids, outcome?.items?.map { it.id })
+    }
+
+    @Test
+    fun searchContactsUsesUserCacheWithZeroGetUserAndZeroCreatePrivateChatRpcs() {
+        val m = manager()
+        val userIds = (2001L..2020L).toList()
+        for (id in userIds) {
+            m.updateUserCache(tdUser(id, "Contact", "$id"))
+        }
+
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchContacts("contact") { outcome = it }
+
+        val searchSend = capturedSends().first { it.first is TdApi.SearchContacts }
+        searchSend.second.onResult(
+            TdApi.Users().apply {
+                totalCount = userIds.size
+                this.userIds = userIds.toLongArray()
+            },
+        )
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(100)
+        ShadowLooper.idleMainLooper()
+
+        val sends = capturedSends()
+        assertEquals("Expected 0 GetUser RPCs for 20 cached contacts", 0, sends.count { it.first is TdApi.GetUser })
+        assertEquals(
+            "Expected 0 CreatePrivateChat RPCs during contact search",
+            0,
+            sends.count { it.first is TdApi.CreatePrivateChat },
+        )
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals(userIds, outcome?.items?.map { it.id })
+        assertEquals("Contact 2001", outcome?.items?.first()?.title)
+    }
+
+    @Test
+    fun searchChatsUsesPendingChatsCacheWithZeroGetChatRpcs() {
+        val m = manager()
+        m.addOrUpdateChatForTesting(supergroupChat(9001L, "Pending Staged Group"))
+
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchChats("pending") { outcome = it }
+
+        val sends = capturedSends()
+        sends.first { it.first is TdApi.SearchChats }.second.onResult(
+            TdApi.Chats().apply {
+                totalCount = 1
+                chatIds = longArrayOf(9001L)
+            },
+        )
+        sends.first { it.first is TdApi.SearchChatsOnServer }.second.onResult(
+            TdApi.Chats().apply {
+                totalCount = 0
+                chatIds = LongArray(0)
+            },
+        )
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(100)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(0, capturedSends().count { it.first is TdApi.GetChat })
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals(listOf(9001L), outcome?.items?.map { it.id })
+        assertEquals(listOf("Pending Staged Group"), outcome?.items?.map { it.title })
     }
 }

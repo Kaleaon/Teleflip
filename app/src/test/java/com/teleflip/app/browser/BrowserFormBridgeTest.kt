@@ -585,6 +585,10 @@ class BrowserFormBridgeTest {
         )
 
         // Dismiss dialog -> reindex() runs after postClickRefreshDelayMs
+        assertTrue(
+            "Dialog pauseObserver should preserve active targetToken",
+            RecordingShadowWebView.evaluatedScripts.any { it.contains("pauseObserver(\"t5\")") },
+        )
         dialog!!.dismiss()
         ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
         assertTrue(
@@ -592,6 +596,29 @@ class BrowserFormBridgeTest {
             RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip.reindex()") },
         )
         assertEquals(4, dpadController.linkCount)
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun handleInspectionResult_clearsPinnedTargetWhenHostUnavailable() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val formController = BrowserFormController(activity, webView) {}
+
+        activity.finish()
+        RecordingShadowWebView.evaluatedScripts.clear()
+        formController.handleInspectionResult(
+            index = 1,
+            rawJson = """{"kind":"text","inputType":"text","label":"Search","value":"","targetToken":"t9"}""",
+        )
+
+        assertNull("Unavailable host must not open a dialog", ShadowDialog.getLatestDialog())
+        assertTrue(
+            "Unavailable host must clear pinned targetToken before returning early",
+            RecordingShadowWebView.evaluatedScripts.any { it.contains("clearTarget(\"t9\")") },
+        )
 
         activityController.destroy()
     }

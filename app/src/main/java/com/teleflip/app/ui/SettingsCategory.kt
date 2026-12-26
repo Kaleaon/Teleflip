@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.view.View
+import android.view.ViewStub
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -8,13 +9,14 @@ import com.teleflip.app.R
 
 /**
  * Top-level Settings Hub categories. Each category maps a keypad
- * shortcut (1-7) to its hub row and subview container in
- * `view_settings.xml`.
+ * shortcut (1-7) to its hub row, lazy `ViewStub`, and inflated subview
+ * container in `view_settings.xml`.
  */
 enum class SettingsCategory(
     val keyIndex: Int,
     val title: String,
     val hubRowId: Int,
+    val stubId: Int,
     val containerId: Int,
     val supportsNumberShortcuts: Boolean = true,
 ) {
@@ -22,42 +24,49 @@ enum class SettingsCategory(
         keyIndex = 1,
         title = "Account & Profile",
         hubRowId = R.id.row_settings_cat_account,
+        stubId = R.id.stub_settings_cat_account,
         containerId = R.id.layout_settings_cat_account,
     ),
     NOTIFICATIONS_CONTACTS(
         keyIndex = 2,
         title = "Notifications & Contacts",
         hubRowId = R.id.row_settings_cat_notifications,
+        stubId = R.id.stub_settings_cat_notifications,
         containerId = R.id.layout_settings_cat_notifications,
     ),
     PRIVACY_SECURITY(
         keyIndex = 3,
         title = "Privacy & Security",
         hubRowId = R.id.row_settings_cat_privacy,
+        stubId = R.id.stub_settings_cat_privacy,
         containerId = R.id.layout_settings_cat_privacy,
     ),
     APPEARANCE_KEYPAD(
         keyIndex = 4,
         title = "Appearance & Keypad",
         hubRowId = R.id.row_settings_cat_appearance,
+        stubId = R.id.stub_settings_cat_appearance,
         containerId = R.id.layout_settings_cat_appearance,
     ),
     STORAGE_MEDIA(
         keyIndex = 5,
         title = "Storage & Media",
         hubRowId = R.id.row_settings_cat_storage,
+        stubId = R.id.stub_settings_cat_storage,
         containerId = R.id.layout_settings_cat_storage,
     ),
     BACKUP_SUPPORT(
         keyIndex = 6,
         title = "Backup & Support",
         hubRowId = R.id.row_settings_cat_backup,
+        stubId = R.id.stub_settings_cat_backup,
         containerId = R.id.layout_settings_cat_backup,
     ),
     DEVELOPER_API(
         keyIndex = 7,
         title = "Developer & API",
         hubRowId = R.id.row_settings_cat_developer,
+        stubId = R.id.stub_settings_cat_developer,
         containerId = R.id.layout_settings_cat_developer,
         supportsNumberShortcuts = false,
     ),
@@ -71,9 +80,9 @@ enum class SettingsCategory(
 }
 
 /**
- * Manages two-level Settings Hub and category subview visibility,
- * focus chains, softkeys (isolating LSK Save to Developer & API),
- * and 1-9 keypad shortcut dispatch inside `Screen.SETTINGS`.
+ * Manages two-level Settings Hub and category subview lazy inflation,
+ * visibility, focus chains, softkeys (isolating LSK Save to Developer
+ * & API), and 1-9 keypad shortcut dispatch inside `Screen.SETTINGS`.
  */
 internal class SettingsHubNavigator(
     private val activity: AppCompatActivity,
@@ -84,30 +93,25 @@ internal class SettingsHubNavigator(
     private val actionsB: SettingsRenderActionsB,
     private val doSave: () -> Unit,
     private val exitSettings: () -> Unit,
+    private val bindCategory: (SettingsCategory, View) -> Unit,
 ) {
     private val scrollSettings: ScrollView? = view.findViewById(R.id.scroll_settings)
     private val tvTitle: TextView? = view.findViewById(R.id.tv_settings_title)
     private val tvHint: TextView? = view.findViewById(R.id.tv_settings_hint)
     private val tvInputMode: TextView? = view.findViewById(R.id.tv_settings_input_mode)
     private val layoutHub: View? = view.findViewById(R.id.layout_settings_hub)
-    private val livId: LabeledInputView? = view.findViewById(R.id.liv_api_id)
-    private val etId: View? = livId?.editText
-    private val etHash: View? = view.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
-    private val controlsByCategory: Map<SettingsCategory?, List<View>> = buildCategoryControlLists()
+    private var livId: LabeledInputView? = null
+    private var etId: View? = null
+    private var etHash: View? = null
+    private val inflatedContainers: MutableMap<SettingsCategory, View> = mutableMapOf()
+    private val controlsByCategory: MutableMap<SettingsCategory?, List<View>> =
+        mutableMapOf(null to buildHubControlList())
 
     fun attach(
         initialCategory: SettingsCategory?,
         initialFocusViewId: Int?,
     ) {
-        controlsByCategory.values.flatten().distinct().forEach { control ->
-            val previousListener = control.onFocusChangeListener
-            control.setOnFocusChangeListener { v, hasFocus ->
-                previousListener?.onFocusChange(v, hasFocus)
-                if (hasFocus) {
-                    updateSoftkeysForView(v)
-                }
-            }
-        }
+        attachFocusListeners(controlsByCategory[null].orEmpty())
         SettingsCategory.values().forEach { category ->
             view.findViewById<View>(category.hubRowId)?.setOnClickListener {
                 showCategory(category, null)
@@ -119,6 +123,35 @@ internal class SettingsHubNavigator(
 
         actionsA.updateActiveCallOverlay()
         showCategory(initialCategory, initialFocusViewId)
+    }
+
+    private fun attachFocusListeners(controls: List<View>) {
+        controls.distinct().forEach { control ->
+            val previousListener = control.onFocusChangeListener
+            control.setOnFocusChangeListener { v, hasFocus ->
+                previousListener?.onFocusChange(v, hasFocus)
+                if (hasFocus) {
+                    updateSoftkeysForView(v)
+                }
+            }
+        }
+    }
+
+    private fun ensureCategoryInflated(category: SettingsCategory): View? {
+        inflatedContainers[category]?.let { return it }
+        val stub = view.findViewById<ViewStub>(category.stubId)
+        val container = stub?.inflate() ?: view.findViewById(category.containerId) ?: return null
+        inflatedContainers[category] = container
+        bindCategory(category, container)
+        if (category == SettingsCategory.DEVELOPER_API) {
+            livId = container.findViewById(R.id.liv_api_id)
+            etId = livId?.editText
+            etHash = container.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
+        }
+        val controls = buildCategoryControlList(category, container)
+        controlsByCategory[category] = controls
+        attachFocusListeners(controls)
+        return container
     }
 
     private fun handleBack(): Boolean {
@@ -135,7 +168,9 @@ internal class SettingsHubNavigator(
 
     private fun updateSoftkeysForView(focusedView: View?) {
         val inDeveloperApi = binding.activeSettingsCategory == SettingsCategory.DEVELOPER_API
-        val isCredentialInput = inDeveloperApi && (focusedView == null || focusedView == etId || focusedView == etHash)
+        val isCredentialInput =
+            inDeveloperApi &&
+                (focusedView == null || (etId != null && focusedView == etId) || (etHash != null && focusedView == etHash))
         val centerLabel =
             if (isCredentialInput) {
                 "Save"
@@ -171,9 +206,11 @@ internal class SettingsHubNavigator(
     ) {
         binding.activeSettingsCategory = category
         layoutHub?.visibility = if (category == null) View.VISIBLE else View.GONE
-        SettingsCategory.values().forEach { cat ->
-            view.findViewById<View>(cat.containerId)?.visibility =
-                if (cat == category) View.VISIBLE else View.GONE
+        if (category != null) {
+            ensureCategoryInflated(category)
+        }
+        inflatedContainers.forEach { (cat, container) ->
+            container.visibility = if (cat == category) View.VISIBLE else View.GONE
         }
         val visibleControls = controlsByCategory[category].orEmpty()
         updateHeader(category, visibleControls.size)
@@ -182,7 +219,7 @@ internal class SettingsHubNavigator(
         scrollSettings?.scrollTo(0, 0)
 
         val focusTarget = resolveCategoryFocusTarget(category, focusViewId, visibleControls)
-        updateSoftkeysForView(if (focusTarget == livId) etId else focusTarget)
+        updateSoftkeysForView(if (livId != null && focusTarget == livId) etId else focusTarget)
         if (focusTarget?.requestFocus() != true) {
             visibleControls.firstOrNull()?.requestFocus() ?: view.requestFocus()
         }
@@ -237,37 +274,44 @@ internal class SettingsHubNavigator(
         return true
     }
 
-    private fun buildCategoryControlLists(): Map<SettingsCategory?, List<View>> {
-        val hubControls =
-            viewsByIds(
-                R.id.layout_settings_profile_card,
-                R.id.row_settings_cat_account,
-                R.id.row_settings_cat_notifications,
-                R.id.row_settings_cat_privacy,
-                R.id.row_settings_cat_appearance,
-                R.id.row_settings_cat_storage,
-                R.id.row_settings_cat_backup,
-                R.id.row_settings_cat_developer,
-                R.id.btn_logout,
-            )
-        return mapOf(
-            null to hubControls,
-            SettingsCategory.ACCOUNT_PROFILE to
+    private fun buildHubControlList(): List<View> =
+        viewsByIds(
+            view,
+            R.id.layout_settings_profile_card,
+            R.id.row_settings_cat_account,
+            R.id.row_settings_cat_notifications,
+            R.id.row_settings_cat_privacy,
+            R.id.row_settings_cat_appearance,
+            R.id.row_settings_cat_storage,
+            R.id.row_settings_cat_backup,
+            R.id.row_settings_cat_developer,
+            R.id.btn_logout,
+        )
+
+    private fun buildCategoryControlList(
+        category: SettingsCategory,
+        container: View,
+    ): List<View> =
+        when (category) {
+            SettingsCategory.ACCOUNT_PROFILE ->
                 viewsByIds(
+                    container,
                     R.id.btn_profile_photo,
                     R.id.btn_change_phone,
                     R.id.btn_accounts,
                     R.id.btn_chat_folders,
                     R.id.btn_star_subscriptions,
-                ),
-            SettingsCategory.NOTIFICATIONS_CONTACTS to
+                )
+            SettingsCategory.NOTIFICATIONS_CONTACTS ->
                 viewsByIds(
+                    container,
                     R.id.btn_toggle_bg_notifications,
                     R.id.btn_notification_scopes,
                     R.id.btn_sync_contacts,
-                ),
-            SettingsCategory.PRIVACY_SECURITY to
+                )
+            SettingsCategory.PRIVACY_SECURITY ->
                 viewsByIds(
+                    container,
                     R.id.btn_telegram_privacy,
                     R.id.btn_archive_mute_non_contacts,
                     R.id.btn_account_ttl,
@@ -276,19 +320,22 @@ internal class SettingsHubNavigator(
                     R.id.btn_blocked_users,
                     R.id.btn_passcode_lock,
                     R.id.btn_proxy_settings,
-                ),
-            SettingsCategory.APPEARANCE_KEYPAD to
+                )
+            SettingsCategory.APPEARANCE_KEYPAD ->
                 viewsByIds(
+                    container,
                     R.id.btn_theme,
                     R.id.btn_night_mode,
                     R.id.btn_font_size,
                     R.id.btn_translation_language,
                     R.id.btn_keypad_timeout,
                     R.id.btn_undo_timeout,
+                    R.id.btn_quick_reaction,
                     R.id.btn_keypad,
-                ),
-            SettingsCategory.STORAGE_MEDIA to
+                )
+            SettingsCategory.STORAGE_MEDIA ->
                 viewsByIds(
+                    container,
                     R.id.btn_storage_location,
                     R.id.btn_auto_download,
                     R.id.btn_downloads,
@@ -298,9 +345,10 @@ internal class SettingsHubNavigator(
                     R.id.btn_storage_usage,
                     R.id.btn_clear_cache,
                     R.id.btn_voice_model,
-                ),
-            SettingsCategory.BACKUP_SUPPORT to
+                )
+            SettingsCategory.BACKUP_SUPPORT ->
                 viewsByIds(
+                    container,
                     R.id.btn_backup_session,
                     R.id.btn_restore_session,
                     R.id.btn_check_updates,
@@ -308,19 +356,21 @@ internal class SettingsHubNavigator(
                     R.id.btn_telegram_faq,
                     R.id.btn_send_bug_reports,
                     R.id.btn_diagnostics,
-                ),
-            SettingsCategory.DEVELOPER_API to
+                )
+            SettingsCategory.DEVELOPER_API ->
                 listOfNotNull(
                     etId,
                     etHash,
-                    view.findViewById(R.id.btn_save_config),
-                    view.findViewById(R.id.btn_mcp_settings),
-                    view.findViewById(R.id.btn_mcp_control),
-                ),
-        )
-    }
+                    container.findViewById(R.id.btn_save_config),
+                    container.findViewById(R.id.btn_mcp_settings),
+                    container.findViewById(R.id.btn_mcp_control),
+                )
+        }
 
-    private fun viewsByIds(vararg ids: Int): List<View> = ids.toList().mapNotNull { view.findViewById<View>(it) }
+    private fun viewsByIds(
+        root: View,
+        vararg ids: Int,
+    ): List<View> = ids.toList().mapNotNull { root.findViewById<View>(it) }
 
     companion object {
         private const val MAX_KEYPAD_SHORTCUT = 9

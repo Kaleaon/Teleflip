@@ -47,7 +47,7 @@ class UpdateDispatchFlow(
     private val emojiChatThemes: MutableStateFlow<List<ChatThemeOption>>,
     private val availableMessageEffectIds: MutableStateFlow<List<Long>>,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
-    private val pollMessageIds: BoundedCache<Pair<Long, Long>, Long>,
+    private val pollTargetsByPollId: MutableMap<Long, MutableSet<Pair<Long, Long>>>,
     private val lastReadOutboxIds: BoundedCache<Long, Long>,
     private val tdClient: () -> Client?,
     private val resultHandler: Client.ResultHandler,
@@ -115,6 +115,8 @@ class UpdateDispatchFlow(
     private val applyBasicGroupState: (TdApi.BasicGroup) -> Unit = {},
     private val applyBasicGroupFullInfo: (Long, TdApi.BasicGroupFullInfo) -> Unit = { _, _ -> },
     private val applySecretChatState: (TdApi.SecretChat) -> Unit = {},
+    private val onMessagePinPreviewSync: (Long, Long, Boolean) -> Unit = { _, _, _ -> },
+    private val handleDefaultReactionTypeUpdated: (TdApi.ReactionType?) -> Unit = {},
 ) {
     fun onResult(obj: TdApi.Object?) {
         if (obj == null) return
@@ -330,45 +332,11 @@ class UpdateDispatchFlow(
                     MessageEffectPickerPolicy
                         .usableIds(update.reactionEffectIds)
             }
+            TdApi.UpdateDefaultReactionType.CONSTRUCTOR -> {
+                handleDefaultReactionTypeUpdated((obj as TdApi.UpdateDefaultReactionType).reactionType)
+            }
             TdApi.UpdatePoll.CONSTRUCTOR -> {
-                val poll = (obj as TdApi.UpdatePoll).poll
-                messages.update { current ->
-                    var updatedMap: MutableMap<Long, List<MessageModel>>? = null
-                    var options: List<PollOption>? = null
-                    for ((chatId, chatMessages) in current) {
-                        if (chatMessages.none { pollMessageIds[chatId to it.id] == poll.id }) continue
-                        val resolvedOptions = options ?: pollOptions(poll).also { options = it }
-                        val targetMap = updatedMap ?: current.toMutableMap().also { updatedMap = it }
-                        targetMap[chatId] =
-                            chatMessages.map { message ->
-                                if (pollMessageIds[chatId to message.id] == poll.id) {
-                                    message.copy(
-                                        pollQuestion = poll.question.text,
-                                        pollOptions = resolvedOptions,
-                                        pollIsAnonymous = poll.isAnonymous,
-                                        pollIsClosed = poll.isClosed,
-                                        pollTotalVoters = poll.totalVoterCount,
-                                        pollMembersOnly = poll.membersOnly,
-                                        pollVoteRestriction =
-                                            PollVoteRestrictionLabel.encode(
-                                                poll.voteRestrictionReason,
-                                            ),
-                                        pollCountryCodes =
-                                            PollCountryCodesLabel.encode(
-                                                poll.countryCodes,
-                                            ),
-                                        pollAllowsRevoting = poll.allowsRevoting,
-                                        pollCanGetVoters = poll.canGetVoters,
-                                        pollResultsHidden = !poll.canSeeResults,
-                                        pollCloseDate = poll.closeDate,
-                                    )
-                                } else {
-                                    message
-                                }
-                            }
-                    }
-                    updatedMap ?: current
-                }
+                handlePollUpdate((obj as TdApi.UpdatePoll).poll)
             }
             TdApi.UpdateMessageIsPinned.CONSTRUCTOR -> {
                 val update = obj as TdApi.UpdateMessageIsPinned
@@ -401,6 +369,7 @@ class UpdateDispatchFlow(
                         existing
                     }
                 }
+                onMessagePinPreviewSync(update.chatId, update.messageId, update.isPinned)
             }
             TdApi.UpdateMessageInteractionInfo.CONSTRUCTOR -> {
                 // C7 + reactions: live view/forward counts and structured reactions.
@@ -719,7 +688,195 @@ class UpdateDispatchFlow(
             }
         }
     }
+
+    private fun handlePollUpdate(poll: TdApi.Poll) {
+        val targets =
+            synchronized(pollTargetsByPollId) {
+                val set = pollTargetsByPollId[poll.id]
+                if (set.isNullOrEmpty()) emptyList() else set.toList()
+            }
+        if (targets.isEmpty()) return
+        if (targets.size == 1) {
+            handleSinglePollTarget(poll, targets[0])
+        } else {
+            handleMultiPollTargets(poll, targets)
+        }
+    }
+
+    private fun handleSinglePollTarget(
+        poll: TdApi.Poll,
+        target: Pair<Long, Long>,
+    ) {
+        val chatId = target.first
+        val messageId = target.second
+        var isStale = false
+        messages.update { current ->
+            isStale = false
+            val chatMessages = current[chatId]
+            if (chatMessages == null) {
+                isStale = true
+                return@update current
+            }
+            val index = chatMessages.indexOfFirst { it.id == messageId }
+            if (index < 0) {
+                isStale = true
+                return@update current
+            }
+            val updatedList = chatMessages.toMutableList()
+            updatedList[index] = applyPollToMessage(chatMessages[index], poll, pollOptions(poll))
+            current + (chatId to updatedList)
+        }
+        if (isStale) {
+            pruneStalePollTargets(poll.id, listOf(target))
+        }
+    }
+
+    private fun handleMultiPollTargets(
+        poll: TdApi.Poll,
+        targets: List<Pair<Long, Long>>,
+    ) {
+        val targetsByChat = groupPollTargetsByChat(targets)
+        var staleTargets: MutableList<Pair<Long, Long>>? = null
+        messages.update { current ->
+            val staleCollector = mutableListOf<Pair<Long, Long>>()
+            val updatedMap = applyPollToResidentChats(current, targetsByChat, poll, pollOptions, staleCollector)
+            staleTargets = if (staleCollector.isEmpty()) null else staleCollector
+            updatedMap ?: current
+        }
+        staleTargets?.let { stale ->
+            pruneStalePollTargets(poll.id, stale)
+        }
+    }
+
+    private fun pruneStalePollTargets(
+        pollId: Long,
+        staleTargets: List<Pair<Long, Long>>,
+    ) {
+        synchronized(pollTargetsByPollId) {
+            val targets = pollTargetsByPollId[pollId] ?: return
+            for (stale in staleTargets) {
+                targets.remove(stale)
+            }
+            if (targets.isEmpty()) {
+                pollTargetsByPollId.remove(pollId)
+            }
+        }
+    }
 }
+
+private fun groupPollTargetsByChat(targets: List<Pair<Long, Long>>): Map<Long, List<Long>> {
+    val grouped = LinkedHashMap<Long, MutableList<Long>>()
+    for (target in targets) {
+        grouped.getOrPut(target.first) { mutableListOf() }.add(target.second)
+    }
+    return grouped
+}
+
+private fun applyPollToResidentChats(
+    current: Map<Long, List<MessageModel>>,
+    targetsByChat: Map<Long, List<Long>>,
+    poll: TdApi.Poll,
+    pollOptions: (TdApi.Poll) -> List<PollOption>,
+    staleOut: MutableList<Pair<Long, Long>>,
+): MutableMap<Long, List<MessageModel>>? {
+    var updatedMap: MutableMap<Long, List<MessageModel>>? = null
+    var options: List<PollOption>? = null
+    for ((chatId, targetMessageIds) in targetsByChat) {
+        val chatMessages = current[chatId]
+        if (chatMessages == null) {
+            targetMessageIds.forEach { staleOut.add(chatId to it) }
+            continue
+        }
+        val (updatedList, resolvedOptions) =
+            patchChatPollMessages(
+                chatMessages = chatMessages,
+                targetMessageIds = targetMessageIds,
+                poll = poll,
+                cachedOptions = options,
+                pollOptions = pollOptions,
+                onStaleMessageId = { staleOut.add(chatId to it) },
+            )
+        options = resolvedOptions
+        if (updatedList != null) {
+            val targetMap = updatedMap ?: current.toMutableMap().also { updatedMap = it }
+            targetMap[chatId] = updatedList
+        }
+    }
+    return updatedMap
+}
+
+private fun patchChatPollMessages(
+    chatMessages: List<MessageModel>,
+    targetMessageIds: List<Long>,
+    poll: TdApi.Poll,
+    cachedOptions: List<PollOption>?,
+    pollOptions: (TdApi.Poll) -> List<PollOption>,
+    onStaleMessageId: (Long) -> Unit,
+): Pair<List<MessageModel>?, List<PollOption>?> {
+    var options = cachedOptions
+    var updatedList: MutableList<MessageModel>? = null
+    val matchedIds = HashSet<Long>(targetMessageIds.size)
+    for (index in chatMessages.indices) {
+        val message = chatMessages[index]
+        if (!matchesPollTarget(message.id, targetMessageIds)) continue
+        val resolvedOptions = options ?: pollOptions(poll).also { options = it }
+        val targetList = updatedList ?: chatMessages.toMutableList().also { updatedList = it }
+        targetList[index] = applyPollToMessage(message, poll, resolvedOptions)
+        matchedIds.add(message.id)
+        if (matchedIds.size == targetMessageIds.size) break
+    }
+    reportMissingPollTargets(targetMessageIds, matchedIds, onStaleMessageId)
+    return updatedList to options
+}
+
+private fun matchesPollTarget(
+    messageId: Long,
+    targetMessageIds: List<Long>,
+): Boolean =
+    if (targetMessageIds.size == 1) {
+        messageId == targetMessageIds[0]
+    } else {
+        targetMessageIds.contains(messageId)
+    }
+
+private fun reportMissingPollTargets(
+    targetMessageIds: List<Long>,
+    matchedIds: Set<Long>,
+    onStaleMessageId: (Long) -> Unit,
+) {
+    if (matchedIds.size == targetMessageIds.size) return
+    for (targetMessageId in targetMessageIds) {
+        if (targetMessageId !in matchedIds) {
+            onStaleMessageId(targetMessageId)
+        }
+    }
+}
+
+private fun applyPollToMessage(
+    message: MessageModel,
+    poll: TdApi.Poll,
+    resolvedOptions: List<PollOption>,
+): MessageModel =
+    message.copy(
+        pollQuestion = poll.question.text,
+        pollOptions = resolvedOptions,
+        pollIsAnonymous = poll.isAnonymous,
+        pollIsClosed = poll.isClosed,
+        pollTotalVoters = poll.totalVoterCount,
+        pollMembersOnly = poll.membersOnly,
+        pollVoteRestriction =
+            PollVoteRestrictionLabel.encode(
+                poll.voteRestrictionReason,
+            ),
+        pollCountryCodes =
+            PollCountryCodesLabel.encode(
+                poll.countryCodes,
+            ),
+        pollAllowsRevoting = poll.allowsRevoting,
+        pollCanGetVoters = poll.canGetVoters,
+        pollResultsHidden = !poll.canSeeResults,
+        pollCloseDate = poll.closeDate,
+    )
 
 private fun applySavedMessagesUpdate(
     obj: TdApi.Object,

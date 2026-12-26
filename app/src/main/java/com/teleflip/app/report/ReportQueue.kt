@@ -22,9 +22,9 @@ import java.io.File
  * [ReportHttpSender]) — at launch, right after capture, and when
  * connectivity returns; a report that cannot send stays queued for
  * the next flush. The manual fallback is the user's mail composer:
- * [pendingMailtoUris] builds a `mailto:` URI per queued report
- * ([BugReportEmail]) and [remove] drops the ids once the mail was
- * sent. (The planned Vercel ingest endpoint was removed entirely
+ * [BugReportEmail] builds a `mailto:` URI per queued report and
+ * [remove] drops the ids once the mail was sent. (The planned
+ * Vercel ingest endpoint was removed entirely
  * by Joe's order, Dec 4, 2026.) [pending] lists what is queued. The
  * queue is capped at [MAX_REPORTS]
  * reports and [MAX_QUEUE_BYTES] bytes; the oldest reports are
@@ -230,20 +230,6 @@ class ReportQueue(
     }
 
     /**
-     * `mailto:` URIs for every queued report, oldest first — the
-     * send step ([BugReportEmail.mailtoUri]). The caller opens each
-     * URI in the mail composer and drops the sent ids with [remove].
-     */
-    fun pendingMailtoUris(): List<String> =
-        try {
-            pending().map { BugReportEmail.mailtoUri(it) }
-        } catch (_: Exception) {
-            emptyList()
-        } catch (_: OutOfMemoryError) {
-            emptyList()
-        }
-
-    /**
      * Drops the reports whose ids are in [ids] — the ones handled
      * locally. Lines that fail to decode are kept: they are
      * corrupt, not handled, and the caps trim them eventually.
@@ -270,20 +256,6 @@ class ReportQueue(
             false
         }
     }
-
-    /** Drops every queued report. Returns false only on an I/O error. */
-    fun clear(): Boolean =
-        try {
-            synchronized(queueLock) {
-                val file = queueFile()
-                if (file.exists()) file.delete()
-                true
-            }
-        } catch (_: Exception) {
-            false
-        } catch (_: OutOfMemoryError) {
-            false
-        }
 
     private fun writeLines(
         file: File,

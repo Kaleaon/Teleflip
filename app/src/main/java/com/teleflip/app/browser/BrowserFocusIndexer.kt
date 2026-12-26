@@ -133,12 +133,21 @@ object BrowserFocusIndexer {
                 return s.visibility !== 'hidden' && s.display !== 'none';
               });
           }
+          function cancelPendingReindex() {
+            if (debounceTimer) {
+              clearTimeout(debounceTimer);
+              debounceTimer = null;
+            }
+          }
           function collect() {
+            cancelPendingReindex();
             clearHighlight();
+            pinnedTargets = {};
             items = collectItems();
             return items.length;
           }
           function reindexState() {
+            cancelPendingReindex();
             var prev = highlightedEl;
             items = collectItems();
             var preservedIndex = prev ? items.indexOf(prev) : -1;
@@ -150,9 +159,51 @@ object BrowserFocusIndexer {
           function reindex() {
             return JSON.stringify(reindexState());
           }
+          function isInteractiveElement(node) {
+            if (!node) return false;
+            if (node.nodeType != null && node.nodeType !== 1) return false;
+            if (node.nodeType == null && !node.tagName) return false;
+            if (typeof node.matches === 'function') {
+              try { if (node.matches('$INTERACTIVE_SELECTOR')) return true; } catch (e) {}
+            }
+            return false;
+          }
+          function nodeContainsInteractive(node) {
+            if (isInteractiveElement(node)) return true;
+            if (!node || (node.nodeType != null && node.nodeType !== 1)) return false;
+            if (typeof node.querySelector === 'function') {
+              try { if (node.querySelector('$INTERACTIVE_SELECTOR')) return true; } catch (e) {}
+            }
+            return false;
+          }
+          function hasInteractiveNodes(nodes) {
+            if (!nodes || !nodes.length) return false;
+            for (var i = 0; i < nodes.length; i++) {
+              if (nodeContainsInteractive(nodes[i])) return true;
+            }
+            return false;
+          }
+          function hasRelevantMutation(records) {
+            if (!records) return true;
+            for (var i = 0; i < records.length; i++) {
+              var rec = records[i];
+              if (!rec) continue;
+              if (rec.type === 'attributes') {
+                var attr = rec.attributeName;
+                if (attr === 'hidden' || attr === 'aria-hidden') return true;
+                var target = rec.target;
+                if (!target) continue;
+                if (items.indexOf(target) !== -1 || isInteractiveElement(target)) return true;
+                if (attr === 'disabled' && (target.tagName || '').toLowerCase() === 'fieldset') return true;
+              } else if (rec.type === 'childList') {
+                if (hasInteractiveNodes(rec.addedNodes) || hasInteractiveNodes(rec.removedNodes)) return true;
+              }
+            }
+            return false;
+          }
           function scheduleReindex() {
             if (observerPaused) return;
-            if (debounceTimer) clearTimeout(debounceTimer);
+            cancelPendingReindex();
             debounceTimer = setTimeout(function () {
               debounceTimer = null;
               if (observerPaused) return;
@@ -166,7 +217,9 @@ object BrowserFocusIndexer {
             observerPaused = false;
             if (typeof MutationObserver !== 'function' || !document.body) return false;
             if (observer) observer.disconnect();
-            observer = new MutationObserver(function () { scheduleReindex(); });
+            observer = new MutationObserver(function (records) {
+              if (hasRelevantMutation(records)) scheduleReindex();
+            });
             observer.observe(document.body, {
               childList: true,
               subtree: true,
@@ -175,11 +228,18 @@ object BrowserFocusIndexer {
             });
             return true;
           }
-          function pauseObserver() {
+          function pauseObserver(preserveToken) {
             observerPaused = true;
-            if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
+            cancelPendingReindex();
             if (observer) { observer.disconnect(); observer = null; }
             clearHighlight();
+            if (preserveToken != null && Object.prototype.hasOwnProperty.call(pinnedTargets, preserveToken)) {
+              var preserved = pinnedTargets[preserveToken];
+              pinnedTargets = {};
+              pinnedTargets[preserveToken] = preserved;
+            } else {
+              pinnedTargets = {};
+            }
             items = [];
           }
           function resumeObserver() {
@@ -351,8 +411,11 @@ object BrowserFocusIndexer {
             return true;
           }
           function highlight(i, shouldScroll) {
-            clearHighlight();
             var el = items[i];
+            if (el && el === highlightedEl && shouldScroll === false) {
+              return describe(i);
+            }
+            clearHighlight();
             if (!el) return null;
             ensureFocusStyle();
             if (typeof el.setAttribute === 'function') {
@@ -773,9 +836,19 @@ internal fun startBrowserDomObserver(webView: WebView) {
     webView.evaluateJavascript("window.__teleflip && window.__teleflip.startObserver && window.__teleflip.startObserver()", null)
 }
 
-/** Pauses the DOM MutationObserver while the activity is paused. */
-internal fun pauseBrowserDomObserver(webView: WebView) {
-    webView.evaluateJavascript("window.__teleflip && window.__teleflip.pauseObserver && window.__teleflip.pauseObserver()", null)
+/** Pauses the DOM MutationObserver while the activity is paused or a form dialog is open. */
+internal fun pauseBrowserDomObserver(
+    webView: WebView,
+    preserveTargetToken: String = "",
+) {
+    val script =
+        if (preserveTargetToken.isBlank()) {
+            "window.__teleflip && window.__teleflip.pauseObserver && window.__teleflip.pauseObserver()"
+        } else {
+            val quoted = BrowserFormParser.quoteJsString(preserveTargetToken)
+            "window.__teleflip && window.__teleflip.pauseObserver && window.__teleflip.pauseObserver($quoted)"
+        }
+    webView.evaluateJavascript(script, null)
 }
 
 /** Resumes the DOM MutationObserver when the activity resumes. */

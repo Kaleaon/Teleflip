@@ -77,6 +77,7 @@ class ChatModelFlow(
     private val isPersistedChatMuted: (Long) -> Boolean = { chatId ->
         getPersistedMutedChatIds().contains(chatId.toString())
     },
+    private val userChatIndex: UserChatIndex = UserChatIndex(),
 ) {
     private val suppressMutePersistence = ThreadLocal<Boolean>()
 
@@ -157,6 +158,7 @@ class ChatModelFlow(
         if (chat.type.constructor == TdApi.ChatTypePrivate.CONSTRUCTOR) {
             val privateUserId = (chat.type as TdApi.ChatTypePrivate).userId
             chatIdToUserId[chat.id] = privateUserId
+            userChatIndex.index(chat.id, privateUserId)
             val cachedPremium = subscriberCache[privateUserId]
             if (cachedPremium != null) {
                 isPremium = cachedPremium
