@@ -94,6 +94,7 @@ class AccountSwitchFlow(
     private val resetChatListLoadState: () -> Unit = {},
     private val clearMessageLoadStates: () -> Unit = {},
     private val resetNotificationMuteState: () -> Unit = {},
+    private val clearUserChatIndex: () -> Unit = {},
 ) {
     /**
      * Switch the active account slot (parity B12 slice 2). The
@@ -181,6 +182,7 @@ class AccountSwitchFlow(
         missedNotifiedCallIds.clear()
         chatDrafts.clear()
         chatIdToUserId.clear()
+        clearUserChatIndex()
         userCache.clear()
         userPhoneCache.clear()
         subscriberCache.clear()
