@@ -68,4 +68,13 @@ class ForwardTargetCategoryTest {
         assertEquals("↪ Linkpoint — Channel", ForwardTargetCategory.rowLabel("Linkpoint", ChatType.CHANNEL))
         assertEquals("↪ Helper — Bot", ForwardTargetCategory.rowLabel("Helper", ChatType.BOT))
     }
+
+    @Test
+    fun tabLabelsUseCompactInlineCopy() {
+        assertEquals("All", ForwardTargetCategory.ALL.tabLabel)
+        assertEquals("Personal", ForwardTargetCategory.PERSONAL.tabLabel)
+        assertEquals("Groups", ForwardTargetCategory.GROUPS.tabLabel)
+        assertEquals("Channels", ForwardTargetCategory.CHANNELS.tabLabel)
+        assertEquals("Bots", ForwardTargetCategory.BOTS.tabLabel)
+    }
 }
