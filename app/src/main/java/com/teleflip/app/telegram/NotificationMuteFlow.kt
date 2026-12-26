@@ -20,10 +20,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 data class NotificationExceptionChat(
     val chatId: Long,
@@ -59,29 +59,6 @@ private fun hasCustomNotificationSound(
     settings: TdApi.ChatNotificationSettings?,
 ): Boolean = !soundUri.isNullOrBlank() || (settings != null && !settings.useDefaultSound && settings.soundId != 0L)
 
-private fun fetchMissingExceptions(
-    client: Client,
-    scope: CoroutineScope,
-    chatIds: LongArray,
-    resolved: Array<NotificationExceptionChat?>,
-    missingIndices: List<Int>,
-    buildFetched: (Long, TdApi.Chat?) -> NotificationExceptionChat,
-    onResult: (List<NotificationExceptionChat>, String?) -> Unit,
-) {
-    val remaining = AtomicInteger(missingIndices.size)
-    missingIndices.forEach { index ->
-        val chatId = chatIds[index]
-        client.send(TdApi.GetChat(chatId)) { chatObj ->
-            resolved[index] = buildFetched(chatId, chatObj as? TdApi.Chat)
-            if (remaining.decrementAndGet() == 0) {
-                scope.launch(Dispatchers.Main) {
-                    onResult(resolved.filterNotNull(), null)
-                }
-            }
-        }
-    }
-}
-
 /**
  * Chat notification mute/sound persistence and scope settings,
  * extracted verbatim from TelegramManager (CODE-01 slice 75).
@@ -109,6 +86,8 @@ class NotificationMuteFlow(
     activeSlotProvider: () -> Int = { AccountSlots.activeSlot(context) },
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     flushDebounceMs: Long = NotificationMuteStore.DEFAULT_FLUSH_DEBOUNCE_MS,
+    private val pendingChats: MutableMap<Long, ChatModel>? = null,
+    private val maxConcurrentChatFetches: Int = ChatHydration.DEFAULT_MAX_CONCURRENCY,
 ) {
     private val store =
         NotificationMuteStore(
@@ -490,7 +469,7 @@ class NotificationMuteFlow(
         val resolved = arrayOfNulls<NotificationExceptionChat>(chatIds.size)
         val missingIndices = mutableListOf<Int>()
         chatIds.forEachIndexed { index, chatId ->
-            val cachedChat = chatMap[chatId]
+            val cachedChat = pendingChats?.let { synchronized(it) { it[chatId] } } ?: chatMap[chatId]
             if (cachedChat != null) {
                 resolved[index] = buildCachedException(chatId, cachedChat.title)
             } else {
@@ -504,13 +483,39 @@ class NotificationMuteFlow(
         val fallbackType = chatTypeForScope(scopeType)
         fetchMissingExceptions(
             client = client,
-            scope = scope,
             chatIds = chatIds,
             resolved = resolved,
             missingIndices = missingIndices,
-            buildFetched = { chatId, chat -> buildFetchedException(chatId, chat, fallbackType) },
+            fallbackType = fallbackType,
             onResult = onResult,
         )
+    }
+
+    private fun fetchMissingExceptions(
+        client: Client,
+        chatIds: LongArray,
+        resolved: Array<NotificationExceptionChat?>,
+        missingIndices: List<Int>,
+        fallbackType: ChatType,
+        onResult: (List<NotificationExceptionChat>, String?) -> Unit,
+    ) {
+        val missingIds = missingIndices.map { chatIds[it] }
+        scope.launch {
+            val fetched =
+                ChatHydration.hydrateChats(
+                    chatIds = missingIds,
+                    maxConcurrency = maxConcurrentChatFetches,
+                ) { chatId ->
+                    ChatHydration.fetchChat(client, chatId)
+                }
+            missingIndices.forEach { index ->
+                val chatId = chatIds[index]
+                resolved[index] = buildFetchedException(chatId, fetched[chatId], fallbackType)
+            }
+            withContext(Dispatchers.Main) {
+                onResult(resolved.filterNotNull(), null)
+            }
+        }
     }
 
     private fun buildCachedException(

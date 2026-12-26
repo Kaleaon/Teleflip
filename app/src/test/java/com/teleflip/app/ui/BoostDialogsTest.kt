@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -369,5 +372,72 @@ class BoostDialogsTest {
         errDialog.dismiss()
 
         assertFalse(openedBrowser)
+    }
+
+    @Test
+    fun boostSlotTitleResolutionCapsConcurrentGetChatCallsAtSixAcross100UncachedSlots() {
+        val activity = createActivity()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        val slots =
+            Array(100) { idx ->
+                TdApi.ChatBoostSlot(
+                    idx + 1,
+                    -(2000L + idx),
+                    fixedNow.toInt() - 3600,
+                    0,
+                    fixedNow.toInt() - 10,
+                )
+            }
+        val pendingGetChats = ArrayDeque<Pair<Long, (TdApi.Object) -> Unit>>()
+        val fetchedIds = mutableListOf<Long>()
+        val inFlight = AtomicInteger(0)
+        var peakInFlight = 0
+
+        val features =
+            TelegramFeatures { req, done ->
+                when (req) {
+                    is TdApi.GetChatBoostStatus -> done(sampleStatus())
+                    is TdApi.GetAvailableChatBoostSlots -> done(TdApi.ChatBoostSlots(slots))
+                    is TdApi.GetChat -> {
+                        fetchedIds.add(req.chatId)
+                        val current = inFlight.incrementAndGet()
+                        if (current > peakInFlight) peakInFlight = current
+                        pendingGetChats.addLast(req.chatId to done)
+                    }
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        val dialogs = createBoostDialogs(activity, createManager(features), features, toasts)
+        dialogs.openForChat(sampleChannel())
+        ShadowLooper.idleMainLooper()
+
+        val statusDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        statusDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(ChatHydration.DEFAULT_MAX_CONCURRENCY, pendingGetChats.size)
+
+        while (pendingGetChats.isNotEmpty()) {
+            val (chatId, done) = pendingGetChats.removeFirst()
+            inFlight.decrementAndGet()
+            done(
+                TdApi.Chat().apply {
+                    id = chatId
+                    title = "Boosted $chatId"
+                },
+            )
+            ShadowLooper.idleMainLooper()
+            assertTrue(
+                "In-flight GetChat RPCs must stay <= ${ChatHydration.DEFAULT_MAX_CONCURRENCY}",
+                inFlight.get() <= ChatHydration.DEFAULT_MAX_CONCURRENCY,
+            )
+        }
+
+        val slotDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Boost slot picker should open after bounded hydration", slotDialog)
+        assertEquals(ChatHydration.DEFAULT_MAX_CONCURRENCY, peakInFlight)
+        assertEquals(100, fetchedIds.size)
+        assertTrue(dialogOptionTitles(slotDialog!!).any { it.contains("Boosted -2000") })
     }
 }
