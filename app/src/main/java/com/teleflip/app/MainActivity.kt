@@ -2375,7 +2375,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     // CODE-01 slice 15: per-message actions menu, extracted into
     // ui/MessageOptionsDialogs (same lazy-holder pattern).
-    private val messageOptionsDialogs by lazy {
+    private val messageOptionsDialogs: MessageOptionsDialogs by lazy {
         MessageOptionsDialogs(
             activity = this,
             telegramManager = telegramManager,
@@ -3175,7 +3175,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     // CODE-01 slice 40: media message actions, extracted
     // into ui/MediaMessageActions.
-    private val mediaMessageActions by lazy {
+    private val mediaMessageActions: MediaMessageActions by lazy {
         MediaMessageActions(
             activity = this,
             telegramManager = telegramManager,
@@ -3189,6 +3189,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             clearReplyOrEditMode = { clearReplyOrEditMode() },
             paidMessageSendCoordinator = { paidMessageSendCoordinator },
             isMediaSpoilerRevealed = { id -> messageAdapter?.isMediaSpoilerRevealed(id) == true },
+            showChatMediaOptions = { msg, dismissViewer ->
+                messageOptionsDialogs.showMediaViewerActionsMenu(msg, dismissViewer)
+            },
         )
     }
 

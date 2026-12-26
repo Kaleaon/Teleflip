@@ -590,6 +590,29 @@ class MessageOptionsDialogs(
         ).show()
     }
 
+    fun showMediaViewerActionsMenu(
+        msg: MessageModel,
+        dismissViewer: () -> Unit,
+    ) {
+        commitInputEngines()
+        MediaViewerActionsMenu.show(
+            context = activity,
+            msg = msg,
+            dismissViewer = dismissViewer,
+            host =
+                MediaViewerChatActionsHost(
+                    startReply = hosts.compose::startReply,
+                    showForwardDialog = forwardSaveDialogs::showForwardDialog,
+                    showReactionPicker = hosts.compose::showReactionPicker,
+                    isCaptionableMedia = hosts.compose::isCaptionableMedia,
+                    startEditing = hosts.compose::startEditing,
+                    saveMediaToDevice = forwardSaveDialogs::saveMessageToDevice,
+                    deleteMessage = featureMenus::delete,
+                    copyCaption = { caption -> MediaViewerActionsMenu.copyToClipboard(activity, caption, notify) },
+                ),
+        )
+    }
+
     private fun showQuoteChunkPicker(msg: MessageModel) {
         val chunks = QuoteReplyPolicy.extractChunks(QuoteReplyPolicy.extractSourceText(msg))
         if (chunks.isEmpty()) {
