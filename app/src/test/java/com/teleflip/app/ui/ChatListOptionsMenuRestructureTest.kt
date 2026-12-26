@@ -109,7 +109,7 @@ class ChatListOptionsMenuRestructureTest {
         val options = extractMenuOptions(dialog)
         assertEquals(9, options.size)
         assertEquals("➕ New Chat / Group / Channel", options[0].title)
-        assertEquals("🔍 Search (Chats, Contacts, Messages)", options[1].title)
+        assertEquals("🔍 Search (Chats, Contacts, Messages) (shortcut: *)", options[1].title)
         assertEquals("💬 This Chat: Mom ▸", options[2].title)
         assertEquals("⭐ Saved Messages", options[3].title)
         assertEquals("👥 Telegram Contacts", options[4].title)
@@ -138,7 +138,7 @@ class ChatListOptionsMenuRestructureTest {
         val options = extractMenuOptions(dialog)
         assertEquals(8, options.size)
         assertEquals("➕ New Chat / Group / Channel", options[0].title)
-        assertEquals("🔍 Search (Chats, Contacts, Messages)", options[1].title)
+        assertEquals("🔍 Search (Chats, Contacts, Messages) (shortcut: *)", options[1].title)
         assertFalse(options.any { it.title.contains("This Chat:") })
         assertEquals("⋯ More Tools ▸", options.last().title)
 

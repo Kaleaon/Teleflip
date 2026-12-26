@@ -952,6 +952,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     showSettingsScreen = { showSettingsScreen() },
                     openConversation = { chat -> openConversation(chat) },
                     superDispatch = { event -> super.dispatchKeyEvent(event) },
+                    openGlobalSearchDialog = { chatListOptionsDialogs.showSearchDialog() },
                 ),
             callsScreen = { callsScreen },
             showCallsScreen = { onlyMissed -> showCallsScreen(onlyMissed) },

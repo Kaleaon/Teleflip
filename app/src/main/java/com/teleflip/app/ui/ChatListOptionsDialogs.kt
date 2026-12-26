@@ -164,7 +164,7 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🔍 Search (Chats, Contacts, Messages)") {
+            MenuOption(options.size + 1, "🔍 Search (Chats, Contacts, Messages) (shortcut: *)") {
                 showSearchDialog()
             },
         )
