@@ -9,6 +9,7 @@ import android.os.Message
 import android.view.View
 import android.webkit.ClientCertRequest
 import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
 import android.webkit.JsPromptResult
@@ -89,22 +90,98 @@ class BrowserModeControllers(
         BrowserNightModeController(webView, activity, announce, allowNightMode = allowModes)
     private val openExternalController =
         BrowserOpenExternalController(webView, activity, announce, allowOpenExternal = allowModes)
-    private val keepScreenOnController =
-        BrowserKeepScreenOnController(webView, activity, announce, allowKeepScreenOn = allowModes)
-    private val cookiesController =
-        BrowserCookiesController(webView, activity, announce, allowCookiesToggle = allowModes)
-    private val thirdPartyCookiesController =
-        BrowserThirdPartyCookiesController(webView, activity, announce, allowThirdPartyCookiesToggle = allowModes)
-    private val domStorageController =
-        BrowserDomStorageController(webView, activity, announce, allowDomStorageToggle = allowModes)
-    private val mediaAutoplayController =
-        BrowserMediaAutoplayController(webView, activity, announce, allowMediaAutoplayToggle = allowModes)
-    private val safeBrowsingController =
-        BrowserSafeBrowsingController(webView, activity, announce, allowSafeBrowsingToggle = allowModes)
-    private val mixedContentController =
-        BrowserMixedContentController(webView, activity, announce, allowMixedContentToggle = allowModes)
-    private val offlineModeController =
-        BrowserOfflineModeController(webView, activity, announce, allowOfflineToggle = allowModes)
+    private val booleanToggleControllers =
+        run {
+            val entry: (
+                BrowserBooleanTogglePolicy,
+                (Context) -> Boolean,
+                (Context, Boolean) -> Unit,
+                (WebView, Boolean) -> Unit,
+            ) -> Pair<BrowserBooleanTogglePolicy, BrowserBooleanToggleController> = { policy, read, write, apply ->
+                policy to BrowserBooleanToggleController(webView, activity, announce, policy, read, write, apply, allowModes)
+            }
+            mapOf(
+                entry(
+                    BrowserBooleanTogglePolicy.KEEP_SCREEN_ON,
+                    BrowserStorage::isKeepScreenOnEnabled,
+                    BrowserStorage::setKeepScreenOnEnabled,
+                ) { w, on -> w.keepScreenOn = on },
+                entry(
+                    BrowserBooleanTogglePolicy.COOKIES,
+                    BrowserStorage::isCookiesEnabled,
+                    BrowserStorage::setCookiesEnabled,
+                ) { _, on -> CookieManager.getInstance().setAcceptCookie(on) },
+                entry(
+                    BrowserBooleanTogglePolicy.THIRD_PARTY_COOKIES,
+                    BrowserStorage::isThirdPartyCookiesEnabled,
+                    BrowserStorage::setThirdPartyCookiesEnabled,
+                ) { w, on -> CookieManager.getInstance().setAcceptThirdPartyCookies(w, on) },
+                entry(
+                    BrowserBooleanTogglePolicy.DOM_STORAGE,
+                    BrowserStorage::isDomStorageEnabled,
+                    BrowserStorage::setDomStorageEnabled,
+                ) { w, on -> w.settings.domStorageEnabled = on },
+                entry(
+                    BrowserBooleanTogglePolicy.MEDIA_AUTOPLAY,
+                    BrowserStorage::isMediaAutoplayEnabled,
+                    BrowserStorage::setMediaAutoplayEnabled,
+                ) { w, on -> w.settings.mediaPlaybackRequiresUserGesture = !on },
+                entry(
+                    BrowserBooleanTogglePolicy.SAFE_BROWSING,
+                    BrowserStorage::isSafeBrowsingEnabled,
+                    BrowserStorage::setSafeBrowsingEnabled,
+                ) { w, on -> w.settings.safeBrowsingEnabled = on },
+                entry(
+                    BrowserBooleanTogglePolicy.MIXED_CONTENT,
+                    BrowserStorage::isMixedContentEnabled,
+                    BrowserStorage::setMixedContentEnabled,
+                ) { w, on ->
+                    w.settings.mixedContentMode =
+                        if (on) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW else WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                },
+                entry(
+                    BrowserBooleanTogglePolicy.OFFLINE_MODE,
+                    BrowserStorage::isOfflineModeEnabled,
+                    BrowserStorage::setOfflineModeEnabled,
+                ) { w, on -> w.settings.blockNetworkLoads = on },
+                entry(
+                    BrowserBooleanTogglePolicy.POPUPS,
+                    BrowserStorage::isPopupsEnabled,
+                    BrowserStorage::setPopupsEnabled,
+                ) { w, on -> w.settings.javaScriptCanOpenWindowsAutomatically = on },
+                entry(
+                    BrowserBooleanTogglePolicy.CONTENT_ACCESS,
+                    BrowserStorage::isContentAccessEnabled,
+                    BrowserStorage::setContentAccessEnabled,
+                ) { w, on -> w.settings.allowContentAccess = on },
+                entry(
+                    BrowserBooleanTogglePolicy.SCROLL_BARS,
+                    BrowserStorage::isScrollBarsEnabled,
+                    BrowserStorage::setScrollBarsEnabled,
+                ) { w, on ->
+                    w.isVerticalScrollBarEnabled = on
+                    w.isHorizontalScrollBarEnabled = on
+                },
+                entry(
+                    BrowserBooleanTogglePolicy.EDGE_GLOW,
+                    BrowserStorage::isEdgeGlowEnabled,
+                    BrowserStorage::setEdgeGlowEnabled,
+                ) { w, on -> w.overScrollMode = if (on) View.OVER_SCROLL_ALWAYS else View.OVER_SCROLL_NEVER },
+                entry(
+                    BrowserBooleanTogglePolicy.SCROLL_BAR_FADING,
+                    BrowserStorage::isScrollBarFadingEnabled,
+                    BrowserStorage::setScrollBarFadingEnabled,
+                ) { w, on -> w.isScrollbarFadingEnabled = on },
+                entry(
+                    BrowserBooleanTogglePolicy.FIT_PAGE_WIDTH,
+                    BrowserStorage::isFitPageWidthEnabled,
+                    BrowserStorage::setFitPageWidthEnabled,
+                ) { w, on ->
+                    w.settings.useWideViewPort = on
+                    w.settings.loadWithOverviewMode = on
+                },
+            )
+        }
     private val cacheModeController =
         BrowserCacheModeController(
             webView,
@@ -113,10 +190,6 @@ class BrowserModeControllers(
             isPrivateModeOn = { privateModeController.isPrivateMode },
             allowCacheChoice = allowModes,
         )
-    private val popupsController =
-        BrowserPopupsController(webView, activity, announce, allowPopupsToggle = allowModes)
-    private val contentAccessController =
-        BrowserContentAccessController(webView, activity, announce, allowContentAccessToggle = allowModes)
     private val textEncodingController =
         BrowserTextEncodingController(webView, activity, announce, allowEncodingChoice = allowModes)
     private val minFontSizeController =
@@ -162,24 +235,16 @@ class BrowserModeControllers(
         BrowserLayoutAlgorithmController(webView, activity, announce, allowLayoutChoice = allowModes)
     private val offscreenPreRasterController =
         BrowserOffscreenPreRasterController(webView, activity, announce, allowPreRasterToggle = allowModes)
-    private val scrollBarsController =
-        BrowserScrollBarsController(webView, activity, announce, allowScrollBarsToggle = allowModes)
-    private val edgeGlowController =
-        BrowserEdgeGlowController(webView, activity, announce, allowEdgeGlowToggle = allowModes)
     private val scrollBarStyleController =
         BrowserScrollBarStyleController(webView, activity, announce, allowStyleChoice = allowModes)
     private val scrollBarSideController =
         BrowserScrollBarSideController(webView, activity, announce, allowSideChoice = allowModes)
-    private val scrollBarFadingController =
-        BrowserScrollBarFadingController(webView, activity, announce, allowFadingToggle = allowModes)
     private val scrollBarFadeDelayController =
         BrowserScrollBarFadeDelayController(webView, activity, announce, allowDelayChoice = allowModes)
     private val scrollBarFadeDurationController =
         BrowserScrollBarFadeDurationController(webView, activity, announce, allowDurationChoice = allowModes)
     private val scrollBarSizeController =
         BrowserScrollBarSizeController(webView, activity, announce, allowSizeChoice = allowModes)
-    private val fitPageWidthController =
-        BrowserFitPageWidthController(webView, activity, announce, allowFitPageWidthToggle = allowModes)
     private val softwareRenderingController =
         BrowserSoftwareRenderingController(
             webView,
@@ -336,24 +401,24 @@ class BrowserModeControllers(
                 desktopModeController.addMenuEntry(options)
                 imagesModeController.addMenuEntry(options)
                 nightModeController.addMenuEntry(options)
-                keepScreenOnController.addMenuEntry(options)
-                fitPageWidthController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.KEEP_SCREEN_ON).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.FIT_PAGE_WIDTH).addMenuEntry(options)
                 pageBackgroundController.addMenuEntry(options)
             }
             BrowserMenuGroup.PRIVACY_AND_DATA -> {
                 privateModeController.addMenuEntry(options)
                 adBlockController.addMenuEntry(options)
                 clearDataController.addMenuEntry(options)
-                cookiesController.addMenuEntry(options)
-                thirdPartyCookiesController.addMenuEntry(options)
-                domStorageController.addMenuEntry(options)
-                safeBrowsingController.addMenuEntry(options)
-                mixedContentController.addMenuEntry(options)
-                popupsController.addMenuEntry(options)
-                contentAccessController.addMenuEntry(options)
-                offlineModeController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.COOKIES).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.THIRD_PARTY_COOKIES).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.DOM_STORAGE).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.SAFE_BROWSING).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.MIXED_CONTENT).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.POPUPS).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.CONTENT_ACCESS).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.OFFLINE_MODE).addMenuEntry(options)
                 cacheModeController.addMenuEntry(options)
-                mediaAutoplayController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.MEDIA_AUTOPLAY).addMenuEntry(options)
             }
             BrowserMenuGroup.FONTS_AND_LAYOUT -> {
                 minFontSizeController.addMenuEntry(options)
@@ -367,11 +432,11 @@ class BrowserModeControllers(
                 softwareRenderingController.addMenuEntry(options)
             }
             BrowserMenuGroup.SCROLLBARS -> {
-                scrollBarsController.addMenuEntry(options)
-                edgeGlowController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.SCROLL_BARS).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.EDGE_GLOW).addMenuEntry(options)
                 scrollBarStyleController.addMenuEntry(options)
                 scrollBarSideController.addMenuEntry(options)
-                scrollBarFadingController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.SCROLL_BAR_FADING).addMenuEntry(options)
                 scrollBarFadeDelayController.addMenuEntry(options)
                 scrollBarFadeDurationController.addMenuEntry(options)
                 scrollBarSizeController.addMenuEntry(options)
