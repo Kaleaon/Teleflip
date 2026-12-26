@@ -586,7 +586,24 @@ private class SpeakEnvelopeParser(
         var hasAudio = false
         var mimeType: String? = null
         var durationSeconds: Double? = null
+        // A repeated member inside the speech result is not a
+        // result, mirroring the duplicate-member rejection in
+        // parseResponse and the envelope guards above: this
+        // parser judged each occurrence on its own, so a second
+        // audio_base64 decoded and appended its audio again, a
+        // non-string audio_base64 was papered over by a later
+        // valid one, and a repeated mime_type/duration_seconds
+        // silently kept the last value. The guard fires before
+        // the repeated member's value is read, so the repeated
+        // audio never streams; a duplicate after the audio
+        // still ends the result as a protocol error, the same
+        // ordering caveat the envelope guards already have.
+        // Unknown members stay tolerated once.
+        val seenMembers = mutableSetOf<String>()
         forEachObjectEntry { key ->
+            if (!seenMembers.add(key)) {
+                throw ToolResultProtocolException("Speech result repeats the $key member")
+            }
             when (key) {
                 "audio_base64" -> {
                     if (source.peek() == '"'.code) {

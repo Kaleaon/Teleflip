@@ -556,6 +556,16 @@ class McpJsonRpcTest {
                 """{"audio_base64":"AA="}""",
                 """{"audio_base64":"UklGRg==A"}""",
                 """{"mime_type":"audio/wav"}""",
+                // A repeated member inside the speech result is
+                // not a result: a second audio_base64 appended
+                // its audio again, a non-string one was papered
+                // over by a later valid one, and a repeated
+                // mime_type/duration_seconds kept the last.
+                """{"audio_base64":"UklGRg==","audio_base64":"UklGRg=="}""",
+                """{"audio_base64":7,"audio_base64":"UklGRg=="}""",
+                """{"mime_type":7,"mime_type":"audio/wav","audio_base64":"UklGRg=="}""",
+                """{"duration_seconds":"1.5","duration_seconds":1.5,"audio_base64":"UklGRg=="}""",
+                """{"language":"en","language":"fr","audio_base64":"UklGRg=="}""",
                 "not json at all",
             )
         for (inner in badCases) {
