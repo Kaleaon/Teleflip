@@ -1,5 +1,6 @@
 package com.teleflip.app.mcp
 
+import java.net.IDN
 import java.net.URI
 
 /**
@@ -44,6 +45,18 @@ data class McpConfig(
          *   choice and is kept
          * - a host label over 63 chars or a host over 253 → null
          *   (DNS can never resolve it)
+         * - an IPv6 zone suffix (`[fd00::1%25eth0]`) → null: the
+         *   zone names an interface on the machine the address
+         *   was copied from, and the client's URL connection
+         *   cannot use it, so it would save and only fail at
+         *   first connect
+         * - a unicode (IDN) host is converted to its punycode
+         *   A-label form and stored as that, except the
+         *   transitional-deviation characters (ß, ς, ZWJ,
+         *   ZWNJ) → null: the platform IDN conversion maps
+         *   those to a different name than the modern one,
+         *   so converting would point the client at a host
+         *   other than the one typed
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -52,7 +65,7 @@ data class McpConfig(
             val uri = parseServerUri(raw) ?: return null
             val scheme = uri.scheme?.lowercase() ?: return null
             val host = uri.host?.lowercase()?.removeSuffix(".") ?: return null
-            if (host.isBlank() || !isResolvableHostShape(host)) return null
+            if (host.isBlank() || '%' in host || !isResolvableHostShape(host)) return null
             if (hasRejectedParts(uri)) return null
             if (scheme == "http" && !isLocalHost(host)) return null
             val normalizedPath = normalizePath(uri.path ?: "") ?: return null
@@ -89,9 +102,10 @@ data class McpConfig(
             val trimmed = raw.trim()
             if (trimmed.isBlank()) return null
             val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+            val ascii = withAsciiHost(withScheme) ?: return null
             val uri =
                 try {
-                    URI(withScheme)
+                    URI(ascii)
                 } catch (ignored: Exception) {
                     return null
                 }
@@ -152,6 +166,44 @@ data class McpConfig(
     }
 }
 
+// The URL with a unicode (IDN) host converted to its
+// punycode A-label form, or null when the host cannot
+// be converted safely. URI parses a unicode host as
+// host=null, so without this the same server typed in
+// punycode worked and typed in unicode was refused.
+// java.net.IDN is IDNA2003-transitional: ß maps to "ss",
+// final sigma ς to σ, and ZWJ/ZWNJ are dropped, where
+// the modern UTS46 non-transitional name is a different
+// punycode label — converting those four would point
+// the client (bearer token included) at a host other
+// than the one typed, so they refuse instead and the
+// punycode form remains the way to name that server.
+// Only the host is touched: userinfo, port, and path
+// pass through for the caller's own judgement, and an
+// IP literal or plain ASCII host is returned as-is.
+private fun withAsciiHost(url: String): String? {
+    val authorityStart = url.indexOf("://") + 3
+    val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), authorityStart)
+    val end = if (authorityEnd >= 0) authorityEnd else url.length
+    val authority = url.substring(authorityStart, end)
+    val hostStart = authority.lastIndexOf('@') + 1
+    val hostPort = authority.substring(hostStart)
+    if (hostPort.startsWith("[")) return url
+    val host = hostPort.substringBefore(':')
+    if (host.all { it.code < 0x80 }) return url
+    if (host.any { it in "ßς\u200C\u200D" }) return null
+    val ascii =
+        try {
+            IDN.toASCII(host)
+        } catch (ignored: IllegalArgumentException) {
+            return null
+        }
+    if (ascii.isEmpty() || ascii.any { it.code >= 0x80 }) return null
+    val prefix = url.substring(0, authorityStart + hostStart)
+    val suffix = url.substring(authorityStart + hostStart + host.length)
+    return prefix + ascii + suffix
+}
+
 // The ":port" suffix to store, or "" when there is no
 // port to name: none typed, or the scheme's own default
 // (https 443, http 80), which names the same server.
@@ -196,10 +248,11 @@ private fun isLocalIpv6(host: String): Boolean {
 }
 
 // The eight 16-bit groups of an IPv6 literal, or null
-// when it is not one. A zone suffix (%eth0) names the
-// interface, not the address, so it is set aside for
-// the judgement. An embedded IPv4 tail counts as the
-// last two groups.
+// when it is not one. A zone suffix (%eth0) is rejected
+// by normalizeServerUrl before this runs; setting it
+// aside here keeps the judgement address-only if a
+// zoned host ever reaches it another way. An embedded
+// IPv4 tail counts as the last two groups.
 private fun parseIpv6Groups(host: String): List<Int>? {
     var body = host.substringBefore('%')
     var tail = emptyList<Int>()

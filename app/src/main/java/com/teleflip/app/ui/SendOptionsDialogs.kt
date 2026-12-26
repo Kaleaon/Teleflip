@@ -4,12 +4,14 @@ import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.media.RecentAttachmentScanner
+import com.teleflip.app.model.AvailableMessageSender
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.LinkPreviewSendPolicy
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.ScheduleSendPolicy
+import com.teleflip.app.model.SendAsPolicy
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
@@ -81,31 +83,39 @@ class SendOptionsDialogs(
     }
 
     fun showSendOptionsMenu(chat: ChatModel) {
+        val currentChat = latestChat(chat)
         val options = mutableListOf<MenuOption>()
         options.add(
             MenuOption(1, "🔕 Send Silently") {
-                host.dispatchOutbound(chat, disableNotification = true)
+                host.dispatchOutbound(currentChat, disableNotification = true)
             },
         )
         options.add(
             MenuOption(2, "📅 Schedule Message") {
-                showScheduleTimePickerMenu(chat) { schedulingState ->
-                    host.dispatchOutbound(chat, schedulingState = schedulingState)
+                showScheduleTimePickerMenu(currentChat) { schedulingState ->
+                    host.dispatchOutbound(currentChat, schedulingState = schedulingState)
                 }
             },
         )
         options.add(
             MenuOption(3, "✉️ Send Normally") {
-                host.dispatchOutbound(chat, disableNotification = false)
+                host.dispatchOutbound(currentChat, disableNotification = false)
             },
         )
+        if (currentChat.hasMessageSenderChoice) {
+            options.add(
+                MenuOption(options.size + 1, SendAsPolicy.menuLabel(currentChat)) {
+                    showSendAsPicker(currentChat)
+                },
+            )
+        }
         // B2 step 2: offer the bare-link send only when the draft
         // holds a link TDLib would preview (never while editing).
         val draft = host.draftText()
         if (LinkPreviewSendPolicy.shouldOfferNoPreview(draft, host.isEditing())) {
             options.add(
                 MenuOption(options.size + 1, "🔗 Send Without Link Preview") {
-                    host.dispatchOutbound(chat, disableLinkPreview = true)
+                    host.dispatchOutbound(currentChat, disableLinkPreview = true)
                 },
             )
         }
@@ -120,12 +130,74 @@ class SendOptionsDialogs(
         ) {
             options.add(
                 MenuOption(options.size + 1, "✨ Send With Message Effect...") {
-                    showMessageEffectPicker(chat)
+                    showMessageEffectPicker(currentChat)
                 },
             )
         }
         OptionsMenuDialog(activity, "Send Options", options).show()
     }
+
+    fun showSendAsPicker(chat: ChatModel) {
+        val currentChat = latestChat(chat)
+        telegramManager.getChatAvailableMessageSenders(currentChat.id) { senders, error ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (error != null) {
+                    notify(error, true)
+                    return@runOnUiThread
+                }
+                if (senders.isNullOrEmpty()) {
+                    notify("No selectable message senders available", true)
+                    return@runOnUiThread
+                }
+                val refreshedChat = latestChat(currentChat)
+                val userIsPremium = telegramManager.currentUserIsPremium
+                val activeIndex = SendAsPolicy.activeIndex(refreshedChat, senders)
+                val options =
+                    senders.mapIndexed { index, sender ->
+                        val isActive = index == activeIndex
+                        MenuOption(
+                            id = index + 1,
+                            title = SendAsPolicy.rowTitle(sender, isActive),
+                            subtitle = SendAsPolicy.rowSubtitle(sender, isActive),
+                        ) {
+                            handleSendAsSelection(refreshedChat, sender, isActive, userIsPremium)
+                        }
+                    }
+                val dialog = OptionsMenuDialog(activity, "Send As", options)
+                dialog.subtitleBanner = SendAsPolicy.bannerText(refreshedChat, senders)
+                dialog.initialFocusIndex = activeIndex.coerceAtLeast(0)
+                dialog.show()
+            }
+        }
+    }
+
+    private fun handleSendAsSelection(
+        chat: ChatModel,
+        sender: AvailableMessageSender,
+        isActive: Boolean,
+        userIsPremium: Boolean,
+    ) {
+        if (sender.needsPremium && !userIsPremium) {
+            notify("Posting as ${sender.displayName} requires Telegram Premium", true)
+            return
+        }
+        if (isActive) {
+            notify("Already sending as ${sender.displayName}", false)
+            return
+        }
+        telegramManager.setChatMessageSender(chat.id, sender) { ok, error ->
+            activity.runOnUiThread {
+                if (ok) {
+                    notify("Sending as ${sender.displayName}", false)
+                } else {
+                    notify(error ?: "Unable to change sender", true)
+                }
+            }
+        }
+    }
+
+    private fun latestChat(chat: ChatModel): ChatModel = telegramManager.chats?.value?.firstOrNull { it.id == chat.id } ?: chat
 
     /**
      * B13 slice 2: D-pad list of the effects TDLib says Joe can

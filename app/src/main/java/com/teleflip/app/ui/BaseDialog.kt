@@ -13,6 +13,29 @@ import androidx.lifecycle.Lifecycle
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
 
+sealed class DialogSoftkeyProfile {
+    data class Destructive(
+        val onCenter: () -> Unit,
+        val onCancel: () -> Unit,
+    ) : DialogSoftkeyProfile()
+
+    data class EditableForm(
+        val isInputFocused: Boolean,
+        val onClear: (() -> Unit)? = null,
+        val onSubmit: (() -> Unit)? = null,
+        val onSelect: (() -> Unit)? = null,
+        val onCancel: () -> Unit,
+    ) : DialogSoftkeyProfile()
+
+    data class Navigation(
+        val leftLabel: String = "",
+        val centerLabel: String = "Select",
+        val onLeft: (() -> Unit)? = null,
+        val onCenter: (() -> Unit)? = null,
+        val onBack: () -> Unit,
+    ) : DialogSoftkeyProfile()
+}
+
 abstract class BaseDialog(
     context: Context,
     themeResId: Int = 0,
@@ -183,6 +206,56 @@ abstract class BaseDialog(
             initSoftkeyManager()
         }
         softkeyManager?.update(left, center, right, onLeft, onCenter, onRight)
+    }
+
+    fun applySoftkeyProfile(profile: DialogSoftkeyProfile) {
+        if (softkeyManager == null) {
+            initSoftkeyManager()
+        }
+        when (profile) {
+            is DialogSoftkeyProfile.Destructive ->
+                softkeyManager?.update(
+                    left = "",
+                    center = "Select",
+                    right = "Cancel",
+                    onLeft = null,
+                    onCenter = profile.onCenter,
+                    onRight = profile.onCancel,
+                    enforceLabelLength = true,
+                )
+            is DialogSoftkeyProfile.EditableForm ->
+                if (profile.isInputFocused) {
+                    softkeyManager?.update(
+                        left = "Clear",
+                        center = "Save",
+                        right = "Cancel",
+                        onLeft = profile.onClear,
+                        onCenter = profile.onSubmit,
+                        onRight = profile.onCancel,
+                        enforceLabelLength = true,
+                    )
+                } else {
+                    softkeyManager?.update(
+                        left = "",
+                        center = "Select",
+                        right = "Cancel",
+                        onLeft = null,
+                        onCenter = profile.onSelect,
+                        onRight = profile.onCancel,
+                        enforceLabelLength = true,
+                    )
+                }
+            is DialogSoftkeyProfile.Navigation ->
+                softkeyManager?.update(
+                    left = profile.leftLabel,
+                    center = profile.centerLabel,
+                    right = "Back",
+                    onLeft = profile.onLeft,
+                    onCenter = profile.onCenter,
+                    onRight = profile.onBack,
+                    enforceLabelLength = true,
+                )
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
