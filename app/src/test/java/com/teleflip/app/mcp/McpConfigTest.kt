@@ -366,6 +366,25 @@ class McpConfigTest {
             "https://xn--xample-9ua.example",
             McpConfig.normalizeServerUrl("https://e\u0301xample.example"),
         )
+        // The punycode spellings decode canonically, so
+        // only judging the decoded name catches them: a
+        // label decoding to fullwidth letters, a circled
+        // letter, a superscript, a ligature, an Arabic
+        // presentation form, halfwidth katakana, or a
+        // fullwidth/ideographic dot is not a name any
+        // registrar takes, in any spelling.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--mi7chab1aes7c.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--xample-9e7c.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--pba.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--im6c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--mg7c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--4j7c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--examplecom-7f99c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--examplecom-th3i.example"))
+        assertEquals(
+            "https://xn--xample-9ua.example",
+            McpConfig.normalizeServerUrl("https://xn--xample-9ua.example"),
+        )
     }
 
     @Test

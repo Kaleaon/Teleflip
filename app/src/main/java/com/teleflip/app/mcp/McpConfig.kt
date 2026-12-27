@@ -88,7 +88,10 @@ data class McpConfig(
          *   null: the conversion maps or drops those into
          *   a different name than the modern one, so
          *   converting would point the client at a host
-         *   other than the one typed
+         *   other than the one typed; a punycode label
+         *   decoding to a compatibility character (an
+         *   Arabic presentation form, halfwidth katakana)
+         *   is judged on its decoded name the same way
          * - a label beginning or ending with a hyphen, or
          *   beginning with a combining mark → null: no
          *   registrar takes that name in any spelling, but
@@ -645,7 +648,28 @@ private fun isValidPunycodeLabel(label: String): Boolean {
     if (decoded.size >= 4 && decoded[2] == '-'.code && decoded[3] == '-'.code) return false
     if (isCombiningMark(decoded.first())) return false
     if (!hasValidContextJ(decoded)) return false
+    if (hasCompatibilityMapped(decoded)) return false
     return encodePunycode(decoded) == label.drop(4)
+}
+
+// A decoded name carrying a compatibility character
+// (fullwidth letters, a circled letter, a superscript,
+// a ligature, an Arabic presentation form, halfwidth
+// katakana): the typed spelling is refused before
+// conversion because nameprep maps it onto a different
+// name, and no registrar takes the unmapped name
+// either, so the punycode spelling is judged on its
+// decoded name the same way — compatibility form
+// (NFKC) against canonical form (NFC), with the
+// ideographic full stop named beside them as in the
+// typed judgement, since neither form shows it as
+// the label dot it maps to.
+private fun hasCompatibilityMapped(codePoints: List<Int>): Boolean {
+    if (0x3002 in codePoints) return true
+    val name = StringBuilder()
+    codePoints.forEach { name.appendCodePoint(it) }
+    return Normalizer.normalize(name, Normalizer.Form.NFKC) !=
+        Normalizer.normalize(name, Normalizer.Form.NFC)
 }
 
 private fun punycodeDigitValue(char: Char): Int? =
