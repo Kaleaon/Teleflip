@@ -79,6 +79,14 @@ import java.text.Normalizer
  *   is — a loopback host earns http, a named host with a port
  *   loads, a dotless named host without one stays a search; an
  *   `@` in the path is content, not credentials
+ * - credentials have one stored form: empty credentials
+ *   (`https://@example.com`, `https://:@example.com`) are no
+ *   credentials and the `@` goes, an empty password drops its
+ *   colon (`user:@` is `user@`), and a stray `@` or a second
+ *   colon inside the credentials is content the loader
+ *   percent-encodes (`a@b@host` is `a%40b@host`,
+ *   `user:pa:ss@host` is `user:pa%3Ass@host`); an empty user
+ *   with a password (`:pass@host`) is real and stays
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -173,7 +181,7 @@ object BrowserUrl {
         val userinfoEnd = authority.lastIndexOf('@')
         val userinfo =
             if (userinfoEnd >= 0) {
-                normalizePercentEncoding(authority.substring(0, userinfoEnd)) + "@"
+                canonicalUserinfo(authority.substring(0, userinfoEnd))
             } else {
                 ""
             }
@@ -308,6 +316,34 @@ private fun withoutUserinfo(text: String): String {
             .let { if (it < 0) text.length else it }
     val at = text.substring(0, authorityEnd).lastIndexOf('@')
     return if (at >= 0) text.substring(at + 1) else text
+}
+
+/**
+ * Credentials in their one stored form, `@` included, or empty
+ * when there are none: empty credentials and an empty password
+ * vanish the way the loader drops them, and a stray `@` or a
+ * second colon is content it percent-encodes — only the first
+ * colon separates user from password, and an encoded `%40` or
+ * `%3A` is already that content, never a separator. An empty
+ * user with a password is real credentials and stays.
+ */
+private fun canonicalUserinfo(raw: String): String {
+    val normalized = normalizePercentEncoding(raw)
+    val colon = normalized.indexOf(':')
+    val user =
+        (if (colon >= 0) normalized.substring(0, colon) else normalized)
+            .replace("@", "%40")
+    val password =
+        if (colon >= 0) {
+            normalized.substring(colon + 1).replace("@", "%40").replace(":", "%3A")
+        } else {
+            ""
+        }
+    return when {
+        user.isEmpty() && password.isEmpty() -> ""
+        password.isEmpty() -> "$user@"
+        else -> "$user:$password@"
+    }
 }
 
 /** Leading scheme-relative slashes, when there are at least two. */

@@ -643,6 +643,54 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testUserinfoSeparatorsHaveOneStoredForm() {
+        // Empty credentials are no credentials: the loader drops
+        // the `@`, so keeping it would duplicate the plain host
+        // in history and bookmarks.
+        assertEquals("https://example.com", BrowserUrl.normalize("https://@example.com"))
+        assertEquals("https://example.com", BrowserUrl.normalize("https://:@example.com"))
+        assertEquals("https://example.com", BrowserUrl.normalize("@example.com"))
+        assertEquals("http://localhost:8000", BrowserUrl.normalize("//@localhost:8000"))
+        assertEquals("https://myserver:8080", BrowserUrl.normalize("@myserver:8080"))
+        // An empty password is no password; the colon goes, the
+        // user stays. An empty user with a password is real
+        // credentials and stays exactly as typed.
+        assertEquals(
+            "https://user@example.com",
+            BrowserUrl.normalize("https://user:@example.com"),
+        )
+        assertEquals(
+            "https://:pass@example.com",
+            BrowserUrl.normalize("https://:pass@example.com"),
+        )
+        // A stray `@` inside the credentials and a second colon
+        // in the password are content the loader percent-encodes,
+        // so the typed and encoded spellings store as one.
+        assertEquals(
+            "https://a%40b@example.com",
+            BrowserUrl.normalize("https://a@b@example.com"),
+        )
+        assertEquals(
+            "http://a%40b@localhost:8000",
+            BrowserUrl.normalize("a@b@localhost:8000"),
+        )
+        assertEquals(
+            "https://user:pa%3Ass@example.com",
+            BrowserUrl.normalize("https://user:pa:ss@example.com"),
+        )
+        assertEquals(
+            "https://user:pa%3Ass@example.com",
+            BrowserUrl.normalize("https://user:pa%3ass@example.com"),
+        )
+        // An encoded colon in the user is content, not the
+        // password separator, and stays encoded.
+        assertEquals(
+            "https://us%3Aer@example.com",
+            BrowserUrl.normalize("https://us%3aer@example.com"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
