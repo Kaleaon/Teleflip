@@ -39,6 +39,30 @@ class BrowserEntriesTest {
     }
 
     @Test
+    fun testTrailingSlashIgnoredOnlyOnBareHost() {
+        // The root slash is no path: with a query or fragment
+        // after it, the slashed and unslashed spellings are
+        // still the same entry.
+        val rootQuery = listOf(BrowserEntry("https://example.com/?q=1", "Query"))
+        assertTrue(BrowserEntries.contains(rootQuery, "https://example.com?q=1"))
+        val rootFragment = listOf(BrowserEntry("https://example.com/#frag", "Fragment"))
+        assertTrue(BrowserEntries.contains(rootFragment, "https://example.com#frag"))
+        // A slash ending a real path is part of that path:
+        // /page/ and /page can be different pages, so neither
+        // dedupes, contains, or removes the other.
+        val page = listOf(BrowserEntry("https://example.com/page", "Page"))
+        assertFalse(BrowserEntries.contains(page, "https://example.com/page/"))
+        assertEquals(
+            2,
+            BrowserEntries.upsert(page, BrowserEntry("https://example.com/page/", "Slashed"), 30).size,
+        )
+        assertEquals(page, BrowserEntries.remove(page, "https://example.com/page/"))
+        // A slash inside a query is content, not the root path.
+        val querySlash = listOf(BrowserEntry("https://example.com?q=/?a", "Query slash"))
+        assertFalse(BrowserEntries.contains(querySlash, "https://example.com?q=?a"))
+    }
+
+    @Test
     fun testUpsertEnforcesCap() {
         val entries =
             (1..3).map { BrowserEntry("https://example.com/$it", "Page $it") }
