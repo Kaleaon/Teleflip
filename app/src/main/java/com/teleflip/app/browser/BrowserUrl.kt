@@ -82,11 +82,15 @@ import java.text.Normalizer
  * - credentials have one stored form: empty credentials
  *   (`https://@example.com`, `https://:@example.com`) are no
  *   credentials and the `@` goes, an empty password drops its
- *   colon (`user:@` is `user@`), and a stray `@` or a second
- *   colon inside the credentials is content the loader
- *   percent-encodes (`a@b@host` is `a%40b@host`,
- *   `user:pa:ss@host` is `user:pa%3Ass@host`); an empty user
- *   with a password (`:pass@host`) is real and stays
+ *   colon (`user:@` is `user@`), and a stray `@`, a second
+ *   colon, or any other character in the userinfo
+ *   percent-encode set (`"`, `<`, `>`, `` ` ``, `^`, `{`, `|`,
+ *   `}`, `;`, `=`, `[`, `]`, controls) inside the credentials
+ *   is content the loader percent-encodes (`a@b@host` is
+ *   `a%40b@host`, `user:pa:ss@host` is `user:pa%3Ass@host`,
+ *   `a"b@host` is `a%22b@host`); an empty user with a password
+ *   (`:pass@host`) is real and stays, and sub-delimiters
+ *   (`!$&'()*+,`) stay typed as the loader leaves them
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -321,30 +325,52 @@ private fun withoutUserinfo(text: String): String {
 /**
  * Credentials in their one stored form, `@` included, or empty
  * when there are none: empty credentials and an empty password
- * vanish the way the loader drops them, and a stray `@` or a
- * second colon is content it percent-encodes — only the first
- * colon separates user from password, and an encoded `%40` or
- * `%3A` is already that content, never a separator. An empty
- * user with a password is real credentials and stays.
+ * vanish the way the loader drops them, and a character in the
+ * userinfo percent-encode set — a stray `@`, a second colon,
+ * the quote/angle/backtick/caret/brace/pipe/semicolon/equals/
+ * bracket characters and controls — is content it percent-encodes:
+ * only the first colon separates user from password, and an
+ * encoded `%40` or `%3A` is already that content, never a
+ * separator. An empty user with a password is real credentials
+ * and stays; sub-delimiters stay typed.
  */
 private fun canonicalUserinfo(raw: String): String {
     val normalized = normalizePercentEncoding(raw)
     val colon = normalized.indexOf(':')
-    val user =
-        (if (colon >= 0) normalized.substring(0, colon) else normalized)
-            .replace("@", "%40")
+    val userPart = if (colon >= 0) normalized.substring(0, colon) else normalized
+    val user = encodeUserinfo(userPart)
     val password =
-        if (colon >= 0) {
-            normalized.substring(colon + 1).replace("@", "%40").replace(":", "%3A")
-        } else {
-            ""
-        }
+        if (colon >= 0) encodeUserinfo(normalized.substring(colon + 1)) else ""
     return when {
         user.isEmpty() && password.isEmpty() -> ""
         password.isEmpty() -> "$user@"
         else -> "$user:$password@"
     }
 }
+
+/**
+ * One credential part with its userinfo percent-encode set
+ * characters encoded. The set's delimiters (space, `#`, `?`,
+ * `/`, `\`) never reach here — they end the authority or make
+ * the text a search first — and the first colon was already
+ * taken as the separator, so any colon left is content.
+ */
+private fun encodeUserinfo(text: String): String {
+    if (text.none { it in USERINFO_ENCODE_CHARS || it.code < 0x20 || it.code == 0x7F }) {
+        return text
+    }
+    return buildString(text.length) {
+        for (c in text) {
+            if (c in USERINFO_ENCODE_CHARS || c.code < 0x20 || c.code == 0x7F) {
+                append('%').append("%02X".format(c.code))
+            } else {
+                append(c)
+            }
+        }
+    }
+}
+
+private const val USERINFO_ENCODE_CHARS = "\"<>^`{|};=[]@:"
 
 /** Leading scheme-relative slashes, when there are at least two. */
 private fun leadingSlashCount(text: String): Int =

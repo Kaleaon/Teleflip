@@ -691,6 +691,47 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testUserinfoEncodeSetCharactersHaveOneStoredForm() {
+        // Characters in the WHATWG userinfo percent-encode set
+        // are content the loader percent-encodes, so the typed
+        // and encoded spellings must store as one, not duplicate
+        // in history and bookmarks.
+        assertEquals(
+            "https://a%22b%3Cc%3Ed%60e%5Ef%7Bg%7Ch%7Di@example.com",
+            BrowserUrl.normalize("https://a\"b<c>d`e^f{g|h}i@example.com"),
+        )
+        assertEquals(
+            "https://u%3Bser:p%3Ba%3Ds%5Bs%5D@example.com",
+            BrowserUrl.normalize("https://u;ser:p;a=s[s]@example.com"),
+        )
+        assertEquals(
+            "http://a%22b@localhost:8000",
+            BrowserUrl.normalize("a\"b@localhost:8000"),
+        )
+        assertEquals(
+            "https://user:p%7Cpe@myserver:8080",
+            BrowserUrl.normalize("//user:p|pe@myserver:8080"),
+        )
+        // Control characters are in the set too.
+        assertEquals(
+            "https://a%01b%7Fc@example.com",
+            BrowserUrl.normalize("https://a\u0001b\u007Fc@example.com"),
+        )
+        // The encoded spelling is already that content and
+        // stays encoded, hex uppercased as elsewhere.
+        assertEquals(
+            "https://a%22b%3Cc@example.com",
+            BrowserUrl.normalize("https://a%22b%3cc@example.com"),
+        )
+        // Sub-delimiters and unreserved characters are not in
+        // the set: the loader leaves them, so they stay typed.
+        assertEquals(
+            "https://a!b\$c&d'e(f)g*h+i,j-k.l_m~n@example.com",
+            BrowserUrl.normalize("https://a!b\$c&d'e(f)g*h+i,j-k.l_m~n@example.com"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
