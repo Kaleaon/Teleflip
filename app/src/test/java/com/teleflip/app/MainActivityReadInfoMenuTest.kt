@@ -255,6 +255,6 @@ class MainActivityReadInfoMenuTest {
         val errorDialog = openMessageMenu(sampleMessage(chatId = 2002L, messageId = 502L))
         getDialogOptions(errorDialog).first { it.title == "Seen by / Read Info" }.action.invoke()
         ShadowLooper.idleMainLooper()
-        assertEquals("READ_DATE_FORBIDDEN", StatusMessageDispatcher.latestDispatchedMessageForTesting())
+        assertEquals("Something went wrong. Please try again.", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 }

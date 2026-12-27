@@ -270,11 +270,11 @@ class LayoutAccessibilityXmlTest {
         assertNotNull("layout_settings_hub should exist in view_settings.xml", hubNode)
 
         val textViews = findNodesByTagName(hubNode!!, "TextView")
-        val shortcutNumbers = setOf("1", "2", "3", "4", "5", "6", "7")
+        val shortcutNumbers = (1..7).map { "@string/layout_view_settings_$it" }.toSet()
 
         val chevronNodes =
             textViews.filter { node ->
-                node.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue == "›"
+                node.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue == "@string/layout_view_settings_symbol"
             }
         val badgeNodes =
             textViews.filter { node ->
@@ -308,11 +308,11 @@ class LayoutAccessibilityXmlTest {
 
         val tabFolders = findNodeById(doc, "@+id/tab_folders")
         assertNotNull("tab_folders should exist in view_chat_list.xml", tabFolders)
-        assertEquals("Folders", tabFolders?.attributes?.getNamedItemNS(androidNs, "contentDescription")?.nodeValue)
+        assertEquals("@string/cd_view_chat_list_folders", tabFolders?.attributes?.getNamedItemNS(androidNs, "contentDescription")?.nodeValue)
 
         val tabArchived = findNodeById(doc, "@+id/tab_archived")
         assertNotNull("tab_archived should exist in view_chat_list.xml", tabArchived)
-        assertEquals("Archive", tabArchived?.attributes?.getNamedItemNS(androidNs, "contentDescription")?.nodeValue)
+        assertEquals("@string/cd_view_chat_list_archive", tabArchived?.attributes?.getNamedItemNS(androidNs, "contentDescription")?.nodeValue)
     }
 
     private fun findNodesByTagName(

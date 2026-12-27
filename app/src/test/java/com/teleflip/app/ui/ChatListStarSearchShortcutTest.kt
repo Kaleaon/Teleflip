@@ -67,7 +67,7 @@ class ChatListStarSearchShortcutTest {
         showChatList(activity)
 
         val hintText = activity.findViewById<TextView>(R.id.tv_chat_list_hint)?.text?.toString()
-        assertEquals("* Search  ·  # Next unread  ·  0 Settings", hintText)
+        assertEquals(ChatListSelectionPolicy.DEFAULT_HINT_TEXT, hintText)
 
         ShadowDialog.reset()
 

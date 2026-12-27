@@ -178,11 +178,12 @@ class StoryPublishForwardProfileTest {
                 Function1::class.java,
                 Function0::class.java,
                 Function0::class.java,
+                MenuOption::class.java,
             ).apply { isAccessible = true }
 
         // 1. Not forwardable -> no Forward to chat item
         val blocked = StorySummary.StoryDetail(StorySummary.StoryKind.LIVE, "Hi", 1000, canBeForwarded = false)
-        actionsMethod.invoke(dialogs, 100L, 7, blocked, { _: StorySummary.StoryDetail -> }, {}, null)
+        actionsMethod.invoke(dialogs, 100L, 7, blocked, { _: StorySummary.StoryDetail -> }, {}, null, null)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val blockedDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertFalse(optionLabels(blockedDialog).any { it.contains("Forward to chat") })
@@ -190,7 +191,7 @@ class StoryPublishForwardProfileTest {
 
         // 2. Forwardable -> clicking Forward to chat opens chat picker and sends forwardStory
         val allowed = StorySummary.StoryDetail(StorySummary.StoryKind.LIVE, "Hi", 1000, canBeForwarded = true)
-        actionsMethod.invoke(dialogs, 100L, 7, allowed, { _: StorySummary.StoryDetail -> }, {}, null)
+        actionsMethod.invoke(dialogs, 100L, 7, allowed, { _: StorySummary.StoryDetail -> }, {}, null, null)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val allowedDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         val labels = optionLabels(allowedDialog)

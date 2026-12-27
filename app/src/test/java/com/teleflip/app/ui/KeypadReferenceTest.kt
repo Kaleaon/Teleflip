@@ -283,7 +283,7 @@ class KeypadReferenceTest {
             node?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
         )
         val text = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue ?: ""
-        assertTrue("btn_keypad label must name the keypad (\"⌨️ Keypad\")", text.startsWith("⌨️ Keypad"))
+        assertEquals("btn_keypad label must name the keypad", "@string/layout_view_settings_keypad_reference", text)
     }
 
     @Test

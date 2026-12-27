@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.ui
 
+import android.content.Context
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import com.teleflip.app.R
 import com.teleflip.app.model.InChatSearchSession
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.SearchErrorReason
@@ -19,6 +21,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 
 class InChatSearchSessionControllerTest {
     private lateinit var layoutBanner: View
@@ -53,6 +56,12 @@ class InChatSearchSessionControllerTest {
         btnNext = mock(Button::class.java)
         btnList = mock(Button::class.java)
         btnClose = mock(Button::class.java)
+        // renderBanner resolves the query label through the banner's
+        // context (string resource), so the mock TextView needs one.
+        val context = mock(Context::class.java)
+        `when`(context.getString(R.string.ui_in_chat_search_query, "dinner"))
+            .thenReturn("🔍 dinner")
+        `when`(tvQuery.context).thenReturn(context)
 
         controller =
             InChatSearchSessionController(
@@ -127,6 +136,7 @@ class InChatSearchSessionControllerTest {
         assertEquals(listOf("Match 1 of 3"), announcements)
         verify(layoutBanner).visibility = View.VISIBLE
         verify(tvCounter).text = "1 of 3"
+        verify(tvQuery).text = "🔍 dinner"
 
         // Stepping prev at index 0 stays at 0 and announces first match.
         assertTrue(controller.stepPrevious())
