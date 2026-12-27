@@ -82,4 +82,44 @@ class BrowserUrlTest {
             BrowserUrl.normalize("teleflip"),
         )
     }
+
+    @Test
+    fun testLocalhostWithPortIsUrlNotSearch() {
+        assertEquals("http://localhost:8000", BrowserUrl.normalize("localhost:8000"))
+        assertEquals("http://localhost:8000/mcp", BrowserUrl.normalize("localhost:8000/mcp"))
+        assertEquals("http://localhost", BrowserUrl.normalize("localhost"))
+        assertEquals("http://127.0.0.1:8000", BrowserUrl.normalize("127.0.0.1:8000"))
+    }
+
+    @Test
+    fun testIpv6LiteralWithPortIsUrlNotSearch() {
+        assertEquals("http://[::1]:8000", BrowserUrl.normalize("[::1]:8000"))
+        assertEquals("https://[2001:db8::1]/page", BrowserUrl.normalize("[2001:db8::1]/page"))
+    }
+
+    @Test
+    fun testIntranetHostWithPortIsUrlNotSearch() {
+        assertEquals("https://myserver:8080", BrowserUrl.normalize("myserver:8080"))
+        assertEquals(
+            "https://myserver:8080/page?q=1",
+            BrowserUrl.normalize("myserver:8080/page?q=1"),
+        )
+    }
+
+    @Test
+    fun testSchemeRelativeHostGainsHttps() {
+        assertEquals("https://example.com/page", BrowserUrl.normalize("//example.com/page"))
+    }
+
+    @Test
+    fun testColonTextWithoutPortStaysSearch() {
+        assertEquals(
+            "https://duckduckgo.com/?q=hello%3Aworld",
+            BrowserUrl.normalize("hello:world"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=myserver%3A99999",
+            BrowserUrl.normalize("myserver:99999"),
+        )
+    }
 }
