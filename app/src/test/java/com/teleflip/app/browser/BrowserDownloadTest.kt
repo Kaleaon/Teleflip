@@ -302,6 +302,50 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testFilenameCapCoversExtensionBytesAndNumbering() {
+        // The cap is on the finished name: a long bare name that
+        // gains its extension from the MIME type is capped with
+        // the extension inside the limit, not appended past it.
+        val bare =
+            BrowserDownload.filenameFor(
+                "https://example.com/" + "a".repeat(150),
+                null,
+                "application/pdf",
+            )
+        assertEquals(BrowserDownload.MAX_FILENAME_LENGTH, bare.length)
+        assertTrue(bare.endsWith(".pdf"))
+        // The filesystem limit is bytes, not characters: a name
+        // of three-byte characters fits the character cap long
+        // before it fits a 255-byte path component (with room
+        // for the identity sidecar beside it).
+        val wide =
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"" + "漢".repeat(90) + ".pdf\"",
+                "application/pdf",
+            )
+        assertTrue(wide.toByteArray(Charsets.UTF_8).size <= 240)
+        assertTrue(wide.endsWith(".pdf"))
+        // Truncation never splits a surrogate pair: the emoji
+        // that would straddle the cap is left out whole.
+        val emoji =
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"" + "a".repeat(95) + "😀".repeat(10) + ".pdf\"",
+                "application/pdf",
+            )
+        assertEquals("a".repeat(95) + ".pdf", emoji)
+        // A numbered dedup name stays inside the cap too, with
+        // its number and extension intact.
+        val longName = "a".repeat(96) + ".pdf"
+        BrowserDownload.resolveTarget(tempDir, longName, "https://a.example/x", 1L)
+        File(tempDir, longName).writeBytes(ByteArray(1))
+        val numbered = BrowserDownload.resolveTarget(tempDir, longName, "https://b.example/x", 2L)
+        assertTrue(numbered.name.length <= BrowserDownload.MAX_FILENAME_LENGTH)
+        assertTrue(numbered.name.endsWith(" (1).pdf"))
+    }
+
+    @Test
     fun testResolveTargetFreeNameWritesIdentity() {
         val target =
             BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", 1024L)

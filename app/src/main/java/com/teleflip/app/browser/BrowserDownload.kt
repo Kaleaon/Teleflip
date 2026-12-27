@@ -35,6 +35,14 @@ object BrowserDownload {
     /** Longest filename handed to the filesystem (extension preserved). */
     const val MAX_FILENAME_LENGTH = 100
 
+    /**
+     * Longest filename in UTF-8 bytes. The filesystem limit is a
+     * 255-byte path component, and the identity sidecar adds
+     * `.download` beside the file, so the name itself stays
+     * inside 240 however wide its characters are.
+     */
+    const val MAX_FILENAME_BYTES = 240
+
     /** A URL may be downloaded when the allow-list loads it in-page. */
     fun isDownloadable(url: String): Boolean = BrowserUrlPolicy.actionFor(url) == BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW
 
@@ -52,7 +60,9 @@ object BrowserDownload {
      * plus, never a space. A URL with no path segment (a download
      * served from the site root) is named by the MIME fallback,
      * never after its host. Illegal characters are replaced and
-     * the name is capped, so a hostile header can never smuggle
+     * the finished name is capped — extension inside the cap,
+     * in characters and in UTF-8 bytes, never splitting a
+     * surrogate pair — so a hostile header can never smuggle
      * a path or an over-long name through.
      */
     fun filenameFor(
@@ -65,7 +75,7 @@ object BrowserDownload {
                 ?: filenameFromUrl(url)
                 ?: "download"
         val sanitized = sanitizeFilename(raw).ifBlank { "download" }
-        return ensureExtension(sanitized, mimeType)
+        return DownloadFilenameCap.cap(ensureExtension(sanitized, mimeType))
     }
 
     /**
@@ -153,20 +163,13 @@ object BrowserDownload {
         return ContentDispositionFilename.decodeQuietly(segment)?.takeIf { it.isNotBlank() }
     }
 
-    private fun sanitizeFilename(raw: String): String {
-        val cleaned =
-            raw
-                .map { ch ->
-                    if (ch in "/\\:*?\"<>|" || ch.code < 0x20) '_' else ch
-                }.joinToString("")
-                .trim()
-                .trim('.')
-        if (cleaned.length <= MAX_FILENAME_LENGTH) return cleaned
-        val dot = cleaned.lastIndexOf('.')
-        if (dot <= 0 || cleaned.length - dot > 10) return cleaned.take(MAX_FILENAME_LENGTH)
-        val stem = cleaned.take(MAX_FILENAME_LENGTH - (cleaned.length - dot))
-        return stem + cleaned.substring(dot)
-    }
+    private fun sanitizeFilename(raw: String): String =
+        raw
+            .map { ch ->
+                if (ch in "/\\:*?\"<>|" || ch.code < 0x20) '_' else ch
+            }.joinToString("")
+            .trim()
+            .trim('.')
 
     private fun ensureExtension(
         base: String,
@@ -188,12 +191,82 @@ object BrowserDownload {
         attempt: Int,
     ): String {
         val dot = filename.lastIndexOf('.')
-        return if (dot > 0) {
-            "${filename.substring(0, dot)} ($attempt)${filename.substring(dot)}"
-        } else {
-            "$filename ($attempt)"
-        }
+        val stem = if (dot > 0) filename.substring(0, dot) else filename
+        val extension = if (dot > 0) filename.substring(dot) else ""
+        val suffix = " ($attempt)"
+        // The number counts inside the cap: a name already at
+        // the limit gives up stem characters, never its number
+        // or extension, so dedup names stay distinct and legal.
+        val kept =
+            DownloadFilenameCap.truncateToFit(
+                stem,
+                MAX_FILENAME_LENGTH - suffix.length - extension.length,
+                MAX_FILENAME_BYTES -
+                    suffix.toByteArray(Charsets.UTF_8).size -
+                    extension.toByteArray(Charsets.UTF_8).size,
+            ).trimEnd('.', ' ')
+        return kept.ifBlank { "download" } + suffix + extension
     }
+}
+
+/**
+ * The filename cap, judged on the finished name. Split out of
+ * [BrowserDownload] so that object stays under the detekt
+ * TooManyFunctions threshold for objects.
+ */
+internal object DownloadFilenameCap {
+    /**
+     * [name] inside the filename cap, extension preserved. The
+     * cap is judged on the finished name, so an extension the
+     * MIME type supplied counts inside it, and on UTF-8 bytes
+     * as well as characters, so a name of wide characters fits
+     * the filesystem's byte limit too.
+     */
+    fun cap(name: String): String {
+        if (name.length <= BrowserDownload.MAX_FILENAME_LENGTH &&
+            name.toByteArray(Charsets.UTF_8).size <= BrowserDownload.MAX_FILENAME_BYTES
+        ) {
+            return name
+        }
+        val dot = name.lastIndexOf('.')
+        val extension = if (dot > 0 && name.length - dot <= 10) name.substring(dot) else ""
+        val stem =
+            truncateToFit(
+                name.removeSuffix(extension),
+                BrowserDownload.MAX_FILENAME_LENGTH - extension.length,
+                BrowserDownload.MAX_FILENAME_BYTES - extension.toByteArray(Charsets.UTF_8).size,
+            ).trimEnd('.', ' ')
+        return stem.ifBlank { "download" } + extension
+    }
+
+    /** The longest prefix of [text] inside both budgets, whole code points only. */
+    fun truncateToFit(
+        text: String,
+        maxChars: Int,
+        maxBytes: Int,
+    ): String {
+        val result = StringBuilder()
+        var bytes = 0
+        var index = 0
+        while (index < text.length) {
+            val codePoint = Character.codePointAt(text, index)
+            val chars = Character.charCount(codePoint)
+            val width = utf8Width(codePoint)
+            if (result.length + chars > maxChars || bytes + width > maxBytes) break
+            result.appendCodePoint(codePoint)
+            bytes += width
+            index += chars
+        }
+        return result.toString()
+    }
+
+    private fun utf8Width(codePoint: Int): Int =
+        when {
+            codePoint < 0x80 -> 1
+            codePoint < 0x800 -> 2
+            codePoint < 0x10000 -> 3
+            else -> 4
+        }
 }
 
 /**
