@@ -23,7 +23,9 @@ import java.text.Normalizer
  *   it (underscores included — router and NAS names carry them —
  *   and letters in any script, `münchen:8080` included), and
  *   loopback spellings get http (a local dev server rarely
- *   speaks https)
+ *   speaks https); port 0 is a port, and a port's leading
+ *   zeros are spelling however many were typed — the value
+ *   is judged, never the digit count
  * - bare search text (spaces, or no dot) -> a search URL
  * - scheme and host are lowercased (they are case-insensitive, and
  *   history/bookmark identity compares the normalised form, so
@@ -189,10 +191,10 @@ import java.text.Normalizer
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
-    private val hostPort = Regex("""^([\p{L}\p{M}\p{N}_-]+):([0-9]{1,5})([/?#\\].*)?$""")
-    private val ipv6Literal = Regex("""^\[([0-9A-Fa-f:.]+)](?::([0-9]{1,5}))?([/?#\\].*)?$""")
+    private val hostPort = Regex("""^([\p{L}\p{M}\p{N}_-]+):([0-9]+)([/?#\\].*)?$""")
+    private val ipv6Literal = Regex("""^\[([0-9A-Fa-f:.]+)](?::([0-9]+))?([/?#\\].*)?$""")
     private val localhost =
-        Regex("""^localhost\.?(?::([0-9]{1,5}))?([/?#\\].*)?$""", RegexOption.IGNORE_CASE)
+        Regex("""^localhost\.?(?::([0-9]+))?([/?#\\].*)?$""", RegexOption.IGNORE_CASE)
     private val schemeSlashes = Regex("""^(https?):[/\\]*(.*)$""", RegexOption.IGNORE_CASE)
 
     fun normalize(
@@ -390,7 +392,13 @@ object BrowserUrl {
     }
 }
 
-private fun isValidPort(port: String): Boolean = port.isEmpty() || port.toIntOrNull() in 1..65535
+/**
+ * A port the loader parses: empty (no port), or a value in
+ * 0..65535 — port 0 included, and leading zeros are spelling
+ * however many were typed, so the value is judged, never the
+ * digit count.
+ */
+private fun isValidPort(port: String): Boolean = port.isEmpty() || port.trimStart('0').let { it.isEmpty() || it.toIntOrNull() in 1..65535 }
 
 private val schemePrefix = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*$""")
 

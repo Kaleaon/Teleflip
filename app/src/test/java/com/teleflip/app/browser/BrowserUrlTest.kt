@@ -2205,6 +2205,48 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testDotlessHostWithPortZeroOrLongLeadingZerosLoads() {
+        // Port 0 is a port the loader parses, and a port's
+        // leading zeros are spelling, however many: the
+        // value is judged, not the digit count. A dotless
+        // host carrying either loads as its dotted and
+        // explicit spellings already did, stored under the
+        // one canonical port.
+        assertEquals("https://myserver:0", BrowserUrl.normalize("myserver:0"))
+        assertEquals("https://myserver:0/page", BrowserUrl.normalize("myserver:000000/page"))
+        assertEquals("https://myserver:8080", BrowserUrl.normalize("myserver:00008080"))
+        assertEquals("http://localhost:0", BrowserUrl.normalize("localhost:0"))
+        assertEquals("http://localhost", BrowserUrl.normalize("localhost:00080"))
+        assertEquals("http://[::1]:0", BrowserUrl.normalize("[::1]:0"))
+        assertEquals("https://[2001:db8::1]:0", BrowserUrl.normalize("[2001:db8::1]:000000"))
+        assertEquals("https://my_server:0", BrowserUrl.normalize("my_server:0"))
+        assertEquals(
+            "https://xn--mnchen-3ya:0",
+            BrowserUrl.normalize("münchen:0"),
+        )
+        assertEquals("https://user@myserver:0", BrowserUrl.normalize("user@myserver:0"))
+        assertEquals("https://myserver:0", BrowserUrl.normalize("//myserver:0"))
+        assertEquals("http://localhost:0", BrowserUrl.normalize("//localhost:000000"))
+        // The dotted and explicit spellings already loaded.
+        assertEquals("https://example.com:0", BrowserUrl.normalize("example.com:000000"))
+        assertEquals("https://myserver:0", BrowserUrl.normalize("https://myserver:0"))
+        // Out of range stays a search, leading zeros or not,
+        // and a numeric host is a time, not a server.
+        assertEquals(
+            "https://duckduckgo.com/?q=myserver%3A00065536",
+            BrowserUrl.normalize("myserver:00065536"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=localhost%3A00099999",
+            BrowserUrl.normalize("localhost:00099999"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=12%3A0",
+            BrowserUrl.normalize("12:0"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
