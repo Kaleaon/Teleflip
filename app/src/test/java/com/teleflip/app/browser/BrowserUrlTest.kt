@@ -881,6 +881,77 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testSpaceInAddressContentIsEncodedNotSearched() {
+        // A space after the authority is content the loader
+        // percent-encodes, not a search phrase: a pasted or
+        // typed address whose path, query or fragment carries
+        // one loads, in the one stored form its encoded
+        // spelling already has.
+        assertEquals(
+            "https://example.com/a%20b",
+            BrowserUrl.normalize("https://example.com/a b"),
+        )
+        assertEquals(
+            "https://example.com/a%20b",
+            BrowserUrl.normalize("example.com/a b"),
+        )
+        assertEquals(
+            "https://example.com/?q=hello%20world",
+            BrowserUrl.normalize("example.com/?q=hello world"),
+        )
+        assertEquals(
+            "https://example.com/page#hello%20world",
+            BrowserUrl.normalize("//example.com/page#hello world"),
+        )
+        assertEquals(
+            "http://localhost:8000/a%20b",
+            BrowserUrl.normalize("localhost:8000/a b"),
+        )
+        assertEquals(
+            "https://example.com/a%20%20b",
+            BrowserUrl.normalize("https:example.com/a  b"),
+        )
+        // Credentials under an explicit scheme are content
+        // too; the host after the last "@" is still judged
+        // space-free.
+        assertEquals(
+            "https://user%20name@example.com/",
+            BrowserUrl.normalize("https://user name@example.com/"),
+        )
+        // The encoded spelling is already that content.
+        assertEquals(
+            "https://example.com/a%20b?q=c%20d",
+            BrowserUrl.normalize("example.com/a%20b?q=c%20d"),
+        )
+        // A space in or before the authority is a search
+        // phrase, however address-like the rest looks: no
+        // host carries one, and bare credentials with one
+        // read as words, not an address.
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com+is+down",
+            BrowserUrl.normalize("example.com is down"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=what+is+example.com%2Ffoo",
+            BrowserUrl.normalize("what is example.com/foo"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexa+mple.com%2Ffoo",
+            BrowserUrl.normalize("https://exa mple.com/foo"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user+name%40example.com%2Ffoo",
+            BrowserUrl.normalize("user name@example.com/foo"),
+        )
+        // A dotless path with words after it is still a
+        // search, as it was without the space.
+        assertEquals(
+            "https://duckduckgo.com/?q=cats%2Fdogs+are+cute",
+            BrowserUrl.normalize("cats/dogs are cute"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

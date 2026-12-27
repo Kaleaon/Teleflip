@@ -104,6 +104,13 @@ import java.text.Normalizer
  *   position counts as one, so a bare host carrying a URL of
  *   its own still gains its scheme (and an encoded loopback
  *   host still earns http) instead of loading scheme-less
+ * - a space after the authority (`example.com/a b`,
+ *   `example.com/?q=hello world`) is content the loader
+ *   percent-encodes (`%20`), not a search phrase, and so is
+ *   one in the credentials under an explicit scheme
+ *   (`https://user name@example.com/`); a space in or before
+ *   the host itself is a search, however address-like the
+ *   rest looks
  * - an empty query or fragment is no query or fragment: a bare
  *   trailing `?`, `#` or `?#` drops (`example.com/page?#` is
  *   `example.com/page`), each marker on its own, so the same
@@ -125,7 +132,9 @@ object BrowserUrl {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
         val joined = joinPastedWrapping(trimmed)
-        if (joined.contains(' ')) return search(joined, engine)
+        if (joined.contains(' ') && !hasContentSpacesOnly(joined)) {
+            return search(joined, engine)
+        }
         val text = decodeBareHost(joined)
         repairSchemeSlashes(text)?.let { return canonicalSchemeAndHost(it) }
         if (hasSchemePrefix(text)) return canonicalSchemeAndHost(text)
@@ -311,6 +320,38 @@ private fun hasSchemePrefix(text: String): Boolean {
 }
 
 /**
+ * Whether every space in the text is address content: in
+ * the path, query or fragment after the authority, or in
+ * the credentials when a scheme (or scheme-relative
+ * marker) makes the intent plain. A space in the host or
+ * port, before the authority, or in bare credentials —
+ * which read as words — is a search phrase. Whether the
+ * address then loads or searches is the usual judgement's
+ * to make; this only keeps the space from deciding it.
+ */
+private fun hasContentSpacesOnly(text: String): Boolean {
+    val prefix = addressPrefixLength(text)
+    val rest = text.substring(prefix)
+    val authorityEnd =
+        rest.indexOfFirst { it == '/' || it == '\\' || it == '?' || it == '#' }
+            .let { if (it < 0) rest.length else it }
+    val authority = rest.substring(0, authorityEnd)
+    val hostStart = if (prefix > 0) authority.lastIndexOf('@') + 1 else 0
+    val host = authority.substring(hostStart)
+    return host.isNotEmpty() && ' ' !in host &&
+        (authorityEnd < rest.length || hostStart > 0)
+}
+
+private val schemeRepairPrefix = Regex("""^(https?):[/\\]*""", RegexOption.IGNORE_CASE)
+
+/** Length of the scheme or scheme-relative marker, if any. */
+private fun addressPrefixLength(text: String): Int {
+    if (hasSchemePrefix(text)) return text.indexOf("://") + 3
+    schemeRepairPrefix.find(text)?.let { return it.value.length }
+    return leadingSlashCount(text)
+}
+
+/**
  * A percent-encoded host typed bare or scheme-relative,
  * decoded before the address is judged, so `%6cocalhost:8000`
  * earns http and `example%2ecom` is a host, not a search.
@@ -359,7 +400,8 @@ private fun withoutUserinfo(text: String): String {
  * vanish the way the loader drops them, and a character in the
  * userinfo percent-encode set — a stray `@`, a second colon,
  * the quote/angle/backtick/caret/brace/pipe/semicolon/equals/
- * bracket characters and controls — is content it percent-encodes:
+ * bracket characters, a space and controls — is content it
+ * percent-encodes:
  * only the first colon separates user from password, and an
  * encoded `%40` or `%3A` is already that content, never a
  * separator. An empty user with a password is real credentials
@@ -381,9 +423,10 @@ private fun canonicalUserinfo(raw: String): String {
 
 /**
  * One credential part with its userinfo percent-encode set
- * characters encoded. The set's delimiters (space, `#`, `?`,
- * `/`, `\`) never reach here — they end the authority or make
- * the text a search first — and the first colon was already
+ * characters encoded. The set's delimiters (`#`, `?`, `/`,
+ * `\`) never reach here — they end the authority first — a
+ * space reaches here only under an explicit scheme, and the
+ * first colon was already
  * taken as the separator, so any colon left is content.
  */
 private fun encodeUserinfo(text: String): String {
@@ -401,7 +444,7 @@ private fun encodeUserinfo(text: String): String {
     }
 }
 
-private const val USERINFO_ENCODE_CHARS = "\"<>^`{|};=[]@:"
+private const val USERINFO_ENCODE_CHARS = " \"<>^`{|};=[]@:"
 
 /** Leading scheme-relative slashes, when there are at least two. */
 private fun leadingSlashCount(text: String): Int =
@@ -665,9 +708,9 @@ private fun canonicalQueryAndFragment(tail: String): String {
     return query + fragment
 }
 
-private const val PATH_ENCODE_CHARS = "\"<>`^{}"
-private const val QUERY_ENCODE_CHARS = "\"<>'"
-private const val FRAGMENT_ENCODE_CHARS = "\"<>`"
+private const val PATH_ENCODE_CHARS = " \"<>`^{}"
+private const val QUERY_ENCODE_CHARS = " \"<>'"
+private const val FRAGMENT_ENCODE_CHARS = " \"<>`"
 
 /**
  * One stored form for percent-encoding: an encoded unreserved
@@ -681,8 +724,8 @@ private const val FRAGMENT_ENCODE_CHARS = "\"<>`"
  * the component's own percent-encode set ([encodeChars], plus
  * controls and DEL when a set is given) is content the loader
  * encodes, so it takes the encoded form here too; the set's
- * delimiters (space, `#`, `?`, `/`, `\`) never reach a
- * component — they split it or make the text a search first.
+ * delimiters (`#`, `?`, `/`, `\`) never reach a component —
+ * they split it first.
  */
 private fun normalizePercentEncoding(
     text: String,
