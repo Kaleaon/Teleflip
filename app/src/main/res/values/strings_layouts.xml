@@ -737,4 +737,8 @@
     <string name="layout_dialog_notification_tone_picker_hint">▲/▼: Browse • OK: Preview • LSK: Select • RSK: Back</string>
     <string name="layout_item_notification_tone_default">Default</string>
     <string name="layout_item_notification_tone_selected">✓</string>
+    <string name="layout_view_profile_privacy_policy">Privacy Policy</string>
+    <string name="layout_view_profile_more_chat_details">More Chat Details</string>
+    <string name="layout_dialog_chat_details_title">More Chat Details</string>
+    <string name="layout_dialog_chat_details_empty">No additional details available for this chat.</string>
 </resources>
