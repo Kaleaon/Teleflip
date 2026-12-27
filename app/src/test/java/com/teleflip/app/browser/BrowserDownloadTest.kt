@@ -68,6 +68,60 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testContentDispositionGrammarAndPlusSign() {
+        // Parameter names are case-insensitive, and the RFC 5987
+        // form carries a language tag between the quotes.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; FILENAME=\"report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "réport+final.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; FileName*=UTF-8'en'r%C3%A9port+final.pdf",
+                "application/pdf",
+            ),
+        )
+        // The named charset decodes the bytes, not UTF-8 by fiat.
+        assertEquals(
+            "réport.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=ISO-8859-1''r%E9port.pdf",
+                "application/pdf",
+            ),
+        )
+        // A longer parameter name ending in filename is not it.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; xfilename=\"decoy.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // An escaped quote inside the quoted name is content.
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\\"b.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // A plus in a path segment is a plus, not a space.
+        assertEquals(
+            "a+b.zip",
+            BrowserDownload.filenameFor("https://example.com/a+b.zip", null, "application/zip"),
+        )
+    }
+
+    @Test
     fun testUrlSegmentUsedWhenNoHeader() {
         assertEquals(
             "photo.jpg",

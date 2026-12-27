@@ -41,9 +41,15 @@ object BrowserDownload {
     /**
      * The filename for a download: the Content-Disposition filename
      * when the server offers one, else the URL's last path segment,
-     * else `download` with the MIME type's extension. Illegal
-     * characters are replaced and the name is capped, so a hostile
-     * header can never smuggle a path or an over-long name through.
+     * else `download` with the MIME type's extension. The header
+     * is read by its grammar: parameter names match in any case
+     * (a longer name ending in `filename` is not it), the RFC 5987
+     * form's language tag is skipped and its bytes decoded in the
+     * charset it names, an escaped quote in a quoted name is
+     * content, and a `+` — in the header or the URL path — is a
+     * plus, never a space. Illegal characters are replaced and
+     * the name is capped, so a hostile header can never smuggle
+     * a path or an over-long name through.
      */
     fun filenameFor(
         url: String,
@@ -118,21 +124,44 @@ object BrowserDownload {
     }
 
     private fun filenameFromContentDisposition(header: String): String? {
-        // RFC 5987 first: filename*=UTF-8''%encoded — the encoded
-        // part follows the second single quote.
+        // Parameter names are case-insensitive, and a longer name
+        // ending in filename (xfilename) is a different parameter.
+        // RFC 5987 first: filename*=UTF-8'en'%encoded — charset,
+        // language tag, then the encoded part after the second
+        // single quote, decoded in the charset it names.
         val extended =
-            Regex("filename\\*\\s*=\\s*([^;]+)")
+            Regex("(?<![A-Za-z0-9_-])filename\\*\\s*=\\s*([^;]+)", RegexOption.IGNORE_CASE)
                 .find(header)
                 ?.groupValues
                 ?.get(1)
                 ?.trim()
+                ?.trim('"')
         if (extended != null) {
-            val encoded = extended.substringAfter("''", missingDelimiterValue = extended)
-            return decodeQuietly(encoded)?.takeIf { it.isNotBlank() }
+            val parts = extended.split('\'', limit = 3)
+            val decoded =
+                if (parts.size == 3) {
+                    decodeQuietly(parts[2], parts[0].ifBlank { "UTF-8" })
+                } else {
+                    decodeQuietly(extended)
+                }
+            return decoded?.takeIf { it.isNotBlank() }
         }
-        val quoted = Regex("filename\\s*=\\s*\"([^\"]*)\"").find(header)?.groupValues?.get(1)
-        if (quoted != null) return quoted.takeIf { it.isNotBlank() }
-        val bare = Regex("filename\\s*=\\s*([^;\\s]+)").find(header)?.groupValues?.get(1)
+        val quoted =
+            Regex(
+                "(?<![A-Za-z0-9_-])filename\\s*=\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
+                RegexOption.IGNORE_CASE,
+            ).find(header)?.groupValues?.get(1)
+        if (quoted != null) {
+            // An escaped quote or backslash in the quoted name is
+            // content; a lone backslash (a Windows-style path) is
+            // left for the sanitiser, not swallowed as an escape.
+            return quoted.replace(Regex("\\\\([\"\\\\])"), "$1").takeIf { it.isNotBlank() }
+        }
+        val bare =
+            Regex("(?<![A-Za-z0-9_-])filename\\s*=\\s*([^;\\s]+)", RegexOption.IGNORE_CASE)
+                .find(header)
+                ?.groupValues
+                ?.get(1)
         return bare?.takeIf { it.isNotBlank() }
     }
 
@@ -143,11 +172,19 @@ object BrowserDownload {
         return decodeQuietly(segment)?.takeIf { it.isNotBlank() }
     }
 
-    private fun decodeQuietly(value: String): String? =
+    private fun decodeQuietly(
+        value: String,
+        charset: String = "UTF-8",
+    ): String? =
         try {
-            URLDecoder.decode(value, "UTF-8")
+            // Percent-decoding only: a plus in a path segment or an
+            // RFC 5987 value is a plus, never the space URLDecoder
+            // makes of it in form data.
+            URLDecoder.decode(value.replace("+", "%2B"), charset)
         } catch (_: IllegalArgumentException) {
             value
+        } catch (_: java.io.UnsupportedEncodingException) {
+            decodeQuietly(value)
         }
 
     private fun sanitizeFilename(raw: String): String {
