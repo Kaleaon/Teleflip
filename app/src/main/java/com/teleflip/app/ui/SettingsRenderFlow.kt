@@ -18,6 +18,7 @@ import com.teleflip.app.Screen
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.control.McpControl
 import com.teleflip.app.mcp.control.McpControlState
@@ -417,6 +418,7 @@ class SettingsRenderFlow(
         val btnKeypadTimeout = container.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnUndoTimeout = container.findViewById<Button>(R.id.btn_undo_timeout)
         val btnQuickReaction = container.findViewById<Button>(R.id.btn_quick_reaction)
+        val btnSingleKeyShortcuts = container.findViewById<Button>(R.id.btn_single_key_shortcuts)
         val btnKeypad = container.findViewById<Button>(R.id.btn_keypad)
 
         // Theme picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)):
@@ -473,7 +475,14 @@ class SettingsRenderFlow(
         }
         updateKeypadTimeoutLabel()
         btnKeypadTimeout?.setOnClickListener {
-            showKeypadTimeoutDialog(btnKeypadTimeout, binding) { updateKeypadTimeoutLabel() }
+            showKeypadTimeoutDialog(
+                activity = activity,
+                btnKeypadTimeout = btnKeypadTimeout,
+                binding = binding,
+                telegramManager = stateA.telegramManager(),
+                showToast = actionsA.showToast,
+                onChanged = { updateKeypadTimeoutLabel() },
+            )
         }
         bindUndoTimeoutButton(
             activity = activity,
@@ -486,6 +495,11 @@ class SettingsRenderFlow(
             activity = activity,
             btnQuickReaction = btnQuickReaction,
             binding = binding,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
+        bindSingleKeyShortcutsButton(
+            button = btnSingleKeyShortcuts,
             telegramManager = stateA.telegramManager(),
             showToast = actionsA.showToast,
         )
@@ -750,37 +764,6 @@ class SettingsRenderFlow(
         activity.recreate()
     }
 
-    private fun showKeypadTimeoutDialog(
-        btnKeypadTimeout: Button,
-        binding: SettingsBinding,
-        onChanged: () -> Unit,
-    ) {
-        val rawTimeout = stateA.telegramManager().keypadTimeoutMs
-        val activeTimeout =
-            if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
-                rawTimeout
-            } else {
-                TIMEOUT_NORMAL_MS
-            }
-        val menuOptions =
-            KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
-                val check = if (ms == activeTimeout) "✓ " else ""
-                MenuOption(idx + 1, UiText.resource(R.string.menu_settings_render_flow_option, check, label)) {
-                    stateA.telegramManager().keypadTimeoutMs = ms
-                    binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
-                    onChanged()
-                    actionsA.showToast("Multi-tap timeout set to $label", false)
-                    btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
-                }
-            }
-        OptionsMenuDialog(
-            context = activity,
-            title = "⏱ Multi-tap Timeout",
-            options = menuOptions,
-            onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
-        ).show()
-    }
-
     companion object {
         internal const val EXTRA_REOPEN_SETTINGS_CATEGORY: String = "com.teleflip.app.extra.REOPEN_SETTINGS_CATEGORY"
         internal const val EXTRA_REOPEN_SETTINGS_FOCUS_ID: String = "com.teleflip.app.extra.REOPEN_SETTINGS_FOCUS_ID"
@@ -803,6 +786,41 @@ private fun keypadTimeoutLabel(timeoutMs: Long): String =
         TIMEOUT_SLOW_MS -> "900 ms (Slow)"
         else -> "500 ms (Normal)"
     }
+
+@Suppress("LongParameterList")
+private fun showKeypadTimeoutDialog(
+    activity: AppCompatActivity,
+    btnKeypadTimeout: Button,
+    binding: SettingsBinding,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+    onChanged: () -> Unit,
+) {
+    val rawTimeout = telegramManager.keypadTimeoutMs
+    val activeTimeout =
+        if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
+            rawTimeout
+        } else {
+            TIMEOUT_NORMAL_MS
+        }
+    val menuOptions =
+        KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
+            val check = if (ms == activeTimeout) "✓ " else ""
+            MenuOption(idx + 1, UiText.resource(R.string.menu_settings_render_flow_option, check, label)) {
+                telegramManager.keypadTimeoutMs = ms
+                binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
+                onChanged()
+                showToast("Multi-tap timeout set to $label", false)
+                btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
+            }
+        }
+    OptionsMenuDialog(
+        context = activity,
+        title = "⏱ Multi-tap Timeout",
+        options = menuOptions,
+        onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
+    ).show()
+}
 
 private fun bindMcpControlButton(
     activity: AppCompatActivity,
@@ -872,6 +890,27 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindSingleKeyShortcutsButton(
+    button: Button?,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    fun render(enabled: Boolean) {
+        button?.text = KeypadShortcutPolicy.settingsLabel(enabled)
+        applySettingsSwitch(button, enabled, KeypadShortcutPolicy.accessibilityLabel())
+    }
+    render(telegramManager.singleKeyShortcutsEnabled)
+    button?.setOnClickListener {
+        val newState = !telegramManager.singleKeyShortcutsEnabled
+        telegramManager.singleKeyShortcutsEnabled = newState
+        render(newState)
+        showToast(
+            if (newState) "Single-key shortcuts enabled" else "Single-key shortcuts disabled",
+            false,
+        )
+    }
 }
 
 private fun bindReduceMotionButton(

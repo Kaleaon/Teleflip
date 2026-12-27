@@ -861,6 +861,12 @@ class TelegramManager(
             managerSettingsFlow.backgroundPushEnabled = value
         }
 
+    var singleKeyShortcutsEnabled: Boolean
+        get() = managerSettingsFlow.singleKeyShortcutsEnabled
+        set(value) {
+            managerSettingsFlow.singleKeyShortcutsEnabled = value
+        }
+
     var translationTargetLanguage: String
         get() = managerSettingsFlow.translationTargetLanguage
         set(value) {

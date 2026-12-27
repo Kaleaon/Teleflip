@@ -654,4 +654,9 @@
     <string name="menu_attach_menu_dialogs_select_messages">Select Messages</string>
     <string name="menu_attach_menu_dialogs_scheduled_messages_title">Scheduled Messages</string>
     <string name="menu_attach_menu_dialogs_export_chat_history_plain">💾 Export Chat History</string>
+    <string name="menu_media_viewer_dialog_restart">⏮ Restart</string>
+    <string name="menu_media_viewer_dialog_speed">⏩ Speed (%1$s)</string>
+    <string name="menu_media_viewer_dialog_zoom_in">🔍 Zoom In</string>
+    <string name="menu_media_viewer_dialog_zoom_out">🔎 Zoom Out</string>
+    <string name="menu_media_viewer_dialog_reset_zoom">↺ Reset Zoom</string>
 </resources>

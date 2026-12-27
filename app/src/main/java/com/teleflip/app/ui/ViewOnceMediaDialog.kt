@@ -18,6 +18,7 @@ import coil.load
 import coil.request.CachePolicy
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityAnnouncer
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.report.CoroutineFailureHandler
@@ -557,21 +558,28 @@ class ViewOnceMediaDialog(
         dialogJob.cancelChildren()
     }
 
-    private fun isHandledMediaKey(keyCode: Int): Boolean = if (isVideoMedia) keyCode in VIDEO_HANDLED_KEYS else keyCode in PHOTO_HANDLED_KEYS
+    private fun isHandledMediaKey(
+        keyCode: Int,
+        shortcutsEnabled: Boolean,
+    ): Boolean {
+        val allowed = if (isVideoMedia) VIDEO_HANDLED_KEYS else PHOTO_HANDLED_KEYS
+        return keyCode in allowed && KeypadShortcutPolicy.allowsShortcutKey(keyCode, shortcutsEnabled)
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (softkeyManager?.handleKeyEvent(event.keyCode, event) == true) return true
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
         val handled =
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
                     val isInitialDown = event.repeatCount == 0
                     if (isVideoMedia) {
-                        handleMediaViewerVideoKey(event.keyCode, isInitialDown, videoKeyActions)
+                        handleMediaViewerVideoKey(event.keyCode, isInitialDown, videoKeyActions, shortcutsEnabled)
                     } else {
-                        handleMediaViewerPhotoKey(event.keyCode, isInitialDown, photoKeyActions)
+                        handleMediaViewerPhotoKey(event.keyCode, isInitialDown, photoKeyActions, shortcutsEnabled)
                     }
                 }
-                KeyEvent.ACTION_UP -> isHandledMediaKey(event.keyCode)
+                KeyEvent.ACTION_UP -> isHandledMediaKey(event.keyCode, shortcutsEnabled)
                 else -> false
             }
         return if (handled) true else super.dispatchKeyEvent(event)

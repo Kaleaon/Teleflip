@@ -3479,6 +3479,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
             showChatMediaOptions = { msg, dismissViewer ->
                 messageOptionsDialogs.showMediaViewerActionsMenu(msg, dismissViewer)
             },
+            showChatMediaOptionsWithButtonMode = { msg, dismissViewer, isButtonMode, onToggleButtonMode ->
+                messageOptionsDialogs.showMediaViewerActionsMenu(msg, dismissViewer, isButtonMode, onToggleButtonMode)
+            },
         )
     }
 
@@ -4566,6 +4569,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_reduce_motion to "Toggle",
                 R.id.btn_translation_language to "Select",
                 R.id.btn_quick_reaction to "Select",
+                R.id.btn_single_key_shortcuts to "Toggle",
                 R.id.btn_keypad to "Open",
                 R.id.btn_auto_download to "Select",
                 R.id.btn_downloads to "Open",

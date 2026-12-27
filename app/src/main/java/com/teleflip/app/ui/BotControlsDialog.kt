@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.BotControlsGrid
 
 /**
@@ -72,7 +73,7 @@ class BotControlsDialog(
         if (handleDpadKeyDown(keyCode)) {
             return true
         }
-        if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
+        if (KeypadShortcutPolicy.isEnabled(context) && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
             if (event.repeatCount > 0) return true
             val index = keyCode - KeyEvent.KEYCODE_1
             if (index in options.indices) {

@@ -5,6 +5,7 @@ import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 
@@ -172,6 +173,16 @@ class ConversationKeypadSoftkeyFlow(
         }
     }
 
+    private fun handleConversationShortcutKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean =
+        handleVoiceSeekKey(keyCode, event) ||
+            handleInChatSearchKey(keyCode, event) ||
+            handleVoiceToggleKey(keyCode, event) ||
+            handleJumpToBottomKey(keyCode, event) ||
+            handleQuickReactionKey(keyCode, event)
+
     fun handleConversationKeypadEvent(
         keyCode: Int,
         event: KeyEvent,
@@ -186,34 +197,18 @@ class ConversationKeypadSoftkeyFlow(
             return isKeypadKey
         }
 
-        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
-        // while it is playing or paused (phase110 step 1). Runs before
-        // search stepping and the compose engine below.
-        if (handleVoiceSeekKey(keyCode, event)) return true
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(activity)
+        if (shortcutsEnabled && handleConversationShortcutKey(keyCode, event)) return true
 
-        // In Conversation: when an in-chat search session is active and
-        // compose is unfocused, `4`/`6`/`9` step prev/next or clear search.
-        if (handleInChatSearchKey(keyCode, event)) return true
-
-        // In Conversation: `5` pauses or resumes the focused voice/audio row
-        // while it is playing or paused and compose is unfocused.
-        if (handleVoiceToggleKey(keyCode, event)) return true
-
-        // In Conversation: `0` triggers Jump to Bottom when scrolled up
-        // and the compose input is not focused.
-        if (handleJumpToBottomKey(keyCode, event)) return true
-
-        // In Conversation: `*` toggles the default quick reaction on the
-        // focused message row when compose is unfocused.
-        if (handleQuickReactionKey(keyCode, event)) return true
-
+        val composeFocused = state.etComposeInput()?.hasFocus() == true
         val isFocusedComposeEditKey =
-            state.etComposeInput()?.hasFocus() == true &&
+            composeFocused &&
                 (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
         if (!isKeypadKey && !isFocusedComposeEditKey) return false
         if (state.etComposeInput()?.isShown != true) return false
+        if (!shortcutsEnabled && !composeFocused) return false
 
-        if (event.action != KeyEvent.ACTION_UP && state.etComposeInput()?.hasFocus() != true) {
+        if (event.action != KeyEvent.ACTION_UP && !composeFocused) {
             state.etComposeInput()?.requestFocus()
         }
         return state.composeInputEngine()?.handleKeyEvent(keyCode, event) == true

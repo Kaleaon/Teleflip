@@ -731,6 +731,7 @@
     <string name="layout_view_profile_posted_stories">📖 Posted Stories</string>
     <string name="layout_view_settings_cat_account_my_qr_code">📱 My QR Code</string>
     <string name="layout_view_settings_cat_appearance_reduce_motion_off">🎞️ Reduce Motion: OFF</string>
+    <string name="layout_view_settings_cat_appearance_single_key_shortcuts_on">⌨️ Single-Key Shortcuts: On</string>
     <string name="layout_view_settings_cat_privacy_connected_websites">🌐 Connected Websites</string>
     <string name="layout_dialog_notification_tone_picker_ringtone">🔔 Ringtone</string>
     <string name="layout_dialog_notification_tone_picker_playing_preview">🔊 Playing preview... Press Select to set</string>

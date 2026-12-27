@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.ContactModel
 
 /**
@@ -212,9 +213,11 @@ class ContactsDialog(
     override fun resolveKeypadEngine(event: KeyEvent): KeypadInputEngine? {
         val engine = keypadEngine
         val isShortcut = event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
         return when {
             engine == null -> null
             etSearch.hasFocus() -> engine
+            !shortcutsEnabled -> null
             isShortcut && isFocusInsideList() -> null
             !isKeypadInputKey(event.keyCode) -> null
             else -> {
@@ -263,7 +266,9 @@ class ContactsDialog(
     ): Boolean {
         val handled =
             when {
-                keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 && isFocusInsideList() ->
+                keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 &&
+                    isFocusInsideList() &&
+                    KeypadShortcutPolicy.isEnabled(context) ->
                     openContactAt(keyCode - KeyEvent.KEYCODE_1)
                 keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ->
                     handleHorizontalDpad()

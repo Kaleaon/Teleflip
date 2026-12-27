@@ -12,6 +12,7 @@ import androidx.annotation.StringRes
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.UiText
 
 @Suppress("LongParameterList")
@@ -366,25 +367,42 @@ class OptionsMenuDialog(
         if (handleHeaderScrollKeyDown(keyCode)) {
             return true
         }
-        if (pageCount > 1 && (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_POUND || keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_STAR)) {
-            if (event.repeatCount == 0) {
-                val step = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_POUND) 1 else -1
-                currentPage = (currentPage + step + pageCount) % pageCount
-                updatePage()
-            }
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
+        if (handlePaginationKeyDown(keyCode, event, shortcutsEnabled)) {
             return true
         }
-        // Direct number selection (1-9)
-        if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
-            val index = keyCode - KeyEvent.KEYCODE_1
-            if (event.repeatCount > 0) return true
-            if (index in visibleOptions.indices) {
-                triggerOption(visibleOptions[index], index)
-                return true
-            }
+        if (shortcutsEnabled && handleDigitSelectionKeyDown(keyCode, event)) {
+            return true
         }
-
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun handlePaginationKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+        shortcutsEnabled: Boolean,
+    ): Boolean {
+        val isNextPageKey = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_POUND)
+        val isPrevPageKey = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_STAR)
+        if (pageCount <= 1 || (!isNextPageKey && !isPrevPageKey)) return false
+        if (event.repeatCount == 0) {
+            val step = if (isNextPageKey) 1 else -1
+            currentPage = (currentPage + step + pageCount) % pageCount
+            updatePage()
+        }
+        return true
+    }
+
+    private fun handleDigitSelectionKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (keyCode !in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) return false
+        if (event.repeatCount > 0) return true
+        val index = keyCode - KeyEvent.KEYCODE_1
+        if (index !in visibleOptions.indices) return false
+        triggerOption(visibleOptions[index], index)
+        return true
     }
 
     private fun triggerOption(

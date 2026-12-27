@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import coil.load
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.StickerItem
@@ -109,7 +110,7 @@ class StickerPackPreviewDialog(
         event: KeyEvent,
     ): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
-        return if (keyCode == KeyEvent.KEYCODE_STAR) {
+        return if (KeypadShortcutPolicy.isEnabled(context) && keyCode == KeyEvent.KEYCODE_STAR) {
             focusedSticker()?.let { saveFavorite(it) }
             true
         } else {

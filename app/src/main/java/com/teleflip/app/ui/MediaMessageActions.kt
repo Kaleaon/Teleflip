@@ -52,27 +52,22 @@ class MediaMessageActions(
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
     private val isMediaSpoilerRevealed: (Long) -> Boolean = { false },
     private val showChatMediaOptions: ((MessageModel, () -> Unit) -> Unit)? = null,
+    private val showChatMediaOptionsWithButtonMode: ((MessageModel, () -> Unit, Boolean, () -> Unit) -> Unit)? = null,
 ) {
     fun openChatMedia(msg: MessageModel) {
-        if (msg.isExpiredMedia) {
-            notify("This media has expired", false)
-            return
-        }
-        if (msg.isViewOnce) {
-            openViewOnceMediaViewer(msg)
-            return
-        }
+        if (msg.isExpiredMedia) return notify("This media has expired", false)
+        if (msg.isViewOnce) return openViewOnceMediaViewer(msg).let {}
         if (msg.mediaType == MediaType.PAID_MEDIA) {
             if (msg.isPaidMediaLocked) {
                 openMediaViewer(msg)
             } else {
-                openViewerWithChatOptions(this, showChatMediaOptions, msg, emptyList(), 0)
+                openViewerWithChatOptions(this, showChatMediaOptions, showChatMediaOptionsWithButtonMode, msg, emptyList(), 0)
             }
             return
         }
         val loaded = telegramManager.messages.value[msg.chatId].orEmpty()
         val result = ChatMediaPlaylistPolicy.build(loaded, msg, isMediaSpoilerRevealed)
-        openViewerWithChatOptions(this, showChatMediaOptions, msg, result.items, result.initialIndex)
+        openViewerWithChatOptions(this, showChatMediaOptions, showChatMediaOptionsWithButtonMode, msg, result.items, result.initialIndex)
     }
 
     fun openViewOnceMediaViewer(msg: MessageModel): ViewOnceMediaDialog? {
@@ -696,17 +691,33 @@ internal fun buildPaidMediaPlaylist(msg: MessageModel): List<MessageModel> {
 private fun openViewerWithChatOptions(
     actions: MediaMessageActions,
     showChatMediaOptions: ((MessageModel, () -> Unit) -> Unit)?,
+    showChatMediaOptionsWithButtonMode: ((MessageModel, () -> Unit, Boolean, () -> Unit) -> Unit)?,
     msg: MessageModel,
     playlist: List<MessageModel>,
     playlistPosition: Int,
 ): MediaViewerDialog {
     var viewer: MediaViewerDialog? = null
     val onOptions: (() -> Unit)? =
-        showChatMediaOptions?.let { handler ->
-            {
-                val activeMsg = viewer?.currentMessage ?: msg
-                handler(activeMsg) { viewer?.dismiss() }
+        when {
+            showChatMediaOptionsWithButtonMode != null -> {
+                {
+                    val activeViewer = viewer
+                    val activeMsg = activeViewer?.currentMessage ?: msg
+                    showChatMediaOptionsWithButtonMode(
+                        activeMsg,
+                        { activeViewer?.dismiss() },
+                        activeViewer?.isButtonMode == true,
+                        { activeViewer?.toggleButtonMode?.invoke() },
+                    )
+                }
             }
+            showChatMediaOptions != null -> {
+                {
+                    val activeMsg = viewer?.currentMessage ?: msg
+                    showChatMediaOptions(activeMsg) { viewer?.dismiss() }
+                }
+            }
+            else -> null
         }
     return actions.openMediaViewer(
         msg = msg,
