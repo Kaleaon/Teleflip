@@ -1177,10 +1177,73 @@ class BrowserUrlTest {
             BrowserUrl.normalize("example%7c.com"),
         )
         // A decoded character that is not part of a name the
-        // loader resolves (private use) stays as typed.
+        // loader resolves (private use) is unloadable and
+        // searches (see the test below), never loads as typed.
         assertEquals(
-            "https://example%ee%80%80.com",
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample%25EE%2580%2580.com",
             BrowserUrl.normalize("https://example%EE%80%80.com"),
+        )
+    }
+
+    @Test
+    fun testUnloadableNonAsciiHostCharacterIsSearchNotBrokenUrl() {
+        // A host character the loader's name conversion
+        // refuses outright — a space separator (no-break,
+        // ideographic), a private-use character, a C1
+        // control, a bidi control — makes the authority
+        // unloadable typed or percent-encoded alike: it
+        // searches, not a URL that only fails at load.
+        assertEquals(
+            "https://duckduckgo.com/?q=exa%C2%A0mple.com",
+            BrowserUrl.normalize("exa\u00A0mple.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample%E3%80%80.com%2F",
+            BrowserUrl.normalize("https://example\u3000.com/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fexample%EE%80%80.com",
+            BrowserUrl.normalize("//example\uE000.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40exa%E2%80%AE.mple.com%3A8080",
+            BrowserUrl.normalize("user@exa\u202E.mple.com:8080"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%C2%85.com",
+            BrowserUrl.normalize("example\u0085.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%E2%80%A8.com",
+            BrowserUrl.normalize("example\u2028.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%25C2%25A0.com",
+            BrowserUrl.normalize("example%C2%A0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%25E2%2580%25AE.com",
+            BrowserUrl.normalize("example%E2%80%AE.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fexample%25C2%2585.com",
+            BrowserUrl.normalize("//example%C2%85.com"),
+        )
+        // What the loader does resolve stays an address: a
+        // character it drops (soft hyphen, typed or encoded),
+        // and the same characters as content in the path or
+        // the credentials, where only the host is judged.
+        assertEquals(
+            "https://soft\u00adhyphen.de",
+            BrowserUrl.normalize("soft%C2%ADhyphen.de"),
+        )
+        assertEquals(
+            "https://example.com/a%C2%A0b",
+            BrowserUrl.normalize("example.com/a\u00A0b"),
+        )
+        assertEquals(
+            "https://user%C2%A0name@example.com/",
+            BrowserUrl.normalize("https://user\u00A0name@example.com/"),
         )
     }
 

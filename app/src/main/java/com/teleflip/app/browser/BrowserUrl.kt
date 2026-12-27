@@ -121,7 +121,10 @@ import java.text.Normalizer
  *   a port that is not a port (`example.com:99999`,
  *   `example.com:abc`), a forbidden host character typed or
  *   percent-encoded (`example<.com`, `example.com%3a8080`),
- *   or a bracketed host that is not a valid IPv6 literal
+ *   a host character its name conversion refuses outright
+ *   (a space separator, a private-use character, a C1 or
+ *   bidi control — typed or percent-encoded alike), or a
+ *   bracketed host that is not a valid IPv6 literal
  *   (`[example.com]`) — is a search, dotted host and
  *   explicit scheme notwithstanding, exactly as the dotless
  *   spelling already was; a colon in the path or query is
@@ -398,24 +401,57 @@ private fun hasUnloadableAuthority(text: String): Boolean {
  * they split the authority first — so the typed set left
  * is `<`, `>`, `[`, `]`, `^`, `|`, controls and DEL; a
  * hyphen-edge or empty label is not in it, the loader
- * parses those. An encoded `@` in the credentials or the
- * path is content, not this: only the host is judged.
+ * parses those. A character its name conversion refuses
+ * outright is unloadable the same way. An encoded `@` in
+ * the credentials or the path is content, not this: only
+ * the host is judged.
  */
 private fun hasUnloadableHost(host: String): Boolean {
     if (host.startsWith("[")) {
         val literal = host.drop(1).dropLast(1).lowercase()
         return !(host.endsWith("]") && parseIpv6Groups(literal) != null)
     }
-    if (host.any { it in "<>[]^|" || it.code < 0x20 || it.code == 0x7F }) return true
+    if (host.any { it in "<>[]^|" }) return true
+    if (host.codePoints().anyMatch { isUnloadableHostCodePoint(it) }) return true
     return hasUnloadablePercentEncoding(host)
 }
 
 /**
+ * A code point no host name may carry, typed or decoded:
+ * a control (C0, DEL, and the C1 range the ASCII checks
+ * miss), a space/line/paragraph separator (no-break and
+ * ideographic spaces included — a separator is not part
+ * of a name, however space-like it looks), a private-use
+ * character, or a bidi control. A character the loader
+ * drops or deviation-maps instead (soft hyphen, ZWJ,
+ * BOM — [UNCONVERTIBLE_HOST_CHARS]) is not in it: that
+ * name still resolves, left as typed.
+ */
+private fun isUnloadableHostCodePoint(codePoint: Int): Boolean {
+    if (codePoint in BIDI_CONTROL_CODE_POINTS) return true
+    return when (Character.getType(codePoint)) {
+        Character.CONTROL.toInt(),
+        Character.SPACE_SEPARATOR.toInt(),
+        Character.LINE_SEPARATOR.toInt(),
+        Character.PARAGRAPH_SEPARATOR.toInt(),
+        Character.PRIVATE_USE.toInt(),
+        -> true
+        else -> false
+    }
+}
+
+/** Bidi marks, embeddings, overrides and isolates. */
+private val BIDI_CONTROL_CODE_POINTS: Set<Int> =
+    setOf(0x061C, 0x200E, 0x200F) + (0x202A..0x202E) + (0x2066..0x2069)
+
+/**
  * Percent-encoding in a host that leaves the loader
  * nothing to parse: a stray `%`, bytes that are not
- * strict UTF-8, or a decoded forbidden domain character
+ * strict UTF-8, a decoded forbidden domain character
  * (`%3a` is a colon the host may not carry, `%25` a `%`
- * likewise). A decoded character outside that set — an
+ * likewise), or a decoded character no name may carry
+ * (a no-break space, a private-use character, a bidi
+ * control). A decoded character outside those sets — an
  * emoji label, a quote, a tilde — is a name the loader
  * resolves, however the stored form spells it.
  */
@@ -445,9 +481,8 @@ private fun hasUnloadablePercentEncoding(host: String): Boolean {
         } catch (e: java.nio.charset.CharacterCodingException) {
             return true
         }
-    return decoded.any {
-        it in FORBIDDEN_DOMAIN_CHARS || it.code < 0x20 || it.code == 0x7F
-    }
+    return decoded.any { it in FORBIDDEN_DOMAIN_CHARS } ||
+        decoded.codePoints().anyMatch { isUnloadableHostCodePoint(it) }
 }
 
 /** Characters a domain may not carry, decoded or typed. */
