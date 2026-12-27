@@ -123,8 +123,11 @@ import java.text.Normalizer
  *   percent-encoded (`example<.com`, `example.com%3a8080`),
  *   a host character its name conversion refuses outright
  *   (a space separator, a private-use character, a C1 or
- *   bidi control — typed or percent-encoded alike), or a
- *   bracketed host that is not a valid IPv6 literal
+ *   bidi control — typed or percent-encoded alike), a
+ *   host ending in a number that is not a valid numeric
+ *   IPv4 address (`example.123`, `999.1.1.1` — the loader
+ *   judges such a host as an address, never as a name), or
+ *   a bracketed host that is not a valid IPv6 literal
  *   (`[example.com]`) — is a search, dotted host and
  *   explicit scheme notwithstanding, exactly as the dotless
  *   spelling already was; a colon in the path or query is
@@ -414,6 +417,7 @@ private fun hasUnloadableHost(host: String): Boolean {
     if (host.any { it in "<>[]^|" }) return true
     if (host.codePoints().anyMatch { isUnloadableHostCodePoint(it) }) return true
     if (hasLeadingMarkLabel(host)) return true
+    if (hasNumericEndingButNotIpv4(host)) return true
     return hasUnloadablePercentEncoding(host)
 }
 
@@ -481,6 +485,50 @@ private val MARK_TYPES: Set<Int> =
         Character.COMBINING_SPACING_MARK.toInt(),
         Character.ENCLOSING_MARK.toInt(),
     )
+
+/**
+ * Whether the host ends in a number without being a valid
+ * numeric IPv4 address: the loader judges such a host as
+ * an address, never as a name, and refuses it when the
+ * address does not parse (`example.123`, `999.1.1.1`,
+ * `a.1.2.3`, an octal-looking `example.08`), in every
+ * spelling — ideographic separators and a percent-encoded
+ * host included, one trailing root separator aside. A
+ * last label that is not a number (`example.123a`,
+ * `example.+123`) and a valid numeric address in any
+ * spelling (`123.456`, `0X7F.1`) are hosts it resolves.
+ * A second trailing separator (`example.123..`) is a name
+ * to the loader, but the stored form drops one separator
+ * and would land on the unloadable spelling, so it
+ * searches with it.
+ */
+private fun hasNumericEndingButNotIpv4(host: String): Boolean {
+    val decoded = decodePercentEncodedHost(host) ?: host
+    val dotted =
+        decoded.lowercase().map { if (it in LABEL_SEPARATORS) '.' else it }
+            .joinToString("")
+    var parts = dotted.split('.')
+    if (parts.size > 1 && parts.last().isEmpty()) parts = parts.dropLast(1)
+    val last = parts.lastOrNull() ?: return false
+    if (last.isEmpty()) {
+        return parts.size > 1 && isIpv4Number(parts[parts.lastIndex - 1])
+    }
+    if (!isIpv4Number(last)) return false
+    return canonicalIpv4Host(parts.joinToString(".")) == null
+}
+
+/**
+ * A label the loader reads as a number: plain ASCII digits
+ * (an octal-looking `08` included — it then fails as an
+ * address), or a `0x`/`0X` hex spelling, empty hex part
+ * included (`0x` alone is zero).
+ */
+private fun isIpv4Number(label: String): Boolean {
+    if (label.isEmpty()) return false
+    if (label.all { it in '0'..'9' }) return true
+    if (!label.startsWith("0x") && !label.startsWith("0X")) return false
+    return label.drop(2).all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+}
 
 /** Characters the loader drops from a name outright. */
 private val DROPPED_HOST_CHARS: Set<Char> =
@@ -780,7 +828,8 @@ private fun isHostNameCodePoint(codePoint: Int): Boolean {
  * in decimal, octal (leading zero) or hex (`0x`), every part but
  * the last a byte, the last filling the remaining bytes
  * (`127.1` is `127.0.0.1`). Out-of-range numeric text is not an
- * address the loader resolves that way, so it stays as typed.
+ * address the loader resolves that way; a host ending in a
+ * number without parsing as one searches instead.
  */
 private fun canonicalIpv4Host(host: String): String? {
     val parts = host.split('.')
@@ -801,9 +850,10 @@ private fun canonicalIpv4Host(host: String): String? {
 
 private fun parseIpv4Part(part: String): Long? {
     // toLongOrNull would take a sign; an address part is digits.
-    if (!part[0].isDigit()) return null
+    if (part[0] !in '0'..'9') return null
     return when {
-        part.startsWith("0x") -> part.drop(2).ifEmpty { "0" }.toLongOrNull(16)
+        part.startsWith("0x") || part.startsWith("0X") ->
+            part.drop(2).ifEmpty { "0" }.toLongOrNull(16)
         part.length > 1 && part.startsWith("0") -> part.toLongOrNull(8)
         else -> part.toLongOrNull(10)
     }

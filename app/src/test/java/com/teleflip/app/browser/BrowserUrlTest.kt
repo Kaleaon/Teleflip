@@ -306,11 +306,9 @@ class BrowserUrlTest {
             "https://127.0.0.1:8443",
             BrowserUrl.normalize("https://0177.0.0.1:8443"),
         )
-        // Out-of-range or overlong numeric text is not an address
-        // the loader resolves that way: left as typed.
-        assertEquals("https://999.1.1.1", BrowserUrl.normalize("999.1.1.1"))
-        assertEquals("https://1.2.3.4.5", BrowserUrl.normalize("1.2.3.4.5"))
-        assertEquals("https://127.16777216", BrowserUrl.normalize("127.16777216"))
+        // Out-of-range or overlong numeric text is an authority
+        // the loader cannot parse at all — see the numeric-ending
+        // search test below.
     }
 
     @Test
@@ -1316,6 +1314,75 @@ class BrowserUrlTest {
             "https://example.com/%EF%BF%BD",
             BrowserUrl.normalize("example.com/\uFFFD"),
         )
+    }
+
+    @Test
+    fun testNumericEndingHostThatIsNotIpv4IsSearchNotBrokenUrl() {
+        // A host ending in a number is judged as an IPv4
+        // address by the loader, never as a name: when the
+        // whole host is not a valid numeric address it
+        // refuses the authority outright, in every spelling.
+        assertEquals(
+            "https://duckduckgo.com/?q=example.123",
+            BrowserUrl.normalize("example.123"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample.0x123%2F",
+            BrowserUrl.normalize("https://example.0x123/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2F999.1.1.1",
+            BrowserUrl.normalize("//999.1.1.1"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=1.2.3.4.5",
+            BrowserUrl.normalize("1.2.3.4.5"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=127.16777216",
+            BrowserUrl.normalize("127.16777216"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=a.1.2.3",
+            BrowserUrl.normalize("a.1.2.3"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.08",
+            BrowserUrl.normalize("example.08"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.123.",
+            BrowserUrl.normalize("example.123."),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%E3%80%82123",
+            BrowserUrl.normalize("example\u3002123"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample.%2531%2532%2533",
+            BrowserUrl.normalize("https://example.%31%32%33"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40example.123%3A8080%2Fpage",
+            BrowserUrl.normalize("user@example.123:8080/page"),
+        )
+        // What the loader does resolve stays an address: a
+        // valid numeric host in any spelling, a last label
+        // that is not a number, and a numeric label under a
+        // real name.
+        assertEquals("http://127.0.0.1", BrowserUrl.normalize("0X7F.1"))
+        assertEquals("https://123.0.1.200", BrowserUrl.normalize("123.456"))
+        assertEquals("https://example.123a", BrowserUrl.normalize("example.123a"))
+        assertEquals("https://example.+123", BrowserUrl.normalize("example.+123"))
+        // A second trailing separator is a name to the loader,
+        // but the stored form drops one separator and would
+        // land on the unloadable spelling above, so it
+        // searches with it.
+        assertEquals(
+            "https://duckduckgo.com/?q=example.123..",
+            BrowserUrl.normalize("example.123.."),
+        )
+        assertEquals("https://123.example.com", BrowserUrl.normalize("123.example.com"))
     }
 
     @Test
