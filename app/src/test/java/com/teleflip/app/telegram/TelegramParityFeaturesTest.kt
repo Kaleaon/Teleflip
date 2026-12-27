@@ -9,6 +9,7 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.resolveForTest
 import com.teleflip.app.ui.MediaMessageActions
 import com.teleflip.app.ui.MenuOption
 import kotlinx.coroutines.Dispatchers
@@ -502,7 +503,7 @@ class TelegramParityFeaturesTest {
 
         actions.showPollVoteMenu(multiPoll)
         assertEquals(1, dialogs.size)
-        val firstTitles = dialogs.last().second.map { it.title }
+        val firstTitles = dialogs.last().second.map { it.titleText?.resolveForTest() ?: it.title }
         assertTrue(firstTitles.any { it.startsWith("☑ Red") })
         assertTrue(firstTitles.any { it.startsWith("☐ Green") })
         assertTrue(firstTitles.any { it == "✓ Submit Vote (1 selected)" })
@@ -510,18 +511,18 @@ class TelegramParityFeaturesTest {
         assertTrue(firstTitles.any { it == "👥 View Voters" })
         assertTrue(firstTitles.any { it == "🛑 Close / Stop Poll" })
 
-        dialogs.last().second.first { it.title.startsWith("☐ Green") }.action()
+        dialogs.last().second.first { (it.titleText?.resolveForTest() ?: it.title).startsWith("☐ Green") }.action()
         assertEquals(2, dialogs.size)
-        assertTrue(dialogs.last().second.any { it.title.startsWith("☑ Green") })
-        assertTrue(dialogs.last().second.any { it.title == "✓ Submit Vote (2 selected)" })
+        assertTrue(dialogs.last().second.any { (it.titleText?.resolveForTest() ?: it.title).startsWith("☑ Green") })
+        assertTrue(dialogs.last().second.any { (it.titleText?.resolveForTest() ?: it.title) == "✓ Submit Vote (2 selected)" })
 
-        dialogs.last().second.first { it.title == "✓ Submit Vote (2 selected)" }.action()
+        dialogs.last().second.first { (it.titleText?.resolveForTest() ?: it.title) == "✓ Submit Vote (2 selected)" }.action()
         val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
         Mockito.verify(client).send(captor.capture(), Mockito.any())
         assertArrayEquals(intArrayOf(0, 2), (captor.value as TdApi.SetPollAnswer).optionIds)
 
         Mockito.reset(client)
-        dialogs.last().second.first { it.title == "↩ Retract Vote" }.action()
+        dialogs.last().second.first { (it.titleText?.resolveForTest() ?: it.title) == "↩ Retract Vote" }.action()
         Mockito.verify(client).send(captor.capture(), Mockito.any())
         assertEquals(0, (captor.value as TdApi.SetPollAnswer).optionIds.size)
     }
@@ -559,7 +560,7 @@ class TelegramParityFeaturesTest {
 
         // Open anonymous quiz: no retract, no voters, no multi-select submit
         actions.showPollVoteMenu(basePoll.copy(pollIsQuiz = true, pollIsAnonymous = true, pollIsClosed = false))
-        val quizTitles = dialogs.last().second.map { it.title }
+        val quizTitles = dialogs.last().second.map { it.titleText?.resolveForTest() ?: it.title }
         assertTrue(quizTitles.any { it.startsWith("✓ Vote: A") })
         assertFalse(quizTitles.any { it.contains("Retract") })
         assertFalse(quizTitles.any { it.contains("Voters") })
@@ -577,7 +578,10 @@ class TelegramParityFeaturesTest {
         assertEquals(toastCountBeforeClosedPublic, toasts.size)
         assertEquals(countBeforeClosedAnon + 1, dialogs.size)
         assertEquals("Voters: Quiz?", dialogs.last().first)
-        assertEquals(listOf("👥 A (2 voters)", "👥 B (0 voters)"), dialogs.last().second.map { it.title })
+        assertEquals(
+            listOf("👥 A (2 voters)", "👥 B (0 voters)"),
+            dialogs.last().second.map { it.titleText?.resolveForTest() ?: it.title },
+        )
     }
 
     @Test

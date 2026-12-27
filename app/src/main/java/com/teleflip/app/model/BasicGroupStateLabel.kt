@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a basic group that is no
  * longer the live group. `TdApi.BasicGroup`
@@ -28,18 +30,18 @@ object BasicGroupStateLabel {
         }
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(basicGroupState: Int): String? =
+    fun metaSuffix(basicGroupState: Int): UiText? =
         when (basicGroupState) {
-            1 -> " · inactive group"
-            2 -> " · upgraded to supergroup"
+            1 -> UiText.resource(R.string.label_basic_group_state_inactive_group)
+            2 -> UiText.resource(R.string.label_basic_group_state_upgraded_to_supergroup)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when active. */
-    fun contentDescription(basicGroupState: Int): String? =
+    fun contentDescription(basicGroupState: Int): UiText? =
         when (basicGroupState) {
-            1 -> "inactive group"
-            2 -> "group upgraded to a supergroup"
+            1 -> UiText.resource(R.string.label_basic_group_state_inactive_group_2)
+            2 -> UiText.resource(R.string.label_basic_group_state_group_upgraded_to_a_supergroup)
             else -> null
         }
 }

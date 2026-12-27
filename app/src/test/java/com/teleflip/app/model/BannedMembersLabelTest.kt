@@ -9,18 +9,18 @@ class BannedMembersLabelTest {
     fun bannedMembersShowSuffixAndSpokenHint() {
         assertEquals(
             " · 1 banned member",
-            BannedMembersLabel.metaSuffix(1),
+            BannedMembersLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "3 banned members",
-            BannedMembersLabel.contentDescription(3),
+            BannedMembersLabel.contentDescription(3).resolveForTest(),
         )
     }
 
     @Test
     fun noneBannedRendersNothing() {
-        assertNull(BannedMembersLabel.metaSuffix(0))
-        assertNull(BannedMembersLabel.contentDescription(0))
-        assertNull(BannedMembersLabel.metaSuffix(-1))
+        assertNull(BannedMembersLabel.metaSuffix(0).resolveForTest())
+        assertNull(BannedMembersLabel.contentDescription(0).resolveForTest())
+        assertNull(BannedMembersLabel.metaSuffix(-1).resolveForTest())
     }
 }

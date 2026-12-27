@@ -3,12 +3,14 @@ package com.teleflip.app.ui
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DirectMessagesLabels
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.SendAsPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -172,7 +174,7 @@ class AttachMenuDialogs(
         val options = mutableListOf<MenuOption>()
         addDailyChatOptions(chat, options)
         options.add(
-            MenuOption(options.size + 1, "Admin & History...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_admin_history)) {
                 showAdminAndHistoryMenu(chat)
             },
         )
@@ -198,7 +200,7 @@ class AttachMenuDialogs(
     private fun showGroupAdminToolsMenu(chat: ChatModel) {
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "🧵 Forum Topics / Threads") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_forum_topics_threads)) {
                 menus.forumTopicDialogs.showForumTopicsMenu(chat)
             },
         )
@@ -211,18 +213,18 @@ class AttachMenuDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "📋 Recent Actions") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_recent_actions)) {
                 chatHost.showRecentActions(chat)
             },
         )
         if (chat.chatType == ChatType.GROUP) {
             options.add(
-                MenuOption(options.size + 1, "🤖 Bot Commands") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_bot_commands)) {
                     chatHost.showBotCommands(chat)
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "@ Mention Member") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_mention_member)) {
                     chatHost.showMentionPicker(chat)
                 },
             )
@@ -252,13 +254,13 @@ class AttachMenuDialogs(
         if (!isDegraded && !hasEnabledProxy) return
 
         options.add(
-            MenuOption(options.size + 1, "🔄 Reconnect") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_reconnect)) {
                 telegramManager.retryConnection()
                 notify("Reconnecting...", false)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🌐 Proxy Settings") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_proxy_settings)) {
                 ProxySettingsDialog(
                     context = activity,
                     telegramManager = telegramManager,
@@ -282,7 +284,7 @@ class AttachMenuDialogs(
                 .orEmpty()
         if (clipboardText.isNotBlank()) {
             options.add(
-                MenuOption(options.size + 1, "📋 Paste") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_paste)) {
                     composeHost.pasteClipboard(clipboardText)
                 },
             )
@@ -294,44 +296,44 @@ class AttachMenuDialogs(
         options: MutableList<MenuOption>,
     ) {
         options.add(
-            MenuOption(options.size + 1, "Send Photo") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_photo)) {
                 composeHost.showSendMediaPicker(chat, isPhoto = true)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Send Video") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_video)) {
                 menus.sendOptionsDialogs.showSendVideoOrGifPicker(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Send File / Document") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_file_document_plain)) {
                 composeHost.showSendMediaPicker(chat, isPhoto = false)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Send Sticker / GIF") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_sticker_gif)) {
                 composeHost.showGifStickerPicker(chat, initialIsGif = false)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Record Voice Message") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_record_voice_message)) {
                 composeHost.startVoiceRecording(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Quick Replies") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_quick_replies)) {
                 chatHost.showQuickReplies(chat)
             },
         )
         if (chat.chatType == ChatType.DIRECT) {
             options.add(
-                MenuOption(options.size + 1, "Call Contact") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_call_contact_plain)) {
                     composeHost.initiateCall(chat)
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "More Attachments...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_more_attachments)) {
                 showMoreAttachmentsMenu(chat)
             },
         )
@@ -341,36 +343,48 @@ class AttachMenuDialogs(
         chat: ChatModel,
         options: MutableList<MenuOption>,
     ) {
-        options.add(MenuOption(options.size + 1, "Send Media Album (2-10 items)") { historyHost.pickPhotoAlbum(chat) })
         options.add(
-            MenuOption(options.size + 1, "Record Video Note") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_media_album_2_10_title)) {
+                historyHost.pickPhotoAlbum(chat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_record_video_note)) {
                 composeHost.startVideoNote(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Speech-to-Text") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_speech_to_text)) {
                 composeHost.startDictation(chat)
             },
         )
-        options.add(MenuOption(options.size + 1, "Share a Contact") { menus.featureMenus.contactPicker(chat.id) })
-        options.add(MenuOption(options.size + 1, "Insert Formatting") { historyHost.showFormattingMenu() })
         options.add(
-            MenuOption(options.size + 1, "Create Poll") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_share_a_contact_title)) {
+                menus.featureMenus.contactPicker(chat.id)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_insert_formatting_title)) {
+                historyHost.showFormattingMenu()
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_create_poll)) {
                 menus.sendOptionsDialogs.showCreatePollDialog(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Create Checklist") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_create_checklist_plain)) {
                 menus.sendOptionsDialogs.showCreateChecklistDialog(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Send Dice / Game...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_dice_game_plain)) {
                 menus.sendOptionsDialogs.showDiceGameMenu(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Send GPS Location") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_gps_location)) {
                 composeHost.sendLocation(chat)
             },
         )
@@ -381,17 +395,17 @@ class AttachMenuDialogs(
         options: MutableList<MenuOption>,
     ) {
         options.add(
-            MenuOption(options.size + 1, "👤 View Profile / Details") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_view_profile_details)) {
                 chatHost.showProfile(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🔍 Search in This Chat") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_search_in_this_chat)) {
                 chatHost.showSearchInChat(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🗂️ Shared Media...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_shared_media)) {
                 menus.sharedMediaDialogs.showCategories(chat.id, chat.title)
             },
         )
@@ -403,7 +417,7 @@ class AttachMenuDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "📤 Send Options (Silent / Schedule)") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_send_options_silent_schedule)) {
                 menus.sendOptionsDialogs.showSendOptionsMenu(chat)
             },
         )
@@ -416,7 +430,7 @@ class AttachMenuDialogs(
             )
         }
         options.add(
-            MenuOption(options.size + 1, "Select Messages") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_select_messages)) {
                 menus.featureMenus.selectMessages(chat)
             },
         )
@@ -429,25 +443,25 @@ class AttachMenuDialogs(
     ) {
         if (chat.chatType == ChatType.BOT) {
             options.add(
-                MenuOption(options.size + 1, "🤖 Bot Commands") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_bot_commands)) {
                     chatHost.showBotCommands(chat)
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "🌐 Open Mini App") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_open_mini_app)) {
                     menus.featureMenus.miniApps.openMain(chat)
                 },
             )
         }
         if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
             options.add(
-                MenuOption(options.size + 1, "👥 Group Members & Admins") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_group_members_admins)) {
                     chatHost.showGroupMembers(chat)
                 },
             )
             if (!chat.isMember) {
                 options.add(
-                    MenuOption(options.size + 1, "Join group / channel") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_join_group_channel)) {
                         menus.featureMenus.join(chat)
                     },
                 )
@@ -469,34 +483,34 @@ class AttachMenuDialogs(
             )
         }
         options.add(
-            MenuOption(options.size + 1, "⏱️ Auto-Delete Timer") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_auto_delete_timer)) {
                 chatHost.showSelfDestructTimer(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Scheduled Messages") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_scheduled_messages_title)) {
                 menus.featureMenus.scheduled(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "📅 Jump to Date...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_jump_to_date)) {
                 chatHost.showJumpToDate(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "📥 Import History from Cloud") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_import_history_from_cloud)) {
                 historyHost.showImportCloudHistory(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "💾 Export Chat History") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_export_chat_history_plain)) {
                 historyHost.showExportChatHistory(chat)
             },
         )
         options.add(
             MenuOption(
                 id = options.size + 1,
-                title = "🗑️ Clear Chat History",
+                title = UiText.resource(R.string.menu_attach_menu_dialogs_clear_chat_history),
                 isDestructive = true,
             ) {
                 historyHost.showClearChatHistory(chat)
@@ -559,12 +573,12 @@ class AttachMenuDialogs(
         val savedDialogs = menus.savedMessagesDialogs?.invoke()
         if (savedDialogs != null && (chat.isSavedMessages || telegramManager.isSavedMessagesChat(chat.id))) {
             options.add(
-                MenuOption(options.size + 1, "🔖 Saved Messages Hub / Topics") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_saved_messages_hub_topics)) {
                     savedDialogs.showSavedMessagesHub(chat)
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "🏷 Filter Saved Messages by Tag") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_filter_saved_messages_by_tag)) {
                     val active = telegramManager.activeSavedMessagesFilter.value
                     savedDialogs.showTagFilterMenu(chat, active.topicId, active.topicTitle)
                 },

@@ -7,21 +7,21 @@ import org.junit.Test
 class UnreadReactionsLabelTest {
     @Test
     fun noUnreadReactionsRendersNothing() {
-        assertNull(UnreadReactionsLabel.metaSuffix(0))
-        assertNull(UnreadReactionsLabel.contentDescription(0))
-        assertNull(UnreadReactionsLabel.metaSuffix(-1))
-        assertNull(UnreadReactionsLabel.contentDescription(-1))
+        assertNull(UnreadReactionsLabel.metaSuffix(0).resolveForTest())
+        assertNull(UnreadReactionsLabel.contentDescription(0).resolveForTest())
+        assertNull(UnreadReactionsLabel.metaSuffix(-1).resolveForTest())
+        assertNull(UnreadReactionsLabel.contentDescription(-1).resolveForTest())
     }
 
     @Test
     fun oneUnreadReactionRendersSingularForms() {
         assertEquals(
             " · 1 new reaction",
-            UnreadReactionsLabel.metaSuffix(1),
+            UnreadReactionsLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "1 unread reaction",
-            UnreadReactionsLabel.contentDescription(1),
+            UnreadReactionsLabel.contentDescription(1).resolveForTest(),
         )
     }
 
@@ -29,11 +29,11 @@ class UnreadReactionsLabelTest {
     fun manyUnreadReactionsRenderPluralForms() {
         assertEquals(
             " · 3 new reactions",
-            UnreadReactionsLabel.metaSuffix(3),
+            UnreadReactionsLabel.metaSuffix(3).resolveForTest(),
         )
         assertEquals(
             "3 unread reactions",
-            UnreadReactionsLabel.contentDescription(3),
+            UnreadReactionsLabel.contentDescription(3).resolveForTest(),
         )
     }
 }

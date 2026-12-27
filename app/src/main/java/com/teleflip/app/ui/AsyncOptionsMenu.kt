@@ -4,6 +4,8 @@ package com.teleflip.app.ui
 
 import android.os.Looper
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
+import com.teleflip.app.model.UiText
 
 data class AsyncMenuConfig(
     val title: String,
@@ -122,7 +124,7 @@ class AsyncOptionsMenuController internal constructor(
                         nonInteractiveRow(1, "⚠ $message"),
                         MenuOption(
                             id = 2,
-                            title = "🔄 Retry",
+                            title = UiText.resource(R.string.menu_async_options_retry),
                             centerSoftkeyLabel = "Retry",
                             dismissOnSelect = false,
                         ) {

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Vote-sending label for a poll option
  * (slice 572). TdApi.PollOption
@@ -24,8 +26,8 @@ package com.teleflip.app.model
  */
 object PollBeingChosenLabel {
     /** "vote sending", or null when not sending. */
-    fun beingChosenLabel(isBeingChosen: Boolean): String? = if (isBeingChosen) "vote sending" else null
+    fun beingChosenLabel(isBeingChosen: Boolean): UiText? = if (isBeingChosen) UiText.resource(R.string.label_poll_being_chosen_vote_sending) else null
 
     /** Bubble-line suffix, or empty when not sending. */
-    fun lineSuffix(isBeingChosen: Boolean): String = beingChosenLabel(isBeingChosen)?.let { " · $it" } ?: ""
+    fun lineSuffix(isBeingChosen: Boolean): UiText = beingChosenLabel(isBeingChosen)?.let { UiText.resource(R.string.label_meta_suffix, it) } ?: UiText.of("")
 }

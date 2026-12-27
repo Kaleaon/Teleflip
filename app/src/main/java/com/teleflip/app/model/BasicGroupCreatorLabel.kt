@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a basic group the user
  * created (slice 493). TdApi.BasicGroupFullInfo
@@ -26,8 +28,8 @@ object BasicGroupCreatorLabel {
     ): Boolean = creatorUserId != 0L && currentUserId != null && creatorUserId == currentUserId
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(createdByYou: Boolean): String? = if (createdByYou) " · created by you" else null
+    fun metaSuffix(createdByYou: Boolean): UiText? = if (createdByYou) UiText.resource(R.string.label_basic_group_creator_created_by_you) else null
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(createdByYou: Boolean): String? = if (createdByYou) "created by you" else null
+    fun contentDescription(createdByYou: Boolean): UiText? = if (createdByYou) UiText.resource(R.string.label_basic_group_creator_created_by_you_2) else null
 }

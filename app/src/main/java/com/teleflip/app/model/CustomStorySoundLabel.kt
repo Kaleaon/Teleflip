@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -29,8 +30,18 @@ object CustomStorySoundLabel {
     fun isCustom(s: TdApi.ChatNotificationSettings?): Boolean = s != null && !s.useDefaultStorySound && s.storySoundId != 0L
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasCustomStorySound: Boolean): String? = if (hasCustomStorySound) " · custom story sound" else null
+    fun metaSuffix(hasCustomStorySound: Boolean): UiText? =
+        if (hasCustomStorySound) {
+            UiText.resource(R.string.label_custom_story_sound_custom_story_sound)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasCustomStorySound: Boolean): String? = if (hasCustomStorySound) "custom story sound" else null
+    fun contentDescription(hasCustomStorySound: Boolean): UiText? =
+        if (hasCustomStorySound) {
+            UiText.resource(R.string.label_custom_story_sound_custom_story_sound_2)
+        } else {
+            null
+        }
 }

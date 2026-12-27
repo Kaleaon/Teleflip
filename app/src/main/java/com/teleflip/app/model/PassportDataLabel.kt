@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Saved-passport label for two-step
  * verification (slice 534).
@@ -24,8 +26,8 @@ package com.teleflip.app.model
  */
 object PassportDataLabel {
     /** Header line, or null when no Passport data is saved. */
-    fun headerLine(hasPassportData: Boolean): String? {
+    fun headerLine(hasPassportData: Boolean): UiText? {
         if (!hasPassportData) return null
-        return "Passport data: Saved"
+        return UiText.resource(R.string.label_passport_data_passport_data_saved)
     }
 }

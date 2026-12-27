@@ -7,26 +7,26 @@ import org.junit.Test
 class PollMediaLabelTest {
     @Test
     fun knownKindsAreNamed() {
-        assertEquals("Attached: photo", PollMediaLabel.line("photo"))
-        assertEquals("Attached: video", PollMediaLabel.line("video"))
-        assertEquals("Attached: link", PollMediaLabel.line("link"))
+        assertEquals("Attached: photo", PollMediaLabel.line("photo").resolveForTest())
+        assertEquals("Attached: video", PollMediaLabel.line("video").resolveForTest())
+        assertEquals("Attached: link", PollMediaLabel.line("link").resolveForTest())
     }
 
     @Test
     fun kindIsNormalised() {
-        assertEquals("Attached: photo", PollMediaLabel.line("  Photo  "))
+        assertEquals("Attached: photo", PollMediaLabel.line("  Photo  ").resolveForTest())
     }
 
     @Test
     fun unknownKindStillSaysMediaAttached() {
-        assertEquals("Attached: media", PollMediaLabel.line("media"))
-        assertEquals("Attached: media", PollMediaLabel.line("hologram"))
+        assertEquals("Attached: media", PollMediaLabel.line("media").resolveForTest())
+        assertEquals("Attached: media", PollMediaLabel.line("hologram").resolveForTest())
     }
 
     @Test
     fun noMediaRendersNothing() {
-        assertNull(PollMediaLabel.line(""))
-        assertNull(PollMediaLabel.line("   "))
+        assertNull(PollMediaLabel.line("").resolveForTest())
+        assertNull(PollMediaLabel.line("   ").resolveForTest())
     }
 
     @Test

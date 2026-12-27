@@ -24,7 +24,7 @@
             android:layout_weight="1"
             android:singleLine="true"
             android:ellipsize="end"
-            android:text="Forward Message To..."
+            android:text="@string/layout_dialog_chat_picker_forward_message_to"
             android:textColor="?attr/tfAccent"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -35,7 +35,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:singleLine="true"
-            android:text="0 selected"
+            android:text="@string/layout_dialog_chat_picker_0_selected"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp" />
 
@@ -66,7 +66,7 @@
         android:paddingTop="6dp"
         android:paddingBottom="6dp"
         android:background="?attr/tfBackground"
-        app:inputHint="Search all chats..."
+        app:inputHint="@string/layout_dialog_chat_picker_search_all_chats"
         app:inputSingleLine="true" />
 
     <!-- Inline Category Filter Tabs -->
@@ -103,7 +103,7 @@
                 android:paddingEnd="8dp"
                 android:paddingBottom="5dp"
                 android:singleLine="true"
-                android:text="All"
+                android:text="@string/layout_dialog_chat_picker_all"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -123,7 +123,7 @@
                 android:paddingEnd="8dp"
                 android:paddingBottom="5dp"
                 android:singleLine="true"
-                android:text="Personal"
+                android:text="@string/layout_dialog_chat_picker_personal"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -143,7 +143,7 @@
                 android:paddingEnd="8dp"
                 android:paddingBottom="5dp"
                 android:singleLine="true"
-                android:text="Groups"
+                android:text="@string/layout_dialog_chat_picker_groups"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -163,7 +163,7 @@
                 android:paddingEnd="8dp"
                 android:paddingBottom="5dp"
                 android:singleLine="true"
-                android:text="Channels"
+                android:text="@string/layout_dialog_chat_picker_channels"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -182,7 +182,7 @@
                 android:paddingEnd="8dp"
                 android:paddingBottom="5dp"
                 android:singleLine="true"
-                android:text="Bots"
+                android:text="@string/layout_dialog_chat_picker_bots"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -219,7 +219,7 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:padding="20dp"
-            android:text="No matching chats"
+            android:text="@string/layout_dialog_chat_picker_no_matching_chats"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="14sp"
             android:visibility="gone" />

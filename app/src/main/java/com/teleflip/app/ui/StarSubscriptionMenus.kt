@@ -4,8 +4,10 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.StarSubscriptionPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
@@ -61,8 +63,8 @@ class StarSubscriptionMenus(
             title = "Rejoin ${info.title}?\n$body",
             options =
                 listOf(
-                    MenuOption(1, "Cancel") {},
-                    MenuOption(2, "Rejoin for free") {
+                    MenuOption(1, UiText.resource(R.string.menu_star_subscription_menus_cancel)) {},
+                    MenuOption(2, UiText.resource(R.string.menu_star_subscription_menus_rejoin_for_free)) {
                         api().joinInvite(link) { joined ->
                             display(joined) { openChat(manager.featureChat(it)) }
                         }
@@ -92,8 +94,8 @@ class StarSubscriptionMenus(
                     title = "Subscribe to ${info.title}?\n$body",
                     options =
                         listOf(
-                            MenuOption(1, "Cancel") {},
-                            MenuOption(2, "Pay $priceText") {
+                            MenuOption(1, UiText.resource(R.string.menu_star_subscription_menus_cancel)) {},
+                            MenuOption(2, UiText.resource(R.string.menu_star_subscription_menus_pay, priceText)) {
                                 submitSubscriptionPurchase(link, info, quote, priceText, isRecoveryRetry = false)
                             },
                         ),
@@ -277,7 +279,7 @@ class StarSubscriptionMenus(
         if (nextOffset.isNotBlank()) {
             val nextPageIndex = subscriptions.size / MENU_PAGE_SIZE
             options.add(
-                MenuOption(options.size + 1, "Load more subscriptions…") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_load_more_subscriptions)) {
                     loadSubscriptionsPage(subscriptions, nextOffset, nextPageIndex)
                 },
             )
@@ -298,7 +300,7 @@ class StarSubscriptionMenus(
         val options = mutableListOf<MenuOption>()
         if (StarSubscriptionPolicy.canRejoinChannel(sub)) {
             options.add(
-                MenuOption(options.size + 1, "Rejoin channel (free)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_rejoin_channel_free)) {
                     confirm(
                         "Rejoin $title?",
                         "Your active subscription covers access. Rejoin without charging Stars?",
@@ -314,7 +316,7 @@ class StarSubscriptionMenus(
             )
         } else if (sub.chatId != 0L) {
             options.add(
-                MenuOption(options.size + 1, "Open channel") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_open_channel)) {
                     openChatById(sub.chatId)
                 },
             )
@@ -322,7 +324,7 @@ class StarSubscriptionMenus(
         val dateText = StarSubscriptionPolicy.formatDate(sub.expirationDate)
         if (StarSubscriptionPolicy.canCancelRenewal(sub)) {
             options.add(
-                MenuOption(options.size + 1, "Cancel renewal") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_cancel_renewal)) {
                     confirm(
                         "Cancel renewal?",
                         "Stop automatic renewal for $title? Access continues until $dateText.",
@@ -339,7 +341,7 @@ class StarSubscriptionMenus(
         }
         if (StarSubscriptionPolicy.canResumeRenewal(sub)) {
             options.add(
-                MenuOption(options.size + 1, "Resume renewal") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_resume_renewal)) {
                     confirm(
                         "Resume renewal?",
                         "Resume automatic renewal for $title on $dateText?",
@@ -354,7 +356,7 @@ class StarSubscriptionMenus(
                 },
             )
         }
-        options.add(MenuOption(options.size + 1, "Back to subscriptions") { openSubscriptions() })
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_back_to_subscriptions)) { openSubscriptions() })
         showMenu(StarSubscriptionPolicy.subscriptionDetailHeader(title, sub), options)
     }
 

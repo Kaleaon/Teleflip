@@ -1,9 +1,11 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatFolderPolicy
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -140,7 +142,7 @@ class ChatListBatchActionsDialogs(
                         memberCount > 0 -> "◐ "
                         else -> ""
                     }
-                MenuOption(index + 1, "$prefix📁 ${folder.title}") {
+                MenuOption(index + 1, UiText.resource(R.string.menu_chat_list_batch_folder_option, prefix, folder.title)) {
                     val include = !allInFolder
                     telegramManager.setChatsInFolder(chatIds, folder.id, include = include) { ok, err ->
                         if (ok) {

@@ -74,19 +74,19 @@ class ChatSecondaryMetadataTest {
     fun criticalWarning_worksWithNullSecondaryMetadata() {
         val scamChat = baseChat().copy(verificationWarningState = 1)
         assertNull(scamChat.secondaryMetadata)
-        assertTrue(ChatMetadataPolicy.criticalWarning(scamChat)?.suffix?.contains("Scam") == true)
+        assertTrue(ChatMetadataPolicy.criticalWarning(scamChat)?.suffix.resolveForTest()?.contains("Scam") == true)
 
         val paidChat = baseChat().copy(paidMessageStarCount = 10L)
         assertNull(paidChat.secondaryMetadata)
-        assertTrue(ChatMetadataPolicy.criticalWarning(paidChat)?.suffix?.contains("10") == true)
+        assertTrue(ChatMetadataPolicy.criticalWarning(paidChat)?.suffix.resolveForTest()?.contains("10") == true)
 
         val deletedChat = baseChat().copy(isDeletedAccount = true)
         assertNull(deletedChat.secondaryMetadata)
-        assertTrue(ChatMetadataPolicy.criticalWarning(deletedChat)?.suffix?.contains("Deleted") == true)
+        assertTrue(ChatMetadataPolicy.criticalWarning(deletedChat)?.suffix.resolveForTest()?.contains("Deleted") == true)
 
         val blockedChat = baseChat().copy(blockListState = 1)
         assertNull(blockedChat.secondaryMetadata)
-        assertTrue(ChatMetadataPolicy.criticalWarning(blockedChat)?.suffix?.contains("Blocked") == true)
+        assertTrue(ChatMetadataPolicy.criticalWarning(blockedChat)?.suffix.resolveForTest()?.contains("Blocked") == true)
     }
 
     @Test
@@ -107,7 +107,7 @@ class ChatSecondaryMetadataTest {
                     publicUsername = "flip_group",
                 )
             }
-        val labels = ChatMetadataPolicy.activeMetadataLabels(populated)
+        val labels = ChatMetadataPolicy.activeMetadataLabels(populated).map { it.resolveForTest() }
         assertTrue(labels.any { it.contains("Verified", ignoreCase = true) })
         assertTrue(labels.any { it.contains("42") })
         assertTrue(labels.any { it.contains("Protected", ignoreCase = true) })

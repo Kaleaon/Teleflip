@@ -22,7 +22,7 @@
             android:layout_height="wrap_content"
             android:singleLine="true"
             android:ellipsize="end"
-            android:text="My QR Code"
+            android:text="@string/layout_dialog_profile_qr_title"
             android:textColor="?attr/tfFocusGold"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -70,7 +70,7 @@
                         android:id="@+id/iv_profile_qr"
                         android:layout_width="196dp"
                         android:layout_height="196dp"
-                        android:contentDescription="Personal Telegram profile QR code"
+                        android:contentDescription="@string/cd_dialog_profile_qr_image"
                         android:scaleType="fitCenter" />
 
                 </FrameLayout>
@@ -104,7 +104,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="Scan this code with Telegram to open a chat with you."
+                    android:text="@string/layout_dialog_profile_qr_instruction"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="12sp" />
 
@@ -126,7 +126,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="No Username Set"
+                    android:text="@string/layout_dialog_profile_qr_no_username_title"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="16sp"
                     android:textStyle="bold"
@@ -137,7 +137,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="Set a Telegram username in Edit Profile to generate your personal QR code."
+                    android:text="@string/layout_dialog_profile_qr_no_username_hint"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="14sp"
                     android:layout_marginBottom="14dp" />
@@ -147,7 +147,7 @@
                     style="@style/Widget.TeleFlip.Button.Action44"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Edit Profile"
+                    android:text="@string/layout_dialog_profile_qr_edit_profile"
                     android:textAllCaps="false"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"

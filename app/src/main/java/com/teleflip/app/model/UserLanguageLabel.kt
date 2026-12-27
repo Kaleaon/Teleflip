@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat user's language.
  * `TdApi.User.languageCode` (slice 348) is the
@@ -24,14 +26,14 @@ object UserLanguageLabel {
     }
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(languageCode: String): String? =
+    fun metaSuffix(languageCode: String): UiText? =
         normalize(languageCode)
             .takeIf { it.isNotEmpty() }
-            ?.let { " \u00b7 $it" }
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) }
 
     /** Spoken form for accessibility, or null when unknown. */
-    fun contentDescription(languageCode: String): String? =
+    fun contentDescription(languageCode: String): UiText? =
         normalize(languageCode)
             .takeIf { it.isNotEmpty() }
-            ?.let { "language $it" }
+            ?.let { UiText.resource(R.string.label_user_language_language, it) }
 }

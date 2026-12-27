@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.model.InlineBotResultType
 import com.teleflip.app.model.InlineQueryOutcome
+import com.teleflip.app.model.resolveForTest
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -243,27 +244,40 @@ class InlineBotEngineTest {
             mapped.map { it.type },
         )
         assertEquals(listOf(303), downloadedIds)
-        assertEquals("Desc • https://example.com • thumbnail 320×180, jpeg, 24 KB", mapped[0].subtitle)
-        assertEquals("Photo Desc • 1280×960 • 2.0 MB • 3 sizes • progressive (2 steps) • size type x • with stickers • preview 40×30, 2 KB", mapped[1].subtitle)
-        assertEquals("Cat GIF" to "0:04 • 3.0 MB • preview 160×160, webp, 8 KB", mapped[2].title to mapped[2].subtitle)
+        assertMappedSubtitles(mapped)
+    }
+
+    private fun assertMappedSubtitles(mapped: List<com.teleflip.app.model.InlineBotResult>) {
+        assertEquals("Desc • https://example.com • thumbnail 320×180, jpeg, 24 KB", mapped[0].subtitle.resolveForTest())
+        assertEquals(
+            "Photo Desc • 1280×960 • 2.0 MB • 3 sizes • progressive (2 steps) • size type x • with stickers • preview 40×30, 2 KB",
+            mapped[1].subtitle.resolveForTest(),
+        )
+        assertEquals("Cat GIF" to "0:04 • 3.0 MB • preview 160×160, webp, 8 KB", mapped[2].title to mapped[2].subtitle.resolveForTest())
         assertEquals(
             "Video Desc • 1:30 • 1280×720 • clip.mp4 • video/mp4 • 10.0 MB • with stickers • streamable • preview 160×160, webp, 8 KB",
-            mapped[3].subtitle,
+            mapped[3].subtitle.resolveForTest(),
         )
         val audioRow =
             "Track" to "Artist • 2:05 • track.mp3 • audio/mpeg • 5.0 MB • album cover 160×160, webp, 8 KB • " +
                 "2 external covers • largest external cover 320×180, jpeg, 24 KB"
-        assertEquals(audioRow, mapped[5].title to mapped[5].subtitle)
-        assertEquals("Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • preview 160×160, webp, 8 KB", mapped[4].title to mapped[4].subtitle)
-        assertEquals("Memo" to "0:12 • audio/ogg • 512 KB", mapped[6].title to mapped[6].subtitle)
-        assertEquals("🔥" to "512×512 • 128 KB • preview 160×160, webp, 8 KB", mapped[7].title to mapped[7].subtitle)
-        assertEquals("Jane Doe" to "+15551234 • on Telegram • with vCard • thumbnail 160×160, webp, 8 KB", mapped[8].title to mapped[8].subtitle)
-        assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, webp, 8 KB", mapped[9].subtitle)
-        assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, jpeg, 24 KB", mapped[10].title to mapped[10].subtitle)
+        assertEquals(audioRow, mapped[5].title to mapped[5].subtitle.resolveForTest())
+        assertEquals(
+            "Spec" to "PDF doc • spec.pdf • application/pdf • 2.5 MB • preview 160×160, webp, 8 KB",
+            mapped[4].title to mapped[4].subtitle.resolveForTest(),
+        )
+        assertEquals("Memo" to "0:12 • audio/ogg • 512 KB", mapped[6].title to mapped[6].subtitle.resolveForTest())
+        assertEquals("🔥" to "512×512 • 128 KB • preview 160×160, webp, 8 KB", mapped[7].title to mapped[7].subtitle.resolveForTest())
+        assertEquals(
+            "Jane Doe" to "+15551234 • on Telegram • with vCard • thumbnail 160×160, webp, 8 KB",
+            mapped[8].title to mapped[8].subtitle.resolveForTest(),
+        )
+        assertEquals("37.7749, -122.4194 • ±25 m • thumbnail 160×160, webp, 8 KB", mapped[9].subtitle.resolveForTest())
+        assertEquals("Cafe" to "123 Main St • foursquare • cafe • thumbnail 320×180, jpeg, 24 KB", mapped[10].title to mapped[10].subtitle.resolveForTest())
         val gameRow =
             "Chess" to "Play chess • Beat the bot • 2 text entities • chess_game • photo 800×600, 120 KB, 2 sizes, progressive (2 steps), size type x, " +
                 "with stickers, preview 40×30, 2 KB • animation 320×240, 0:03, image/gif, 1.0 MB, with stickers, preview 160×160, webp, 8 KB"
-        assertEquals(gameRow, mapped[11].title to mapped[11].subtitle)
+        assertEquals(gameRow, mapped[11].title to mapped[11].subtitle.resolveForTest())
     }
 
     @Test
@@ -277,7 +291,7 @@ class InlineBotEngineTest {
                 TdApi.InlineQueryResultAnimation("a", TdApi.Animation(2, 0, 0, null, null, false, mini, null, null), "A"),
                 TdApi.InlineQueryResultAudio("u", TdApi.Audio(30, "T", null, null, null, mini, null, null, null)),
             )
-        val subtitles = rows.mapNotNull { engine.mapResult(it, queryId = 1L)?.subtitle }
+        val subtitles = rows.mapNotNull { engine.mapResult(it, queryId = 1L)?.subtitle?.resolveForTest() }
         assertEquals(
             listOf(
                 "0:09 • preview 40×30, 2 KB",
@@ -392,15 +406,15 @@ class InlineBotEngineTest {
             )
         val premium =
             TdApi.StickerFullTypeRegular(TdApi.File().apply { expectedSize = 32_768L })
-        assertEquals("premium animation 32 KB", engine.mapResult(sticker(premium), 1L)?.subtitle)
+        assertEquals("premium animation 32 KB", engine.mapResult(sticker(premium), 1L)?.subtitle.resolveForTest())
         val repainting = TdApi.StickerFullTypeCustomEmoji(7L, true)
         assertEquals(
             "custom emoji • repaints to text color",
-            engine.mapResult(sticker(repainting), 1L)?.subtitle,
+            engine.mapResult(sticker(repainting), 1L)?.subtitle.resolveForTest(),
         )
         val mask =
             TdApi.StickerFullTypeMask(TdApi.MaskPosition(TdApi.MaskPointEyes(), 0.0, 0.0, 1.0))
-        assertEquals("mask for eyes", engine.mapResult(sticker(mask), 1L)?.subtitle)
+        assertEquals("mask for eyes", engine.mapResult(sticker(mask), 1L)?.subtitle.resolveForTest())
         val inSet =
             TdApi.InlineQueryResultSticker(
                 "s",
@@ -409,7 +423,7 @@ class InlineBotEngineTest {
                     setId = 987_654L
                 },
             )
-        assertEquals("in a sticker set", engine.mapResult(inSet, 1L)?.subtitle)
+        assertEquals("in a sticker set", engine.mapResult(inSet, 1L)?.subtitle.resolveForTest())
     }
 
     @Test
@@ -422,25 +436,25 @@ class InlineBotEngineTest {
                 TdApi.VoiceNote().apply { speechRecognitionResult = speech },
                 "Memo",
             )
-        assertEquals("", engine.mapResult(voice(null), 1L)?.subtitle)
+        assertEquals("", engine.mapResult(voice(null), 1L)?.subtitle.resolveForTest())
         assertEquals(
             "with transcript",
-            engine.mapResult(voice(TdApi.SpeechRecognitionResultText("hello")), 1L)?.subtitle,
+            engine.mapResult(voice(TdApi.SpeechRecognitionResultText("hello")), 1L)?.subtitle.resolveForTest(),
         )
         assertEquals(
             "partial transcript",
-            engine.mapResult(voice(TdApi.SpeechRecognitionResultPending("hel")), 1L)?.subtitle,
+            engine.mapResult(voice(TdApi.SpeechRecognitionResultPending("hel")), 1L)?.subtitle.resolveForTest(),
         )
         assertEquals(
             "transcript pending",
-            engine.mapResult(voice(TdApi.SpeechRecognitionResultPending("")), 1L)?.subtitle,
+            engine.mapResult(voice(TdApi.SpeechRecognitionResultPending("")), 1L)?.subtitle.resolveForTest(),
         )
         assertEquals(
             "transcript failed",
             engine.mapResult(
                 voice(TdApi.SpeechRecognitionResultError(TdApi.Error(400, "nope"))),
                 1L,
-            )?.subtitle,
+            )?.subtitle.resolveForTest(),
         )
     }
 

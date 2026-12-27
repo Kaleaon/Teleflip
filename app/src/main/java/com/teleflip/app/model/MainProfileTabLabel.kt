@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -50,8 +51,12 @@ object MainProfileTabLabel {
         }
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(mainProfileTabState: Int): String? = tabName(mainProfileTabState)?.let { " · profile opens on $it" }
+    fun metaSuffix(mainProfileTabState: Int): UiText? {
+        return tabName(mainProfileTabState)?.let { UiText.resource(R.string.label_main_profile_tab_profile_opens_on, it) }
+    }
 
     /** Spoken form for accessibility, or null when default. */
-    fun contentDescription(mainProfileTabState: Int): String? = tabName(mainProfileTabState)?.let { "profile opens on $it" }
+    fun contentDescription(mainProfileTabState: Int): UiText? {
+        return tabName(mainProfileTabState)?.let { UiText.resource(R.string.label_main_profile_tab_profile_opens_on_2, it) }
+    }
 }

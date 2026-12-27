@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -25,8 +26,13 @@ object PrimaryInviteLinkLabel {
     fun present(link: TdApi.ChatInviteLink?): Boolean = link != null && !link.inviteLink.isNullOrBlank() && !link.isRevoked
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasPrimaryInviteLink: Boolean): String? = if (hasPrimaryInviteLink) " · invite link" else null
+    fun metaSuffix(hasPrimaryInviteLink: Boolean): UiText? = if (hasPrimaryInviteLink) UiText.resource(R.string.label_primary_invite_link_invite_link) else null
 
     /** Spoken form for accessibility, or null when absent. */
-    fun contentDescription(hasPrimaryInviteLink: Boolean): String? = if (hasPrimaryInviteLink) "has invite link" else null
+    fun contentDescription(hasPrimaryInviteLink: Boolean): UiText? =
+        if (hasPrimaryInviteLink) {
+            UiText.resource(R.string.label_primary_invite_link_has_invite_link)
+        } else {
+            null
+        }
 }

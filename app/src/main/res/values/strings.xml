@@ -211,8 +211,32 @@
     <string name="browser_fullscreen_needs_javascript">Playback controls need JavaScript</string>
     <string name="browser_fullscreen_no_video">Video controls unavailable</string>
 
+    <!-- Softkeys & Options Menu -->
+    <string name="softkey_options">Options</string>
+    <string name="softkey_open">Open</string>
+    <string name="softkey_back">Back</string>
+    <string name="softkey_select">Select</string>
+    <string name="softkey_toggle">Toggle</string>
+    <string name="cd_softkey_options">Options softkey</string>
+    <string name="cd_softkey_open">Open softkey</string>
+    <string name="cd_softkey_back">Back softkey</string>
+    <string name="cd_softkey_format">%1$s softkey</string>
+    <string name="options_menu_title_paged">%1$s • %2$d/%3$d</string>
+    <string name="options_menu_hint_cancel">RSK: Cancel and return</string>
+    <string name="options_menu_hint_pages">◄/►: Pages • </string>
+    <string name="options_menu_hint_left"> • LSK: %1$s</string>
+    <string name="options_menu_hint_format">%1$s1–9: %2$s%3$s • RSK: %4$s</string>
+    <string name="options_menu_shortcut_format">%1$d.</string>
+    <string name="options_menu_item_cd">%1$d. %2$s</string>
+    <string name="options_menu_item_cd_with_subtitle">%1$d. %2$s, %3$s</string>
+
     <!-- MCP speech server -->
     <string name="mcp_settings_title">🎤 Speech Server Settings</string>
+    <string name="mcp_server_address_label">Server Address:</string>
+    <string name="mcp_token_label">Bearer Token (Optional):</string>
+    <string name="mcp_save_and_enable">⚡ Save &amp; Enable</string>
+    <string name="mcp_disable_server">🚫 Disable Speech Server</string>
+    <string name="mcp_close">Close</string>
     <string name="mcp_server_url_hint">https://your-server.example</string>
     <string name="mcp_token_hint">Bearer token (optional)</string>
     <string name="mcp_not_configured">Speech server not set up yet</string>

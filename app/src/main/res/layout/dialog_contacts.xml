@@ -23,7 +23,7 @@
             android:layout_weight="1"
             android:singleLine="true"
             android:ellipsize="end"
-            android:text="Contacts"
+            android:text="@string/layout_dialog_contacts_title"
             android:textColor="?attr/tfFocusGold"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -38,7 +38,7 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:background="?attr/tfBackground"
-            android:text="[#] abc"
+            android:text="@string/layout_dialog_contacts_mode"
             android:textColor="?attr/tfFocusGold"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -65,7 +65,7 @@
             style="@style/Widget.TeleFlip.EditText.Input44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Search name, @user, or phone..."
+            android:hint="@string/layout_dialog_contacts_search_hint"
             android:inputType="textNoSuggestions"
             android:singleLine="true"
             android:maxLines="1"
@@ -97,7 +97,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginEnd="6dp"
-            android:text="+ Add Contact"
+            android:text="@string/layout_dialog_contacts_add"
             android:textAllCaps="false"
             android:singleLine="true"
             android:ellipsize="end"
@@ -114,7 +114,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="My QR Code"
+            android:text="@string/layout_dialog_contacts_my_qr"
             android:textAllCaps="false"
             android:singleLine="true"
             android:ellipsize="end"
@@ -150,7 +150,7 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:padding="20dp"
-            android:text="No matching contacts"
+            android:text="@string/layout_dialog_contacts_empty"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="14sp"
             android:visibility="gone" />
@@ -169,7 +169,7 @@
         android:paddingEnd="8dp"
         android:paddingTop="3dp"
         android:paddingBottom="3dp"
-        android:text="D-pad: Move · 1-9: Open · LSK: Clear · RSK: Back"
+        android:text="@string/layout_dialog_contacts_hint"
         android:textColor="?attr/tfTextSecondary"
         android:textSize="12sp" />
 

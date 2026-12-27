@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -21,11 +22,11 @@ object ImportedMessageLabel {
     fun metaSuffix(
         importedSenderName: String,
         importedDateSeconds: Int,
-    ): String? {
+    ): UiText? {
         val name = flatten(importedSenderName)
         return when {
-            name != null -> " · imported from $name"
-            importedDateSeconds > 0 -> " · imported"
+            name != null -> UiText.resource(R.string.label_imported_message_imported_from, name)
+            importedDateSeconds > 0 -> UiText.resource(R.string.label_imported_message_imported)
             else -> null
         }
     }
@@ -34,7 +35,7 @@ object ImportedMessageLabel {
     fun contentDescription(
         importedSenderName: String,
         importedDateSeconds: Int,
-    ): String? {
+    ): UiText? {
         val name = flatten(importedSenderName)
         val date =
             if (importedDateSeconds > 0) {
@@ -46,10 +47,10 @@ object ImportedMessageLabel {
             }
         return when {
             name != null && date != null ->
-                "imported message from $name, originally sent $date"
-            name != null -> "imported message from $name"
+                UiText.resource(R.string.label_imported_message_imported_message_from_originally_sen, name, date)
+            name != null -> UiText.resource(R.string.label_imported_message_imported_message_from, name)
             date != null ->
-                "imported message, originally sent $date"
+                UiText.resource(R.string.label_imported_message_imported_message_originally_sent, date)
             else -> null
         }
     }

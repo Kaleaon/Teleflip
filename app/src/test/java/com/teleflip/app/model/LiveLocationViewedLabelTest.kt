@@ -9,25 +9,25 @@ class LiveLocationViewedLabelTest {
     fun viewedAddsSuffixAndSpokenNote() {
         assertEquals(
             " \u00b7 viewed",
-            LiveLocationViewedLabel.metaSuffix(true),
+            LiveLocationViewedLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "[Live location], live location viewed",
             LiveLocationViewedLabel.contentDescription(
                 true,
                 "[Live location]",
-            ),
+            ).resolveForTest(),
         )
     }
 
     @Test
     fun notViewedRendersNothing() {
-        assertNull(LiveLocationViewedLabel.metaSuffix(false))
+        assertNull(LiveLocationViewedLabel.metaSuffix(false).resolveForTest())
         assertNull(
             LiveLocationViewedLabel.contentDescription(
                 false,
                 "[Live location]",
-            ),
+            ).resolveForTest(),
         )
     }
 }

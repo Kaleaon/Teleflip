@@ -115,16 +115,16 @@ class NotificationTonePickerDialog(
         stopPreview()
         if (option.isSilent) {
             previewStrip?.visibility = View.VISIBLE
-            previewStatusView?.text = "🔇 Silent (no sound) • Press Select to set"
+            previewStatusView?.setText(R.string.ui_notificationtonepickerdialog_silent_preview)
             return
         }
         val started = previewPlayer.playPreview(option)
         previewStrip?.visibility = View.VISIBLE
         previewStatusView?.text =
             if (started) {
-                "🔊 Playing preview: ${option.title} • Press Select to set"
+                context.getString(R.string.ui_notificationtonepickerdialog_playing_preview, option.title)
             } else {
-                "🔊 Preview unavailable for ${option.title}"
+                context.getString(R.string.ui_notificationtonepickerdialog_preview_unavailable, option.title)
             }
     }
 
