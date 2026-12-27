@@ -72,7 +72,10 @@ import java.text.Normalizer
  *   is the decoded name the loader resolves, stored as that name
  *   (its A-label included, an encoded loopback earning http);
  *   an encoded forbidden character, a stray `%`, or bytes that
- *   are not UTF-8 stay as typed for the loader to judge
+ *   are not UTF-8 are an authority the loader cannot parse and
+ *   search, while an encoded character outside the forbidden
+ *   set (an emoji label, a quote) is a name it resolves and
+ *   stays as typed
  * - credentials typed bare or scheme-relative (`user@localhost`,
  *   `user:pass@myserver:8080`) are judged by the host after the
  *   last `@` in the authority, exactly as that host typed alone
@@ -112,12 +115,16 @@ import java.text.Normalizer
  *   the host itself is a search, however address-like the
  *   rest looks
  * - an authority the loader cannot parse — no host in it
- *   (`https://?q=1`, `https://user@:8080/`, `/example.com`)
- *   or a port that is not a port (`example.com:99999`,
- *   `example.com:abc`) — is a search, dotted host and
+ *   (`https://?q=1`, `https://user@:8080/`, `/example.com`),
+ *   a port that is not a port (`example.com:99999`,
+ *   `example.com:abc`), a forbidden host character typed or
+ *   percent-encoded (`example<.com`, `example.com%3a8080`),
+ *   or a bracketed host that is not a valid IPv6 literal
+ *   (`[example.com]`) — is a search, dotted host and
  *   explicit scheme notwithstanding, exactly as the dotless
  *   spelling already was; a colon in the path or query is
- *   content, and an empty port colon is no port
+ *   content, an empty port colon is no port, and a
+ *   hyphen-edge or empty label is a host the loader parses
  * - an empty query or fragment is no query or fragment: a bare
  *   trailing `?`, `#` or `?#` drops (`example.com/page?#` is
  *   `example.com/page`), each marker on its own, so the same
@@ -355,10 +362,11 @@ private fun hasContentSpacesOnly(text: String): Boolean {
  * scheme-relative marker, credentials aside — is one the
  * loader cannot parse: no host in it (empty, or label
  * separators alone, which canonicalisation would strip to
- * nothing), or a port part that is not an empty colon or a
- * number in range. Such text is a search, not a URL that
- * only fails at load; whether a parseable authority then
- * loads or searches is the usual judgement's to make.
+ * nothing), a forbidden host character in it, or a port
+ * part that is not an empty colon or a number in range.
+ * Such text is a search, not a URL that only fails at
+ * load; whether a parseable authority then loads or
+ * searches is the usual judgement's to make.
  */
 private fun hasUnloadableAuthority(text: String): Boolean {
     val rest = text.substring(addressPrefixLength(text))
@@ -375,8 +383,73 @@ private fun hasUnloadableAuthority(text: String): Boolean {
         }
     val host = hostPort.substring(0, hostEnd)
     if (host.isEmpty() || host.all { it in LABEL_SEPARATORS }) return true
+    if (hasUnloadableHost(host)) return true
     return hasUnloadablePort(hostPort.substring(hostEnd))
 }
+
+/**
+ * A host the loader cannot parse: a bracketed host that is
+ * not a valid IPv6 literal (zone id included — the loader
+ * takes no zone), or a name carrying a forbidden host
+ * character, typed or percent-encoded. The delimiters
+ * (`#`, `/`, `:`, `?`, `@`, `\`) never reach the host —
+ * they split the authority first — so the typed set left
+ * is `<`, `>`, `[`, `]`, `^`, `|`, controls and DEL; a
+ * hyphen-edge or empty label is not in it, the loader
+ * parses those. An encoded `@` in the credentials or the
+ * path is content, not this: only the host is judged.
+ */
+private fun hasUnloadableHost(host: String): Boolean {
+    if (host.startsWith("[")) {
+        val literal = host.drop(1).dropLast(1).lowercase()
+        return !(host.endsWith("]") && parseIpv6Groups(literal) != null)
+    }
+    if (host.any { it in "<>[]^|" || it.code < 0x20 || it.code == 0x7F }) return true
+    return hasUnloadablePercentEncoding(host)
+}
+
+/**
+ * Percent-encoding in a host that leaves the loader
+ * nothing to parse: a stray `%`, bytes that are not
+ * strict UTF-8, or a decoded forbidden domain character
+ * (`%3a` is a colon the host may not carry, `%25` a `%`
+ * likewise). A decoded character outside that set — an
+ * emoji label, a quote, a tilde — is a name the loader
+ * resolves, however the stored form spells it.
+ */
+private fun hasUnloadablePercentEncoding(host: String): Boolean {
+    if ('%' !in host) return false
+    val bytes = mutableListOf<Byte>()
+    var i = 0
+    while (i < host.length) {
+        if (host[i] == '%') {
+            if (i + 2 >= host.length) return true
+            val value = host.substring(i + 1, i + 3).toIntOrNull(16) ?: return true
+            bytes.add(value.toByte())
+            i += 3
+        } else {
+            val codePoint = Character.codePointAt(host, i)
+            String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8)
+                .forEach { bytes.add(it) }
+            i += Character.charCount(codePoint)
+        }
+    }
+    val decoded =
+        try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes.toByteArray())).toString()
+        } catch (e: java.nio.charset.CharacterCodingException) {
+            return true
+        }
+    return decoded.any {
+        it in FORBIDDEN_DOMAIN_CHARS || it.code < 0x20 || it.code == 0x7F
+    }
+}
+
+/** Characters a domain may not carry, decoded or typed. */
+private const val FORBIDDEN_DOMAIN_CHARS = " #%/:<>?@[\\]^|"
 
 /** A port part (`""`, `:digits`) the loader cannot parse. */
 private fun hasUnloadablePort(portPart: String): Boolean {

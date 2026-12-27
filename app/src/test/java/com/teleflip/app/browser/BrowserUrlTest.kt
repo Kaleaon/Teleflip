@@ -331,13 +331,20 @@ class BrowserUrlTest {
             BrowserUrl.normalize("https://[2001:db8:0:1:1:1:1:1]"),
         )
         // A single zero group is not compressed, and an invalid
-        // literal is left as typed for the loader to judge.
+        // literal is an authority the loader cannot parse, so
+        // it searches like any other unloadable authority.
         assertEquals(
             "https://[2001:db8:1:1:1:1:1:1]",
             BrowserUrl.normalize("https://[2001:0db8:0001:1:1:1:1:1]"),
         )
-        assertEquals("https://[12345::1]", BrowserUrl.normalize("https://[12345::1]"))
-        assertEquals("https://[1:2:3:4:5:6:7:8:9]", BrowserUrl.normalize("https://[1:2:3:4:5:6:7:8:9]"))
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2F%5B12345%3A%3A1%5D",
+            BrowserUrl.normalize("https://[12345::1]"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2F%5B1%3A2%3A3%3A4%3A5%3A6%3A7%3A8%3A9%5D",
+            BrowserUrl.normalize("https://[1:2:3:4:5:6:7:8:9]"),
+        )
     }
 
     @Test
@@ -581,18 +588,32 @@ class BrowserUrlTest {
         // A deviation character decodes to the typed form slice
         // 831 leaves for the loader, not to a different name.
         assertEquals("https://faß.de", BrowserUrl.normalize("fa%C3%9F.de"))
-        // An encoded forbidden host character, an emoji label, a
-        // stray percent, or bytes that are not UTF-8 stay as
-        // typed for the loader to judge, never decoded into
-        // syntax or a different name.
-        assertEquals("https://example%2fcom", BrowserUrl.normalize("https://example%2fcom"))
-        assertEquals("https://example%40com", BrowserUrl.normalize("https://example%40com"))
+        // An encoded forbidden host character, a stray
+        // percent, or bytes that are not UTF-8 are an
+        // authority the loader cannot parse at all, so they
+        // search (see the forbidden-host test below), never
+        // decode into syntax. An emoji label is a real name
+        // the loader resolves, so it stays as typed.
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample%252fcom",
+            BrowserUrl.normalize("https://example%2fcom"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample%2540com",
+            BrowserUrl.normalize("https://example%40com"),
+        )
         assertEquals(
             "https://%f0%9f%a6%9d.de",
             BrowserUrl.normalize("https://%F0%9F%A6%9D.de"),
         )
-        assertEquals("https://exam%ple.com", BrowserUrl.normalize("exam%ple.com"))
-        assertEquals("https://exam%c3%28ple.com", BrowserUrl.normalize("exam%C3%28ple.com"))
+        assertEquals(
+            "https://duckduckgo.com/?q=exam%25ple.com",
+            BrowserUrl.normalize("exam%ple.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=exam%25C3%2528ple.com",
+            BrowserUrl.normalize("exam%C3%28ple.com"),
+        )
         // Without a port or dot the decoded word is still a
         // search, the same search as the typed word.
         assertEquals(
@@ -1014,6 +1035,92 @@ class BrowserUrlTest {
         assertEquals(
             "http://[::ffff:7f00:1]:8000",
             BrowserUrl.normalize("[::ffff:127.0.0.1]:8000"),
+        )
+    }
+
+    @Test
+    fun testForbiddenHostCharacterIsSearchNotBrokenUrl() {
+        // A forbidden host character — typed, or percent-encoded
+        // so it only appears when the loader decodes the host —
+        // makes the authority one the loader cannot parse: it
+        // is a search in every spelling, not a URL that only
+        // fails at load.
+        assertEquals(
+            "https://duckduckgo.com/?q=example%3C.com",
+            BrowserUrl.normalize("example<.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample%7C.com%2F",
+            BrowserUrl.normalize("https://example|.com/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fexample%5E.com",
+            BrowserUrl.normalize("//example^.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40ex%5Bample.com%3A8080",
+            BrowserUrl.normalize("user@ex[ample.com:8080"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%5D.com",
+            BrowserUrl.normalize("example].com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com%253a8080",
+            BrowserUrl.normalize("example.com%3a8080"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample.com%252fpath",
+            BrowserUrl.normalize("https://example.com%2fpath"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fexample.com%2540evil.com",
+            BrowserUrl.normalize("//example.com%40evil.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com%2520",
+            BrowserUrl.normalize("example.com%20"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com%2500",
+            BrowserUrl.normalize("example.com%00"),
+        )
+        // A bracketed host that is not a valid IPv6 literal is
+        // unloadable the same way, zone id and missing bracket
+        // included.
+        assertEquals(
+            "https://duckduckgo.com/?q=%5Bexample.com%5D",
+            BrowserUrl.normalize("[example.com]"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%5B%3A%3A1",
+            BrowserUrl.normalize("[::1"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2F%5Bfe80%3A%3A1%2525eth0%5D%2F",
+            BrowserUrl.normalize("https://[fe80::1%25eth0]/"),
+        )
+        // What the loader does parse stays an address: a
+        // hyphen-edge or empty label, an encoded character
+        // outside the forbidden set, an encoded `@` in the
+        // credentials or the path, and a valid literal in
+        // uppercase hex.
+        assertEquals("https://-example.com", BrowserUrl.normalize("-example.com"))
+        assertEquals("https://example-.com", BrowserUrl.normalize("example-.com"))
+        assertEquals("https://example..com", BrowserUrl.normalize("example..com"))
+        assertEquals("https://.example.com", BrowserUrl.normalize(".example.com"))
+        assertEquals("https://example.com%22", BrowserUrl.normalize("example.com%22"))
+        assertEquals(
+            "https://user%40name@example.com/",
+            BrowserUrl.normalize("https://user%40name@example.com/"),
+        )
+        assertEquals(
+            "https://example.com/a%2Fb",
+            BrowserUrl.normalize("example.com/a%2fb"),
+        )
+        assertEquals(
+            "https://[2001:db8::1]",
+            BrowserUrl.normalize("https://[2001:DB8::1]"),
         )
     }
 
