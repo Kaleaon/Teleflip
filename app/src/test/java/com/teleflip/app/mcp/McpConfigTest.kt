@@ -385,6 +385,27 @@ class McpConfigTest {
             "https://xn--xample-9ua.example",
             McpConfig.normalizeServerUrl("https://xn--xample-9ua.example"),
         )
+        // A decoded name that is not in NFC is not an
+        // A-label either: the decomposed spelling, a
+        // canonical singleton (Kelvin sign, Ohm sign,
+        // Angstrom sign), or decomposed Hangul jamo each
+        // encode a second punycode label for a name whose
+        // registered label is the NFC one, so the
+        // non-canonical spelling can never resolve. The
+        // typed spellings still convert to the NFC label.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-tge.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-lv8c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-vu8c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-tv8c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-ru1a74b.example"))
+        assertEquals(
+            "https://xn--example-ekf.example",
+            McpConfig.normalizeServerUrl("https://xn--example-ekf.example"),
+        )
+        assertEquals(
+            "https://xn--example-hz00a.example",
+            McpConfig.normalizeServerUrl("https://xn--example-hz00a.example"),
+        )
     }
 
     @Test

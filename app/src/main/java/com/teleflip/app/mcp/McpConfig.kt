@@ -648,28 +648,36 @@ private fun isValidPunycodeLabel(label: String): Boolean {
     if (decoded.size >= 4 && decoded[2] == '-'.code && decoded[3] == '-'.code) return false
     if (isCombiningMark(decoded.first())) return false
     if (!hasValidContextJ(decoded)) return false
-    if (hasCompatibilityMapped(decoded)) return false
+    if (hasNonCanonicalForm(decoded)) return false
     return encodePunycode(decoded) == label.drop(4)
 }
 
-// A decoded name carrying a compatibility character
-// (fullwidth letters, a circled letter, a superscript,
-// a ligature, an Arabic presentation form, halfwidth
-// katakana): the typed spelling is refused before
-// conversion because nameprep maps it onto a different
-// name, and no registrar takes the unmapped name
-// either, so the punycode spelling is judged on its
-// decoded name the same way — compatibility form
-// (NFKC) against canonical form (NFC), with the
+// A decoded name that is not itself the canonical
+// spelling: a compatibility character (fullwidth
+// letters, a circled letter, a superscript, a
+// ligature, an Arabic presentation form, halfwidth
+// katakana), or a name outside NFC — decomposed
+// accents or Hangul jamo, or a canonical singleton
+// such as the Kelvin, Ohm, or Angstrom sign. The
+// typed compatibility spelling is refused before
+// conversion because nameprep maps it onto a
+// different name, and no registrar takes the
+// unmapped name either; a non-NFC name likewise
+// encodes a second punycode label beside the NFC
+// label that is actually registered, so it can
+// never resolve. Judge the decoded name both ways:
+// against its canonical form (NFC), and its
+// compatibility form (NFKC) against that, with the
 // ideographic full stop named beside them as in the
 // typed judgement, since neither form shows it as
 // the label dot it maps to.
-private fun hasCompatibilityMapped(codePoints: List<Int>): Boolean {
+private fun hasNonCanonicalForm(codePoints: List<Int>): Boolean {
     if (0x3002 in codePoints) return true
     val name = StringBuilder()
     codePoints.forEach { name.appendCodePoint(it) }
-    return Normalizer.normalize(name, Normalizer.Form.NFKC) !=
-        Normalizer.normalize(name, Normalizer.Form.NFC)
+    val canonical = Normalizer.normalize(name, Normalizer.Form.NFC)
+    return canonical != name.toString() ||
+        Normalizer.normalize(name, Normalizer.Form.NFKC) != canonical
 }
 
 private fun punycodeDigitValue(char: Char): Int? =
