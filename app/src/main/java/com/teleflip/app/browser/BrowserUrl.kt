@@ -99,6 +99,11 @@ import java.text.Normalizer
  *   keeps the backtick; controls and DEL encode in all three,
  *   and characters outside a component's set (pipe everywhere,
  *   brackets/semicolon/equals/apostrophe in a path) stay typed
+ * - an empty query or fragment is no query or fragment: a bare
+ *   trailing `?`, `#` or `?#` drops (`example.com/page?#` is
+ *   `example.com/page`), each marker on its own, so the same
+ *   page does not duplicate in history or bookmarks; a second
+ *   marker is content (`??`, `##`, `#?`) and stays
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -626,13 +631,20 @@ private fun canonicalPath(suffix: String): String {
  * each canonicalised under its own percent-encode set: the
  * query set on http/https carries the apostrophe but not the
  * backtick, caret or braces, and the fragment set the reverse.
+ * An empty part is no part: a bare `?` or `#` marker drops,
+ * while a second marker is content and stays.
  */
 private fun canonicalQueryAndFragment(tail: String): String {
     val fragmentStart = tail.indexOf('#')
     val queryEnd = if (fragmentStart < 0) tail.length else fragmentStart
-    val query = normalizePercentEncoding(tail.substring(0, queryEnd), QUERY_ENCODE_CHARS)
+    val query =
+        normalizePercentEncoding(tail.substring(0, queryEnd), QUERY_ENCODE_CHARS)
+            .takeUnless { it == "?" } ?: ""
     if (fragmentStart < 0) return query
-    return query + normalizePercentEncoding(tail.substring(fragmentStart), FRAGMENT_ENCODE_CHARS)
+    val fragment =
+        normalizePercentEncoding(tail.substring(fragmentStart), FRAGMENT_ENCODE_CHARS)
+            .takeUnless { it == "#" } ?: ""
+    return query + fragment
 }
 
 private const val PATH_ENCODE_CHARS = "\"<>`^{}"

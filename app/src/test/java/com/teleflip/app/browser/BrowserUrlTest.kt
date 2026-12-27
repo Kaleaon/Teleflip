@@ -785,6 +785,72 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testEmptyQueryAndFragmentHaveOneStoredForm() {
+        // An empty query or fragment is no query or fragment:
+        // the bare marker must not duplicate the same page in
+        // history and bookmarks, typed bare or scheme-relative
+        // included.
+        assertEquals(
+            "https://example.com/page",
+            BrowserUrl.normalize("https://example.com/page?"),
+        )
+        assertEquals(
+            "https://example.com/page",
+            BrowserUrl.normalize("https://example.com/page#"),
+        )
+        assertEquals(
+            "https://example.com/page",
+            BrowserUrl.normalize("https://example.com/page?#"),
+        )
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("example.com?"),
+        )
+        assertEquals(
+            "http://localhost:8000/",
+            BrowserUrl.normalize("localhost:8000/#"),
+        )
+        assertEquals(
+            "https://example.com/page",
+            BrowserUrl.normalize("//example.com/page?#"),
+        )
+        // Each marker drops on its own: an empty query before a
+        // real fragment, and an empty fragment after a real
+        // query, leave the real part standing.
+        assertEquals(
+            "https://example.com/page#frag",
+            BrowserUrl.normalize("https://example.com/page?#frag"),
+        )
+        assertEquals(
+            "https://example.com/page?q=1",
+            BrowserUrl.normalize("https://example.com/page?q=1#"),
+        )
+        // A second marker is content, not another empty part:
+        // a query or fragment holding only "?" or "#" is real
+        // and stays, as does a "?" inside a fragment.
+        assertEquals(
+            "https://example.com/page??",
+            BrowserUrl.normalize("https://example.com/page??"),
+        )
+        assertEquals(
+            "https://example.com/page##",
+            BrowserUrl.normalize("https://example.com/page##"),
+        )
+        assertEquals(
+            "https://example.com/page#?",
+            BrowserUrl.normalize("https://example.com/page?#?"),
+        )
+        assertEquals(
+            "https://example.com/page#frag?q=1",
+            BrowserUrl.normalize("https://example.com/page#frag?q=1"),
+        )
+        assertEquals(
+            "https://example.com/page?q=",
+            BrowserUrl.normalize("https://example.com/page?q=#"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
