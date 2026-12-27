@@ -198,6 +198,15 @@ import java.text.Normalizer
  *   the real host as its path; a dotted host with an empty
  *   port (`127.0.0.1:/page`) and a separator in the path
  *   or query are not scheme position and load as before
+ * - `about:blank` is the blank page, in that one stored
+ *   form: it is the one opaque address the browser policy
+ *   loads in the WebView, so typed in the address bar it
+ *   loads blank instead of searching for the text (case,
+ *   surrounding trim, and a pasted tab/newline the loader
+ *   removes are the same page), and a finished blank page
+ *   normalises to itself, never to a search history could
+ *   record. Any other `about:` spelling is not that page
+ *   and searches
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -208,12 +217,25 @@ object BrowserUrl {
     private val schemeSlashes =
         Regex("""^(https?|ftp|wss?):[/\\]*(.*)$""", RegexOption.IGNORE_CASE)
 
+    // The blank page, judged before the search judgement
+    // can claim it: tabs/newlines are wrapping the loader
+    // removes before parsing, so they may sit between any
+    // of its letters without making it a different text,
+    // and case is not part of the address.
+    private val blankPage =
+        Regex(
+            """a[\t\r\n]*b[\t\r\n]*o[\t\r\n]*u[\t\r\n]*t[\t\r\n]*:[\t\r\n]*""" +
+                """b[\t\r\n]*l[\t\r\n]*a[\t\r\n]*n[\t\r\n]*k""",
+            RegexOption.IGNORE_CASE,
+        )
+
     fun normalize(
         raw: String,
         engine: BrowserSearchEngine = BrowserSearchEngine.DEFAULT,
     ): String? {
         val trimmed = raw.trim { it <= ' ' }
         if (trimmed.isEmpty()) return null
+        if (blankPage.matches(trimmed)) return "about:blank"
         val joined = joinPastedWrapping(trimmed)
         if (joined.contains(' ') && !hasContentSpacesOnly(joined)) {
             return search(joined, engine)

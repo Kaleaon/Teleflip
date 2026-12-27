@@ -774,11 +774,12 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
 
     /**
      * The current page as a bookmarkable/history URL, or null for a blank
-     * URL or the test page — neither is ever bookmarked or recorded.
+     * URL, the blank page, or the test page — none is ever bookmarked
+     * or recorded.
      */
     private fun currentPageUrl(): String? {
         val normalized = webView.url?.let { BrowserUrl.normalize(it) } ?: return null
-        if (normalized == TEST_PAGE_BASE_URL) return null
+        if (normalized == TEST_PAGE_BASE_URL || normalized == "about:blank") return null
         return normalized
     }
 

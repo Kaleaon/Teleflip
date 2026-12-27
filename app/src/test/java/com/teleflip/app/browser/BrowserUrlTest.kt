@@ -2345,6 +2345,36 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testAboutBlankIsTheBlankPageNotASearch() {
+        // The one opaque address the browser policy loads in
+        // the WebView: typed in the address bar it is the
+        // blank page, in its one stored form, not a search
+        // for the text — and a finished blank page must not
+        // record that search in history either. Case, the
+        // usual surrounding trim, and a pasted tab/newline
+        // (which the loader removes) are the same page.
+        assertEquals("about:blank", BrowserUrl.normalize("about:blank"))
+        assertEquals("about:blank", BrowserUrl.normalize("ABOUT:BLANK"))
+        assertEquals("about:blank", BrowserUrl.normalize("  about:blank  "))
+        assertEquals("about:blank", BrowserUrl.normalize("abo\tut:bla\nnk"))
+        // Anything else about: is not the blank page the
+        // policy loads, and stays a search, as does a
+        // spaced-out spelling.
+        assertEquals(
+            "https://duckduckgo.com/?q=about%3Aconfig",
+            BrowserUrl.normalize("about:config"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=about%3Ablank%23x",
+            BrowserUrl.normalize("about:blank#x"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=about%3A+blank",
+            BrowserUrl.normalize("about: blank"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

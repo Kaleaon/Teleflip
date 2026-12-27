@@ -747,9 +747,17 @@ class BrowserModeControllers(
     /** The browser is pausing: cookies reach disk unless this session must not write them. */
     fun flushCookiesOnPause() = cookieFlushController.onPause()
 
-    /** Whether a page may be written to history (see [onPageFinished]). */
+    /**
+     * Whether a page may be written to history (see
+     * [onPageFinished]): never a view-source page, and
+     * never the blank page — it is not a visit, and
+     * recording it would write a page Joe never chose.
+     */
     fun shouldRecordHistory(
         miniAppSession: Boolean,
         url: String? = null,
-    ): Boolean = privateModeController.shouldRecordHistory(miniAppSession) && !BrowserViewSource.isViewSource(url)
+    ): Boolean =
+        privateModeController.shouldRecordHistory(miniAppSession) &&
+            !BrowserViewSource.isViewSource(url) &&
+            !url?.trim().equals("about:blank", ignoreCase = true)
 }
