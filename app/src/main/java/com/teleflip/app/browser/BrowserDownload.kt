@@ -49,7 +49,9 @@ object BrowserDownload {
      * charset it names (a blank extended name falls back to the
      * plain one beside it), an escaped quote in a quoted name is
      * content, and a `+` — in the header or the URL path — is a
-     * plus, never a space. Illegal characters are replaced and
+     * plus, never a space. A URL with no path segment (a download
+     * served from the site root) is named by the MIME fallback,
+     * never after its host. Illegal characters are replaced and
      * the name is capped, so a hostile header can never smuggle
      * a path or an over-long name through.
      */
@@ -127,7 +129,26 @@ object BrowserDownload {
 
     private fun filenameFromUrl(url: String): String? {
         val withoutQuery = url.substringBefore('?').substringBefore('#')
-        val segment = withoutQuery.substringAfterLast('/').trim()
+        // Only a path segment names the file. A download served
+        // from the site root (https://example.com?download=1) has
+        // no path, and its authority — host, credentials, port —
+        // is not a filename; the MIME fallback names that one.
+        val schemeEnd = withoutQuery.indexOf("://")
+        val authorityStart =
+            when {
+                schemeEnd >= 0 -> schemeEnd + 3
+                withoutQuery.startsWith("//") -> 2
+                else -> -1
+            }
+        val path =
+            if (authorityStart >= 0) {
+                val pathStart = withoutQuery.indexOf('/', authorityStart)
+                if (pathStart < 0) return null
+                withoutQuery.substring(pathStart)
+            } else {
+                withoutQuery
+            }
+        val segment = path.substringAfterLast('/').trim()
         if (segment.isBlank()) return null
         return ContentDispositionFilename.decodeQuietly(segment)?.takeIf { it.isNotBlank() }
     }

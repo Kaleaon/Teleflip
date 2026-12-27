@@ -186,6 +186,62 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testHostIsNotAFilenameWhenUrlHasNoPath() {
+        // A download served from the site root has no path segment
+        // to name it after: the host is not a filename, so the
+        // MIME fallback names it instead of "example.com".
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor("https://example.com", null, "application/pdf"),
+        )
+        // The query-driven form is the same download.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com?download=1",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor("https://example.com#frag", null, "application/pdf"),
+        )
+        // Credentials, a port, and an IPv6 literal are authority,
+        // not a path segment either.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://user:pass@example.com:8080",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.zip",
+            BrowserDownload.filenameFor("https://[::1]:8080", null, "application/zip"),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor("//example.com", null, "application/pdf"),
+        )
+        // A root slash already fell back, and a real path segment
+        // that merely looks like a host is still the filename.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor("https://example.com/", null, "application/pdf"),
+        )
+        assertEquals(
+            "example.com",
+            BrowserDownload.filenameFor(
+                "https://example.com/example.com",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testUrlSegmentPercentDecoded() {
         assertEquals(
             "my file.zip",
