@@ -63,9 +63,14 @@ import java.text.Normalizer
  * - a unicode host is stored as the punycode A-label the loader
  *   resolves it under (`münchen.de` is `xn--mnchen-3ya.de`), and
  *   the ideographic/fullwidth label separators (`。`, `．`, `｡`)
- *   are dots; a host carrying a transitional-deviation character
- *   (ß, ς, ZWJ, ZWNJ), a character the platform conversion drops
- *   or compatibility-maps onto ASCII, or one it refuses outright
+ *   are dots; a compatibility character the loader maps before
+ *   resolving (fullwidth, circled, ligature and kin) is stored
+ *   as the mapped name it resolves (`ｅｘａｍｐｌｅ.com` is
+ *   `example.com`, a mapped localhost or loopback earning http
+ *   as its ASCII spelling does), while a host carrying a
+ *   transitional-deviation character (ß, ς, ZWJ, ZWNJ), a
+ *   character the platform conversion drops, a compatibility
+ *   spelling of an A-label itself, or one it refuses outright
  *   is left as typed for the loader's modern handling, rather
  *   than stored as a different name than the one typed
  * - a percent-encoded host (`%65xample.com`, `%6d%C3%BCnchen.de`)
@@ -126,7 +131,11 @@ import java.text.Normalizer
  *   bidi control — typed or percent-encoded alike), a
  *   host ending in a number that is not a valid numeric
  *   IPv4 address (`example.123`, `999.1.1.1` — the loader
- *   judges such a host as an address, never as a name), or
+ *   judges such a host as an address, never as a name; a
+ *   compatibility spelling of the number, `example.１２３`,
+ *   is judged as the number it maps to, as is a character
+ *   that maps onto a forbidden one or onto label dots the
+ *   typed host did not carry), or
  *   a bracketed host that is not a valid IPv6 literal
  *   (`[example.com]`) — is a search, dotted host and
  *   explicit scheme notwithstanding, exactly as the dotless
@@ -290,6 +299,14 @@ object BrowserUrl {
         localhost.matchEntire(judged)?.let { match ->
             return if (isValidPort(match.groupValues[1])) "http" else null
         }
+        // A compatibility spelling of localhost (fullwidth,
+        // circled) is localhost the loader resolves, so it
+        // earns http and loads dotless as the ASCII spelling
+        // does; the port colon and digits stay ASCII, a
+        // mapped colon being a forbidden host character.
+        localhost.matchEntire(compatibilityMapped(judged))?.let { match ->
+            return if (isValidPort(match.groupValues[1])) "http" else null
+        }
         ipv6Literal.matchEntire(judged)?.let { match ->
             val inside = match.groupValues[1]
             val port = match.groupValues[2]
@@ -317,10 +334,10 @@ object BrowserUrl {
      */
     private fun isThisDeviceHost(text: String): Boolean {
         val host =
-            withoutUserinfo(text).substringBefore(':').substringBefore('/').substringBefore('\\')
-                .substringBefore('?').substringBefore('#').lowercase()
-                .map { if (it in LABEL_SEPARATORS) '.' else it }.joinToString("")
-                .removeSuffix(".")
+            compatibilityMapped(
+                withoutUserinfo(text).substringBefore(':').substringBefore('/')
+                    .substringBefore('\\').substringBefore('?').substringBefore('#'),
+            ).removeSuffix(".")
         if (host == "localhost" || host.endsWith(".localhost")) return true
         val quad = canonicalIpv4Host(host) ?: return false
         return quad.startsWith("127.") || quad.startsWith("0.")
@@ -418,6 +435,7 @@ private fun hasUnloadableHost(host: String): Boolean {
     if (host.codePoints().anyMatch { isUnloadableHostCodePoint(it) }) return true
     if (hasLeadingMarkLabel(host)) return true
     if (hasNumericEndingButNotIpv4(host)) return true
+    if (hasMappedForbiddenOrDot(host)) return true
     return hasUnloadablePercentEncoding(host)
 }
 
@@ -504,9 +522,10 @@ private val MARK_TYPES: Set<Int> =
  */
 private fun hasNumericEndingButNotIpv4(host: String): Boolean {
     val decoded = decodePercentEncodedHost(host) ?: host
-    val dotted =
-        decoded.lowercase().map { if (it in LABEL_SEPARATORS) '.' else it }
-            .joinToString("")
+    // Judged as the loader judges it: after compatibility
+    // mapping, so a fullwidth, circled or superscript number
+    // ending is the number it maps to.
+    val dotted = compatibilityMapped(decoded)
     var parts = dotted.split('.')
     if (parts.size > 1 && parts.last().isEmpty()) parts = parts.dropLast(1)
     val last = parts.lastOrNull() ?: return false
@@ -528,6 +547,38 @@ private fun isIpv4Number(label: String): Boolean {
     if (label.all { it in '0'..'9' }) return true
     if (!label.startsWith("0x") && !label.startsWith("0X")) return false
     return label.drop(2).all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+}
+
+/**
+ * A host as the loader's compatibility mapping leaves it:
+ * label separators are dots, compatibility characters are
+ * the characters they map to (fullwidth and circled letters
+ * and digits, ligatures, the Kelvin and Ohm signs), and
+ * case is folded. Judging and identity both work on this
+ * form, so a mapped spelling is the name it resolves to.
+ */
+private fun compatibilityMapped(host: String): String =
+    Normalizer.normalize(
+        host.map { if (it in LABEL_SEPARATORS) '.' else it }.joinToString(""),
+        Normalizer.Form.NFKC,
+    ).lowercase()
+
+/**
+ * Whether compatibility mapping leaves the loader a host
+ * it cannot parse: a character that maps onto a forbidden
+ * domain character (℀ is `a/c`, a fullwidth colon or slash
+ * is the colon or slash itself, a ligature that maps onto
+ * words carries spaces), or onto label dots the typed host
+ * did not carry (an ellipsis is three dots, and the empty
+ * labels between them are refused where a typed empty
+ * label is parsed). A typed separator mapping to its dot
+ * is the separator it already was.
+ */
+private fun hasMappedForbiddenOrDot(host: String): Boolean {
+    val decoded = decodePercentEncodedHost(host) ?: host
+    val mapped = compatibilityMapped(decoded)
+    if (mapped.any { it in FORBIDDEN_DOMAIN_CHARS }) return true
+    return mapped.count { it == '.' } > decoded.count { it in LABEL_SEPARATORS }
 }
 
 /** Characters the loader drops from a name outright. */
@@ -586,7 +637,7 @@ private fun hasUnloadablePort(portPart: String): Boolean {
     if (portPart.isEmpty() || portPart == ":") return false
     if (!portPart.startsWith(":")) return true
     val digits = portPart.drop(1).trimStart('0')
-    return digits.any { !it.isDigit() } || digits.length > 5 ||
+    return digits.any { it !in '0'..'9' } || digits.length > 5 ||
         (digits.toIntOrNull() ?: 0) > 65535
 }
 
@@ -711,28 +762,43 @@ private const val LABEL_SEPARATORS = ".\u3002\uFF0E\uFF61"
 /** A host in its one stored form. */
 private fun canonicalHost(host: String): String {
     val decoded = decodePercentEncodedHost(host)?.lowercase()?.withoutTrailingSeparator()
-    if (decoded != null) return canonicalIpv4Host(decoded) ?: asciiHost(decoded) ?: decoded
-    return canonicalIpv4Host(host) ?: canonicalIpv6Host(host) ?: asciiHost(host) ?: host
+    if (decoded != null) {
+        return canonicalIpv4Host(compatibilityMapped(decoded)) ?: asciiHost(decoded) ?: decoded
+    }
+    return canonicalIpv4Host(compatibilityMapped(host)) ?: canonicalIpv6Host(host)
+        ?: asciiHost(host) ?: host
 }
 
 /** The host without one trailing root separator, any spelling. */
 private fun String.withoutTrailingSeparator(): String = if (isNotEmpty() && last() in LABEL_SEPARATORS) dropLast(1) else this
 
 /**
- * A unicode host as its punycode A-label, or null when it stays
- * as typed: all-ASCII already, a transitional-deviation or
+ * A unicode host as the ASCII name the loader resolves it
+ * under — its punycode A-label, or the mapped name for a
+ * compatibility spelling — or null when it stays as typed:
+ * all-ASCII already, a transitional-deviation or
  * silently-dropped character the platform conversion would
- * rewrite into a different name, a compatibility character it
- * maps onto ASCII, or a name it refuses. Those are the loader's
- * to judge under modern rules, not identity's to rename.
+ * rewrite into a different name than the loader's modern
+ * handling, a compatibility spelling of an A-label itself
+ * (only the loader validates the label the mapping lands
+ * on), or a name it refuses. Those are the loader's to
+ * judge, not identity's to rename.
  */
 private fun asciiHost(host: String): String? {
     if (host.all { it.code <= 127 }) return null
     if (host.any { it in UNCONVERTIBLE_HOST_CHARS }) return null
-    val nfc = Normalizer.normalize(host, Normalizer.Form.NFC)
-    if (Normalizer.normalize(host, Normalizer.Form.NFKC) != nfc) return null
+    val labels = host.split(*LABEL_SEPARATORS.toCharArray())
+    if (labels.any { label ->
+            compatibilityMapped(label).startsWith("xn--") &&
+                !label.lowercase().startsWith("xn--")
+        }
+    ) {
+        return null
+    }
     return try {
-        IDN.toASCII(host).lowercase()
+        IDN.toASCII(host).lowercase().takeIf { ascii ->
+            ascii.none { it in FORBIDDEN_DOMAIN_CHARS }
+        }
     } catch (e: IllegalArgumentException) {
         null
     }

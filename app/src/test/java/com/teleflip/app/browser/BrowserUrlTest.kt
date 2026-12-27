@@ -510,15 +510,18 @@ class BrowserUrlTest {
             "https://a\u200db.de",
             BrowserUrl.normalize("a\u200db.de"),
         )
-        // Characters the platform conversion silently drops or
-        // compatibility-maps onto ASCII are likewise left as
-        // typed rather than stored as a different name.
+        // Characters the platform conversion silently drops are
+        // likewise left as typed rather than stored as a
+        // different name. A compatibility character it maps
+        // onto ASCII is the mapped name the loader resolves,
+        // so that spelling is stored instead (fullwidth
+        // example is example, one page, not two).
         assertEquals(
             "https://soft\u00adhyphen.de",
             BrowserUrl.normalize("soft\u00adhyphen.de"),
         )
         assertEquals(
-            "https://ｅｘａｍｐｌｅ.com",
+            "https://example.com",
             BrowserUrl.normalize("ｅｘａｍｐｌｅ.com"),
         )
         // A host the conversion refuses (an emoji label) stays
@@ -1383,6 +1386,134 @@ class BrowserUrlTest {
             BrowserUrl.normalize("example.123.."),
         )
         assertEquals("https://123.example.com", BrowserUrl.normalize("123.example.com"))
+    }
+
+    @Test
+    fun testCompatibilityMappedHostIsTheMappedHost() {
+        // The loader compatibility-maps a host before resolving
+        // it (fullwidth, circled, ligature and kin), so the
+        // typed and mapped spellings are one page: the stored
+        // form is the mapped name, a mapped localhost or
+        // loopback earns http as its ASCII spelling does, and
+        // a mapped name the loader then refuses — a numeric
+        // ending that is not an address, or a character that
+        // maps onto a forbidden one — is a search.
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("ⓔⓧⓐⓜⓟⓛⓔ.com"),
+        )
+        assertEquals("https://example.ff", BrowserUrl.normalize("example.ﬀ"))
+        assertEquals("https://example.k", BrowserUrl.normalize("example.K"))
+        assertEquals(
+            "https://example.xn--bya",
+            BrowserUrl.normalize("example.Ω"),
+        )
+        assertEquals(
+            "https://example.xn--5ca",
+            BrowserUrl.normalize("example.Å"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.de",
+            BrowserUrl.normalize("münchen.ｄｅ"),
+        )
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("e%EF%BD%98ample.com"),
+        )
+        assertEquals(
+            "http://localhost:8000",
+            BrowserUrl.normalize("ｌｏｃａｌｈｏｓｔ:8000"),
+        )
+        assertEquals(
+            "http://localhost",
+            BrowserUrl.normalize("ｌｏｃａｌｈｏｓｔ"),
+        )
+        assertEquals(
+            "http://app.localhost",
+            BrowserUrl.normalize("ａｐｐ.ｌｏｃａｌｈｏｓｔ"),
+        )
+        assertEquals(
+            "http://127.0.0.1",
+            BrowserUrl.normalize("１２７.０.０.１"),
+        )
+        assertEquals("http://127.0.0.1", BrowserUrl.normalize("０ｘ７ｆ.１"))
+        // A mapped last label that is not a number, and a
+        // mapped numeric label under a real name, resolve.
+        assertEquals(
+            "https://example.123a",
+            BrowserUrl.normalize("example.１２３ａ"),
+        )
+        assertEquals(
+            "https://123.example.com",
+            BrowserUrl.normalize("１２３.example.com"),
+        )
+        assertEquals(
+            "https://example.+123",
+            BrowserUrl.normalize("example.＋１２３"),
+        )
+        // A compatibility spelling of an A-label itself stays
+        // as typed for the loader to judge: only it validates
+        // the label the mapping lands on.
+        assertEquals(
+            "https://ｘｎ--mnchen-3ya.de",
+            BrowserUrl.normalize("ｘｎ--mnchen-3ya.de"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.%EF%BC%91%EF%BC%92%EF%BC%93",
+            BrowserUrl.normalize("example.１２３"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample.%E2%91%A0%E2%91%A1%E2%91%A2%2F",
+            BrowserUrl.normalize("https://example.①②③/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fexample.%C2%B2",
+            BrowserUrl.normalize("//example.²"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40example.%EF%BC%90%EF%BD%98%EF%BC%91%EF%BC%92%EF%BC%93%3A8080%2Fpage",
+            BrowserUrl.normalize("user@example.０ｘ１２３:8080/page"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=fa%C3%9F.%EF%BC%91%EF%BC%92%EF%BC%93",
+            BrowserUrl.normalize("faß.１２３"),
+        )
+        // A character that maps onto a forbidden domain
+        // character (a slash, a colon, spaces) is a host the
+        // loader cannot parse, typed or percent-encoded.
+        assertEquals(
+            "https://duckduckgo.com/?q=example.%E2%84%80",
+            BrowserUrl.normalize("example.℀"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample.%25E2%2584%2580",
+            BrowserUrl.normalize("https://example.%E2%84%80"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com%EF%BC%9A8080",
+            BrowserUrl.normalize("example.com：8080"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%EF%BC%8Fcom",
+            BrowserUrl.normalize("example／com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.%EF%B7%BA",
+            BrowserUrl.normalize("example.ﷺ"),
+        )
+        // A character that maps onto label dots the typed
+        // host did not carry (an ellipsis is three) likewise
+        // leaves the loader an empty label it refuses.
+        assertEquals(
+            "https://duckduckgo.com/?q=example%E2%80%A6com",
+            BrowserUrl.normalize("example…com"),
+        )
+        // The port is not mapped: its digits are ASCII or it
+        // is not a port, however digit-like they look.
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com%3A%EF%BC%98%EF%BC%90%EF%BC%90%EF%BC%90",
+            BrowserUrl.normalize("example.com:８０００"),
+        )
     }
 
     @Test
