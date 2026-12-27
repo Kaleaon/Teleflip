@@ -506,9 +506,12 @@ class BrowserUrlTest {
         // host than the one named (faß is not fass, ς is not σ).
         assertEquals("https://faß.de", BrowserUrl.normalize("faß.de"))
         assertEquals("https://ς.gr", BrowserUrl.normalize("ς.gr"))
+        // A joiner in its joining context likewise; out of
+        // context the loader refuses the name outright and
+        // it searches instead (the joiner test below).
         assertEquals(
-            "https://a\u200db.de",
-            BrowserUrl.normalize("a\u200db.de"),
+            "https://\u0915\u094D\u200D\u0937.de",
+            BrowserUrl.normalize("\u0915\u094D\u200D\u0937.de"),
         )
         // Characters the platform conversion silently drops are
         // likewise left as typed rather than stored as a
@@ -1648,6 +1651,157 @@ class BrowserUrlTest {
         assertEquals("https://xn--4dbc:8080", BrowserUrl.normalize("\u05D0\u05D1:8080"))
         assertEquals("https://a_.com", BrowserUrl.normalize("a_.com"))
         assertEquals("https://xn--a-zhc.com", BrowserUrl.normalize("xn--a-zhc.com"))
+    }
+
+    @Test
+    fun testJoinerOutOfContextHostLabelIsSearchNotBrokenUrl() {
+        // A zero-width joiner or non-joiner in a label must
+        // sit in the joining context the loader's name
+        // conversion enforces or it refuses the authority
+        // outright: a joiner only after a virama, a
+        // non-joiner after a virama or between letters that
+        // join (a right-joining letter before it, a digit
+        // after it, or a label edge on either side is no
+        // context). Typed, scheme-relative, explicit-scheme,
+        // credentials, compatibility-mapped and
+        // percent-encoded spellings alike search instead of
+        // loading a URL that only fails at load.
+        assertEquals(
+            "https://duckduckgo.com/?q=a%E2%80%8Db.com",
+            BrowserUrl.normalize("a\u200Db.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=a%E2%80%8Cb.com",
+            BrowserUrl.normalize("a\u200Cb.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%E2%80%8Dexample.com",
+            BrowserUrl.normalize("\u200Dexample.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%E2%80%8C.com",
+            BrowserUrl.normalize("example\u200C.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D7%90%E2%80%8D%D7%90.com",
+            BrowserUrl.normalize("\u05D0\u200D\u05D0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D7%90%E2%80%8C%D7%90.com",
+            BrowserUrl.normalize("\u05D0\u200C\u05D0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D8%A8%E2%80%8D%D8%A8.com",
+            BrowserUrl.normalize("\u0628\u200D\u0628.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D8%A7%E2%80%8C%D8%A8.com",
+            BrowserUrl.normalize("\u0627\u200C\u0628.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D8%A8%E2%80%8C1.com",
+            BrowserUrl.normalize("\u0628\u200C1.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fa%E2%80%8Db.com%2F",
+            BrowserUrl.normalize("https://a\u200Db.com/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fa%E2%80%8Cb.com",
+            BrowserUrl.normalize("//a\u200Cb.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40a%E2%80%8Db.com%3A8080",
+            BrowserUrl.normalize("user@a\u200Db.com:8080"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%EF%BD%81%E2%80%8D%EF%BD%82.com",
+            BrowserUrl.normalize("\uFF41\u200D\uFF42.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=a%E2%80%8Db.com",
+            BrowserUrl.normalize("a%E2%80%8Db.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%E0%A4%95%E2%80%8D%E0%A4%B7.com",
+            BrowserUrl.normalize("\u0915\u200D\u0937.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D8%A8%E2%80%8C%D9%80.com",
+            BrowserUrl.normalize("\u0628\u200C\u0640.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D9%80%E2%80%8C%D8%A8.com",
+            BrowserUrl.normalize("\u0640\u200C\u0628.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.c%E2%80%8Dom",
+            BrowserUrl.normalize("example.c\u200Dom"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=localhost%E2%80%8D",
+            BrowserUrl.normalize("localhost\u200D"),
+        )
+        // What the loader does resolve stays an address,
+        // left as typed as deviation spellings are: a
+        // joiner or non-joiner after a virama (trailing
+        // included), a non-joiner between joining letters
+        // (Arabic, Syriac, Mongolian; a mark, a tatweel, a
+        // dropped character or a second joiner in the run
+        // does not break the context), and an A-label
+        // spelling, which is the loader's to validate.
+        assertEquals(
+            "https://\u0915\u094D\u200D\u0937.com",
+            BrowserUrl.normalize("\u0915\u094D\u200D\u0937.com"),
+        )
+        assertEquals(
+            "https://\u0915\u094D\u200C.com",
+            BrowserUrl.normalize("\u0915\u094D\u200C.com"),
+        )
+        assertEquals(
+            "https://\u0628\u200C\u0628.com",
+            BrowserUrl.normalize("\u0628\u200C\u0628.com"),
+        )
+        assertEquals(
+            "https://\u0712\u200C\u0712.com",
+            BrowserUrl.normalize("\u0712\u200C\u0712.com"),
+        )
+        assertEquals(
+            "https://\u1820\u200C\u1820.com",
+            BrowserUrl.normalize("\u1820\u200C\u1820.com"),
+        )
+        assertEquals(
+            "https://\u0628\u064E\u200C\u0628.com",
+            BrowserUrl.normalize("\u0628\u064E\u200C\u0628.com"),
+        )
+        assertEquals(
+            "https://\u0628\u200C\u064E\u0628.com",
+            BrowserUrl.normalize("\u0628\u200C\u064E\u0628.com"),
+        )
+        assertEquals(
+            "https://\u0628\u200C\u0640\u0628.com",
+            BrowserUrl.normalize("\u0628\u200C\u0640\u0628.com"),
+        )
+        assertEquals(
+            "https://\u0628\u200C\u200C\u0628.com",
+            BrowserUrl.normalize("\u0628\u200C\u200C\u0628.com"),
+        )
+        assertEquals(
+            "https://\u0628\u200C\u200D\u0628.com",
+            BrowserUrl.normalize("\u0628\u200C\u200D\u0628.com"),
+        )
+        assertEquals(
+            "https://\u0915\u094D\u00AD\u200D\u0937.com",
+            BrowserUrl.normalize("\u0915\u094D\u00AD\u200D\u0937.com"),
+        )
+        assertEquals(
+            "https://\u0628\u200C\u0628\u200D\u0628.com",
+            BrowserUrl.normalize("\u0628\u200C\u0628\u200D\u0628.com"),
+        )
+        assertEquals(
+            "https://xn--ab-m1t.com",
+            BrowserUrl.normalize("xn--ab-m1t.com"),
+        )
     }
 
     @Test

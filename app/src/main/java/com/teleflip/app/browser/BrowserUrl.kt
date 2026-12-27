@@ -134,6 +134,9 @@ import java.text.Normalizer
  *   right-to-left label starting or ending with a neutral
  *   or a digit, European and Arabic-Indic digits mixed —
  *   typed, compatibility-mapped or percent-encoded alike),
+ *   a label carrying a zero-width joiner or non-joiner
+ *   outside its joining context (a joiner not after a
+ *   virama, a non-joiner not between letters that join),
  *   a host ending in a number that is not a valid numeric
  *   IPv4 address (`example.123`, `999.1.1.1` — the loader
  *   judges such a host as an address, never as a name; a
@@ -440,6 +443,7 @@ private fun hasUnloadableHost(host: String): Boolean {
     if (host.codePoints().anyMatch { isUnloadableHostCodePoint(it) }) return true
     if (hasLeadingMarkLabel(host)) return true
     if (hasBidiInvalidLabel(host)) return true
+    if (hasJoinerInvalidLabel(host)) return true
     if (hasNumericEndingButNotIpv4(host)) return true
     if (hasMappedForbiddenOrDot(host)) return true
     return hasUnloadablePercentEncoding(host)
@@ -588,6 +592,109 @@ private val BIDI_RTL_ALLOWED_DIRECTIONS: Set<Int> =
 private val BIDI_RTL_ENDING_DIRECTIONS: Set<Int> =
     BIDI_TRIGGER_DIRECTIONS +
         Character.DIRECTIONALITY_EUROPEAN_NUMBER.toInt()
+
+/**
+ * Whether some label carries a zero-width joiner or
+ * non-joiner outside the joining context the loader's
+ * name conversion enforces. A joiner is only in context
+ * directly after a virama; a non-joiner after a virama,
+ * or between letters that join — a dual- or left-joining
+ * letter before it and a right- or dual-joining letter
+ * after it, marks and the tatweel not breaking the
+ * context either side. Only the first joiner in a
+ * label is judged, as the loader judges it — a second
+ * one, in a run or later in the label, does not refuse
+ * a name the first one let through. Judged as the
+ * loader judges it: percent-decoded and
+ * compatibility-mapped, with the characters it drops
+ * removed first. An A-label spelling carries no joiner
+ * to judge and stays the loader's to validate.
+ */
+private fun hasJoinerInvalidLabel(host: String): Boolean {
+    val decoded = decodePercentEncodedHost(host) ?: host
+    return compatibilityMapped(decoded).split('.').any { label ->
+        val codePoints =
+            label.codePoints().toArray().filter {
+                !(it <= 0xFFFF && it.toChar() in DROPPED_HOST_CHARS)
+            }
+        val index =
+            codePoints.indexOfFirst { it == 0x200C || it == 0x200D }
+        if (index < 0) return@any false
+        if (codePoints.getOrNull(index - 1) in VIRAMA_CODE_POINTS) {
+            return@any false
+        }
+        if (codePoints[index] == 0x200D) return@any true
+        val before =
+            codePoints.subList(0, index).lastOrNull {
+                it != 0x0640 && Character.getType(it) !in MARK_TYPES
+            }
+        val after =
+            codePoints.subList(index + 1, codePoints.size).firstOrNull {
+                it !in JOINER_RUN_CODE_POINTS &&
+                    Character.getType(it) !in MARK_TYPES
+            }
+        before !in JOINING_BEFORE_CODE_POINTS ||
+            after !in JOINING_AFTER_CODE_POINTS
+    }
+}
+
+/** Joiners and the tatweel: one run, judged by its first. */
+private val JOINER_RUN_CODE_POINTS: Set<Int> = setOf(0x0640, 0x200C, 0x200D)
+
+/**
+ * Every code point with canonical combining class 9 (the
+ * viramas and their kin), the context a joiner needs.
+ * The platform exposes no combining-class lookup this
+ * pure file can call, so the set is named outright, as
+ * in McpConfig's copy of the same judgement.
+ */
+private val VIRAMA_CODE_POINTS: Set<Int> =
+    setOf(
+        0x094D, 0x09CD, 0x0A4D, 0x0ACD, 0x0B4D, 0x0BCD, 0x0C4D, 0x0CCD,
+        0x0D3B, 0x0D3C, 0x0D4D, 0x0DCA, 0x0E3A, 0x0EBA, 0x0F84, 0x1039,
+        0x103A, 0x1714, 0x1715, 0x1734, 0x17D2, 0x1A60, 0x1B44, 0x1BAA,
+        0x1BAB, 0x1BF2, 0x1BF3, 0x2D7F, 0xA806, 0xA82C, 0xA8C4, 0xA953,
+        0xA9C0, 0xAAF6, 0xABED, 0x10A3F, 0x11046, 0x11070, 0x1107F, 0x110B9,
+        0x11133, 0x11134, 0x111C0, 0x11235, 0x112EA, 0x1134D, 0x11442, 0x114C2,
+        0x115BF, 0x1163F, 0x116B6, 0x1172B, 0x11839, 0x1193D, 0x1193E, 0x119E0,
+        0x11A34, 0x11A47, 0x11A99, 0x11C3F, 0x11D44, 0x11D45, 0x11D97, 0x11F41,
+        0x11F42,
+    )
+
+/**
+ * Dual- or left-joining letters (Arabic, Syriac,
+ * Mandaic, Mongolian): what may stand before a
+ * non-joiner. Named as ranges, verified against the
+ * loader, as the platform exposes no joining-type
+ * lookup this pure file can call.
+ */
+private val JOINING_BEFORE_CODE_POINTS: Set<Int> =
+    setOf(0x0620, 0x0626, 0x0628, 0x066E, 0x066F, 0x06C1, 0x06C2) +
+        (0x062A..0x062E) + (0x0633..0x063F) + (0x0641..0x064A) +
+        (0x0678..0x0687) + (0x069A..0x06BF) + setOf(0x06CC, 0x06CE) +
+        (0x06D0..0x06D1) + (0x06FA..0x06FC) + setOf(0x06FF) +
+        (0x0712..0x0714) + (0x071A..0x071D) + (0x071F..0x0727) +
+        setOf(0x0729, 0x072B, 0x072D, 0x072E) + (0x074E..0x074F) +
+        (0x0750..0x0758) + (0x075C..0x0766) +
+        (0x0850..0x0853) + setOf(0x0855, 0x08A0) + (0x08A2..0x08A9) +
+        setOf(0x1807) + (0x1820..0x1877) + (0x1887..0x18A8) +
+        setOf(0x18AA)
+
+/**
+ * Right- or dual-joining letters: what may stand after
+ * a non-joiner. The right-joining Arabic letters (the
+ * alef and kin) are in this set and not the one before.
+ */
+private val JOINING_AFTER_CODE_POINTS: Set<Int> =
+    setOf(0x0620) + (0x0622..0x063F) + (0x0641..0x064A) +
+        setOf(0x066E, 0x066F) + (0x0671..0x0699) +
+        (0x069A..0x06BF) + (0x06C0..0x06CF) + (0x06D0..0x06D3) +
+        setOf(0x06D5, 0x06EE, 0x06EF) + (0x06FA..0x06FC) +
+        setOf(0x06FF, 0x0710) + (0x0712..0x072F) + (0x074D..0x074F) +
+        (0x0750..0x0766) + (0x0850..0x0855) +
+        setOf(0x08A0) + (0x08A2..0x08AC) +
+        setOf(0x1807) + (0x1820..0x1877) + (0x1887..0x18A8) +
+        setOf(0x18AA)
 
 /**
  * Whether the host ends in a number without being a valid
@@ -1221,7 +1328,9 @@ private fun removeDotSegments(path: String): String {
                 if (kept.isNotEmpty()) kept.removeAt(kept.lastIndex)
                 trailingSlash = true
             }
-            isSingleDotSegment(segment) -> trailingSlash = true
+            segment == "." ||
+                segment.equals("%2e", ignoreCase = true) ->
+                trailingSlash = true
             else -> {
                 kept.add(segment)
                 trailingSlash = false
@@ -1231,8 +1340,6 @@ private fun removeDotSegments(path: String): String {
     val joined = "/" + kept.joinToString("/")
     return if (trailingSlash && !joined.endsWith("/")) "$joined/" else joined
 }
-
-private fun isSingleDotSegment(segment: String): Boolean = segment == "." || segment.equals("%2e", ignoreCase = true)
 
 private fun isDoubleDotSegment(segment: String): Boolean =
     segment == ".." ||
