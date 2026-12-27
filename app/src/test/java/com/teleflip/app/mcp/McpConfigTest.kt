@@ -811,6 +811,36 @@ class McpConfigTest {
             "https://xn--istanbul-o0e.example",
             McpConfig.normalizeServerUrl("https://\u0130stanbul.example"),
         )
+        // A label may not mix a strong left-to-right
+        // letter with a strong right-to-left one (RFC
+        // 5893): a Hebrew or Arabic letter beside a Latin
+        // one, in either order, is not a registrable
+        // name. The typed spellings already refuse — the
+        // platform conversion throws on its BiDi rules —
+        // but the punycode spellings decode canonically,
+        // so they saved and only failed at connect. A
+        // name in one direction alone keeps working in
+        // both spellings.
+        assertNull(McpConfig.normalizeServerUrl("https://a\u05D0.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://\u05D0a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u0628.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://\u0628a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a-0hc.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a-zhc.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a-1mc.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a-0mc.example"))
+        assertEquals(
+            "https://xn--4dba.example",
+            McpConfig.normalizeServerUrl("https://\u05D0\u05D0.example"),
+        )
+        assertEquals(
+            "https://xn--4dba.example",
+            McpConfig.normalizeServerUrl("https://xn--4dba.example"),
+        )
+        assertEquals(
+            "https://xn--ngba.example",
+            McpConfig.normalizeServerUrl("https://xn--ngba.example"),
+        )
     }
 
     @Test

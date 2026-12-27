@@ -138,6 +138,14 @@ data class McpConfig(
          *   lowercase A-label, so the uppercase decoding is
          *   a second label beside the registered one that
          *   can never resolve
+         * - a label mixing a strong left-to-right letter
+         *   with a strong right-to-left one (a Latin letter
+         *   beside a Hebrew or Arabic one, either order)
+         *   → null: no registrar takes a mixed-direction
+         *   name (RFC 5893); the typed spelling already
+         *   refuses in the platform conversion, but the
+         *   punycode spelling decodes canonically, so the
+         *   decoded name is judged
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -406,8 +414,27 @@ private fun labelCodePoints(label: String): List<Int> {
 // joiner punycode spellings decode canonically even
 // where the typed spellings are refused, so the typed
 // label is judged here and the punycode spelling on
-// its decoded name.
+// its decoded name. A label mixing a strong
+// left-to-right letter with a strong right-to-left
+// one (RFC 5893) is judged here too, for the same
+// reason: the typed spelling throws in the platform
+// conversion's BiDi rules, the punycode spelling
+// decodes canonically and saved. A lone surrogate
+// carries no direction; the conversion refuses it
+// later either way.
 private fun hasValidContextJ(codePoints: List<Int>): Boolean {
+    val directions =
+        codePoints
+            .filter { it !in 0xD800..0xDFFF }
+            .map { Character.getDirectionality(it) }
+    val hasLeftToRight =
+        directions.any { it == Character.DIRECTIONALITY_LEFT_TO_RIGHT }
+    val hasRightToLeft =
+        directions.any {
+            it == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+                it == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+        }
+    if (hasLeftToRight && hasRightToLeft) return false
     val japaneseScripts =
         setOf(
             Character.UnicodeScript.HIRAGANA,
