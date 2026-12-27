@@ -46,6 +46,10 @@ import java.net.URLEncoder
  * - an IPv6 literal is stored in its one compressed form
  *   (`[0:0:0:0:0:0:0:1]` is `[::1]`, an IPv4-mapped tail is hex
  *   groups), and a loopback spelling typed bare earns http
+ * - a `*.localhost` name (loopback by definition), a `0.0.0.0/8`
+ *   this-host address and `[::]` typed bare or scheme-relative
+ *   earn http like `localhost` does — https to this device just
+ *   fails, and an explicit https scheme still stays https
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -68,7 +72,7 @@ object BrowserUrl {
         schemeRelative(text, engine)?.let { return it }
         bareHostScheme(text)?.let { return canonicalSchemeAndHost("$it://$text") }
         if (!text.contains('.')) return search(text, engine)
-        val scheme = if (isLoopbackIpv4(text)) "http" else "https"
+        val scheme = if (isThisDeviceHost(text)) "http" else "https"
         return canonicalSchemeAndHost("$scheme://$text")
     }
 
@@ -100,7 +104,7 @@ object BrowserUrl {
         val inner = text.dropWhile { it == '/' || it == '\\' }
         val bare = bareHostScheme(inner)
         if ('.' !in inner && bare == null) return search(text, engine)
-        val scheme = bare ?: if (isLoopbackIpv4(inner)) "http" else "https"
+        val scheme = bare ?: if (isThisDeviceHost(inner)) "http" else "https"
         return canonicalSchemeAndHost("$scheme://$inner")
     }
 
@@ -200,16 +204,24 @@ object BrowserUrl {
 
     private fun isLoopbackIpv6(inside: String): Boolean {
         val groups = parseIpv6Groups(inside.lowercase()) ?: return false
-        val mappedLoopback =
-            groups.take(5).all { it == 0 } && groups[5] == 0xFFFF && groups[6] shr 8 == 127
-        return groups.dropLast(1).all { it == 0 } && groups.last() == 1 || mappedLoopback
+        val mappedThisDevice =
+            groups.take(5).all { it == 0 } && groups[5] == 0xFFFF &&
+                groups[6] shr 8 in listOf(0, 127)
+        return groups.all { it == 0 } ||
+            groups.dropLast(1).all { it == 0 } && groups.last() == 1 || mappedThisDevice
     }
 
-    private fun isLoopbackIpv4(text: String): Boolean {
+    /**
+     * A host that can only mean this device: a `*.localhost` name,
+     * a loopback spelling, or a `0.0.0.0/8` this-host address.
+     */
+    private fun isThisDeviceHost(text: String): Boolean {
         val host =
             text.substringBefore(':').substringBefore('/').substringBefore('\\')
-                .substringBefore('?').substringBefore('#').removeSuffix(".")
-        return canonicalIpv4Host(host.lowercase())?.startsWith("127.") == true
+                .substringBefore('?').substringBefore('#').removeSuffix(".").lowercase()
+        if (host == "localhost" || host.endsWith(".localhost")) return true
+        val quad = canonicalIpv4Host(host) ?: return false
+        return quad.startsWith("127.") || quad.startsWith("0.")
     }
 }
 

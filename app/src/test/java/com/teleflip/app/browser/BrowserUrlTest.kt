@@ -335,6 +335,35 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testLocalhostSubdomainAndThisHostFormsEarnHttp() {
+        // A *.localhost name resolves to loopback, and 0.0.0.0/8
+        // plus [::] are this-host forms a dev server log prints:
+        // typed bare (or scheme-relative) they earn http like
+        // localhost itself, not an https that just fails.
+        assertEquals("http://app.localhost:8000", BrowserUrl.normalize("app.localhost:8000"))
+        assertEquals("http://app.localhost/page", BrowserUrl.normalize("app.localhost/page"))
+        assertEquals("http://app.localhost:8000", BrowserUrl.normalize("//app.localhost:8000"))
+        assertEquals("http://app.localhost", BrowserUrl.normalize("APP.LOCALHOST."))
+        assertEquals("http://0.0.0.0:8000", BrowserUrl.normalize("0.0.0.0:8000"))
+        assertEquals("http://0.1.2.3:8000", BrowserUrl.normalize("//0.1.2.3:8000"))
+        assertEquals("http://[::]:8000", BrowserUrl.normalize("[::]:8000"))
+        assertEquals("http://[::ffff:0:0]:8000", BrowserUrl.normalize("[::ffff:0.0.0.0]:8000"))
+        // Lookalikes are public names/addresses and keep https, and
+        // an explicit https scheme is intent and stays.
+        assertEquals("https://notlocalhost.com", BrowserUrl.normalize("notlocalhost.com"))
+        assertEquals(
+            "https://localhost.example.com",
+            BrowserUrl.normalize("localhost.example.com"),
+        )
+        assertEquals("https://1.0.0.0", BrowserUrl.normalize("1.0.0.0"))
+        assertEquals("https://[::2]:8000", BrowserUrl.normalize("[::2]:8000"))
+        assertEquals(
+            "https://app.localhost:8443",
+            BrowserUrl.normalize("https://app.localhost:8443"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
