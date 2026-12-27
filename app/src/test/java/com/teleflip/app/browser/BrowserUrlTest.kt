@@ -262,6 +262,28 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testNumericIpv4SpellingsAreCanonicalised() {
+        // The loader resolves octal, hex and short numeric forms
+        // as the dotted quad they name, so the stored form must
+        // too — and a loopback spelling earns http like 127.0.0.1.
+        assertEquals("http://127.0.0.1:8000", BrowserUrl.normalize("0177.0.0.1:8000"))
+        assertEquals("http://127.0.0.1", BrowserUrl.normalize("127.1"))
+        assertEquals("http://127.0.0.1/page", BrowserUrl.normalize("127.0.1/page"))
+        assertEquals("http://127.0.0.1", BrowserUrl.normalize("0x7f.0.0.1"))
+        assertEquals("http://127.1.0.1", BrowserUrl.normalize("127.65537"))
+        assertEquals("https://192.168.0.1", BrowserUrl.normalize("192.168.1"))
+        assertEquals(
+            "https://127.0.0.1:8443",
+            BrowserUrl.normalize("https://0177.0.0.1:8443"),
+        )
+        // Out-of-range or overlong numeric text is not an address
+        // the loader resolves that way: left as typed.
+        assertEquals("https://999.1.1.1", BrowserUrl.normalize("999.1.1.1"))
+        assertEquals("https://1.2.3.4.5", BrowserUrl.normalize("1.2.3.4.5"))
+        assertEquals("https://127.16777216", BrowserUrl.normalize("127.16777216"))
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

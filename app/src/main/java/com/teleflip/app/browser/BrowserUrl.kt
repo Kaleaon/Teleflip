@@ -37,6 +37,10 @@ import java.net.URLEncoder
  *   character (`%7e`) is the character itself (`~`) and hex digits
  *   are uppercase (`%2f` -> `%2F`, still encoded — a reserved
  *   character is data, not syntax); a stray `%` stays as typed
+ * - a numeric IPv4 host in the loader's other spellings (octal
+ *   `0177.0.0.1`, hex `0x7f.0.0.1`, short `127.1`) is stored as
+ *   the dotted quad it resolves to, and a loopback spelling
+ *   typed bare earns http like `127.0.0.1` does
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -124,7 +128,8 @@ object BrowserUrl {
             } else {
                 hostPort.indexOf(':').let { if (it < 0) hostPort.length else it }
             }
-        val host = hostPort.substring(0, hostEnd).lowercase().removeSuffix(".")
+        val typedHost = hostPort.substring(0, hostEnd).lowercase().removeSuffix(".")
+        val host = canonicalIpv4Host(typedHost) ?: typedHost
         val port = canonicalPort(scheme, hostPort.substring(hostEnd))
         return "$scheme://$userinfo$host$port${canonicalPath(suffix)}"
     }
@@ -187,10 +192,42 @@ object BrowserUrl {
         val host =
             text.substringBefore(':').substringBefore('/').substringBefore('\\')
                 .substringBefore('?').substringBefore('#').removeSuffix(".")
-        val octets = host.split('.')
-        return octets.size == 4 &&
-            octets[0] == "127" &&
-            octets.all { it.toIntOrNull() in 0..255 }
+        return canonicalIpv4Host(host.lowercase())?.startsWith("127.") == true
+    }
+}
+
+/**
+ * A numeric IPv4 host as the dotted quad the loader resolves it
+ * to, or null when the host is not one: 1-4 dot-separated parts
+ * in decimal, octal (leading zero) or hex (`0x`), every part but
+ * the last a byte, the last filling the remaining bytes
+ * (`127.1` is `127.0.0.1`). Out-of-range numeric text is not an
+ * address the loader resolves that way, so it stays as typed.
+ */
+private fun canonicalIpv4Host(host: String): String? {
+    val parts = host.split('.')
+    if (parts.size > 4 || parts.any { it.isEmpty() }) return null
+    val values = parts.map { parseIpv4Part(it) ?: return null }
+    if (values.dropLast(1).any { it > 255 }) return null
+    val lastLimit = 1L shl (8 * (5 - values.size))
+    if (values.last() >= lastLimit) return null
+    val bytes = values.dropLast(1).map { it.toInt() }.toMutableList()
+    var last = values.last()
+    val tail = mutableListOf<Int>()
+    repeat(4 - bytes.size) {
+        tail.add(0, (last and 0xFF).toInt())
+        last = last shr 8
+    }
+    return (bytes + tail).joinToString(".")
+}
+
+private fun parseIpv4Part(part: String): Long? {
+    // toLongOrNull would take a sign; an address part is digits.
+    if (!part[0].isDigit()) return null
+    return when {
+        part.startsWith("0x") -> part.drop(2).ifEmpty { "0" }.toLongOrNull(16)
+        part.length > 1 && part.startsWith("0") -> part.toLongOrNull(8)
+        else -> part.toLongOrNull(10)
     }
 }
 
