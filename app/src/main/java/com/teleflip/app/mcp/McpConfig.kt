@@ -419,9 +419,12 @@ private fun labelCodePoints(label: String): List<Int> {
 // one (RFC 5893) is judged here too, for the same
 // reason: the typed spelling throws in the platform
 // conversion's BiDi rules, the punycode spelling
-// decodes canonically and saved. A lone surrogate
-// carries no direction; the conversion refuses it
-// later either way.
+// decodes canonically and saved. A right-to-left
+// label mixing European digits with Arabic-Indic
+// digits (RFC 5893) is judged here for the same
+// reason; either digit kind alone is a name. A lone
+// surrogate carries no direction; the conversion
+// refuses it later either way.
 private fun hasValidContextJ(codePoints: List<Int>): Boolean {
     val directions =
         codePoints
@@ -435,6 +438,12 @@ private fun hasValidContextJ(codePoints: List<Int>): Boolean {
                 it == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
         }
     if (hasLeftToRight && hasRightToLeft) return false
+    if (hasRightToLeft &&
+        directions.any { it == Character.DIRECTIONALITY_EUROPEAN_NUMBER } &&
+        directions.any { it == Character.DIRECTIONALITY_ARABIC_NUMBER }
+    ) {
+        return false
+    }
     val japaneseScripts =
         setOf(
             Character.UnicodeScript.HIRAGANA,

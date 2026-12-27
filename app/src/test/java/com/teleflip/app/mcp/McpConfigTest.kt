@@ -841,6 +841,26 @@ class McpConfigTest {
             "https://xn--ngba.example",
             McpConfig.normalizeServerUrl("https://xn--ngba.example"),
         )
+        // A right-to-left label may carry European digits
+        // or Arabic-Indic digits, but not both kinds at
+        // once (RFC 5893): a Hebrew or Arabic label mixing
+        // the two is not a registrable name. The typed
+        // spellings already refuse in the platform
+        // conversion, but the punycode spellings decode
+        // canonically, so they saved and only failed at
+        // connect. Either digit kind alone keeps working.
+        assertNull(McpConfig.normalizeServerUrl("https://\u05D0\u05D11\u0661.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--1-zhcd19c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--1-zhcd09c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--1-ymcc4u.example"))
+        assertEquals(
+            "https://xn--1-zhcd.example",
+            McpConfig.normalizeServerUrl("https://xn--1-zhcd.example"),
+        )
+        assertEquals(
+            "https://xn--4dbc64b.example",
+            McpConfig.normalizeServerUrl("https://xn--4dbc64b.example"),
+        )
     }
 
     @Test
