@@ -311,6 +311,30 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testSchemeRelativeLoopbackAndExtraSlashesAreCanonicalised() {
+        // A scheme-relative address carries no scheme of its own,
+        // so a loopback host earns http exactly as typed bare —
+        // https to a local dev server just fails.
+        assertEquals("http://localhost:8000", BrowserUrl.normalize("//localhost:8000"))
+        assertEquals("http://127.0.0.1:8000", BrowserUrl.normalize("//127.0.0.1:8000"))
+        assertEquals("http://[::1]:8000", BrowserUrl.normalize("//[::1]:8000"))
+        assertEquals("http://127.0.0.1", BrowserUrl.normalize("//0177.0.0.1"))
+        // Extra or backslashed leading slashes are the same
+        // scheme-relative marker, not an empty host.
+        assertEquals("https://example.com/page", BrowserUrl.normalize("///example.com/page"))
+        assertEquals("https://example.com/page", BrowserUrl.normalize("\\\\example.com/page"))
+        assertEquals("https://example.com/page", BrowserUrl.normalize("/\\example.com/page"))
+        assertEquals("http://localhost:8000", BrowserUrl.normalize("///localhost:8000"))
+        // A public scheme-relative host still gains https, and a
+        // dotless word with no port is still a search.
+        assertEquals("https://myserver:8080", BrowserUrl.normalize("//myserver:8080"))
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fteleflip",
+            BrowserUrl.normalize("//teleflip"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

@@ -7,7 +7,9 @@ import java.net.URLEncoder
  *
  * - `example.com` -> `https://example.com`
  * - `https://example.com` / `http://example.com` -> unchanged
- * - `//example.com` -> `https://example.com`
+ * - `//example.com` -> `https://example.com`; extra or backslashed
+ *   leading slashes are the same marker, and a scheme-relative
+ *   loopback host (`//localhost:8000`) earns http as typed bare
  * - a scheme typed without its proper slashes (`https:example.com`,
  *   `https:/example.com`, `https:///example.com`, backslash forms)
  *   is repaired to `https://example.com` — on a keypad the slashes
@@ -63,14 +65,7 @@ object BrowserUrl {
         if (text.contains(' ')) return search(text, engine)
         repairSchemeSlashes(text)?.let { return canonicalSchemeAndHost(it) }
         if (text.contains("://")) return canonicalSchemeAndHost(text)
-        if (text.startsWith("//")) {
-            val inner = text.drop(2)
-            return if ('.' in inner || bareHostScheme(inner) != null) {
-                canonicalSchemeAndHost("https:$text")
-            } else {
-                search(text, engine)
-            }
-        }
+        schemeRelative(text, engine)?.let { return it }
         bareHostScheme(text)?.let { return canonicalSchemeAndHost("$it://$text") }
         if (!text.contains('.')) return search(text, engine)
         val scheme = if (isLoopbackIpv4(text)) "http" else "https"
@@ -88,6 +83,25 @@ object BrowserUrl {
         val rest = match.groupValues[2]
         if (rest.isEmpty() || !(rest[0].isLetterOrDigit() || rest[0] == '[')) return null
         return "${match.groupValues[1]}://$rest"
+    }
+
+    /**
+     * A scheme-relative address (`//example.com`), or null when the
+     * text is not one. Extra or backslashed leading slashes are the
+     * same marker, not an empty host. It carries no scheme of its
+     * own, so a loopback host earns http exactly as typed bare and
+     * a public host gains https; a dotless word stays a search.
+     */
+    private fun schemeRelative(
+        text: String,
+        engine: BrowserSearchEngine,
+    ): String? {
+        if (text.length <= 2 || text[0] !in "/\\" || text[1] !in "/\\") return null
+        val inner = text.dropWhile { it == '/' || it == '\\' }
+        val bare = bareHostScheme(inner)
+        if ('.' !in inner && bare == null) return search(text, engine)
+        val scheme = bare ?: if (isLoopbackIpv4(inner)) "http" else "https"
+        return canonicalSchemeAndHost("$scheme://$inner")
     }
 
     /**
@@ -184,8 +198,6 @@ object BrowserUrl {
         return if (host.equals("localhost", ignoreCase = true)) "http" else "https"
     }
 
-    private fun isValidPort(port: String): Boolean = port.isEmpty() || port.toIntOrNull() in 1..65535
-
     private fun isLoopbackIpv6(inside: String): Boolean {
         val groups = parseIpv6Groups(inside.lowercase()) ?: return false
         val mappedLoopback =
@@ -200,6 +212,8 @@ object BrowserUrl {
         return canonicalIpv4Host(host.lowercase())?.startsWith("127.") == true
     }
 }
+
+private fun isValidPort(port: String): Boolean = port.isEmpty() || port.toIntOrNull() in 1..65535
 
 /** A host in its one stored form; a name is already canonical. */
 private fun canonicalHost(host: String): String = canonicalIpv4Host(host) ?: canonicalIpv6Host(host) ?: host
