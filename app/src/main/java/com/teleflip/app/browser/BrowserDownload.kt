@@ -61,8 +61,13 @@ object BrowserDownload {
      * a literal percent and does not block the escapes around
      * it from decoding. A URL with no path segment (a download
      * served from the site root) is named by the MIME fallback,
-     * never after its host. Illegal characters are replaced and
-     * the finished name is capped — extension inside the cap,
+     * never after its host. Illegal characters are replaced —
+     * controls (DEL and the C1 range included) and the invisible
+     * direction marks, embeddings, overrides, and isolates with
+     * them, so a name cannot read as a different extension than
+     * the file has, while real right-to-left letters and the
+     * joiners their spelling uses stay — and the finished name
+     * is capped — extension inside the cap,
      * in characters and in UTF-8 bytes, never splitting a
      * surrogate pair — so a hostile header can never smuggle
      * a path or an over-long name through.
@@ -165,13 +170,29 @@ object BrowserDownload {
         return ContentDispositionFilename.decodeQuietly(segment)?.takeIf { it.isNotBlank() }
     }
 
-    private fun sanitizeFilename(raw: String): String =
-        raw
+    private fun sanitizeFilename(raw: String): String {
+        // Invisible direction characters — the Arabic letter
+        // mark, the left-to-right and right-to-left marks, the
+        // line/paragraph separators with the embeddings and
+        // overrides beside them, and the isolates. A right-to-
+        // left override in a name makes it read as a different
+        // extension than the file has, so none of them survives;
+        // the joiner and non-joiner are not in the set, because
+        // Persian spelling and emoji sequences are written
+        // with them.
+        val invisible =
+            setOf(0x061C) + (0x200E..0x200F) + (0x2028..0x202E) + (0x2066..0x2069)
+        return raw
             .map { ch ->
-                if (ch in "/\\:*?\"<>|" || ch.code < 0x20) '_' else ch
+                if (ch in "/\\:*?\"<>|" || Character.isISOControl(ch) || ch.code in invisible) {
+                    '_'
+                } else {
+                    ch
+                }
             }.joinToString("")
             .trim()
             .trim('.')
+    }
 
     private fun ensureExtension(
         base: String,

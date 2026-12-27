@@ -300,6 +300,85 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testControlAndBidiCharactersDoNotSurviveInFilename() {
+        // A right-to-left override can make the saved name read
+        // as a different extension than the file really has, so
+        // direction controls are replaced like other controls,
+        // however they arrive: raw in the header, percent-encoded
+        // in the URL segment, or encoded in the RFC 5987 form.
+        assertEquals(
+            "report_fdp.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"report\u202Efdp.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_fdp.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E2%80%AEfdp.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_fdp.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''report%E2%80%AEfdp.pdf",
+                "application/pdf",
+            ),
+        )
+        // DEL and the C1 controls are controls too, as are the
+        // bidi marks and isolates and the line/paragraph
+        // separators: none of them is a visible part of a name.
+        assertEquals(
+            "a_b_c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u007Fb\u0085c.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b_c_d_e_f.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u200Eb\u2066c\u061Cd\u2028e\u2029f.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // Real right-to-left text is a name, not a control: the
+        // letters stay, as do the joiner/non-joiner that Persian
+        // spelling and emoji sequences are written with.
+        assertEquals(
+            "דוח.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"דוח.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "می\u200Cخواهم.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"می\u200Cخواهم.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "👨\u200D👩\u200D👧.png",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"👨\u200D👩\u200D👧.png\"",
+                "image/png",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",
