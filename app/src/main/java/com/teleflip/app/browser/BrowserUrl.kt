@@ -23,12 +23,19 @@ import java.net.URLEncoder
  *   userinfo, path, query and fragment keep their case
  * - tabs/newlines from a pasted, line-wrapped address are joined
  *   back up; between search words they act as the space they are
+ * - a trailing root dot on the host (`example.com.`) and the
+ *   scheme's own default port (`:443` on https, `:80` on http)
+ *   are dropped, an empty port colon and leading-zero ports are
+ *   canonicalised — same page, one stored form, so history and
+ *   bookmarks do not duplicate it; the other scheme's port is a
+ *   different origin and stays
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
     private val hostPort = Regex("""^([A-Za-z0-9-]+):([0-9]{1,5})([/?#].*)?$""")
     private val ipv6Literal = Regex("""^\[([0-9A-Fa-f:.]+)](?::([0-9]{1,5}))?([/?#].*)?$""")
-    private val localhost = Regex("""^localhost([/?#].*)?$""", RegexOption.IGNORE_CASE)
+    private val localhost =
+        Regex("""^localhost\.?(?::([0-9]{1,5}))?([/?#].*)?$""", RegexOption.IGNORE_CASE)
     private val schemeSlashes = Regex("""^(https?):[/\\]*(.*)$""", RegexOption.IGNORE_CASE)
 
     fun normalize(
@@ -109,8 +116,28 @@ object BrowserUrl {
             } else {
                 hostPort.indexOf(':').let { if (it < 0) hostPort.length else it }
             }
-        val host = hostPort.substring(0, hostEnd).lowercase()
-        return "$scheme://$userinfo$host${hostPort.substring(hostEnd)}$suffix"
+        val host = hostPort.substring(0, hostEnd).lowercase().removeSuffix(".")
+        val port = canonicalPort(scheme, hostPort.substring(hostEnd))
+        return "$scheme://$userinfo$host$port$suffix"
+    }
+
+    /**
+     * The port part of an authority (`""` or `:digits`), canonical:
+     * an empty colon vanishes, leading zeros go, and the scheme's
+     * own default port is dropped. Anything not plain digits is
+     * left as typed — judging it is the loader's job, not identity's.
+     */
+    private fun canonicalPort(
+        scheme: String,
+        portPart: String,
+    ): String {
+        if (portPart.isEmpty()) return ""
+        val digits = portPart.drop(1)
+        if (digits.isEmpty()) return ""
+        val value = digits.toIntOrNull() ?: return portPart
+        val isDefault =
+            (scheme == "https" && value == 443) || (scheme == "http" && value == 80)
+        return if (isDefault) "" else ":$value"
     }
 
     private fun search(
@@ -126,7 +153,9 @@ object BrowserUrl {
      * a numeric host (`12:30` is a time, not a server).
      */
     private fun bareHostScheme(text: String): String? {
-        if (localhost.matches(text)) return "http"
+        localhost.matchEntire(text)?.let { match ->
+            return if (isValidPort(match.groupValues[1])) "http" else null
+        }
         ipv6Literal.matchEntire(text)?.let { match ->
             val inside = match.groupValues[1]
             val port = match.groupValues[2]
@@ -147,7 +176,9 @@ object BrowserUrl {
             inside.lowercase().startsWith("::ffff:127.")
 
     private fun isLoopbackIpv4(text: String): Boolean {
-        val host = text.substringBefore(':').substringBefore('/').substringBefore('?')
+        val host =
+            text.substringBefore(':').substringBefore('/').substringBefore('?')
+                .substringBefore('#').removeSuffix(".")
         val octets = host.split('.')
         return octets.size == 4 &&
             octets[0] == "127" &&

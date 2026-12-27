@@ -174,6 +174,29 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testTrailingDotAndDefaultPortAreCanonicalised() {
+        // Same page, one stored form: history/bookmark identity
+        // compares the normalised URL.
+        assertEquals("https://example.com/page", BrowserUrl.normalize("example.com./page"))
+        assertEquals(
+            "https://example.com/page",
+            BrowserUrl.normalize("https://EXAMPLE.com.:443/page"),
+        )
+        assertEquals("http://example.com", BrowserUrl.normalize("http://example.com:80"))
+        assertEquals("https://example.com", BrowserUrl.normalize("https://example.com:0443"))
+        assertEquals("https://example.com:8080", BrowserUrl.normalize("example.com:08080"))
+        // The other scheme's port is a real, different origin: kept.
+        assertEquals("http://example.com:443", BrowserUrl.normalize("http://example.com:443"))
+        assertEquals("https://example.com:80", BrowserUrl.normalize("https://example.com:80"))
+        // A bare colon is an empty port, not part of the host.
+        assertEquals("https://example.com/page", BrowserUrl.normalize("example.com:/page"))
+        // Loopback spellings keep http with the root dot typed.
+        assertEquals("http://localhost:8000", BrowserUrl.normalize("localhost.:8000"))
+        assertEquals("http://localhost", BrowserUrl.normalize("localhost."))
+        assertEquals("http://127.0.0.1:8000", BrowserUrl.normalize("127.0.0.1.:8000"))
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
