@@ -732,4 +732,9 @@
     <string name="layout_view_settings_cat_account_my_qr_code">📱 My QR Code</string>
     <string name="layout_view_settings_cat_appearance_reduce_motion_off">🎞️ Reduce Motion: OFF</string>
     <string name="layout_view_settings_cat_privacy_connected_websites">🌐 Connected Websites</string>
+    <string name="layout_dialog_notification_tone_picker_ringtone">🔔 Ringtone</string>
+    <string name="layout_dialog_notification_tone_picker_playing_preview">🔊 Playing preview... Press Select to set</string>
+    <string name="layout_dialog_notification_tone_picker_hint">▲/▼: Browse • OK: Preview • LSK: Select • RSK: Back</string>
+    <string name="layout_item_notification_tone_default">Default</string>
+    <string name="layout_item_notification_tone_selected">✓</string>
 </resources>

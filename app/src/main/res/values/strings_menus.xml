@@ -617,4 +617,18 @@
     <string name="menu_send_options_view_once_plain">View Once</string>
     <string name="menu_send_options_schedule_send_plain">Schedule Send...</string>
     <string name="menu_storage_settings_cache_option">%1$s%2$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_badge_counter">Badge Counter (%1$s)</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_in_app_notifications">In-App Notifications (Sound: %1$s, Vibrate: %2$s)</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_show_badge">Show Badge: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_include_muted_chats">Include Muted Chats: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_count_unread_messages">Count Unread Messages: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_in_app_sounds">In-App Sounds: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_in_app_vibrate">In-App Vibrate: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_in_app_preview">In-App Preview: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_sound">Sound: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_vibration">Vibration: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_mentions">Mentions: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_pinned_messages">Pinned Messages: %1$s</string>
+    <string name="menu_group_settings_dialogs_turn_off_direct_messages">Turn Off Direct Messages</string>
+    <string name="menu_group_settings_dialogs_custom_stars_amount">Custom Stars Amount...</string>
 </resources>

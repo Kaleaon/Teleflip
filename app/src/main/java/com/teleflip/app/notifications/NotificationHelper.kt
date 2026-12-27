@@ -32,6 +32,9 @@ data class IncomingMessageNotification(
     val isSoundMuted: Boolean = false,
     val customSoundUri: String? = null,
     val showPreview: Boolean = true,
+    val vibrateEnabled: Boolean = true,
+    val showBadge: Boolean = true,
+    val badgeCount: Int? = null,
 )
 
 object NotificationHelper {
@@ -40,6 +43,7 @@ object NotificationHelper {
     const val CHANNEL_CALLS = "teleflip_calls"
     const val CHANNEL_BACKGROUND_SYNC = "teleflip_bg_sync"
     const val CHANNEL_CHAT_PREFIX = "teleflip_chat_"
+    const val CHANNEL_MSG_VERSIONED_PREFIX = "teleflip_msg_"
     const val EXTRA_OPEN_CHAT_ID = "extra_open_chat_id"
     const val EXTRA_OPEN_CALLS_MISSED = "extra_open_calls_missed"
     const val GROUP_KEY_MESSAGES = "com.teleflip.app.GROUP_MESSAGES"
@@ -201,6 +205,8 @@ object NotificationHelper {
                     chatTitle = notification.chatTitle,
                     isSoundMuted = notification.isSoundMuted,
                     customSoundUri = notification.customSoundUri,
+                    vibrateEnabled = notification.vibrateEnabled,
+                    showBadge = notification.showBadge,
                 )
 
             val builder =
@@ -373,6 +379,24 @@ fun NotificationHelper.resetCustomChannelsAndWakeLockForTests() {
     }
 }
 
+fun NotificationHelper.deleteAllCustomChannels(context: Context) {
+    registeredCustomChannels.clear()
+    try {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val existing = runCatching { nm.notificationChannels }.getOrNull().orEmpty()
+        for (channel in existing) {
+            val id = channel?.id ?: continue
+            if (id.startsWith(NotificationHelper.CHANNEL_CHAT_PREFIX) ||
+                id.startsWith(NotificationHelper.CHANNEL_MSG_VERSIONED_PREFIX)
+            ) {
+                runCatching { nm.deleteNotificationChannel(id) }
+            }
+        }
+    } catch (ignored: Throwable) {
+        // Safe no-op in headless unit tests where NotificationManager is mocked
+    }
+}
+
 fun NotificationHelper.cancelAllMessageNotifications(context: Context) {
     val activeChatIds = messageBuffer.activeChatIds()
     messageBuffer.clearAll()
@@ -525,48 +549,143 @@ private val wakeLockLock = Any()
 private var sharedWakeLock: PowerManager.WakeLock? = null
 private var wakeLockExpiresAtElapsedMs: Long = Long.MIN_VALUE
 
+internal fun deterministicChannelConfigHash(
+    isSoundMuted: Boolean,
+    soundUri: String?,
+    vibrateEnabled: Boolean,
+    showBadge: Boolean,
+): String {
+    val payload = "m=$isSoundMuted|u=${soundUri.orEmpty()}|v=$vibrateEnabled|b=$showBadge"
+    var hash = 0x811c9dc5.toInt()
+    for (ch in payload) {
+        hash = hash xor ch.code
+        hash *= 0x01000193
+    }
+    return String.format(java.util.Locale.US, "%08x", hash)
+}
+
+internal fun versionedChatChannelId(
+    chatId: Long,
+    isSoundMuted: Boolean,
+    soundUri: String?,
+    vibrateEnabled: Boolean,
+    showBadge: Boolean,
+): String {
+    val hash = deterministicChannelConfigHash(isSoundMuted, soundUri, vibrateEnabled, showBadge)
+    return "${NotificationHelper.CHANNEL_CHAT_PREFIX}${chatId}_$hash"
+}
+
+private fun deleteSupersededChatChannels(
+    nm: NotificationManager,
+    chatId: Long,
+    keepChannelId: String?,
+) {
+    val previousId = registeredCustomChannels[chatId]
+    if (previousId != null && previousId != keepChannelId) {
+        runCatching { nm.deleteNotificationChannel(previousId) }
+    }
+    val legacyId = "${NotificationHelper.CHANNEL_CHAT_PREFIX}$chatId"
+    val versionPrefix = "${NotificationHelper.CHANNEL_CHAT_PREFIX}${chatId}_"
+    val existing = runCatching { nm.notificationChannels }.getOrNull().orEmpty()
+    for (channel in existing) {
+        val id = channel?.id ?: continue
+        val belongsToChat = id == legacyId || id.startsWith(versionPrefix)
+        if (belongsToChat && id != keepChannelId) {
+            runCatching { nm.deleteNotificationChannel(id) }
+        }
+    }
+}
+
 private fun resolveMessageChannel(
     nm: NotificationManager,
     chatId: Long,
     chatTitle: String,
     isSoundMuted: Boolean,
     customSoundUri: String?,
+    vibrateEnabled: Boolean = true,
+    showBadge: Boolean = true,
 ): String {
-    if (isSoundMuted) {
-        return NotificationHelper.CHANNEL_MESSAGES_SILENT
-    }
-    if (!customSoundUri.isNullOrBlank()) {
-        val perChatChannelId = "${NotificationHelper.CHANNEL_CHAT_PREFIX}$chatId"
-        if (registeredCustomChannels[chatId] == customSoundUri) {
-            return perChatChannelId
-        }
+    val normalizedSoundUri = if (isSoundMuted) null else customSoundUri?.takeIf { it.isNotBlank() }
+    val usesStandardDefault = normalizedSoundUri == null && vibrateEnabled && showBadge
+    if (usesStandardDefault) {
         synchronized(registeredCustomChannels) {
-            if (registeredCustomChannels[chatId] == customSoundUri) {
-                return perChatChannelId
-            }
-            val uri = Uri.parse(customSoundUri)
-            val audioAttrs =
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .build()
-            val chatChannel =
-                NotificationChannel(
-                    perChatChannelId,
-                    "$chatTitle Notifications",
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply {
-                    description = "Custom notifications for $chatTitle"
-                    setSound(uri, audioAttrs)
-                    enableVibration(true)
-                    enableLights(true)
-                }
-            nm.createNotificationChannel(chatChannel)
-            registeredCustomChannels[chatId] = customSoundUri
+            deleteSupersededChatChannels(nm, chatId, keepChannelId = null)
+            registeredCustomChannels.remove(chatId)
         }
-        return perChatChannelId
+        return if (isSoundMuted) NotificationHelper.CHANNEL_MESSAGES_SILENT else NotificationHelper.CHANNEL_MESSAGES
     }
-    return NotificationHelper.CHANNEL_MESSAGES
+
+    val channelId = versionedChatChannelId(chatId, isSoundMuted, normalizedSoundUri, vibrateEnabled, showBadge)
+    if (registeredCustomChannels[chatId] == channelId) {
+        return channelId
+    }
+    synchronized(registeredCustomChannels) {
+        if (registeredCustomChannels[chatId] == channelId) {
+            return channelId
+        }
+        deleteSupersededChatChannels(nm, chatId, keepChannelId = channelId)
+        val audioAttrs =
+            AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .build()
+        val soundUri =
+            when {
+                isSoundMuted -> null
+                normalizedSoundUri != null -> Uri.parse(normalizedSoundUri)
+                else -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            }
+        val chatChannel =
+            NotificationChannel(
+                channelId,
+                "$chatTitle Notifications",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Custom notifications for $chatTitle"
+                setSound(soundUri, if (soundUri != null) audioAttrs else null)
+                enableVibration(vibrateEnabled)
+                enableLights(true)
+                setShowBadge(showBadge)
+            }
+        nm.createNotificationChannel(chatChannel)
+        registeredCustomChannels[chatId] = channelId
+    }
+    return channelId
+}
+
+private fun applyNotificationAlertAndBadge(
+    builder: NotificationCompat.Builder,
+    notification: IncomingMessageNotification,
+) {
+    val builderDefaults =
+        when {
+            notification.isSoundMuted && !notification.vibrateEnabled -> 0
+            notification.isSoundMuted -> NotificationCompat.DEFAULT_LIGHTS
+            !notification.vibrateEnabled -> NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_LIGHTS
+            else -> NotificationCompat.DEFAULT_ALL
+        }
+    builder
+        .setDefaults(builderDefaults)
+        .setBadgeIconType(
+            if (notification.showBadge) {
+                NotificationCompat.BADGE_ICON_SMALL
+            } else {
+                NotificationCompat.BADGE_ICON_NONE
+            },
+        )
+    if (notification.showBadge && (notification.badgeCount ?: 0) > 0) {
+        builder.setNumber(notification.badgeCount!!)
+    } else if (!notification.showBadge) {
+        builder.setNumber(0)
+    }
+    if (notification.isSoundMuted) {
+        builder.setSound(null)
+    } else if (!notification.customSoundUri.isNullOrBlank()) {
+        builder.setSound(Uri.parse(notification.customSoundUri))
+    }
+    if (!notification.vibrateEnabled) {
+        builder.setVibrate(longArrayOf(0L))
+    }
 }
 
 private fun buildMessageNotificationBuilder(
@@ -604,18 +723,12 @@ private fun buildMessageNotificationBuilder(
             .setGroup(NotificationHelper.GROUP_KEY_MESSAGES)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setOnlyAlertOnce(onlyAlertOnce)
             .setContentIntent(pendingIntent)
             .setDeleteIntent(buildDismissPendingIntent(context, notification.chatId))
 
-    if (notification.isSoundMuted) {
-        builder.setSound(null)
-        builder.setDefaults(0)
-    } else if (!notification.customSoundUri.isNullOrBlank()) {
-        builder.setSound(Uri.parse(notification.customSoundUri))
-    }
+    applyNotificationAlertAndBadge(builder, notification)
 
     if (isLocked) {
         builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

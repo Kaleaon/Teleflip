@@ -4,6 +4,9 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UserErrorFormatter
+import com.teleflip.app.notifications.NotificationToneCatalog
+import com.teleflip.app.telegram.BadgeCounterPrefs
+import com.teleflip.app.telegram.InAppNotificationPrefs
 import com.teleflip.app.telegram.NotificationExceptionChat
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
@@ -40,7 +43,7 @@ class ChatMuteBlockedUsersDialogs(
     fun showNotificationScopesMenu() {
         commitInputEngines()
         if (activity.isFinishing || activity.isDestroyed) return
-        val options =
+        val scopeOptions =
             NotificationScopeEntry.values().mapIndexed { index, entry ->
                 val tdScope = entry.toTdScope()
                 val muteLabel = if (telegramManager.isScopeMuted(tdScope)) "Muted" else "Unmuted"
@@ -48,15 +51,123 @@ class ChatMuteBlockedUsersDialogs(
                 MenuOption(index + 1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_previews, entry.label, muteLabel, previewLabel)) {
                     showScopeDetailMenu(entry)
                 }
-            } +
-                MenuOption(
-                    id = NotificationScopeEntry.values().size + 1,
-                    title = UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_reset_all_notifications),
-                    isDestructive = true,
-                ) {
-                    confirmResetAllNotifications()
-                }
+            }
+        val badgePrefs = telegramManager.getBadgeCounterPrefs() ?: BadgeCounterPrefs()
+        val inAppPrefs = telegramManager.getInAppNotificationPrefs() ?: InAppNotificationPrefs()
+        val baseId = NotificationScopeEntry.values().size
+        val options =
+            scopeOptions +
+                listOf(
+                    MenuOption(
+                        id = baseId + 1,
+                        title =
+                            UiText.resource(
+                                R.string.menu_chat_mute_blocked_users_dialogs_badge_counter,
+                                if (badgePrefs.showBadge) "ON" else "OFF",
+                            ),
+                    ) {
+                        showBadgeCounterMenu()
+                    },
+                    MenuOption(
+                        id = baseId + 2,
+                        title =
+                            UiText.resource(
+                                R.string.menu_chat_mute_blocked_users_dialogs_in_app_notifications,
+                                if (inAppPrefs.soundsEnabled) "ON" else "OFF",
+                                if (inAppPrefs.vibrateEnabled) "ON" else "OFF",
+                            ),
+                    ) {
+                        showInAppNotificationsMenu()
+                    },
+                    MenuOption(
+                        id = baseId + 3,
+                        title = UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_reset_all_notifications),
+                        isDestructive = true,
+                    ) {
+                        confirmResetAllNotifications()
+                    },
+                )
         OptionsMenuDialog(activity, "Notifications & Sounds", options).show()
+    }
+
+    private fun buildBadgeCounterOptions(): List<MenuOption> {
+        val prefs = telegramManager.getBadgeCounterPrefs() ?: BadgeCounterPrefs()
+        return listOf(
+            MenuOption(
+                1,
+                UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_show_badge, if (prefs.showBadge) "ON" else "OFF"),
+            ) {
+                telegramManager.setBadgeCounterPrefs(prefs.copy(showBadge = !prefs.showBadge))
+                showBadgeCounterMenu()
+            },
+            MenuOption(
+                2,
+                UiText.resource(
+                    R.string.menu_chat_mute_blocked_users_dialogs_include_muted_chats,
+                    if (prefs.includeMutedChats) "ON" else "OFF",
+                ),
+            ) {
+                telegramManager.setBadgeCounterPrefs(prefs.copy(includeMutedChats = !prefs.includeMutedChats))
+                showBadgeCounterMenu()
+            },
+            MenuOption(
+                3,
+                UiText.resource(
+                    R.string.menu_chat_mute_blocked_users_dialogs_count_unread_messages,
+                    if (prefs.countUnreadMessages) "ON" else "OFF",
+                ),
+            ) {
+                telegramManager.setBadgeCounterPrefs(prefs.copy(countUnreadMessages = !prefs.countUnreadMessages))
+                showBadgeCounterMenu()
+            },
+        )
+    }
+
+    private fun showBadgeCounterMenu() {
+        if (activity.isFinishing || activity.isDestroyed) return
+        OptionsMenuDialog(
+            context = activity,
+            title = "Badge Counter",
+            options = buildBadgeCounterOptions(),
+            onCancel = { showNotificationScopesMenu() },
+        ).show()
+    }
+
+    private fun buildInAppNotificationOptions(): List<MenuOption> {
+        val prefs = telegramManager.getInAppNotificationPrefs() ?: InAppNotificationPrefs()
+        return listOf(
+            MenuOption(
+                1,
+                UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_in_app_sounds, if (prefs.soundsEnabled) "ON" else "OFF"),
+            ) {
+                telegramManager.setInAppNotificationPrefs(prefs.copy(soundsEnabled = !prefs.soundsEnabled))
+                showInAppNotificationsMenu()
+            },
+            MenuOption(
+                2,
+                UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_in_app_vibrate, if (prefs.vibrateEnabled) "ON" else "OFF"),
+            ) {
+                telegramManager.setInAppNotificationPrefs(prefs.copy(vibrateEnabled = !prefs.vibrateEnabled))
+                showInAppNotificationsMenu()
+            },
+            MenuOption(
+                3,
+                UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_in_app_preview, if (prefs.previewEnabled) "ON" else "OFF"),
+            ) {
+                telegramManager.setInAppNotificationPrefs(prefs.copy(previewEnabled = !prefs.previewEnabled))
+                showInAppNotificationsMenu()
+            },
+        )
+    }
+
+    private fun showInAppNotificationsMenu() {
+        if (activity.isFinishing || activity.isDestroyed) return
+        OptionsMenuDialog(
+            context = activity,
+            title = "In-App Notifications",
+            options = buildInAppNotificationOptions(),
+            onCancel = { showNotificationScopesMenu() },
+        ).show()
     }
 
     private fun confirmResetAllNotifications() {
@@ -91,18 +202,74 @@ class ChatMuteBlockedUsersDialogs(
     private fun buildScopeDetailOptions(entry: NotificationScopeEntry): List<MenuOption> {
         val tdScope = entry.toTdScope()
         val muted = telegramManager.isScopeMuted(tdScope)
+        val soundMuted = telegramManager.isScopeSoundMuted(tdScope)
+        val soundUri = telegramManager.getScopeSoundUri(tdScope)
+        val soundLabel = NotificationToneCatalog.resolveToneLabel(activity, soundUri, soundMuted)
+        val vibrateEnabled = telegramManager.isScopeVibrateEnabled(tdScope)
         val showPreview = telegramManager.isScopeShowPreview(tdScope)
+        val mentionsEnabled = !telegramManager.isScopeDisableMentions(tdScope)
+        val pinnedEnabled = !telegramManager.isScopeDisablePinnedMessages(tdScope)
         return listOf(
             MenuOption(1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_mute, if (muted) "ON" else "OFF")) {
                 toggleScopeSetting(entry, newMuted = !muted, newShowPreview = showPreview)
             },
-            MenuOption(2, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_message_previews, if (showPreview) "ON" else "OFF")) {
+            MenuOption(2, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_sound, soundLabel)) {
+                showScopeTonePicker(entry, soundUri, soundMuted, muted, showPreview)
+            },
+            MenuOption(3, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_vibration, if (vibrateEnabled) "ON" else "OFF")) {
+                telegramManager.setScopeVibrateEnabled(tdScope, !vibrateEnabled)
+                showScopeDetailMenu(entry)
+            },
+            MenuOption(4, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_message_previews, if (showPreview) "ON" else "OFF")) {
                 toggleScopeSetting(entry, newMuted = muted, newShowPreview = !showPreview)
             },
-            MenuOption(3, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_exceptions)) {
+            MenuOption(5, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_mentions, if (mentionsEnabled) "ON" else "OFF")) {
+                toggleScopeSetting(
+                    entry = entry,
+                    newMuted = muted,
+                    newShowPreview = showPreview,
+                    newDisableMentions = mentionsEnabled,
+                )
+            },
+            MenuOption(6, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_pinned_messages, if (pinnedEnabled) "ON" else "OFF")) {
+                toggleScopeSetting(
+                    entry = entry,
+                    newMuted = muted,
+                    newShowPreview = showPreview,
+                    newDisablePinned = pinnedEnabled,
+                )
+            },
+            MenuOption(7, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_exceptions)) {
                 showScopeExceptionsMenu(entry)
             },
         )
+    }
+
+    private fun showScopeTonePicker(
+        entry: NotificationScopeEntry,
+        currentSoundUri: String?,
+        isCurrentlySilent: Boolean,
+        muted: Boolean,
+        showPreview: Boolean,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val tdScope = entry.toTdScope()
+        NotificationTonePickerDialog(
+            context = activity,
+            title = "🔔 Sound: ${entry.label}",
+            currentSoundUri = currentSoundUri,
+            isCurrentlySilent = isCurrentlySilent,
+            onToneSelected = { option ->
+                telegramManager.setScopeSoundUri(tdScope, if (option.isSilent) null else option.uri)
+                toggleScopeSetting(
+                    entry = entry,
+                    newMuted = muted,
+                    newShowPreview = showPreview,
+                    newSoundMuted = option.isSilent,
+                )
+            },
+            onCancel = { showScopeDetailMenu(entry) },
+        ).show()
     }
 
     private fun showScopeExceptionsMenu(entry: NotificationScopeEntry) {
@@ -168,6 +335,9 @@ class ChatMuteBlockedUsersDialogs(
         entry: NotificationScopeEntry,
         newMuted: Boolean,
         newShowPreview: Boolean,
+        newDisablePinned: Boolean? = null,
+        newDisableMentions: Boolean? = null,
+        newSoundMuted: Boolean? = null,
     ) {
         val tdScope = entry.toTdScope()
         val muteFor = if (newMuted) TelegramManager.DEFAULT_MUTE_DURATION_SECONDS else 0
@@ -176,6 +346,9 @@ class ChatMuteBlockedUsersDialogs(
             scope = tdScope,
             muteFor = muteFor,
             showPreview = newShowPreview,
+            disablePinnedMessageNotifications = newDisablePinned,
+            disableMentionNotifications = newDisableMentions,
+            isSoundMuted = newSoundMuted,
         ) { success, err ->
             if (!success) {
                 notify(UserErrorFormatter.formatCallbackError(err, "Failed to update notification settings"), true)

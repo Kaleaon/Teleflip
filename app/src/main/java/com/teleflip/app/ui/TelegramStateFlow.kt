@@ -22,6 +22,7 @@ import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.DirectMessagesPolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesFilter
@@ -712,10 +713,12 @@ class TelegramStateFlow(
     ): List<MessageModel> {
         val rawList = if (historyHidden) emptyList() else rawChatMessages ?: emptyList()
         val topicList =
-            if (chat.isForum && chat.activeTopicId != 0L) {
-                rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
-            } else {
-                rawList
+            when {
+                chat.isAdministeredDirectMessagesGroup && chat.activeTopicId != 0L ->
+                    rawList.filter { DirectMessagesPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
+                chat.isForum && chat.activeTopicId != 0L ->
+                    rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
+                else -> rawList
             }
         return if (hiddenMessageId != null) {
             topicList.filterNot { it.id == hiddenMessageId }
@@ -815,10 +818,17 @@ class TelegramStateFlow(
             return
         }
         val topicId =
-            ForumTopicNavPolicy.historyTopicId(
-                isForum = chat.isForum,
-                activeTopicId = chat.activeTopicId,
-            )
+            if (chat.isAdministeredDirectMessagesGroup) {
+                DirectMessagesPolicy.historyTopicId(
+                    isAdministeredDirectMessagesGroup = true,
+                    activeTopicId = chat.activeTopicId,
+                )
+            } else {
+                ForumTopicNavPolicy.historyTopicId(
+                    isForum = chat.isForum,
+                    activeTopicId = chat.activeTopicId,
+                )
+            }
         val isLoading =
             !isSavedMessagesScoped(chat) &&
                 stateA.telegramManager().messageLoadStateFor(chat.id, topicId) == LoadState.LOADING

@@ -12,7 +12,13 @@ import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.notifications.NotificationToneCatalog
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class MuteDurationMode {
     UNMUTE,
@@ -41,17 +47,11 @@ class ChatNotificationSettingsDialog(
     private var selectedMode = MuteDurationMode.UNMUTE
     private var selectedUnit = CustomTimeUnit.MINUTES
     private var isSoundMuted = false
-    private var currentToneIndex = 0
     private var customSoundUri: String? = null
+    private var currentToneLabel: String = NotificationToneCatalog.LABEL_DEFAULT
     private var engine: KeypadInputEngine? = null
-
-    private val availableTones =
-        listOf(
-            "Default" to null,
-            "Beep" to "content://media/internal/audio/media/beep",
-            "Chime" to "content://media/internal/audio/media/chime",
-            "Whistle" to "content://media/internal/audio/media/whistle",
-        )
+    private val dialogJob = SupervisorJob()
+    private val dialogScope = CoroutineScope(dialogJob + Dispatchers.Main)
 
     companion object {
         const val SECONDS_PER_MINUTE = 60L
@@ -113,13 +113,12 @@ class ChatNotificationSettingsDialog(
         val isMutedCurrently = telegramManager.isChatMuted(chatId)
         isSoundMuted = telegramManager.isChatSoundMuted(chatId)
         customSoundUri = telegramManager.getChatSoundUri(chatId)
-
-        if (customSoundUri != null) {
-            val foundIdx = availableTones.indexOfFirst { it.second == customSoundUri }
-            if (foundIdx >= 0) {
-                currentToneIndex = foundIdx
+        currentToneLabel =
+            when {
+                isSoundMuted -> NotificationToneCatalog.LABEL_SILENT
+                customSoundUri.isNullOrBlank() -> NotificationToneCatalog.LABEL_DEFAULT
+                else -> NotificationToneCatalog.LABEL_CUSTOM
             }
-        }
 
         selectedMode = if (isMutedCurrently) MuteDurationMode.FOREVER else MuteDurationMode.UNMUTE
 
@@ -223,8 +222,27 @@ class ChatNotificationSettingsDialog(
         }
 
         fun updateToneUI() {
-            val (name, _) = availableTones[currentToneIndex]
-            btnSelectTone?.let { it.text = it.context.getString(R.string.ui_chatnotificationsettingsdialog_ringtone, name) }
+            val label =
+                when {
+                    isSoundMuted -> NotificationToneCatalog.LABEL_SILENT
+                    customSoundUri.isNullOrBlank() -> NotificationToneCatalog.LABEL_DEFAULT
+                    else -> currentToneLabel
+                }
+            btnSelectTone?.let { it.text = it.context.getString(R.string.ui_chatnotificationsettingsdialog_ringtone, label) }
+        }
+
+        if (!isSoundMuted && !customSoundUri.isNullOrBlank()) {
+            val initialUri = customSoundUri
+            dialogScope.launch {
+                val resolved =
+                    withContext(Dispatchers.IO) {
+                        NotificationToneCatalog.resolveToneLabel(context, initialUri, isSoundMuted = false)
+                    }
+                if (isShowing && customSoundUri == initialUri) {
+                    currentToneLabel = resolved
+                    updateToneUI()
+                }
+            }
         }
 
         btnUnmute?.setOnClickListener { updatePresetSelection(MuteDurationMode.UNMUTE) }
@@ -241,12 +259,23 @@ class ChatNotificationSettingsDialog(
         btnToggleSound?.setOnClickListener {
             isSoundMuted = !isSoundMuted
             updateSoundToggleUI()
+            updateToneUI()
         }
 
         btnSelectTone?.setOnClickListener {
-            currentToneIndex = (currentToneIndex + 1) % availableTones.size
-            customSoundUri = availableTones[currentToneIndex].second
-            updateToneUI()
+            NotificationTonePickerDialog(
+                context = context,
+                title = "🔔 Ringtone: $chatTitle",
+                currentSoundUri = customSoundUri,
+                isCurrentlySilent = isSoundMuted,
+                onToneSelected = { option ->
+                    isSoundMuted = option.isSilent
+                    customSoundUri = if (option.isSilent) null else option.uri
+                    currentToneLabel = option.title
+                    updateSoundToggleUI()
+                    updateToneUI()
+                },
+            ).show()
         }
 
         updatePresetSelection(selectedMode)
@@ -345,5 +374,10 @@ class ChatNotificationSettingsDialog(
         }
 
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onStop() {
+        dialogJob.cancel()
+        super.onStop()
     }
 }

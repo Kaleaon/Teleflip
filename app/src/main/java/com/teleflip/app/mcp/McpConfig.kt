@@ -96,6 +96,13 @@ data class McpConfig(
          *   unicode form past the ASCII judgement, and the
          *   punycode spelling decodes canonically, so both
          *   are judged on the name they carry
+         * - a label with hyphens in the third and fourth
+         *   positions but no `xn--` prefix (`ab--cd`) →
+         *   null: that pair is reserved for the A-label
+         *   prefix, so the label is a fake A-label no
+         *   registrar takes and strict resolvers refuse;
+         *   the unicode and punycode spellings of a name
+         *   carrying the pair are judged the same way
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -153,6 +160,7 @@ data class McpConfig(
             val labels = host.split('.')
             if (host.length > 253 || labels.any { it.length !in 1..63 }) return false
             if (labels.any { it.startsWith("xn--") && !isValidPunycodeLabel(it) }) return false
+            if (labels.any { hasReservedHyphens(it) }) return false
             return !labels.all { isNumericLabel(it) } || parseIpv4Octets(host) != null
         }
 
@@ -295,6 +303,16 @@ private fun withAsciiHost(url: String): String? {
     val suffix = url.substring(authorityStart + hostStart + host.length)
     return prefix + ascii + suffix
 }
+
+// Hyphens in the third and fourth positions are
+// reserved for the xn-- A-label prefix; a label
+// carrying them without that prefix is a fake
+// A-label. A real xn-- label is exempt here and
+// judged on the name it decodes to instead; the
+// unicode spelling converts to a punycode label
+// whose decoded name carries the pair, so that
+// judgement refuses it in every spelling.
+private fun hasReservedHyphens(label: String): Boolean = label.drop(2).startsWith("--") && !label.startsWith("xn--")
 
 // A combining mark (non-spacing, spacing-combining, or
 // enclosing): it needs a base character before it, so a
@@ -461,6 +479,7 @@ private fun isValidPunycodeLabel(label: String): Boolean {
     // canonical, so only judging the decoded name
     // catches the punycode spelling.
     if (decoded.first() == '-'.code || decoded.last() == '-'.code) return false
+    if (decoded.size >= 4 && decoded[2] == '-'.code && decoded[3] == '-'.code) return false
     if (isCombiningMark(decoded.first())) return false
     return encodePunycode(decoded) == label.drop(4)
 }
