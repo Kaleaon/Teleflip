@@ -122,6 +122,58 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testContentDispositionParametersAreNotTextInsideOtherValues() {
+        // Filename-looking text inside another parameter's quoted
+        // value is that value's content, not a parameter of its own,
+        // even when a semicolon inside the quotes precedes it.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; note=\"see; filename=decoy.pdf\"; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // The same holds for an unquoted value carrying the text.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; note=filename=decoy.pdf; filename=real.pdf",
+                "application/pdf",
+            ),
+        )
+        // A blank RFC 5987 name does not shadow the plain filename
+        // the server sent beside it as the fallback.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // A blank plain name likewise falls through to the URL.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"\"",
+                "application/pdf",
+            ),
+        )
+        // A semicolon inside a quoted extended value is content.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=\"UTF-8''a;b.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testUrlSegmentUsedWhenNoHeader() {
         assertEquals(
             "photo.jpg",

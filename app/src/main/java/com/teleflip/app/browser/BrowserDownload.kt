@@ -42,10 +42,12 @@ object BrowserDownload {
      * The filename for a download: the Content-Disposition filename
      * when the server offers one, else the URL's last path segment,
      * else `download` with the MIME type's extension. The header
-     * is read by its grammar: parameter names match in any case
-     * (a longer name ending in `filename` is not it), the RFC 5987
+     * is read by its grammar: only actual parameters count, so
+     * filename-looking text inside another parameter's value is
+     * content, parameter names match in any case, the RFC 5987
      * form's language tag is skipped and its bytes decoded in the
-     * charset it names, an escaped quote in a quoted name is
+     * charset it names (a blank extended name falls back to the
+     * plain one beside it), an escaped quote in a quoted name is
      * content, and a `+` — in the header or the URL path — is a
      * plus, never a space. Illegal characters are replaced and
      * the name is capped, so a hostile header can never smuggle
@@ -57,7 +59,7 @@ object BrowserDownload {
         mimeType: String?,
     ): String {
         val raw =
-            contentDisposition?.let { filenameFromContentDisposition(it) }
+            contentDisposition?.let { ContentDispositionFilename.filenameFrom(it) }
                 ?: filenameFromUrl(url)
                 ?: "download"
         val sanitized = sanitizeFilename(raw).ifBlank { "download" }
@@ -123,69 +125,12 @@ object BrowserDownload {
         return mimeExtensions[normalized] ?: ""
     }
 
-    private fun filenameFromContentDisposition(header: String): String? {
-        // Parameter names are case-insensitive, and a longer name
-        // ending in filename (xfilename) is a different parameter.
-        // RFC 5987 first: filename*=UTF-8'en'%encoded — charset,
-        // language tag, then the encoded part after the second
-        // single quote, decoded in the charset it names.
-        val extended =
-            Regex("(?<![A-Za-z0-9_-])filename\\*\\s*=\\s*([^;]+)", RegexOption.IGNORE_CASE)
-                .find(header)
-                ?.groupValues
-                ?.get(1)
-                ?.trim()
-                ?.trim('"')
-        if (extended != null) {
-            val parts = extended.split('\'', limit = 3)
-            val decoded =
-                if (parts.size == 3) {
-                    decodeQuietly(parts[2], parts[0].ifBlank { "UTF-8" })
-                } else {
-                    decodeQuietly(extended)
-                }
-            return decoded?.takeIf { it.isNotBlank() }
-        }
-        val quoted =
-            Regex(
-                "(?<![A-Za-z0-9_-])filename\\s*=\\s*\"((?:\\\\.|[^\"\\\\])*)\"",
-                RegexOption.IGNORE_CASE,
-            ).find(header)?.groupValues?.get(1)
-        if (quoted != null) {
-            // An escaped quote or backslash in the quoted name is
-            // content; a lone backslash (a Windows-style path) is
-            // left for the sanitiser, not swallowed as an escape.
-            return quoted.replace(Regex("\\\\([\"\\\\])"), "$1").takeIf { it.isNotBlank() }
-        }
-        val bare =
-            Regex("(?<![A-Za-z0-9_-])filename\\s*=\\s*([^;\\s]+)", RegexOption.IGNORE_CASE)
-                .find(header)
-                ?.groupValues
-                ?.get(1)
-        return bare?.takeIf { it.isNotBlank() }
-    }
-
     private fun filenameFromUrl(url: String): String? {
         val withoutQuery = url.substringBefore('?').substringBefore('#')
         val segment = withoutQuery.substringAfterLast('/').trim()
         if (segment.isBlank()) return null
-        return decodeQuietly(segment)?.takeIf { it.isNotBlank() }
+        return ContentDispositionFilename.decodeQuietly(segment)?.takeIf { it.isNotBlank() }
     }
-
-    private fun decodeQuietly(
-        value: String,
-        charset: String = "UTF-8",
-    ): String? =
-        try {
-            // Percent-decoding only: a plus in a path segment or an
-            // RFC 5987 value is a plus, never the space URLDecoder
-            // makes of it in form data.
-            URLDecoder.decode(value.replace("+", "%2B"), charset)
-        } catch (_: IllegalArgumentException) {
-            value
-        } catch (_: java.io.UnsupportedEncodingException) {
-            decodeQuietly(value)
-        }
 
     private fun sanitizeFilename(raw: String): String {
         val cleaned =
@@ -228,6 +173,133 @@ object BrowserDownload {
             "$filename ($attempt)"
         }
     }
+}
+
+/**
+ * The Content-Disposition filename, read by the header's grammar.
+ * Split out of [BrowserDownload] so that object stays under the
+ * detekt TooManyFunctions threshold for objects.
+ */
+internal object ContentDispositionFilename {
+    fun filenameFrom(header: String): String? {
+        // Read the header as parameters, not as text to search:
+        // filename-looking text inside another parameter's value
+        // (quoted or not) is that value's content, and a longer
+        // name ending in filename (xfilename) is a different
+        // parameter. Names are case-insensitive.
+        var extended: String? = null
+        var plain: String? = null
+        for (segment in splitHeaderParameters(header)) {
+            val equals = segment.indexOf('=')
+            if (equals < 0) continue
+            val name = segment.substring(0, equals).trim().lowercase()
+            if (name != "filename" && name != "filename*") continue
+            val value = segment.substring(equals + 1).trim()
+            if (name == "filename*") {
+                if (extended.isNullOrBlank()) extended = parameterValue(value, bareWhole = true)
+            } else if (plain.isNullOrBlank()) {
+                plain = parameterValue(value, bareWhole = false)
+            }
+        }
+        // RFC 5987 first: filename*=UTF-8'en'%encoded — charset,
+        // language tag, then the encoded part after the second
+        // single quote, decoded in the charset it names. A blank
+        // extended name does not shadow the plain fallback.
+        val decoded =
+            extended?.let { raw ->
+                val parts = raw.split('\'', limit = 3)
+                if (parts.size == 3) {
+                    decodeQuietly(parts[2], parts[0].trim().ifBlank { "UTF-8" })
+                } else {
+                    decodeQuietly(raw)
+                }
+            }
+        return decoded?.takeIf { it.isNotBlank() } ?: plain?.takeIf { it.isNotBlank() }
+    }
+
+    /** Header segments split on semicolons outside quoted values. */
+    private fun splitHeaderParameters(header: String): List<String> {
+        val segments = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var index = 0
+        while (index < header.length) {
+            val ch = header[index]
+            val next = header.getOrNull(index + 1)
+            val isEscape = ch == '\\' && (next == '"' || next == '\\')
+            if (inQuotes && isEscape) {
+                // An escaped quote or backslash is content and
+                // does not close the quoted value.
+                current.append(ch).append(next)
+                index += 2
+                continue
+            }
+            when {
+                ch == '"' -> {
+                    inQuotes = !inQuotes
+                    current.append(ch)
+                }
+                ch == ';' && !inQuotes -> {
+                    segments.add(current.toString())
+                    current.clear()
+                }
+                else -> current.append(ch)
+            }
+            index++
+        }
+        segments.add(current.toString())
+        return segments
+    }
+
+    /**
+     * A parameter's value: a quoted string with its escapes read
+     * (a lone backslash, as in a Windows-style path, is left for
+     * the sanitiser, not swallowed as an escape), or a bare value
+     * — whole for the RFC 5987 form, whose encoded part may carry
+     * a sloppy unencoded space, and up to the first space for the
+     * plain form, where a space ends the token.
+     */
+    private fun parameterValue(
+        value: String,
+        bareWhole: Boolean,
+    ): String {
+        if (!value.startsWith('"')) {
+            return if (bareWhole) value else value.takeWhile { !it.isWhitespace() }
+        }
+        val name = StringBuilder()
+        var index = 1
+        while (index < value.length) {
+            val ch = value[index]
+            val next = value.getOrNull(index + 1)
+            when {
+                ch == '\\' && (next == '"' || next == '\\') -> {
+                    name.append(next)
+                    index += 2
+                }
+                ch == '"' -> return name.toString()
+                else -> {
+                    name.append(ch)
+                    index++
+                }
+            }
+        }
+        return name.toString()
+    }
+
+    fun decodeQuietly(
+        value: String,
+        charset: String = "UTF-8",
+    ): String? =
+        try {
+            // Percent-decoding only: a plus in a path segment or an
+            // RFC 5987 value is a plus, never the space URLDecoder
+            // makes of it in form data.
+            URLDecoder.decode(value.replace("+", "%2B"), charset)
+        } catch (_: IllegalArgumentException) {
+            value
+        } catch (_: java.io.UnsupportedEncodingException) {
+            decodeQuietly(value)
+        }
 }
 
 /**
