@@ -134,6 +134,9 @@ class MediaViewerDialog(
             listOfNotNull(btnPlayPause, btnRewind, btnFastForward, btnSpeed, btnSave, photoAnimationController?.btnAnimPlayPause) +
                 footerButtons
         setMediaButtonsEnabled(controlButtons, enabled = state.phase == ViewerDownloadPhase.IDLE)
+        if (::buttonFocus.isInitialized) {
+            buttonFocus.ensureValid()
+        }
         refreshSoftkeys()
     }
     internal var captionController: MediaViewerCaptionController? = null
@@ -385,7 +388,7 @@ class MediaViewerDialog(
                 Triple(R.id.btn_pan_up, "Pan up") { panBy(0f, panStepPx) },
                 Triple(R.id.btn_pan_down, "Pan down") { panBy(0f, -panStepPx) },
                 Triple(R.id.btn_reset, "Reset zoom and position") { resetZoomAndPan() },
-                Triple(R.id.btn_save, "Save media") { onSaveMedia(message) },
+                Triple(R.id.btn_save, "Save media") { if (isMediaDownloaded) onSaveMedia(message) },
             ).mapNotNull { (id, description, action) ->
                 findViewById<Button>(id)?.apply {
                     contentDescription = description
@@ -405,7 +408,7 @@ class MediaViewerDialog(
 
         listOf(
             Triple(btnPrev, "Previous media (7)") { onStepAdjacent?.invoke(-1) ?: stepPicture(-1) },
-            Triple(btnSave, "Save media") { onSaveMedia(message) },
+            Triple(btnSave, "Save media") { if (isMediaDownloaded) onSaveMedia(message) },
             Triple(btnNext, "Next media (9)") { onStepAdjacent?.invoke(1) ?: stepPicture(1) },
             Triple(btnPlayPause, "Play or pause video") { toggleVideoPlayback() },
             Triple(btnRewind, "Rewind 5 seconds") { seekVideoBy(-5000) },
@@ -997,7 +1000,7 @@ class MediaViewerDialog(
         if (currentDownloadState.canRetry && message.mediaFileId > 0) {
             val fileId = message.mediaFileId
             softkeyManager?.update(
-                left = left.label,
+                left = left.retryLabel,
                 center = currentDownloadState.centerSoftkeyLabel ?: "Retry",
                 right = "Back",
                 onLeft = left.retryAction,
@@ -1050,7 +1053,7 @@ class MediaViewerDialog(
         if (currentDownloadState.canRetry && message.mediaFileId > 0) {
             val fileId = message.mediaFileId
             softkeyManager?.update(
-                left = left.label,
+                left = left.retryLabel,
                 center = currentDownloadState.centerSoftkeyLabel ?: "Retry",
                 right = "Back",
                 onLeft = left.retryAction,
@@ -1220,6 +1223,7 @@ class MediaViewerDialog(
 private data class MediaViewerLeftSoftkey(
     val label: String,
     val action: () -> Unit,
+    val retryLabel: String,
     val retryAction: (() -> Unit)?,
 )
 
@@ -1232,9 +1236,9 @@ private fun resolveMediaViewerLeftSoftkey(
 ): MediaViewerLeftSoftkey {
     val optionsAction = onOptions ?: if (!KeypadShortcutPolicy.isEnabled(context)) fallbackOptions else null
     return if (optionsAction != null) {
-        MediaViewerLeftSoftkey(label = "Actions", action = optionsAction, retryAction = optionsAction)
+        MediaViewerLeftSoftkey(label = "Actions", action = optionsAction, retryLabel = "Actions", retryAction = optionsAction)
     } else {
-        MediaViewerLeftSoftkey(label = defaultLabel, action = defaultAction, retryAction = null)
+        MediaViewerLeftSoftkey(label = defaultLabel, action = defaultAction, retryLabel = "", retryAction = null)
     }
 }
 

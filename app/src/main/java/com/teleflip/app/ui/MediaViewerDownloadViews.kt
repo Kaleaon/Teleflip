@@ -24,6 +24,14 @@ internal fun setMediaButtonsEnabled(
     val alpha = if (enabled) 1.0f else 0.5f
     buttons.forEach { button ->
         button.alpha = alpha
+        button.isEnabled = enabled
+        button.isFocusable = enabled
+        if (!enabled) {
+            button.isFocusableInTouchMode = false
+            if (button.hasFocus()) {
+                button.clearFocus()
+            }
+        }
     }
 }
 

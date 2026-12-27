@@ -294,13 +294,13 @@ class MediaViewerButtonFocus(
 
     private fun visibleRows(): List<List<Button>> =
         rows
-            .map { row -> row.filter { it.visibility == View.VISIBLE } }
+            .map { row -> row.filter { it.visibility == View.VISIBLE && it.isEnabled } }
             .filter { it.isNotEmpty() }
 
     fun focusedButton(): Button? {
         val focused = currentFocus() as? Button ?: return null
         val known = rows.any { row -> focused in row }
-        return if (known && focused.visibility == View.VISIBLE) focused else null
+        return if (known && focused.visibility == View.VISIBLE && focused.isEnabled) focused else null
     }
 
     /** Presses the highlighted button; false when none is highlighted. */
