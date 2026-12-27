@@ -2303,6 +2303,48 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testRepairedSchemeAuthorityNeedNotStartWithALetter() {
+        // The authority after a scheme typed without its slashes
+        // need not start with a letter or digit: empty
+        // credentials, an empty user with a password, a
+        // percent-encoded host, an underscore or hyphen-edge
+        // name, an empty first label and a symbol label are all
+        // authorities the loader loads after the scheme, exactly
+        // as after the proper slashes. Only a letter, digit or
+        // bracket was repaired, so these wrapped in https and
+        // loaded the scheme token as a host instead.
+        assertEquals("https://example.com/", BrowserUrl.normalize("https:@example.com/"))
+        assertEquals(
+            "https://:pass@example.com/",
+            BrowserUrl.normalize("https::pass@example.com/"),
+        )
+        assertEquals("https://example.com/", BrowserUrl.normalize("https:%65xample.com/"))
+        assertEquals("https://_myserver/", BrowserUrl.normalize("https:_myserver/"))
+        assertEquals("https://-example.com/", BrowserUrl.normalize("https:-example.com/"))
+        assertEquals("https://.example.com/", BrowserUrl.normalize("https:.example.com/"))
+        assertEquals("https://xn--n3h.de/", BrowserUrl.normalize("https:☃.de/"))
+        assertEquals("ftp://example.com/file", BrowserUrl.normalize("ftp:@example.com/file"))
+        assertEquals(
+            "ws://localhost:8000/chat",
+            BrowserUrl.normalize("ws:%6cocalhost:8000/chat"),
+        )
+        // No host after the scheme is still a search, however
+        // the empty authority is spelled.
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%3Fq%3D1",
+            BrowserUrl.normalize("https:?q=1"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%40%2F",
+            BrowserUrl.normalize("https:@/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%3A8080%2F",
+            BrowserUrl.normalize("https::8080/"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

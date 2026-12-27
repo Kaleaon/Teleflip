@@ -21,7 +21,12 @@ import java.text.Normalizer
  *   The other special schemes with an authority (`ftp`, `ws`,
  *   `wss`) repair the same way, as the loader repairs them;
  *   `file` does not — its grammar differs (an empty host, no
- *   port) and the browser policy blocks it outright
+ *   port) and the browser policy blocks it outright. The
+ *   authority after the scheme need not start with a letter:
+ *   empty credentials (`https:@example.com`), a percent-encoded
+ *   host, an underscore name or a symbol label repair exactly
+ *   as after the proper slashes, rather than wrapping in https
+ *   and loading the scheme token as a host
  * - `localhost:8000`, `[::1]:8000`, `myserver:8080` -> a URL, not a
  *   search: a host with a port is an address even without a dot in
  *   it (underscores included — router and NAS names carry them —
@@ -232,13 +237,18 @@ object BrowserUrl {
      * `https:example.com` with the slashes missing, single, tripled
      * or backslashed, rebuilt with the proper pair. Only the
      * special schemes with an authority (http/https, and ftp/ws/wss
-     * as the loader repairs them) and only when a host follows:
-     * a bare `https:` has nothing to load and stays a search.
+     * as the loader repairs them) and only when something
+     * follows: a bare `https:` has nothing to load and stays a
+     * search. What follows need not start with a letter — empty
+     * credentials, a percent-encoded host, an underscore name
+     * and a symbol label are authorities as after the proper
+     * slashes — because an authority with no host in it
+     * (`https:?q=1`, `https:@/`) has already searched above.
      */
     private fun repairSchemeSlashes(text: String): String? {
         val match = schemeSlashes.matchEntire(text) ?: return null
         val rest = match.groupValues[2]
-        if (rest.isEmpty() || !(rest[0].isLetterOrDigit() || rest[0] == '[')) return null
+        if (rest.isEmpty()) return null
         return "${match.groupValues[1]}://$rest"
     }
 
