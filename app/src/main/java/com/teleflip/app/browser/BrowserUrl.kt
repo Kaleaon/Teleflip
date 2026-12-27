@@ -41,6 +41,9 @@ import java.net.URLEncoder
  *   `0177.0.0.1`, hex `0x7f.0.0.1`, short `127.1`) is stored as
  *   the dotted quad it resolves to, and a loopback spelling
  *   typed bare earns http like `127.0.0.1` does
+ * - an IPv6 literal is stored in its one compressed form
+ *   (`[0:0:0:0:0:0:0:1]` is `[::1]`, an IPv4-mapped tail is hex
+ *   groups), and a loopback spelling typed bare earns http
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -129,7 +132,7 @@ object BrowserUrl {
                 hostPort.indexOf(':').let { if (it < 0) hostPort.length else it }
             }
         val typedHost = hostPort.substring(0, hostEnd).lowercase().removeSuffix(".")
-        val host = canonicalIpv4Host(typedHost) ?: typedHost
+        val host = canonicalHost(typedHost)
         val port = canonicalPort(scheme, hostPort.substring(hostEnd))
         return "$scheme://$userinfo$host$port${canonicalPath(suffix)}"
     }
@@ -183,10 +186,12 @@ object BrowserUrl {
 
     private fun isValidPort(port: String): Boolean = port.isEmpty() || port.toIntOrNull() in 1..65535
 
-    private fun isLoopbackIpv6(inside: String): Boolean =
-        inside == "::1" ||
-            inside == "0:0:0:0:0:0:0:1" ||
-            inside.lowercase().startsWith("::ffff:127.")
+    private fun isLoopbackIpv6(inside: String): Boolean {
+        val groups = parseIpv6Groups(inside.lowercase()) ?: return false
+        val mappedLoopback =
+            groups.take(5).all { it == 0 } && groups[5] == 0xFFFF && groups[6] shr 8 == 127
+        return groups.dropLast(1).all { it == 0 } && groups.last() == 1 || mappedLoopback
+    }
 
     private fun isLoopbackIpv4(text: String): Boolean {
         val host =
@@ -195,6 +200,9 @@ object BrowserUrl {
         return canonicalIpv4Host(host.lowercase())?.startsWith("127.") == true
     }
 }
+
+/** A host in its one stored form; a name is already canonical. */
+private fun canonicalHost(host: String): String = canonicalIpv4Host(host) ?: canonicalIpv6Host(host) ?: host
 
 /**
  * A numeric IPv4 host as the dotted quad the loader resolves it
@@ -228,6 +236,86 @@ private fun parseIpv4Part(part: String): Long? {
         part.startsWith("0x") -> part.drop(2).ifEmpty { "0" }.toLongOrNull(16)
         part.length > 1 && part.startsWith("0") -> part.toLongOrNull(8)
         else -> part.toLongOrNull(10)
+    }
+}
+
+/**
+ * A bracketed IPv6 literal in its one stored form, or null when
+ * the host is not a valid literal (left as typed for the loader
+ * to judge): leading zeros go, the longest run of two or more
+ * zero groups compresses to `::`, and an IPv4-mapped tail is
+ * written as the hex groups it names.
+ */
+private fun canonicalIpv6Host(host: String): String? {
+    if (!host.startsWith("[") || !host.endsWith("]")) return null
+    val groups = parseIpv6Groups(host.drop(1).dropLast(1)) ?: return null
+    var bestStart = -1
+    var bestLength = 0
+    var runStart = -1
+    for (i in groups.indices + groups.size) {
+        if (i < groups.size && groups[i] == 0) {
+            if (runStart < 0) runStart = i
+        } else {
+            if (runStart >= 0 && i - runStart > bestLength) {
+                bestStart = runStart
+                bestLength = i - runStart
+            }
+            runStart = -1
+        }
+    }
+    if (bestLength < 2) return groups.joinToString(":", "[", "]") { it.toString(16) }
+    val head = groups.take(bestStart).joinToString(":") { it.toString(16) }
+    val tail = groups.drop(bestStart + bestLength).joinToString(":") { it.toString(16) }
+    return "[$head::$tail]"
+}
+
+/** The eight groups of an IPv6 literal, or null when invalid. */
+private fun parseIpv6Groups(inside: String): List<Int>? {
+    val compress = inside.indexOf("::")
+    if (compress >= 0 && inside.indexOf("::", compress + 1) >= 0) return null
+    val headText = if (compress >= 0) inside.substring(0, compress) else inside
+    val tailText = if (compress >= 0) inside.substring(compress + 2) else null
+    val head = parseIpv6Side(headText, tailText == null) ?: return null
+    if (tailText == null) return head.takeIf { it.size == 8 }
+    val tail = parseIpv6Side(tailText, true) ?: return null
+    // `::` stands for at least one group of zeros.
+    if (head.size + tail.size > 7) return null
+    return head + List(8 - head.size - tail.size) { 0 } + tail
+}
+
+/**
+ * One side of an IPv6 literal as groups. An embedded dotted quad
+ * counts as the last two groups and is only allowed where the
+ * literal ends.
+ */
+private fun parseIpv6Side(
+    text: String,
+    endsLiteral: Boolean,
+): List<Int>? {
+    if (text.isEmpty()) return emptyList()
+    val tokens = text.split(':')
+    val groups = mutableListOf<Int>()
+    for ((index, token) in tokens.withIndex()) {
+        if ('.' in token) {
+            if (!endsLiteral || index != tokens.lastIndex) return null
+            val quad = parseDottedQuad(token) ?: return null
+            groups += (quad[0] shl 8) or quad[1]
+            groups += (quad[2] shl 8) or quad[3]
+        } else {
+            if (token.length !in 1..4 || token.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
+            groups += token.toInt(16)
+        }
+    }
+    return groups
+}
+
+private fun parseDottedQuad(text: String): List<Int>? {
+    val parts = text.split('.')
+    if (parts.size != 4) return null
+    return parts.map { part ->
+        if (part.isEmpty() || part.any { !it.isDigit() }) return null
+        if (part.length > 1 && part.startsWith("0")) return null
+        part.toIntOrNull()?.takeIf { it <= 255 } ?: return null
     }
 }
 

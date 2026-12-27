@@ -284,6 +284,33 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testIpv6SpellingsAreCanonicalised() {
+        // The loader resolves every spelling of one address to the
+        // same host, so the stored form must too — and a loopback
+        // spelling earns http however it is written.
+        assertEquals("http://[::1]:8000", BrowserUrl.normalize("[0:0:0:0:0:0:0:1]:8000"))
+        assertEquals("http://[::1]", BrowserUrl.normalize("[0000::0001]"))
+        assertEquals("http://[::ffff:7f00:1]:8000", BrowserUrl.normalize("[::ffff:127.0.0.1]:8000"))
+        assertEquals("http://[::ffff:7f00:1]", BrowserUrl.normalize("[0:0:0:0:0:ffff:7f00:0001]"))
+        assertEquals(
+            "https://[2001:db8::1]/page",
+            BrowserUrl.normalize("[2001:0db8:0000:0000:0000:0000:0000:0001]/page"),
+        )
+        assertEquals(
+            "https://[2001:db8:0:1:1:1:1:1]",
+            BrowserUrl.normalize("https://[2001:db8:0:1:1:1:1:1]"),
+        )
+        // A single zero group is not compressed, and an invalid
+        // literal is left as typed for the loader to judge.
+        assertEquals(
+            "https://[2001:db8:1:1:1:1:1:1]",
+            BrowserUrl.normalize("https://[2001:0db8:0001:1:1:1:1:1]"),
+        )
+        assertEquals("https://[12345::1]", BrowserUrl.normalize("https://[12345::1]"))
+        assertEquals("https://[1:2:3:4:5:6:7:8:9]", BrowserUrl.normalize("https://[1:2:3:4:5:6:7:8:9]"))
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
