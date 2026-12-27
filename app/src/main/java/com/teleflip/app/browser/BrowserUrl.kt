@@ -17,7 +17,11 @@ import java.text.Normalizer
  * - a scheme typed without its proper slashes (`https:example.com`,
  *   `https:/example.com`, `https:///example.com`, backslash forms)
  *   is repaired to `https://example.com` — on a keypad the slashes
- *   are the easy part to fumble, and the scheme already says intent
+ *   are the easy part to fumble, and the scheme already says intent.
+ *   The other special schemes with an authority (`ftp`, `ws`,
+ *   `wss`) repair the same way, as the loader repairs them;
+ *   `file` does not — its grammar differs (an empty host, no
+ *   port) and the browser policy blocks it outright
  * - `localhost:8000`, `[::1]:8000`, `myserver:8080` -> a URL, not a
  *   search: a host with a port is an address even without a dot in
  *   it (underscores included — router and NAS names carry them —
@@ -48,9 +52,10 @@ import java.text.Normalizer
  *   (percent-encoded in the path, a refused host character
  *   on the host), never the clean address
  * - a trailing root dot on the host (`example.com.`) and the
- *   scheme's own default port (`:443` on https, `:80` on http)
- *   are dropped, an empty port colon and leading-zero ports are
- *   canonicalised — same page, one stored form, so history and
+ *   scheme's own default port (`:443` on https/wss, `:80` on
+ *   http/ws, `:21` on ftp) are dropped, an empty port colon
+ *   and leading-zero ports are canonicalised — same page, one
+ *   stored form, so history and
  *   bookmarks do not duplicate it; the other scheme's port is a
  *   different origin and stays
  * - a backslash where the path slash belongs is a path separator
@@ -195,7 +200,8 @@ object BrowserUrl {
     private val ipv6Literal = Regex("""^\[([0-9A-Fa-f:.]+)](?::([0-9]+))?([/?#\\].*)?$""")
     private val localhost =
         Regex("""^localhost\.?(?::([0-9]+))?([/?#\\].*)?$""", RegexOption.IGNORE_CASE)
-    private val schemeSlashes = Regex("""^(https?):[/\\]*(.*)$""", RegexOption.IGNORE_CASE)
+    private val schemeSlashes =
+        Regex("""^(https?|ftp|wss?):[/\\]*(.*)$""", RegexOption.IGNORE_CASE)
 
     fun normalize(
         raw: String,
@@ -224,8 +230,9 @@ object BrowserUrl {
 
     /**
      * `https:example.com` with the slashes missing, single, tripled
-     * or backslashed, rebuilt with the proper pair. Only http/https
-     * (the schemes the browser loads) and only when a host follows:
+     * or backslashed, rebuilt with the proper pair. Only the
+     * special schemes with an authority (http/https, and ftp/ws/wss
+     * as the loader repairs them) and only when a host follows:
      * a bare `https:` has nothing to load and stays a search.
      */
     private fun repairSchemeSlashes(text: String): String? {
@@ -326,7 +333,12 @@ object BrowserUrl {
         if (digits.isEmpty()) return ""
         val value = digits.toIntOrNull() ?: return portPart
         val isDefault =
-            (scheme == "https" && value == 443) || (scheme == "http" && value == 80)
+            when (scheme) {
+                "https", "wss" -> value == 443
+                "http", "ws" -> value == 80
+                "ftp" -> value == 21
+                else -> false
+            }
         return if (isDefault) "" else ":$value"
     }
 
@@ -917,11 +929,12 @@ private fun hasUnloadablePort(portPart: String): Boolean {
         (digits.toIntOrNull() ?: 0) > 65535
 }
 
-private val schemeRepairPrefix = Regex("""^(https?):[/\\]*""", RegexOption.IGNORE_CASE)
+private val schemeRepairPrefix =
+    Regex("""^(https?|ftp|wss?):[/\\]*""", RegexOption.IGNORE_CASE)
 
 /** Length of the scheme or scheme-relative marker, if any. */
 private fun addressPrefixLength(text: String): Int {
-    // The http/https marker first: its slashes may be
+    // The special-scheme marker first: its slashes may be
     // missing, single, tripled or backslashed, and the
     // authority starts after however many were typed.
     schemeRepairPrefix.find(text)?.let { return it.value.length }

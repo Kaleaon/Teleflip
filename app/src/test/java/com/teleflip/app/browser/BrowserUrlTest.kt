@@ -2247,6 +2247,62 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testOtherSpecialSchemesRepairSlashesAndDropDefaultPort() {
+        // ftp, ws and wss are special schemes with an authority,
+        // like http and https: the loader repairs their missing,
+        // single, tripled or backslashed slashes the same way,
+        // and an explicit scheme is intent even for a dotless
+        // host. Only http/https were repaired, so ftp:example.com
+        // searched and ftp:/example.com loaded the scheme token
+        // as a host under https — the wrong page entirely.
+        assertEquals("ftp://example.com/file", BrowserUrl.normalize("ftp:example.com/file"))
+        assertEquals("ftp://example.com/file", BrowserUrl.normalize("ftp:/example.com/file"))
+        assertEquals("ftp://example.com/file", BrowserUrl.normalize("ftp:///example.com/file"))
+        assertEquals(
+            "ftp://example.com/file",
+            BrowserUrl.normalize("ftp:\\\\example.com\\file"),
+        )
+        assertEquals("ws://example.com/chat", BrowserUrl.normalize("ws:example.com/chat"))
+        assertEquals("wss://example.com/chat", BrowserUrl.normalize("wss:/example.com/chat"))
+        assertEquals(
+            "ftp://example.com/File",
+            BrowserUrl.normalize("FTP:EXAMPLE.COM/File"),
+        )
+        assertEquals("ftp://myserver/file", BrowserUrl.normalize("ftp:myserver/file"))
+        assertEquals("ws://myserver:8080/chat", BrowserUrl.normalize("ws:myserver:8080/chat"))
+        // No host after the scheme: still a search, not a broken load.
+        assertEquals(
+            "https://duckduckgo.com/?q=ftp%3A",
+            BrowserUrl.normalize("ftp:"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=ws%3A",
+            BrowserUrl.normalize("ws:"),
+        )
+        // An unloadable authority under a repaired scheme is a
+        // search, exactly as under https.
+        assertEquals(
+            "https://duckduckgo.com/?q=ftp%3Aexample.com%3A99999%2Ffile",
+            BrowserUrl.normalize("ftp:example.com:99999/file"),
+        )
+        // Each special scheme's own default port is no port, so
+        // the spelling with it does not duplicate the page in
+        // history or bookmarks; another scheme's port stays.
+        assertEquals("ftp://example.com/file", BrowserUrl.normalize("ftp://example.com:21/file"))
+        assertEquals("ftp://example.com/file", BrowserUrl.normalize("ftp://example.com:0021/file"))
+        assertEquals("ws://example.com/chat", BrowserUrl.normalize("ws://example.com:80/chat"))
+        assertEquals("wss://example.com/chat", BrowserUrl.normalize("wss://example.com:0443/chat"))
+        assertEquals("ws://localhost/chat", BrowserUrl.normalize("ws://localhost:80/chat"))
+        assertEquals(
+            "ftp://user@example.com/file",
+            BrowserUrl.normalize("ftp://user@example.com:21/file"),
+        )
+        assertEquals("ftp://example.com:80/file", BrowserUrl.normalize("ftp://example.com:80/file"))
+        assertEquals("ws://example.com:443/chat", BrowserUrl.normalize("ws://example.com:443/chat"))
+        assertEquals("wss://example.com:80/chat", BrowserUrl.normalize("wss://example.com:80/chat"))
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
