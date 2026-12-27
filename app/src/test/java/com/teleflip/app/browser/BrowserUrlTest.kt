@@ -112,6 +112,40 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testSchemeAndHostAreLowercasedPathCaseKept() {
+        assertEquals(
+            "https://example.com/Some/Page?Q=AbC#Frag",
+            BrowserUrl.normalize("HTTPS://EXAMPLE.COM/Some/Page?Q=AbC#Frag"),
+        )
+        assertEquals(
+            "https://example.com/Some/Page",
+            BrowserUrl.normalize("Example.COM/Some/Page"),
+        )
+        assertEquals(
+            "https://User:Pass@example.com:8443/Path",
+            BrowserUrl.normalize("https://User:Pass@EXAMPLE.com:8443/Path"),
+        )
+        assertEquals("http://localhost:8000", BrowserUrl.normalize("LOCALHOST:8000"))
+        assertEquals(
+            "https://[2001:db8::1]/page",
+            BrowserUrl.normalize("[2001:DB8::1]/page"),
+        )
+    }
+
+    @Test
+    fun testPastedTabAndNewlineWrappingIsJoined() {
+        assertEquals(
+            "https://example.com/path",
+            BrowserUrl.normalize("https://exam\tple.com/pa\nth"),
+        )
+        assertEquals("https://example.com", BrowserUrl.normalize("example.\r\ncom"))
+        assertEquals(
+            "https://duckduckgo.com/?q=hello+world",
+            BrowserUrl.normalize("hello\tworld"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

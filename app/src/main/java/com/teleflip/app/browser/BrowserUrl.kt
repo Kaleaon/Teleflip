@@ -13,6 +13,12 @@ import java.net.URLEncoder
  *   it, and loopback spellings get http (a local dev server rarely
  *   speaks https)
  * - bare search text (spaces, or no dot) -> a search URL
+ * - scheme and host are lowercased (they are case-insensitive, and
+ *   history/bookmark identity compares the normalised form, so
+ *   `HTTPS://EXAMPLE.COM` must not duplicate `https://example.com`);
+ *   userinfo, path, query and fragment keep their case
+ * - tabs/newlines from a pasted, line-wrapped address are joined
+ *   back up; between search words they act as the space they are
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -24,21 +30,68 @@ object BrowserUrl {
         raw: String,
         engine: BrowserSearchEngine = BrowserSearchEngine.DEFAULT,
     ): String? {
-        val text = raw.trim()
-        if (text.isEmpty()) return null
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val text = joinPastedWrapping(trimmed)
         if (text.contains(' ')) return search(text, engine)
-        if (text.contains("://")) return text
+        if (text.contains("://")) return canonicalSchemeAndHost(text)
         if (text.startsWith("//")) {
             val inner = text.drop(2)
             return if ('.' in inner || bareHostScheme(inner) != null) {
-                "https:$text"
+                canonicalSchemeAndHost("https:$text")
             } else {
                 search(text, engine)
             }
         }
-        bareHostScheme(text)?.let { return "$it://$text" }
+        bareHostScheme(text)?.let { return canonicalSchemeAndHost("$it://$text") }
         if (!text.contains('.')) return search(text, engine)
-        return if (isLoopbackIpv4(text)) "http://$text" else "https://$text"
+        val scheme = if (isLoopbackIpv4(text)) "http" else "https"
+        return canonicalSchemeAndHost("$scheme://$text")
+    }
+
+    /**
+     * A pasted address can arrive line-wrapped: tabs/newlines inside
+     * it are wrapping, not content, so they join back up. Between
+     * search words the same characters are just whitespace, so when
+     * joining would merge a search into one word they become spaces.
+     */
+    private fun joinPastedWrapping(text: String): String {
+        if (text.none { it == '\t' || it == '\n' || it == '\r' }) return text
+        val joined = text.filterNot { it == '\t' || it == '\n' || it == '\r' }
+        val addressLike =
+            joined.contains("://") ||
+                joined.startsWith("//") ||
+                '.' in joined ||
+                bareHostScheme(joined) != null
+        return if (addressLike && ' ' !in joined) {
+            joined
+        } else {
+            text.replace(Regex("[\\t\\r\\n]+"), " ")
+        }
+    }
+
+    /** Lowercase the scheme and host of a `scheme://` URL, nothing else. */
+    private fun canonicalSchemeAndHost(url: String): String {
+        val schemeEnd = url.indexOf("://")
+        if (schemeEnd < 0) return url
+        val scheme = url.substring(0, schemeEnd).lowercase()
+        val rest = url.substring(schemeEnd + 3)
+        val authorityEnd =
+            rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
+                .let { if (it < 0) rest.length else it }
+        val authority = rest.substring(0, authorityEnd)
+        val suffix = rest.substring(authorityEnd)
+        val userinfoEnd = authority.lastIndexOf('@')
+        val userinfo = if (userinfoEnd >= 0) authority.substring(0, userinfoEnd + 1) else ""
+        val hostPort = authority.substring(userinfo.length)
+        val hostEnd =
+            if (hostPort.startsWith("[")) {
+                hostPort.indexOf(']').let { if (it < 0) hostPort.length else it + 1 }
+            } else {
+                hostPort.indexOf(':').let { if (it < 0) hostPort.length else it }
+            }
+        val host = hostPort.substring(0, hostEnd).lowercase()
+        return "$scheme://$userinfo$host${hostPort.substring(hostEnd)}$suffix"
     }
 
     private fun search(
