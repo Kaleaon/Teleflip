@@ -174,6 +174,36 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testSchemeSeparatorInPathOrQueryIsContentNotAScheme() {
+        // A bare host whose path or query carries a URL of its own
+        // still needs its scheme: the `://` in the content is not
+        // one, and what precedes it is not a scheme either.
+        assertEquals(
+            "https://example.com/?next=https://other.com",
+            BrowserUrl.normalize("example.com/?next=https://other.com"),
+        )
+        assertEquals(
+            "https://example.com/Path?Next=HTTPS://OTHER.COM",
+            BrowserUrl.normalize("EXAMPLE.COM/Path?Next=HTTPS://OTHER.COM"),
+        )
+        assertEquals(
+            "http://localhost:8000/redirect?to=https://other.com",
+            BrowserUrl.normalize("localhost:8000/redirect?to=https://other.com"),
+        )
+        // An encoded loopback host is still judged as the host it
+        // decodes to, URL-in-query notwithstanding.
+        assertEquals(
+            "http://localhost:8000/?next=https://other.com",
+            BrowserUrl.normalize("%6cocalhost:8000/?next=https://other.com"),
+        )
+        // A real scheme in scheme position still stands as typed.
+        assertEquals(
+            "ftp://example.com/file",
+            BrowserUrl.normalize("ftp://example.com/file"),
+        )
+    }
+
+    @Test
     fun testTrailingDotAndDefaultPortAreCanonicalised() {
         // Same page, one stored form: history/bookmark identity
         // compares the normalised URL.

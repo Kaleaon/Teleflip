@@ -99,6 +99,11 @@ import java.text.Normalizer
  *   keeps the backtick; controls and DEL encode in all three,
  *   and characters outside a component's set (pipe everywhere,
  *   brackets/semicolon/equals/apostrophe in a path) stay typed
+ * - a `://` in the path or query (`example.com/?next=https://…`)
+ *   is content, not a scheme: only a valid scheme in scheme
+ *   position counts as one, so a bare host carrying a URL of
+ *   its own still gains its scheme (and an encoded loopback
+ *   host still earns http) instead of loading scheme-less
  * - an empty query or fragment is no query or fragment: a bare
  *   trailing `?`, `#` or `?#` drops (`example.com/page?#` is
  *   `example.com/page`), each marker on its own, so the same
@@ -123,7 +128,7 @@ object BrowserUrl {
         if (joined.contains(' ')) return search(joined, engine)
         val text = decodeBareHost(joined)
         repairSchemeSlashes(text)?.let { return canonicalSchemeAndHost(it) }
-        if (text.contains("://")) return canonicalSchemeAndHost(text)
+        if (hasSchemePrefix(text)) return canonicalSchemeAndHost(text)
         schemeRelative(text, engine)?.let { return it }
         bareHostScheme(text)?.let { return canonicalSchemeAndHost("$it://$text") }
         if (text.none { it in LABEL_SEPARATORS }) return search(text, engine)
@@ -292,6 +297,19 @@ object BrowserUrl {
 
 private fun isValidPort(port: String): Boolean = port.isEmpty() || port.toIntOrNull() in 1..65535
 
+private val schemePrefix = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*$""")
+
+/**
+ * A real scheme in scheme position: a valid scheme token before
+ * the first `://`. A `://` later in the text — in a path or a
+ * query carrying a URL of its own — is content, and what
+ * precedes it (`example.com/?next=https`) is not a scheme.
+ */
+private fun hasSchemePrefix(text: String): Boolean {
+    val separator = text.indexOf("://")
+    return separator > 0 && schemePrefix.matches(text.substring(0, separator))
+}
+
 /**
  * A percent-encoded host typed bare or scheme-relative,
  * decoded before the address is judged, so `%6cocalhost:8000`
@@ -302,7 +320,7 @@ private fun isValidPort(port: String): Boolean = port.isEmpty() || port.toIntOrN
  * `scheme://` address is canonicalSchemeAndHost's to judge.
  */
 private fun decodeBareHost(text: String): String {
-    if ("://" in text) return text
+    if (hasSchemePrefix(text)) return text
     val slashes = leadingSlashCount(text)
     val rest = text.substring(slashes)
     val segmentEnd =
