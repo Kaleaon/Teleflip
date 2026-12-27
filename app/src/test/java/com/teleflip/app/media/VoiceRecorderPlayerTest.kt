@@ -979,6 +979,8 @@ class VoiceRecorderPlayerTest {
 
             deliveryOptions.first { it.title.contains("Send Silently") }.action()
             ShadowLooper.idleMainLooper()
+            deliveryDialog.findViewById<TextView>(R.id.tv_softkey_left)?.performClick()
+            ShadowLooper.idleMainLooper()
 
             val silentCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
             verify(mockClient, atLeastOnce()).send(silentCaptor.capture(), Mockito.any())

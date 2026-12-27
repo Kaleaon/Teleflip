@@ -187,8 +187,9 @@ class SettingsRenderFlow(
         @SuppressLint("MissingInflatedId")
         val doSave = {
             actionsA.commitActiveInputEngines()
-            val etId = view.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
-            val etHash = view.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
+            val devContainer = view.findViewById<View>(SettingsCategory.DEVELOPER_API.containerId)
+            val etId = devContainer?.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
+            val etHash = devContainer?.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
             val idStr = etId?.text?.toString()?.trim().orEmpty()
             val hashStr = etHash?.text?.toString()?.trim().orEmpty()
             if (idStr.isNotEmpty() && hashStr.isNotEmpty()) {
@@ -737,13 +738,6 @@ class SettingsRenderFlow(
         activity.recreate()
     }
 
-    private fun keypadTimeoutLabel(timeoutMs: Long): String =
-        when (timeoutMs) {
-            TIMEOUT_FAST_MS -> "300 ms (Fast)"
-            TIMEOUT_SLOW_MS -> "900 ms (Slow)"
-            else -> "500 ms (Normal)"
-        }
-
     private fun showKeypadTimeoutDialog(
         btnKeypadTimeout: Button,
         binding: SettingsBinding,
@@ -778,17 +772,25 @@ class SettingsRenderFlow(
     companion object {
         internal const val EXTRA_REOPEN_SETTINGS_CATEGORY: String = "com.teleflip.app.extra.REOPEN_SETTINGS_CATEGORY"
         internal const val EXTRA_REOPEN_SETTINGS_FOCUS_ID: String = "com.teleflip.app.extra.REOPEN_SETTINGS_FOCUS_ID"
-        private const val TIMEOUT_FAST_MS = 300L
-        private const val TIMEOUT_NORMAL_MS = 500L
-        private const val TIMEOUT_SLOW_MS = 900L
-        private val KEYPAD_TIMEOUT_OPTIONS =
-            listOf(
-                TIMEOUT_FAST_MS to "300 ms (Fast)",
-                TIMEOUT_NORMAL_MS to "500 ms (Normal)",
-                TIMEOUT_SLOW_MS to "900 ms (Slow)",
-            )
     }
 }
+
+private const val TIMEOUT_FAST_MS = 300L
+private const val TIMEOUT_NORMAL_MS = 500L
+private const val TIMEOUT_SLOW_MS = 900L
+private val KEYPAD_TIMEOUT_OPTIONS =
+    listOf(
+        TIMEOUT_FAST_MS to "300 ms (Fast)",
+        TIMEOUT_NORMAL_MS to "500 ms (Normal)",
+        TIMEOUT_SLOW_MS to "900 ms (Slow)",
+    )
+
+private fun keypadTimeoutLabel(timeoutMs: Long): String =
+    when (timeoutMs) {
+        TIMEOUT_FAST_MS -> "300 ms (Fast)"
+        TIMEOUT_SLOW_MS -> "900 ms (Slow)"
+        else -> "500 ms (Normal)"
+    }
 
 private fun bindMcpControlButton(
     activity: AppCompatActivity,
