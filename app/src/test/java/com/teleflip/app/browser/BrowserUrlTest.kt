@@ -492,6 +492,38 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testDotlessUnicodeHostWithPortLoads() {
+        // A named host with a port is an address even without a
+        // dot, and that does not stop at ASCII: an intranet name
+        // in the user's own script loads (stored as its A-label)
+        // instead of searching, exactly as its dotted spelling
+        // already did.
+        assertEquals(
+            "https://xn--mnchen-3ya:8080",
+            BrowserUrl.normalize("münchen:8080"),
+        )
+        assertEquals(
+            "https://xn--bcher-kva:9000/page",
+            BrowserUrl.normalize("//bücher:9000/page"),
+        )
+        // A decomposed accent is the same name, composed.
+        assertEquals(
+            "https://xn--caf-dma:8080",
+            BrowserUrl.normalize("cafe\u0301:8080"),
+        )
+        // Without a port a dotless unicode word is still a
+        // search, and an out-of-range port stays one too.
+        assertEquals(
+            "https://duckduckgo.com/?q=m%C3%BCnchen",
+            BrowserUrl.normalize("münchen"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=m%C3%BCnchen%3A99999",
+            BrowserUrl.normalize("münchen:99999"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
