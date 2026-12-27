@@ -14,8 +14,8 @@
         android:layout_marginBottom="10dp"
         android:nextFocusUp="@id/liv_api_id"
         android:nextFocusDown="@id/liv_api_hash"
-        app:inputLabel="Telegram API ID:"
-        app:inputHint="e.g. 21724"
+        app:inputLabel="@string/layout_view_settings_telegram_api_id"
+        app:inputHint="@string/layout_view_settings_e_g_21724"
         app:inputType="number"
         app:inputSingleLine="true" />
 
@@ -27,8 +27,8 @@
         android:layout_marginBottom="12dp"
         android:nextFocusUp="@id/liv_api_id"
         android:nextFocusDown="@id/btn_save_config"
-        app:inputLabel="Telegram API Hash:"
-        app:inputHint="e.g. 3e0cb5da..."
+        app:inputLabel="@string/layout_view_settings_telegram_api_hash"
+        app:inputHint="@string/layout_view_settings_e_g_3e0cb5da"
         app:inputType="text"
         app:inputSingleLine="true" />
 
@@ -38,7 +38,7 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Save &amp; Reconnect"
+        android:text="@string/layout_view_settings_save_reconnect"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="14sp"
         android:textStyle="bold"
@@ -54,7 +54,7 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🎤 Speech Server: Not set up"
+        android:text="@string/layout_view_settings_speech_server_not_set_up"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
@@ -69,7 +69,7 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🕹 MCP Controls: Off"
+        android:text="@string/layout_view_settings_mcp_controls_off"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"

@@ -1,0 +1,655 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AttachMenuDialogs.kt -->
+    <string name="menu_attach_menu_dialogs_chat_admin">Chat &amp; Admin...</string>
+    <string name="menu_attach_menu_dialogs_download_to_sd_card_storage">💾 Download to SD Card / Storage...</string>
+    <string name="menu_attach_menu_dialogs_quick_export_json_html">📥 Quick Export (JSON / HTML)</string>
+    <string name="menu_attach_menu_dialogs_reconnect">🔄 Reconnect</string>
+    <string name="menu_attach_menu_dialogs_proxy_settings">🌐 Proxy Settings</string>
+    <string name="menu_attach_menu_dialogs_paste">📋 Paste</string>
+    <string name="menu_attach_menu_dialogs_quick_replies">Quick Replies</string>
+    <string name="menu_attach_menu_dialogs_call_contact">📞 Call Contact</string>
+    <string name="menu_attach_menu_dialogs_record_voice_message_push_to">🎤 Record Voice Message (Push-to-Talk)</string>
+    <string name="menu_attach_menu_dialogs_record_video_note_round">⭕ Record Video Note (Round)</string>
+    <string name="menu_attach_menu_dialogs_speech_to_text_dictate_into">🎤 Speech-to-Text (Dictate into Message)</string>
+    <string name="menu_attach_menu_dialogs_send_photo_image">📷 Send Photo / Image</string>
+    <string name="menu_attach_menu_dialogs_send_video_or_gif">📹 Send Video or GIF</string>
+    <string name="menu_attach_menu_dialogs_send_file_document">📎 Send File / Document</string>
+    <string name="menu_attach_menu_dialogs_send_photo_album_2_10">Send photo album (2–10 photos)</string>
+    <string name="menu_attach_menu_dialogs_share_a_contact">Share a contact</string>
+    <string name="menu_attach_menu_dialogs_insert_formatting">Insert formatting</string>
+    <string name="menu_attach_menu_dialogs_create_telegram_poll">📊 Create Telegram Poll</string>
+    <string name="menu_attach_menu_dialogs_create_checklist">☑️ Create Checklist</string>
+    <string name="menu_attach_menu_dialogs_send_dice_game">🎲 Send Dice / Game...</string>
+    <string name="menu_attach_menu_dialogs_send_current_gps_location">📍 Send Current GPS Location</string>
+    <string name="menu_attach_menu_dialogs_send_gif">🎞️ Send GIF</string>
+    <string name="menu_attach_menu_dialogs_send_sticker">🎨 Send Sticker</string>
+    <string name="menu_attach_menu_dialogs_bot_commands">🤖 Bot Commands</string>
+    <string name="menu_attach_menu_dialogs_open_mini_app">🌐 Open Mini App</string>
+    <string name="menu_attach_menu_dialogs_mention_member">\@ Mention Member</string>
+    <string name="menu_attach_menu_dialogs_forum_topics_threads">🧵 Forum Topics / Threads</string>
+    <string name="menu_attach_menu_dialogs_group_members_admins">👥 Group Members &amp; Admins</string>
+    <string name="menu_attach_menu_dialogs_recent_actions">📋 Recent Actions</string>
+    <string name="menu_attach_menu_dialogs_auto_delete_timer">⏱️ Auto-Delete Timer</string>
+    <string name="menu_attach_menu_dialogs_view_profile_details">👤 View Profile / Details</string>
+    <string name="menu_attach_menu_dialogs_send_options_silent_schedule">📤 Send Options (Silent / Schedule)</string>
+    <string name="menu_attach_menu_dialogs_search_in_this_chat">🔍 Search in This Chat</string>
+    <string name="menu_attach_menu_dialogs_jump_to_date">📅 Jump to Date...</string>
+    <string name="menu_attach_menu_dialogs_shared_media">🗂️ Shared Media...</string>
+    <string name="menu_attach_menu_dialogs_import_history_from_cloud">📥 Import History from Cloud</string>
+    <string name="menu_attach_menu_dialogs_export_chat_history">💾 Export Chat History...</string>
+    <string name="menu_attach_menu_dialogs_select_forward_delete_messages">Select / forward / delete messages</string>
+    <string name="menu_attach_menu_dialogs_scheduled_messages">Scheduled messages</string>
+    <string name="menu_attach_menu_dialogs_join_group_channel">Join group / channel</string>
+    <string name="menu_attach_menu_dialogs_clear_chat_history">🗑️ Clear Chat History</string>
+    <string name="menu_attach_menu_dialogs_saved_messages_hub_topics">🔖 Saved Messages Hub / Topics</string>
+    <string name="menu_attach_menu_dialogs_filter_saved_messages_by_tag">🏷 Filter Saved Messages by Tag</string>
+
+    <!-- AutoDownloadSettingsDialogs.kt -->
+    <string name="menu_auto_download_settings_dialogs_wi_fi">📶 Wi-Fi — %1$s</string>
+    <string name="menu_auto_download_settings_dialogs_mobile_data">📱 Mobile Data — %1$s</string>
+    <string name="menu_auto_download_settings_dialogs_roaming">🌐 Roaming — %1$s</string>
+    <string name="menu_auto_download_settings_dialogs_reset_to_defaults">🔄 Reset to Defaults</string>
+    <string name="menu_auto_download_settings_dialogs_option">%1$s%2$s — %3$s</string>
+    <string name="menu_auto_download_settings_dialogs_apply_quick_preset_off_low">Apply Quick Preset (Off / Low / Med / High)</string>
+    <string name="menu_auto_download_settings_dialogs_switch_network_wi_fi_mobile">Switch Network (Wi-Fi • Mobile • Roaming)</string>
+    <string name="menu_auto_download_settings_dialogs_option_2">%1$s%2$s</string>
+
+    <!-- BoostDialogs.kt -->
+    <string name="menu_boost_dialogs_close">Close</string>
+    <string name="menu_boost_dialogs_boost_this_chat">🚀 Boost this chat</string>
+    <string name="menu_boost_dialogs_copy_boost_link">📋 Copy boost link</string>
+    <string name="menu_boost_dialogs_open">💎 Open @%1$s</string>
+    <string name="menu_boost_dialogs_launch_giveaway">✅ Launch giveaway</string>
+    <string name="menu_boost_dialogs_cancel">✖ Cancel</string>
+
+    <!-- BotButtonMenus.kt -->
+    <string name="menu_bot_button_menus_share_of_up_to">✅ Share %1$s of up to %2$s</string>
+    <string name="menu_bot_button_menus_option">%1$s %2$s</string>
+
+    <!-- CallsScreen.kt -->
+    <string name="menu_calls_screen_refresh_calls">🔄 Refresh Calls</string>
+    <string name="menu_calls_screen_telegram_call">📱 Telegram Call</string>
+    <string name="menu_calls_screen_open_chat">💬 Open Chat</string>
+    <string name="menu_calls_screen_view_profile">👤 View Profile</string>
+
+    <!-- ChatActionBannerFlow.kt -->
+    <string name="menu_chat_action_banner_flow_report_spam">🚩 Report spam</string>
+    <string name="menu_chat_action_banner_flow_block_user">🚫 Block user</string>
+    <string name="menu_chat_action_banner_flow_unarchive_chat">📤 Unarchive chat</string>
+    <string name="menu_chat_action_banner_flow_cancel">Cancel</string>
+
+    <!-- ChatEventLogDialogs.kt -->
+    <string name="menu_chat_event_log_dialogs_no_matching_events_in_the">No matching events in the last 48 hours</string>
+    <string name="menu_chat_event_log_dialogs_load_older_events">Load Older Events...</string>
+    <string name="menu_chat_event_log_dialogs_apply_filters">✅ Apply Filters</string>
+    <string name="menu_chat_event_log_dialogs_all_admins">%1$sAll Admins</string>
+    <string name="menu_chat_event_log_dialogs_option">%1$s%2$s (%3$s)</string>
+    <string name="menu_chat_event_log_dialogs_back_to_recent_actions">Back to Recent Actions</string>
+
+    <!-- ChatFolderAppearanceDialogs.kt -->
+    <string name="menu_chat_folder_appearance_dialogs_all_folder_chats">📁 All Folder Chats</string>
+    <string name="menu_chat_folder_appearance_dialogs_option">%1$s📁 %2$s</string>
+    <string name="menu_chat_folder_appearance_dialogs_create_new_folder">➕ Create New Folder...</string>
+    <string name="menu_chat_folder_appearance_dialogs_manage_folders">⚙️ Manage Folders...</string>
+    <string name="menu_chat_folder_appearance_dialogs_no_wallpaper_palette_colour">🚫 No wallpaper (palette colour)</string>
+    <string name="menu_chat_folder_appearance_dialogs_no_theme">🚫 No theme (%1$s)</string>
+
+    <!-- ChatHistoryDialogs.kt -->
+    <string name="menu_chat_history_dialogs_option">📅 %1$s</string>
+    <string name="menu_chat_history_dialogs_enter_date_yyyymmdd">⌨️ Enter date (YYYYMMDD)...</string>
+
+    <!-- ChatListOptionsDialogs.kt -->
+    <string name="menu_chat_list_options_dialogs_new_chat_group_channel">➕ New Chat / Group / Channel</string>
+    <string name="menu_chat_list_options_dialogs_search_chats_contacts_messages">🔍 Search (Chats, Contacts, Messages) (shortcut: *)</string>
+    <string name="menu_chat_list_options_dialogs_this_chat">💬 This Chat: %1$s ▸</string>
+    <string name="menu_chat_list_options_dialogs_saved_messages">⭐ Saved Messages</string>
+    <string name="menu_chat_list_options_dialogs_telegram_contacts">👥 Telegram Contacts</string>
+    <string name="menu_chat_list_options_dialogs_settings_shortcut_0">⚙️ Settings (shortcut: 0)</string>
+    <string name="menu_chat_list_options_dialogs_more_tools">⋯ More Tools ▸</string>
+    <string name="menu_chat_list_options_dialogs_chat_details">ℹ️ Chat Details</string>
+    <string name="menu_chat_list_options_dialogs_reorder_pinned_chats">📌 Reorder pinned chats</string>
+    <string name="menu_chat_list_options_dialogs_mark_poll_votes_read">🗳 Mark poll votes read (%1$s)</string>
+    <string name="menu_chat_list_options_dialogs_assign_to_folder">📁 Assign %1$s to Folder...</string>
+    <string name="menu_chat_list_options_dialogs_more_chat_settings">⚙️ More Chat Settings ▸</string>
+    <string name="menu_chat_list_options_dialogs_mark_read">✓✓ Mark %1$s Read</string>
+    <string name="menu_chat_list_options_dialogs_clear_unread_mark">✓✓ Clear unread mark</string>
+    <string name="menu_chat_list_options_dialogs_mark_as_unread">Mark as unread</string>
+    <string name="menu_chat_list_options_dialogs_chat_wallpaper">🖼 Chat Wallpaper...</string>
+    <string name="menu_chat_list_options_dialogs_chat_theme">💬 Chat Theme...</string>
+    <string name="menu_chat_list_options_dialogs_export_chat_history">📥 Export Chat History</string>
+    <string name="menu_chat_list_options_dialogs_mark_all_read">✓✓ Mark all read (%1$s)</string>
+    <string name="menu_chat_list_options_dialogs_open_telegram_link_join_chat">Open Telegram link / Join chat</string>
+    <string name="menu_chat_list_options_dialogs_browser">🌐 Browser</string>
+    <string name="menu_chat_list_options_dialogs_pictures">🖼 Pictures</string>
+    <string name="menu_chat_list_options_dialogs_premium_stars_gifts">💎 Premium, Stars &amp; Gifts</string>
+    <string name="menu_chat_list_options_dialogs_refresh_chats">🔄 Refresh Chats</string>
+    <string name="menu_chat_list_options_dialogs_reconnect">🔄 Reconnect</string>
+    <string name="menu_chat_list_options_dialogs_json_format_json">📄 JSON Format (.json)</string>
+    <string name="menu_chat_list_options_dialogs_html_format_html">🌐 HTML Format (.html)</string>
+    <string name="menu_chat_list_options_dialogs_both_formats_json_html">📦 Both Formats (JSON &amp; HTML)</string>
+
+    <!-- ChatMuteBlockedUsersDialogs.kt -->
+    <string name="menu_chat_mute_blocked_users_dialogs_previews">%1$s (%2$s, Previews: %3$s)</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_reset_all_notifications">Reset All Notifications</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_mute">Mute: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_message_previews">Message Previews: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_exceptions">Exceptions</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_option">%1$s (%2$s)</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_block_user_from_contacts">🚫 Block User from Contacts...</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_unblock">❌ Unblock %1$s%2$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_block">🚫 Block %1$s</string>
+
+    <!-- ConnectionStatusPolicy.kt -->
+    <string name="menu_connection_status_policy_reconnect">🔄 Reconnect</string>
+    <string name="menu_connection_status_policy_proxy_settings">🌐 Proxy Settings</string>
+
+    <!-- ContactsProfileDialogs.kt -->
+    <string name="menu_contacts_profile_dialogs_add_new_contact">➕ Add New Contact</string>
+    <string name="menu_contacts_profile_dialogs_option">%1$s %2$s%3$s%4$s</string>
+    <string name="menu_contacts_profile_dialogs_open_chat">💬 Open Chat</string>
+    <string name="menu_contacts_profile_dialogs_edit_contact">✏️ Edit Contact</string>
+    <string name="menu_contacts_profile_dialogs_delete_contact">🗑️ Delete Contact</string>
+    <string name="menu_contacts_profile_dialogs_remove_profile_photo">🗑️ Remove Profile Photo</string>
+    <string name="menu_contacts_profile_dialogs_try_the_code_again">⌨️ Try the Code Again</string>
+    <string name="menu_contacts_profile_dialogs_send_a_new_code">✉️ Send a New Code</string>
+    <string name="menu_contacts_profile_dialogs_stop_for_now">✖️ Stop for Now</string>
+    <string name="menu_contacts_profile_dialogs_link_desktop_device">📷 Link Desktop Device</string>
+    <string name="menu_contacts_profile_dialogs_auto_terminate_inactive">⏳ Auto-Terminate Inactive (%1$s)</string>
+    <string name="menu_contacts_profile_dialogs_terminate_all_other_sessions">🚫 Terminate All Other Sessions</string>
+    <string name="menu_contacts_profile_dialogs_option_2">📱 %1$s</string>
+    <string name="menu_contacts_profile_dialogs_option_3">%1$s%2$s</string>
+
+    <!-- ConversationMenus.kt -->
+    <string name="menu_conversation_menus_option">%1$s⏱️ %2$s</string>
+    <string name="menu_conversation_menus_loading_recent_files">⏳ Loading recent files...</string>
+    <string name="menu_conversation_menus_send_photo">📷 Send Photo</string>
+    <string name="menu_conversation_menus_send_as_spoiler">🙈 Send as Spoiler</string>
+    <string name="menu_conversation_menus_1_send_view_once">1️⃣ Send View Once</string>
+    <string name="menu_conversation_menus_view_reactions">👥 View reactions</string>
+    <string name="menu_conversation_menus_top_star_supporters">🏆 Top Star supporters (%1$s)</string>
+    <string name="menu_conversation_menus_change_star_reaction_privacy">🔒 Change Star reaction privacy</string>
+    <string name="menu_conversation_menus_view_reactions_2">👥 View reactions (%1$s)</string>
+    <string name="menu_conversation_menus_send_star_reaction">⭐ Send Star reaction%1$s...</string>
+    <string name="menu_conversation_menus_option_2">%1$s%2$s%3$s</string>
+    <string name="menu_conversation_menus_custom_emoji">✨ Custom Emoji...</string>
+    <string name="menu_conversation_menus_load_more">➡️ Load more...</string>
+    <string name="menu_conversation_menus_phone_call">📞 Phone Call (%1$s)</string>
+    <string name="menu_conversation_menus_cellular_dialer">📞 Cellular Dialer</string>
+    <string name="menu_conversation_menus_telegram_voice_call">📱 Telegram Voice Call</string>
+
+    <!-- DownloadManagerDialogs.kt -->
+    <string name="menu_download_manager_dialogs_retry_all_failed">↻ Retry all failed</string>
+    <string name="menu_download_manager_dialogs_clear_failed">✕ Clear failed</string>
+    <string name="menu_download_manager_dialogs_cancel_all_downloads">✕ Cancel all downloads</string>
+    <string name="menu_download_manager_dialogs_retry_download">↻ Retry download</string>
+    <string name="menu_download_manager_dialogs_dismiss">✕ Dismiss</string>
+    <string name="menu_download_manager_dialogs_resume_download">▶ Resume download</string>
+    <string name="menu_download_manager_dialogs_pause_download">⏸ Pause download</string>
+    <string name="menu_download_manager_dialogs_cancel_download">✕ Cancel download</string>
+    <string name="menu_download_manager_dialogs_back_to_downloads">← Back to downloads</string>
+
+    <!-- FolderInviteDialogs.kt -->
+    <string name="menu_folder_invite_dialogs_close">Close</string>
+    <string name="menu_folder_invite_dialogs_all_chats_already_joined">✓ All %1$s chats already joined</string>
+    <string name="menu_folder_invite_dialogs_option">%1$s %2$s</string>
+    <string name="menu_folder_invite_dialogs_joined">✓ Joined: %1$s</string>
+
+    <!-- ForumTopicDialogs.kt -->
+    <string name="menu_forum_topic_dialogs_create_new_topic_thread">➕ Create New Topic Thread</string>
+
+    <!-- ForwardSaveDialogs.kt -->
+    <string name="menu_forward_save_dialogs_send_message">Send Message</string>
+
+    <!-- GifStickerPickerDialog.kt -->
+    <string name="menu_gif_sticker_picker_dialog_next_pack">Next Pack</string>
+    <string name="menu_gif_sticker_picker_dialog_search">Search</string>
+    <string name="menu_gif_sticker_picker_dialog_uninstall_pack">Uninstall Pack</string>
+    <string name="menu_gif_sticker_picker_dialog_remove_saved_sticker">Remove Saved Sticker</string>
+    <string name="menu_gif_sticker_picker_dialog_remove_saved_gif">Remove Saved GIF</string>
+    <string name="menu_gif_sticker_picker_dialog_cancel">Cancel</string>
+    <string name="menu_gif_sticker_picker_dialog_uninstall">Uninstall</string>
+    <string name="menu_gif_sticker_picker_dialog_remove">Remove</string>
+
+    <!-- GiftCodeDialogs.kt -->
+    <string name="menu_gift_code_dialogs_close">Close</string>
+    <string name="menu_gift_code_dialogs_redeem_gift_code">🎁 Redeem Gift Code</string>
+    <string name="menu_gift_code_dialogs_copy_gift_link">📋 Copy Gift Link</string>
+
+    <!-- GroupAdminDialogs.kt -->
+    <string name="menu_group_admin_dialogs_add_member_to_group">➕ Add Member to Group</string>
+    <string name="menu_group_admin_dialogs_banned_members">🚫 Banned Members</string>
+    <string name="menu_group_admin_dialogs_restricted_members">🔇 Restricted Members</string>
+    <string name="menu_group_admin_dialogs_invite_links">🔗 Invite Links</string>
+    <string name="menu_group_admin_dialogs_join_requests">🙋 Join Requests</string>
+    <string name="menu_group_admin_dialogs_statistics">📊 Statistics</string>
+    <string name="menu_group_admin_dialogs_boosts_giveaways">🚀 Boosts &amp; Giveaways</string>
+    <string name="menu_group_admin_dialogs_recent_actions">📋 Recent Actions</string>
+    <string name="menu_group_admin_dialogs_option">%1$s (%2$s • %3$s)</string>
+    <string name="menu_group_admin_dialogs_member_permissions">🔐 Member Permissions...</string>
+    <string name="menu_group_admin_dialogs_edit_title">✏️ Edit Title</string>
+    <string name="menu_group_admin_dialogs_edit_description">✏️ Edit Description</string>
+    <string name="menu_group_admin_dialogs_remove_photo">🗑️ Remove Photo</string>
+    <string name="menu_group_admin_dialogs_custom_amount">✏️ Custom amount...</string>
+    <string name="menu_group_admin_dialogs_message">💬 Message %1$s</string>
+    <string name="menu_group_admin_dialogs_restrict_mute">🔇 Restrict / Mute...</string>
+    <string name="menu_group_admin_dialogs_remove_from">🚫 Remove from %1$s</string>
+    <string name="menu_group_admin_dialogs_ban_from">⛔ Ban from %1$s...</string>
+    <string name="menu_group_admin_dialogs_cancel">Cancel</string>
+    <string name="menu_group_admin_dialogs_option_2">⛔ %1$s (%2$s)</string>
+    <string name="menu_group_admin_dialogs_unban">✅ Unban %1$s</string>
+
+    <!-- GroupSettingsDialogs.kt -->
+    <string name="menu_group_settings_dialogs_unlink">Unlink %1$s</string>
+    <string name="menu_group_settings_dialogs_option">%1$s%2$s</string>
+    <string name="menu_group_settings_dialogs_save_selected">Save Selected (%1$s)</string>
+
+    <!-- ImageBrowserDialog.kt -->
+    <string name="menu_image_browser_dialog_source_sd_card">Source: SD card ✓</string>
+    <string name="menu_image_browser_dialog_source_gallery_needs_permission">Source: Gallery — needs permission</string>
+    <string name="menu_image_browser_dialog_refresh">🔄 Refresh</string>
+    <string name="menu_image_browser_dialog_browse_system_gallery">📂 Browse System Gallery...</string>
+
+    <!-- InlineBotDrawerController.kt -->
+    <string name="menu_inline_bot_drawer_controller_send_now">Send now</string>
+    <string name="menu_inline_bot_drawer_controller_send_silently">Send silently</string>
+    <string name="menu_inline_bot_drawer_controller_schedule_send">Schedule send…</string>
+    <string name="menu_inline_bot_drawer_controller_schedule_silently">Schedule silently…</string>
+
+    <!-- InviteJoinDialogs.kt -->
+    <string name="menu_invite_join_dialogs_create_invite_link">➕ Create Invite Link...</string>
+    <string name="menu_invite_join_dialogs_option">🔗 %1$s</string>
+    <string name="menu_invite_join_dialogs_copy_link">📋 Copy Link</string>
+    <string name="menu_invite_join_dialogs_edit_link">✏️ Edit Link...</string>
+    <string name="menu_invite_join_dialogs_revoke_link">⛔ Revoke Link...</string>
+    <string name="menu_invite_join_dialogs_back_to_invite_links">Back to Invite Links</string>
+    <string name="menu_invite_join_dialogs_name">Name: %1$s</string>
+    <string name="menu_invite_join_dialogs_approval">Approval: %1$s</string>
+    <string name="menu_invite_join_dialogs_expires">Expires: %1$s</string>
+    <string name="menu_invite_join_dialogs_member_limit">Member Limit: %1$s</string>
+    <string name="menu_invite_join_dialogs_back">Back</string>
+    <string name="menu_invite_join_dialogs_never">Never</string>
+    <string name="menu_invite_join_dialogs_1_hour">1 hour</string>
+    <string name="menu_invite_join_dialogs_1_day">1 day</string>
+    <string name="menu_invite_join_dialogs_1_week">1 week</string>
+    <string name="menu_invite_join_dialogs_custom_days">Custom days...</string>
+    <string name="menu_invite_join_dialogs_unlimited">Unlimited</string>
+    <string name="menu_invite_join_dialogs_custom_count">Custom count...</string>
+    <string name="menu_invite_join_dialogs_revoke_this_link">⛔ Revoke this link</string>
+    <string name="menu_invite_join_dialogs_cancel">Cancel</string>
+    <string name="menu_invite_join_dialogs_approve_all">✅ Approve All (%1$s)...</string>
+    <string name="menu_invite_join_dialogs_decline_all">⛔ Decline All (%1$s)...</string>
+    <string name="menu_invite_join_dialogs_option_2">🙋 %1$s</string>
+    <string name="menu_invite_join_dialogs_approve">✅ Approve...</string>
+    <string name="menu_invite_join_dialogs_decline">⛔ Decline...</string>
+    <string name="menu_invite_join_dialogs_back_to_join_requests">Back to Join Requests</string>
+    <string name="menu_invite_join_dialogs_add">👤 Add %1$s</string>
+
+    <!-- InvoicePaymentMenus.kt -->
+    <string name="menu_invoice_payment_menus_cancel">Cancel</string>
+    <string name="menu_invoice_payment_menus_pay">Pay %1$s</string>
+    <string name="menu_invoice_payment_menus_close">Close</string>
+
+    <!-- LocationFlow.kt -->
+    <string name="menu_location_flow_stop_sharing_live_location">Stop sharing live location</string>
+    <string name="menu_location_flow_send_current_location">Send current location</string>
+    <string name="menu_location_flow_send_a_venue_here">Send a venue here...</string>
+
+    <!-- MediaMessageActions.kt -->
+    <string name="menu_media_message_actions_add_task">+ Add Task</string>
+    <string name="menu_media_message_actions_vote">%1$sVote: %2$s (%3$s%%)</string>
+    <string name="menu_media_message_actions_option">%1$s%2$s (%3$s%%)</string>
+    <string name="menu_media_message_actions_submit_vote_selected">✓ Submit Vote (%1$s selected)</string>
+    <string name="menu_media_message_actions_retract_vote">↩ Retract Vote</string>
+    <string name="menu_media_message_actions_view_voters">👥 View Voters</string>
+    <string name="menu_media_message_actions_add_option">➕ Add Option</string>
+    <string name="menu_media_message_actions_delete_my_option">🗑 Delete My Option</string>
+    <string name="menu_media_message_actions_close_stop_poll">🛑 Close / Stop Poll</string>
+    <string name="menu_media_message_actions_option_2">🗑 %1$s</string>
+    <string name="menu_media_message_actions_delete">🗑 Delete \'%1$s\'</string>
+    <string name="menu_media_message_actions_cancel">Cancel</string>
+    <string name="menu_media_message_actions_option_3">👥 %1$s (%2$s)</string>
+
+    <!-- MediaViewerActionsMenu.kt -->
+    <string name="menu_media_viewer_actions_menu_reply">↩ Reply</string>
+    <string name="menu_media_viewer_actions_menu_forward">↪ Forward</string>
+    <string name="menu_media_viewer_actions_menu_react_with_emoji">😊 React with Emoji</string>
+    <string name="menu_media_viewer_actions_menu_copy_caption">📋 Copy Caption</string>
+    <string name="menu_media_viewer_actions_menu_edit_caption">✏️ Edit Caption</string>
+    <string name="menu_media_viewer_actions_menu_save_media_to_device">💾 Save Media to Device</string>
+    <string name="menu_media_viewer_actions_menu_delete_message">🗑 Delete Message</string>
+
+    <!-- MemberModerationDialogs.kt -->
+    <string name="menu_member_moderation_dialogs_option">🔇 %1$s (%2$s)</string>
+    <string name="menu_member_moderation_dialogs_edit_restrictions">✏️ Edit Restrictions...</string>
+    <string name="menu_member_moderation_dialogs_remove_restrictions">🔓 Remove Restrictions</string>
+    <string name="menu_member_moderation_dialogs_cancel">Cancel</string>
+    <string name="menu_member_moderation_dialogs_mute_all_messages">🔇 Mute all messages</string>
+    <string name="menu_member_moderation_dialogs_save_restrictions">✅ Save Restrictions</string>
+    <string name="menu_member_moderation_dialogs_save_admin_rights">✅ Save Admin Rights</string>
+    <string name="menu_member_moderation_dialogs_demote_to_member">⬇️ Demote to Member</string>
+
+    <!-- MessageOptionsDialogs.kt -->
+    <string name="menu_message_options_dialogs_speed_1_0x">Speed 1.0x</string>
+    <string name="menu_message_options_dialogs_speed_1_5x">Speed 1.5x</string>
+    <string name="menu_message_options_dialogs_speed_2_0x">Speed 2.0x</string>
+    <string name="menu_message_options_dialogs_resend_message">Resend Message</string>
+    <string name="menu_message_options_dialogs_set_rename_tag_label">✏️ Set / Rename Tag Label...</string>
+    <string name="menu_message_options_dialogs_reply_to_message">↩ Reply to Message</string>
+    <string name="menu_message_options_dialogs_quote_part_reply">❝ Quote Part &amp; Reply</string>
+    <string name="menu_message_options_dialogs_message">💬 Message %1$s</string>
+    <string name="menu_message_options_dialogs_jump_to_quoted_message">⤴ Jump to Quoted Message</string>
+    <string name="menu_message_options_dialogs_edit_message">✏️ Edit Message</string>
+    <string name="menu_message_options_dialogs_edit_caption">✏️ Edit Caption</string>
+    <string name="menu_message_options_dialogs_replace_media">🔄 Replace Media</string>
+    <string name="menu_message_options_dialogs_select_messages">Select Messages</string>
+    <string name="menu_message_options_dialogs_forward_message">↪ Forward Message</string>
+    <string name="menu_message_options_dialogs_reveal_spoiler_media">Reveal spoiler media</string>
+    <string name="menu_message_options_dialogs_view_story">📖 View Story</string>
+    <string name="menu_message_options_dialogs_unlock_content_stars">🔓 Unlock Content (⭐ %1$s Stars)</string>
+    <string name="menu_message_options_dialogs_view_full_screen_play_media">🔍 View Full-Screen / Play Media</string>
+    <string name="menu_message_options_dialogs_view_payment_receipt">🧾 View Payment Receipt</string>
+    <string name="menu_message_options_dialogs_inspect_redeem_gift_code">🎁 Inspect / Redeem Gift Code</string>
+    <string name="menu_message_options_dialogs_inspect_manage_star_gift">🎁 Inspect / Manage Star Gift</string>
+    <string name="menu_message_options_dialogs_vote_manage_poll">📊 Vote / Manage Poll</string>
+    <string name="menu_message_options_dialogs_open_manage_checklist">☑️ Open / Manage Checklist</string>
+    <string name="menu_message_options_dialogs_save_sticker">⭐ Save Sticker</string>
+    <string name="menu_message_options_dialogs_view_sticker_pack">📦 View Sticker Pack</string>
+    <string name="menu_message_options_dialogs_save_gif">💾 Save GIF</string>
+    <string name="menu_message_options_dialogs_save_media_to_device">💾 Save Media to Device</string>
+    <string name="menu_message_options_dialogs_save_text_to_file">💾 Save Text to File</string>
+    <string name="menu_message_options_dialogs_open_in_organic_maps">Open in Organic Maps</string>
+    <string name="menu_message_options_dialogs_copy_google_maps_link">Copy Google Maps Link</string>
+    <string name="menu_message_options_dialogs_transcribe_voice_note">🔤 Transcribe Voice Note</string>
+    <string name="menu_message_options_dialogs_items_in_this_message">Items in this message</string>
+    <string name="menu_message_options_dialogs_reveal_spoilers">Reveal spoilers</string>
+    <string name="menu_message_options_dialogs_save_to_saved_messages">Save to Saved Messages</string>
+    <string name="menu_message_options_dialogs_replies_comments">Replies / comments</string>
+    <string name="menu_message_options_dialogs_seen_by_read_info">Seen by / Read Info</string>
+    <string name="menu_message_options_dialogs_copy_message_link">Copy message link</string>
+    <string name="menu_message_options_dialogs_translate_message">Translate message</string>
+    <string name="menu_message_options_dialogs_bot_buttons">Bot buttons</string>
+    <string name="menu_message_options_dialogs_open_contact">Open contact</string>
+    <string name="menu_message_options_dialogs_edit_caption_2">Edit caption</string>
+    <string name="menu_message_options_dialogs_delete_message">Delete Message</string>
+    <string name="menu_message_options_dialogs_copy_text">Copy Text</string>
+    <string name="menu_message_options_dialogs_copy_code">Copy Code</string>
+    <string name="menu_message_options_dialogs_copy_part">Copy Part</string>
+    <string name="menu_message_options_dialogs_pin_and_notify_members">🔔 Pin and Notify Members</string>
+    <string name="menu_message_options_dialogs_pin_silently">🔕 Pin Silently</string>
+
+    <!-- MessageReadInfoMenus.kt -->
+    <string name="menu_message_read_info_menus_close">Close</string>
+
+    <!-- MessageSelectionDialogs.kt -->
+    <string name="menu_message_selection_dialogs_forward_selected">Forward selected</string>
+    <string name="menu_message_selection_dialogs_copy_text">Copy Text</string>
+    <string name="menu_message_selection_dialogs_save_to_saved_messages">Save to Saved Messages</string>
+    <string name="menu_message_selection_dialogs_delete_selected">Delete selected</string>
+    <string name="menu_message_selection_dialogs_for_me">For me</string>
+    <string name="menu_message_selection_dialogs_for_everyone">For everyone</string>
+
+    <!-- PaidReactionMenus.kt -->
+    <string name="menu_paid_reaction_menus_custom_amount">⌨️ Custom amount...</string>
+    <string name="menu_paid_reaction_menus_public_show_my_name">👤 Public (Show my name)</string>
+    <string name="menu_paid_reaction_menus_anonymous_hide_my_name">🕶️ Anonymous (Hide my name)</string>
+    <string name="menu_paid_reaction_menus_channel">📢 %1$s (Channel)</string>
+    <string name="menu_paid_reaction_menus_change_my_star_privacy">🔒 Change my Star privacy...</string>
+    <string name="menu_paid_reaction_menus_public_show_my_name_2">%1$s👤 Public (Show my name)</string>
+    <string name="menu_paid_reaction_menus_anonymous_hide_my_name_2">%1$s🕶️ Anonymous (Hide my name)</string>
+    <string name="menu_paid_reaction_menus_channel_2">%1$s📢 %2$s (Channel)</string>
+
+    <!-- PasscodeLockDialogs.kt -->
+    <string name="menu_passcode_lock_dialogs_enable_4_digit_passcode">🔒 Enable 4-Digit Passcode</string>
+    <string name="menu_passcode_lock_dialogs_change_passcode">🔑 Change Passcode</string>
+    <string name="menu_passcode_lock_dialogs_auto_lock">⏱️ Auto-Lock: %1$s</string>
+    <string name="menu_passcode_lock_dialogs_turn_off_passcode_lock">🔓 Turn Off Passcode Lock</string>
+    <string name="menu_passcode_lock_dialogs_immediately">Immediately</string>
+    <string name="menu_passcode_lock_dialogs_after_1_minute">After 1 Minute</string>
+    <string name="menu_passcode_lock_dialogs_after_5_minutes">After 5 Minutes</string>
+
+    <!-- PickerResultHandlers.kt -->
+    <string name="menu_picker_result_handlers_choose_photo">📷 Choose Photo</string>
+    <string name="menu_picker_result_handlers_choose_video">📹 Choose Video</string>
+    <string name="menu_picker_result_handlers_choose_document">📄 Choose Document</string>
+
+    <!-- PrivacyMenus.kt -->
+    <string name="menu_privacy_menus_archive_mute_non_contacts">Archive &amp; mute non-contacts</string>
+    <string name="menu_privacy_menus_option">%1$s%2$s</string>
+    <string name="menu_privacy_menus_save">Save (%1$s)</string>
+    <string name="menu_privacy_menus_option_2">%1$s %2$s</string>
+
+    <!-- ReportStatsDialogs.kt -->
+    <string name="menu_report_stats_dialogs_start_report">🚩 Start report</string>
+    <string name="menu_report_stats_dialogs_cancel">Cancel</string>
+    <string name="menu_report_stats_dialogs_launch_giveaway">✅ Launch giveaway</string>
+    <string name="menu_report_stats_dialogs_cancel_2">✖ Cancel</string>
+    <string name="menu_report_stats_dialogs_top_up_stars_with">⭐ Top up Stars with @%1$s</string>
+    <string name="menu_report_stats_dialogs_send_a_star_gift">✨ Send a Star Gift</string>
+
+    <!-- SavedMessagesDialogs.kt -->
+    <string name="menu_saved_messages_dialogs_clear_tag_search_filter">✕ Clear Tag / Search Filter</string>
+    <string name="menu_saved_messages_dialogs_search_saved_messages_by_text">🔍 Search Saved Messages by Text...</string>
+    <string name="menu_saved_messages_dialogs_rename_a_tag_label">✏️ Rename a Tag Label...</string>
+    <string name="menu_saved_messages_dialogs_switch_tag_filter">🏷 Switch Tag Filter</string>
+    <string name="menu_saved_messages_dialogs_search_text_with_current_filter">🔍 Search Text with Current Filter</string>
+    <string name="menu_saved_messages_dialogs_clear_filter">✕ Clear Filter</string>
+    <string name="menu_saved_messages_dialogs_open_saved_messages_hub">🔖 Open Saved Messages Hub</string>
+    <string name="menu_saved_messages_dialogs_refresh_topics_tags">🔄 Refresh Topics &amp; Tags</string>
+    <string name="menu_saved_messages_dialogs_filter_by_tag">🏷 Filter by Tag</string>
+    <string name="menu_saved_messages_dialogs_pin_or_unpin_topic">📌 Pin or Unpin Topic</string>
+    <string name="menu_saved_messages_dialogs_open_all_saved_messages">📋 Open All Saved Messages</string>
+
+    <!-- SearchFilterMenus.kt -->
+    <string name="menu_search_filter_menus_option">%1$s%2$s</string>
+    <string name="menu_search_filter_menus_filter_by_date_yyyymmdd">📅 Filter by date (YYYYMMDD)...</string>
+    <string name="menu_search_filter_menus_jump_to_date_yyyymmdd">⏩ Jump to date (YYYYMMDD)...</string>
+    <string name="menu_search_filter_menus_any_sender">%1$sAny sender</string>
+
+    <!-- SendOptionsDialogs.kt -->
+    <string name="menu_send_options_dialogs_send_silently">🔕 Send Silently</string>
+    <string name="menu_send_options_dialogs_schedule_message">📅 Schedule Message</string>
+    <string name="menu_send_options_dialogs_send_normally">✉️ Send Normally</string>
+    <string name="menu_send_options_dialogs_send_without_link_preview">🔗 Send Without Link Preview</string>
+    <string name="menu_send_options_dialogs_send_with_message_effect">✨ Send With Message Effect...</string>
+    <string name="menu_send_options_dialogs_send_as_spoiler">🙈 Send as Spoiler</string>
+    <string name="menu_send_options_dialogs_1_send_view_once">1️⃣ Send View Once</string>
+    <string name="menu_send_options_dialogs_schedule_send">📅 Schedule Send</string>
+    <string name="menu_send_options_dialogs_in_10_minutes">In 10 minutes</string>
+    <string name="menu_send_options_dialogs_in_30_minutes">In 30 minutes</string>
+    <string name="menu_send_options_dialogs_in_1_hour">In 1 hour</string>
+    <string name="menu_send_options_dialogs_tomorrow_morning_09_00_am">Tomorrow morning (09:00 AM)</string>
+    <string name="menu_send_options_dialogs_send_when_online">🟢 Send when online</string>
+    <string name="menu_send_options_dialogs_custom_delay_minutes">Custom delay (minutes)</string>
+    <string name="menu_send_options_dialogs_browse_system_videos_gifs">📂 Browse System Videos / GIFs...</string>
+    <string name="menu_send_options_dialogs_loading_recent_videos">⏳ Loading recent videos...</string>
+    <string name="menu_send_options_dialogs_option">%1$s %2$s</string>
+
+    <!-- SettingsRenderFlow.kt -->
+    <string name="menu_settings_render_flow_option">%1$s⏱ %2$s</string>
+    <string name="menu_settings_render_flow_option_2">%1$s↩ %2$s</string>
+    <string name="menu_settings_render_flow_option_3">%1$s%2$s (%3$s)</string>
+    <string name="menu_settings_render_flow_custom_language_code">✏️ Custom language code...</string>
+    <string name="menu_settings_render_flow_option_4">%1$s%2$s</string>
+
+    <!-- SharedMediaDialogs.kt -->
+    <string name="menu_shared_media_dialogs_jump_to_message_in_chat">Jump to message in chat</string>
+
+    <!-- SmallDialogsFlow.kt -->
+    <string name="menu_small_dialogs_flow_add_quick_reply">➕ Add Quick Reply</string>
+    <string name="menu_small_dialogs_flow_reset_to_defaults">🔄 Reset to Defaults</string>
+    <string name="menu_small_dialogs_flow_edit_phrase">✏️ Edit Phrase</string>
+    <string name="menu_small_dialogs_flow_move_up">⬆️ Move Up</string>
+    <string name="menu_small_dialogs_flow_move_down">⬇️ Move Down</string>
+    <string name="menu_small_dialogs_flow_delete">🗑️ Delete</string>
+
+    <!-- StarGiftDialogs.kt -->
+    <string name="menu_star_gift_dialogs_next_page">Next Page ►</string>
+    <string name="menu_star_gift_dialogs_previous_page">◄ Previous Page</string>
+    <string name="menu_star_gift_dialogs_no_received_star_gifts_yet">No received Star Gifts yet</string>
+    <string name="menu_star_gift_dialogs_send_a_star_gift">✨ Send a Star Gift</string>
+    <string name="menu_star_gift_dialogs_convert_to">Convert to %1$s %2$s</string>
+    <string name="menu_star_gift_dialogs_send_star_gift_to">Send Star Gift to %1$s</string>
+    <string name="menu_star_gift_dialogs_back_to_received_gifts">Back to Received Gifts (%1$s)</string>
+    <string name="menu_star_gift_dialogs_browse_received_gifts">Browse Received Gifts</string>
+
+    <!-- StarSubscriptionMenus.kt -->
+    <string name="menu_star_subscription_menus_cancel">Cancel</string>
+    <string name="menu_star_subscription_menus_rejoin_for_free">Rejoin for free</string>
+    <string name="menu_star_subscription_menus_pay">Pay %1$s</string>
+    <string name="menu_star_subscription_menus_load_more_subscriptions">Load more subscriptions…</string>
+    <string name="menu_star_subscription_menus_rejoin_channel_free">Rejoin channel (free)</string>
+    <string name="menu_star_subscription_menus_open_channel">Open channel</string>
+    <string name="menu_star_subscription_menus_cancel_renewal">Cancel renewal</string>
+    <string name="menu_star_subscription_menus_resume_renewal">Resume renewal</string>
+    <string name="menu_star_subscription_menus_back_to_subscriptions">Back to subscriptions</string>
+
+    <!-- StickerPackPreviewDialog.kt -->
+    <string name="menu_sticker_pack_preview_dialog_cancel">Cancel</string>
+    <string name="menu_sticker_pack_preview_dialog_uninstall">Uninstall</string>
+
+    <!-- StorageSettingsDialogs.kt -->
+    <string name="menu_storage_settings_dialogs_scanning_storage">⏳ Scanning storage...</string>
+    <string name="menu_storage_settings_dialogs_option">%1$s💾 %2$s\n   %3$s</string>
+    <string name="menu_storage_settings_dialogs_grant_sd_downloads_folder">Grant SD Downloads folder</string>
+    <string name="menu_storage_settings_dialogs_option_2">%1$s💬 %2$s</string>
+    <string name="menu_storage_settings_dialogs_option_3">%1$s⏳ %2$s</string>
+    <string name="menu_storage_settings_dialogs_loading_storage_usage">⏳ Loading storage usage...</string>
+    <string name="menu_storage_settings_dialogs_option_4">⚠ %1$s</string>
+    <string name="menu_storage_settings_dialogs_retry">🔄 Retry</string>
+    <string name="menu_storage_settings_dialogs_no_cached_media">✓ No cached media</string>
+    <string name="menu_storage_settings_dialogs_media_types">🗂 Media Types (%1$s)</string>
+    <string name="menu_storage_settings_dialogs_clear_all_cached_media">🧹 Clear All Cached Media (%1$s)</string>
+    <string name="menu_storage_settings_dialogs_app_data_breakdown_all_folders">📦 App Data Breakdown (all folders)</string>
+    <string name="menu_storage_settings_dialogs_scanning_app_folders">⏳ Scanning app folders...</string>
+    <string name="menu_storage_settings_dialogs_no_app_data_found">✓ No app data found</string>
+    <string name="menu_storage_settings_dialogs_clear_all_media_in_chat">🧹 Clear All Media in Chat (%1$s)</string>
+    <string name="menu_storage_settings_dialogs_clearing">⏳ Clearing %1$s...</string>
+
+    <!-- StoriesDialogs.kt -->
+    <string name="menu_stories_dialogs_post_a_story">➕ Post a story</string>
+    <string name="menu_stories_dialogs_photo_story">🖼 Photo story</string>
+    <string name="menu_stories_dialogs_video_story">🎬 Video story</string>
+    <string name="menu_stories_dialogs_view_stories">▶ View stories</string>
+    <string name="menu_stories_dialogs_reply_to_story">↩ Reply to story</string>
+    <string name="menu_stories_dialogs_pin_or_unpin_on_chat">📌 Pin or unpin on chat page</string>
+    <string name="menu_stories_dialogs_story_privacy">🔒 Story privacy</string>
+    <string name="menu_stories_dialogs_add_to_album">🗂 Add to album</string>
+    <string name="menu_stories_dialogs_delete_story">🗑️ Delete story</string>
+    <string name="menu_stories_dialogs_remove_reaction">✓ Remove reaction (%1$s)</string>
+    <string name="menu_stories_dialogs_option">%1$s%2$s</string>
+    <string name="menu_stories_dialogs_load_more">➡️ Load more...</string>
+    <string name="menu_stories_dialogs_new_album">➕ New album...</string>
+    <string name="menu_stories_dialogs_view_an_album">👀 View an album...</string>
+    <string name="menu_stories_dialogs_rename_an_album">✏️ Rename an album...</string>
+    <string name="menu_stories_dialogs_delete_an_album">🗑️ Delete an album...</string>
+    <string name="menu_stories_dialogs_reorder_albums">↕️ Reorder albums...</string>
+    <string name="menu_stories_dialogs_option_2">%1$s. %2$s</string>
+    <string name="menu_stories_dialogs_move_up">⬆️ Move up</string>
+    <string name="menu_stories_dialogs_move_down">⬇️ Move down</string>
+    <string name="menu_stories_dialogs_load_more_stories_of">⬇️ Load more stories (%1$s of %2$s)</string>
+    <string name="menu_stories_dialogs_my_archived_stories">🗄 My archived stories</string>
+    <string name="menu_stories_dialogs_edit_caption">✏️ Edit caption</string>
+    <string name="menu_stories_dialogs_start_report">🚩 Start report</string>
+    <string name="menu_stories_dialogs_cancel">Cancel</string>
+
+    <!-- TelegramFeatureMenus.kt -->
+    <string name="menu_telegram_feature_menus_cancel">Cancel</string>
+    <string name="menu_telegram_feature_menus_confirm">Confirm</string>
+    <string name="menu_telegram_feature_menus_option">%1$s • %2$s</string>
+    <string name="menu_telegram_feature_menus_send_now">Send now</string>
+    <string name="menu_telegram_feature_menus_change_time">Change time</string>
+    <string name="menu_telegram_feature_menus_edit_text">Edit text</string>
+    <string name="menu_telegram_feature_menus_edit_caption">Edit caption</string>
+    <string name="menu_telegram_feature_menus_delete_scheduled_message">Delete scheduled message</string>
+    <string name="menu_telegram_feature_menus_option_2">%1$s %2$s</string>
+    <string name="menu_telegram_feature_menus_copy_phone_number">Copy phone number</string>
+    <string name="menu_telegram_feature_menus_add_to_telegram_contacts">Add to Telegram contacts</string>
+    <string name="menu_telegram_feature_menus_open_telegram_chat">Open Telegram chat</string>
+    <string name="menu_telegram_feature_menus_delete_for_me">Delete for me</string>
+    <string name="menu_telegram_feature_menus_delete_for_everyone">Delete for everyone</string>
+    <string name="menu_telegram_feature_menus_write_a_reply">Write a reply</string>
+    <string name="menu_telegram_feature_menus_reply_to_this_message">Reply to this message</string>
+    <string name="menu_telegram_feature_menus_open_message_in_chat">Open message in chat</string>
+    <string name="menu_telegram_feature_menus_earlier_replies">Earlier replies</string>
+
+    <!-- TranslationBannerFlow.kt -->
+    <string name="menu_translation_banner_flow_switch_language">🌐 Switch Language (%1$s)</string>
+    <string name="menu_translation_banner_flow_hide_translation_bar">🙈 Hide Translation Bar</string>
+    <string name="menu_translation_banner_flow_option">%1$s%2$s (%3$s)</string>
+    <string name="menu_translation_banner_flow_custom_language_code">✏️ Custom language code...</string>
+
+    <!-- VoiceModelSettings.kt -->
+    <string name="menu_voice_model_settings_download_voice_model">⬇ Download voice model (%1$s)</string>
+    <string name="menu_voice_model_settings_back">← Back</string>
+    <string name="menu_voice_model_settings_re_download_voice_model">⬇ Re-download voice model (%1$s)</string>
+    <string name="menu_voice_model_settings_delete_voice_model_free_storage">🗑 Delete voice model (free storage)</string>
+
+    <!-- Added after merging main -->
+    <string name="menu_attach_menu_dialogs_send_media_album_2_10">Send media album (2-10 items)</string>
+    <string name="menu_attach_menu_dialogs_share_contact">Share a contact</string>
+    <string name="menu_calls_screen_new_call">📞 New Call...</string>
+    <string name="menu_calls_screen_delete_call">🗑️ Delete Call...</string>
+    <string name="menu_calls_screen_clear_call_history">🗑️ Clear Call History...</string>
+    <string name="menu_chat_list_batch_folder_option">%1$s📁 %2$s</string>
+    <string name="menu_chat_list_options_dialogs_select_chats">☑ Select Chats</string>
+    <string name="menu_chat_list_options_dialogs_preview_chat">👁 Preview Chat</string>
+    <string name="menu_chat_list_options_dialogs_select_multiple_chats">☑ Select Multiple Chats</string>
+    <string name="menu_edit_profile_none_unlink">None (Unlink)</string>
+    <string name="menu_login_use_sim_phone_number">Use SIM Phone Number</string>
+    <string name="menu_login_proxy_settings">Proxy Settings</string>
+    <string name="menu_login_api_credentials_settings">API Credentials &amp; Settings</string>
+    <string name="menu_pinned_messages_unpin_all">Unpin All (%1$d)</string>
+    <string name="menu_connected_websites_disconnect_all">Disconnect All Websites</string>
+    <string name="menu_send_options_dialogs_enter_date_time">Enter date &amp; time...</string>
+    <string name="menu_stories_dialogs_forward_to_chat">↪ Forward to chat</string>
+    <string name="menu_story_publish_post_now">Post story now</string>
+    <string name="menu_story_publish_expires_in">Expires in: %1$s</string>
+    <string name="menu_story_publish_who_can_see">Who can see: %1$s</string>
+    <string name="menu_story_publish_pin_to_profile">Pin to profile: %1$s</string>
+    <string name="menu_story_publish_protect_content">Protect content: %1$s</string>
+    <string name="menu_story_publish_confirm_selection">✓ Confirm selection (%1$d)</string>
+    <string name="menu_story_publish_user_checkbox">%1$s %2$s</string>
+    <string name="menu_pinned_messages_unpin_message">Unpin Message</string>
+    <string name="menu_send_options_hide_with_spoiler">Hide with Spoiler</string>
+    <string name="menu_send_options_caption_above_media">Caption Above Media</string>
+    <string name="menu_send_options_send_silently_plain">Send Silently</string>
+    <string name="menu_send_options_view_once_plain">View Once</string>
+    <string name="menu_send_options_schedule_send_plain">Schedule Send...</string>
+    <string name="menu_storage_settings_cache_option">%1$s%2$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_badge_counter">Badge Counter (%1$s)</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_in_app_notifications">In-App Notifications (Sound: %1$s, Vibrate: %2$s)</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_show_badge">Show Badge: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_include_muted_chats">Include Muted Chats: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_count_unread_messages">Count Unread Messages: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_in_app_sounds">In-App Sounds: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_in_app_vibrate">In-App Vibrate: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_in_app_preview">In-App Preview: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_sound">Sound: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_vibration">Vibration: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_mentions">Mentions: %1$s</string>
+    <string name="menu_chat_mute_blocked_users_dialogs_pinned_messages">Pinned Messages: %1$s</string>
+    <string name="menu_group_settings_dialogs_turn_off_direct_messages">Turn Off Direct Messages</string>
+    <string name="menu_group_settings_dialogs_custom_stars_amount">Custom Stars Amount...</string>
+    <string name="menu_async_options_retry">🔄 Retry</string>
+    <string name="menu_attach_menu_dialogs_admin_history">Admin &amp; History...</string>
+    <string name="menu_attach_menu_dialogs_send_photo">Send Photo</string>
+    <string name="menu_attach_menu_dialogs_send_video">Send Video</string>
+    <string name="menu_attach_menu_dialogs_send_file_document_plain">Send File / Document</string>
+    <string name="menu_attach_menu_dialogs_send_sticker_gif">Send Sticker / GIF</string>
+    <string name="menu_attach_menu_dialogs_record_voice_message">Record Voice Message</string>
+    <string name="menu_attach_menu_dialogs_call_contact_plain">Call Contact</string>
+    <string name="menu_attach_menu_dialogs_more_attachments">More Attachments...</string>
+    <string name="menu_attach_menu_dialogs_send_media_album_2_10_title">Send Media Album (2-10 items)</string>
+    <string name="menu_attach_menu_dialogs_record_video_note">Record Video Note</string>
+    <string name="menu_attach_menu_dialogs_speech_to_text">Speech-to-Text</string>
+    <string name="menu_attach_menu_dialogs_share_a_contact_title">Share a Contact</string>
+    <string name="menu_attach_menu_dialogs_insert_formatting_title">Insert Formatting</string>
+    <string name="menu_attach_menu_dialogs_create_poll">Create Poll</string>
+    <string name="menu_attach_menu_dialogs_create_checklist_plain">Create Checklist</string>
+    <string name="menu_attach_menu_dialogs_send_dice_game_plain">Send Dice / Game...</string>
+    <string name="menu_attach_menu_dialogs_send_gps_location">Send GPS Location</string>
+    <string name="menu_attach_menu_dialogs_select_messages">Select Messages</string>
+    <string name="menu_attach_menu_dialogs_scheduled_messages_title">Scheduled Messages</string>
+    <string name="menu_attach_menu_dialogs_export_chat_history_plain">💾 Export Chat History</string>
+</resources>

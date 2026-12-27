@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat video chat. TDLib carries
  * the state on `TdApi.Chat` (`videoChat.groupCallId`
@@ -23,24 +25,34 @@ object VideoChatLabel {
     const val LIVE = 2
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(state: Int): String? =
+    fun metaSuffix(state: Int): UiText? =
         when (state) {
-            EMPTY -> " · video chat"
-            LIVE -> " · live video chat"
+            EMPTY -> UiText.resource(R.string.label_video_chat_video_chat)
+            LIVE -> UiText.resource(R.string.label_video_chat_live_video_chat)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(state: Int): String? =
+    fun contentDescription(state: Int): UiText? =
         when (state) {
-            EMPTY -> "video chat"
-            LIVE -> "live video chat"
+            EMPTY -> UiText.resource(R.string.label_video_chat_video_chat_2)
+            LIVE -> UiText.resource(R.string.label_video_chat_live_video_chat_2)
             else -> null
         }
 
     /** Meta suffix when a default participant is set, or null. */
-    fun defaultParticipantMetaSuffix(present: Boolean): String? = if (present) " · video chat default participant" else null
+    fun defaultParticipantMetaSuffix(present: Boolean): UiText? =
+        if (present) {
+            UiText.resource(R.string.label_video_chat_video_chat_default_participant)
+        } else {
+            null
+        }
 
     /** Spoken form when a default participant is set, or null. */
-    fun defaultParticipantContentDescription(present: Boolean): String? = if (present) "video chat default participant set" else null
+    fun defaultParticipantContentDescription(present: Boolean): UiText? =
+        if (present) {
+            UiText.resource(R.string.label_video_chat_video_chat_default_participant_set)
+        } else {
+            null
+        }
 }

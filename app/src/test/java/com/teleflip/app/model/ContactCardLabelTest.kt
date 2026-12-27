@@ -13,7 +13,7 @@ class ContactCardLabelTest {
                 lastName = "Lovelace",
                 phoneNumber = "+1 555 0100",
                 hasVcard = false,
-            ),
+            ).resolveForTest(),
         )
     }
 
@@ -26,7 +26,7 @@ class ContactCardLabelTest {
                 lastName = "Lovelace",
                 phoneNumber = "+1 555 0100",
                 hasVcard = true,
-            ),
+            ).resolveForTest(),
         )
     }
 
@@ -39,7 +39,7 @@ class ContactCardLabelTest {
                 lastName = "",
                 phoneNumber = "",
                 hasVcard = true,
-            ),
+            ).resolveForTest(),
         )
         assertEquals(
             "Contact:",
@@ -48,7 +48,7 @@ class ContactCardLabelTest {
                 lastName = "",
                 phoneNumber = "",
                 hasVcard = false,
-            ),
+            ).resolveForTest(),
         )
     }
 }

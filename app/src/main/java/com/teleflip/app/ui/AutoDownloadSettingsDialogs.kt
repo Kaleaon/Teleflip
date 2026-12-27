@@ -1,6 +1,8 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.AutoDownloadMediaType
 import com.teleflip.app.storage.AutoDownloadNetwork
 import com.teleflip.app.storage.AutoDownloadPolicy
@@ -31,16 +33,16 @@ class AutoDownloadSettingsDialogs(
         val config = StorageManager.getAutoDownloadConfig(activity)
         val options =
             listOf(
-                MenuOption(1, "📶 Wi-Fi — ${config.wifi.preset.label}") {
+                MenuOption(1, UiText.resource(R.string.menu_auto_download_settings_dialogs_wi_fi, config.wifi.preset.label)) {
                     showNetworkDialog(AutoDownloadNetwork.WIFI, onChanged)
                 },
-                MenuOption(2, "📱 Mobile Data — ${config.mobile.preset.label}") {
+                MenuOption(2, UiText.resource(R.string.menu_auto_download_settings_dialogs_mobile_data, config.mobile.preset.label)) {
                     showNetworkDialog(AutoDownloadNetwork.MOBILE, onChanged)
                 },
-                MenuOption(3, "🌐 Roaming — ${config.roaming.preset.label}") {
+                MenuOption(3, UiText.resource(R.string.menu_auto_download_settings_dialogs_roaming, config.roaming.preset.label)) {
                     showNetworkDialog(AutoDownloadNetwork.ROAMING, onChanged)
                 },
-                MenuOption(4, "🔄 Reset to Defaults") {
+                MenuOption(4, UiText.resource(R.string.menu_auto_download_settings_dialogs_reset_to_defaults)) {
                     val defaults = StorageManager.resetAutoDownloadConfig(activity)
                     syncAllNetworks(defaults)
                     notify("Auto-download settings reset to defaults", false)
@@ -69,18 +71,18 @@ class AutoDownloadSettingsDialogs(
                     val rule = policy.ruleFor(mediaType)
                     val check = if (rule.enabled && rule.maxBytes > 0L) "✓ " else ""
                     add(
-                        MenuOption(idx + 2, "$check${mediaType.label} — ${rule.formatLimit()}") {
+                        MenuOption(idx + 2, UiText.resource(R.string.menu_auto_download_settings_dialogs_option, check, mediaType.label, rule.formatLimit())) {
                             showMediaCapDialog(network, mediaType, onChanged)
                         },
                     )
                 }
                 add(
-                    MenuOption(7, "Apply Quick Preset (Off / Low / Med / High)") {
+                    MenuOption(7, UiText.resource(R.string.menu_auto_download_settings_dialogs_apply_quick_preset_off_low)) {
                         showPresetPickerDialog(network, onChanged)
                     },
                 )
                 add(
-                    MenuOption(8, "Switch Network (Wi-Fi • Mobile • Roaming)") {
+                    MenuOption(8, UiText.resource(R.string.menu_auto_download_settings_dialogs_switch_network_wi_fi_mobile)) {
                         showAutoDownloadDialog(onChanged)
                     },
                 )
@@ -101,7 +103,7 @@ class AutoDownloadSettingsDialogs(
         val options =
             AutoDownloadPolicy.QUICK_PRESETS.mapIndexed { idx, preset ->
                 val check = if (current.preset == preset) "✓ " else ""
-                MenuOption(idx + 1, "$check${preset.label} — ${presetDescription(preset)}") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_auto_download_settings_dialogs_option, check, preset.label, presetDescription(preset))) {
                     val chosen = telegramManager.getAutoDownloadPresetPolicy(preset)
                     saveAndSync(network, chosen)
                     notify("${network.label} auto-download: ${preset.label}", false)
@@ -128,7 +130,7 @@ class AutoDownloadSettingsDialogs(
             AutoDownloadPolicy.SIZE_CAP_OPTIONS.mapIndexed { idx, cap ->
                 val selected = isCapSelected(currentRule, cap)
                 val check = if (selected) "✓ " else ""
-                MenuOption(idx + 1, "$check${cap.label}") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_auto_download_settings_dialogs_option_2, check, cap.label)) {
                     val nextRule = MediaTypeRule(enabled = cap.enabled, maxBytes = cap.maxBytes)
                     val updated = currentPolicy.withRule(mediaType, nextRule)
                     saveAndSync(network, updated)

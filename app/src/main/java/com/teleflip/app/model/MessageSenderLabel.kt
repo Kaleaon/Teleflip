@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat's send-as sender.
  * `TdApi.Chat.messageSenderId` (the sender
@@ -18,11 +20,11 @@ object MessageSenderLabel {
     fun metaSuffix(
         hasMessageSenderChoice: Boolean,
         senderName: String = "",
-    ): String? {
+    ): UiText? {
         if (!hasMessageSenderChoice) return null
         val trimmed = senderName.trim()
         return if (trimmed.isNotEmpty()) {
-            " · send as $trimmed"
+            UiText.resource(R.string.label_message_sender_send_as_named, trimmed)
         } else {
             BooleanMetadataLabel.MESSAGE_SENDER.metaSuffix(true)
         }
@@ -32,11 +34,11 @@ object MessageSenderLabel {
     fun contentDescription(
         hasMessageSenderChoice: Boolean,
         senderName: String = "",
-    ): String? {
+    ): UiText? {
         if (!hasMessageSenderChoice) return null
         val trimmed = senderName.trim()
         return if (trimmed.isNotEmpty()) {
-            "sending as $trimmed"
+            UiText.resource(R.string.label_message_sender_sending_as_named, trimmed)
         } else {
             BooleanMetadataLabel.MESSAGE_SENDER.contentDescription(true)
         }

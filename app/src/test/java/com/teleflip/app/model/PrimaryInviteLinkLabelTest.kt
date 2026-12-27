@@ -14,11 +14,11 @@ class PrimaryInviteLinkLabelTest {
         assertTrue(PrimaryInviteLinkLabel.present(link))
         assertEquals(
             " · invite link",
-            PrimaryInviteLinkLabel.metaSuffix(true),
+            PrimaryInviteLinkLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has invite link",
-            PrimaryInviteLinkLabel.contentDescription(true),
+            PrimaryInviteLinkLabel.contentDescription(true).resolveForTest(),
         )
     }
 
@@ -34,7 +34,7 @@ class PrimaryInviteLinkLabelTest {
                 },
             ),
         )
-        assertNull(PrimaryInviteLinkLabel.metaSuffix(false))
-        assertNull(PrimaryInviteLinkLabel.contentDescription(false))
+        assertNull(PrimaryInviteLinkLabel.metaSuffix(false).resolveForTest())
+        assertNull(PrimaryInviteLinkLabel.contentDescription(false).resolveForTest())
     }
 }

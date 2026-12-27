@@ -18,7 +18,7 @@
             android:id="@+id/tv_chat_details_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="More Chat Details"
+            android:text="@string/layout_dialog_chat_details_title"
             android:textColor="?attr/tfFocusGold"
             android:textSize="15sp"
             android:textStyle="bold"
@@ -73,7 +73,7 @@
                 android:id="@+id/tv_chat_details_empty"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="No additional details available for this chat."
+                android:text="@string/layout_dialog_chat_details_empty"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="14sp"
                 android:visibility="gone" />

@@ -65,7 +65,7 @@ internal class ContactsDialogAdapter(
             val ctx = itemView.context
             val displayName = ContactsFilterPolicy.displayName(contact)
             val numberPrefix = "${position + 1}. "
-            tvName.text = "$numberPrefix$displayName"
+            tvName.text = ctx.getString(R.string.ui_contacts_dialog_adapter_name, numberPrefix, displayName)
 
             val lastSeenLabel =
                 if (!contact.isOnline && contact.lastSeenMillis != null) {

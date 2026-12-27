@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct chat whose user is
  * in Joe's contacts. `TdApi.User.isContact`
@@ -16,11 +18,11 @@ object ContactLabel {
     fun metaSuffix(
         isContact: Boolean,
         isMutualContact: Boolean,
-    ): String? = if (isContact && !isMutualContact) " · contact" else null
+    ): UiText? = if (isContact && !isMutualContact) UiText.resource(R.string.label_contact_contact) else null
 
     /** Spoken form for accessibility, or null when silent. */
     fun contentDescription(
         isContact: Boolean,
         isMutualContact: Boolean,
-    ): String? = if (isContact && !isMutualContact) "contact" else null
+    ): UiText? = if (isContact && !isMutualContact) UiText.resource(R.string.label_contact_contact_2) else null
 }

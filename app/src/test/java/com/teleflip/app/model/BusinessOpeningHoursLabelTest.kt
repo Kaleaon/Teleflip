@@ -7,14 +7,14 @@ import org.junit.Test
 class BusinessOpeningHoursLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(BusinessOpeningHoursLabel.metaSuffix(false))
-        assertNull(BusinessOpeningHoursLabel.intervalContentDescription(0))
-        assertNull(BusinessOpeningHoursLabel.intervalContentDescription(-1))
-        assertNull(BusinessOpeningHoursLabel.daysContentDescription(8))
-        assertNull(BusinessOpeningHoursLabel.weeklyContentDescription(0))
-        assertNull(BusinessOpeningHoursLabel.weeklyContentDescription(673))
-        assertNull(BusinessOpeningHoursLabel.timeZoneMetaSuffix(""))
-        assertNull(BusinessOpeningHoursLabel.timeZoneMetaSuffix("  "))
+        assertNull(BusinessOpeningHoursLabel.metaSuffix(false).resolveForTest())
+        assertNull(BusinessOpeningHoursLabel.intervalContentDescription(0).resolveForTest())
+        assertNull(BusinessOpeningHoursLabel.intervalContentDescription(-1).resolveForTest())
+        assertNull(BusinessOpeningHoursLabel.daysContentDescription(8).resolveForTest())
+        assertNull(BusinessOpeningHoursLabel.weeklyContentDescription(0).resolveForTest())
+        assertNull(BusinessOpeningHoursLabel.weeklyContentDescription(673).resolveForTest())
+        assertNull(BusinessOpeningHoursLabel.timeZoneMetaSuffix("").resolveForTest())
+        assertNull(BusinessOpeningHoursLabel.timeZoneMetaSuffix("  ").resolveForTest())
         assertEquals("", normalizeBusinessTimeZoneId(null))
     }
 
@@ -45,29 +45,29 @@ class BusinessOpeningHoursLabelTest {
     fun intervalCountRendersSuffixAndSpokenForm() {
         assertEquals(
             "business hours in 1 weekly interval",
-            BusinessOpeningHoursLabel.intervalContentDescription(1),
+            BusinessOpeningHoursLabel.intervalContentDescription(1).resolveForTest(),
         )
         assertEquals(
             "business hours in 7 weekly intervals",
-            BusinessOpeningHoursLabel.intervalContentDescription(7),
+            BusinessOpeningHoursLabel.intervalContentDescription(7).resolveForTest(),
         )
-        assertEquals("business hours on 1 day a week", BusinessOpeningHoursLabel.daysContentDescription(1))
-        assertEquals("business hours on 5 days a week", BusinessOpeningHoursLabel.daysContentDescription(5))
-        assertEquals("business hours every day", BusinessOpeningHoursLabel.daysContentDescription(7))
+        assertEquals("business hours on 1 day a week", BusinessOpeningHoursLabel.daysContentDescription(1).resolveForTest())
+        assertEquals("business hours on 5 days a week", BusinessOpeningHoursLabel.daysContentDescription(5).resolveForTest())
+        assertEquals("business hours every day", BusinessOpeningHoursLabel.daysContentDescription(7).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
-        assertEquals(" · business hours", BusinessOpeningHoursLabel.metaSuffix(true))
-        assertEquals("open 45 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(3))
-        assertEquals("open 1 hour a week", BusinessOpeningHoursLabel.weeklyContentDescription(4))
-        assertEquals("open 1 hour 30 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(6))
-        assertEquals("open 40 hours 30 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(162))
-        assertEquals("open 168 hours a week", BusinessOpeningHoursLabel.weeklyContentDescription(672))
+        assertEquals(" · business hours", BusinessOpeningHoursLabel.metaSuffix(true).resolveForTest())
+        assertEquals("open 45 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(3).resolveForTest())
+        assertEquals("open 1 hour a week", BusinessOpeningHoursLabel.weeklyContentDescription(4).resolveForTest())
+        assertEquals("open 1 hour 30 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(6).resolveForTest())
+        assertEquals("open 40 hours 30 minutes a week", BusinessOpeningHoursLabel.weeklyContentDescription(162).resolveForTest())
+        assertEquals("open 168 hours a week", BusinessOpeningHoursLabel.weeklyContentDescription(672).resolveForTest())
         assertEquals("America/Chicago", normalizeBusinessTimeZoneId("  America/Chicago "))
         assertEquals(
             " \u00b7 business hours time zone: America/Chicago",
-            BusinessOpeningHoursLabel.timeZoneMetaSuffix("America/Chicago"),
+            BusinessOpeningHoursLabel.timeZoneMetaSuffix("America/Chicago").resolveForTest(),
         )
     }
 }

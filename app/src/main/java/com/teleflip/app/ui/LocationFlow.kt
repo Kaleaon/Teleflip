@@ -5,9 +5,11 @@ import android.content.pm.PackageManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.teleflip.app.R
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveLocationSharePolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -64,19 +66,19 @@ class LocationFlow(
             .filter { it.chatId == chat.id }
             .forEach { share ->
                 options.add(
-                    MenuOption(nextId++, "Stop sharing live location") {
+                    MenuOption(nextId++, UiText.resource(R.string.menu_location_flow_stop_sharing_live_location)) {
                         telegramManager.stopLiveLocation(share.chatId, share.messageId)
                         notify("Live location sharing stopped", false)
                     },
                 )
             }
         options.add(
-            MenuOption(nextId++, "Send current location") {
+            MenuOption(nextId++, UiText.resource(R.string.menu_location_flow_send_current_location)) {
                 fetchAndSendLocation(chat, livePeriodSeconds = 0)
             },
         )
         options.add(
-            MenuOption(nextId++, "Send a venue here...") {
+            MenuOption(nextId++, UiText.resource(R.string.menu_location_flow_send_a_venue_here)) {
                 sendVenueFlow(chat)
             },
         )

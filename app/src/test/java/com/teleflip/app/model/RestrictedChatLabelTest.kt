@@ -23,19 +23,19 @@ class RestrictedChatLabelTest {
         )
         assertEquals(
             " · restricted",
-            RestrictedChatLabel.metaSuffix(1),
+            RestrictedChatLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "warning, Telegram restricted this chat",
-            RestrictedChatLabel.contentDescription(1),
+            RestrictedChatLabel.contentDescription(1).resolveForTest(),
         )
         assertEquals(
             " · sensitive content",
-            RestrictedChatLabel.metaSuffix(2),
+            RestrictedChatLabel.metaSuffix(2).resolveForTest(),
         )
         assertEquals(
             "warning, this chat has sensitive content",
-            RestrictedChatLabel.contentDescription(2),
+            RestrictedChatLabel.contentDescription(2).resolveForTest(),
         )
     }
 
@@ -55,9 +55,9 @@ class RestrictedChatLabelTest {
                 hasSensitiveContent = true,
             ),
         )
-        assertNull(RestrictedChatLabel.metaSuffix(0))
-        assertNull(RestrictedChatLabel.contentDescription(0))
-        assertNull(RestrictedChatLabel.metaSuffix(3))
-        assertNull(RestrictedChatLabel.contentDescription(3))
+        assertNull(RestrictedChatLabel.metaSuffix(0).resolveForTest())
+        assertNull(RestrictedChatLabel.contentDescription(0).resolveForTest())
+        assertNull(RestrictedChatLabel.metaSuffix(3).resolveForTest())
+        assertNull(RestrictedChatLabel.contentDescription(3).resolveForTest())
     }
 }

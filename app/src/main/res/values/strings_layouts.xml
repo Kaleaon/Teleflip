@@ -1,0 +1,744 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- dialog_add_contact.xml -->
+    <string name="layout_dialog_add_contact_add_new_contact">➕ Add New Contact</string>
+    <string name="layout_dialog_add_contact_first_name">First Name:</string>
+    <string name="layout_dialog_add_contact_first_name_2">First Name</string>
+    <string name="layout_dialog_add_contact_last_name_optional">Last Name (Optional):</string>
+    <string name="layout_dialog_add_contact_last_name_optional_2">Last Name (Optional)</string>
+    <string name="layout_dialog_add_contact_phone_number">Phone Number:</string>
+    <string name="layout_dialog_add_contact_phone_number_15551234567">Phone Number (+15551234567)</string>
+    <string name="layout_dialog_add_contact_save_contact">Save Contact</string>
+    <string name="layout_dialog_add_contact_cancel">Cancel</string>
+
+    <!-- dialog_chat_export.xml -->
+    <string name="layout_dialog_chat_export_download_chat_history">💾 Download Chat History</string>
+    <string name="layout_dialog_chat_export_chat_title">Chat Title</string>
+    <string name="layout_dialog_chat_export_select_media_to_include">Select media to include:</string>
+    <string name="layout_dialog_chat_export_1_text_messages">[1] ☑ Text Messages</string>
+    <string name="layout_dialog_chat_export_2_photos_images">[2] ☑ Photos &amp; Images</string>
+    <string name="layout_dialog_chat_export_3_gifs_animations">[3] ☑ GIFs &amp; Animations</string>
+    <string name="layout_dialog_chat_export_4_videos">[4] ☑ Videos</string>
+    <string name="layout_dialog_chat_export_5_voice_notes_audio">[5] ☑ Voice Notes &amp; Audio</string>
+    <string name="layout_dialog_chat_export_6_documents_files">[6] ☑ Documents &amp; Files</string>
+    <string name="layout_dialog_chat_export_destination_storage">Destination Storage:</string>
+    <string name="layout_dialog_chat_export_7_sd_card">[7] 💾 SD Card</string>
+    <string name="layout_dialog_chat_export_download">📥 Download</string>
+    <string name="layout_dialog_chat_export_cancel">Cancel</string>
+
+    <!-- dialog_chat_export_progress.xml -->
+    <string name="layout_dialog_chat_export_progress_downloading_chat_history">📥 Downloading Chat History</string>
+    <string name="layout_dialog_chat_export_progress_connecting_to_cloud">Connecting to cloud...</string>
+    <string name="layout_dialog_chat_export_progress_0_messages_processed">0 messages processed</string>
+    <string name="layout_dialog_chat_export_progress_cancel">Cancel</string>
+
+    <!-- dialog_chat_folders.xml -->
+    <string name="layout_dialog_chat_folders_chat_folders">📁 Chat Folders</string>
+    <string name="layout_dialog_chat_folders_abc">[#] Abc</string>
+    <string name="layout_dialog_chat_folders_create_new_folder">➕ Create New Folder</string>
+    <string name="layout_dialog_chat_folders_no_custom_folders_yet_create">No custom folders yet. Create one to organize chats by type or selection.</string>
+    <string name="layout_dialog_chat_folders_close">Close</string>
+    <string name="layout_dialog_chat_folders_folder_name_max_12_chars">Folder Name (max 12 chars):</string>
+    <string name="layout_dialog_chat_folders_e_g_work">e.g. Work</string>
+    <string name="layout_dialog_chat_folders_include_chat_types">Include Chat Types:</string>
+    <string name="layout_dialog_chat_folders_contacts">☐ Contacts</string>
+    <string name="layout_dialog_chat_folders_non_contacts">☐ Non-Contacts</string>
+    <string name="layout_dialog_chat_folders_groups">☐ Groups</string>
+    <string name="layout_dialog_chat_folders_channels">☐ Channels</string>
+    <string name="layout_dialog_chat_folders_bots">☐ Bots</string>
+    <string name="layout_dialog_chat_folders_exclude_rules">Exclude Rules:</string>
+    <string name="layout_dialog_chat_folders_exclude_muted_chats">☐ Exclude Muted Chats</string>
+    <string name="layout_dialog_chat_folders_exclude_read_chats">☐ Exclude Read Chats</string>
+    <string name="layout_dialog_chat_folders_exclude_archived_chats">☐ Exclude Archived Chats</string>
+    <string name="layout_dialog_chat_folders_individual_chats">Individual Chats:</string>
+    <string name="layout_dialog_chat_folders_included_chats_0">➕ Included Chats (0)</string>
+    <string name="layout_dialog_chat_folders_excluded_chats_0">🚫 Excluded Chats (0)</string>
+    <string name="layout_dialog_chat_folders_save_folder">💾 Save Folder</string>
+    <string name="layout_dialog_chat_folders_share_links">🔗 Share Links</string>
+    <string name="layout_dialog_chat_folders_delete_folder">🗑 Delete Folder</string>
+    <string name="layout_dialog_chat_folders_back">Back</string>
+    <string name="layout_dialog_chat_folders_select_chats">Select Chats:</string>
+    <string name="layout_dialog_chat_folders_done">Done</string>
+    <string name="layout_dialog_chat_folders_create_invite_link">+ Create Invite Link</string>
+    <string name="layout_dialog_chat_folders_no_invite_links_yet_create">No invite links yet. Create one to share this folder.</string>
+
+    <!-- dialog_chat_notification_settings.xml -->
+    <string name="layout_dialog_chat_notification_settings_notification_settings">🔔 Notification Settings</string>
+    <string name="layout_dialog_chat_notification_settings_mode_123">Mode: 123</string>
+    <string name="layout_dialog_chat_notification_settings_mute_duration">Mute Duration:</string>
+    <string name="layout_dialog_chat_notification_settings_unmute">Unmute</string>
+    <string name="layout_dialog_chat_notification_settings_1_hour">1 Hour</string>
+    <string name="layout_dialog_chat_notification_settings_8_hours">8 Hours</string>
+    <string name="layout_dialog_chat_notification_settings_2_days">2 Days</string>
+    <string name="layout_dialog_chat_notification_settings_forever">Forever</string>
+    <string name="layout_dialog_chat_notification_settings_custom">Custom</string>
+    <string name="layout_dialog_chat_notification_settings_custom_duration_value">Custom Duration Value:</string>
+    <string name="layout_dialog_chat_notification_settings_e_g_45">e.g. 45</string>
+    <string name="layout_dialog_chat_notification_settings_minutes">Minutes</string>
+    <string name="layout_dialog_chat_notification_settings_hours">Hours</string>
+    <string name="layout_dialog_chat_notification_settings_days">Days</string>
+    <string name="layout_dialog_chat_notification_settings_audio_options">Audio Options:</string>
+    <string name="layout_dialog_chat_notification_settings_sound_on">🔊 Sound: ON</string>
+    <string name="layout_dialog_chat_notification_settings_ringtone_default">🔔 Ringtone: Default</string>
+    <string name="layout_dialog_chat_notification_settings_save">Save</string>
+    <string name="layout_dialog_chat_notification_settings_cancel">Cancel</string>
+
+    <!-- dialog_chat_picker.xml -->
+    <string name="layout_dialog_chat_picker_forward_message_to">Forward Message To...</string>
+    <string name="layout_dialog_chat_picker_0_selected">0 selected</string>
+    <string name="layout_dialog_chat_picker_search_all_chats">Search all chats...</string>
+    <string name="layout_dialog_chat_picker_all">All</string>
+    <string name="layout_dialog_chat_picker_personal">Personal</string>
+    <string name="layout_dialog_chat_picker_groups">Groups</string>
+    <string name="layout_dialog_chat_picker_channels">Channels</string>
+    <string name="layout_dialog_chat_picker_bots">Bots</string>
+    <string name="layout_dialog_chat_picker_no_matching_chats">No matching chats</string>
+
+    <!-- dialog_country_select.xml -->
+    <string name="layout_dialog_country_select_select_country">Select Country</string>
+    <string name="layout_dialog_country_select_search_country_or_code">Search Country or Code:</string>
+    <string name="layout_dialog_country_select_type_country_name_or_code">Type country name or +code...</string>
+    <string name="layout_dialog_country_select_no_matching_countries">No matching countries</string>
+
+    <!-- dialog_create_checklist.xml -->
+    <string name="layout_dialog_create_checklist_create_checklist_step_1_2">☑️ Create Checklist (Step 1/2)</string>
+    <string name="layout_dialog_create_checklist_checklist_title">Checklist Title:</string>
+    <string name="layout_dialog_create_checklist_e_g_weekend_groceries">e.g. Weekend Groceries</string>
+    <string name="layout_dialog_create_checklist_tasks_at_least_1">Tasks (at least 1):</string>
+    <string name="layout_dialog_create_checklist_task_1">Task 1</string>
+    <string name="layout_dialog_create_checklist_task_2_optional">Task 2 (optional)</string>
+    <string name="layout_dialog_create_checklist_task_3_optional">Task 3 (optional)</string>
+    <string name="layout_dialog_create_checklist_task_4_optional">Task 4 (optional)</string>
+    <string name="layout_dialog_create_checklist_next_step_2">Next ➔ (Step 2)</string>
+    <string name="layout_dialog_create_checklist_cancel">Cancel</string>
+    <string name="layout_dialog_create_checklist_list">"List: "</string>
+    <string name="layout_dialog_create_checklist_others_can_mark_done_on">☑ Others Can Mark Done: ON</string>
+    <string name="layout_dialog_create_checklist_others_can_add_tasks_on">☑ Others Can Add Tasks: ON</string>
+    <string name="layout_dialog_create_checklist_send_checklist">☑️ Send Checklist</string>
+    <string name="layout_dialog_create_checklist_back_to_tasks">◀ Back to Tasks</string>
+
+    <!-- dialog_create_poll.xml -->
+    <string name="layout_dialog_create_poll_create_poll_step_1_2">📊 Create Poll (Step 1/2)</string>
+    <string name="layout_dialog_create_poll_poll_question">Poll Question:</string>
+    <string name="layout_dialog_create_poll_ask_a_question">Ask a question...</string>
+    <string name="layout_dialog_create_poll_options_at_least_2">Options (at least 2):</string>
+    <string name="layout_dialog_create_poll_option_1">Option 1</string>
+    <string name="layout_dialog_create_poll_option_2">Option 2</string>
+    <string name="layout_dialog_create_poll_option_3_optional">Option 3 (optional)</string>
+    <string name="layout_dialog_create_poll_option_4_optional">Option 4 (optional)</string>
+    <string name="layout_dialog_create_poll_next_step_2">Next ➔ (Step 2)</string>
+    <string name="layout_dialog_create_poll_cancel">Cancel</string>
+    <string name="layout_dialog_create_poll_q">"Q: "</string>
+    <string name="layout_dialog_create_poll_anonymous_voting_on">☑ Anonymous Voting: ON</string>
+    <string name="layout_dialog_create_poll_poll_type_regular_survey">Poll Type: 📊 Regular Survey</string>
+    <string name="layout_dialog_create_poll_select_correct_answer">Select Correct Answer:</string>
+    <string name="layout_dialog_create_poll_correct_answer_1_option_1">Correct Answer: 1. Option 1</string>
+    <string name="layout_dialog_create_poll_explanation_shown_after_voting">Explanation (shown after voting):</string>
+    <string name="layout_dialog_create_poll_add_explanation_optional">Add explanation (optional)...</string>
+    <string name="layout_dialog_create_poll_multiple_answers_off">☐ Multiple Answers: OFF</string>
+    <string name="layout_dialog_create_poll_others_can_add_options_off">☐ Others Can Add Options: OFF</string>
+    <string name="layout_dialog_create_poll_send_poll">📊 Send Poll</string>
+    <string name="layout_dialog_create_poll_back_to_question">◀ Back to Question</string>
+
+    <!-- dialog_destructive_action.xml -->
+    <string name="layout_dialog_destructive_action_delete_chat">Delete Chat?</string>
+    <string name="layout_dialog_destructive_action_cancel">Cancel</string>
+    <string name="layout_dialog_destructive_action_delete">Delete</string>
+
+    <!-- dialog_diagnostics.xml -->
+    <string name="layout_dialog_diagnostics_system_diagnostics_error_log">System Diagnostics &amp; Error Log</string>
+    <string name="layout_dialog_diagnostics_adb_tag_teleflip_report_nlog">ADB Tag: TELEFLIP_REPORT\nLog File: /sdcard/.../teleflip_reports.log</string>
+    <string name="layout_dialog_diagnostics_loading_logs">Loading logs...</string>
+    <string name="layout_dialog_diagnostics_close_or_press_back">Close (or Press Back)</string>
+
+    <!-- dialog_edit_profile.xml -->
+    <string name="layout_dialog_edit_profile_edit_profile">✏️ Edit Profile</string>
+    <string name="layout_dialog_edit_profile_first_name">First Name:</string>
+    <string name="layout_dialog_edit_profile_first_name_2">First Name</string>
+    <string name="layout_dialog_edit_profile_last_name">Last Name:</string>
+    <string name="layout_dialog_edit_profile_last_name_2">Last Name</string>
+    <string name="layout_dialog_edit_profile_username">Username:</string>
+    <string name="layout_dialog_edit_profile_username_username">Username (@username)</string>
+    <string name="layout_dialog_edit_profile_bio">Bio:</string>
+    <string name="layout_dialog_edit_profile_bio_about_you">Bio (About you)</string>
+    <string name="layout_dialog_edit_profile_save_profile">Save Profile</string>
+    <string name="layout_dialog_edit_profile_cancel">Cancel</string>
+
+    <!-- dialog_encryption_key.xml -->
+    <string name="layout_dialog_encryption_key_encryption_key">🔒 Encryption Key</string>
+    <string name="layout_dialog_encryption_key_encryption_key_visual_fingerprint">Encryption key visual fingerprint</string>
+
+    <!-- dialog_export_progress.xml -->
+    <string name="layout_dialog_export_progress_exporting_chat_history">Exporting Chat History</string>
+    <string name="layout_dialog_export_progress_exported_0_messages">Exported 0 messages...</string>
+    <string name="layout_dialog_export_progress_cancel">Cancel</string>
+
+    <!-- dialog_gif_preview.xml -->
+    <string name="layout_dialog_gif_preview_gif">GIF</string>
+    <string name="layout_dialog_gif_preview_gif_preview">GIF preview</string>
+
+    <!-- dialog_gif_sticker_picker.xml -->
+    <string name="layout_dialog_gif_sticker_picker_gifs_stickers_1_4">GIFs &amp; Stickers (1/4)</string>
+    <string name="layout_dialog_gif_sticker_picker_saved_gifs">Saved GIFs</string>
+    <string name="layout_dialog_gif_sticker_picker_no_items_in_this_pack">No items in this pack</string>
+    <string name="layout_dialog_gif_sticker_picker_0_next_prev_search">0 Next • # Prev • * Search</string>
+
+    <!-- dialog_keypad_reference.xml -->
+    <string name="layout_dialog_keypad_reference_keypad_reference">Keypad Reference</string>
+    <string name="layout_dialog_keypad_reference_every_key_on_every_screen">Every key, on every screen — D-pad + soft-keys, no touch.</string>
+    <string name="layout_dialog_keypad_reference_loading_keypad_reference">Loading keypad reference...</string>
+    <string name="layout_dialog_keypad_reference_close_or_press_back">Close (or Press Back)</string>
+
+    <!-- dialog_keypad_text.xml -->
+    <string name="layout_dialog_keypad_text_text">Text</string>
+    <string name="layout_dialog_keypad_text_ok">OK</string>
+    <string name="layout_dialog_keypad_text_cancel">Cancel</string>
+    <string name="layout_dialog_keypad_text_case_symbols">#: Case • *: Symbols</string>
+
+    <!-- dialog_mcp_control.xml -->
+    <string name="layout_dialog_mcp_control_mcp_controls">MCP Controls</string>
+    <string name="layout_dialog_mcp_control_copy_connection_block">Copy connection block</string>
+    <string name="layout_dialog_mcp_control_recent_events">Recent events</string>
+    <string name="layout_dialog_mcp_control_clear_event_log">Clear event log</string>
+    <string name="layout_dialog_mcp_control_close">Close</string>
+
+    <!-- dialog_mcp_test.xml -->
+    <string name="layout_dialog_mcp_test_close">Close</string>
+
+    <!-- dialog_media_picker.xml -->
+    <string name="layout_dialog_media_picker_media_picker">Media Picker</string>
+    <string name="layout_dialog_media_picker_search_gifs_gif">Search GIFs (@gif)...</string>
+    <string name="layout_dialog_media_picker_no_items_found">No items found</string>
+
+    <!-- dialog_media_viewer.xml -->
+    <string name="layout_dialog_media_viewer_photo_viewer">📷 Photo Viewer</string>
+    <string name="layout_dialog_media_viewer_1_0x">1.0x</string>
+    <string name="layout_dialog_media_viewer_media_file_not_yet_downloaded">Media file not yet downloaded</string>
+    <string name="layout_dialog_media_viewer_symbol">‹</string>
+    <string name="layout_dialog_media_viewer_previous_photo">Previous photo</string>
+    <string name="layout_dialog_media_viewer_symbol_2">›</string>
+    <string name="layout_dialog_media_viewer_next_photo">Next photo</string>
+    <string name="layout_dialog_media_viewer_caption_scroll_up_down_collapse">Caption (Scroll: Up/Down · # Collapse)</string>
+    <string name="layout_dialog_media_viewer_more">More (#)</string>
+    <string name="layout_dialog_media_viewer_0_00_0_00">0:00 / 0:00</string>
+    <string name="layout_dialog_media_viewer_caption">Caption</string>
+    <string name="layout_dialog_media_viewer_play">Play</string>
+    <string name="layout_dialog_media_viewer_5s">-5s</string>
+    <string name="layout_dialog_media_viewer_5s_2">+5s</string>
+    <string name="layout_dialog_media_viewer_save">Save</string>
+    <string name="layout_dialog_media_viewer_zoom">Zoom +</string>
+    <string name="layout_dialog_media_viewer_zoom_2">Zoom -</string>
+    <string name="layout_dialog_media_viewer_pan">◀ Pan</string>
+    <string name="layout_dialog_media_viewer_pan_2">Pan ▶</string>
+    <string name="layout_dialog_media_viewer_pan_3">▲ Pan</string>
+    <string name="layout_dialog_media_viewer_pan_4">Pan ▼</string>
+    <string name="layout_dialog_media_viewer_reset">Reset</string>
+    <string name="layout_dialog_media_viewer_7">◀ 7</string>
+    <string name="layout_dialog_media_viewer_9">9 ▶</string>
+
+    <!-- dialog_mention_picker.xml -->
+    <string name="layout_dialog_mention_picker_mention_member">Mention Member</string>
+    <string name="layout_dialog_mention_picker_filter_members">Filter members:</string>
+    <string name="layout_dialog_mention_picker_type_name_or_username">Type name or username...</string>
+    <string name="layout_dialog_mention_picker_searching_members">Searching members…</string>
+
+    <!-- dialog_new_chat.xml -->
+    <string name="layout_dialog_new_chat_new_chat_secret_chat_group">➕ New Chat, Secret Chat, Group, or Channel</string>
+    <string name="layout_dialog_new_chat_username_phone_or_group_channel">\@username, +phone, or Group/Channel title:</string>
+    <string name="layout_dialog_new_chat_username_or_15551234567">\@username or +15551234567</string>
+    <string name="layout_dialog_new_chat_1_open_start_chat_user">1. 💬 Open / Start Chat (@user or +phone)</string>
+    <string name="layout_dialog_new_chat_2_saved_messages_cloud_storage">2. ⭐ Saved Messages (Cloud Storage)</string>
+    <string name="layout_dialog_new_chat_3_create_new_group">3. 👥 Create New Group</string>
+    <string name="layout_dialog_new_chat_4_create_new_channel">4. 📢 Create New Channel</string>
+    <string name="layout_dialog_new_chat_5_start_secret_chat_e2e">5. 🔒 Start Secret Chat (E2E Encrypted)</string>
+    <string name="layout_dialog_new_chat_cancel_back">Cancel (Back)</string>
+
+    <!-- dialog_option_item.xml -->
+    <string name="layout_dialog_option_item_1">1.</string>
+    <string name="layout_dialog_option_item_option_name">Option Name</string>
+
+    <!-- dialog_options_menu.xml -->
+    <string name="layout_dialog_options_menu_options_menu">Options Menu</string>
+
+    <!-- dialog_passcode.xml -->
+    <string name="layout_dialog_passcode_passcode">Passcode</string>
+    <string name="layout_dialog_passcode_enter_4_digit_pin">Enter 4-digit PIN</string>
+    <string name="layout_dialog_passcode_symbol">○   ○   ○   ○</string>
+    <string name="layout_dialog_passcode_1">1</string>
+    <string name="layout_dialog_passcode_2">2</string>
+    <string name="layout_dialog_passcode_3">3</string>
+    <string name="layout_dialog_passcode_4">4</string>
+    <string name="layout_dialog_passcode_5">5</string>
+    <string name="layout_dialog_passcode_6">6</string>
+    <string name="layout_dialog_passcode_7">7</string>
+    <string name="layout_dialog_passcode_8">8</string>
+    <string name="layout_dialog_passcode_9">9</string>
+    <string name="layout_dialog_passcode_0">0</string>
+    <string name="layout_dialog_passcode_clear">Clear</string>
+
+    <!-- dialog_passcode_reset_confirm.xml -->
+    <string name="layout_dialog_passcode_reset_confirm_forgot_passcode">Forgot Passcode?</string>
+    <string name="layout_dialog_passcode_reset_confirm_to_reset_your_passcode_you">To reset your passcode, you will need to log out and sign in again. All local passcode settings will be cleared.</string>
+
+    <!-- dialog_pinned_chats_reorder.xml -->
+    <string name="layout_dialog_pinned_chats_reorder_reorder_pinned_chats">📌 Reorder Pinned Chats</string>
+    <string name="layout_dialog_pinned_chats_reorder_main_keypad_1_9_order">Main · Keypad 1-9 order</string>
+    <string name="layout_dialog_pinned_chats_reorder_pin_at_least_two_chats">Pin at least two chats to reorder them.</string>
+
+    <!-- dialog_prompt.xml -->
+    <string name="layout_dialog_prompt_ok">OK</string>
+    <string name="layout_dialog_prompt_cancel">Cancel</string>
+
+    <!-- dialog_proxy_settings.xml -->
+    <string name="layout_dialog_proxy_settings_proxy_server_settings">🌐 Proxy Server Settings</string>
+    <string name="layout_dialog_proxy_settings_status_proxy_disabled">Status: Proxy Disabled</string>
+    <string name="layout_dialog_proxy_settings_proxy_type">Proxy Type:</string>
+    <string name="layout_dialog_proxy_settings_socks5">SOCKS5</string>
+    <string name="layout_dialog_proxy_settings_mtproto">MTProto</string>
+    <string name="layout_dialog_proxy_settings_server_host_ip">Server Host / IP:</string>
+    <string name="layout_dialog_proxy_settings_e_g_192_168_1">e.g. 192.168.1.1 or proxy.com</string>
+    <string name="layout_dialog_proxy_settings_port">Port:</string>
+    <string name="layout_dialog_proxy_settings_1080">1080</string>
+    <string name="layout_dialog_proxy_settings_username_optional">Username (Optional):</string>
+    <string name="layout_dialog_proxy_settings_username">Username</string>
+    <string name="layout_dialog_proxy_settings_password_optional">Password (Optional):</string>
+    <string name="layout_dialog_proxy_settings_password">Password</string>
+    <string name="layout_dialog_proxy_settings_mtproto_secret">MTProto Secret:</string>
+    <string name="layout_dialog_proxy_settings_e_g_ee123456789012345678901234567890">e.g. ee123456789012345678901234567890</string>
+    <string name="layout_dialog_proxy_settings_save_enable_proxy">⚡ Save &amp; Enable Proxy</string>
+    <string name="layout_dialog_proxy_settings_disable_proxy">🚫 Disable Proxy</string>
+    <string name="layout_dialog_proxy_settings_auto_failover_enabled">🔄 Auto Failover: Enabled</string>
+    <string name="layout_dialog_proxy_settings_configured_proxy_servers">Configured Proxy Servers:</string>
+    <string name="layout_dialog_proxy_settings_close">Close</string>
+
+    <!-- dialog_qr_scanner.xml -->
+    <string name="layout_dialog_qr_scanner_link_desktop_device">Link Desktop Device</string>
+    <string name="layout_dialog_qr_scanner_scanner">SCANNER</string>
+    <string name="layout_dialog_qr_scanner_qr_scanner_camera_preview">QR scanner camera preview</string>
+    <string name="layout_dialog_qr_scanner_point_rear_camera_at_desktop">Point rear camera at desktop QR code</string>
+    <string name="layout_dialog_qr_scanner_or_press_left_softkey_to">Or press Left softkey to paste a tg://login link</string>
+
+    <!-- dialog_saved_messages_hub.xml -->
+    <string name="layout_dialog_saved_messages_hub_saved_messages">🔖 Saved Messages</string>
+    <string name="layout_dialog_saved_messages_hub_1_9_select_rsk_back">1–9: Select · RSK: Back</string>
+
+    <!-- dialog_search.xml -->
+    <string name="layout_dialog_search_search">🔍 Search</string>
+    <string name="layout_dialog_search_search_keyword">Search Keyword:</string>
+    <string name="layout_dialog_search_type_keyword">Type keyword...</string>
+    <string name="layout_dialog_search_chats">Chats</string>
+    <string name="layout_dialog_search_contacts">Contacts</string>
+    <string name="layout_dialog_search_messages">Messages</string>
+    <string name="layout_dialog_search_type_all">Type: All</string>
+    <string name="layout_dialog_search_date_any">Date: Any</string>
+    <string name="layout_dialog_search_sender_any">Sender: Any</string>
+    <string name="layout_dialog_search_recent_searches">Recent Searches</string>
+    <string name="layout_dialog_search_recent_chats">Recent Chats</string>
+    <string name="layout_dialog_search_showing_local_matches_server_search">Showing local matches. Server search failed — Retry</string>
+    <string name="layout_dialog_search_type_a_keyword_to_search">Type a keyword to search</string>
+    <string name="layout_dialog_search_null">\@null</string>
+    <string name="layout_dialog_search_couldn_t_reach_telegram_servers">Couldn\'t reach Telegram servers</string>
+    <string name="layout_dialog_search_check_your_connection_and_try">Check your connection and try again.</string>
+    <string name="layout_dialog_search_retry">Retry</string>
+
+    <!-- dialog_sticker_pack_preview.xml -->
+    <string name="layout_dialog_sticker_pack_preview_sticker_pack_0_stickers">Sticker Pack • 0 stickers</string>
+    <string name="layout_dialog_sticker_pack_preview_sticker_pack">Sticker Pack</string>
+    <string name="layout_dialog_sticker_pack_preview_not_installed">Not installed</string>
+    <string name="layout_dialog_sticker_pack_preview_no_stickers_in_this_pack">No stickers in this pack</string>
+    <string name="layout_dialog_sticker_pack_preview_d_pad_browse_save_favorite">D-pad Browse • * Save Favorite</string>
+
+    <!-- dialog_symbol_item.xml -->
+    <string name="layout_dialog_symbol_item_1">1.</string>
+    <string name="layout_dialog_symbol_item_symbol">\?</string>
+
+    <!-- dialog_symbols.xml -->
+    <string name="layout_dialog_symbols_page_1_5_1_9">Page 1/5 (1-9)</string>
+
+    <!-- dialog_telegram_faq.xml -->
+    <string name="layout_dialog_telegram_faq_telegram_faq">Telegram FAQ</string>
+    <string name="layout_dialog_telegram_faq_1_5_general_support">1/5 • General &amp; Support</string>
+    <string name="layout_dialog_telegram_faq_scroll_category_1_5_jump">▲/▼ Scroll • ◄/► Category • 1–5 Jump • RSK: Close</string>
+    <string name="layout_dialog_telegram_faq_loading_faq">Loading FAQ...</string>
+    <string name="layout_dialog_telegram_faq_close_or_press_back">Close (or Press Back)</string>
+
+    <!-- dialog_video_note_record.xml -->
+    <string name="layout_dialog_video_note_record_video_note">Video note</string>
+    <string name="layout_dialog_video_note_record_video_note_camera_preview">Video note camera preview</string>
+    <string name="layout_dialog_video_note_record_0_00_1_00_60s">0:00 / 1:00 (60s left)</string>
+
+    <!-- dialog_view_once_media.xml -->
+    <string name="layout_dialog_view_once_media_view_once">View Once</string>
+    <string name="layout_dialog_view_once_media_1x_view_once">1x View once</string>
+    <string name="layout_dialog_view_once_media_protected">🔒 Protected</string>
+    <string name="layout_dialog_view_once_media_loading_view_once_media">Loading view-once media…</string>
+    <string name="layout_dialog_view_once_media_0_00_0_00">0:00 / 0:00</string>
+    <string name="layout_dialog_view_once_media_closes_after_viewing">Closes after viewing</string>
+
+    <!-- item_gif_grid.xml -->
+    <string name="layout_item_gif_grid_gif_thumbnail">GIF thumbnail</string>
+
+    <!-- item_gif_sticker_picker.xml -->
+    <string name="layout_item_gif_sticker_picker_picker_item_thumbnail">Picker item thumbnail</string>
+
+    <!-- item_inline_bot_result.xml -->
+    <string name="layout_item_inline_bot_result_art">ART</string>
+    <string name="layout_item_inline_bot_result_result_title">Result title</string>
+    <string name="layout_item_inline_bot_result_result_subtitle">Result subtitle</string>
+
+    <!-- item_saved_messages_hub.xml -->
+    <string name="layout_item_saved_messages_hub_1_all_saved_messages">1. All Saved Messages</string>
+
+    <!-- item_search_message_retry.xml -->
+    <string name="layout_item_search_message_retry_couldn_t_load_more_messages">Couldn\'t load more messages.</string>
+    <string name="layout_item_search_message_retry_retry">Retry</string>
+
+    <!-- item_sticker_grid.xml -->
+    <string name="layout_item_sticker_grid_sticker_thumbnail">Sticker thumbnail</string>
+
+    <!-- view_active_call_overlay.xml -->
+    <string name="layout_view_active_call_overlay_active_call_overlay_bar">Active Call Overlay Bar</string>
+    <string name="layout_view_active_call_overlay_symbol">📞</string>
+    <string name="layout_view_active_call_overlay_contact_name">Contact Name</string>
+    <string name="layout_view_active_call_overlay_in_call_00_00">In Call • 00:00</string>
+
+    <!-- view_audio_mini_player.xml -->
+    <string name="layout_view_audio_mini_player_audio_mini_player_bar">Audio Mini-Player Bar</string>
+    <string name="layout_view_audio_mini_player_symbol">▶</string>
+    <string name="layout_view_audio_mini_player_voice_note">Voice note</string>
+    <string name="layout_view_audio_mini_player_0_00">0:00</string>
+
+    <!-- view_call_log_item.xml -->
+    <string name="layout_view_call_log_item_tg">TG</string>
+    <string name="layout_view_call_log_item_caller">Caller</string>
+    <string name="layout_view_call_log_item_12_34">12:34</string>
+    <string name="layout_view_call_log_item_incoming_call">📞 Incoming Call</string>
+
+    <!-- view_calls.xml -->
+    <string name="layout_view_calls_calls">Calls</string>
+    <string name="layout_view_calls_filter">* / # Filter</string>
+    <string name="layout_view_calls_all">All</string>
+    <string name="layout_view_calls_missed">Missed</string>
+    <string name="layout_view_calls_no_calls_yet">No calls yet</string>
+    <string name="layout_view_calls_press_left_right_or_to">Press Left/Right or * to switch tabs</string>
+
+    <!-- view_chat_conversation.xml -->
+    <string name="layout_view_chat_conversation_tg">TG</string>
+    <string name="layout_view_chat_conversation_contact_name">Contact Name</string>
+    <string name="layout_view_chat_conversation_symbol">⭐</string>
+    <string name="layout_view_chat_conversation_online">online</string>
+    <string name="layout_view_chat_conversation_info">[Info]</string>
+    <string name="layout_view_chat_conversation_unknown_sender">Unknown sender</string>
+    <string name="layout_view_chat_conversation_add">Add</string>
+    <string name="layout_view_chat_conversation_report_block">Report/Block</string>
+    <string name="layout_view_chat_conversation_symbol_2">✕</string>
+    <string name="layout_view_chat_conversation_dismiss_action_banner">Dismiss action banner</string>
+    <string name="layout_view_chat_conversation_filter_active">🏷 Filter active</string>
+    <string name="layout_view_chat_conversation_symbol_3">🌐</string>
+    <string name="layout_view_chat_conversation_translate_to_en">Translate to EN</string>
+    <string name="layout_view_chat_conversation_en">EN</string>
+    <string name="layout_view_chat_conversation_pinned_message">📌 Pinned message</string>
+    <string name="layout_view_chat_conversation_1_2">1/2</string>
+    <string name="layout_view_chat_conversation_no_messages_yet">No messages yet</string>
+    <string name="layout_view_chat_conversation_type_below_to_start_the">Type below to start the conversation</string>
+    <string name="layout_view_chat_conversation_return_to_previous">↩ Return to previous</string>
+    <string name="layout_view_chat_conversation_0">\@ 0</string>
+    <string name="layout_view_chat_conversation_0_2">♡ 0</string>
+    <string name="layout_view_chat_conversation_jump_to_bottom_0">⬇ Jump to Bottom [0]</string>
+    <string name="layout_view_chat_conversation_replying_to_message">↩ Replying to message...</string>
+    <string name="layout_view_chat_conversation_symbol_4">⏳</string>
+    <string name="layout_view_chat_conversation_slow_mode_active_wait_00">Slow mode active: wait 00:00 to send next message</string>
+    <string name="layout_view_chat_conversation_paid_chat_50_stars_per">⭐ Paid chat: 50 Stars per message</string>
+    <string name="layout_view_chat_conversation_symbol_5">🔴</string>
+    <string name="layout_view_chat_conversation_00_00">00:00</string>
+    <string name="layout_view_chat_conversation_recording_press_ok_to_stop">Recording... (Press OK to Stop)</string>
+    <string name="layout_view_chat_conversation_inline_bot">Inline bot</string>
+    <string name="layout_view_chat_conversation_configure">Configure</string>
+    <string name="layout_view_chat_conversation_abc">Abc</string>
+    <string name="layout_view_chat_conversation_type_message_or_use_keypad">Type message (or use keypad)...</string>
+    <string name="layout_view_chat_conversation_send">Send</string>
+
+    <!-- view_chat_item.xml -->
+    <string name="layout_view_chat_item_1">1</string>
+    <string name="layout_view_chat_item_tg">TG</string>
+    <string name="layout_view_chat_item_telegram">Telegram</string>
+    <string name="layout_view_chat_item_symbol">⭐</string>
+    <string name="layout_view_chat_item_symbol_2">🔇</string>
+    <string name="layout_view_chat_item_symbol_3">📌</string>
+    <string name="layout_view_chat_item_12_34">12:34</string>
+    <string name="layout_view_chat_item_latest_message_text">Latest message text...</string>
+    <string name="layout_view_chat_item_3">3</string>
+
+    <!-- view_chat_list.xml -->
+    <string name="layout_view_chat_list_teleflip">TeleFlip</string>
+    <string name="layout_view_chat_list_online">Online</string>
+    <string name="layout_view_chat_list_all">All</string>
+    <string name="layout_view_chat_list_unread">Unread</string>
+    <string name="layout_view_chat_list_direct">Direct</string>
+    <string name="layout_view_chat_list_groups">Groups</string>
+    <string name="layout_view_chat_list_channels">Channels</string>
+    <string name="layout_view_chat_list_bots">Bots</string>
+    <string name="layout_view_chat_list_folders">📁 Folders</string>
+    <string name="cd_view_chat_list_folders">Folders</string>
+    <string name="layout_view_chat_list_archive">📦 Archive</string>
+    <string name="cd_view_chat_list_archive">Archive</string>
+    <string name="layout_view_chat_list_no_chats_found">No chats found</string>
+    <string name="layout_view_chat_list_press_options_to_start_a">Press [Options] to start a new chat</string>
+    <string name="layout_view_chat_list_next_unread_options_mark_all">* Search  ·  # Next unread  ·  0 Settings</string>
+
+    <!-- dialog_schedule_datetime.xml -->
+    <string name="layout_dialog_schedule_datetime_title">Schedule Date &amp; Time</string>
+    <string name="layout_dialog_schedule_datetime_clock_badge">24H</string>
+    <string name="layout_dialog_schedule_datetime_date_label">Date (YYYYMMDD)</string>
+    <string name="layout_dialog_schedule_datetime_date_hint">20261222</string>
+    <string name="layout_dialog_schedule_datetime_time_label">Time (HHMM, 24h)</string>
+    <string name="layout_dialog_schedule_datetime_time_hint">0830</string>
+    <string name="layout_dialog_schedule_datetime_ok">OK</string>
+    <string name="layout_dialog_schedule_datetime_cancel">Cancel</string>
+    <string name="layout_dialog_schedule_datetime_hint">0–9: Enter digits • ▲/▼: Move • RSK: Back</string>
+
+    <!-- view_in_call.xml -->
+    <string name="layout_view_in_call_caller_avatar">Caller Avatar</string>
+    <string name="layout_view_in_call_contact_name">Contact Name</string>
+    <string name="layout_view_in_call_calling">Calling...</string>
+    <string name="layout_view_in_call_mic_on">🎤 Mic: On</string>
+    <string name="layout_view_in_call_earpiece">🔈 Earpiece</string>
+    <string name="layout_view_in_call_end_to_end_encrypted_telegram">🔒 End-to-End Encrypted Telegram Call</string>
+    <string name="layout_view_in_call_accept_call">📞 Accept Call</string>
+    <string name="layout_view_in_call_mute_mic">Mute Mic</string>
+    <string name="layout_view_in_call_speaker">Speaker</string>
+    <string name="layout_view_in_call_end_call">❌ End Call</string>
+
+    <!-- view_login.xml -->
+    <string name="layout_view_login_teleflip_logo">TeleFlip Logo</string>
+    <string name="layout_view_login_teleflip">TeleFlip</string>
+    <string name="layout_view_login_telegram_for_flip_phones">Telegram for Flip Phones</string>
+    <string name="layout_view_login_enter_your_phone_number_with">Enter your phone number with country code (e.g. +1...)</string>
+    <string name="layout_view_login_country_usa_1">Country: USA (+1)</string>
+    <string name="layout_view_login_phone_number">Phone Number:</string>
+    <string name="layout_view_login_1_555_123_4567">+1 555 123 4567</string>
+    <string name="layout_view_login_first_name_required">First Name (required):</string>
+    <string name="layout_view_login_first_name">First name</string>
+    <string name="layout_view_login_last_name_optional">Last Name (optional):</string>
+    <string name="layout_view_login_last_name_optional_2">Last name (optional)</string>
+    <string name="layout_view_login_paste_from_clipboard">📋 Paste from Clipboard</string>
+    <string name="layout_view_login_qr_code_for_login">QR Code for Login</string>
+    <string name="layout_view_login_open_telegram_on_your_smartphone">Open Telegram on your smartphone -&gt; Settings -&gt; Devices -&gt; Link Desktop Device, and scan this code.</string>
+    <string name="layout_view_login_log_in_with_phone_number">Log in with Phone Number</string>
+    <string name="layout_view_login_send_code">Send Code</string>
+    <string name="layout_view_login_resend_code">Resend Code</string>
+    <string name="layout_view_login_edit_phone_number">Edit Phone Number</string>
+    <string name="layout_view_login_retry_connection">Retry Connection</string>
+    <string name="layout_view_login_forgot_password">Forgot Password</string>
+    <string name="layout_view_login_reset_account">Reset Account</string>
+    <string name="layout_view_login_use_sim_phone_number">Use SIM Phone Number</string>
+    <string name="layout_view_login_log_in_with_qr_code">Log in with QR Code</string>
+    <string name="layout_view_login_proxy_settings">Proxy Settings</string>
+    <string name="layout_view_login_switch_account">👥 Switch Account</string>
+    <string name="layout_view_login_api_credentials_settings">API Credentials &amp; Settings</string>
+
+    <!-- view_message_item.xml -->
+    <string name="layout_view_message_item_today">Today</string>
+    <string name="layout_view_message_item_unread_messages">Unread Messages</string>
+    <string name="layout_view_message_item_sender_name">Sender Name</string>
+    <string name="layout_view_message_item_forwarded_message">↪ Forwarded message</string>
+    <string name="layout_view_message_item_reply_preview">↩ Reply preview</string>
+    <string name="layout_view_message_item_photo">📷 [Photo]</string>
+    <string name="layout_view_message_item_5_stars">⭐ 5 Stars</string>
+    <string name="layout_view_message_item_0_of_0_0" formatted="false">0 of 0 · 0%</string>
+    <string name="layout_view_message_item_message_content_goes_here">Message content goes here...</string>
+    <string name="layout_view_message_item_transcribe">🔤 Transcribe</string>
+    <string name="layout_view_message_item_symbol">👍 ❤️</string>
+    <string name="layout_view_message_item_translated_en">Translated · EN</string>
+    <string name="layout_view_message_item_14_20">14:20</string>
+    <string name="layout_view_message_item_symbol_2">" ✓✓"</string>
+
+    <!-- view_passcode_lock.xml -->
+    <string name="layout_view_passcode_lock_symbol">🔒</string>
+    <string name="layout_view_passcode_lock_teleflip_passcode">TeleFlip Passcode</string>
+    <string name="layout_view_passcode_lock_enter_your_4_digit_pin">Enter your 4-digit PIN on the keypad</string>
+    <string name="layout_view_passcode_lock_symbol_2">○   ○   ○   ○</string>
+    <string name="layout_view_passcode_lock_1">1</string>
+    <string name="layout_view_passcode_lock_2">2</string>
+    <string name="layout_view_passcode_lock_3">3</string>
+    <string name="layout_view_passcode_lock_4">4</string>
+    <string name="layout_view_passcode_lock_5">5</string>
+    <string name="layout_view_passcode_lock_6">6</string>
+    <string name="layout_view_passcode_lock_7">7</string>
+    <string name="layout_view_passcode_lock_8">8</string>
+    <string name="layout_view_passcode_lock_9">9</string>
+    <string name="layout_view_passcode_lock_bio">Bio</string>
+    <string name="layout_view_passcode_lock_biometric_unlock">Biometric unlock</string>
+    <string name="layout_view_passcode_lock_0">0</string>
+    <string name="layout_view_passcode_lock_clear">Clear</string>
+    <string name="layout_view_passcode_lock_forgot_passcode_log_out">Forgot Passcode? (Log Out)</string>
+
+    <!-- view_profile.xml -->
+    <string name="layout_view_profile_view_profile_photo">View profile photo</string>
+    <string name="layout_view_profile_profile_picture">Profile Picture</string>
+    <string name="layout_view_profile_contact_name">Contact Name</string>
+    <string name="layout_view_profile_symbol">" ★"</string>
+    <string name="layout_view_profile_online">online</string>
+    <string name="layout_view_profile_phone_number">Phone Number</string>
+    <string name="layout_view_profile_1_234_567_890">+1 234 567 890</string>
+    <string name="layout_view_profile_username">Username</string>
+    <string name="layout_view_profile_username_2">\@username</string>
+    <string name="layout_view_profile_bio_description">Bio / Description</string>
+    <string name="layout_view_profile_no_bio_provided">No bio provided.</string>
+    <string name="layout_view_profile_chat_metadata">Chat Metadata</string>
+    <string name="layout_view_profile_actions">Actions</string>
+    <string name="layout_view_profile_call_via_telegram">📞 Call via Telegram</string>
+    <string name="layout_view_profile_call_cellular_phone">📱 Call Cellular Phone</string>
+    <string name="layout_view_profile_start_encrypted_secret_chat">🔒 Start Encrypted Secret Chat</string>
+    <string name="layout_view_profile_encryption_key">🔑 Encryption Key</string>
+    <string name="layout_view_profile_self_destruct_timer_off">⏱️ Self-Destruct Timer: Off</string>
+    <string name="layout_view_profile_group_members_admins">👥 Group Members &amp; Admins</string>
+    <string name="layout_view_profile_forum_topics_threads">🧵 Forum Topics / Threads</string>
+    <string name="layout_view_profile_open_conversation">💬 Open Conversation</string>
+    <string name="layout_view_profile_notifications_sound">🔔 Notifications: Sound</string>
+    <string name="layout_view_profile_add_to_contacts">➕ Add to Contacts</string>
+    <string name="layout_view_profile_edit_contact">✏️ Edit Contact</string>
+    <string name="layout_view_profile_delete_contact">🗑️ Delete Contact</string>
+    <string name="layout_view_profile_block_user">🚫 Block User</string>
+    <string name="layout_view_profile_shared_media">Shared Media</string>
+    <string name="layout_view_profile_photos_videos">🖼️ Photos &amp; Videos</string>
+    <string name="layout_view_profile_files">📄 Files</string>
+    <string name="layout_view_profile_links">🔗 Links</string>
+    <string name="layout_view_profile_music">🎵 Music</string>
+    <string name="layout_view_profile_voice_notes">🎤 Voice Notes</string>
+    <string name="layout_view_profile_search_messages">🔍 Search Messages</string>
+    <string name="layout_view_profile_export_chat_history">📥 Export Chat History</string>
+
+    <!-- view_settings.xml -->
+    <string name="layout_view_settings_settings">Settings</string>
+    <string name="layout_view_settings_keys_1_7">Keys 1-7</string>
+    <string name="layout_view_settings_123">[#] 123</string>
+    <string name="layout_view_settings_account_not_logged_in">Account: Not logged in</string>
+    <string name="layout_view_settings_status_disconnected">Status: Disconnected</string>
+    <string name="layout_view_settings_1">1</string>
+    <string name="layout_view_settings_account_profile">Account &amp; Profile</string>
+    <string name="layout_view_settings_photo_phone_accounts_folders">Photo, Phone, Accounts, Folders</string>
+    <string name="layout_view_settings_symbol">›</string>
+    <string name="layout_view_settings_2">2</string>
+    <string name="layout_view_settings_notifications_contacts">Notifications &amp; Contacts</string>
+    <string name="layout_view_settings_3">3</string>
+    <string name="layout_view_settings_privacy_security">Privacy &amp; Security</string>
+    <string name="layout_view_settings_4">4</string>
+    <string name="layout_view_settings_appearance_keypad">Appearance &amp; Keypad</string>
+    <string name="layout_view_settings_5">5</string>
+    <string name="layout_view_settings_storage_media">Storage &amp; Media</string>
+    <string name="layout_view_settings_6">6</string>
+    <string name="layout_view_settings_backup_support">Backup &amp; Support</string>
+    <string name="layout_view_settings_7">7</string>
+    <string name="layout_view_settings_developer_api">Developer &amp; API</string>
+    <string name="layout_view_settings_log_out">Log Out</string>
+    <string name="layout_view_settings_profile_photo_set_one">🖼️ Profile Photo: Set One</string>
+    <string name="layout_view_settings_change_phone_number">📞 Change Phone Number</string>
+    <string name="layout_view_settings_accounts">👥 Accounts</string>
+    <string name="layout_view_settings_chat_folders">📁 Chat Folders</string>
+    <string name="layout_view_settings_star_subscriptions">⭐ Star Subscriptions</string>
+    <string name="layout_view_settings_closed_flip_background_push_on">🔔 Closed-Flip Background Push: ON</string>
+    <string name="layout_view_settings_notifications_sounds">🔔 Notifications &amp; Sounds</string>
+    <string name="layout_view_settings_sync_contacts_on">👥 Sync Contacts: ON</string>
+    <string name="layout_view_settings_telegram_privacy">🛡️ Telegram Privacy</string>
+    <string name="layout_view_settings_archive_mute_non_contacts">📥 Archive &amp; Mute Non-Contacts</string>
+    <string name="layout_view_settings_account_auto_delete">⏳ Account Auto-Delete</string>
+    <string name="layout_view_settings_two_step_verification">🔑 Two-Step Verification</string>
+    <string name="layout_view_settings_active_sessions_devices">📱 Active Sessions &amp; Devices</string>
+    <string name="layout_view_settings_blocked_users">🚫 Blocked Users</string>
+    <string name="layout_view_settings_app_passcode_lock_off">🔒 App Passcode Lock: OFF</string>
+    <string name="layout_view_settings_proxy_settings_disabled">🌐 Proxy Settings: Disabled</string>
+    <string name="layout_view_settings_theme_teleflip_dark">🎨 Theme: TeleFlip Dark</string>
+    <string name="layout_view_settings_night_mode_off">🌙 Night Mode: Off</string>
+    <string name="layout_view_settings_font_size_normal_100" formatted="false">🔤 Font Size: Normal (100%)</string>
+    <string name="layout_view_settings_translation_language_english_en">🌐 Translation Language: English (EN)</string>
+    <string name="layout_view_settings_multi_tap_timeout_500_ms">⏱ Multi-tap Timeout: 500 ms (Normal)</string>
+    <string name="layout_view_settings_undo_timeout_5s_default">↩ Undo Timeout: 5s (Default)</string>
+    <string name="layout_view_settings_quick_reaction">⚡ Quick Reaction: 👍</string>
+    <string name="layout_view_settings_keypad_reference">⌨️ Keypad Reference</string>
+    <string name="layout_view_settings_storage_location_internal_storage">💾 Storage Location: Internal Storage</string>
+    <string name="layout_view_settings_auto_download_wi_fi_only">📥 Auto-Download: Wi-Fi Only</string>
+    <string name="layout_view_settings_downloads">⬇ Downloads</string>
+    <string name="layout_view_settings_keep_media_forever">⏳ Keep Media: Forever</string>
+    <string name="layout_view_settings_chat_cache_size_2_gb">💬 Chat Cache Size: 2 GB</string>
+    <string name="layout_view_settings_save_media_to_downloads_off">📁 Save Media to Downloads: OFF</string>
+    <string name="layout_view_settings_storage_usage">📊 Storage Usage</string>
+    <string name="layout_view_settings_clear_local_media_cache">🧹 Clear Local Media Cache</string>
+    <string name="layout_view_settings_voice_model_not_downloaded">🎙️ Voice Model: Not downloaded</string>
+    <string name="layout_view_settings_back_up_session">💾 Back Up Session</string>
+    <string name="layout_view_settings_restore_session">💾 Restore Session</string>
+    <string name="layout_view_settings_check_for_updates">🔄 Check for Updates</string>
+    <string name="layout_view_settings_help_support">Help &amp; Support</string>
+    <string name="layout_view_settings_ask_a_question">💬 Ask a Question</string>
+    <string name="layout_view_settings_telegram_faq">❓ Telegram FAQ</string>
+    <string name="layout_view_settings_send_bug_reports">📧 Send Bug Reports</string>
+    <string name="layout_view_settings_diagnostics_error_log">🩺 Diagnostics &amp; Error Log</string>
+    <string name="layout_view_settings_telegram_api_id">Telegram API ID:</string>
+    <string name="layout_view_settings_e_g_21724">e.g. 21724</string>
+    <string name="layout_view_settings_telegram_api_hash">Telegram API Hash:</string>
+    <string name="layout_view_settings_e_g_3e0cb5da">e.g. 3e0cb5da...</string>
+    <string name="layout_view_settings_save_reconnect">Save &amp; Reconnect</string>
+    <string name="layout_view_settings_speech_server_not_set_up">🎤 Speech Server: Not set up</string>
+    <string name="layout_view_settings_mcp_controls_off">🕹 MCP Controls: Off</string>
+
+    <!-- view_undo_banner.xml -->
+    <string name="layout_view_undo_banner_undo_pending_action_banner">Undo pending action banner</string>
+    <string name="layout_view_undo_banner_rsk_undo">RSK: Undo</string>
+
+
+    <!-- Added after merging main -->
+    <string name="layout_dialog_chat_preview_preview">Preview</string>
+    <string name="layout_dialog_chat_preview_read_only_unread_state_preserved">Read-only · Unread state preserved</string>
+    <string name="layout_dialog_chat_preview_loading_recent_messages">Loading recent messages...</string>
+    <string name="layout_dialog_chat_preview_no_recent_messages_to_preview">No recent messages to preview.</string>
+    <string name="layout_dialog_chat_preview_scroll_preview_rsk_close">▲/▼ Scroll · * Preview · RSK Close</string>
+    <string name="layout_dialog_edit_profile_leave_blank_to_remove_handle">Leave blank to remove handle</string>
+    <string name="layout_dialog_edit_profile_birthdate">Birthdate:</string>
+    <string name="layout_dialog_edit_profile_yyyy_mm_dd_or_mm_dd">YYYY-MM-DD or MM-DD</string>
+    <string name="layout_dialog_edit_profile_personal_channel_none">Personal Channel: None ›</string>
+    <string name="layout_dialog_group_members_members">Members</string>
+    <string name="layout_dialog_group_members_admins">Admins</string>
+    <string name="layout_dialog_group_members_loading_members">Loading members…</string>
+    <string name="layout_dialog_media_picker_try_another_keyword_or_return_to_saved_gifs">Try another keyword or return to saved GIFs</string>
+    <string name="layout_dialog_media_picker_show_saved_gifs">Show saved GIFs</string>
+    <string name="layout_view_settings_cat_notifications_delete_synced_contacts">Delete Synced Contacts</string>
+    <string name="layout_view_settings_cat_storage_media_cache_limit_2_gb">📦 Media Cache Limit: 2 GB</string>
+    <string name="layout_dialog_contacts_title">Contacts</string>
+    <string name="layout_dialog_contacts_mode">[#] abc</string>
+    <string name="layout_dialog_contacts_search_hint">Search name, @user, or phone...</string>
+    <string name="layout_dialog_contacts_add">+ Add Contact</string>
+    <string name="layout_dialog_contacts_my_qr">My QR Code</string>
+    <string name="layout_dialog_contacts_empty">No matching contacts</string>
+    <string name="layout_dialog_contacts_hint">D-pad: Move · 1-9: Open · LSK: Clear · RSK: Back</string>
+    <string name="layout_dialog_media_viewer_pause">⏸ Pause</string>
+    <string name="layout_dialog_profile_qr_title">My QR Code</string>
+    <string name="cd_dialog_profile_qr_image">Personal Telegram profile QR code</string>
+    <string name="layout_dialog_profile_qr_instruction">Scan this code with Telegram to open a chat with you.</string>
+    <string name="layout_dialog_profile_qr_no_username_title">No Username Set</string>
+    <string name="layout_dialog_profile_qr_no_username_hint">Set a Telegram username in Edit Profile to generate your personal QR code.</string>
+    <string name="layout_dialog_profile_qr_edit_profile">Edit Profile</string>
+    <string name="layout_item_contact_row_hint">Share / Chat</string>
+    <string name="layout_view_chat_conversation_search_icon">🔍</string>
+    <string name="layout_view_chat_conversation_search_counter">1 of 1</string>
+    <string name="layout_view_chat_conversation_search_prev">Prev</string>
+    <string name="cd_view_chat_conversation_search_prev">Previous match, key 4</string>
+    <string name="layout_view_chat_conversation_search_next">Next</string>
+    <string name="cd_view_chat_conversation_search_next">Next match, key 6</string>
+    <string name="layout_view_chat_conversation_search_list">List</string>
+    <string name="cd_view_chat_conversation_search_list">Open search match list</string>
+    <string name="layout_view_chat_conversation_search_close">✕</string>
+    <string name="cd_view_chat_conversation_search_close">Close search, key 9</string>
+    <string name="layout_view_profile_posted_stories">📖 Posted Stories</string>
+    <string name="layout_view_settings_cat_account_my_qr_code">📱 My QR Code</string>
+    <string name="layout_view_settings_cat_appearance_reduce_motion_off">🎞️ Reduce Motion: OFF</string>
+    <string name="layout_view_settings_cat_privacy_connected_websites">🌐 Connected Websites</string>
+    <string name="layout_dialog_notification_tone_picker_ringtone">🔔 Ringtone</string>
+    <string name="layout_dialog_notification_tone_picker_playing_preview">🔊 Playing preview... Press Select to set</string>
+    <string name="layout_dialog_notification_tone_picker_hint">▲/▼: Browse • OK: Preview • LSK: Select • RSK: Back</string>
+    <string name="layout_item_notification_tone_default">Default</string>
+    <string name="layout_item_notification_tone_selected">✓</string>
+    <string name="layout_view_profile_privacy_policy">Privacy Policy</string>
+    <string name="layout_view_profile_more_chat_details">More Chat Details</string>
+    <string name="layout_dialog_chat_details_title">More Chat Details</string>
+    <string name="layout_dialog_chat_details_empty">No additional details available for this chat.</string>
+</resources>

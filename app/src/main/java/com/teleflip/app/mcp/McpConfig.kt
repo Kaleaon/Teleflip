@@ -96,6 +96,28 @@ data class McpConfig(
          *   unicode form past the ASCII judgement, and the
          *   punycode spelling decodes canonically, so both
          *   are judged on the name they carry
+         * - a label with hyphens in the third and fourth
+         *   positions but no `xn--` prefix (`ab--cd`) →
+         *   null: that pair is reserved for the A-label
+         *   prefix, so the label is a fake A-label no
+         *   registrar takes and strict resolvers refuse;
+         *   the unicode and punycode spellings of a name
+         *   carrying the pair are judged the same way
+         * - a Hangul filler (U+115F, U+1160) in a label →
+         *   null: those placeholders for a missing jamo are
+         *   IDNA2008-disallowed, but the platform conversion
+         *   punycodes them and the punycode spelling decodes
+         *   canonically, so both spellings are judged
+         * - a CONTEXTJ punctuation mark out of context →
+         *   null: the middle dot (U+00B7) is a name
+         *   character only between two l's, the katakana
+         *   middle dot (U+30FB) only in a label carrying a
+         *   Japanese-script character, and the Greek lower
+         *   numeral sign (U+0375) only before a Greek
+         *   letter, but the platform conversion punycodes
+         *   all three context-free and their punycode
+         *   spellings decode canonically, so both spellings
+         *   are judged
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -153,6 +175,7 @@ data class McpConfig(
             val labels = host.split('.')
             if (host.length > 253 || labels.any { it.length !in 1..63 }) return false
             if (labels.any { it.startsWith("xn--") && !isValidPunycodeLabel(it) }) return false
+            if (labels.any { hasReservedHyphens(it) }) return false
             return !labels.all { isNumericLabel(it) } || parseIpv4Octets(host) != null
         }
 
@@ -249,7 +272,10 @@ data class McpConfig(
 // (NFKC) differs from its canonical form (NFC) carries
 // such a character; the ideographic full stop maps to
 // a label dot without either form showing it, so it is
-// named beside them. Canonical equivalence is not
+// named beside them. The Hangul fillers U+115F..U+1160
+// are named there too: IDNA2008-disallowed, yet IDN
+// punycodes them into a name no registrar takes.
+// Canonical equivalence is not
 // compatibility: a decomposed accent still converts.
 // Converting any of those would point the client
 // (bearer token included) at a host other than the
@@ -275,9 +301,8 @@ private fun withAsciiHost(url: String): String? {
     // by URI parsing. Judge the typed labels here; the
     // punycode spelling is judged on its decoded name.
     val labels = host.split('.')
-    if (labels.any { it.startsWith("-") || it.endsWith("-") }) return null
-    if (labels.any { it.isNotEmpty() && isCombiningMark(it.codePointAt(0)) }) return null
-    if (host.any { it in "ßς\u00AD\u034F\u1806\u180B\u180C\u180D\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
+    if (labels.any { isRefusedTypedLabel(it) }) return null
+    if (host.any { it in "ßς\u00AD\u034F\u115F\u1160\u1806\u180B\u180C\u180D\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
     if (host.any { it in '\uFE00'..'\uFE0F' }) return null
     if (Normalizer.normalize(host, Normalizer.Form.NFKC) !=
         Normalizer.normalize(host, Normalizer.Form.NFC)
@@ -296,6 +321,16 @@ private fun withAsciiHost(url: String): String? {
     return prefix + ascii + suffix
 }
 
+// Hyphens in the third and fourth positions are
+// reserved for the xn-- A-label prefix; a label
+// carrying them without that prefix is a fake
+// A-label. A real xn-- label is exempt here and
+// judged on the name it decodes to instead; the
+// unicode spelling converts to a punycode label
+// whose decoded name carries the pair, so that
+// judgement refuses it in every spelling.
+private fun hasReservedHyphens(label: String): Boolean = label.drop(2).startsWith("--") && !label.startsWith("xn--")
+
 // A combining mark (non-spacing, spacing-combining, or
 // enclosing): it needs a base character before it, so a
 // label beginning with one is not a registrable name.
@@ -306,6 +341,74 @@ private fun isCombiningMark(codePoint: Int): Boolean =
         Character.ENCLOSING_MARK,
         -> true
         else -> false
+    }
+
+// A typed unicode label no registrar takes: a hyphen
+// at either edge, a combining mark with no base
+// character before it, or a CONTEXTJ punctuation mark
+// out of context. Judged on the typed label here; the
+// punycode spelling is judged on its decoded name.
+private fun isRefusedTypedLabel(label: String): Boolean =
+    label.startsWith("-") ||
+        label.endsWith("-") ||
+        (label.isNotEmpty() && isCombiningMark(label.codePointAt(0))) ||
+        !hasValidContextJ(labelCodePoints(label))
+
+// The code points of one typed label, surrogate pairs
+// joined, so the CONTEXTJ judgement sees the same
+// characters the punycode spelling decodes to.
+private fun labelCodePoints(label: String): List<Int> {
+    val codePoints = mutableListOf<Int>()
+    var index = 0
+    while (index < label.length) {
+        val codePoint = label.codePointAt(index)
+        codePoints.add(codePoint)
+        index += Character.charCount(codePoint)
+    }
+    return codePoints
+}
+
+// CONTEXTJ punctuation (RFC 5892 Appendix A): the
+// middle dot U+00B7 is a name character only between
+// two l's (Catalan l\u00B7l), the katakana middle dot
+// U+30FB only in a label carrying a Hiragana, Katakana,
+// or Han character, and the Greek lower numeral sign
+// U+0375 only before a Greek-script character. The
+// platform conversion punycodes all three context-free,
+// so the typed label is judged here and the punycode
+// spelling on its decoded name.
+private fun hasValidContextJ(codePoints: List<Int>): Boolean {
+    val japaneseScripts =
+        setOf(
+            Character.UnicodeScript.HIRAGANA,
+            Character.UnicodeScript.KATAKANA,
+            Character.UnicodeScript.HAN,
+        )
+    val hasJapanese = codePoints.any { scriptOf(it) in japaneseScripts }
+    return codePoints.withIndex().all { (index, codePoint) ->
+        when (codePoint) {
+            0x00B7 ->
+                codePoints.getOrNull(index - 1)?.let { it == 'l'.code || it == 'L'.code } == true &&
+                    codePoints.getOrNull(index + 1)?.let { it == 'l'.code || it == 'L'.code } == true
+            0x30FB -> hasJapanese
+            0x0375 ->
+                codePoints.getOrNull(index + 1)?.let {
+                    scriptOf(it) == Character.UnicodeScript.GREEK
+                } == true
+            else -> true
+        }
+    }
+}
+
+// A lone surrogate is not a character in any script;
+// naming it UNKNOWN keeps the judgement total on a
+// typed label carrying one (the conversion refuses it
+// later either way).
+private fun scriptOf(codePoint: Int): Character.UnicodeScript =
+    if (codePoint in 0xD800..0xDFFF) {
+        Character.UnicodeScript.UNKNOWN
+    } else {
+        Character.UnicodeScript.of(codePoint)
     }
 
 // One host label as a number: plain decimal digits, or
@@ -453,15 +556,21 @@ private fun isValidPunycodeLabel(label: String): Boolean {
     val decoded = decodePunycode(label.drop(4)) ?: return false
     if (decoded.none { it >= PUNYCODE_INITIAL_N }) return false
     // C1 controls and the no-break space are not name
-    // characters in any IDNA profile.
-    if (decoded.any { it in 0x80..0xA0 }) return false
+    // characters in any IDNA profile, and neither are
+    // the Hangul fillers U+115F..U+1160 (IDNA2008-
+    // disallowed placeholders for a missing jamo); the
+    // unicode spelling is refused before conversion, so
+    // only judging the decoded name catches this one.
+    if (decoded.any { it in 0x80..0xA0 || it in 0x115F..0x1160 }) return false
     // Nor is a name a registrar would refuse in unicode:
     // a hyphen at either edge, or a combining mark with
     // no base character before it. The encoding is
     // canonical, so only judging the decoded name
     // catches the punycode spelling.
     if (decoded.first() == '-'.code || decoded.last() == '-'.code) return false
+    if (decoded.size >= 4 && decoded[2] == '-'.code && decoded[3] == '-'.code) return false
     if (isCombiningMark(decoded.first())) return false
+    if (!hasValidContextJ(decoded)) return false
     return encodePunycode(decoded) == label.drop(4)
 }
 

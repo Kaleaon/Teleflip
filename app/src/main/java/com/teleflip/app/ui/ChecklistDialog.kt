@@ -219,14 +219,15 @@ class ChecklistDialog(
         if (currentStep == 1) {
             layoutStep1?.visibility = View.VISIBLE
             layoutStep2?.visibility = View.GONE
-            tvStepTitle?.text = "☑️ Create Checklist (Step 1/2)"
+            tvStepTitle?.setText(R.string.ui_checklistdialog_create_checklist_step_1_2)
         } else {
             layoutStep1?.visibility = View.GONE
             layoutStep2?.visibility = View.VISIBLE
-            tvStepTitle?.text = "⚙️ Checklist Permissions (Step 2/2)"
+            tvStepTitle?.setText(R.string.ui_checklistdialog_checklist_permissions_step_2_2)
             val title = etTitle?.text?.toString()?.trim().orEmpty()
             val taskCount = getValidTasks().size
-            tvSummary?.text = "List: $title ($taskCount task${if (taskCount == 1) "" else "s"})"
+            val taskLabel = context.resources.getQuantityString(R.plurals.ui_checklist_tasks, taskCount, taskCount)
+            tvSummary?.text = context.getString(R.string.ui_checklist_summary, title, taskLabel)
         }
         findViewById<ScrollView>(R.id.scroll_checklist_content)?.scrollTo(0, 0)
         updateSoftkeys()

@@ -122,7 +122,10 @@ private fun addGroupCountsAndRole(
     if (chat.bannedCount > 0) out.add("${chat.bannedCount} banned members")
     if (chat.boostLevel > 0) out.add("Boost level ${chat.boostLevel}")
     if (chat.myBoostCount > 0) out.add("Boosted by you (${chat.myBoostCount})")
-    MyRoleLabel.contentDescription(chat.myRoleState)?.let { out.add(sentenceCase(it)) }
+    when (chat.myRoleState) {
+        2 -> out.add("You are the creator")
+        1 -> out.add("You are an admin")
+    }
 }
 
 private fun addGroupRestrictions(
@@ -248,12 +251,6 @@ private fun secretChatPlainStatus(secretChatState: Int): String =
         2 -> "End-to-end encrypted (closed)"
         else -> "End-to-end encrypted"
     }
-
-private fun sentenceCase(raw: String): String {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return ""
-    return trimmed.replaceFirstChar { it.titlecase(Locale.US) }
-}
 
 private fun formatCompactCount(count: Int): String =
     when {

@@ -1,0 +1,1366 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared label templates & separators -->
+    <string name="label_meta_suffix">" · %1$s"</string>
+    <string name="label_list_separator">", "</string>
+    <string name="label_dot_separator">" · "</string>
+    <string name="label_space_separator">" "</string>
+    <string name="label_newline_separator">\n</string>
+
+    <!-- ActiveStoryLabel.kt -->
+    <string name="label_active_story_active_story">" · active story"</string>
+    <string name="label_active_story_live_story">" · live story"</string>
+    <string name="label_active_story_unread_active_story">unread active story</string>
+    <string name="label_active_story_live_story_2">live story</string>
+
+    <!-- AdministeredDirectMessagesLabel.kt -->
+    <string name="label_administered_direct_messages_admin_direct_messages">" · admin direct messages"</string>
+    <string name="label_administered_direct_messages_admin_direct_messages_2">admin direct messages</string>
+
+    <!-- AggressiveAntiSpamLabel.kt -->
+    <string name="label_aggressive_anti_spam_aggressive_anti_spam">" · aggressive anti-spam"</string>
+    <string name="label_aggressive_anti_spam_aggressive_anti_spam_enabled">aggressive anti-spam enabled</string>
+
+    <!-- AnimatedChatPhotoLabel.kt -->
+    <string name="label_animated_chat_photo_animated_chat_photo">" · animated chat photo"</string>
+    <string name="label_animated_chat_photo_animated_chat_photo_2">animated chat photo</string>
+
+    <!-- AntiSpamToggleLabel.kt -->
+    <string name="label_anti_spam_toggle_can_toggle_anti_spam">" · can toggle anti-spam"</string>
+    <string name="label_anti_spam_toggle_you_can_toggle_aggressive_anti">you can toggle aggressive anti-spam</string>
+
+    <!-- AttachmentMenuLabel.kt -->
+    <string name="label_attachment_menu_attachment_menu">" · attachment menu"</string>
+    <string name="label_attachment_menu_added_to_attachment_menu">added to attachment menu</string>
+
+    <!-- AuthorSignatureLabel.kt -->
+    <string name="label_author_signature_signed_by">signed by %1$s</string>
+
+    <!-- AutomaticTranslationLabel.kt -->
+    <string name="label_automatic_translation_auto_translated">" · auto-translated"</string>
+    <string name="label_automatic_translation_messages_here_are_automatically_tran">messages here are automatically translated</string>
+
+    <!-- AvailableReactionsLabel.kt -->
+    <string name="label_available_reactions_reactions_limited">" · reactions limited"</string>
+    <string name="label_available_reactions_no_reactions">" · no reactions"</string>
+    <string name="label_available_reactions_reactions_limited_to_a_set">reactions limited to a set</string>
+    <string name="label_available_reactions_reactions_turned_off">reactions turned off</string>
+
+    <!-- BasicGroupCreatorLabel.kt -->
+    <string name="label_basic_group_creator_created_by_you">" · created by you"</string>
+    <string name="label_basic_group_creator_created_by_you_2">created by you</string>
+
+    <!-- BasicGroupStateLabel.kt -->
+    <string name="label_basic_group_state_inactive_group">" · inactive group"</string>
+    <string name="label_basic_group_state_upgraded_to_supergroup">" · upgraded to supergroup"</string>
+    <string name="label_basic_group_state_inactive_group_2">inactive group</string>
+    <string name="label_basic_group_state_group_upgraded_to_a_supergroup">group upgraded to a supergroup</string>
+
+    <!-- BlockedChatLabel.kt -->
+    <string name="label_blocked_chat_blocked">" · blocked"</string>
+    <string name="label_blocked_chat_stories_blocked">" · stories blocked"</string>
+    <string name="label_blocked_chat_blocked_2">blocked</string>
+    <string name="label_blocked_chat_stories_blocked_2">stories blocked</string>
+
+    <!-- BoostLevelLabel.kt -->
+    <string name="label_boost_level_boost_level">" · boost level %1$s"</string>
+    <string name="label_boost_level_boost_level_2">boost level %1$s</string>
+
+    <!-- BotAffiliateProgramLabel.kt -->
+    <string name="label_bot_affiliate_program_bot_has_affiliate_program">" · bot has affiliate program"</string>
+    <string name="label_bot_affiliate_program_bot_has_affiliate_program_2">bot has affiliate program</string>
+
+    <!-- BotBusinessConnectLabel.kt -->
+    <string name="label_bot_business_connect_bot_can_connect_to_business">" · bot can connect to business"</string>
+    <string name="label_bot_business_connect_bot_can_connect_to_business_2">bot can connect to business</string>
+
+    <!-- BotCanVerifyLabel.kt -->
+    <string name="label_bot_can_verify_bot_can_verify_accounts">" · bot can verify accounts"</string>
+    <string name="label_bot_can_verify_bot_can_verify_accounts_2">bot can verify accounts</string>
+
+    <!-- BotChannelAdminRightsLabel.kt -->
+    <string name="label_bot_channel_admin_rights_bot_requests_channel_admin_rights">" · bot requests channel admin rights"</string>
+    <string name="label_bot_channel_admin_rights_bot_requests_channel_admin_rights_2">bot requests channel admin rights</string>
+
+    <!-- BotDescriptionAnimationLabel.kt -->
+    <string name="label_bot_description_animation_bot_has_description_animation">" · bot has description animation"</string>
+    <string name="label_bot_description_animation_bot_has_description_animation_2">bot has description animation</string>
+
+    <!-- BotDescriptionPhotoLabel.kt -->
+    <string name="label_bot_description_photo_bot_has_description_photo">" · bot has description photo"</string>
+    <string name="label_bot_description_photo_bot_has_description_photo_2">bot has description photo</string>
+
+    <!-- BotEditableLabel.kt -->
+    <string name="label_bot_editable_bot_you_can_edit">" · bot you can edit"</string>
+    <string name="label_bot_editable_bot_you_can_edit_2">bot you can edit</string>
+
+    <!-- BotEmojiStatusLabel.kt -->
+    <string name="label_bot_emoji_status_bot_can_manage_emoji_status">" · bot can manage emoji status"</string>
+    <string name="label_bot_emoji_status_bot_can_manage_emoji_status_2">bot can manage emoji status</string>
+
+    <!-- BotGroupAdminRightsLabel.kt -->
+    <string name="label_bot_group_admin_rights_bot_requests_group_admin_rights">" · bot requests group admin rights"</string>
+    <string name="label_bot_group_admin_rights_bot_requests_group_admin_rights_2">bot requests group admin rights</string>
+
+    <!-- BotGroupJoinLabel.kt -->
+    <string name="label_bot_group_join_bot_can_join_groups">" · bot can join groups"</string>
+    <string name="label_bot_group_join_bot_can_join_groups_2">bot can join groups</string>
+
+    <!-- BotGroupReadLabel.kt -->
+    <string name="label_bot_group_read_bot_reads_all_group_messages">" · bot reads all group messages"</string>
+    <string name="label_bot_group_read_bot_reads_all_group_messages_2">bot reads all group messages</string>
+
+    <!-- BotGuardLabel.kt -->
+    <string name="label_bot_guard_guard_bot">" · guard bot"</string>
+    <string name="label_bot_guard_guard_bot_2">guard bot</string>
+
+    <!-- BotGuestQueriesLabel.kt -->
+    <string name="label_bot_guest_queries_guest_queries">" · guest queries"</string>
+    <string name="label_bot_guest_queries_guest_queries_2">guest queries</string>
+
+    <!-- BotLabel.kt -->
+    <string name="label_bot_bot">" · bot"</string>
+    <string name="label_bot_bot_2">bot</string>
+
+    <!-- BotLocationLabel.kt -->
+    <string name="label_bot_location_bot_may_ask_for_location">" · bot may ask for location"</string>
+    <string name="label_bot_location_bot_may_ask_for_location_2">bot may ask for location</string>
+
+    <!-- BotManageBotsLabel.kt -->
+    <string name="label_bot_manage_bots_bot_can_manage_bots">" · bot can manage bots"</string>
+    <string name="label_bot_manage_bots_bot_can_manage_bots_2">bot can manage bots</string>
+
+    <!-- BotManagerLabel.kt -->
+    <string name="label_bot_manager_bot_has_manager_bot">" · bot has manager bot"</string>
+    <string name="label_bot_manager_bot_has_manager_bot_2">bot has manager bot</string>
+
+    <!-- BotMediaPreviewsLabel.kt -->
+    <string name="label_bot_media_previews_bot_has_media_previews">" · bot has media previews"</string>
+    <string name="label_bot_media_previews_bot_has_media_previews_2">bot has media previews</string>
+
+    <!-- BotMenuButtonLabel.kt -->
+    <string name="label_bot_menu_button_bot_has_menu_button">" · bot has menu button"</string>
+    <string name="label_bot_menu_button_bot_has_menu_button_2">bot has menu button</string>
+
+    <!-- BotMenuCapableLabel.kt -->
+    <string name="label_bot_menu_capable_can_join_attachment_menu">" · can join attachment menu"</string>
+    <string name="label_bot_menu_capable_can_join_attachment_menu_2">can join attachment menu</string>
+
+    <!-- BotRevenueStatisticsLabel.kt -->
+    <string name="label_bot_revenue_statistics_bot_revenue_statistics_available">" · bot revenue statistics available"</string>
+    <string name="label_bot_revenue_statistics_bot_revenue_statistics_available_2">bot revenue statistics available</string>
+
+    <!-- BotTopicCreationLabel.kt -->
+    <string name="label_bot_topic_creation_bot_allows_topic_creation">" · bot allows topic creation"</string>
+    <string name="label_bot_topic_creation_bot_allows_topic_creation_2">bot allows topic creation</string>
+
+    <!-- BotTopicSidebarLabel.kt -->
+    <string name="label_bot_topic_sidebar_has_topic_sidebar">" · has topic sidebar"</string>
+    <string name="label_bot_topic_sidebar_has_topic_sidebar_2">has topic sidebar</string>
+
+    <!-- BotTopicsLabel.kt -->
+    <string name="label_bot_topics_bot_has_topics">" · bot has topics"</string>
+    <string name="label_bot_topics_bot_has_topics_2">bot has topics</string>
+
+    <!-- BotVerificationIconLabel.kt -->
+    <string name="label_bot_verification_icon_bot_verification_icon">" · bot verification icon"</string>
+    <string name="label_bot_verification_icon_has_a_custom_bot_verification">has a custom bot verification icon</string>
+
+    <!-- BotVerificationLabel.kt -->
+    <string name="label_bot_verification_bot_verified">" · bot-verified"</string>
+    <string name="label_bot_verification_verified_by_a_bot">verified by a bot</string>
+
+    <!-- BotVerifyDescriptionLabel.kt -->
+    <string name="label_bot_verify_description_bot_can_set_verification_description">" · bot can set verification description"</string>
+    <string name="label_bot_verify_description_bot_can_set_verification_description_2">bot can set verification description</string>
+
+    <!-- BotWebAppColorsLabel.kt -->
+    <string name="label_bot_web_app_colors_custom_bot_web_app_colors">" · custom bot web app colors"</string>
+    <string name="label_bot_web_app_colors_custom_bot_web_app_colors_2">custom bot web app colors</string>
+
+    <!-- BroadcastGroupLabel.kt -->
+    <string name="label_broadcast_group_broadcast_group">" · broadcast group"</string>
+    <string name="label_broadcast_group_broadcast_group_2">broadcast group</string>
+
+    <!-- BusinessBotLabel.kt -->
+    <string name="label_business_bot_via_business_bot">" · via business bot"</string>
+    <string name="label_business_bot_sent_via_a_business_bot">sent via a business bot</string>
+    <string name="label_business_bot_business_bot">" · business bot"</string>
+    <string name="label_business_bot_has_business_bot">has business bot</string>
+    <string name="label_business_bot_business_bot_paused">" · business bot paused"</string>
+    <string name="label_business_bot_business_bot_paused_2">business bot paused</string>
+    <string name="label_business_bot_cannot_reply">" · business bot can\'t reply"</string>
+    <string name="label_business_bot_cannot_reply_cd">business bot can\'t reply</string>
+
+    <!-- BusinessInfoLabel.kt -->
+    <string name="label_business_info_business_info">" · business info"</string>
+    <string name="label_business_info_business_info_2">business info</string>
+
+    <!-- BusinessLocationLabel.kt -->
+    <string name="label_business_location_business_location">" · business location"</string>
+    <string name="label_business_location_business_location_2">business location</string>
+    <string name="label_business_location_business_address_published">" · business address published"</string>
+    <string name="label_business_location_business_map_pin_published">" · business map pin published"</string>
+    <string name="label_business_location_business_address_and_map_pin">" · business address and map pin published"</string>
+    <string name="label_business_location_business_address_published_2">business address published</string>
+    <string name="label_business_location_business_map_pin_published_2">business map pin published</string>
+    <string name="label_business_location_business_address_and_map_pin_2">business address and map pin published</string>
+
+    <!-- CannotBeCalledLabel.kt -->
+    <string name="label_cannot_be_called_cannot_be_called">" · cannot be called"</string>
+    <string name="label_cannot_be_called_they_cannot_be_called">they cannot be called</string>
+
+    <!-- CannotBeReportedLabel.kt -->
+    <string name="label_cannot_be_reported_cannot_be_reported">" · cannot be reported"</string>
+    <string name="label_cannot_be_reported_cannot_be_reported_2">cannot be reported</string>
+
+    <!-- ChannelPostLabel.kt -->
+    <string name="label_channel_post_channel_post">" · channel post"</string>
+    <string name="label_channel_post_channel_post_2">channel post</string>
+
+    <!-- ChatActionBarLabel.kt -->
+    <string name="label_chat_action_bar_report_spam">" · report spam"</string>
+    <string name="label_chat_action_bar_add_contact">" · add contact"</string>
+    <string name="label_chat_action_bar_share_phone_number">" · share phone number"</string>
+    <string name="label_chat_action_bar_report_or_block">" · report or block"</string>
+    <string name="label_chat_action_bar_invite_members">" · invite members"</string>
+    <string name="label_chat_action_bar_join_request">" · join request"</string>
+    <string name="label_chat_action_bar_bot_invite">" · bot invite"</string>
+    <string name="label_chat_action_bar_action_bar_report_spam">action bar: report spam</string>
+    <string name="label_chat_action_bar_action_bar_add_contact">action bar: add contact</string>
+    <string name="label_chat_action_bar_action_bar_share_phone_number">action bar: share phone number</string>
+    <string name="label_chat_action_bar_action_bar_report_add_or">action bar: report, add or block</string>
+    <string name="label_chat_action_bar_action_bar_invite_members">action bar: invite members</string>
+    <string name="label_chat_action_bar_action_bar_join_request">action bar: join request</string>
+    <string name="label_chat_action_bar_action_bar_bot_invite">action bar: bot invite</string>
+
+    <!-- ChatFolderInviteLinksLabel.kt -->
+    <string name="label_chat_folder_invite_links_your_invite_links">" • your invite links"</string>
+    <string name="label_chat_folder_invite_links_has_your_invite_links">has your invite links</string>
+
+    <!-- CloseFriendLabel.kt -->
+    <string name="label_close_friend_close_friend">" · close friend"</string>
+    <string name="label_close_friend_close_friend_2">close friend</string>
+
+    <!-- CommunityHistoryLabel.kt -->
+    <string name="label_community_history_community_history_hidden">" · community history hidden"</string>
+    <string name="label_community_history_community_history_hidden_2">community history hidden</string>
+
+    <!-- CommunityLabel.kt -->
+    <string name="label_community_in_community">" · in community"</string>
+    <string name="label_community_in_community_2">in community</string>
+
+    <!-- ContactLabel.kt -->
+    <string name="label_contact_contact">" · contact"</string>
+    <string name="label_contact_contact_2">contact</string>
+
+    <!-- ContactPhotoSetByYouLabel.kt -->
+    <string name="label_contact_photo_set_by_you_photo_set_by_you">" · photo set by you"</string>
+    <string name="label_contact_photo_set_by_you_photo_set_by_you_2">photo set by you</string>
+
+    <!-- CustomEmojiStickerSetLabel.kt -->
+    <string name="label_custom_emoji_sticker_set_custom_emoji_set">" · custom emoji set"</string>
+    <string name="label_custom_emoji_sticker_set_has_a_custom_emoji_sticker">has a custom emoji sticker set</string>
+
+    <!-- CustomSoundLabel.kt -->
+    <string name="label_custom_sound_custom_sound">" · custom sound"</string>
+    <string name="label_custom_sound_custom_sound_2">custom sound</string>
+
+    <!-- CustomStorySoundLabel.kt -->
+    <string name="label_custom_story_sound_custom_story_sound">" · custom story sound"</string>
+    <string name="label_custom_story_sound_custom_story_sound_2">custom story sound</string>
+
+    <!-- DefaultSilentLabel.kt -->
+    <string name="label_default_silent_silent_by_default">" · silent by default"</string>
+    <string name="label_default_silent_notifications_off_by_default">notifications off by default</string>
+
+    <!-- DeletedAccountLabel.kt -->
+    <string name="label_deleted_account_deleted_account">" · deleted account"</string>
+    <string name="label_deleted_account_deleted_account_2">deleted account</string>
+
+    <!-- DirectMessagesGroupLabel.kt -->
+    <string name="label_direct_messages_group_direct_messages_group">" · direct messages group"</string>
+    <string name="label_direct_messages_group_direct_messages_group_2">direct messages group</string>
+
+    <!-- EmojiBackgroundLabel.kt -->
+    <string name="label_emoji_background_emoji_background">" · emoji background"</string>
+    <string name="label_emoji_background_has_emoji_background">has emoji background</string>
+
+    <!-- EmojiStatusLabel.kt -->
+    <string name="label_emoji_status_emoji_status">" · emoji status"</string>
+    <string name="label_emoji_status_has_emoji_status">has emoji status</string>
+
+    <!-- EphemeralLabel.kt -->
+    <string name="label_ephemeral_only_visible_to_you">" · only visible to you"</string>
+    <string name="label_ephemeral_only_visible_to_you_2">only visible to you</string>
+
+    <!-- ForumTopicOwnReadLabel.kt -->
+    <string name="label_forum_topic_own_read_your_last_message_was_read">(your last message was read)</string>
+
+    <!-- GiftAcceptedLabel.kt -->
+    <string name="label_gift_accepted_gifts_accepted">" · gifts accepted"</string>
+    <string name="label_gift_accepted_gifts_accepted_2">gifts accepted</string>
+
+    <!-- GiftButtonLabel.kt -->
+    <string name="label_gift_button_gift_button">" · gift button"</string>
+    <string name="label_gift_button_gift_button_2">gift button</string>
+
+    <!-- GiftColorsLabel.kt -->
+    <string name="label_gift_colors_gift_colors">" · gift colors"</string>
+    <string name="label_gift_colors_has_gift_colors">has gift colors</string>
+
+    <!-- GroupStickerSetLabel.kt -->
+    <string name="label_group_sticker_set_group_sticker_set">" · group sticker set"</string>
+    <string name="label_group_sticker_set_has_a_group_sticker_set">has a group sticker set</string>
+
+    <!-- GuardBotLabel.kt -->
+    <string name="label_guard_bot_guard_bot">" · guard bot"</string>
+    <string name="label_guard_bot_guard_bot_2">guard bot</string>
+
+    <!-- GuestBotLabel.kt -->
+    <string name="label_guest_bot_via_guest_bot">" · via guest bot"</string>
+    <string name="label_guest_bot_sent_by_a_guest_bot">sent by a guest bot</string>
+
+    <!-- HasDirectMessagesLabel.kt -->
+    <string name="label_has_direct_messages_has_direct_messages">" · has direct messages"</string>
+    <string name="label_has_direct_messages_has_direct_messages_2">has direct messages</string>
+
+    <!-- HasForumSidebarLabel.kt -->
+    <string name="label_has_forum_sidebar_forum_sidebar">" · forum sidebar"</string>
+    <string name="label_has_forum_sidebar_forum_sidebar_shown">forum sidebar shown</string>
+
+    <!-- HasForumTabsLabel.kt -->
+    <string name="label_has_forum_tabs_forum_tabs">" · forum tabs"</string>
+    <string name="label_has_forum_tabs_forum_tabs_2">forum tabs</string>
+
+    <!-- HiddenInCommunityLabel.kt -->
+    <string name="label_hidden_in_community_hidden_in_community">" · hidden in community"</string>
+    <string name="label_hidden_in_community_hidden_in_community_2">hidden in community</string>
+
+    <!-- HiddenMembersLabel.kt -->
+    <string name="label_hidden_members_members_hidden">" · members hidden"</string>
+    <string name="label_hidden_members_member_list_hidden">member list hidden</string>
+
+    <!-- HideMembersLabel.kt -->
+    <string name="label_hide_members_can_hide_members">" · can hide members"</string>
+    <string name="label_hide_members_you_can_hide_the_member">you can hide the member list</string>
+
+    <!-- HistoryVisibilityLabel.kt -->
+    <string name="label_history_visibility_history_visible_to_new_members">" · history visible to new members"</string>
+    <string name="label_history_visibility_history_visible_to_new_members_2">history visible to new members</string>
+
+    <!-- InfoLockedLabel.kt -->
+    <string name="label_info_locked_info_locked">" · info locked"</string>
+    <string name="label_info_locked_you_cannot_change_this_group">you cannot change this group\'s name, photo or description</string>
+
+    <!-- InvitesOffLabel.kt -->
+    <string name="label_invites_off_no_invites">" · no invites"</string>
+    <string name="label_invites_off_you_cannot_invite_users_to">you cannot invite users to this group</string>
+
+    <!-- JoinByRequestLabel.kt -->
+    <string name="label_join_by_request_join_by_request">" · join by request"</string>
+    <string name="label_join_by_request_joining_needs_admin_approval">joining needs admin approval</string>
+
+    <!-- JoinToSendLabel.kt -->
+    <string name="label_join_to_send_join_to_send">" · join to send"</string>
+    <string name="label_join_to_send_you_must_join_before_sending">you must join before sending messages</string>
+
+    <!-- LinkPreviewsOffLabel.kt -->
+    <string name="label_link_previews_off_no_link_previews">" · no link previews"</string>
+    <string name="label_link_previews_off_link_previews_are_turned_off">link previews are turned off in this group</string>
+
+    <!-- LinkedChatLabel.kt -->
+    <string name="label_linked_chat_linked_discussion">" · linked discussion"</string>
+    <string name="label_linked_chat_has_a_linked_discussion_chat">has a linked discussion chat</string>
+
+    <!-- LiveLocationViewedLabel.kt -->
+    <string name="label_live_location_viewed_viewed">" · viewed"</string>
+    <string name="label_live_location_viewed_live_location_viewed">%1$s, live location viewed</string>
+
+    <!-- LocationAccuracyLabel.kt -->
+    <string name="label_location_accuracy_m">±%1$s m</string>
+    <string name="label_location_accuracy_km">±%1$s km</string>
+
+    <!-- LocationGroupLabel.kt -->
+    <string name="label_location_group_location_group">" · location group"</string>
+    <string name="label_location_group_location_group_2">location group</string>
+
+    <!-- LoginEmailPatternLabel.kt -->
+    <string name="label_login_email_pattern_login_email">Login email: %1$s</string>
+
+    <!-- MainProfileTabLabel.kt -->
+    <string name="label_main_profile_tab_profile_opens_on">" · profile opens on %1$s"</string>
+    <string name="label_main_profile_tab_profile_opens_on_2">profile opens on %1$s</string>
+
+    <!-- MediaAlbumLabel.kt -->
+    <string name="label_media_album_album">" · album"</string>
+    <string name="label_media_album_part_of_a_media_album">part of a media album</string>
+
+    <!-- MemberJoinedLabel.kt -->
+    <string name="label_member_joined_joined">joined %1$s</string>
+    <string name="label_member_joined_value">" (%1$s)"</string>
+
+    <!-- MemberListUnavailableLabel.kt -->
+    <string name="label_member_list_unavailable_member_list_unavailable">" · member list unavailable"</string>
+    <string name="label_member_list_unavailable_member_list_unavailable_2">member list unavailable</string>
+
+    <!-- MentionNotificationsLabel.kt -->
+    <string name="label_mention_notifications_mention_alerts_off">" · mention alerts off"</string>
+    <string name="label_mention_notifications_mention_notifications_are_off">mention notifications are off</string>
+
+    <!-- MessageEffectLabel.kt -->
+    <string name="label_message_effect_value">"✨ "</string>
+    <string name="label_message_effect_value_2">"✨%1$s "</string>
+    <string name="label_message_effect_message_effect">Message effect</string>
+    <string name="label_message_effect_message_effect_2">Message effect %1$s</string>
+    <string name="label_message_effect_premium">%1$s (Premium)</string>
+
+    <!-- MessageSenderLabel.kt -->
+    <string name="label_message_sender_send_as">" · send as"</string>
+    <string name="label_message_sender_send_as_named">" · send as %1$s"</string>
+    <string name="label_message_sender_send_as_identity_set">send-as identity set</string>
+    <string name="label_message_sender_sending_as_named">sending as %1$s</string>
+
+    <!-- MessageSummaryLabel.kt -->
+    <string name="label_message_summary_summary_available">" · summary available (%1$s)"</string>
+    <string name="label_message_summary_summary_available_in">summary available in %1$s</string>
+
+    <!-- MutedStoriesLabel.kt -->
+    <string name="label_muted_stories_stories_muted">" · stories muted"</string>
+    <string name="label_muted_stories_story_notifications_are_muted">story notifications are muted</string>
+
+    <!-- MutualContactLabel.kt -->
+    <string name="label_mutual_contact_mutual_contact">" · mutual contact"</string>
+    <string name="label_mutual_contact_mutual_contact_2">mutual contact</string>
+
+    <!-- MyRoleLabel.kt -->
+    <string name="label_my_role_you_are_the_creator">you are the creator</string>
+    <string name="label_my_role_you_are_an_admin">you are an admin</string>
+
+    <!-- NoVideoCallsLabel.kt -->
+    <string name="label_no_video_calls_no_video_calls">" · no video calls"</string>
+    <string name="label_no_video_calls_no_video_calls_2">no video calls</string>
+
+    <!-- OfflineMessageLabel.kt -->
+    <string name="label_offline_message_auto_sent">" · auto-sent"</string>
+    <string name="label_offline_message_auto_sent_while_the_sender">auto-sent while the sender was offline</string>
+
+    <!-- PaidInviteLinkLabel.kt -->
+    <string name="label_paid_invite_link_paid_invite_link">" · paid invite link"</string>
+    <string name="label_paid_invite_link_has_paid_invite_link">has paid invite link</string>
+
+    <!-- PaidMediaAllowedLabel.kt -->
+    <string name="label_paid_media_allowed_paid_media_allowed">" · paid media allowed"</string>
+    <string name="label_paid_media_allowed_paid_media_allowed_2">paid media allowed</string>
+
+    <!-- PaidMessageEnableLabel.kt -->
+    <string name="label_paid_message_enable_can_enable_paid_messages">" · can enable paid messages"</string>
+    <string name="label_paid_message_enable_you_can_enable_paid_messages">you can enable paid messages</string>
+
+    <!-- PaidReactionEnableLabel.kt -->
+    <string name="label_paid_reaction_enable_can_enable_paid_reactions">" · can enable paid reactions"</string>
+    <string name="label_paid_reaction_enable_you_can_enable_paid_reactions">you can enable paid reactions</string>
+
+    <!-- PaidSuggestedPostLabel.kt -->
+    <string name="label_paid_suggested_post_paid_suggested_post">" · paid suggested post (%1$s)"</string>
+    <string name="label_paid_suggested_post_paid_suggested_post_paid_in">paid suggested post, paid in %1$s</string>
+
+    <!-- PartnerSetBackgroundLabel.kt -->
+    <string name="label_partner_set_background_set_chat_background">" · set chat background"</string>
+    <string name="label_partner_set_background_they_set_the_chat_background">they set the chat background</string>
+
+    <!-- PassportDataLabel.kt -->
+    <string name="label_passport_data_passport_data_saved">Passport data: Saved</string>
+
+    <!-- PendingPasswordResetLabel.kt -->
+    <string name="label_pending_password_reset_password_reset_pending_takes_effect">Password reset pending: takes effect %1$s</string>
+
+    <!-- PersonalChatLabel.kt -->
+    <string name="label_personal_chat_has_personal_chat">" · has personal chat"</string>
+    <string name="label_personal_chat_has_a_personal_chat">has a personal chat</string>
+
+    <!-- PersonalPhotoLabel.kt -->
+    <string name="label_personal_photo_personal_photo">" · personal photo"</string>
+    <string name="label_personal_photo_personal_photo_2">personal photo</string>
+
+    <!-- PhonePrivacyExceptionLabel.kt -->
+    <string name="label_phone_privacy_exception_phone_privacy_exception_needed">" · phone privacy exception needed"</string>
+    <string name="label_phone_privacy_exception_a_phone_number_privacy_exception">a phone number privacy exception is needed</string>
+
+    <!-- PinnedNotificationsLabel.kt -->
+    <string name="label_pinned_notifications_pinned_alerts_off">" · pinned alerts off"</string>
+    <string name="label_pinned_notifications_pinned_message_notifications_are_off">pinned message notifications are off</string>
+
+    <!-- PinnedStoriesLabel.kt -->
+    <string name="label_pinned_stories_pinned_stories">" · pinned stories"</string>
+    <string name="label_pinned_stories_has_pinned_stories">has pinned stories</string>
+
+    <!-- PinningOffLabel.kt -->
+    <string name="label_pinning_off_no_pinning">" · no pinning"</string>
+    <string name="label_pinning_off_you_cannot_pin_messages_in">you cannot pin messages in this group</string>
+
+    <!-- PollBeingChosenLabel.kt -->
+    <string name="label_poll_being_chosen_vote_sending">vote sending</string>
+
+    <!-- PollMediaLabel.kt -->
+    <string name="label_poll_media_attached">Attached: %1$s</string>
+    <string name="label_poll_media_attached_media">Attached: media</string>
+
+    <!-- PollMembersOnlyLabel.kt -->
+    <string name="label_poll_members_only_members_only">" · Members only"</string>
+    <string name="label_poll_members_only_members_only_poll">members-only poll</string>
+
+    <!-- PollOptionAddedLabel.kt -->
+    <string name="label_poll_option_added_added">added %1$s</string>
+
+    <!-- PollOptionMediaLabel.kt -->
+    <string name="label_poll_option_media_has">has %1$s</string>
+    <string name="label_poll_option_media_has_media">has media</string>
+
+    <!-- PollResultsHiddenLabel.kt -->
+    <string name="label_poll_results_hidden_results_hidden">" · Results hidden"</string>
+    <string name="label_poll_results_hidden_results_are_hidden_until_you">results are hidden until you vote</string>
+
+    <!-- PollRevotingLabel.kt -->
+    <string name="label_poll_revoting_can_change_vote">" · Can change vote"</string>
+    <string name="label_poll_revoting_vote_can_be_changed">vote can be changed</string>
+
+    <!-- PollVoteRestrictionLabel.kt -->
+    <string name="label_poll_vote_restriction_country">country:</string>
+    <string name="label_poll_vote_restriction_can_t_vote_country">" · Can\'t vote: country"</string>
+    <string name="label_poll_vote_restriction_can_t_vote_in">" · Can\'t vote in %1$s"</string>
+    <string name="label_poll_vote_restriction_membership">membership</string>
+    <string name="label_poll_vote_restriction_can_t_vote_join_required">" · Can\'t vote: join required"</string>
+    <string name="label_poll_vote_restriction_can_t_vote">" · Can\'t vote"</string>
+    <string name="label_poll_vote_restriction_cd_country">can\'t vote: country</string>
+    <string name="label_poll_vote_restriction_cd_in">can\'t vote in %1$s</string>
+    <string name="label_poll_vote_restriction_cd_join_required">can\'t vote: join required</string>
+    <string name="label_poll_vote_restriction_cd">can\'t vote</string>
+    <string name="label_poll_vote_restriction_value">" · "</string>
+
+    <!-- PollVotersVisibleLabel.kt -->
+    <string name="label_poll_voters_visible_voters_visible">" · Voters visible"</string>
+    <string name="label_poll_voters_visible_voter_list_is_visible">voter list is visible</string>
+
+    <!-- PollsOffLabel.kt -->
+    <string name="label_polls_off_no_polls">" · no polls"</string>
+    <string name="label_polls_off_you_cannot_send_polls_in">you cannot send polls in this group</string>
+
+    <!-- PreviewHiddenLabel.kt -->
+    <string name="label_preview_hidden_preview_hidden">" · preview hidden"</string>
+    <string name="label_preview_hidden_notification_previews_are_hidden">notification previews are hidden</string>
+
+    <!-- PrimaryInviteLinkLabel.kt -->
+    <string name="label_primary_invite_link_invite_link">" · invite link"</string>
+    <string name="label_primary_invite_link_has_invite_link">has invite link</string>
+
+    <!-- PrivateCallsLabel.kt -->
+    <string name="label_private_calls_private_calls">" · private calls"</string>
+    <string name="label_private_calls_their_calls_are_private">their calls are private</string>
+
+    <!-- PrivateForwardsLabel.kt -->
+    <string name="label_private_forwards_private_forwards">" · private forwards"</string>
+    <string name="label_private_forwards_forwards_from_them_are_private">forwards from them are private</string>
+
+    <!-- ProfileAccentColorLabel.kt -->
+    <string name="label_profile_accent_color_profile_accent_color">" · profile accent color"</string>
+    <string name="label_profile_accent_color_has_profile_accent_color">has profile accent color</string>
+
+    <!-- ProfileAudioLabel.kt -->
+    <string name="label_profile_audio_profile_audio">" · profile audio"</string>
+    <string name="label_profile_audio_profile_audio_2">profile audio</string>
+
+    <!-- ProfileStoriesLabel.kt -->
+    <string name="label_profile_stories_profile_stories">" · profile stories"</string>
+    <string name="label_profile_stories_has_profile_stories">has profile stories</string>
+
+    <!-- ProtectedContentLabel.kt -->
+    <string name="label_protected_content_protected">" · protected"</string>
+    <string name="label_protected_content_protected_content_that_cannot_be">protected content that cannot be saved</string>
+
+    <!-- PublicPhotoLabel.kt -->
+    <string name="label_public_photo_public_photo">" · public photo"</string>
+    <string name="label_public_photo_public_photo_2">public photo</string>
+
+    <!-- PublicUsernameLabel.kt -->
+    <string name="label_public_username_value">" · @%1$s"</string>
+    <string name="label_public_username_public_username">public username @%1$s</string>
+    <string name="label_public_username_collectible_username">" · collectible username"</string>
+    <string name="label_public_username_has_a_collectible_username">has a collectible username</string>
+    <string name="label_public_username_disabled_username">" · disabled username"</string>
+    <string name="label_public_username_has_a_disabled_username">has a disabled username</string>
+
+    <!-- ReactionsOffLabel.kt -->
+    <string name="label_reactions_off_no_reactions">" · no reactions"</string>
+    <string name="label_reactions_off_reactions_are_turned_off_in">reactions are turned off in this group</string>
+
+    <!-- ReadOnlyGroupLabel.kt -->
+    <string name="label_read_only_group_read_only">" · read-only"</string>
+    <string name="label_read_only_group_read_only_group_cannot_send">read-only group, cannot send messages</string>
+
+    <!-- ReplyKeyboardLabel.kt -->
+    <string name="label_reply_keyboard_reply_keyboard">" · reply keyboard"</string>
+    <string name="label_reply_keyboard_has_reply_keyboard">has reply keyboard</string>
+
+    <!-- RestrictedChatLabel.kt -->
+    <string name="label_restricted_chat_restricted">" · restricted"</string>
+    <string name="label_restricted_chat_sensitive_content">" · sensitive content"</string>
+    <string name="label_restricted_chat_warning_telegram_restricted_this_cha">warning, Telegram restricted this chat</string>
+    <string name="label_restricted_chat_warning_this_chat_has_sensitive">warning, this chat has sensitive content</string>
+
+    <!-- RestrictedVoiceNotesLabel.kt -->
+    <string name="label_restricted_voice_notes_voice_notes_restricted">" · voice notes restricted"</string>
+    <string name="label_restricted_voice_notes_voice_and_video_notes_restricted">voice and video notes restricted</string>
+
+    <!-- RestrictsNewChatsLabel.kt -->
+    <string name="label_restricts_new_chats_restricts_new_chats">" · restricts new chats"</string>
+    <string name="label_restricts_new_chats_restricts_new_chats_2">restricts new chats</string>
+
+    <!-- RevenueAvailableLabel.kt -->
+    <string name="label_revenue_available_revenue_available">" · revenue available"</string>
+    <string name="label_revenue_available_revenue_is_available_to_withdraw">revenue is available to withdraw for this chat</string>
+
+    <!-- RevenueBalanceLabel.kt -->
+    <string name="label_revenue_balance_revenue_balance">" · revenue balance"</string>
+    <string name="label_revenue_balance_this_chat_has_a_revenue">this chat has a revenue balance</string>
+
+    <!-- RevenueStatisticsLabel.kt -->
+    <string name="label_revenue_statistics_can_view_revenue_statistics">" · can view revenue statistics"</string>
+    <string name="label_revenue_statistics_you_can_view_revenue_statistics">you can view revenue statistics</string>
+
+    <!-- RevenueTotalLabel.kt -->
+    <string name="label_revenue_total_revenue_earned">" · revenue earned"</string>
+    <string name="label_revenue_total_this_chat_has_earned_revenue">this chat has earned revenue</string>
+
+    <!-- RevenueWithdrawalLabel.kt -->
+    <string name="label_revenue_withdrawal_revenue_withdrawal_enabled">" · revenue withdrawal enabled"</string>
+    <string name="label_revenue_withdrawal_revenue_withdrawal_is_enabled_for">revenue withdrawal is enabled for this chat</string>
+
+    <!-- ScheduledMessagesLabel.kt -->
+    <string name="label_scheduled_messages_scheduled">" · scheduled"</string>
+    <string name="label_scheduled_messages_has_scheduled_messages">has scheduled messages</string>
+
+    <!-- SecondaryUsernameLabel.kt -->
+    <string name="label_secondary_username_secondary_username">" · secondary username"</string>
+    <string name="label_secondary_username_has_a_secondary_username">has a secondary username</string>
+
+    <!-- SecretChatLayerLabel.kt -->
+    <string name="label_secret_chat_layer_secret_chat_layer">" · secret chat layer %1$s"</string>
+    <string name="label_secret_chat_layer_secret_chat_layer_2">secret chat layer %1$s</string>
+
+    <!-- SecretChatOriginLabel.kt -->
+    <string name="label_secret_chat_origin_secret_chat_started_by_you">" · secret chat started by you"</string>
+    <string name="label_secret_chat_origin_secret_chat_started_by_them">" · secret chat started by them"</string>
+    <string name="label_secret_chat_origin_secret_chat_started_by_you_2">secret chat started by you</string>
+    <string name="label_secret_chat_origin_secret_chat_started_by_them_2">secret chat started by them</string>
+
+    <!-- SecretChatStateLabel.kt -->
+    <string name="label_secret_chat_state_secret_chat_pending">" · secret chat pending"</string>
+    <string name="label_secret_chat_state_secret_chat_closed">" · secret chat closed"</string>
+    <string name="label_secret_chat_state_secret_chat_pending_not_accepted">secret chat pending, not accepted yet</string>
+    <string name="label_secret_chat_state_secret_chat_closed_2">secret chat closed</string>
+
+    <!-- SenderTagLabel.kt -->
+    <string name="label_sender_tag_sender_tagged">sender tagged %1$s</string>
+
+    <!-- SetLocationLabel.kt -->
+    <string name="label_set_location_can_set_location">" · can set location"</string>
+    <string name="label_set_location_you_can_set_the_group">you can set the group location</string>
+
+    <!-- SharedThemeLabel.kt -->
+    <string name="label_shared_theme_has_shared_theme">" · has shared theme"</string>
+    <string name="label_shared_theme_has_a_shared_theme">has a shared theme</string>
+
+    <!-- ShowMessageSenderLabel.kt -->
+    <string name="label_show_message_sender_sender_names">" · sender names"</string>
+    <string name="label_show_message_sender_sender_names_shown">sender names shown</string>
+
+    <!-- SignedPostsLabel.kt -->
+    <string name="label_signed_posts_signed_posts">" · signed posts"</string>
+    <string name="label_signed_posts_signed_posts_2">signed posts</string>
+
+    <!-- SlowModeLabel.kt -->
+    <string name="label_slow_mode_slow_mode">" · slow mode"</string>
+    <string name="label_slow_mode_slow_mode_on">slow mode on</string>
+
+    <!-- SponsoredMessagesEnabledLabel.kt -->
+    <string name="label_sponsored_messages_enabled_sponsored_messages_on">" · sponsored messages on"</string>
+    <string name="label_sponsored_messages_enabled_sponsored_messages_enabled">sponsored messages enabled</string>
+
+    <!-- SponsoredMessagesLabel.kt -->
+    <string name="label_sponsored_messages_may_show_sponsored_posts">" · may show sponsored posts"</string>
+    <string name="label_sponsored_messages_may_show_sponsored_posts_2">may show sponsored posts</string>
+
+    <!-- StarRevenueStatisticsLabel.kt -->
+    <string name="label_star_revenue_statistics_can_view_star_revenue_statistics">" · can view Star revenue statistics"</string>
+    <string name="label_star_revenue_statistics_you_can_view_star_revenue">you can view Star revenue statistics</string>
+
+    <!-- StatisticsAccessLabel.kt -->
+    <string name="label_statistics_access_can_view_statistics">" · can view statistics"</string>
+    <string name="label_statistics_access_you_can_view_statistics">you can view statistics</string>
+
+    <!-- StickerSetLabel.kt -->
+    <string name="label_sticker_set_can_set_sticker_set">" · can set sticker set"</string>
+    <string name="label_sticker_set_you_can_set_the_group">you can set the group sticker set</string>
+
+    <!-- StoryPosterHiddenLabel.kt -->
+    <string name="label_story_poster_hidden_story_poster_hidden">" · story poster hidden"</string>
+    <string name="label_story_poster_hidden_story_posters_are_hidden">story posters are hidden</string>
+
+    <!-- SuggestedPostLabel.kt -->
+    <string name="label_suggested_post_suggested_post">" · suggested post (%1$s)"</string>
+    <string name="label_suggested_post_suggested_post_2">" · suggested post (%1$s, %2$s)"</string>
+    <string name="label_suggested_post_suggested_post_3">suggested post, %1$s</string>
+    <string name="label_suggested_post_suggested_post_price">suggested post, %1$s, price %2$s</string>
+
+    <!-- SupergroupCreatedLabel.kt -->
+    <string name="label_supergroup_created_since">" · since %1$s"</string>
+    <string name="label_supergroup_created_created_in">created in %1$s</string>
+    <string name="label_supergroup_created_utc">UTC</string>
+
+    <!-- SupportAccountLabel.kt -->
+    <string name="label_support_account_support_account">" · support account"</string>
+    <string name="label_support_account_support_account_2">support account</string>
+
+    <!-- TagEditableLabel.kt -->
+    <string name="label_tag_editable_can_edit_tag">" · can edit tag"</string>
+    <string name="label_tag_editable_you_can_edit_your_member">you can edit your member tag</string>
+
+    <!-- TextOnlyGroupLabel.kt -->
+    <string name="label_text_only_group_text_only">" · text-only"</string>
+    <string name="label_text_only_group_text_only_group_cannot_send">text-only group, cannot send media</string>
+
+    <!-- TimestampedMediaLabel.kt -->
+    <string name="label_timestamped_media_timestamp_links">" · timestamp links"</string>
+    <string name="label_timestamped_media_d_02d_02d" formatted="false">%d:%02d:%02d</string>
+    <string name="label_timestamped_media_d_02d" formatted="false">%d:%02d</string>
+    <string name="label_timestamped_media_start">start %1$s</string>
+    <string name="label_timestamped_media_s">" (%1$ss)"</string>
+    <string name="label_timestamped_media_viewed">" • viewed"</string>
+    <string name="label_timestamped_media_streamable">" • streamable"</string>
+    <string name="label_timestamped_media_stickers">" • stickers"</string>
+    <string name="label_timestamped_media_value">" • %1$s"</string>
+    <string name="label_timestamped_media_listened">" · listened"</string>
+    <string name="label_timestamped_media_timestamp_links_point_to_this">timestamp links point to this message\'s media</string>
+
+    <!-- TonWalletCardLabel.kt -->
+    <string name="label_ton_wallet_card_ton_wallet_card">" · TON wallet card"</string>
+    <string name="label_ton_wallet_card_ton_wallet_card_2">TON wallet card</string>
+
+    <!-- TopicsLockedLabel.kt -->
+    <string name="label_topics_locked_no_new_topics">" · no new topics"</string>
+    <string name="label_topics_locked_you_cannot_create_new_topics">you cannot create new topics in this group</string>
+
+    <!-- TranslatableChatLabel.kt -->
+    <string name="label_translatable_chat_translatable">" · translatable"</string>
+    <string name="label_translatable_chat_translatable_2">translatable</string>
+
+    <!-- UnofficialAppLabel.kt -->
+    <string name="label_unofficial_app_unofficial_app">" · unofficial app"</string>
+    <string name="label_unofficial_app_uses_an_unofficial_app">uses an unofficial app</string>
+
+    <!-- UnreadMentionLabel.kt -->
+    <string name="label_unread_mention_mention">" · @ mention"</string>
+    <string name="label_unread_mention_mentions_you_unread">mentions you, unread</string>
+
+    <!-- UnreadPollVotesLabel.kt -->
+    <string name="label_unread_poll_votes_new_poll_votes">" · new poll votes"</string>
+    <string name="label_unread_poll_votes_new_poll_votes_unread">new poll votes, unread</string>
+
+    <!-- UpgradedGroupLabel.kt -->
+    <string name="label_upgraded_group_upgraded_group">" · upgraded group"</string>
+    <string name="label_upgraded_group_upgraded_group_2">upgraded group</string>
+
+    <!-- UserAccessLabel.kt -->
+    <string name="label_user_access_no_access">" · no access"</string>
+    <string name="label_user_access_user_not_accessible">user not accessible</string>
+
+    <!-- UserLanguageLabel.kt -->
+    <string name="label_user_language_language">language %1$s</string>
+
+    <!-- UserNoteLabel.kt -->
+    <string name="label_user_note_you_have_a_note">" · you have a note"</string>
+    <string name="label_user_note_you_have_a_note_on">you have a note on this contact</string>
+
+    <!-- VerificationWarningLabel.kt -->
+    <string name="label_verification_warning_scam_warning">" · scam warning"</string>
+    <string name="label_verification_warning_fake_warning">" · fake warning"</string>
+    <string name="label_verification_warning_warning_telegram_marked_this_chat">warning, Telegram marked this chat as a scam</string>
+    <string name="label_verification_warning_warning_telegram_marked_this_chat_2">warning, Telegram marked this chat as fake</string>
+
+    <!-- VerifiedLabel.kt -->
+    <string name="label_verified_verified">" · verified"</string>
+    <string name="label_verified_verified_2">verified</string>
+
+    <!-- VideoChatLabel.kt -->
+    <string name="label_video_chat_video_chat">" · video chat"</string>
+    <string name="label_video_chat_live_video_chat">" · live video chat"</string>
+    <string name="label_video_chat_video_chat_2">video chat</string>
+    <string name="label_video_chat_live_video_chat_2">live video chat</string>
+    <string name="label_video_chat_video_chat_default_participant">" · video chat default participant"</string>
+    <string name="label_video_chat_video_chat_default_participant_set">video chat default participant set</string>
+
+    <!-- ViewAsTopicsLabel.kt -->
+    <string name="label_view_as_topics_topics">" · topics"</string>
+    <string name="label_view_as_topics_viewed_as_topics">viewed as topics</string>
+
+    <!-- BirthdateLabel.kt -->
+    <string name="label_birthdate_birthday_today">" · birthday today"</string>
+    <string name="label_birthdate_birthday">" · birthday %1$s %2$s%3$s"</string>
+    <string name="label_birthdate_value">%1$s %2$s%3$s</string>
+    <string name="label_birthdate_birthday_today_2">birthday today, %1$s</string>
+    <string name="label_birthdate_birthday_2">birthday %1$s</string>
+
+    <!-- BotDescriptionLabel.kt -->
+    <string name="label_bot_description_bot_long_description">bot long description: %1$s</string>
+
+    <!-- BotInlinePlaceholderLabel.kt -->
+    <string name="label_bot_inline_placeholder_inline">inline: %1$s</string>
+
+    <!-- BotPrivacyPolicyLabel.kt -->
+    <string name="label_bot_privacy_policy_privacy_policy">privacy policy: %1$s</string>
+
+    <!-- BotShortDescriptionLabel.kt -->
+    <string name="label_bot_short_description_bot_description">bot description: %1$s</string>
+
+    <!-- BotVerificationDescriptionLabel.kt -->
+    <string name="label_bot_verification_description_verification_description">verification description: %1$s</string>
+
+    <!-- BusinessStartPageLabel.kt -->
+    <string name="label_business_start_page_business_start_page">" · business start page"</string>
+    <string name="label_business_start_page_business_start_page_2">business start page</string>
+    <string name="label_business_start_page_start_page_title">start page title: %1$s</string>
+    <string name="label_business_start_page_start_page_sticker">" · start page sticker"</string>
+    <string name="label_business_start_page_start_page_sticker_2">start page sticker</string>
+    <string name="label_business_start_page_start_page_message">start page message: %1$s</string>
+
+    <!-- FactCheckLabel.kt -->
+    <string name="label_fact_check_fact_check">🔎 Fact check: %1$s</string>
+    <string name="label_fact_check_fact_check_2">🔎 Fact check (%1$s): %2$s</string>
+    <string name="label_fact_check_fact_check_3">fact check: %1$s</string>
+    <string name="label_fact_check_fact_check_for">fact check for %1$s: %2$s</string>
+
+    <!-- ForumTopicCreationLabel.kt -->
+    <string name="label_forum_topic_creation_created">(created %1$s)</string>
+
+    <!-- ForumTopicLastMessageLabel.kt -->
+    <string name="label_forum_topic_last_message_last_message">(last message %1$s)</string>
+
+    <!-- ImportedMessageLabel.kt -->
+    <string name="label_imported_message_imported_from">" · imported from %1$s"</string>
+    <string name="label_imported_message_imported">" · imported"</string>
+    <string name="label_imported_message_imported_message_from_originally_sen">imported message from %1$s, originally sent %2$s</string>
+    <string name="label_imported_message_imported_message_from">imported message from %1$s</string>
+    <string name="label_imported_message_imported_message_originally_sent">imported message, originally sent %1$s</string>
+
+    <!-- OtherMessagesOffLabel.kt -->
+    <string name="label_other_messages_off_no_stickers_gifs">" · no stickers/GIFs"</string>
+    <string name="label_other_messages_off_you_cannot_send_animations_games">you cannot send animations, games, stickers or dice or use inline bots in this group</string>
+
+    <!-- PollCloseDateLabel.kt -->
+    <string name="label_poll_close_date_closes">" · Closes %1$s"</string>
+    <string name="label_poll_close_date_poll_closes">poll closes %1$s</string>
+
+    <!-- RestrictionLabel.kt -->
+    <string name="label_restriction_sensitive">" · sensitive"</string>
+    <string name="label_restriction_restricted">" · restricted"</string>
+    <string name="label_restriction_sensitive_content">sensitive content: %1$s</string>
+    <string name="label_restriction_sensitive_content_2">sensitive content</string>
+    <string name="label_restriction_restricted_2">restricted: %1$s</string>
+
+    <!-- TextCompositionLabel.kt -->
+    <string name="label_text_composition_ai_compose">" · AI compose"</string>
+    <string name="label_text_composition_ai_text_composition_on">AI text composition on</string>
+    <string name="label_text_composition_ai_fixes_text">" · AI fixes text"</string>
+    <string name="label_text_composition_ai_composition_fixes_text">AI composition fixes text</string>
+    <string name="label_text_composition_ai_adds_emojis">" · AI adds emojis"</string>
+    <string name="label_text_composition_ai_composition_adds_emojis">AI composition adds emojis</string>
+    <string name="label_text_composition_ai_translates_to">" · AI translates to %1$s"</string>
+    <string name="label_text_composition_ai_composition_translates_to">AI composition translates to %1$s</string>
+    <string name="label_text_composition_ai_style">" · AI style: %1$s"</string>
+
+    <!-- ViaBotLabel.kt -->
+    <string name="label_via_bot_via">" · via @%1$s"</string>
+    <string name="label_via_bot_via_bot">via bot @%1$s</string>
+
+    <!-- Shared duration plurals & templates -->
+    <plurals name="label_duration_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <plurals name="label_duration_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="label_duration_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="label_duration_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="label_duration_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <string name="label_duration_in">in %1$s</string>
+    <string name="label_duration_for">for %1$s</string>
+
+    <!-- Batch 2 plural label helpers -->
+    <plurals name="label_administrator_count">
+        <item quantity="one">%1$d administrator</item>
+        <item quantity="other">%1$d administrators</item>
+    </plurals>
+    <string name="label_auto_delete_meta_suffix">" · deletes in %1$s"</string>
+    <string name="label_auto_delete_cd">auto-deletes in %1$s</string>
+    <plurals name="label_banned_members">
+        <item quantity="one">%1$d banned member</item>
+        <item quantity="other">%1$d banned members</item>
+    </plurals>
+    <plurals name="label_bot_active_users">
+        <item quantity="one">%1$d active user</item>
+        <item quantity="other">%1$d active users</item>
+    </plurals>
+    <plurals name="label_bot_commands">
+        <item quantity="one">%1$d bot command</item>
+        <item quantity="other">%1$d bot commands</item>
+    </plurals>
+    <plurals name="label_community_add_chat_requests_meta">
+        <item quantity="one">" · %1$d community add-chat request"</item>
+        <item quantity="other">" · %1$d community add-chat requests"</item>
+    </plurals>
+    <plurals name="label_community_add_chat_requests_cd">
+        <item quantity="one">%1$d pending community add-chat request</item>
+        <item quantity="other">%1$d pending community add-chat requests</item>
+    </plurals>
+    <string name="label_emoji_status_ends_meta">" · emoji status ends %1$s"</string>
+    <string name="label_emoji_status_ends_cd">emoji status ends %1$s</string>
+    <plurals name="label_profile_gifts">
+        <item quantity="one">%1$d profile gift</item>
+        <item quantity="other">%1$d profile gifts</item>
+    </plurals>
+    <plurals name="label_groups_in_common">
+        <item quantity="one">%1$d group in common</item>
+        <item quantity="other">%1$d groups in common</item>
+    </plurals>
+    <plurals name="label_expired_invite_members">
+        <item quantity="one">%1$d expired invite member</item>
+        <item quantity="other">%1$d expired invite members</item>
+    </plurals>
+    <string name="label_invite_link_expires_meta">" · invite link expires %1$s"</string>
+    <string name="label_invite_link_expires_cd">invite link expires %1$s</string>
+    <plurals name="label_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <string name="label_member_until_meta">" · your membership ends %1$s"</string>
+    <string name="label_member_until_cd">your membership ends %1$s</string>
+    <string name="label_mute_duration_meta">" · muted %1$s"</string>
+    <string name="label_mute_duration_cd">notifications muted %1$s</string>
+    <string name="label_mute_indefinitely">indefinitely</string>
+    <plurals name="label_my_boosts">
+        <item quantity="one">%1$d boost from you</item>
+        <item quantity="other">%1$d boosts from you</item>
+    </plurals>
+    <string name="label_online_members_meta">" · %1$d online"</string>
+    <plurals name="label_online_members_cd">
+        <item quantity="one">%1$d member online</item>
+        <item quantity="other">%1$d members online</item>
+    </plurals>
+    <string name="label_paid_message_meta">" · ⭐ %1$d"</string>
+    <plurals name="label_paid_message_cd">
+        <item quantity="one">paid message, %1$d Star</item>
+        <item quantity="other">paid message, %1$d Stars</item>
+    </plurals>
+    <plurals name="label_paid_messages_meta">
+        <item quantity="one">" · %1$d star/message"</item>
+        <item quantity="other">" · %1$d stars/message"</item>
+    </plurals>
+    <plurals name="label_paid_messages_cd">
+        <item quantity="one">sending a message here costs %1$d Telegram Star</item>
+        <item quantity="other">sending a message here costs %1$d Telegram Stars</item>
+    </plurals>
+    <plurals name="label_paid_messages_incoming_meta">
+        <item quantity="one">" · pays %1$d star/message to reach you"</item>
+        <item quantity="other">" · pays %1$d stars/message to reach you"</item>
+    </plurals>
+    <plurals name="label_paid_messages_incoming_cd">
+        <item quantity="one">this person pays %1$d Telegram Star per message sent to you</item>
+        <item quantity="other">this person pays %1$d Telegram Stars per message sent to you</item>
+    </plurals>
+    <plurals name="label_pending_join_requests_meta">
+        <item quantity="one">" · %1$d join request"</item>
+        <item quantity="other">" · %1$d join requests"</item>
+    </plurals>
+    <plurals name="label_pending_join_requests_cd">
+        <item quantity="one">%1$d pending join request</item>
+        <item quantity="other">%1$d pending join requests</item>
+    </plurals>
+    <plurals name="label_poll_recent_voters">
+        <item quantity="one">%1$d recent voter</item>
+        <item quantity="other">%1$d recent voters</item>
+    </plurals>
+    <plurals name="label_restricted_members">
+        <item quantity="one">%1$d restricted member</item>
+        <item quantity="other">%1$d restricted members</item>
+    </plurals>
+    <string name="label_self_destruct_meta">" · self-destructs in %1$s"</string>
+    <string name="label_self_destruct_cd">self-destructs in %1$s</string>
+    <string name="label_sender_boost_meta">" · 🚀 %1$d"</string>
+    <plurals name="label_sender_boost_cd">
+        <item quantity="one">sender boosted this chat %1$d time</item>
+        <item quantity="other">sender boosted this chat %1$d times</item>
+    </plurals>
+    <plurals name="label_unread_reactions_meta">
+        <item quantity="one">" · %1$d new reaction"</item>
+        <item quantity="other">" · %1$d new reactions"</item>
+    </plurals>
+    <plurals name="label_unread_reactions_cd">
+        <item quantity="one">%1$d unread reaction</item>
+        <item quantity="other">%1$d unread reactions</item>
+    </plurals>
+    <plurals name="label_unrestrict_boost">
+        <item quantity="one">%1$d boost to unrestrict</item>
+        <item quantity="other">%1$d boosts to unrestrict</item>
+    </plurals>
+    <string name="label_welcome_messages_meta">" · welcome messages"</string>
+    <string name="label_welcome_messages_cd">has welcome messages</string>
+    <plurals name="label_welcome_messages_count_meta">
+        <item quantity="one">" · %1$d welcome message"</item>
+        <item quantity="other">" · %1$d welcome messages"</item>
+    </plurals>
+    <plurals name="label_welcome_messages_count_cd">
+        <item quantity="one">has %1$d welcome message</item>
+        <item quantity="other">has %1$d welcome messages</item>
+    </plurals>
+
+
+    <!-- Batch 3: ContactCard, LiveLocation, and Inline* labels -->
+    <string name="label_bullet_separator">" • "</string>
+    <string name="label_contact_card_empty">Contact:</string>
+    <string name="label_contact_card_named">Contact: %1$s</string>
+    <string name="label_contact_card_vcard">[vCard attached]</string>
+
+    <string name="label_live_location_static">📍 [Location: %1$s%2$s]</string>
+    <string name="label_live_location_active">📍 [Live location: %1$s%2$s%3$s%4$s • %5$s left]</string>
+    <string name="label_live_location_ended">📍 [Live location ended: %1$s%2$s%3$s]</string>
+    <string name="label_live_location_bullet_suffix">" • %1$s"</string>
+    <string name="label_live_location_heading">" • heading %1$s (%2$d°)"</string>
+    <string name="label_live_location_proximity">" • proximity alert within %1$d m"</string>
+    <string name="label_live_location_rem_s">%1$ds</string>
+    <string name="label_live_location_rem_m">%1$dm</string>
+    <string name="label_live_location_rem_h">%1$dh</string>
+    <string name="label_live_location_rem_hm">%1$dh %2$dm</string>
+
+    <string name="label_inline_dimensions">%1$d×%2$d</string>
+    <string name="label_inline_downloaded">downloaded</string>
+    <string name="label_inline_downloading">downloading</string>
+    <string name="label_inline_downloading_percent">downloading %1$d%%</string>
+    <string name="label_inline_with_stickers">with stickers</string>
+    <string name="label_inline_streamable">streamable</string>
+    <string name="label_inline_with_noun">with %1$s</string>
+    <string name="label_inline_noun_details">%1$s %2$s</string>
+    <string name="label_inline_noun_thumbnail">thumbnail</string>
+    <string name="label_inline_noun_preview">preview</string>
+    <string name="label_inline_noun_album_cover">album cover</string>
+    <string name="label_inline_noun_external_cover">external cover</string>
+    <string name="label_inline_noun_largest_external_cover">largest external cover</string>
+    <plurals name="label_inline_external_covers">
+        <item quantity="one">%1$d external cover</item>
+        <item quantity="other">%1$d external covers</item>
+    </plurals>
+    <string name="label_inline_on_telegram">on Telegram</string>
+    <string name="label_inline_with_vcard">with vCard</string>
+    <plurals name="label_inline_sizes">
+        <item quantity="one">%1$d size</item>
+        <item quantity="other">%1$d sizes</item>
+    </plurals>
+    <string name="label_inline_with_photo">with photo</string>
+    <string name="label_inline_photo_details">photo %1$s</string>
+    <string name="label_inline_with_animation">with animation</string>
+    <string name="label_inline_animation_details">animation %1$s</string>
+    <string name="label_inline_progressive">progressive</string>
+    <plurals name="label_inline_progressive_steps">
+        <item quantity="one">progressive (%1$d step)</item>
+        <item quantity="other">progressive (%1$d steps)</item>
+    </plurals>
+    <string name="label_inline_size_type">size type %1$s</string>
+    <string name="label_inline_sticker_fallback">Sticker</string>
+    <string name="label_inline_sticker_animated">animated</string>
+    <string name="label_inline_sticker_video">video</string>
+    <string name="label_inline_sticker_custom_emoji">custom emoji</string>
+    <string name="label_inline_sticker_repaints">repaints to text color</string>
+    <string name="label_inline_sticker_mask">mask</string>
+    <string name="label_inline_sticker_mask_for">mask for %1$s</string>
+    <string name="label_inline_sticker_with_premium">with premium animation</string>
+    <string name="label_inline_sticker_premium_size">premium animation %1$s</string>
+    <string name="label_inline_pair_comma">%1$s, %2$s</string>
+    <string name="label_inline_sticker_shift">shift %1$s, %2$s</string>
+    <string name="label_inline_sticker_scale">scale %1$s×</string>
+    <string name="label_inline_sticker_in_set">in a sticker set</string>
+    <plurals name="label_inline_waveform_bytes">
+        <item quantity="one">with waveform (%1$d byte)</item>
+        <item quantity="other">with waveform (%1$d bytes)</item>
+    </plurals>
+    <string name="label_inline_transcript_complete">with transcript</string>
+    <string name="label_inline_transcript_partial">partial transcript</string>
+    <string name="label_inline_transcript_pending">transcript pending</string>
+    <string name="label_inline_transcript_failed">transcript failed</string>
+
+
+    <!-- Batch 4: Compound & Content label helpers -->
+    <string name="label_accepted_gift_unlimited">unlimited</string>
+    <string name="label_accepted_gift_limited">limited</string>
+    <string name="label_accepted_gift_upgraded">upgraded</string>
+    <string name="label_accepted_gift_channel">channel</string>
+    <string name="label_accepted_gift_premium">premium subscription</string>
+    <string name="label_accepted_gifts_meta">" · accepts gifts: %1$s"</string>
+    <string name="label_accepted_gifts_cd">accepts gifts: %1$s</string>
+
+    <string name="label_business_existing_chats">existing chats</string>
+    <string name="label_business_new_chats">new chats</string>
+    <string name="label_business_contacts">contacts</string>
+    <string name="label_business_non_contacts">non-contacts</string>
+    <string name="label_business_selected_chats">selected chats</string>
+    <plurals name="label_business_away_custom_window">
+        <item quantity="one">away message custom window %1$s day</item>
+        <item quantity="other">away message custom window %1$s days</item>
+    </plurals>
+    <plurals name="label_business_away_named_chats">
+        <item quantity="one">away message names %1$s specific chat</item>
+        <item quantity="other">away message names %1$s specific chats</item>
+    </plurals>
+    <string name="label_business_away_except">away message except %1$s</string>
+    <string name="label_business_away_for">away message for %1$s</string>
+    <string name="label_business_away_cd">business away message</string>
+    <string name="label_business_away_offline_only">" · away message offline only"</string>
+    <string name="label_business_away_always_on">away message always on</string>
+    <string name="label_business_away_outside_hours">away message outside business hours</string>
+    <string name="label_business_away_custom_schedule">away message on custom schedule</string>
+
+    <plurals name="label_business_greeting_named_chats">
+        <item quantity="one">business greeting names %1$s specific chat</item>
+        <item quantity="other">business greeting names %1$s specific chats</item>
+    </plurals>
+    <string name="label_business_greeting_except">greeting except %1$s</string>
+    <string name="label_business_greeting_for">greeting for %1$s</string>
+    <string name="label_business_greeting_meta">" · business greeting"</string>
+    <string name="label_business_greeting_cd">business greeting</string>
+    <string name="label_business_greeting_inactivity_meta">" · greeting after %1$dd inactive"</string>
+    <plurals name="label_business_greeting_inactivity_cd">
+        <item quantity="one">business greeting after %1$d day inactive</item>
+        <item quantity="other">business greeting after %1$d days inactive</item>
+    </plurals>
+
+    <string name="label_business_hours_meta">" · business hours"</string>
+    <string name="label_business_hours_every_day">business hours every day</string>
+    <plurals name="label_business_hours_days">
+        <item quantity="one">business hours on %1$d day a week</item>
+        <item quantity="other">business hours on %1$d days a week</item>
+    </plurals>
+    <string name="label_business_hours_weekly_mins">open %1$d minutes a week</string>
+    <plurals name="label_business_hours_weekly_hours">
+        <item quantity="one">open %1$d hour a week</item>
+        <item quantity="other">open %1$d hours a week</item>
+    </plurals>
+    <plurals name="label_business_hours_weekly_hours_mins">
+        <item quantity="one">open %1$d hour %2$d minutes a week</item>
+        <item quantity="other">open %1$d hours %2$d minutes a week</item>
+    </plurals>
+    <string name="label_business_hours_tz_meta">" · business hours time zone: %1$s"</string>
+    <plurals name="label_business_hours_intervals">
+        <item quantity="one">business hours in %1$d weekly interval</item>
+        <item quantity="other">business hours in %1$d weekly intervals</item>
+    </plurals>
+
+    <string name="label_unread_mention_short">\@%1$d</string>
+    <plurals name="label_unread_reactions_short">
+        <item quantity="one">%1$d reaction</item>
+        <item quantity="other">%1$d reactions</item>
+    </plurals>
+    <plurals name="label_unread_poll_votes_short">
+        <item quantity="one">%1$d poll vote</item>
+        <item quantity="other">%1$d poll votes</item>
+    </plurals>
+    <plurals name="label_unread_mentions_cd">
+        <item quantity="one">%1$d unread mention</item>
+        <item quantity="other">%1$d unread mentions</item>
+    </plurals>
+    <plurals name="label_unread_poll_votes_cd">
+        <item quantity="one">%1$d unread poll vote</item>
+        <item quantity="other">%1$d unread poll votes</item>
+    </plurals>
+
+    <string name="label_poll_voters_badge">" · Voters: %1$s"</string>
+    <string name="label_poll_voters_badge_extra">" · Voters: %1$s +%2$d"</string>
+    <string name="label_poll_voters_cd">voters: %1$s</string>
+    <string name="label_poll_voters_cd_extra">voters: %1$s +%2$d</string>
+
+    <string name="label_user_rating_meta_pending">" · rating level %1$d pending%2$s"</string>
+    <string name="label_user_rating_meta_max">" · rating level %1$d (maximum)%2$s"</string>
+    <string name="label_user_rating_meta">" · rating level %1$d%2$s%3$s"</string>
+    <string name="label_user_rating_cd_pending">Telegram rating level %1$d pending%2$s</string>
+    <string name="label_user_rating_cd_max">Telegram rating level %1$d, maximum level reached%2$s</string>
+    <string name="label_user_rating_cd">Telegram rating level %1$d%2$s%3$s</string>
+    <string name="label_user_rating_progress">", %1$d%% to next level"</string>
+    <string name="label_user_rating_pending_suffix">", level %1$d pending%2$s"</string>
+    <string name="label_user_rating_date_from">" from %1$s %2$d, %3$d"</string>
+
+    <string name="label_view_count_views">" 👁️ %1$s"</string>
+    <string name="label_view_count_forwards">" ↗️ %1$s"</string>
+    <string name="label_view_count_replies">" 💬 %1$s"</string>
+    <plurals name="label_view_count_views_cd">
+        <item quantity="one">%1$d view</item>
+        <item quantity="other">%1$d views</item>
+    </plurals>
+    <plurals name="label_view_count_forwards_cd">
+        <item quantity="one">forwarded once</item>
+        <item quantity="other">forwarded %1$d times</item>
+    </plurals>
+    <plurals name="label_view_count_replies_cd">
+        <item quantity="one">%1$d reply</item>
+        <item quantity="other">%1$d replies</item>
+    </plurals>
+
+    <string name="label_mc_checklist_default">Checklist</string>
+    <string name="label_mc_checklist_header">☑️ [%1$s • %2$d/%3$d done]</string>
+    <string name="label_mc_task_default">Task</string>
+    <string name="label_mc_task_item">%1$s %2$s</string>
+    <string name="label_mc_and_more">…and %1$d more</string>
+    <string name="label_mc_tasks_added_empty">☑️ [Checklist tasks added]</string>
+    <plurals name="label_mc_tasks_added_header">
+        <item quantity="one">☑️ [%1$d task added to checklist]</item>
+        <item quantity="other">☑️ [%1$d tasks added to checklist]</item>
+    </plurals>
+    <plurals name="label_mc_tasks_done">
+        <item quantity="one">%1$d task done</item>
+        <item quantity="other">%1$d tasks done</item>
+    </plurals>
+    <plurals name="label_mc_tasks_not_done">
+        <item quantity="one">%1$d task not done</item>
+        <item quantity="other">%1$d tasks not done</item>
+    </plurals>
+    <string name="label_mc_checklist_updated">☑️ [Checklist updated]</string>
+    <string name="label_mc_checklist_status">☑️ [Checklist: %1$s]</string>
+    <string name="label_mc_game_default">Game</string>
+    <string name="label_mc_game_with_photo_and_anim">with photo and animation</string>
+    <string name="label_mc_game_header">🎮 [%1$s]</string>
+    <string name="label_mc_game_header_extras">🎮 [%1$s • %2$s]</string>
+    <string name="label_mc_story_mention">📖 [Story mentioning you]</string>
+    <string name="label_mc_story">📖 [Story]</string>
+    <string name="label_mc_video_chat">Video chat</string>
+    <string name="label_mc_voice_chat">Voice chat</string>
+    <string name="label_mc_call_in_progress">in progress</string>
+    <string name="label_mc_call_missed">missed</string>
+    <string name="label_mc_call_ended">ended</string>
+    <string name="label_mc_call_kind_state">%1$s %2$s</string>
+    <string name="label_mc_dur_hm">%1$dh %2$dm</string>
+    <string name="label_mc_dur_ms">%1$dm %2$ds</string>
+    <string name="label_mc_dur_s">%1$ds</string>
+    <plurals name="label_mc_other_participants">
+        <item quantity="one">%1$d other participant</item>
+        <item quantity="other">%1$d other participants</item>
+    </plurals>
+    <string name="label_mc_group_call">📞 [%1$s]</string>
+    <string name="label_mc_proximity_alert">📍 [Proximity alert]</string>
+    <string name="label_mc_proximity_km">%1$s km</string>
+    <string name="label_mc_proximity_m">%1$d m</string>
+    <string name="label_mc_proximity_alert_dist">📍 [Proximity alert • %1$s away]</string>
+    <string name="label_mc_stake_dice_rolled">🎲 [Stake dice: rolled %1$d]</string>
+    <string name="label_mc_stake_dice_rolling">🎲 [Stake dice: rolling…]</string>
+    <string name="label_mc_shared_chat_both">💬 [Shared chat: %1$s (@%2$s)]</string>
+    <string name="label_mc_shared_chat_name">💬 [Shared chat: %1$s]</string>
+    <string name="label_mc_shared_chat_handle">💬 [Shared chat: @%1$s]</string>
+    <string name="label_mc_shared_chat_default">💬 [Shared a chat]</string>
+    <string name="label_mc_shared_users_empty">👤 [Shared users]</string>
+    <plurals name="label_mc_shared_users_count">
+        <item quantity="one">👤 [Shared %1$d user]</item>
+        <item quantity="other">👤 [Shared %1$d users]</item>
+    </plurals>
+    <string name="label_mc_shared_users_with_names">%1$s
+%2$s</string>
+
+    <string name="label_rc_poll_opt_added">added</string>
+    <string name="label_rc_poll_opt_removed">removed</string>
+    <string name="label_rc_poll_opt">📊 [Poll option %1$s]</string>
+    <string name="label_rc_poll_opt_text">📊 [Poll option %1$s: %2$s]</string>
+    <plurals name="label_rc_paid_msg_price">
+        <item quantity="one">⭐ [Paid-message price: %1$d Star]</item>
+        <item quantity="other">⭐ [Paid-message price: %1$d Stars]</item>
+    </plurals>
+    <string name="label_rc_paid_msg_price_changed">⭐ [Paid-message price changed]</string>
+    <string name="label_rc_dm_price_off">⭐ [Paid direct messages turned off]</string>
+    <plurals name="label_rc_dm_price_stars">
+        <item quantity="one">⭐ [Paid direct messages: %1$d Star each]</item>
+        <item quantity="other">⭐ [Paid direct messages: %1$d Stars each]</item>
+    </plurals>
+    <string name="label_rc_dm_price_on">⭐ [Paid direct messages turned on]</string>
+    <plurals name="label_rc_paid_msgs_count">
+        <item quantity="one">%1$d paid message</item>
+        <item quantity="other">%1$d paid messages</item>
+    </plurals>
+    <string name="label_rc_paid_msgs_default">Paid messages</string>
+    <plurals name="label_rc_stars_count">
+        <item quantity="one">%1$d Star</item>
+        <item quantity="other">%1$d Stars</item>
+    </plurals>
+    <string name="label_rc_paid_msgs_refunded_stars">⭐ [%1$s refunded: %2$s]</string>
+    <string name="label_rc_paid_msgs_refunded">⭐ [%1$s refunded]</string>
+    <string name="label_rc_payment_refunded">🧾 [Payment refunded]</string>
+    <string name="label_rc_payment_refunded_amt">🧾 [Payment refunded: %1$s]</string>
+    <string name="label_rc_gift_word">Gift</string>
+    <string name="label_rc_gift_header">🎁 [%1$s]</string>
+    <string name="label_rc_upgraded_gift_default">Upgraded gift</string>
+    <string name="label_rc_upgraded_gift_num">🎁 [%1$s #%2$d]</string>
+    <string name="label_rc_gift_offer_expired">Gift purchase offer expired</string>
+    <string name="label_rc_gift_offer_rejected">Gift purchase offer rejected</string>
+    <string name="label_rc_gift_offer">Gift purchase offer</string>
+    <string name="label_rc_gift_offer_named">🎁 [%1$s: %2$s]</string>
+    <string name="label_rc_suggested_post_declined">📝 [Suggested post declined]</string>
+    <string name="label_rc_suggested_post_declined_note">📝 [Suggested post declined]
+%1$s</string>
+    <string name="label_rc_ton_connect">💎 [TON Connect request]</string>
+    <string name="label_rc_ton_connect_named">💎 [TON Connect request: %1$s]</string>
+    <string name="label_rc_with_note">%1$s
+%2$s</string>
+
+    <plurals name="label_duration_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <string name="label_sm_auto_delete_off">⏱️ [Auto-delete turned off]</string>
+    <string name="label_sm_auto_delete_set">⏱️ [Auto-delete set to %1$s]</string>
+    <string name="label_sm_topic_hidden">🧵 [Topic hidden]</string>
+    <string name="label_sm_topic_shown">🧵 [Topic shown]</string>
+    <string name="label_sm_protected_on">🔒 [Protected content turned on]</string>
+    <string name="label_sm_protected_off">🔓 [Protected content turned off]</string>
+    <string name="label_sm_game_score">🎮 [Game score: %1$d]</string>
+    <string name="label_sm_game_score_none">🎮 [Game score]</string>
+    <string name="label_sm_video_chat_ended">📹 [Video chat ended]</string>
+    <string name="label_sm_video_chat_ended_dur">📹 [Video chat ended • %1$s]</string>
+
+
+    <!-- ChatMetadataPolicy.kt -->
+    <string name="label_chat_time_with_warning">%1$s, %2$s</string>
+    <string name="label_cw_scam">" · Scam"</string>
+    <string name="label_cw_scam_cd">warning, scam</string>
+    <string name="label_cw_fake">" · Fake"</string>
+    <string name="label_cw_fake_cd">warning, fake</string>
+    <string name="label_cw_restricted">" · Restricted"</string>
+    <string name="label_cw_restricted_cd">warning, restricted</string>
+    <string name="label_cw_sensitive">" · Sensitive"</string>
+    <string name="label_cw_sensitive_cd">warning, sensitive content</string>
+    <string name="label_cw_paid_stars">" · %1$d★/msg"</string>
+    <string name="label_cw_paid_cd">paid messages</string>
+    <string name="label_cw_deleted">" · Deleted"</string>
+    <string name="label_cw_deleted_cd">deleted account</string>
+    <string name="label_cw_no_access">" · No access"</string>
+    <string name="label_cw_no_access_cd">user not accessible</string>
+    <string name="label_cw_blocked">" · Blocked"</string>
+    <string name="label_cw_blocked_cd">blocked</string>
+    <string name="label_cw_stories_blocked">" · Stories blocked"</string>
+    <string name="label_cw_stories_blocked_cd">stories blocked</string>
+    <string name="label_cw_unread_mentions">" · @%1$d"</string>
+
+</resources>

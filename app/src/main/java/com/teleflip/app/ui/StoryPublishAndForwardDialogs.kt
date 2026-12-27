@@ -3,9 +3,11 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.StorySummary
 import com.teleflip.app.telegram.TelegramManager
@@ -66,13 +68,13 @@ internal fun showPostStoryOptionsMenu(
         return listOf(
             MenuOption(
                 id = 1,
-                title = "Post story now",
+                title = UiText.resource(R.string.menu_story_publish_post_now),
                 centerSoftkeyLabel = "Select",
                 action = { submitPost() },
             ),
             MenuOption(
                 id = 2,
-                title = "Expires in: ${current.periodLabel()}",
+                title = UiText.resource(R.string.menu_story_publish_expires_in, current.periodLabel()),
                 subtitle = "Cycle: 6h / 12h / 24h / 48h",
                 centerSoftkeyLabel = "Toggle",
                 action = {
@@ -82,7 +84,7 @@ internal fun showPostStoryOptionsMenu(
             ),
             MenuOption(
                 id = 3,
-                title = "Who can see: $audienceSummary",
+                title = UiText.resource(R.string.menu_story_publish_who_can_see, audienceSummary),
                 subtitle = audienceSubtitle,
                 centerSoftkeyLabel = "Select",
                 action = {
@@ -101,7 +103,7 @@ internal fun showPostStoryOptionsMenu(
             ),
             MenuOption(
                 id = 4,
-                title = "Pin to profile: ${if (current.isPostedToChatPage) "On" else "Off"}",
+                title = UiText.resource(R.string.menu_story_publish_pin_to_profile, if (current.isPostedToChatPage) "On" else "Off"),
                 centerSoftkeyLabel = "Toggle",
                 action = {
                     current = current.copy(isPostedToChatPage = !current.isPostedToChatPage)
@@ -110,7 +112,7 @@ internal fun showPostStoryOptionsMenu(
             ),
             MenuOption(
                 id = 5,
-                title = "Protect content: ${if (current.protectContent) "On" else "Off"}",
+                title = UiText.resource(R.string.menu_story_publish_protect_content, if (current.protectContent) "On" else "Off"),
                 subtitle = "Blocks screenshots and forwarding",
                 centerSoftkeyLabel = "Toggle",
                 action = {
@@ -219,7 +221,7 @@ private fun renderStorySelectedUsersPicker(
         rows.add(
             MenuOption(
                 id = 1,
-                title = "✓ Confirm selection (${selected.size})",
+                title = UiText.resource(R.string.menu_story_publish_confirm_selection, selected.size),
                 centerSoftkeyLabel = "Select",
                 action = { confirm() },
             ),
@@ -229,7 +231,7 @@ private fun renderStorySelectedUsersPicker(
             rows.add(
                 MenuOption(
                     id = rows.size + 1,
-                    title = "${if (checked) "[✓]" else "[ ]"} ${user.displayName}",
+                    title = UiText.resource(R.string.menu_story_publish_user_checkbox, if (checked) "[✓]" else "[ ]", user.displayName),
                     subtitle = user.subtitle,
                     centerSoftkeyLabel = "Toggle",
                     action = {
@@ -480,7 +482,7 @@ internal fun showPostedStoriesPage(
             }.toMutableList()
         if (total > entries.size && entries.size > loaded.size) {
             options +=
-                MenuOption(options.size + 1, "⬇️ Load more stories (${entries.size} of $total)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_load_more_stories_of, entries.size, total)) {
                     showPostedStoriesPage(host, chatId, chatTitle, entries)
                 }
         }

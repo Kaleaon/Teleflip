@@ -1,10 +1,12 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GiveawayLaunchPolicy
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -32,10 +34,10 @@ class ReportStatsDialogs(
         commitInputEngines()
         val options =
             listOf(
-                MenuOption(1, "🚩 Start report") {
+                MenuOption(1, UiText.resource(R.string.menu_report_stats_dialogs_start_report)) {
                     submitReportStep(chat, ByteArray(0), messageIds, "", 0)
                 },
-                MenuOption(2, "Cancel") {},
+                MenuOption(2, UiText.resource(R.string.menu_report_stats_dialogs_cancel)) {},
             )
         OptionsMenuDialog(
             activity,
@@ -233,7 +235,7 @@ class ReportStatsDialogs(
                     1,
                     GiveawayLaunchPolicy.confirmLabel(prepaid, days),
                 ) {},
-                MenuOption(2, "✅ Launch giveaway") {
+                MenuOption(2, UiText.resource(R.string.menu_report_stats_dialogs_launch_giveaway)) {
                     val date =
                         GiveawayLaunchPolicy.selectionDate(
                             System.currentTimeMillis() / 1000,
@@ -255,7 +257,7 @@ class ReportStatsDialogs(
                         }
                     }
                 },
-                MenuOption(3, "✖ Cancel") {},
+                MenuOption(3, UiText.resource(R.string.menu_report_stats_dialogs_cancel_2)) {},
             )
         OptionsMenuDialog(activity, "🎁 Launch giveaway?", options).show()
     }
@@ -287,7 +289,7 @@ class ReportStatsDialogs(
             val options =
                 buildList {
                     add(
-                        MenuOption(1, "⭐ Top up Stars with @${TelegramManager.PREMIUM_BOT_USERNAME}") {
+                        MenuOption(1, UiText.resource(R.string.menu_report_stats_dialogs_top_up_stars_with, TelegramManager.PREMIUM_BOT_USERNAME)) {
                             openPremiumBotForTopUp()
                         },
                     )
@@ -297,7 +299,7 @@ class ReportStatsDialogs(
                         },
                     )
                     add(
-                        MenuOption(3, "✨ Send a Star Gift") {
+                        MenuOption(3, UiText.resource(R.string.menu_report_stats_dialogs_send_a_star_gift)) {
                             openSendStarGift()
                         },
                     )

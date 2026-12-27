@@ -359,7 +359,7 @@ class ProfileScreenFlow(
         }
         btnSelfDestruct?.visibility = View.VISIBLE
         val ttlLabel = actions.formatAutoDeleteTimer(chat.selfDestructTimerSec)
-        btnSelfDestruct?.text = "⏱️ Auto-Delete Timer: $ttlLabel"
+        btnSelfDestruct?.let { it.text = it.context.getString(R.string.ui_profilescreenflow_auto_delete_timer, ttlLabel) }
 
         btnSecretChat?.setOnClickListener {
             val targetUserId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
@@ -451,7 +451,11 @@ class ProfileScreenFlow(
                 tvUsername.text = profile.username
             } else if (chat.chatType == ChatType.BOT && chat.publicUsername.isNotBlank()) {
                 rowUsername.visibility = View.VISIBLE
-                tvUsername.text = "@${chat.publicUsername.removePrefix("@")}"
+                tvUsername.text =
+                    activity.getString(
+                        R.string.ui_profilescreenflow_username_handle,
+                        chat.publicUsername.removePrefix("@"),
+                    )
             } else {
                 rowUsername.visibility = View.GONE
             }
@@ -547,7 +551,13 @@ class ProfileScreenFlow(
 
             if (chat.chatType == ChatType.DIRECT || chat.chatType == ChatType.BOT) {
                 btnBlock?.visibility = View.VISIBLE
-                btnBlock?.text = if (chat.chatType == ChatType.BOT) "🚫 Block Bot" else "🚫 Block User"
+                btnBlock?.setText(
+                    if (chat.chatType == ChatType.BOT) {
+                        R.string.ui_profilescreenflow_block_bot
+                    } else {
+                        R.string.layout_view_profile_block_user
+                    },
+                )
                 btnBlock?.setOnClickListener {
                     val targetUserId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
                     dialogs.chatMuteBlockedUsersDialogs().confirmBlockUser(targetUserId, chat.title)
@@ -748,13 +758,13 @@ private fun bindPostedStoriesButton(
         return
     }
     btnPostedStories.visibility = View.VISIBLE
-    btnPostedStories.text = "📖 Posted Stories"
+    btnPostedStories.text = btnPostedStories.context.getString(R.string.layout_view_profile_posted_stories)
     btnPostedStories.setOnClickListener {
         storiesDialogs?.invoke()?.showPostedStories(chat.id, resolveTitle())
     }
     telegramManager.fetchPostedStories(chat.id, fromStoryId = 0, limit = 1) { _, total, error ->
         if (!binding.isUnbound && error == null && total > 0) {
-            btnPostedStories.text = "📖 Posted Stories ($total)"
+            btnPostedStories.text = btnPostedStories.context.getString(R.string.ui_profile_posted_stories_count, total)
         }
     }
 }
@@ -818,8 +828,8 @@ private fun applyChatTypeProfileLayout(
             btnForumTopics?.visibility = View.GONE
             btnPrivacyPolicy?.visibility = View.GONE
             btnBlock?.visibility = View.VISIBLE
-            btnBlock?.text = "🚫 Block User"
-            tvBioLabel?.text = "Bio / Description"
+            btnBlock?.setText(R.string.layout_view_profile_block_user)
+            tvBioLabel?.setText(R.string.layout_view_profile_bio_description)
         }
         ChatType.BOT -> applyBotProfileLayout(chat, root)
         ChatType.GROUP -> {
@@ -831,7 +841,7 @@ private fun applyChatTypeProfileLayout(
             btnForumTopics?.visibility = View.VISIBLE
             btnPrivacyPolicy?.visibility = View.GONE
             btnBlock?.visibility = View.GONE
-            tvBioLabel?.text = "Group Info"
+            tvBioLabel?.setText(R.string.ui_profilescreenflow_group_info)
         }
         ChatType.CHANNEL -> {
             btnTgCall?.visibility = View.GONE
@@ -842,7 +852,7 @@ private fun applyChatTypeProfileLayout(
             btnForumTopics?.visibility = if (chat.viewAsTopics || chat.hasForumTabs) View.VISIBLE else View.GONE
             btnPrivacyPolicy?.visibility = View.GONE
             btnBlock?.visibility = View.GONE
-            tvBioLabel?.text = "Channel Info"
+            tvBioLabel?.setText(R.string.ui_profilescreenflow_channel_info)
         }
     }
 }
@@ -860,9 +870,9 @@ private fun applyBotProfileLayout(
     root.findViewById<Button>(R.id.btn_profile_forum_topics)?.visibility = View.GONE
     root.findViewById<Button>(R.id.btn_profile_block_user)?.apply {
         visibility = View.VISIBLE
-        text = "🚫 Block Bot"
+        setText(R.string.ui_profilescreenflow_block_bot)
     }
-    root.findViewById<TextView>(R.id.tv_profile_bio_label)?.text = "About Bot"
+    root.findViewById<TextView>(R.id.tv_profile_bio_label)?.setText(R.string.ui_profilescreenflow_about_bot)
 
     val rowBio = root.findViewById<View>(R.id.layout_profile_bio_row)
     val tvBio = root.findViewById<TextView>(R.id.tv_profile_bio)
@@ -877,7 +887,8 @@ private fun applyBotProfileLayout(
     val username = chat.publicUsername.trim().removePrefix("@")
     if (username.isNotEmpty()) {
         root.findViewById<View>(R.id.layout_profile_username_row)?.visibility = View.VISIBLE
-        root.findViewById<TextView>(R.id.tv_profile_username)?.text = "@$username"
+        root.findViewById<TextView>(R.id.tv_profile_username)?.text =
+            root.context.getString(R.string.ui_profilescreenflow_username_handle, username)
     }
 
     val policyUrl = BotPrivacyPolicyLabel.normalize(chat.botPrivacyPolicyUrl)

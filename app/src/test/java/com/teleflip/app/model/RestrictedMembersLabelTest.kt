@@ -9,18 +9,18 @@ class RestrictedMembersLabelTest {
     fun restrictedMembersShowSuffixAndSpokenHint() {
         assertEquals(
             " · 1 restricted member",
-            RestrictedMembersLabel.metaSuffix(1),
+            RestrictedMembersLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "3 restricted members",
-            RestrictedMembersLabel.contentDescription(3),
+            RestrictedMembersLabel.contentDescription(3).resolveForTest(),
         )
     }
 
     @Test
     fun noneRestrictedRendersNothing() {
-        assertNull(RestrictedMembersLabel.metaSuffix(0))
-        assertNull(RestrictedMembersLabel.contentDescription(0))
-        assertNull(RestrictedMembersLabel.metaSuffix(-1))
+        assertNull(RestrictedMembersLabel.metaSuffix(0).resolveForTest())
+        assertNull(RestrictedMembersLabel.contentDescription(0).resolveForTest())
+        assertNull(RestrictedMembersLabel.metaSuffix(-1).resolveForTest())
     }
 }

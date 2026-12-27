@@ -1,10 +1,12 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.browser.KeypadInputType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PaidReactorSummary
 import com.teleflip.app.model.StarsPaymentErrorMatcher
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.telegram.PaidReactionSenderChoice
 import com.teleflip.app.telegram.TelegramManager
@@ -39,7 +41,7 @@ class PaidReactionMenus(
             )
         }
         options.add(
-            MenuOption(options.size + 1, "⌨️ Custom amount...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_custom_amount)) {
                 showCustomAmountDialog(msg, onBack = { showAmountPicker(msg, onBack) })
             },
         )
@@ -89,7 +91,7 @@ class PaidReactionMenus(
             if (activity.isFinishing || activity.isDestroyed) return@fetchAvailablePaidReactionSenders
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(options.size + 1, "👤 Public (Show my name)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_public_show_my_name)) {
                     showSpendConfirmDialog(
                         msg = msg,
                         starCount = starCount,
@@ -99,7 +101,7 @@ class PaidReactionMenus(
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "🕶️ Anonymous (Hide my name)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_anonymous_hide_my_name)) {
                     showSpendConfirmDialog(
                         msg = msg,
                         starCount = starCount,
@@ -110,7 +112,7 @@ class PaidReactionMenus(
             )
             ownedChannels.forEach { channel ->
                 options.add(
-                    MenuOption(options.size + 1, "📢 ${channel.title} (Channel)") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_channel, channel.title)) {
                         showSpendConfirmDialog(
                             msg = msg,
                             starCount = starCount,
@@ -206,7 +208,7 @@ class PaidReactionMenus(
             }
             if (resolved.any { it.isMe }) {
                 options.add(
-                    MenuOption(options.size + 1, "🔒 Change my Star privacy...") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_change_my_star_privacy)) {
                         showPrivacyPicker(msg, onBack = { showLeaderboardDialog(msg, onBack) })
                     },
                 )
@@ -234,12 +236,12 @@ class PaidReactionMenus(
             val anonPrefix = if (isAnonCurrent) "✓ " else ""
 
             options.add(
-                MenuOption(options.size + 1, "$regularPrefix👤 Public (Show my name)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_public_show_my_name_2, regularPrefix)) {
                     updatePrivacy(msg, PaidReactionSenderChoice.Regular)
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "$anonPrefix🕶️ Anonymous (Hide my name)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_anonymous_hide_my_name_2, anonPrefix)) {
                     updatePrivacy(msg, PaidReactionSenderChoice.Anonymous)
                 },
             )
@@ -247,7 +249,7 @@ class PaidReactionMenus(
                 val isChannelCurrent = myReactor != null && myReactor.isChatSender && myReactor.senderId == channel.chatId
                 val prefix = if (isChannelCurrent) "✓ " else ""
                 options.add(
-                    MenuOption(options.size + 1, "$prefix📢 ${channel.title} (Channel)") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_channel_2, prefix, channel.title)) {
                         updatePrivacy(msg, channel)
                     },
                 )

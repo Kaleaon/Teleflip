@@ -4,9 +4,11 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.PrivacyRuleConfig
 import com.teleflip.app.telegram.PrivacyRulePolicy
@@ -57,7 +59,7 @@ class PrivacyMenus(
                     openCategory(category)
                 }
             } +
-                MenuOption(PRIVACY_CATEGORIES.size + 1, "Archive & mute non-contacts") {
+                MenuOption(PRIVACY_CATEGORIES.size + 1, UiText.resource(R.string.menu_privacy_menus_archive_mute_non_contacts)) {
                     toggleArchiveAndMuteNonContacts()
                 }
         menu("Privacy", options)
@@ -263,7 +265,7 @@ class PrivacyMenus(
         val options =
             PrivacyRulePolicy.ACCOUNT_TTL_PRESETS.mapIndexed { index, preset ->
                 val prefix = if (preset.days == currentDays) "✓ " else ""
-                MenuOption(index + 1, "$prefix${preset.label}") {
+                MenuOption(index + 1, UiText.resource(R.string.menu_privacy_menus_option, prefix, preset.label)) {
                     if (PrivacyRulePolicy.isShorteningTtl(currentDays, preset.days)) {
                         confirm(
                             "Shorten auto-delete timer?",
@@ -452,13 +454,13 @@ class PrivacyMenus(
             lateinit var dialog: OptionsMenuDialog
             val options = mutableListOf<MenuOption>()
             options +=
-                MenuOption(1, "Save (${selected.size})") {
+                MenuOption(1, UiText.resource(R.string.menu_privacy_menus_save, selected.size)) {
                     onSave(LinkedHashSet(selected))
                 }
             candidates.forEach { candidate ->
                 val mark = if (candidate.id in selected) "✓" else "○"
                 options +=
-                    MenuOption(options.size + 1, "$mark ${candidate.label}") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_privacy_menus_option_2, mark, candidate.label)) {
                         if (!selected.add(candidate.id)) selected.remove(candidate.id)
                         renderPage(dialog.currentPage)
                     }

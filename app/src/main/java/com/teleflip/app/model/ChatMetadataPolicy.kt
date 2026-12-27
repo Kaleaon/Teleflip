@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Single critical warning surfaced next to the chat-list timestamp.
  *
@@ -8,8 +10,8 @@ package com.teleflip.app.model
  * @property isAlert True for safety/block warnings that should tint with the error color.
  */
 data class CriticalWarning(
-    val suffix: String,
-    val contentDescription: String,
+    val suffix: UiText,
+    val contentDescription: UiText,
     val isAlert: Boolean = false,
 )
 
@@ -39,13 +41,13 @@ object ChatMetadataPolicy {
      * Concise TalkBack description for `tv_chat_time`: announces only the timestamp
      * and the single surfaced critical warning (if any).
      */
-    fun timeContentDescription(chat: ChatModel): String? {
+    fun timeContentDescription(chat: ChatModel): UiText? {
         val warning = criticalWarning(chat)
         val time = chat.time.trim()
         return when {
-            warning == null -> time.ifEmpty { null }
+            warning == null -> time.ifEmpty { null }?.let { UiText.of(it) }
             time.isEmpty() -> warning.contentDescription
-            else -> "$time, ${warning.contentDescription}"
+            else -> UiText.resource(R.string.label_chat_time_with_warning, time, warning.contentDescription)
         }
     }
 
@@ -71,43 +73,43 @@ object ChatMetadataPolicy {
      * Collects all active TDLib chat, profile, and supergroup metadata labels from the
      * existing `*Label` helpers.
      */
-    fun activeMetadataLabels(chat: ChatModel): List<String> =
+    fun activeMetadataLabels(chat: ChatModel): List<UiText> =
         buildList {
             addAll(safetyAndStatusLabels(chat))
             addAll(groupCapabilityLabels(chat))
             addAll(profileAttributeLabels(chat))
             addAll(privacyAndPhotoLabels(chat))
-        }.map { it.removePrefix(" · ").trim() }.filter { it.isNotEmpty() }
+        }.map { UiText.stripPrefix(it, " · ") }
 }
 
 private fun safetyWarning(chat: ChatModel): CriticalWarning? =
     when {
         chat.verificationWarningState == 1 ->
             CriticalWarning(
-                suffix = " · Scam",
+                suffix = UiText.resource(R.string.label_cw_scam),
                 contentDescription =
-                    VerificationWarningLabel.contentDescription(1) ?: "warning, scam",
+                    VerificationWarningLabel.contentDescription(1) ?: UiText.resource(R.string.label_cw_scam_cd),
                 isAlert = true,
             )
         chat.verificationWarningState == 2 ->
             CriticalWarning(
-                suffix = " · Fake",
+                suffix = UiText.resource(R.string.label_cw_fake),
                 contentDescription =
-                    VerificationWarningLabel.contentDescription(2) ?: "warning, fake",
+                    VerificationWarningLabel.contentDescription(2) ?: UiText.resource(R.string.label_cw_fake_cd),
                 isAlert = true,
             )
         chat.restrictionState == 1 ->
             CriticalWarning(
-                suffix = " · Restricted",
+                suffix = UiText.resource(R.string.label_cw_restricted),
                 contentDescription =
-                    RestrictedChatLabel.contentDescription(1) ?: "warning, restricted",
+                    RestrictedChatLabel.contentDescription(1) ?: UiText.resource(R.string.label_cw_restricted_cd),
                 isAlert = true,
             )
         chat.restrictionState == 2 ->
             CriticalWarning(
-                suffix = " · Sensitive",
+                suffix = UiText.resource(R.string.label_cw_sensitive),
                 contentDescription =
-                    RestrictedChatLabel.contentDescription(2) ?: "warning, sensitive content",
+                    RestrictedChatLabel.contentDescription(2) ?: UiText.resource(R.string.label_cw_sensitive_cd),
                 isAlert = true,
             )
         else -> null
@@ -117,24 +119,24 @@ private fun paidOrAccountWarning(chat: ChatModel): CriticalWarning? =
     when {
         chat.paidMessageStarCount > 0L ->
             CriticalWarning(
-                suffix = " · ${chat.paidMessageStarCount}★/msg",
+                suffix = UiText.resource(R.string.label_cw_paid_stars, chat.paidMessageStarCount),
                 contentDescription =
                     PaidMessagesLabel.contentDescription(chat.paidMessageStarCount)
-                        ?: "paid messages",
+                        ?: UiText.resource(R.string.label_cw_paid_cd),
                 isAlert = false,
             )
         chat.isDeletedAccount ->
             CriticalWarning(
-                suffix = " · Deleted",
+                suffix = UiText.resource(R.string.label_cw_deleted),
                 contentDescription =
-                    BooleanMetadataLabel.DELETED_ACCOUNT.contentDescription(true) ?: "deleted account",
+                    BooleanMetadataLabel.DELETED_ACCOUNT.contentDescription(true) ?: UiText.resource(R.string.label_cw_deleted_cd),
                 isAlert = false,
             )
         chat.isInaccessibleUser ->
             CriticalWarning(
-                suffix = " · No access",
+                suffix = UiText.resource(R.string.label_cw_no_access),
                 contentDescription =
-                    BooleanMetadataLabel.USER_ACCESS.contentDescription(true) ?: "user not accessible",
+                    BooleanMetadataLabel.USER_ACCESS.contentDescription(true) ?: UiText.resource(R.string.label_cw_no_access_cd),
                 isAlert = false,
             )
         else -> null
@@ -144,31 +146,36 @@ private fun blockedOrMentionWarning(chat: ChatModel): CriticalWarning? =
     when {
         chat.blockListState == BlockedChatLabel.MAIN ->
             CriticalWarning(
-                suffix = " · Blocked",
+                suffix = UiText.resource(R.string.label_cw_blocked),
                 contentDescription =
-                    BlockedChatLabel.contentDescription(BlockedChatLabel.MAIN) ?: "blocked",
+                    BlockedChatLabel.contentDescription(BlockedChatLabel.MAIN)
+                        ?: UiText.resource(R.string.label_cw_blocked_cd),
                 isAlert = true,
             )
         chat.blockListState == BlockedChatLabel.STORIES ->
             CriticalWarning(
-                suffix = " · Stories blocked",
+                suffix = UiText.resource(R.string.label_cw_stories_blocked),
                 contentDescription =
                     BlockedChatLabel.contentDescription(BlockedChatLabel.STORIES)
-                        ?: "stories blocked",
+                        ?: UiText.resource(R.string.label_cw_stories_blocked_cd),
                 isAlert = false,
             )
         chat.unreadMentionCount > 0 ->
             CriticalWarning(
-                suffix = " · @${chat.unreadMentionCount}",
+                suffix = UiText.resource(R.string.label_cw_unread_mentions, chat.unreadMentionCount),
                 contentDescription =
                     ChatUnreadCountsLabel.contentDescription(chat.unreadMentionCount, 0, 0)
-                        ?: "${chat.unreadMentionCount} unread mentions",
+                        ?: UiText.plural(
+                            R.plurals.label_unread_mentions_cd,
+                            chat.unreadMentionCount,
+                            chat.unreadMentionCount,
+                        ),
                 isAlert = false,
             )
         else -> null
     }
 
-private fun safetyAndStatusLabels(chat: ChatModel): List<String> {
+private fun safetyAndStatusLabels(chat: ChatModel): List<UiText> {
     val meta = chat.secondaryMetadata ?: ChatSecondaryMetadata.EMPTY
     return listOfNotNull(
         BasicGroupStateLabel.metaSuffix(meta.basicGroupState),
@@ -214,7 +221,7 @@ private fun safetyAndStatusLabels(chat: ChatModel): List<String> {
     )
 }
 
-private fun groupCapabilityLabels(chat: ChatModel): List<String> {
+private fun groupCapabilityLabels(chat: ChatModel): List<UiText> {
     val meta = chat.secondaryMetadata ?: return emptyList()
     return listOfNotNull(
         MemberCountLabel.metaSuffix(meta.memberCount),
@@ -286,7 +293,7 @@ private fun groupCapabilityLabels(chat: ChatModel): List<String> {
     )
 }
 
-private fun profileAttributeLabels(chat: ChatModel): List<String> {
+private fun profileAttributeLabels(chat: ChatModel): List<UiText> {
     val meta = chat.secondaryMetadata ?: return emptyList()
     return listOfNotNull(
         PublicUsernameLabel.metaSuffix(meta.publicUsername),
@@ -367,7 +374,7 @@ private fun profileAttributeLabels(chat: ChatModel): List<String> {
     )
 }
 
-private fun privacyAndPhotoLabels(chat: ChatModel): List<String> {
+private fun privacyAndPhotoLabels(chat: ChatModel): List<UiText> {
     val meta = chat.secondaryMetadata ?: return emptyList()
     return buildList {
         addAll(
@@ -403,7 +410,7 @@ private fun privacyAndPhotoLabels(chat: ChatModel): List<String> {
     }
 }
 
-private fun businessPrivacyLabels(meta: ChatSecondaryMetadata): List<String> =
+private fun businessPrivacyLabels(meta: ChatSecondaryMetadata): List<UiText> =
     listOfNotNull(
         BusinessInfoLabel.metaSuffix(meta.hasBusinessInfo),
         BusinessStartPageLabel.metaSuffix(meta.hasBusinessStartPage),
@@ -411,20 +418,30 @@ private fun businessPrivacyLabels(meta: ChatSecondaryMetadata): List<String> =
         BusinessStartPageLabel.messageMetaSuffix(meta.businessStartPageMessage),
         BusinessStartPageLabel.stickerMetaSuffix(meta.hasBusinessStartPageSticker),
         BusinessOpeningHoursLabel.metaSuffix(meta.hasBusinessOpeningHours),
-        BusinessOpeningHoursLabel.intervalContentDescription(meta.businessOpeningHoursIntervalCount)?.let { " \u00b7 $it" },
-        BusinessOpeningHoursLabel.daysContentDescription(meta.businessOpeningHoursDaysCovered)?.let { " \u00b7 $it" },
-        BusinessOpeningHoursLabel.weeklyContentDescription(meta.businessOpeningHoursWeeklyQuarterHours)?.let { " \u00b7 $it" },
+        BusinessOpeningHoursLabel.intervalContentDescription(meta.businessOpeningHoursIntervalCount)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
+        BusinessOpeningHoursLabel.daysContentDescription(meta.businessOpeningHoursDaysCovered)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
+        BusinessOpeningHoursLabel.weeklyContentDescription(meta.businessOpeningHoursWeeklyQuarterHours)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
         BusinessOpeningHoursLabel.timeZoneMetaSuffix(meta.businessOpeningHoursTimeZoneId),
         BusinessLocationLabel.metaSuffix(meta.hasBusinessLocation),
         BusinessLocationLabel.detailMetaSuffix(meta.businessLocationDetailCode),
         BusinessGreetingLabel.metaSuffix(meta.hasBusinessGreetingMessage),
         BusinessGreetingLabel.inactivityMetaSuffix(meta.businessGreetingInactivityDays),
-        BusinessGreetingLabel.recipientsContentDescription(meta.businessGreetingRecipientsCode)?.let { " \u00b7 $it" },
-        BusinessGreetingLabel.namedChatsContentDescription(meta.businessGreetingNamedChats)?.let { " \u00b7 $it" },
-        BusinessAwayMessageLabel.contentDescription(meta.hasBusinessAwayMessage)?.let { " \u00b7 $it" },
+        BusinessGreetingLabel.recipientsContentDescription(meta.businessGreetingRecipientsCode)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
+        BusinessGreetingLabel.namedChatsContentDescription(meta.businessGreetingNamedChats)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
+        BusinessAwayMessageLabel.contentDescription(meta.hasBusinessAwayMessage)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
         BusinessAwayMessageLabel.offlineOnlyMetaSuffix(meta.businessAwayOfflineOnly),
-        BusinessAwayMessageLabel.scheduleContentDescription(meta.businessAwayScheduleCode)?.let { " \u00b7 $it" },
-        BusinessAwayMessageLabel.recipientsContentDescription(meta.businessAwayRecipientsCode)?.let { " \u00b7 $it" },
-        BusinessAwayMessageLabel.namedChatsContentDescription(meta.businessAwayNamedChats)?.let { " \u00b7 $it" },
-        BusinessAwayMessageLabel.customWindowContentDescription(meta.businessAwayCustomWindowDays)?.let { " \u00b7 $it" },
+        BusinessAwayMessageLabel.scheduleContentDescription(meta.businessAwayScheduleCode)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
+        BusinessAwayMessageLabel.recipientsContentDescription(meta.businessAwayRecipientsCode)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
+        BusinessAwayMessageLabel.namedChatsContentDescription(meta.businessAwayNamedChats)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
+        BusinessAwayMessageLabel.customWindowContentDescription(meta.businessAwayCustomWindowDays)
+            ?.let { UiText.resource(R.string.label_meta_suffix, it) },
     )

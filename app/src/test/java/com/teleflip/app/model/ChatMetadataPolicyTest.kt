@@ -109,7 +109,7 @@ class ChatMetadataPolicyTest {
         val chat = allSecondaryFlagsChat()
 
         assertNull(ChatMetadataPolicy.criticalWarning(chat))
-        assertEquals("12:34", ChatMetadataPolicy.timeContentDescription(chat))
+        assertEquals("12:34", ChatMetadataPolicy.timeContentDescription(chat).resolveForTest())
     }
 
     @Test
@@ -127,11 +127,11 @@ class ChatMetadataPolicyTest {
             )
 
         val warning = ChatMetadataPolicy.criticalWarning(chat)
-        assertEquals(" · Scam", warning?.suffix)
+        assertEquals(" · Scam", warning?.suffix?.resolveForTest())
         assertTrue(warning?.isAlert == true)
         assertEquals(
             "10:15, warning, Telegram marked this chat as a scam",
-            ChatMetadataPolicy.timeContentDescription(chat),
+            ChatMetadataPolicy.timeContentDescription(chat).resolveForTest(),
         )
     }
 
@@ -143,7 +143,7 @@ class ChatMetadataPolicyTest {
                 restrictionState = 1,
                 paidMessageStarCount = 5L,
             )
-        assertEquals(" · Fake", ChatMetadataPolicy.criticalWarning(fake)?.suffix)
+        assertEquals(" · Fake", ChatMetadataPolicy.criticalWarning(fake)?.suffix?.resolveForTest())
 
         val restricted =
             baseChat("10:15").copy(
@@ -151,14 +151,14 @@ class ChatMetadataPolicyTest {
                 paidMessageStarCount = 5L,
                 isDeletedAccount = true,
             )
-        assertEquals(" · Restricted", ChatMetadataPolicy.criticalWarning(restricted)?.suffix)
+        assertEquals(" · Restricted", ChatMetadataPolicy.criticalWarning(restricted)?.suffix?.resolveForTest())
 
         val sensitive =
             baseChat("10:15").copy(
                 restrictionState = 2,
                 paidMessageStarCount = 5L,
             )
-        assertEquals(" · Sensitive", ChatMetadataPolicy.criticalWarning(sensitive)?.suffix)
+        assertEquals(" · Sensitive", ChatMetadataPolicy.criticalWarning(sensitive)?.suffix?.resolveForTest())
 
         val paid =
             baseChat("09:40").copy(
@@ -167,11 +167,11 @@ class ChatMetadataPolicyTest {
                 blockListState = BlockedChatLabel.MAIN,
             )
         val paidWarning = ChatMetadataPolicy.criticalWarning(paid)
-        assertEquals(" · 5★/msg", paidWarning?.suffix)
+        assertEquals(" · 5★/msg", paidWarning?.suffix?.resolveForTest())
         assertFalse(paidWarning?.isAlert == true)
         assertEquals(
             "09:40, sending a message here costs 5 Telegram Stars",
-            ChatMetadataPolicy.timeContentDescription(paid),
+            ChatMetadataPolicy.timeContentDescription(paid).resolveForTest(),
         )
     }
 
@@ -184,7 +184,7 @@ class ChatMetadataPolicyTest {
                 blockListState = BlockedChatLabel.MAIN,
                 unreadMentionCount = 2,
             )
-        assertEquals(" · Deleted", ChatMetadataPolicy.criticalWarning(deleted)?.suffix)
+        assertEquals(" · Deleted", ChatMetadataPolicy.criticalWarning(deleted)?.suffix?.resolveForTest())
 
         val inaccessible =
             baseChat().copy(
@@ -192,14 +192,14 @@ class ChatMetadataPolicyTest {
                 blockListState = BlockedChatLabel.MAIN,
                 unreadMentionCount = 2,
             )
-        assertEquals(" · No access", ChatMetadataPolicy.criticalWarning(inaccessible)?.suffix)
+        assertEquals(" · No access", ChatMetadataPolicy.criticalWarning(inaccessible)?.suffix?.resolveForTest())
 
         val blocked =
             baseChat().copy(
                 blockListState = BlockedChatLabel.MAIN,
                 unreadMentionCount = 2,
             )
-        assertEquals(" · Blocked", ChatMetadataPolicy.criticalWarning(blocked)?.suffix)
+        assertEquals(" · Blocked", ChatMetadataPolicy.criticalWarning(blocked)?.suffix?.resolveForTest())
         assertTrue(ChatMetadataPolicy.criticalWarning(blocked)?.isAlert == true)
 
         val storiesBlocked =
@@ -207,28 +207,28 @@ class ChatMetadataPolicyTest {
                 blockListState = BlockedChatLabel.STORIES,
                 unreadMentionCount = 2,
             )
-        assertEquals(" · Stories blocked", ChatMetadataPolicy.criticalWarning(storiesBlocked)?.suffix)
+        assertEquals(" · Stories blocked", ChatMetadataPolicy.criticalWarning(storiesBlocked)?.suffix?.resolveForTest())
 
         val mentions = baseChat().copy(unreadMentionCount = 3)
-        assertEquals(" · @3", ChatMetadataPolicy.criticalWarning(mentions)?.suffix)
-        assertEquals("12:34, 3 unread mentions", ChatMetadataPolicy.timeContentDescription(mentions))
+        assertEquals(" · @3", ChatMetadataPolicy.criticalWarning(mentions)?.suffix?.resolveForTest())
+        assertEquals("12:34, 3 unread mentions", ChatMetadataPolicy.timeContentDescription(mentions).resolveForTest())
     }
 
     @Test
     fun blankTimeOmitsLeadingCommaInContentDescription() {
         val clean = baseChat(time = "")
-        assertNull(ChatMetadataPolicy.timeContentDescription(clean))
+        assertNull(ChatMetadataPolicy.timeContentDescription(clean).resolveForTest())
 
         val flagged = baseChat(time = "").copy(verificationWarningState = 1)
         assertEquals(
             "warning, Telegram marked this chat as a scam",
-            ChatMetadataPolicy.timeContentDescription(flagged),
+            ChatMetadataPolicy.timeContentDescription(flagged).resolveForTest(),
         )
     }
 
     @Test
     fun activeMetadataLabelsSurfacesAllSecondaryProfileAndSupergroupFlags() {
-        val labels = ChatMetadataPolicy.activeMetadataLabels(allSecondaryFlagsChat())
+        val labels = ChatMetadataPolicy.activeMetadataLabels(allSecondaryFlagsChat()).map { it.resolveForTest() }
 
         assertTrue("Expected many active secondary labels, got ${labels.size}", labels.size >= 40)
         assertTrue(labels.any { it.contains("@alicelin") })

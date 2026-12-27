@@ -7,19 +7,19 @@ import org.junit.Test
 class PollVotersVisibleLabelTest {
     @Test
     fun hiddenVoterListRendersNothing() {
-        assertNull(PollVotersVisibleLabel.badgeSuffix(false))
-        assertNull(PollVotersVisibleLabel.contentDescription(false))
+        assertNull(PollVotersVisibleLabel.badgeSuffix(false).resolveForTest())
+        assertNull(PollVotersVisibleLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun visibleVoterListIsNamed() {
         assertEquals(
             " · Voters visible",
-            PollVotersVisibleLabel.badgeSuffix(true),
+            PollVotersVisibleLabel.badgeSuffix(true).resolveForTest(),
         )
         assertEquals(
             "voter list is visible",
-            PollVotersVisibleLabel.contentDescription(true),
+            PollVotersVisibleLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

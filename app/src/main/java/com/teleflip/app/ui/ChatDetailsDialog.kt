@@ -37,8 +37,9 @@ class ChatDetailsDialog(
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_chat_details)
 
-        findViewById<TextView>(R.id.tv_chat_details_title).text = "More Chat Details"
-        findViewById<TextView>(R.id.tv_chat_details_subtitle).text = chat.title.trim().ifEmpty { "Chat" }
+        findViewById<TextView>(R.id.tv_chat_details_title).setText(R.string.layout_dialog_chat_details_title)
+        findViewById<TextView>(R.id.tv_chat_details_subtitle).text =
+            chat.title.trim().ifEmpty { context.getString(R.string.ui_chatdetailsdialog_default_subtitle) }
 
         val sections = ChatMetadataPolicy.groupedDetails(chat)
         formattedDetails = ChatMetadataPolicy.formatDetailsForCopy(chat)
