@@ -61,7 +61,10 @@ object BrowserDownload {
      * a literal percent and does not block the escapes around
      * it from decoding. A URL with no path segment (a download
      * served from the site root) is named by the MIME fallback,
-     * never after its host. Illegal characters are replaced —
+     * never after its host, and path parameters after a
+     * semicolon in the last segment (`;jsessionid=…`) are not
+     * filename text — an encoded semicolon is, and stays.
+     * Illegal characters are replaced —
      * controls (DEL and the C1 range included) and the invisible
      * direction marks, embeddings, overrides, and isolates with
      * them, so a name cannot read as a different extension than
@@ -165,7 +168,12 @@ object BrowserDownload {
             } else {
                 withoutQuery
             }
-        val segment = path.substringAfterLast('/').trim()
+        // A semicolon starts path parameters, not filename
+        // text: servlet containers carry the session id there
+        // (;jsessionid=…), and it must not ride into the saved
+        // name. Stripped before decoding, so an encoded
+        // semicolon (%3B) stays filename content.
+        val segment = path.substringAfterLast('/').substringBefore(';').trim()
         if (segment.isBlank()) return null
         return ContentDispositionFilename.decodeQuietly(segment)?.takeIf { it.isNotBlank() }
     }

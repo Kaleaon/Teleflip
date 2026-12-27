@@ -300,6 +300,58 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testUrlPathParametersAreNotPartOfFilename() {
+        // A semicolon in a URL path segment starts path
+        // parameters, not filename text: servlet containers put
+        // the session id there, and it must not ride into the
+        // saved name (nor push a second extension onto it).
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/download;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf;foo=bar;baz=qux",
+                null,
+                "application/pdf",
+            ),
+        )
+        // A segment that is only path parameters names nothing,
+        // so the MIME fallback names that download.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        // An encoded semicolon is filename content, not a
+        // delimiter, and stays.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%3Bb.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testControlAndBidiCharactersDoNotSurviveInFilename() {
         // A right-to-left override can make the saved name read
         // as a different extension than the file really has, so
