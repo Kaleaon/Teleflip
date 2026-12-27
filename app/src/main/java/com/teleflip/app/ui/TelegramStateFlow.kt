@@ -254,10 +254,12 @@ class TelegramStateFlow(
         launch {
             stateA.telegramManager().connectionState.collectLatest { status ->
                 val tvConnectionStatus = activity.findViewById<TextView>(R.id.tv_connection_status)
-                tvConnectionStatus?.text = status
+                if (tvConnectionStatus != null && tvConnectionStatus.text?.toString() != status) {
+                    tvConnectionStatus.text = status
+                }
                 if (tvConnectionStatus != null && status != lastAnnouncedConnectionStatus) {
                     lastAnnouncedConnectionStatus = status
-                    tvConnectionStatus.announceForAccessibility("Connection status: $status")
+                    tvConnectionStatus.contentDescription = "Connection status: $status"
                 }
                 if (stateA.currentScreen() == Screen.LOGIN) {
                     actionsA.updateLoginConnectionState(status)
@@ -277,13 +279,13 @@ class TelegramStateFlow(
             stateA.telegramManager().failoverStatus.collectLatest { failoverMsg ->
                 if (!failoverMsg.isNullOrBlank() && stateA.currentScreen() == Screen.LOGIN && !actionsA.loginStatusOwnedByAuthState()) {
                     val tvStatus = activity.findViewById<TextView>(R.id.tv_login_status)
+                    tvStatus?.contentDescription = null
                     tvStatus?.text = failoverMsg
                     if (failoverMsg.startsWith("🟢")) {
                         tvStatus?.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
                     } else if (failoverMsg.startsWith("🔴") || failoverMsg.startsWith("⚠️")) {
                         tvStatus?.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
                     }
-                    tvStatus?.announceForAccessibility(failoverMsg)
                 }
             }
         }

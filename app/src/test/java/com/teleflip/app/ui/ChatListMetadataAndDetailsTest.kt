@@ -1,24 +1,32 @@
 package com.teleflip.app.ui
 
 import android.text.TextUtils
+import android.view.KeyEvent
 import android.view.View
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.BlockedChatLabel
+import com.teleflip.app.model.BusinessAwayMessageLabel
+import com.teleflip.app.model.BusinessGreetingLabel
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.telegram.TelegramManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
@@ -239,14 +247,13 @@ class ChatListMetadataAndDetailsTest {
         controller.destroy()
     }
 
-    @Test
-    fun profileScreenFlowRendersActiveMetadataInFocusableContainer() {
-        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).setup()
-        val activity = controller.get()
-        activity.setTheme(R.style.Theme_TeleFlip)
-
-        val mainContainer = FrameLayout(activity)
-        activity.setContentView(mainContainer)
+    private fun createProfileFlowHarness(
+        activity: AppCompatActivity,
+        mainContainer: FrameLayout,
+        muteBlockedDialogs: ChatMuteBlockedUsersDialogs = mock(ChatMuteBlockedUsersDialogs::class.java),
+        telegramManager: TelegramManager = mock(TelegramManager::class.java),
+        onRootBound: (View) -> Unit,
+    ): ProfileScreenFlow {
         val softkeyManager =
             SoftkeyManager(
                 softkeyBar = View(activity),
@@ -254,66 +261,174 @@ class ChatListMetadataAndDetailsTest {
                 tvCenter = TextView(activity),
                 tvRight = TextView(activity),
             )
+        return ProfileScreenFlow(
+            activity = activity,
+            state =
+                ProfileScreenState(
+                    telegramManager = { telegramManager },
+                    activeChat = { null },
+                    setCurrentScreen = {},
+                    swapScreenBinding = { binding ->
+                        onRootBound(binding.rootView)
+                        mainContainer.removeAllViews()
+                        mainContainer.addView(binding.rootView)
+                    },
+                ),
+            views =
+                ProfileScreenViews(
+                    mainContainer = { mainContainer },
+                    softkeyManager = { softkeyManager },
+                ),
+            actions =
+                ProfileScreenActions(
+                    commitActiveInputEngines = {},
+                    openConversation = {},
+                    showChatListScreen = {},
+                    rebuildProfileFocusChain = {},
+                    updateActiveCallOverlay = {},
+                    formatAutoDeleteTimer = { "Off" },
+                    showSelfDestructTimerMenu = {},
+                    notify = { _, _ -> },
+                ),
+            dialogs =
+                ProfileScreenDialogs(
+                    chatHistoryDialogs = { mock(ChatHistoryDialogs::class.java) },
+                    chatListOptionsDialogs = { mock(ChatListOptionsDialogs::class.java) },
+                    chatMuteBlockedUsersDialogs = { muteBlockedDialogs },
+                    groupAdminDialogs = { mock(GroupAdminDialogs::class.java) },
+                    forumTopicDialogs = { mock(ForumTopicDialogs::class.java) },
+                    inCallScreen = { mock(InCallScreen::class.java) },
+                    mediaMessageActions = { mock(MediaMessageActions::class.java) },
+                ),
+        )
+    }
 
+    @Test
+    fun profileScreenFlowShowsCuratedHighlightsAndOpensMoreChatDetailsDialog() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).setup()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+
+        val mainContainer = FrameLayout(activity)
+        activity.setContentView(mainContainer)
         var renderedRoot: View? = null
-        val tm = mock(TelegramManager::class.java)
-        val flow =
-            ProfileScreenFlow(
-                activity = activity,
-                state =
-                    ProfileScreenState(
-                        telegramManager = { tm },
-                        activeChat = { null },
-                        setCurrentScreen = {},
-                        swapScreenBinding = { binding ->
-                            renderedRoot = binding.rootView
-                            mainContainer.removeAllViews()
-                            mainContainer.addView(binding.rootView)
-                        },
-                    ),
-                views =
-                    ProfileScreenViews(
-                        mainContainer = { mainContainer },
-                        softkeyManager = { softkeyManager },
-                    ),
-                actions =
-                    ProfileScreenActions(
-                        commitActiveInputEngines = {},
-                        openConversation = {},
-                        showChatListScreen = {},
-                        rebuildProfileFocusChain = {},
-                        updateActiveCallOverlay = {},
-                        formatAutoDeleteTimer = { "Off" },
-                        showSelfDestructTimerMenu = {},
-                        notify = { _, _ -> },
-                    ),
-                dialogs =
-                    ProfileScreenDialogs(
-                        chatHistoryDialogs = { mock(ChatHistoryDialogs::class.java) },
-                        chatListOptionsDialogs = { mock(ChatListOptionsDialogs::class.java) },
-                        chatMuteBlockedUsersDialogs = { mock(ChatMuteBlockedUsersDialogs::class.java) },
-                        groupAdminDialogs = { mock(GroupAdminDialogs::class.java) },
-                        forumTopicDialogs = { mock(ForumTopicDialogs::class.java) },
-                        inCallScreen = { mock(InCallScreen::class.java) },
-                        mediaMessageActions = { mock(MediaMessageActions::class.java) },
-                    ),
-            )
+        val flow = createProfileFlowHarness(activity, mainContainer) { renderedRoot = it }
 
-        flow.renderProfileScreen(heavilyFlaggedChat())
+        val noisyChat =
+            heavilyFlaggedChat().withSecondaryMetadata {
+                it.copy(
+                    secretChatLayer = 158,
+                    botHasDescriptionAnimation = true,
+                    botHasManager = true,
+                    botHasWebAppColors = true,
+                    businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
+                    businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
+                )
+            }
+        flow.renderProfileScreen(noisyChat)
 
         val root = renderedRoot
         assertNotNull("ProfileScreenFlow must bind view_profile root", root)
-        val metadataRow = root!!.findViewById<View>(R.id.layout_profile_metadata_row)
-        val metadataText = root.findViewById<TextView>(R.id.tv_profile_metadata)
+        val highlights = root!!.findViewById<TextView>(R.id.tv_profile_highlights)
+        assertEquals(View.VISIBLE, highlights.visibility)
+        assertEquals("Scam warning · Sensitive content · Paid messages (5★/msg)", highlights.text.toString())
 
-        assertEquals(View.VISIBLE, metadataRow.visibility)
-        assertTrue("Chat Metadata container must be focusable", metadataRow.isFocusable)
-        val renderedText = metadataText.text.toString()
-        assertTrue(renderedText.contains("en"))
-        assertTrue(renderedText.contains("mutual contact"))
-        assertTrue(renderedText.contains("public photo"))
-        assertTrue(renderedText.contains("personal photo"))
-        assertTrue(renderedText.contains("verified"))
+        val moreDetailsBtn = root.findViewById<Button>(R.id.btn_profile_more_details)
+        assertEquals(View.VISIBLE, moreDetailsBtn.visibility)
+        assertTrue("More Chat Details button must be focusable", moreDetailsBtn.isFocusable)
+
+        moreDetailsBtn.performClick()
+        val dialog = ShadowDialog.getLatestDialog() as? ChatDetailsDialog
+        assertNotNull("Clicking More Chat Details must open ChatDetailsDialog", dialog)
+        assertTrue(dialog!!.isShowing)
+
+        val sectionsContainer = dialog.findViewById<LinearLayout>(R.id.layout_chat_details_sections)
+        val renderedTitles =
+            (0 until sectionsContainer.childCount)
+                .mapNotNull { sectionsContainer.getChildAt(it) as? SectionHeaderView }
+                .map { it.text.toString() }
+        assertTrue(renderedTitles.contains("Safety & Status"))
+        assertTrue(renderedTitles.contains("Capabilities"))
+        assertTrue(renderedTitles.contains("Privacy"))
+
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        assertFalse("Right Soft Key must dismiss ChatDetailsDialog", dialog.isShowing)
+
+        controller.destroy()
+    }
+
+    @Test
+    fun botProfileHidesGroupAndCallControlsAndShowsAboutBotPrivacyPolicyAndBlockBot() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).setup()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+
+        val mainContainer = FrameLayout(activity)
+        activity.setContentView(mainContainer)
+        val muteBlockedDialogs = mock(ChatMuteBlockedUsersDialogs::class.java)
+        val tm = mock(TelegramManager::class.java)
+        `when`(tm.getDirectChatUserId(9001L)).thenReturn(9001L)
+        var renderedRoot: View? = null
+        val flow = createProfileFlowHarness(activity, mainContainer, muteBlockedDialogs, tm) { renderedRoot = it }
+
+        val botChat =
+            ChatModel(
+                id = 9001L,
+                title = "Weather Alert Bot",
+                lastMessage = "Clear skies",
+                time = "10:00",
+                unreadCount = 0,
+                chatType = ChatType.BOT,
+                avatarLetters = "WA",
+                secondaryMetadata =
+                    ChatSecondaryMetadata(
+                        isBot = true,
+                        isVerified = true,
+                        publicUsername = "weatheralert_bot",
+                        botDescription = "Sends severe weather alerts and hourly forecasts.",
+                        botShortDescription = "Weather alerts",
+                        botPrivacyPolicyUrl = "https://example.com/privacy",
+                        botActiveUserCount = 12_000,
+                        botHasDescriptionAnimation = true,
+                        botHasManager = true,
+                        botHasWebAppColors = true,
+                    ),
+            )
+
+        flow.renderProfileScreen(botChat)
+
+        val root = renderedRoot!!
+        assertEquals(View.GONE, root.findViewById<View>(R.id.btn_profile_members).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.btn_profile_forum_topics).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.btn_profile_tg_call).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.btn_profile_cell_call).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.btn_profile_secret_chat).visibility)
+        assertEquals(View.GONE, root.findViewById<View>(R.id.btn_profile_encryption_key).visibility)
+
+        val bioLabel = root.findViewById<TextView>(R.id.tv_profile_bio_label)
+        val bioText = root.findViewById<TextView>(R.id.tv_profile_bio)
+        assertEquals("About Bot", bioLabel.text.toString())
+        assertEquals("Sends severe weather alerts and hourly forecasts.", bioText.text.toString())
+
+        val privacyBtn = root.findViewById<Button>(R.id.btn_profile_privacy_policy)
+        assertEquals(View.VISIBLE, privacyBtn.visibility)
+        assertTrue(privacyBtn.isFocusable)
+
+        val blockBtn = root.findViewById<Button>(R.id.btn_profile_block_user)
+        assertEquals(View.VISIBLE, blockBtn.visibility)
+        assertTrue(blockBtn.text.toString().contains("Block Bot"))
+        blockBtn.performClick()
+        verify(muteBlockedDialogs).confirmBlockUser(9001L, "Weather Alert Bot")
+
+        val highlights = root.findViewById<TextView>(R.id.tv_profile_highlights).text.toString()
+        assertEquals("Verified · 12K monthly users", highlights)
+        assertNull(root.findViewById<View>(R.id.tv_profile_highlights).tag)
+
+        val botWithoutPolicy = botChat.withSecondaryMetadata { it.copy(botPrivacyPolicyUrl = "", botDescription = "") }
+        flow.renderProfileScreen(botWithoutPolicy)
+        val rootNoPolicy = renderedRoot!!
+        assertEquals(View.GONE, rootNoPolicy.findViewById<Button>(R.id.btn_profile_privacy_policy).visibility)
+        assertEquals("Weather alerts", rootNoPolicy.findViewById<TextView>(R.id.tv_profile_bio).text.toString())
 
         controller.destroy()
     }

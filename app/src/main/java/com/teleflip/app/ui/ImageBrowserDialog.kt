@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.ImageBrowserHelper.ImageEntry
 import com.teleflip.app.media.MediaStoreMediaScanner
@@ -165,7 +166,7 @@ class ImageBrowserDialog(
         adapter?.submit(displayRows())
         tvHint?.text = hintText()
         if (loaded && focusPosition == 0) {
-            tvTitle?.announceForAccessibility("${allEntries.size} pictures")
+            AccessibilityAnnouncer.announce(tvTitle, "${allEntries.size} pictures")
         }
         if (focusPosition != null) {
             rv?.post {

@@ -76,6 +76,7 @@ class KeypadInputEngine(
         )
 
     init {
+        modeIndicator?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         when {
             isNumericOnlyInputType() -> currentMode = InputMode.NUMERIC
             isLowercaseDefaultInputType() -> currentMode = InputMode.LOWER
@@ -436,9 +437,14 @@ class KeypadInputEngine(
             return
         }
         updateModeIndicatorVisibility(isFocused)
-        modeIndicator?.let { it.text = it.context.getString(R.string.ui_keypadinputengine_text, currentMode.label) }
+        modeIndicator?.let { tv ->
+            val labelText =
+                tv.context?.getString(R.string.ui_keypadinputengine_text, currentMode.label)
+                    ?: "[#] ${currentMode.label}"
+            tv.text = labelText
+        }
         if (canSwitchMode()) {
-            modeIndicator?.announceForAccessibility("Input mode ${currentMode.label}")
+            modeIndicator?.contentDescription = "Input mode ${currentMode.label}"
         }
     }
 

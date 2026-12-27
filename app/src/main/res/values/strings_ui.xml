@@ -173,4 +173,10 @@
     <string name="ui_notificationtonepickerdialog_silent_preview">🔇 Silent (no sound) • Press Select to set</string>
     <string name="ui_notificationtonepickerdialog_playing_preview">🔊 Playing preview: %1$s • Press Select to set</string>
     <string name="ui_notificationtonepickerdialog_preview_unavailable">🔊 Preview unavailable for %1$s</string>
+    <string name="ui_profilescreenflow_block_bot">🚫 Block Bot</string>
+    <string name="ui_profilescreenflow_about_bot">About Bot</string>
+    <string name="ui_profilescreenflow_group_info">Group Info</string>
+    <string name="ui_profilescreenflow_channel_info">Channel Info</string>
+    <string name="ui_chatdetailsdialog_default_subtitle">Chat</string>
+    <string name="ui_profilescreenflow_username_handle">\@%1$s</string>
 </resources>

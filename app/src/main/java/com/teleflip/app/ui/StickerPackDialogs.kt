@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerPackPolicy
 import com.teleflip.app.model.StickerSetModel
 import com.teleflip.app.telegram.TelegramManager
@@ -18,6 +19,7 @@ class StickerPackDialogs(
     private val manager: TelegramManager,
     private val notify: (String, Boolean) -> Unit,
     private val currentChat: () -> ChatModel? = { null },
+    private val insertCustomEmojiProvider: () -> ((StickerItem) -> Unit)? = { null },
 ) {
     /**
      * Intercepts sticker/emoji pack deep links before external fallback.
@@ -69,6 +71,7 @@ class StickerPackDialogs(
             telegramManager = manager,
             activeChat = currentChat(),
             onNotify = notify,
+            onInsertCustomEmoji = insertCustomEmojiProvider(),
         ).show()
     }
 

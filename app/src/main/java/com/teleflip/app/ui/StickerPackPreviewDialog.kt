@@ -44,6 +44,7 @@ class StickerPackPreviewDialog(
     private val activeChat: ChatModel? = null,
     private val onNotify: (String, Boolean) -> Unit = { _, _ -> },
     private val onSendSticker: ((StickerItem) -> Unit)? = null,
+    private val onInsertCustomEmoji: ((StickerItem) -> Unit)? = null,
 ) : BaseDialog(context) {
     internal var stickerSet: StickerSetModel = initialSet
         private set
@@ -162,10 +163,12 @@ class StickerPackPreviewDialog(
                 stickerSet.isInstalled -> "Uninstall"
                 else -> "Install"
             }
+        val canInsertCustomEmoji = stickerSet.isCustomEmoji && onInsertCustomEmoji != null
         val canSend = !stickerSet.isCustomEmoji && (onSendSticker != null || activeChat != null)
         val centerLabel =
             when {
                 stickerSet.stickers.isEmpty() -> ""
+                canInsertCustomEmoji -> "Insert"
                 canSend -> "Send"
                 else -> "Save"
             }
@@ -237,6 +240,11 @@ class StickerPackPreviewDialog(
     }
 
     private fun handleCenterAction(item: StickerItem) {
+        if (stickerSet.isCustomEmoji && onInsertCustomEmoji != null) {
+            dismiss()
+            onInsertCustomEmoji.invoke(item)
+            return
+        }
         val canSend = !stickerSet.isCustomEmoji && (onSendSticker != null || activeChat != null)
         if (!canSend) {
             saveFavorite(item)

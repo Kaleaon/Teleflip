@@ -15,6 +15,7 @@ import android.widget.VideoView
 import androidx.core.view.ViewCompat
 import coil.load
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.model.DocumentMediaPolicy
@@ -1155,7 +1156,7 @@ class MediaViewerDialog(
     }
 
     private fun announce(text: String) {
-        window?.decorView?.announceForAccessibility(text)
+        AccessibilityAnnouncer.announce(window?.decorView, text)
     }
 
     /**

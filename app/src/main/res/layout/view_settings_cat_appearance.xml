@@ -131,7 +131,7 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="⌨️ Single-Key Shortcuts: On"
+        android:text="@string/layout_view_settings_cat_appearance_single_key_shortcuts_on"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"

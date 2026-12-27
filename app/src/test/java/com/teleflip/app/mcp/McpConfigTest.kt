@@ -366,6 +366,46 @@ class McpConfigTest {
             "https://xn--xample-9ua.example",
             McpConfig.normalizeServerUrl("https://e\u0301xample.example"),
         )
+        // The punycode spellings decode canonically, so
+        // only judging the decoded name catches them: a
+        // label decoding to fullwidth letters, a circled
+        // letter, a superscript, a ligature, an Arabic
+        // presentation form, halfwidth katakana, or a
+        // fullwidth/ideographic dot is not a name any
+        // registrar takes, in any spelling.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--mi7chab1aes7c.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--xample-9e7c.com"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--pba.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--im6c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--mg7c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--4j7c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--examplecom-7f99c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--examplecom-th3i.example"))
+        assertEquals(
+            "https://xn--xample-9ua.example",
+            McpConfig.normalizeServerUrl("https://xn--xample-9ua.example"),
+        )
+        // A decoded name that is not in NFC is not an
+        // A-label either: the decomposed spelling, a
+        // canonical singleton (Kelvin sign, Ohm sign,
+        // Angstrom sign), or decomposed Hangul jamo each
+        // encode a second punycode label for a name whose
+        // registered label is the NFC one, so the
+        // non-canonical spelling can never resolve. The
+        // typed spellings still convert to the NFC label.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-tge.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-lv8c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-vu8c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-tv8c.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-ru1a74b.example"))
+        assertEquals(
+            "https://xn--example-ekf.example",
+            McpConfig.normalizeServerUrl("https://xn--example-ekf.example"),
+        )
+        assertEquals(
+            "https://xn--example-hz00a.example",
+            McpConfig.normalizeServerUrl("https://xn--example-hz00a.example"),
+        )
     }
 
     @Test

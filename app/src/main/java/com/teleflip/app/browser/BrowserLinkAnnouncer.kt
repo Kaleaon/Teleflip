@@ -34,7 +34,7 @@ class BrowserLinkAnnouncer(
 
     /**
      * Announces entering link-jump mode together with the initial control in a
-     * single uninterrupted `announceForAccessibility` call.
+     * single uninterrupted live-region announcement.
      */
     fun announceModeEntry(
         index: Int,

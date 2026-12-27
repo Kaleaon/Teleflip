@@ -117,6 +117,7 @@ class ConversationRenderActions(
     val updateTranslationBanner: (ChatModel) -> Unit = {},
     val onConversationScrolledForTranslation: (ChatModel) -> Unit = {},
     val syncActivePlaybackToAdapter: (Long, MessageAdapter) -> Unit = { _, _ -> },
+    val showEmojiPicker: (ChatModel) -> Unit = {},
 )
 
 /** Sibling flows the conversation render reaches (first group). */
@@ -412,7 +413,13 @@ class ConversationRenderFlow(
                 editText = binding.etComposeInput!!,
                 modeIndicator = tvMode,
                 timeoutMs = state.telegramManager().keypadTimeoutMs,
-                onSymbolRequested = { siblingsB.smallDialogsFlow().showSymbolsDialog { symbol -> binding.composeInputEngine?.insertSymbol(symbol) } },
+                onSymbolRequested = {
+                    siblingsB.smallDialogsFlow().showSymbolsDialog(
+                        onOpenEmojiPicker = { actions.showEmojiPicker(chat) },
+                    ) { symbol ->
+                        binding.composeInputEngine?.insertSymbol(symbol)
+                    }
+                },
                 onCharCommitted = { actions.onComposeCharCommitted(chat) },
             )
         binding.composeInputEngine = engine

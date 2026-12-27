@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.media.PlayerState
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
@@ -232,7 +233,7 @@ class VoiceRecordingFlow(
                 flowState = VoiceFlowState.RECORDING
                 views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_recording_lsk_pause_ok_stop)
                 host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
-                views.layoutVoiceRecording()?.announceForAccessibility("Voice recording started")
+                AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording started")
                 updateActiveRecordingSoftkeys(chat, isPaused = false)
             },
         )
@@ -270,7 +271,7 @@ class VoiceRecordingFlow(
                     flowState = VoiceFlowState.RECORDING
                     views.tvRecordIcon()?.text = "🔴"
                     views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_recording_lsk_pause_ok_stop)
-                    views.layoutVoiceRecording()?.announceForAccessibility("Voice recording resumed")
+                    AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording resumed")
                     host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
                     updateActiveRecordingSoftkeys(chat, isPaused = false)
                 } else {
@@ -284,7 +285,7 @@ class VoiceRecordingFlow(
                     flowState = VoiceFlowState.RECORDING
                     views.tvRecordIcon()?.text = "⏸"
                     views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_paused_lsk_resume_ok_stop)
-                    views.layoutVoiceRecording()?.announceForAccessibility("Voice recording paused")
+                    AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording paused")
                     host.onVoiceRecordingAction(chat, TdApi.ChatActionCancel())
                     updateActiveRecordingSoftkeys(chat, isPaused = true)
                 } else {
@@ -316,7 +317,7 @@ class VoiceRecordingFlow(
             views.tvRecordIcon()?.text = "🔴"
             views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
             views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_preview_ready_ok_play)
-            views.layoutVoiceRecording()?.announceForAccessibility("Voice recording ready for review")
+            AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording ready for review")
             updateVoiceReviewSoftkeys(chat, isPlaying = false)
         }
     }
