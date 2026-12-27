@@ -35,7 +35,12 @@ import java.text.Normalizer
  *   as the loader strips them before parsing, so a pasted
  *   address carrying them is that address (and controls alone
  *   are blank); inside the address a control is content or a
- *   refusal, never stripped, and DEL is not stripped either
+ *   refusal, never stripped, and DEL is not stripped either.
+ *   A Unicode space (no-break, em, ideographic) at either end
+ *   is not stripped either — the loader refuses it leading,
+ *   so that spelling searches, and trailing it is content
+ *   (percent-encoded in the path, a refused host character
+ *   on the host), never the clean address
  * - a trailing root dot on the host (`example.com.`) and the
  *   scheme's own default port (`:443` on https, `:80` on http)
  *   are dropped, an empty port colon and leading-zero ports are
@@ -190,7 +195,7 @@ object BrowserUrl {
         raw: String,
         engine: BrowserSearchEngine = BrowserSearchEngine.DEFAULT,
     ): String? {
-        val trimmed = raw.trim { it <= ' ' || it.isWhitespace() }
+        val trimmed = raw.trim { it <= ' ' }
         if (trimmed.isEmpty()) return null
         val joined = joinPastedWrapping(trimmed)
         if (joined.contains(' ') && !hasContentSpacesOnly(joined)) {

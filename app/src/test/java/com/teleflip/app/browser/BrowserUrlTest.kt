@@ -2095,6 +2095,65 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testLeadingAndTrailingUnicodeSpacesAreNotStripped() {
+        // Only C0 controls and the ASCII space strip before
+        // parsing. A Unicode space (no-break, em, ideographic)
+        // at either end is not stripped by the loader: leading,
+        // it refuses the address outright, so every spelling
+        // searches instead of loading the clean address the
+        // trim used to hand it; trailing in the path it is
+        // content the loader percent-encodes, and trailing on
+        // the host it is a refused host character.
+        assertEquals(
+            "https://duckduckgo.com/?q=%C2%A0example.com",
+            BrowserUrl.normalize("\u00A0example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%E2%80%83https%3A%2F%2Fexample.com",
+            BrowserUrl.normalize("\u2003https://example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%E3%80%80%2F%2Fexample.com",
+            BrowserUrl.normalize("\u3000//example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%C2%A0localhost%3A8000",
+            BrowserUrl.normalize("\u00A0localhost:8000"),
+        )
+        assertEquals(
+            "https://example.com/page%C2%A0",
+            BrowserUrl.normalize("https://example.com/page\u00A0"),
+        )
+        assertEquals(
+            "https://example.com/page%E2%80%83",
+            BrowserUrl.normalize("example.com/page\u2003"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com%C2%A0",
+            BrowserUrl.normalize("example.com\u00A0"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample.com%E3%80%80",
+            BrowserUrl.normalize("https://example.com\u3000"),
+        )
+        // A search phrase keeps them too, and a Unicode space
+        // alone is a search, not blank input — only C0
+        // controls and ASCII spaces shed to nothing.
+        assertEquals(
+            "https://duckduckgo.com/?q=%C2%A0hello+world",
+            BrowserUrl.normalize("\u00A0hello world"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=hello+world%C2%A0",
+            BrowserUrl.normalize("hello world\u00A0"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%C2%A0",
+            BrowserUrl.normalize("\u00A0"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
