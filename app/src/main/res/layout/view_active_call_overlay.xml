@@ -12,13 +12,13 @@
     android:visibility="gone"
     android:clickable="true"
     android:focusable="true"
-    android:contentDescription="Active Call Overlay Bar">
+    android:contentDescription="@string/layout_view_active_call_overlay_active_call_overlay_bar">
 
     <TextView
         android:id="@+id/tv_overlay_icon"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="📞"
+        android:text="@string/layout_view_active_call_overlay_symbol"
         android:textSize="12sp"
         android:layout_marginEnd="6dp" />
 
@@ -27,7 +27,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:text="Contact Name"
+        android:text="@string/layout_view_active_call_overlay_contact_name"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="14sp"
         android:textStyle="bold"
@@ -38,7 +38,7 @@
         android:id="@+id/tv_overlay_status"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="In Call • 00:00"
+        android:text="@string/layout_view_active_call_overlay_in_call_00_00"
         android:textColor="?attr/tfTextAccent"
         android:textSize="12sp"
         android:textStyle="bold"

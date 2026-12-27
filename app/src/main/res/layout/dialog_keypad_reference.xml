@@ -9,7 +9,7 @@
     <com.teleflip.app.ui.SectionHeaderView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Keypad Reference"
+        android:text="@string/layout_dialog_keypad_reference_keypad_reference"
         android:textColor="?attr/tfFocusGold"
         android:textSize="15sp"
         android:textStyle="bold"
@@ -18,7 +18,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Every key, on every screen — D-pad + soft-keys, no touch."
+        android:text="@string/layout_dialog_keypad_reference_every_key_on_every_screen"
         android:textColor="?attr/tfTextSecondary"
         android:textSize="12sp"
         android:paddingBottom="6dp" />
@@ -44,7 +44,7 @@
             android:id="@+id/tv_keypad_ref"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Loading keypad reference..."
+            android:text="@string/layout_dialog_keypad_reference_loading_keypad_reference"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="12sp"
             android:fontFamily="monospace"
@@ -57,7 +57,7 @@
         style="@style/Widget.TeleFlip.Button.Compact38"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Close (or Press Back)"
+        android:text="@string/layout_dialog_keypad_reference_close_or_press_back"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="14sp"
         android:textStyle="bold"

@@ -24,6 +24,7 @@ import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -383,7 +384,7 @@ class GifStickerPickerDialog(
 
     private fun updatePackTitle() {
         val titleView = findViewById<TextView>(R.id.tv_picker_title)
-        titleView?.text = "Pack ${currentPackIndex + 1}/${packs.size}"
+        titleView?.let { it.text = it.context.getString(R.string.ui_gifstickerpickerdialog_pack, currentPackIndex + 1, packs.size) }
     }
 
     private fun retryCurrentError() {
@@ -1077,16 +1078,21 @@ private fun buildPickerOptions(
     onRemoveSavedItem: (PickerItem) -> Unit,
 ): List<MenuOption> {
     val options = mutableListOf<MenuOption>()
-    options.add(MenuOption(options.size + 1, "Next Pack", onNextPack))
-    options.add(MenuOption(options.size + 1, "Search", onSearch))
+    options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_gif_sticker_picker_dialog_next_pack), onNextPack))
+    options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_gif_sticker_picker_dialog_search), onSearch))
     if (pack.kind == PickerPackKind.INSTALLED_STICKER_SET && pack.setId != 0L) {
-        options.add(MenuOption(options.size + 1, "Uninstall Pack", onUninstallPack))
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_gif_sticker_picker_dialog_uninstall_pack), onUninstallPack))
     }
     if (pack.kind == PickerPackKind.SAVED_STICKERS && focusedItem != null && focusedItem.fileId > 0) {
-        options.add(MenuOption(options.size + 1, "Remove Saved Sticker") { onRemoveSavedItem(focusedItem) })
+        options.add(
+            MenuOption(
+                options.size + 1,
+                UiText.resource(R.string.menu_gif_sticker_picker_dialog_remove_saved_sticker),
+            ) { onRemoveSavedItem(focusedItem) },
+        )
     }
     if (pack.kind == PickerPackKind.SAVED_GIFS && focusedItem != null && focusedItem.fileId > 0) {
-        options.add(MenuOption(options.size + 1, "Remove Saved GIF") { onRemoveSavedItem(focusedItem) })
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_gif_sticker_picker_dialog_remove_saved_gif)) { onRemoveSavedItem(focusedItem) })
     }
     return options
 }
@@ -1104,8 +1110,8 @@ private fun showUninstallPackConfirm(
         context,
         "Uninstall $label?\nYou can reinstall it anytime from a sticker or link.",
         listOf(
-            MenuOption(1, "Cancel") {},
-            MenuOption(2, "Uninstall") {
+            MenuOption(1, UiText.resource(R.string.menu_gif_sticker_picker_dialog_cancel)) {},
+            MenuOption(2, UiText.resource(R.string.menu_gif_sticker_picker_dialog_uninstall)) {
                 telegramManager.uninstallStickerSet(pack.setId) { result ->
                     mainHandler.post {
                         result.fold(
@@ -1137,8 +1143,8 @@ private fun showRemoveSavedItemConfirm(
         context,
         "Remove $noun?\n${item.title}",
         listOf(
-            MenuOption(1, "Cancel") {},
-            MenuOption(2, "Remove") {
+            MenuOption(1, UiText.resource(R.string.menu_gif_sticker_picker_dialog_cancel)) {},
+            MenuOption(2, UiText.resource(R.string.menu_gif_sticker_picker_dialog_remove)) {
                 val callback: (Boolean) -> Unit = { success ->
                     val msg = if (success) "Removed $noun" else "Removed $noun locally"
                     mainHandler.post { onDone(msg) }

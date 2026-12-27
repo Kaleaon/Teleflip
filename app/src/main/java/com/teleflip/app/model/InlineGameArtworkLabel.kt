@@ -1,24 +1,7 @@
 package com.teleflip.app.model
 
-/**
- * Inline game artwork detail (slices 621, 631, 632, 633, 635, 636, 639, 645, 660, 668, 676, 681).
- * A game's photo and animation carried dimensions, duration,
- * file sizes, how many sizes the photo carries and whether its
- * largest size loads progressively (and in how many steps)
- * and its size type,
- * sticker presence, downloaded/downloading state with
- * progress percent (slices 660, 676;
- * inline photo/animation rows show it since slices 647/652/654/659),
- * preview presence (the photo's minithumbnail
- * and the animation's thumbnail or minithumbnail, with preview
- * dimensions and size), and the animation's mime type and file name
- * that were dropped at mapping, so every game
- * read as a bare
- * "with photo" / "with animation" before sending on a metered
- * flip phone. Defaults keep old rows identical; non-positive
- * dimensions, duration, and unknown or non-positive size add
- * nothing. Display only; artwork is never fetched.
- */
+import com.teleflip.app.R
+
 object InlineGameArtworkLabel {
     @Suppress("LongParameterList")
     fun photoLabel(
@@ -38,20 +21,32 @@ object InlineGameArtworkLabel {
         isDownloaded: Boolean = false,
         isDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
-    ): String? {
+    ): UiText? {
         if (!hasPhoto) return null
-        val details = mutableListOf<String>()
-        if (width > 0 && height > 0) details += "$width×$height"
+        val details = mutableListOf<UiText>()
+        if (width > 0 && height > 0) details += UiText.resource(R.string.label_inline_dimensions, width, height)
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
-        if (size.isNotEmpty()) details += size
-        if (sizesCount > 1) details += "$sizesCount sizes"
+        if (size.isNotEmpty()) details += UiText.of(size)
+        if (sizesCount > 1) details += UiText.plural(R.plurals.label_inline_sizes, sizesCount, sizesCount)
         InlinePhotoLabel.progressivePart(hasProgressiveSizes, progressiveSizesCount)?.let { details += it }
         InlinePhotoLabel.sizeTypePart(sizeType)?.let { details += it }
-        if (hasStickers) details += "with stickers"
-        InlineThumbnailLabel.label(hasPreview, previewWidth, previewHeight, previewSizeBytes, "preview")
-            ?.let { details += it }
-        downloadState(isDownloaded, isDownloading, sizeBytes, downloadedBytes)?.let { details += it }
-        return if (details.isEmpty()) "with photo" else "photo " + details.joinToString(", ")
+        if (hasStickers) details += UiText.resource(R.string.label_inline_with_stickers)
+        InlineThumbnailLabel.labelUiText(
+            hasThumbnail = hasPreview,
+            width = previewWidth,
+            height = previewHeight,
+            sizeBytes = previewSizeBytes,
+            noun = UiText.resource(R.string.label_inline_noun_preview),
+        )?.let { details += it }
+        InlineThumbnailLabel.downloadState(isDownloaded, isDownloading, sizeBytes, downloadedBytes)?.let { details += it }
+        return if (details.isEmpty()) {
+            UiText.resource(R.string.label_inline_with_photo)
+        } else {
+            UiText.resource(
+                R.string.label_inline_photo_details,
+                UiText.joined(details, UiText.resource(R.string.label_list_separator)),
+            )
+        }
     }
 
     @Suppress("LongParameterList")
@@ -75,51 +70,46 @@ object InlineGameArtworkLabel {
         previewIsDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
         previewDownloadedBytes: Long = 0L,
-    ): String? {
+    ): UiText? {
         if (!hasAnimation) return null
-        val details = mutableListOf<String>()
-        if (width > 0 && height > 0) details += "$width×$height"
-        val duration = InlineBotPolicy.formatDuration(durationSeconds)
-        if (duration.isNotEmpty()) details += duration
-        val mime = mimeType.trim()
-        if (mime.isNotEmpty() && mime !in details) details += mime
-        val size = SharedMediaPolicy.sizeLabel(sizeBytes)
-        if (size.isNotEmpty()) details += size
-        if (hasStickers) details += "with stickers"
-        InlineThumbnailLabel.label(
-            hasPreview,
-            previewWidth,
-            previewHeight,
-            previewSizeBytes,
-            "preview",
-            previewFormat,
-            previewIsDownloaded,
-            previewIsDownloading,
-            previewDownloadedBytes,
+        val details = mutableListOf<UiText>()
+        val rawSeen = mutableSetOf<String>()
+        if (width > 0 && height > 0) details += UiText.resource(R.string.label_inline_dimensions, width, height)
+        addUnique(details, rawSeen, InlineBotPolicy.formatDuration(durationSeconds))
+        addUnique(details, rawSeen, mimeType.trim())
+        addUnique(details, rawSeen, SharedMediaPolicy.sizeLabel(sizeBytes))
+        if (hasStickers) details += UiText.resource(R.string.label_inline_with_stickers)
+        InlineThumbnailLabel.labelUiText(
+            hasThumbnail = hasPreview,
+            width = previewWidth,
+            height = previewHeight,
+            sizeBytes = previewSizeBytes,
+            noun = UiText.resource(R.string.label_inline_noun_preview),
+            format = previewFormat,
+            isDownloaded = previewIsDownloaded,
+            isDownloading = previewIsDownloading,
+            downloadedBytes = previewDownloadedBytes,
         )?.let { details += it }
-        downloadState(isDownloaded, isDownloading, sizeBytes, downloadedBytes)?.let { details += it }
+        InlineThumbnailLabel.downloadState(isDownloaded, isDownloading, sizeBytes, downloadedBytes)?.let { details += it }
         if (details.isEmpty()) {
             val name = fileName.trim()
-            if (name.isNotEmpty()) details += name
+            if (name.isNotEmpty()) details += UiText.of(name)
         }
-        return if (details.isEmpty()) "with animation" else "animation " + details.joinToString(", ")
+        return if (details.isEmpty()) {
+            UiText.resource(R.string.label_inline_with_animation)
+        } else {
+            UiText.resource(
+                R.string.label_inline_animation_details,
+                UiText.joined(details, UiText.resource(R.string.label_list_separator)),
+            )
+        }
     }
 
-    // Percent only with a known total and some bytes in; capped
-    // at 99 while still downloading so it never reads complete.
-    private fun downloadState(
-        isDownloaded: Boolean,
-        isDownloading: Boolean,
-        sizeBytes: Long,
-        downloadedBytes: Long,
-    ): String? =
-        when {
-            isDownloaded -> "downloaded"
-            isDownloading && sizeBytes > 0L && downloadedBytes > 0L -> {
-                val percent = (minOf(downloadedBytes, sizeBytes) * 100L / sizeBytes).coerceIn(0L, 99L)
-                "downloading $percent%"
-            }
-            isDownloading -> "downloading"
-            else -> null
-        }
+    private fun addUnique(
+        details: MutableList<UiText>,
+        seen: MutableSet<String>,
+        value: String,
+    ) {
+        if (value.isNotEmpty() && seen.add(value)) details += UiText.of(value)
+    }
 }

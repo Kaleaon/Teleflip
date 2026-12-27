@@ -13,6 +13,7 @@ import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.model.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -220,7 +221,7 @@ class ListLoadOutcomeFlowsTest {
                                 queryId = 99L,
                                 type = InlineBotResultType.ANIMATION,
                                 title = "Cat",
-                                subtitle = "",
+                                subtitle = UiText.Dynamic(""),
                                 animationFileId = 77,
                                 animationDuration = 2,
                             ),

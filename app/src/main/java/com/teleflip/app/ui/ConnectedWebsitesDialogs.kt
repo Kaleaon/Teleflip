@@ -4,6 +4,7 @@ import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.model.ConnectedWebsiteModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -53,7 +54,7 @@ class ConnectedWebsitesDialogs(
         options.add(
             MenuOption(
                 id = 1,
-                title = "Disconnect All Websites",
+                title = UiText.resource(R.string.menu_connected_websites_disconnect_all),
                 isDestructive = true,
                 singleLineTitle = true,
             ) {

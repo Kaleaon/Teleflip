@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import android.view.KeyEvent
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -9,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +36,8 @@ class AttachMenuDialogsTest {
     private lateinit var chatHost: AttachChatHost
     private lateinit var historyHost: AttachHistoryHost
     private lateinit var featureMenus: TelegramFeatureMenus
+    private lateinit var sendOptionsDialogs: SendOptionsDialogs
+    private lateinit var forumTopicDialogs: ForumTopicDialogs
     private lateinit var attachMenuDialogs: AttachMenuDialogs
 
     private val directChat =
@@ -60,6 +62,17 @@ class AttachMenuDialogsTest {
             avatarLetters = "TF",
         )
 
+    private val channelChat =
+        ChatModel(
+            id = 303L,
+            title = "Flip News",
+            lastMessage = "Update",
+            time = "10:10",
+            unreadCount = 1,
+            chatType = ChatType.CHANNEL,
+            avatarLetters = "FN",
+        )
+
     @Before
     fun setUp() {
         activity = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume().get()
@@ -71,6 +84,8 @@ class AttachMenuDialogsTest {
         chatHost = mock(AttachChatHost::class.java)
         historyHost = mock(AttachHistoryHost::class.java)
         featureMenus = mock(TelegramFeatureMenus::class.java)
+        sendOptionsDialogs = mock(SendOptionsDialogs::class.java)
+        forumTopicDialogs = mock(ForumTopicDialogs::class.java)
         attachMenuDialogs =
             AttachMenuDialogs(
                 activity = activity,
@@ -83,8 +98,8 @@ class AttachMenuDialogsTest {
                 menus =
                     AttachMenuMenus(
                         featureMenus = featureMenus,
-                        sendOptionsDialogs = mock(SendOptionsDialogs::class.java),
-                        forumTopicDialogs = mock(ForumTopicDialogs::class.java),
+                        sendOptionsDialogs = sendOptionsDialogs,
+                        forumTopicDialogs = forumTopicDialogs,
                         chatMuteBlockedUsersDialogs = mock(ChatMuteBlockedUsersDialogs::class.java),
                         sharedMediaDialogs = mock(SharedMediaDialogs::class.java),
                     ),
@@ -92,7 +107,7 @@ class AttachMenuDialogsTest {
     }
 
     @Test
-    fun attachMenu_fitsInTwoPagesWithOnlyComposeActionsAcrossAllChatTypes() {
+    fun attachMenu_fitsOnSinglePageWithCoreComposeActionsAcrossAllChatTypes() {
         for (chatType in listOf(ChatType.DIRECT, ChatType.GROUP, ChatType.BOT, ChatType.CHANNEL)) {
             val chat = directChat.copy(id = chatType.ordinal.toLong() + 1L, chatType = chatType)
             attachMenuDialogs.showAttachMenu(chat)
@@ -100,118 +115,196 @@ class AttachMenuDialogsTest {
 
             val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
             val options = extractOptions(dialog)
-            val pageCount = (options.size + 8) / 9
+            val titles = options.map { it.title }
 
-            assertTrue("Expected <= 18 items for $chatType, got ${options.size}", options.size <= 18)
-            assertTrue("Expected <= 2 pages for $chatType, got $pageCount", pageCount <= 2)
-            assertEquals("Attach • 1/2", dialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+            assertTrue("Expected <= 9 items for $chatType, got ${options.size}", options.size <= 9)
+            assertEquals("Attach", dialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
             assertEquals("Chat", dialog.findViewById<TextView>(R.id.tv_softkey_left)?.text?.toString())
             assertTrue("Expected zero destructive rows in Attach for $chatType", options.none { it.isDestructive })
-            assertTrue("Expected Symbols & Emoji (*) to be removed", options.none { it.title.contains("Symbols & Emoji") })
-            assertTrue("Expected no Export rows in Attach", options.none { it.title.contains("Export Chat History") })
-            assertTrue("Expected no Clear Chat History in Attach", options.none { it.title.contains("Clear Chat History") })
-            assertTrue("Expected Chat & Admin... entry in Attach", options.any { it.title == "Chat & Admin..." })
-
-            val albumIdx = options.indexOfFirst { it.title == "Send media album (2-10 items)" }
-            val contactIdx = options.indexOfFirst { it.title == "Share a contact" }
-            val formattingIdx = options.indexOfFirst { it.title == "Insert formatting" }
-            assertTrue("Send photo album must be on page 1 or 2 for $chatType", albumIdx in 0..17)
-            assertTrue("Share a contact must be on page 1 or 2 for $chatType", contactIdx in 0..17)
-            assertTrue("Insert formatting must be on page 1 or 2 for $chatType", formattingIdx in 0..17)
+            assertTrue("Expected no duplicate Chat & Admin... row in Attach", titles.none { it.contains("Chat & Admin") })
+            assertEquals("Expected exactly one GIF/Sticker row", 1, titles.count { it.contains("GIF", ignoreCase = true) })
+            assertTrue("Expected Send Photo on page 1", "Send Photo" in titles)
+            assertTrue("Expected Send Video on page 1", "Send Video" in titles)
+            assertTrue("Expected Send File / Document on page 1", "Send File / Document" in titles)
+            assertTrue("Expected Send Sticker / GIF on page 1", "Send Sticker / GIF" in titles)
+            assertTrue("Expected Record Voice Message on page 1", "Record Voice Message" in titles)
+            assertTrue("Expected Quick Replies on page 1", "Quick Replies" in titles)
+            assertTrue("Expected More Attachments... on page 1", "More Attachments..." in titles)
+            assertEquals("Call Contact should appear only in DIRECT chats", chatType == ChatType.DIRECT, "Call Contact" in titles)
 
             dialog.dismiss()
         }
     }
 
     @Test
-    fun attachMenu_composeActionsRouteToHosts() {
+    fun attachMenu_sendStickerGifAndSendVideoRouteCorrectly() {
         attachMenuDialogs.showAttachMenu(directChat)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         val options = extractOptions(dialog)
 
-        options.first { it.title == "Send media album (2-10 items)" }.action.invoke()
-        verify(historyHost).pickPhotoAlbum(directChat)
+        options.first { it.title == "Send Sticker / GIF" }.action.invoke()
+        verify(composeHost).showGifStickerPicker(directChat, false)
 
-        options.first { it.title == "Insert formatting" }.action.invoke()
-        verify(historyHost).showFormattingMenu()
+        options.first { it.title == "Send Video" }.action.invoke()
+        verify(sendOptionsDialogs).showSendVideoOrGifPicker(directChat)
 
         dialog.dismiss()
     }
 
     @Test
-    fun attachMenu_leftSoftkeyAndChatAdminRowOpenSubmenuAndBackReturnsToAttach() {
-        attachMenuDialogs.showAttachMenu(groupChat)
+    fun moreAttachments_fitsOnSinglePageRoutesToHostsAndBackReturnsToAttach() {
+        attachMenuDialogs.showAttachMenu(directChat)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val attachDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
 
-        // Pressing Left Softkey ("Chat") opens "Chat & Admin"
-        attachDialog.findViewById<TextView>(R.id.tv_softkey_left)?.performClick()
+        extractOptions(attachDialog).first { it.title == "More Attachments..." }.action.invoke()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
-        assertFalse("Attach dialog should dismiss when switching to Chat & Admin", attachDialog.isShowing)
-        val chatAdminDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        val titleText = chatAdminDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString().orEmpty()
-        assertTrue("Expected Chat & Admin title, got '$titleText'", titleText.startsWith("Chat & Admin"))
+        val moreDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("More Attachments", moreDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+        val options = extractOptions(moreDialog)
+        assertEquals(9, options.size)
 
-        val groupOptions = extractOptions(chatAdminDialog)
-        assertTrue("Expected group members in Chat & Admin", groupOptions.any { it.title.contains("Group Members") })
-        assertTrue("Expected search in Chat & Admin", groupOptions.any { it.title.contains("Search in This Chat") })
-        assertTrue("Expected Symbols & Emoji (*) to stay removed", groupOptions.none { it.title.contains("Symbols & Emoji") })
+        options.first { it.title == "Send Media Album (2-10 items)" }.action.invoke()
+        verify(historyHost).pickPhotoAlbum(directChat)
+        options.first { it.title == "Record Video Note" }.action.invoke()
+        verify(composeHost).startVideoNote(directChat)
+        options.first { it.title == "Speech-to-Text" }.action.invoke()
+        verify(composeHost).startDictation(directChat)
+        options.first { it.title == "Share a Contact" }.action.invoke()
+        verify(featureMenus).contactPicker(directChat.id)
+        options.first { it.title == "Insert Formatting" }.action.invoke()
+        verify(historyHost).showFormattingMenu()
+        options.first { it.title == "Create Poll" }.action.invoke()
+        verify(sendOptionsDialogs).showCreatePollDialog(directChat)
+        options.first { it.title == "Create Checklist" }.action.invoke()
+        verify(sendOptionsDialogs).showCreateChecklistDialog(directChat)
+        options.first { it.title == "Send Dice / Game..." }.action.invoke()
+        verify(sendOptionsDialogs).showDiceGameMenu(directChat)
+        options.first { it.title == "Send GPS Location" }.action.invoke()
+        verify(composeHost).sendLocation(directChat)
 
-        // Pressing Right Softkey ("Back") returns to "Attach"
-        chatAdminDialog.findViewById<TextView>(R.id.tv_softkey_right)?.performClick()
+        moreDialog.findViewById<TextView>(R.id.tv_softkey_right)?.performClick()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val returnedAttach = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        val returnedTitle = returnedAttach.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString().orEmpty()
-        assertTrue("Expected Back to return to Attach, got '$returnedTitle'", returnedTitle.startsWith("Attach"))
-
-        // Selecting "Chat & Admin..." row also opens "Chat & Admin"
-        extractOptions(returnedAttach).first { it.title == "Chat & Admin..." }.action.invoke()
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        val reopenedAdmin = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertTrue(
-            reopenedAdmin.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString().orEmpty().startsWith("Chat & Admin"),
-        )
-        reopenedAdmin.dismiss()
+        assertEquals("Attach", returnedAttach.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
         returnedAttach.dismiss()
+        attachDialog.dismiss()
     }
 
     @Test
-    fun chatAndAdmin_consolidatesExportIntoSubmenuRoutingBothExportFlows() {
-        attachMenuDialogs.showChatAndAdminMenu(directChat)
+    fun chatMenu_fitsOnSinglePageWithZeroDestructiveRowsAndBackReturnsToAttach() {
+        for (chatType in listOf(ChatType.DIRECT, ChatType.GROUP, ChatType.BOT, ChatType.CHANNEL)) {
+            val chat = directChat.copy(id = chatType.ordinal.toLong() + 10L, chatType = chatType)
+            attachMenuDialogs.showAttachMenu(chat)
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val attachDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+
+            attachDialog.findViewById<TextView>(R.id.tv_softkey_left)?.performClick()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+            assertFalse("Attach dialog should dismiss when switching to Chat", attachDialog.isShowing)
+            val chatDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            assertEquals("Chat", chatDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+            val options = extractOptions(chatDialog)
+
+            assertTrue("Expected <= 9 items in Chat for $chatType, got ${options.size}", options.size <= 9)
+            assertTrue("Expected zero destructive rows on Chat page 1 for $chatType", options.none { it.isDestructive })
+            assertTrue(options.any { it.title.contains("View Profile / Details") })
+            assertTrue(options.any { it.title.contains("Search in This Chat") })
+            assertTrue(options.any { it.title.contains("Shared Media") })
+            assertTrue(options.any { it.title.contains("Mute Notifications") })
+            assertTrue(options.any { it.title.contains("Send Options") })
+            assertTrue(options.any { it.title == "Select Messages" })
+            assertTrue(options.any { it.title == "Admin & History..." })
+
+            chatDialog.findViewById<TextView>(R.id.tv_softkey_right)?.performClick()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val returnedAttach = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            assertEquals("Attach", returnedAttach.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+            returnedAttach.dismiss()
+        }
+    }
+
+    @Test
+    fun adminAndHistory_fitsOnSinglePageFlattensExportAndReturnsToChatOnBack() {
+        for (chat in listOf(directChat, groupChat, channelChat, directChat.copy(id = 404L, chatType = ChatType.BOT))) {
+            attachMenuDialogs.showChatAndAdminMenu(chat)
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val chatDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+
+            extractOptions(chatDialog).first { it.title == "Admin & History..." }.action.invoke()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+            val adminDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            assertEquals("Admin & History", adminDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+            val adminOptions = extractOptions(adminDialog)
+            assertTrue("Expected <= 9 items in Admin & History for ${chat.chatType}, got ${adminOptions.size}", adminOptions.size <= 9)
+
+            val exportRows = adminOptions.filter { it.title.contains("Export", ignoreCase = true) }
+            assertEquals("Expected exactly one export row", 1, exportRows.size)
+            assertEquals("💾 Export Chat History", exportRows.first().title)
+
+            exportRows.first().action.invoke()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            verify(historyHost).showExportChatHistory(chat)
+            assertEquals(
+                "Export should launch directly without an intermediate submenu",
+                adminDialog,
+                ShadowDialog.getLatestDialog(),
+            )
+
+            adminDialog.findViewById<TextView>(R.id.tv_softkey_right)?.performClick()
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val returnedChat = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            assertEquals("Chat", returnedChat.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+            returnedChat.dismiss()
+            chatDialog.dismiss()
+        }
+    }
+
+    @Test
+    fun adminAndHistory_groupAdminToolsSubmenuRoutesAndReturnsToAdminAndHistory() {
+        attachMenuDialogs.showChatAndAdminMenu(groupChat)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val chatDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+
+        extractOptions(chatDialog).first { it.title == "Admin & History..." }.action.invoke()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val adminDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        val adminOptions = extractOptions(adminDialog)
 
-        val exportRows = adminOptions.filter { it.title.contains("Export", ignoreCase = true) || it.title.contains("Download Chat", ignoreCase = true) }
-        assertEquals("Expected exactly one consolidated export row", 1, exportRows.size)
-        assertTrue(exportRows.first().title.contains("Export Chat History..."))
-
-        // Open export submenu
-        exportRows.first().action.invoke()
+        extractOptions(adminDialog).first { it.title == "Group Admin Tools..." }.action.invoke()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        val exportDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals("Export Chat History", exportDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
-        val exportChoices = extractOptions(exportDialog)
-        assertEquals(2, exportChoices.size)
+        val toolsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("Group Admin Tools", toolsDialog.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+        val toolsOptions = extractOptions(toolsDialog)
+        assertTrue(toolsOptions.size <= 9)
 
-        // Choice 1: full storage archive
-        exportChoices[0].action.invoke()
-        verify(historyHost).showExportChatHistory(directChat)
+        toolsOptions.first { it.title.contains("Forum Topics") }.action.invoke()
+        verify(forumTopicDialogs).showForumTopicsMenu(groupChat)
+        toolsOptions.first { it.title == GroupInfoEditPolicy.menuLabel(false) }.action.invoke()
+        verify(chatHost).showGroupInfoEdit(groupChat)
+        toolsOptions.first { it.title.contains("Recent Actions") }.action.invoke()
+        verify(chatHost).showRecentActions(groupChat)
 
-        // Choice 2: quick format export
-        exportChoices[1].action.invoke()
-        verify(historyHost).showChatExportFormat(directChat.id, directChat.title)
-
-        exportDialog.dismiss()
+        toolsDialog.findViewById<TextView>(R.id.tv_softkey_right)?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val returnedAdmin = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals("Admin & History", returnedAdmin.findViewById<TextView>(R.id.tv_menu_title)?.text?.toString())
+        returnedAdmin.dismiss()
         adminDialog.dismiss()
+        chatDialog.dismiss()
     }
 
     @Test
-    fun chatAndAdmin_marksDestructiveActionsAndRendersErrorRedText() {
+    fun adminAndHistory_marksDestructiveActionsAndRendersErrorRedText() {
         for (chat in listOf(directChat, groupChat)) {
             attachMenuDialogs.showChatAndAdminMenu(chat)
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val chatDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+
+            extractOptions(chatDialog).first { it.title == "Admin & History..." }.action.invoke()
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
             val adminDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
             val options = extractOptions(adminDialog)
@@ -227,12 +320,6 @@ class AttachMenuDialogsTest {
             assertTrue("Delete/Leave Chat must be destructive", deleteOpt!!.isDestructive)
             assertTrue("Report Chat must be destructive", reportOpt!!.isDestructive)
 
-            // Navigate to the last page where the destructive rows sit and verify error-red text color
-            val pageCount = (options.size + 8) / 9
-            repeat(pageCount - 1) {
-                adminDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
-                ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-            }
             val rv = adminDialog.findViewById<RecyclerView>(R.id.rv_menu_options)
             assertNotNull(rv)
             rv!!.measure(
@@ -242,21 +329,25 @@ class AttachMenuDialogsTest {
             rv.layout(0, 0, 320, 533)
 
             val expectedErrorColor = ContextCompat.getColor(activity, R.color.text_error)
-            val lastPageStart = (pageCount - 1) * 9
-            val clearPosOnPage = options.indexOf(clearOpt) - lastPageStart
-            val vh = rv.findViewHolderForAdapterPosition(clearPosOnPage)
-            assertNotNull("Expected ViewHolder for Clear Chat History on last page", vh)
+            val clearPos = options.indexOf(clearOpt)
+            val vh = rv.findViewHolderForAdapterPosition(clearPos)
+            assertNotNull("Expected ViewHolder for Clear Chat History on page 1", vh)
             val labelView = vh!!.itemView.findViewById<TextView>(R.id.tv_option_label)
             assertEquals("Clear Chat History should render in R.color.text_error", expectedErrorColor, labelView.currentTextColor)
 
             adminDialog.dismiss()
+            chatDialog.dismiss()
         }
     }
 
     @Test
-    fun chatAndAdmin_omitsReportForSecretChatWhileKeepingDeleteAndClearDestructive() {
+    fun adminAndHistory_omitsReportForSecretChatWhileKeepingDeleteAndClearDestructive() {
         val secretChat = directChat.copy(id = 303L, isSecretChat = true)
         attachMenuDialogs.showChatAndAdminMenu(secretChat)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val chatDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+
+        extractOptions(chatDialog).first { it.title == "Admin & History..." }.action.invoke()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val adminDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         val options = extractOptions(adminDialog)
@@ -266,6 +357,59 @@ class AttachMenuDialogsTest {
         assertTrue(options.first { it.title == ChatDeletionPolicy.deleteMenuLabel(secretChat) }.isDestructive)
 
         adminDialog.dismiss()
+        chatDialog.dismiss()
+    }
+
+    @Test
+    fun chatMenu_gatesJoinGroupChannelOnNonMembershipState() {
+        // Joined group & channel do not show Join group / channel
+        for (joined in listOf(groupChat.copy(isMember = true), channelChat.copy(isMember = true))) {
+            attachMenuDialogs.showChatAndAdminMenu(joined)
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            assertTrue(
+                "Joined ${joined.chatType} must not show Join group / channel",
+                extractOptions(dialog).none { it.title == "Join group / channel" },
+            )
+            dialog.dismiss()
+        }
+
+        // Unjoined group & channel show Join group / channel on page 1 and route to featureMenus.join
+        for (unjoined in listOf(groupChat.copy(isMember = false), channelChat.copy(isMember = false))) {
+            attachMenuDialogs.showChatAndAdminMenu(unjoined)
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            val options = extractOptions(dialog)
+            assertTrue("Unjoined ${unjoined.chatType} Chat menu must fit on 1 page", options.size <= 9)
+            val joinOpt = options.find { it.title == "Join group / channel" }
+            assertNotNull("Unjoined ${unjoined.chatType} must show Join group / channel", joinOpt)
+            joinOpt!!.action.invoke()
+            verify(featureMenus).join(unjoined)
+            dialog.dismiss()
+        }
+
+        // Direct & Bot chats never show Join group / channel
+        for (nonGroup in listOf(directChat.copy(isMember = false), directChat.copy(chatType = ChatType.BOT, isMember = false))) {
+            attachMenuDialogs.showChatAndAdminMenu(nonGroup)
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            assertTrue(extractOptions(dialog).none { it.title == "Join group / channel" })
+            dialog.dismiss()
+        }
+    }
+
+    @Test
+    fun attachMenu_keepsDynamicRecoveryOptionsAtTopWhenConnectionDegraded() {
+        `when`(telegramManager.connectionState).thenReturn(MutableStateFlow("Connecting..."))
+        attachMenuDialogs.showAttachMenu(directChat)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val options = extractOptions(dialog)
+        assertEquals("🔄 Reconnect", options[0].title)
+        assertEquals("🌐 Proxy Settings", options[1].title)
+        assertEquals("Send Photo", options[2].title)
+        dialog.dismiss()
     }
 
     @Suppress("UNCHECKED_CAST")

@@ -156,9 +156,9 @@ class BooleanMetadataLabelTest {
     @Test
     fun testMetaSuffixAndContentDescriptionForAllEntries() {
         for (spec in expectedLabels) {
-            assertEquals("metaSuffix(true) for ${spec.entry}", " · ${spec.expectedDisplay}", spec.entry.metaSuffix(true))
+            assertEquals("metaSuffix(true) for ${spec.entry}", " · ${spec.expectedDisplay}", spec.entry.metaSuffix(true).resolveForTest())
             assertNull("metaSuffix(false) for ${spec.entry}", spec.entry.metaSuffix(false))
-            assertEquals("contentDescription(true) for ${spec.entry}", spec.expectedSpoken, spec.entry.contentDescription(true))
+            assertEquals("contentDescription(true) for ${spec.entry}", spec.expectedSpoken, spec.entry.contentDescription(true).resolveForTest())
             assertNull("contentDescription(false) for ${spec.entry}", spec.entry.contentDescription(false))
         }
     }

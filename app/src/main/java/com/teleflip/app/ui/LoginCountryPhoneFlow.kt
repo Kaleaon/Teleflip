@@ -76,7 +76,7 @@ class LoginCountryPhoneFlow(
                 views.etLoginInput()?.hint = matched.exampleHint
             }
             activity.findViewById<TextView>(R.id.tv_login_status)?.let { tvStatus ->
-                tvStatus.text = "Detected SIM phone number"
+                tvStatus.setText(R.string.ui_logincountryphoneflow_detected_sim_phone_number)
                 tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
             }
             activity.findViewById<Button>(R.id.btn_login_submit)?.requestFocus()
@@ -135,10 +135,10 @@ class LoginCountryPhoneFlow(
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
             tvStatus.announceForAccessibility(errorMessage)
         } else if (!detected.isNullOrBlank()) {
-            tvStatus.text = "Detected SIM phone number"
+            tvStatus.setText(R.string.ui_logincountryphoneflow_detected_sim_phone_number)
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
         } else {
-            tvStatus.text = "Enter phone number linked to Telegram"
+            tvStatus.setText(R.string.ui_logincountryphoneflow_enter_phone_number_linked_to_telegram)
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
     }
@@ -164,7 +164,7 @@ class LoginCountryPhoneFlow(
                 views.etLoginInput()?.setSelection(views.etLoginInput()?.text?.length ?: 0)
             }
             btnUseSim?.visibility = View.VISIBLE
-            btnUseSim?.text = "Use SIM ($formatted)"
+            btnUseSim?.let { it.text = it.context.getString(R.string.ui_logincountryphoneflow_use_sim, formatted) }
             btnUseSim?.setOnClickListener {
                 views.etLoginInput()?.setText(formatted)
                 views.etLoginInput()?.setSelection(views.etLoginInput()?.text?.length ?: 0)

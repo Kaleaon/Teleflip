@@ -523,6 +523,111 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsFakeALabelHyphens() {
+        // Hyphens in the third and fourth positions are
+        // reserved for the xn-- A-label prefix: a label
+        // carrying them without that prefix (ab--cd) is a
+        // fake A-label no registrar takes and strict
+        // resolvers refuse, yet it saved as a plain name.
+        // The unicode spelling and the punycode spelling
+        // of a name carrying them are the same name, so
+        // all three spellings refuse; hyphens anywhere
+        // else, and a real xn-- A-label, keep working.
+        assertNull(McpConfig.normalizeServerUrl("https://ab--cd.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://example.ab--cd"))
+        assertNull(McpConfig.normalizeServerUrl("https://ab--\u00E9.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab---epa.example"))
+        assertEquals(
+            "https://a--b.example",
+            McpConfig.normalizeServerUrl("https://a--b.example"),
+        )
+        assertEquals(
+            "https://abc--d.example",
+            McpConfig.normalizeServerUrl("https://abc--d.example"),
+        )
+        assertEquals(
+            "https://ab-cd.example",
+            McpConfig.normalizeServerUrl("https://ab-cd.example"),
+        )
+        assertEquals(
+            "https://xn--fa-hia.example",
+            McpConfig.normalizeServerUrl("https://xn--fa-hia.example"),
+        )
+        assertNull(McpConfig.normalizeServerUrl("https://xn--\u00E9.example"))
+    }
+
+    @Test
+    fun testNormalizeRejectsHangulFillerHosts() {
+        // The Hangul fillers U+115F and U+1160 are
+        // IDNA2008-disallowed: they are placeholders for a
+        // missing initial/medial jamo, not name characters
+        // any registrar takes. The platform conversion
+        // punycodes them anyway, and their punycode
+        // spellings decode canonically, so every spelling
+        // saved and only failed at connect. A real Hangul
+        // syllable keeps working in both spellings.
+        assertNull(McpConfig.normalizeServerUrl("https://\u115Fexample.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://exam\u1160ple.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-hh2a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-th2a.example"))
+        assertEquals(
+            "https://xn--o39a.example",
+            McpConfig.normalizeServerUrl("https://\uAC00.example"),
+        )
+        assertEquals(
+            "https://xn--o39a.example",
+            McpConfig.normalizeServerUrl("https://xn--o39a.example"),
+        )
+    }
+
+    @Test
+    fun testNormalizeRejectsContextJHostLabels() {
+        // Three CONTEXTJ punctuation marks are only name
+        // characters in context: the middle dot U+00B7 only
+        // between two l's (Catalan l\u00B7l), the katakana
+        // middle dot U+30FB only in a label carrying a
+        // Japanese-script character, and the Greek lower
+        // numeral sign U+0375 only before a Greek letter.
+        // The platform conversion punycodes all three
+        // context-free and their punycode spellings decode
+        // canonically, so every spelling saved and only
+        // failed at connect. In-context names keep working
+        // in both spellings.
+        assertNull(McpConfig.normalizeServerUrl("https://a\u00B7b.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://l\u00B7a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-0ea.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u30FBb.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-3n4a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u0375b.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://\u0375a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-63b.example"))
+        assertEquals(
+            "https://xn--ll-0ea.example",
+            McpConfig.normalizeServerUrl("https://l\u00B7l.example"),
+        )
+        assertEquals(
+            "https://xn--ll-0ea.example",
+            McpConfig.normalizeServerUrl("https://xn--ll-0ea.example"),
+        )
+        assertEquals(
+            "https://xn--l8je26c.example",
+            McpConfig.normalizeServerUrl("https://\u3042\u30FB\u3044.example"),
+        )
+        assertEquals(
+            "https://xn--l8je26c.example",
+            McpConfig.normalizeServerUrl("https://xn--l8je26c.example"),
+        )
+        assertEquals(
+            "https://xn--wva4j.example",
+            McpConfig.normalizeServerUrl("https://\u0375\u03B1.example"),
+        )
+        assertEquals(
+            "https://xn--wva4j.example",
+            McpConfig.normalizeServerUrl("https://xn--wva4j.example"),
+        )
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))

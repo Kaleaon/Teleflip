@@ -9,19 +9,19 @@ class AdministratorCountLabelTest {
     fun multipleAdministratorsShowSuffixAndSpokenHint() {
         assertEquals(
             " · 3 administrators",
-            AdministratorCountLabel.metaSuffix(3),
+            AdministratorCountLabel.metaSuffix(3).resolveForTest(),
         )
         assertEquals(
             "3 administrators",
-            AdministratorCountLabel.contentDescription(3),
+            AdministratorCountLabel.contentDescription(3).resolveForTest(),
         )
     }
 
     @Test
     fun singleOrUnknownRendersNothing() {
-        assertNull(AdministratorCountLabel.metaSuffix(1))
-        assertNull(AdministratorCountLabel.contentDescription(1))
-        assertNull(AdministratorCountLabel.metaSuffix(0))
-        assertNull(AdministratorCountLabel.metaSuffix(-1))
+        assertNull(AdministratorCountLabel.metaSuffix(1).resolveForTest())
+        assertNull(AdministratorCountLabel.contentDescription(1).resolveForTest())
+        assertNull(AdministratorCountLabel.metaSuffix(0).resolveForTest())
+        assertNull(AdministratorCountLabel.metaSuffix(-1).resolveForTest())
     }
 }

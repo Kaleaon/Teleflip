@@ -254,7 +254,8 @@ class SettingsLazyInflationTest {
             optionsField.isAccessible = true
             @Suppress("UNCHECKED_CAST")
             val options = optionsField.get(optionsDialog) as List<MenuOption>
-            val apiOption = options.firstOrNull { it.title == "API Credentials & Settings" }
+            val apiOption =
+                options.firstOrNull { (it.titleText?.resolve(activity) ?: it.title) == "API Credentials & Settings" }
             assertNotNull("Login Options menu must include API Credentials & Settings", apiOption)
             optionsDialog?.dismiss()
             apiOption!!.action()

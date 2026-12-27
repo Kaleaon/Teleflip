@@ -3,7 +3,9 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ListLoadOutcome
+import com.teleflip.app.model.UiText
 
 @Suppress("LongParameterList")
 internal fun <T> showOutcomeMenuDialog(
@@ -22,7 +24,7 @@ internal fun <T> showOutcomeMenuDialog(
         OptionsMenuDialog(
             activity,
             baseTitle,
-            listOf(MenuOption(1, loadingLabel) {}),
+            listOf(AsyncOptionsMenuController.nonInteractiveRow(1, loadingLabel)),
         )
     var cancelled = false
     dialog.setOnDismissListener { cancelled = true }
@@ -35,7 +37,7 @@ internal fun <T> showOutcomeMenuDialog(
             dialog.subtitleBanner = null
             dialog.setLeftSoftkey("", null)
             dialog.updateOptions(
-                listOf(MenuOption(1, loadingLabel) {}),
+                listOf(AsyncOptionsMenuController.nonInteractiveRow(1, loadingLabel)),
                 newTitle = baseTitle,
                 focusPosition = 0,
             )
@@ -75,8 +77,13 @@ internal fun <T> showOutcomeMenuDialog(
                     dialog.subtitleBanner = outcome.error.staleBannerFor(staleNoun)
                     dialog.setLeftSoftkey("Retry", retryInPlace)
                     dialog.updateOptions(
-                        listOf(MenuOption(1, "🔄 Retry Refresh", action = reopen)) +
-                            buildItems(outcome.data, 2),
+                        listOf(
+                            MenuOption(
+                                1,
+                                UiText.resource(R.string.menu_list_load_retry_refresh),
+                                action = reopen,
+                            ),
+                        ) + buildItems(outcome.data, 2),
                         newTitle = baseTitle,
                         focusPosition = 0,
                     )
@@ -86,8 +93,12 @@ internal fun <T> showOutcomeMenuDialog(
                     dialog.setLeftSoftkey("Retry", retryInPlace)
                     val failureOptions =
                         listOf(
-                            MenuOption(1, "⚠ ${outcome.error.title}", subtitle = outcome.error.detail) {},
-                            MenuOption(2, "🔄 Retry", action = reopen),
+                            AsyncOptionsMenuController.nonInteractiveRow(
+                                1,
+                                "⚠ ${outcome.error.title}",
+                                subtitle = outcome.error.detail,
+                            ),
+                            MenuOption(2, UiText.resource(R.string.menu_async_options_retry), action = reopen),
                         ) + extraFailureOptions
                     dialog.updateOptions(
                         failureOptions,

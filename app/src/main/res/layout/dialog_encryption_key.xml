@@ -18,7 +18,7 @@
             android:id="@+id/tv_encryption_key_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🔒 Encryption Key"
+            android:text="@string/layout_dialog_encryption_key_encryption_key"
             android:textColor="?attr/tfFocusGold"
             android:textSize="15sp"
             android:textStyle="bold"
@@ -76,7 +76,7 @@
                     android:layout_width="144dp"
                     android:layout_height="144dp"
                     android:scaleType="fitXY"
-                    android:contentDescription="Encryption key visual fingerprint" />
+                    android:contentDescription="@string/layout_dialog_encryption_key_encryption_key_visual_fingerprint" />
 
             </FrameLayout>
 

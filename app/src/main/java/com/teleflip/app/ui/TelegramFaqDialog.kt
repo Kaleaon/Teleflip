@@ -100,7 +100,7 @@ class TelegramFaqDialog(
         val categories = TelegramFaqContent.CATEGORIES
         if (categories.isEmpty()) return
         val category = categories[currentCategoryIndex]
-        tvCategory?.text = "${currentCategoryIndex + 1}/${categories.size} • ${category.title}"
+        tvCategory?.let { it.text = it.context.getString(R.string.ui_telegramfaqdialog_text, currentCategoryIndex + 1, categories.size, category.title) }
         tvContent?.text = TelegramFaqContent.formatCategoryText(category)
         resetDpadScroll()
         scrollView?.requestFocus()

@@ -222,14 +222,14 @@ class GroupSettingsPolicyTest {
 
     @Test
     fun reactionModeStateCodesAlignWithAvailableReactionsLabel() {
-        assertNull(AvailableReactionsLabel.metaSuffix(GroupSettingsPolicy.ReactionMode.ALL.stateCode))
+        assertNull(AvailableReactionsLabel.metaSuffix(GroupSettingsPolicy.ReactionMode.ALL.stateCode).resolveForTest())
         assertEquals(
             " · reactions limited",
-            AvailableReactionsLabel.metaSuffix(GroupSettingsPolicy.ReactionMode.LIMITED.stateCode),
+            AvailableReactionsLabel.metaSuffix(GroupSettingsPolicy.ReactionMode.LIMITED.stateCode).resolveForTest(),
         )
         assertEquals(
             " · no reactions",
-            AvailableReactionsLabel.metaSuffix(GroupSettingsPolicy.ReactionMode.OFF.stateCode),
+            AvailableReactionsLabel.metaSuffix(GroupSettingsPolicy.ReactionMode.OFF.stateCode).resolveForTest(),
         )
     }
 }

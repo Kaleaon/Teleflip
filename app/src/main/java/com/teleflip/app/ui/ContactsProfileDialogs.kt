@@ -3,12 +3,14 @@ package com.teleflip.app.ui
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.media.QrCodeScanner
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ProfilePhotoPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.AccountSecurityFlow
 import com.teleflip.app.telegram.AuthState
@@ -72,8 +74,8 @@ class ContactsProfileDialogs(
             },
             extraFailureOptions =
                 listOf(
-                    MenuOption(3, "➕ Add New Contact") { showAddContactDialog() },
-                    MenuOption(4, "📷 My QR Code") { showProfileQrDialog() },
+                    MenuOption(3, UiText.resource(R.string.menu_contacts_profile_dialogs_add_new_contact)) { showAddContactDialog() },
+                    MenuOption(4, UiText.resource(R.string.menu_contacts_profile_dialogs_my_qr_code)) { showProfileQrDialog() },
                 ),
             onSuccess = { contacts ->
                 ContactsDialog(
@@ -113,7 +115,7 @@ class ContactsProfileDialogs(
             }
         val actions =
             listOf(
-                MenuOption(1, "💬 Open Chat") {
+                MenuOption(1, UiText.resource(R.string.menu_contacts_profile_dialogs_open_chat)) {
                     val query = contact.phoneNumber.ifBlank { contact.username.ifBlank { contact.userId.toString() } }
                     telegramManager.resolveAndCreateChat(query) { directChat, err ->
                         if (directChat != null) {
@@ -129,10 +131,10 @@ class ContactsProfileDialogs(
                 MenuOption(2, shareLabel) {
                     startShareContactFlow(contact, displayName)
                 },
-                MenuOption(3, "✏️ Edit Contact") {
+                MenuOption(3, UiText.resource(R.string.menu_contacts_profile_dialogs_edit_contact)) {
                     showEditContactDialog(contact)
                 },
-                MenuOption(4, "🗑️ Delete Contact") {
+                MenuOption(4, UiText.resource(R.string.menu_contacts_profile_dialogs_delete_contact)) {
                     confirmDeleteContact(contact, displayName)
                 },
             )
@@ -326,7 +328,7 @@ class ContactsProfileDialogs(
         )
         if (ProfilePhotoPolicy.canRemove(photoId)) {
             options.add(
-                MenuOption(options.size + 1, "🗑️ Remove Profile Photo") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_contacts_profile_dialogs_remove_profile_photo)) {
                     PromptDialog(
                         activity,
                         PromptSpec(
@@ -470,10 +472,10 @@ class ContactsProfileDialogs(
     ) {
         val options =
             listOf(
-                MenuOption(1, "⌨️ Try the Code Again") {
+                MenuOption(1, UiText.resource(R.string.menu_contacts_profile_dialogs_try_the_code_again)) {
                     promptChangePhoneCode(newNumber)
                 },
-                MenuOption(2, "✉️ Send a New Code") {
+                MenuOption(2, UiText.resource(R.string.menu_contacts_profile_dialogs_send_a_new_code)) {
                     telegramManager.resendChangePhoneNumberCode { ok, err ->
                         if (ok) {
                             notify("A new code is on its way to the new number.", false)
@@ -489,7 +491,7 @@ class ContactsProfileDialogs(
                         }
                     }
                 },
-                MenuOption(3, "✖️ Stop for Now") {},
+                MenuOption(3, UiText.resource(R.string.menu_contacts_profile_dialogs_stop_for_now)) {},
             )
         OptionsMenuDialog(
             activity,
@@ -540,7 +542,7 @@ class ContactsProfileDialogs(
                         if (session.isCurrent) {
                             notify("Current device session cannot be removed", false)
                         } else {
-                            showConfirmTerminateSession(
+                            confirmTerminateSession(
                                 activity = activity,
                                 telegramManager = telegramManager,
                                 notify = notify,
@@ -576,7 +578,7 @@ class ContactsProfileDialogs(
         val options =
             QrLoginLinkValidator.TTL_PRESETS.mapIndexed { idx, (days, label) ->
                 val prefix = if (days == currentTtlDays) "✓ " else ""
-                MenuOption(idx + 1, "$prefix$label") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_contacts_profile_dialogs_option_3, prefix, label)) {
                     telegramManager.setInactiveSessionTtl(days) { ok, err ->
                         if (activity.isFinishing || activity.isDestroyed) return@setInactiveSessionTtl
                         if (ok) {
@@ -682,12 +684,16 @@ private fun buildActiveSessionMenuOptions(
     val ttlDays = result.inactiveSessionTtlDays
     val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
     val options = mutableListOf<MenuOption>()
-    options.add(MenuOption(startId, "📷 Link Desktop Device") { onLinkDesktop() })
-    options.add(MenuOption(startId + 1, "⏳ Auto-Terminate Inactive ($ttlLabel)") { onSelectTtl(ttlDays) })
+    options.add(MenuOption(startId, UiText.resource(R.string.menu_contacts_profile_dialogs_link_desktop_device)) { onLinkDesktop() })
+    options.add(
+        MenuOption(startId + 1, UiText.resource(R.string.menu_contacts_profile_dialogs_auto_terminate_inactive, ttlLabel)) {
+            onSelectTtl(ttlDays)
+        },
+    )
     options.add(
         MenuOption(
             id = startId + 2,
-            title = "🚫 Terminate All Other Sessions",
+            title = UiText.resource(R.string.menu_contacts_profile_dialogs_terminate_all_other_sessions),
             isDestructive = true,
             requiresConfirmation = true,
             confirmTitle = "Terminate All Other Sessions?",
@@ -697,15 +703,45 @@ private fun buildActiveSessionMenuOptions(
             onTerminateAllOther()
         },
     )
-    sessions.forEachIndexed { idx, session ->
-        val currentBadge = if (session.isCurrent) " [This Device]" else ""
-        val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
-        options.add(MenuOption(startId + 3 + idx, "📱 $info") { onSelectSession(session) })
+    if (sessions.isEmpty()) {
+        options.add(AsyncOptionsMenuController.nonInteractiveRow(startId + 3, "✓ No active sessions found"))
+    } else {
+        sessions.forEachIndexed { idx, session ->
+            val currentBadge = if (session.isCurrent) " [This Device]" else ""
+            val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
+            options.add(
+                MenuOption(startId + 3 + idx, UiText.resource(R.string.menu_contacts_profile_dialogs_option_2, info)) {
+                    onSelectSession(session)
+                },
+            )
+        }
     }
     return options
 }
 
-private fun showConfirmTerminateSession(
+private fun reportShareContactResult(
+    activity: AppCompatActivity,
+    notify: (String, Boolean) -> Unit,
+    displayName: String,
+    targetChats: List<ChatModel>,
+    succeededCount: Int,
+    firstError: String?,
+) {
+    activity.runOnUiThread {
+        when {
+            succeededCount == targetChats.size && targetChats.size == 1 ->
+                notify("Shared $displayName to ${targetChats.first().title}", false)
+            succeededCount == targetChats.size ->
+                notify("Shared $displayName to $succeededCount chats", false)
+            succeededCount > 0 ->
+                notify("Shared $displayName to $succeededCount of ${targetChats.size} chats", true)
+            else ->
+                notify(firstError ?: "Could not share contact", true)
+        }
+    }
+}
+
+private fun confirmTerminateSession(
     activity: AppCompatActivity,
     telegramManager: TelegramManager,
     notify: (String, Boolean) -> Unit,
@@ -753,7 +789,7 @@ private fun buildStaleContactMenuOptions(
 ): List<MenuOption> {
     val options = mutableListOf<MenuOption>()
     options.add(
-        MenuOption(startId, "➕ Add New Contact") {
+        MenuOption(startId, UiText.resource(R.string.menu_contacts_profile_dialogs_add_new_contact)) {
             onAddContact()
         },
     )
@@ -768,34 +804,21 @@ private fun buildStaleContactMenuOptions(
                 ""
             }
         options.add(
-            MenuOption(startId + 1 + idx, "$statusIcon $name$phoneSnippet$lastSeenSuffix") {
+            MenuOption(
+                startId + 1 + idx,
+                UiText.resource(
+                    R.string.menu_contacts_profile_dialogs_option,
+                    statusIcon,
+                    name,
+                    phoneSnippet,
+                    lastSeenSuffix,
+                ),
+            ) {
                 onSelectContact(contact, name)
             },
         )
     }
     return options
-}
-
-private fun reportShareContactResult(
-    activity: AppCompatActivity,
-    notify: (String, Boolean) -> Unit,
-    displayName: String,
-    targetChats: List<ChatModel>,
-    succeededCount: Int,
-    firstError: String?,
-) {
-    activity.runOnUiThread {
-        when {
-            succeededCount == targetChats.size && targetChats.size == 1 ->
-                notify("Shared $displayName to ${targetChats.first().title}", false)
-            succeededCount == targetChats.size ->
-                notify("Shared $displayName to $succeededCount chats", false)
-            succeededCount > 0 ->
-                notify("Shared $displayName to $succeededCount of ${targetChats.size} chats", true)
-            else ->
-                notify(firstError ?: "Could not share contact", true)
-        }
-    }
 }
 
 private fun readClipboardQrLoginLink(activity: Context): String {

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Login-email pattern label for
  * two-step verification (slice 535).
@@ -23,9 +25,9 @@ package com.teleflip.app.model
  */
 object LoginEmailPatternLabel {
     /** Header line, or null when no login email is set. */
-    fun headerLine(loginEmailAddressPattern: String?): String? {
+    fun headerLine(loginEmailAddressPattern: String?): UiText? {
         val pattern = loginEmailAddressPattern?.trim().orEmpty()
         if (pattern.isEmpty()) return null
-        return "Login email: $pattern"
+        return UiText.resource(R.string.label_login_email_pattern_login_email, pattern)
     }
 }

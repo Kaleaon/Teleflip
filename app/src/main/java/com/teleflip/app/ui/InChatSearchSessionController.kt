@@ -5,6 +5,7 @@ package com.teleflip.app.ui
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import com.teleflip.app.R
 import com.teleflip.app.model.InChatSearchSession
 import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.SearchOutcome
@@ -231,7 +232,9 @@ class InChatSearchSessionController(
         }
         val queryLabel = session.displayQueryLabel()
         val counterLabel = if (isLoadingMore) "${session.counterText()}…" else session.counterText()
-        views.tvQuery()?.text = "🔍 $queryLabel"
+        views.tvQuery()?.let { tvQuery ->
+            tvQuery.text = tvQuery.context.getString(R.string.ui_in_chat_search_query, queryLabel)
+        }
         views.tvCounter()?.text = counterLabel
         views.tvCounter()?.contentDescription = session.accessibilityAnnouncement()
         views.btnPrev()?.isEnabled = session.canStepPrev

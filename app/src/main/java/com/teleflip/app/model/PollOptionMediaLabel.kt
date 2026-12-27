@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Attached-media label for a poll option
  * (slice 573). TdApi.PollOption.media
@@ -36,12 +38,19 @@ object PollOptionMediaLabel {
         )
 
     /** "has photo" and kin, or null when no media. */
-    fun mediaLabel(mediaKind: String): String? {
+    fun mediaLabel(mediaKind: String): UiText? {
         val kind = mediaKind.trim().lowercase()
         if (kind.isEmpty()) return null
-        return if (kind in knownKinds) "has $kind" else "has media"
+        return if (kind in knownKinds) {
+            UiText.resource(
+                R.string.label_poll_option_media_has,
+                kind,
+            )
+        } else {
+            UiText.resource(R.string.label_poll_option_media_has_media)
+        }
     }
 
     /** Bubble-line suffix, or empty when no media. */
-    fun lineSuffix(mediaKind: String): String = mediaLabel(mediaKind)?.let { " · $it" } ?: ""
+    fun lineSuffix(mediaKind: String): UiText = mediaLabel(mediaKind)?.let { UiText.resource(R.string.label_meta_suffix, it) } ?: UiText.of("")
 }

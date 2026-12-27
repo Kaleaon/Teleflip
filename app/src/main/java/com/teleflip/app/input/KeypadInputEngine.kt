@@ -10,6 +10,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.EditText
 import android.widget.TextView
+import com.teleflip.app.R
 
 enum class InputMode(val label: String) {
     CAP_FIRST("Abc"),
@@ -435,7 +436,7 @@ class KeypadInputEngine(
             return
         }
         updateModeIndicatorVisibility(isFocused)
-        modeIndicator?.text = "[#] ${currentMode.label}"
+        modeIndicator?.let { it.text = it.context.getString(R.string.ui_keypadinputengine_text, currentMode.label) }
         if (canSwitchMode()) {
             modeIndicator?.announceForAccessibility("Input mode ${currentMode.label}")
         }

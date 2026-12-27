@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Pending-reset label for two-step
  * verification (slice 533).
@@ -23,11 +25,11 @@ package com.teleflip.app.model
  */
 object PendingPasswordResetLabel {
     /** Header line, or null when no reset is pending. */
-    fun headerLine(pendingResetDate: Int): String? {
+    fun headerLine(pendingResetDate: Int): UiText? {
         if (pendingResetDate <= 0) return null
         val date =
             java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 .format(java.util.Date(pendingResetDate * 1000L))
-        return "Password reset pending: takes effect $date"
+        return UiText.resource(R.string.label_pending_password_reset_password_reset_pending_takes_effect, date)
     }
 }

@@ -1,10 +1,12 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.browser.MiniAppBridge
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -89,8 +91,8 @@ class InvoicePaymentMenus(
             }
         val options =
             listOf(
-                MenuOption(1, "Cancel") { reportOnce(MiniAppBridge.INVOICE_STATUS_CANCELLED) },
-                MenuOption(2, "Pay $amountText") {
+                MenuOption(1, UiText.resource(R.string.menu_invoice_payment_menus_cancel)) { reportOnce(MiniAppBridge.INVOICE_STATUS_CANCELLED) },
+                MenuOption(2, UiText.resource(R.string.menu_invoice_payment_menus_pay, amountText)) {
                     submitSlugStarsPayment(quote, title, amountText, reportOnce)
                 },
             )
@@ -151,7 +153,7 @@ class InvoicePaymentMenus(
         OptionsMenuDialog(
             activity,
             "Invoice summary\n${lines.joinToString("\n")}",
-            listOf(MenuOption(1, "Close") { reportOnce(MiniAppBridge.INVOICE_STATUS_FAILED) }),
+            listOf(MenuOption(1, UiText.resource(R.string.menu_invoice_payment_menus_close)) { reportOnce(MiniAppBridge.INVOICE_STATUS_FAILED) }),
             onCancel = { reportOnce(MiniAppBridge.INVOICE_STATUS_FAILED) },
         ).show()
     }
@@ -179,7 +181,7 @@ class InvoicePaymentMenus(
                 val lines = InvoicePaymentPolicy.formatReceiptSummaryLines(summary.details)
                 menu(
                     "Payment receipt\n${lines.joinToString("\n")}",
-                    listOf(MenuOption(1, "Close") {}),
+                    listOf(MenuOption(1, UiText.resource(R.string.menu_invoice_payment_menus_close)) {}),
                 )
             }
         }
@@ -202,8 +204,8 @@ class InvoicePaymentMenus(
         menu(
             header,
             listOf(
-                MenuOption(1, "Cancel") {},
-                MenuOption(2, "Pay $amountText") {
+                MenuOption(1, UiText.resource(R.string.menu_invoice_payment_menus_cancel)) {},
+                MenuOption(2, UiText.resource(R.string.menu_invoice_payment_menus_pay, amountText)) {
                     submitStarsPayment(message, quote, title, amountText, isRecoveryRetry = false)
                 },
             ),
@@ -298,7 +300,7 @@ class InvoicePaymentMenus(
         notify(lines.last(), false)
         menu(
             "Invoice summary\n${lines.joinToString("\n")}",
-            listOf(MenuOption(1, "Close") {}),
+            listOf(MenuOption(1, UiText.resource(R.string.menu_invoice_payment_menus_close)) {}),
         )
     }
 }

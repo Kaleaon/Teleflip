@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a published
  * business location (slice 475).
@@ -66,26 +68,36 @@ object BusinessLocationLabel {
     fun detailCodeOf(businessLocationState: Int): Int = if (businessLocationState in 2..4) businessLocationState - 1 else 0
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasBusinessLocation: Boolean): String? = if (hasBusinessLocation) " · business location" else null
+    fun metaSuffix(hasBusinessLocation: Boolean): UiText? =
+        if (hasBusinessLocation) {
+            UiText.resource(R.string.label_business_location_business_location)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasBusinessLocation: Boolean): String? = if (hasBusinessLocation) "business location" else null
+    fun contentDescription(hasBusinessLocation: Boolean): UiText? =
+        if (hasBusinessLocation) {
+            UiText.resource(R.string.label_business_location_business_location_2)
+        } else {
+            null
+        }
 
     /** Meta-line suffix for the published detail kind (slice 500), or null when unknown. */
-    fun detailMetaSuffix(detailCode: Int): String? =
+    fun detailMetaSuffix(detailCode: Int): UiText? =
         when (detailCode) {
-            1 -> " \u00b7 business address published"
-            2 -> " \u00b7 business map pin published"
-            3 -> " \u00b7 business address and map pin published"
+            1 -> UiText.resource(R.string.label_business_location_business_address_published)
+            2 -> UiText.resource(R.string.label_business_location_business_map_pin_published)
+            3 -> UiText.resource(R.string.label_business_location_business_address_and_map_pin)
             else -> null
         }
 
     /** Spoken detail form for accessibility, or null when unknown. */
-    fun detailContentDescription(detailCode: Int): String? =
+    fun detailContentDescription(detailCode: Int): UiText? =
         when (detailCode) {
-            1 -> "business address published"
-            2 -> "business map pin published"
-            3 -> "business address and map pin published"
+            1 -> UiText.resource(R.string.label_business_location_business_address_published_2)
+            2 -> UiText.resource(R.string.label_business_location_business_map_pin_published_2)
+            3 -> UiText.resource(R.string.label_business_location_business_address_and_map_pin_2)
             else -> null
         }
 }

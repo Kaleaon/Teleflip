@@ -7,19 +7,19 @@ import org.junit.Test
 class ProtectedContentLabelTest {
     @Test
     fun savableRendersNothing() {
-        assertNull(ProtectedContentLabel.metaSuffix(true))
-        assertNull(ProtectedContentLabel.contentDescription(true))
+        assertNull(ProtectedContentLabel.metaSuffix(true).resolveForTest())
+        assertNull(ProtectedContentLabel.contentDescription(true).resolveForTest())
     }
 
     @Test
     fun protectedIsNamed() {
         assertEquals(
             " · protected",
-            ProtectedContentLabel.metaSuffix(false),
+            ProtectedContentLabel.metaSuffix(false).resolveForTest(),
         )
         assertEquals(
             "protected content that cannot be saved",
-            ProtectedContentLabel.contentDescription(false),
+            ProtectedContentLabel.contentDescription(false).resolveForTest(),
         )
     }
 }
