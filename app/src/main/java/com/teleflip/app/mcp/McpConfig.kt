@@ -117,7 +117,10 @@ data class McpConfig(
          *   letter, but the platform conversion punycodes
          *   all three context-free and their punycode
          *   spellings decode canonically, so both spellings
-         *   are judged
+         *   are judged; the joiners (ZWJ U+200D only after
+         *   a virama, ZWNJ U+200C only after a virama or
+         *   between Arabic-script letters) are judged the
+         *   same way on the decoded name
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -378,12 +381,15 @@ private fun labelCodePoints(label: String): List<Int> {
 // after a Hebrew-script character; a label also may
 // not mix Arabic-Indic digits U+0660..U+0669 with
 // Extended Arabic-Indic digits U+06F0..U+06F9. The
-// platform conversion punycodes the middle dots, the
-// numeral sign, and the mixed digits context-free,
-// and the geresh punycode spelling decodes canonically
-// even where the typed spelling is refused, so the
-// typed label is judged here and the punycode
-// spelling on its decoded name.
+// joiners are CONTEXTJ too: ZWJ U+200D only after a
+// virama, ZWNJ U+200C only after a virama or between
+// Arabic-script letters. The platform conversion
+// punycodes the middle dots, the numeral sign, and
+// the mixed digits context-free, and the geresh and
+// joiner punycode spellings decode canonically even
+// where the typed spellings are refused, so the typed
+// label is judged here and the punycode spelling on
+// its decoded name.
 private fun hasValidContextJ(codePoints: List<Int>): Boolean {
     val japaneseScripts =
         setOf(
@@ -393,24 +399,33 @@ private fun hasValidContextJ(codePoints: List<Int>): Boolean {
         )
     val hasJapanese = codePoints.any { scriptOf(it) in japaneseScripts }
     if (mixesArabicDigits(codePoints)) return false
-    return codePoints.withIndex().all { (index, codePoint) ->
-        when (codePoint) {
-            0x00B7 ->
-                codePoints.getOrNull(index - 1)?.let { it == 'l'.code || it == 'L'.code } == true &&
-                    codePoints.getOrNull(index + 1)?.let { it == 'l'.code || it == 'L'.code } == true
-            0x30FB -> hasJapanese
-            0x0375 ->
-                codePoints.getOrNull(index + 1)?.let {
-                    scriptOf(it) == Character.UnicodeScript.GREEK
-                } == true
-            0x05F3, 0x05F4 ->
-                codePoints.getOrNull(index - 1)?.let {
-                    scriptOf(it) == Character.UnicodeScript.HEBREW
-                } == true
-            else -> true
-        }
-    }
+    return codePoints.indices.all { isValidContextJAt(codePoints, it, hasJapanese) }
 }
+
+// One code point's CONTEXTJ context, judged at its
+// position in the label; anything not named above is
+// a name character wherever it sits.
+private fun isValidContextJAt(
+    codePoints: List<Int>,
+    index: Int,
+    hasJapanese: Boolean,
+): Boolean =
+    when (codePoints[index]) {
+        0x00B7 ->
+            codePoints.getOrNull(index - 1)?.let { it == 'l'.code || it == 'L'.code } == true &&
+                codePoints.getOrNull(index + 1)?.let { it == 'l'.code || it == 'L'.code } == true
+        0x30FB -> hasJapanese
+        0x0375 ->
+            codePoints.getOrNull(index + 1)?.let {
+                scriptOf(it) == Character.UnicodeScript.GREEK
+            } == true
+        0x05F3, 0x05F4 ->
+            codePoints.getOrNull(index - 1)?.let {
+                scriptOf(it) == Character.UnicodeScript.HEBREW
+            } == true
+        0x200C, 0x200D -> hasValidJoinerContext(codePoints, index)
+        else -> true
+    }
 
 // Arabic-Indic digits U+0660..U+0669 and Extended
 // Arabic-Indic digits U+06F0..U+06F9 are two spellings
@@ -419,6 +434,45 @@ private fun hasValidContextJ(codePoints: List<Int>): Boolean {
 private fun mixesArabicDigits(codePoints: List<Int>): Boolean =
     codePoints.any { it in 0x0660..0x0669 } &&
         codePoints.any { it in 0x06F0..0x06F9 }
+
+// A joiner in context (RFC 5892 Appendix A.1/A.2):
+// ZWJ U+200D only directly after a virama (canonical
+// combining class 9), ZWNJ U+200C after a virama or
+// between two Arabic-script letters, where it keeps
+// the letters from joining (the Persian use). The
+// typed spellings already refuse — the platform
+// conversion drops both joiners — so this judgement
+// is what catches their punycode spellings, while an
+// in-context name stays nameable in punycode.
+private fun hasValidJoinerContext(
+    codePoints: List<Int>,
+    index: Int,
+): Boolean {
+    val before = codePoints.getOrNull(index - 1) ?: return false
+    if (before in VIRAMA_CODE_POINTS) return true
+    if (codePoints[index] != 0x200C) return false
+    val after = codePoints.getOrNull(index + 1) ?: return false
+    return scriptOf(before) == Character.UnicodeScript.ARABIC &&
+        scriptOf(after) == Character.UnicodeScript.ARABIC
+}
+
+// Every code point with canonical combining class 9
+// (the viramas and their kin), which is the context
+// RFC 5892 names for the joiners. The platform
+// exposes no combining-class lookup this pure file
+// can call, so the set is named outright.
+private val VIRAMA_CODE_POINTS =
+    setOf(
+        0x094D, 0x09CD, 0x0A4D, 0x0ACD, 0x0B4D, 0x0BCD, 0x0C4D, 0x0CCD,
+        0x0D3B, 0x0D3C, 0x0D4D, 0x0DCA, 0x0E3A, 0x0EBA, 0x0F84, 0x1039,
+        0x103A, 0x1714, 0x1715, 0x1734, 0x17D2, 0x1A60, 0x1B44, 0x1BAA,
+        0x1BAB, 0x1BF2, 0x1BF3, 0x2D7F, 0xA806, 0xA82C, 0xA8C4, 0xA953,
+        0xA9C0, 0xAAF6, 0xABED, 0x10A3F, 0x11046, 0x11070, 0x1107F, 0x110B9,
+        0x11133, 0x11134, 0x111C0, 0x11235, 0x112EA, 0x1134D, 0x11442, 0x114C2,
+        0x115BF, 0x1163F, 0x116B6, 0x1172B, 0x11839, 0x1193D, 0x1193E, 0x119E0,
+        0x11A34, 0x11A47, 0x11A99, 0x11C3F, 0x11D44, 0x11D45, 0x11D97, 0x11F41,
+        0x11F42,
+    )
 
 // A lone surrogate is not a character in any script;
 // naming it UNKNOWN keeps the judgement total on a

@@ -660,6 +660,32 @@ class McpConfigTest {
             "https://xn--a-jyc.example",
             McpConfig.normalizeServerUrl("https://a\u06F1.example"),
         )
+        // The joiners are CONTEXTJ too: ZWJ U+200D only
+        // after a virama, ZWNJ U+200C only after a virama
+        // or between Arabic-script letters. The typed
+        // spellings already refuse (the platform
+        // conversion drops both), but their punycode
+        // spellings decode canonically, so an
+        // out-of-context joiner saved and only failed at
+        // connect. In-context names keep working in
+        // punycode, the only spelling that can name them.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-m1t.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-j1t.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a-ugn.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--b-ooc119q.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a-poc019q.example"))
+        assertEquals(
+            "https://xn--11ba1o090g.example",
+            McpConfig.normalizeServerUrl("https://xn--11ba1o090g.example"),
+        )
+        assertEquals(
+            "https://xn--11ba1ow90g.example",
+            McpConfig.normalizeServerUrl("https://xn--11ba1ow90g.example"),
+        )
+        assertEquals(
+            "https://xn--mgbn2ecje63gr19l.example",
+            McpConfig.normalizeServerUrl("https://xn--mgbn2ecje63gr19l.example"),
+        )
     }
 
     @Test
