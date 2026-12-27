@@ -1248,6 +1248,77 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testRefusedHostCharacterAndLeadingMarkIsSearchNotBrokenUrl() {
+        // The rest of the characters the loader's name
+        // conversion refuses outright — an unassigned code
+        // point, a noncharacter, the replacement character,
+        // an interlinear annotation anchor, a tag character
+        // — and a combining mark with nothing before it in
+        // its label: unloadable typed or percent-encoded
+        // alike, so they search instead of failing at load.
+        assertEquals(
+            "https://duckduckgo.com/?q=example%CD%B8.com",
+            BrowserUrl.normalize("example\u0378.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample%EF%BF%BD.com%2F",
+            BrowserUrl.normalize("https://example\uFFFD.com/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fexample%EF%B7%90.com",
+            BrowserUrl.normalize("//example\uFDD0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%F3%A0%80%A0.com",
+            BrowserUrl.normalize("example\uDB40\uDC20.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%EF%BF%B9.com",
+            BrowserUrl.normalize("example\uFFF9.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%25CD%25B8.com",
+            BrowserUrl.normalize("example%CD%B8.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fexample%EF%BF%BD.com",
+            BrowserUrl.normalize("//example%EF%BF%BD.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%CC%81example.com",
+            BrowserUrl.normalize("\u0301example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.%CC%81com",
+            BrowserUrl.normalize("example.\u0301com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample%252E%25CC%2581com%2F",
+            BrowserUrl.normalize("https://example%2E%CC%81com/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%E3%80%82%CC%81com",
+            BrowserUrl.normalize("example\u3002\u0301com"),
+        )
+        // What the loader does resolve stays an address: a
+        // format character it drops (word joiner), a mark
+        // with a letter before it in its label, and the
+        // refused characters as path content.
+        assertEquals(
+            "https://word\u2060joiner.de",
+            BrowserUrl.normalize("word\u2060joiner.de"),
+        )
+        assertEquals(
+            "https://xn--1ca.example.com",
+            BrowserUrl.normalize("a\u0301.example.com"),
+        )
+        assertEquals(
+            "https://example.com/%EF%BF%BD",
+            BrowserUrl.normalize("example.com/\uFFFD"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

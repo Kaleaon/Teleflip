@@ -413,6 +413,7 @@ private fun hasUnloadableHost(host: String): Boolean {
     }
     if (host.any { it in "<>[]^|" }) return true
     if (host.codePoints().anyMatch { isUnloadableHostCodePoint(it) }) return true
+    if (hasLeadingMarkLabel(host)) return true
     return hasUnloadablePercentEncoding(host)
 }
 
@@ -422,19 +423,25 @@ private fun hasUnloadableHost(host: String): Boolean {
  * miss), a space/line/paragraph separator (no-break and
  * ideographic spaces included — a separator is not part
  * of a name, however space-like it looks), a private-use
- * character, or a bidi control. A character the loader
- * drops or deviation-maps instead (soft hyphen, ZWJ,
- * BOM — [UNCONVERTIBLE_HOST_CHARS]) is not in it: that
- * name still resolves, left as typed.
+ * character, a bidi control, an unassigned code point
+ * (noncharacters included — no name is registered under
+ * one), a lone surrogate, or one of the refused specials
+ * below. A character the loader drops or deviation-maps
+ * instead (soft hyphen, ZWJ, BOM —
+ * [UNCONVERTIBLE_HOST_CHARS]) is not in it: that name
+ * still resolves, left as typed.
  */
 private fun isUnloadableHostCodePoint(codePoint: Int): Boolean {
     if (codePoint in BIDI_CONTROL_CODE_POINTS) return true
+    if (codePoint in REFUSED_SPECIAL_CODE_POINTS) return true
     return when (Character.getType(codePoint)) {
         Character.CONTROL.toInt(),
         Character.SPACE_SEPARATOR.toInt(),
         Character.LINE_SEPARATOR.toInt(),
         Character.PARAGRAPH_SEPARATOR.toInt(),
         Character.PRIVATE_USE.toInt(),
+        Character.UNASSIGNED.toInt(),
+        Character.SURROGATE.toInt(),
         -> true
         else -> false
     }
@@ -443,6 +450,43 @@ private fun isUnloadableHostCodePoint(codePoint: Int): Boolean {
 /** Bidi marks, embeddings, overrides and isolates. */
 private val BIDI_CONTROL_CODE_POINTS: Set<Int> =
     setOf(0x061C, 0x200E, 0x200F) + (0x202A..0x202E) + (0x2066..0x2069)
+
+/**
+ * Assigned code points no name may carry all the same:
+ * the object and replacement characters, the interlinear
+ * annotation anchors, and the tag characters.
+ */
+private val REFUSED_SPECIAL_CODE_POINTS: Set<Int> =
+    setOf(0xFFFC, 0xFFFD, 0xE0001) + (0xFFF9..0xFFFB) + (0xE0020..0xE007F)
+
+/**
+ * Whether some label starts with a combining mark: a mark
+ * with nothing before it in its label is refused, however
+ * the label is spelled (typed, after an ideographic
+ * separator, or decoded from percent-encoding). A dropped
+ * character before the mark does not count as something
+ * before it — the loader drops it and still refuses. A
+ * mark after a letter in its label is a name as usual.
+ */
+private fun hasLeadingMarkLabel(host: String): Boolean =
+    host.split(*LABEL_SEPARATORS.toCharArray()).any { label ->
+        val rest = label.dropWhile { it in DROPPED_HOST_CHARS }
+        if (rest.isEmpty()) return@any false
+        Character.getType(Character.codePointAt(rest, 0)) in MARK_TYPES
+    }
+
+private val MARK_TYPES: Set<Int> =
+    setOf(
+        Character.NON_SPACING_MARK.toInt(),
+        Character.COMBINING_SPACING_MARK.toInt(),
+        Character.ENCLOSING_MARK.toInt(),
+    )
+
+/** Characters the loader drops from a name outright. */
+private val DROPPED_HOST_CHARS: Set<Char> =
+    setOf(
+        '\u00AD', '\u1806', '\u200B', '\u2060', '\uFEFF', '\u034F',
+    ) + ('\u180B'..'\u180D') + ('\uFE00'..'\uFE0F')
 
 /**
  * Percent-encoding in a host that leaves the loader
@@ -482,7 +526,8 @@ private fun hasUnloadablePercentEncoding(host: String): Boolean {
             return true
         }
     return decoded.any { it in FORBIDDEN_DOMAIN_CHARS } ||
-        decoded.codePoints().anyMatch { isUnloadableHostCodePoint(it) }
+        decoded.codePoints().anyMatch { isUnloadableHostCodePoint(it) } ||
+        hasLeadingMarkLabel(decoded)
 }
 
 /** Characters a domain may not carry, decoded or typed. */
