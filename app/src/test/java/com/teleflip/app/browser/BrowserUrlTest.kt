@@ -146,6 +146,34 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testSchemeTypedWithoutProperSlashesIsRepaired() {
+        assertEquals("https://example.com", BrowserUrl.normalize("https:example.com"))
+        assertEquals(
+            "http://example.com/Page",
+            BrowserUrl.normalize("http:/example.com/Page"),
+        )
+        assertEquals("https://example.com", BrowserUrl.normalize("https:///example.com"))
+        assertEquals("https://example.com", BrowserUrl.normalize("https:////example.com"))
+        assertEquals(
+            "https://example.com/Path",
+            BrowserUrl.normalize("HTTPS:EXAMPLE.COM/Path"),
+        )
+        assertEquals("http://localhost:8000", BrowserUrl.normalize("http:localhost:8000"))
+        assertEquals("https://[::1]:8000", BrowserUrl.normalize("https:[::1]:8000"))
+        assertEquals(
+            "https://example.com/path",
+            BrowserUrl.normalize("https:\\\\example.com/path"),
+        )
+        // An explicit scheme is intent even for a dotless intranet host.
+        assertEquals("https://myserver", BrowserUrl.normalize("https:myserver"))
+        // No host after the scheme: still a search, not a broken load.
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A",
+            BrowserUrl.normalize("https:"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

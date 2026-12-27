@@ -8,6 +8,10 @@ import java.net.URLEncoder
  * - `example.com` -> `https://example.com`
  * - `https://example.com` / `http://example.com` -> unchanged
  * - `//example.com` -> `https://example.com`
+ * - a scheme typed without its proper slashes (`https:example.com`,
+ *   `https:/example.com`, `https:///example.com`, backslash forms)
+ *   is repaired to `https://example.com` — on a keypad the slashes
+ *   are the easy part to fumble, and the scheme already says intent
  * - `localhost:8000`, `[::1]:8000`, `myserver:8080` -> a URL, not a
  *   search: a host with a port is an address even without a dot in
  *   it, and loopback spellings get http (a local dev server rarely
@@ -25,6 +29,7 @@ object BrowserUrl {
     private val hostPort = Regex("""^([A-Za-z0-9-]+):([0-9]{1,5})([/?#].*)?$""")
     private val ipv6Literal = Regex("""^\[([0-9A-Fa-f:.]+)](?::([0-9]{1,5}))?([/?#].*)?$""")
     private val localhost = Regex("""^localhost([/?#].*)?$""", RegexOption.IGNORE_CASE)
+    private val schemeSlashes = Regex("""^(https?):[/\\]*(.*)$""", RegexOption.IGNORE_CASE)
 
     fun normalize(
         raw: String,
@@ -34,6 +39,7 @@ object BrowserUrl {
         if (trimmed.isEmpty()) return null
         val text = joinPastedWrapping(trimmed)
         if (text.contains(' ')) return search(text, engine)
+        repairSchemeSlashes(text)?.let { return canonicalSchemeAndHost(it) }
         if (text.contains("://")) return canonicalSchemeAndHost(text)
         if (text.startsWith("//")) {
             val inner = text.drop(2)
@@ -47,6 +53,19 @@ object BrowserUrl {
         if (!text.contains('.')) return search(text, engine)
         val scheme = if (isLoopbackIpv4(text)) "http" else "https"
         return canonicalSchemeAndHost("$scheme://$text")
+    }
+
+    /**
+     * `https:example.com` with the slashes missing, single, tripled
+     * or backslashed, rebuilt with the proper pair. Only http/https
+     * (the schemes the browser loads) and only when a host follows:
+     * a bare `https:` has nothing to load and stays a search.
+     */
+    private fun repairSchemeSlashes(text: String): String? {
+        val match = schemeSlashes.matchEntire(text) ?: return null
+        val rest = match.groupValues[2]
+        if (rest.isEmpty() || !(rest[0].isLetterOrDigit() || rest[0] == '[')) return null
+        return "${match.groupValues[1]}://$rest"
     }
 
     /**
