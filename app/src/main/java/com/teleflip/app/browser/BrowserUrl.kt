@@ -74,8 +74,10 @@ import java.text.Normalizer
  *   an encoded forbidden character, a stray `%`, or bytes that
  *   are not UTF-8 are an authority the loader cannot parse and
  *   search, while an encoded character outside the forbidden
- *   set (an emoji label, a quote) is a name it resolves and
- *   stays as typed
+ *   set — punctuation it keeps typed (`example.com%22` is
+ *   `example.com"`), a symbol or emoji label — is part of the
+ *   name it resolves and is stored as that typed name (its
+ *   A-label included), never as the encoding
  * - credentials typed bare or scheme-relative (`user@localhost`,
  *   `user:pass@myserver:8080`) are judged by the host after the
  *   last `@` in the authority, exactly as that host typed alone
@@ -625,10 +627,13 @@ private val UNCONVERTIBLE_HOST_CHARS: Set<Char> =
  * A percent-encoded host as the name it decodes to, or null
  * when it stays as typed: no encoding, a stray `%`, bytes that
  * are not strict UTF-8, or a decoded character that is not
- * part of a plain host name (letters, marks, numbers, `-`, `_`,
+ * part of a host name the loader resolves (letters, marks,
+ * numbers, punctuation and symbols outside the forbidden set,
  * label separators, and the unconvertible set above, whose
  * typed form is the stored form). An encoded forbidden
- * character (`%2f`, `%40`) must never decode into syntax.
+ * character (`%2f`, `%40`, `%23`, `%7c`) must never decode
+ * into syntax, however its category might invite it, and a
+ * decoded private-use or space character is no name either.
  */
 private fun decodePercentEncodedHost(host: String): String? {
     if ('%' !in host) return null
@@ -656,21 +661,38 @@ private fun decodePercentEncodedHost(host: String): String? {
         } catch (e: java.nio.charset.CharacterCodingException) {
             return null
         }
-    return decoded.takeIf { it.isNotEmpty() && it.all { c -> isHostNameChar(c) } }
+    return decoded.takeIf {
+        it.isNotEmpty() && it.codePoints().allMatch { cp -> isHostNameCodePoint(cp) }
+    }
 }
 
-private fun isHostNameChar(c: Char): Boolean =
-    c in "-_" || c in LABEL_SEPARATORS || c in UNCONVERTIBLE_HOST_CHARS ||
-        when (Character.getType(c)) {
-            Character.UPPERCASE_LETTER.toInt(), Character.LOWERCASE_LETTER.toInt(),
-            Character.TITLECASE_LETTER.toInt(), Character.MODIFIER_LETTER.toInt(),
-            Character.OTHER_LETTER.toInt(), Character.NON_SPACING_MARK.toInt(),
-            Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt(),
-            Character.DECIMAL_DIGIT_NUMBER.toInt(), Character.LETTER_NUMBER.toInt(),
-            Character.OTHER_NUMBER.toInt(),
-            -> true
-            else -> false
-        }
+private fun isHostNameCodePoint(codePoint: Int): Boolean {
+    // Judged per code point, not per Char: an emoji label is
+    // one symbol, not two surrogate halves.
+    if (codePoint < 0x20 || codePoint == 0x7F) return false
+    if (codePoint <= 0xFFFF) {
+        val c = codePoint.toChar()
+        if (c in FORBIDDEN_DOMAIN_CHARS) return false
+        if (c in "-_" || c in LABEL_SEPARATORS || c in UNCONVERTIBLE_HOST_CHARS) return true
+    }
+    return when (Character.getType(codePoint)) {
+        Character.UPPERCASE_LETTER.toInt(), Character.LOWERCASE_LETTER.toInt(),
+        Character.TITLECASE_LETTER.toInt(), Character.MODIFIER_LETTER.toInt(),
+        Character.OTHER_LETTER.toInt(), Character.NON_SPACING_MARK.toInt(),
+        Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt(),
+        Character.DECIMAL_DIGIT_NUMBER.toInt(), Character.LETTER_NUMBER.toInt(),
+        Character.OTHER_NUMBER.toInt(),
+        Character.DASH_PUNCTUATION.toInt(), Character.START_PUNCTUATION.toInt(),
+        Character.END_PUNCTUATION.toInt(), Character.CONNECTOR_PUNCTUATION.toInt(),
+        Character.OTHER_PUNCTUATION.toInt(),
+        Character.INITIAL_QUOTE_PUNCTUATION.toInt(),
+        Character.FINAL_QUOTE_PUNCTUATION.toInt(),
+        Character.MATH_SYMBOL.toInt(), Character.CURRENCY_SYMBOL.toInt(),
+        Character.MODIFIER_SYMBOL.toInt(), Character.OTHER_SYMBOL.toInt(),
+        -> true
+        else -> false
+    }
+}
 
 /**
  * A numeric IPv4 host as the dotted quad the loader resolves it

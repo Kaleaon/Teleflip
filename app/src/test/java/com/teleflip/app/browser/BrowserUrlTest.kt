@@ -593,7 +593,8 @@ class BrowserUrlTest {
         // authority the loader cannot parse at all, so they
         // search (see the forbidden-host test below), never
         // decode into syntax. An emoji label is a real name
-        // the loader resolves, so it stays as typed.
+        // the loader resolves, stored as the typed label (see
+        // the encoded-loadable-host test below).
         assertEquals(
             "https://duckduckgo.com/?q=https%3A%2F%2Fexample%252fcom",
             BrowserUrl.normalize("https://example%2fcom"),
@@ -603,7 +604,7 @@ class BrowserUrlTest {
             BrowserUrl.normalize("https://example%40com"),
         )
         assertEquals(
-            "https://%f0%9f%a6%9d.de",
+            "https://🦝.de",
             BrowserUrl.normalize("https://%F0%9F%A6%9D.de"),
         )
         assertEquals(
@@ -1109,7 +1110,7 @@ class BrowserUrlTest {
         assertEquals("https://example-.com", BrowserUrl.normalize("example-.com"))
         assertEquals("https://example..com", BrowserUrl.normalize("example..com"))
         assertEquals("https://.example.com", BrowserUrl.normalize(".example.com"))
-        assertEquals("https://example.com%22", BrowserUrl.normalize("example.com%22"))
+        assertEquals("https://example.com\"", BrowserUrl.normalize("example.com%22"))
         assertEquals(
             "https://user%40name@example.com/",
             BrowserUrl.normalize("https://user%40name@example.com/"),
@@ -1121,6 +1122,65 @@ class BrowserUrlTest {
         assertEquals(
             "https://[2001:db8::1]",
             BrowserUrl.normalize("https://[2001:DB8::1]"),
+        )
+    }
+
+    @Test
+    fun testEncodedLoadableHostCharacterIsTheTypedHost() {
+        // The loader percent-decodes the host before resolving
+        // it, and a decoded character outside the forbidden
+        // set is part of the name: punctuation it keeps typed
+        // (`"`, `~`, the sub-delimiters, backtick/braces), a
+        // symbol label it resolves under punycode, and an
+        // emoji label are the same page in encoded and typed
+        // spelling, so the stored form is the typed one (its
+        // A-label included), not the encoding.
+        assertEquals("https://example.com\"", BrowserUrl.normalize("example.com%22"))
+        assertEquals(
+            "https://example~.com",
+            BrowserUrl.normalize("https://example%7e.com"),
+        )
+        assertEquals(
+            "https://example~.com",
+            BrowserUrl.normalize("//example%7E.com"),
+        )
+        assertEquals(
+            "https://example!\$&'()*+,;=.com",
+            BrowserUrl.normalize("example%21%24%26%27%28%29%2a%2b%2c%3b%3d.com"),
+        )
+        assertEquals(
+            "https://example`{}.com",
+            BrowserUrl.normalize("example%60%7b%7d.com"),
+        )
+        assertEquals(
+            "https://xn--n3h.de",
+            BrowserUrl.normalize("%E2%98%83.de"),
+        )
+        assertEquals("https://xn--n3h.de", BrowserUrl.normalize("\u2603.de"))
+        assertEquals(
+            "https://xn--example-1ma.com",
+            BrowserUrl.normalize("example%C2%B7.com"),
+        )
+        assertEquals(
+            "https://🦝.de",
+            BrowserUrl.normalize("%F0%9F%A6%9D.de"),
+        )
+        // A decoded forbidden character still never decodes
+        // into syntax, however the category broadening above
+        // might invite it: it searches, as slice 843 pinned.
+        assertEquals(
+            "https://duckduckgo.com/?q=example%2523.com",
+            BrowserUrl.normalize("example%23.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%257c.com",
+            BrowserUrl.normalize("example%7c.com"),
+        )
+        // A decoded character that is not part of a name the
+        // loader resolves (private use) stays as typed.
+        assertEquals(
+            "https://example%ee%80%80.com",
+            BrowserUrl.normalize("https://example%EE%80%80.com"),
         )
     }
 
