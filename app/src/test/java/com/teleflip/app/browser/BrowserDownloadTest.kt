@@ -254,6 +254,52 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testStrayPercentDoesNotBlockDecoding() {
+        // A percent that is not an escape is a literal percent,
+        // not a reason to leave the whole name encoded: the
+        // valid escapes around it still decode.
+        assertEquals(
+            "réport%zz.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/r%C3%A9port%zz.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "100% done file.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/100%25%20done%20file.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "100%_done file.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/100%_done%20file.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        // The same holds in the RFC 5987 form, and a plus beside
+        // the stray percent stays a plus.
+        assertEquals(
+            "réport+%2.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''r%C3%A9port+%2.pdf",
+                "application/pdf",
+            ),
+        )
+        // A trailing lone percent is literal, as before.
+        assertEquals(
+            "100%.pdf",
+            BrowserDownload.filenameFor("https://example.com/100%.pdf", null, "application/pdf"),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",

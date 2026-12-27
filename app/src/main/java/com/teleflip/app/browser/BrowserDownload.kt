@@ -57,7 +57,9 @@ object BrowserDownload {
      * charset it names (a blank extended name falls back to the
      * plain one beside it), an escaped quote in a quoted name is
      * content, and a `+` — in the header or the URL path — is a
-     * plus, never a space. A URL with no path segment (a download
+     * plus, never a space; a stray `%` that is not an escape is
+     * a literal percent and does not block the escapes around
+     * it from decoding. A URL with no path segment (a download
      * served from the site root) is named by the MIME fallback,
      * never after its host. Illegal characters are replaced and
      * the finished name is capped — extension inside the cap,
@@ -387,8 +389,12 @@ internal object ContentDispositionFilename {
         try {
             // Percent-decoding only: a plus in a path segment or an
             // RFC 5987 value is a plus, never the space URLDecoder
-            // makes of it in form data.
-            URLDecoder.decode(value.replace("+", "%2B"), charset)
+            // makes of it in form data. A percent that is not an
+            // escape is a literal percent, escaped first so it
+            // cannot make URLDecoder refuse the whole name and
+            // leave every valid escape around it encoded.
+            val literalPercents = value.replace(Regex("%(?![0-9A-Fa-f]{2})"), "%25")
+            URLDecoder.decode(literalPercents.replace("+", "%2B"), charset)
         } catch (_: IllegalArgumentException) {
             value
         } catch (_: java.io.UnsupportedEncodingException) {
