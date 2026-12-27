@@ -103,6 +103,11 @@ data class McpConfig(
          *   registrar takes and strict resolvers refuse;
          *   the unicode and punycode spellings of a name
          *   carrying the pair are judged the same way
+         * - a Hangul filler (U+115F, U+1160) in a label →
+         *   null: those placeholders for a missing jamo are
+         *   IDNA2008-disallowed, but the platform conversion
+         *   punycodes them and the punycode spelling decodes
+         *   canonically, so both spellings are judged
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -257,7 +262,10 @@ data class McpConfig(
 // (NFKC) differs from its canonical form (NFC) carries
 // such a character; the ideographic full stop maps to
 // a label dot without either form showing it, so it is
-// named beside them. Canonical equivalence is not
+// named beside them. The Hangul fillers U+115F..U+1160
+// are named there too: IDNA2008-disallowed, yet IDN
+// punycodes them into a name no registrar takes.
+// Canonical equivalence is not
 // compatibility: a decomposed accent still converts.
 // Converting any of those would point the client
 // (bearer token included) at a host other than the
@@ -285,7 +293,7 @@ private fun withAsciiHost(url: String): String? {
     val labels = host.split('.')
     if (labels.any { it.startsWith("-") || it.endsWith("-") }) return null
     if (labels.any { it.isNotEmpty() && isCombiningMark(it.codePointAt(0)) }) return null
-    if (host.any { it in "ßς\u00AD\u034F\u1806\u180B\u180C\u180D\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
+    if (host.any { it in "ßς\u00AD\u034F\u115F\u1160\u1806\u180B\u180C\u180D\u200B\u200C\u200D\u2060\uFEFF\u3002" }) return null
     if (host.any { it in '\uFE00'..'\uFE0F' }) return null
     if (Normalizer.normalize(host, Normalizer.Form.NFKC) !=
         Normalizer.normalize(host, Normalizer.Form.NFC)
@@ -471,8 +479,12 @@ private fun isValidPunycodeLabel(label: String): Boolean {
     val decoded = decodePunycode(label.drop(4)) ?: return false
     if (decoded.none { it >= PUNYCODE_INITIAL_N }) return false
     // C1 controls and the no-break space are not name
-    // characters in any IDNA profile.
-    if (decoded.any { it in 0x80..0xA0 }) return false
+    // characters in any IDNA profile, and neither are
+    // the Hangul fillers U+115F..U+1160 (IDNA2008-
+    // disallowed placeholders for a missing jamo); the
+    // unicode spelling is refused before conversion, so
+    // only judging the decoded name catches this one.
+    if (decoded.any { it in 0x80..0xA0 || it in 0x115F..0x1160 }) return false
     // Nor is a name a registrar would refuse in unicode:
     // a hyphen at either edge, or a combining mark with
     // no base character before it. The encoding is

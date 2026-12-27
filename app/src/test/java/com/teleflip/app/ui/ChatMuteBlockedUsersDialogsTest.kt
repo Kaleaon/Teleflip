@@ -179,7 +179,7 @@ class ChatMuteBlockedUsersDialogsTest {
     }
 
     @Test
-    fun testScopeExceptionsMenu_emptyShowsToastAndReturnsToScopeDetail() {
+    fun testScopeExceptionsMenu_emptyShowsInPlaceEmptyRowAndBackReturnsToScopeDetail() {
         `when`(mockTelegramManager.getChatNotificationSettingsExceptions(anyKotlin(), anyBoolean(), anyKotlin())).thenAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
             val cb = invocation.getArgument<(List<NotificationExceptionChat>, String?) -> Unit>(2)
@@ -192,12 +192,23 @@ class ChatMuteBlockedUsersDialogsTest {
         clickOption(ShadowDialog.getLatestDialog() as OptionsMenuDialog, 0) // Private Chats
         clickOption(ShadowDialog.getLatestDialog() as OptionsMenuDialog, 6) // Exceptions
 
-        assertTrue(notifications.any { it.first == "No notification exceptions for Private Chats" && !it.second })
-        val currentDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-        assertNotNull(currentDialog)
+        val emptyDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(emptyDialog)
+        assertEquals(
+            "Exceptions: Private Chats (0)",
+            emptyDialog!!.findViewById<TextView>(R.id.tv_menu_title).text.toString(),
+        )
+        val labels = readOptionTexts(emptyDialog)
+        assertEquals(listOf("✓ No notification exceptions for Private Chats"), labels)
+
+        // Pressing Back returns to Scope Detail menu
+        emptyDialog.onBackPressed()
+        ShadowLooper.idleMainLooper()
+        val returnedDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(returnedDialog)
         assertEquals(
             "Notifications: Private Chats",
-            currentDialog!!.findViewById<TextView>(R.id.tv_menu_title).text.toString(),
+            returnedDialog!!.findViewById<TextView>(R.id.tv_menu_title).text.toString(),
         )
     }
 

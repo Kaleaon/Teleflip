@@ -273,40 +273,59 @@ class ChatMuteBlockedUsersDialogs(
     }
 
     private fun showScopeExceptionsMenu(entry: NotificationScopeEntry) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        telegramManager.getChatNotificationSettingsExceptions(entry.toTdScope()) { exceptions, err ->
-            if (activity.isFinishing || activity.isDestroyed) return@getChatNotificationSettingsExceptions
-            if (err != null) {
-                notify(UserErrorFormatter.formatCallbackError(err, "Failed to load notification exceptions"), true)
-                showScopeDetailMenu(entry)
-                return@getChatNotificationSettingsExceptions
-            }
-            if (exceptions.isEmpty()) {
-                notify("No notification exceptions for ${entry.label}", false)
-                showScopeDetailMenu(entry)
-                return@getChatNotificationSettingsExceptions
-            }
-            val options =
-                exceptions.mapIndexed { index, exception ->
-                    val status = formatExceptionStatus(exception)
-                    MenuOption(index + 1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_option, exception.title, status)) {
-                        showChatMuteDialog(
-                            chatId = exception.chatId,
-                            isCurrentlyMuted = exception.isMuted,
-                            chatTitle = exception.title,
-                        ) {
-                            if (!activity.isFinishing && !activity.isDestroyed) {
-                                showScopeExceptionsMenu(entry)
-                            }
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "Exceptions: ${entry.label}",
+                    loadingLabel = "⏳ Loading exceptions...",
+                    loadingSubtitle = "Fetching notification exceptions...",
+                    onCancel = { showScopeDetailMenu(entry) },
+                ),
+        ) { complete ->
+            telegramManager.getChatNotificationSettingsExceptions(entry.toTdScope()) { exceptions, err ->
+                val result =
+                    when {
+                        err != null ->
+                            AsyncMenuResult.Error(
+                                UserErrorFormatter.formatCallbackError(
+                                    err,
+                                    "Failed to load notification exceptions",
+                                ),
+                            )
+                        exceptions.isEmpty() ->
+                            AsyncMenuResult.Empty(
+                                message = "✓ No notification exceptions for ${entry.label}",
+                                title = "Exceptions: ${entry.label} (0)",
+                            )
+                        else -> {
+                            val options =
+                                exceptions.mapIndexed { index, exception ->
+                                    val status = formatExceptionStatus(exception)
+                                    MenuOption(
+                                        index + 1,
+                                        UiText.resource(
+                                            R.string.menu_chat_mute_blocked_users_dialogs_option,
+                                            exception.title,
+                                            status,
+                                        ),
+                                    ) {
+                                        showChatMuteDialog(
+                                            chatId = exception.chatId,
+                                            isCurrentlyMuted = exception.isMuted,
+                                            chatTitle = exception.title,
+                                        ) {
+                                            if (!activity.isFinishing && !activity.isDestroyed) {
+                                                showScopeExceptionsMenu(entry)
+                                            }
+                                        }
+                                    }
+                                }
+                            AsyncMenuResult.Loaded(options, title = "Exceptions: ${entry.label} (${exceptions.size})")
                         }
                     }
-                }
-            OptionsMenuDialog(
-                context = activity,
-                title = "Exceptions: ${entry.label} (${exceptions.size})",
-                options = options,
-                onCancel = { showScopeDetailMenu(entry) },
-            ).show()
+                complete(result)
+            }
         }
     }
 
@@ -382,24 +401,40 @@ class ChatMuteBlockedUsersDialogs(
 
     fun showBlockedUsersDialog() {
         commitInputEngines()
-        telegramManager.loadBlockedUsers { blockedList ->
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_block_user_from_contacts)) {
-                    showBlockUserSelectionDialog()
-                },
-            )
-            blockedList.forEachIndexed { index, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { "User ${contact.userId}" }
-                val handle = if (contact.username.isNotBlank()) " (@${contact.username})" else ""
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "🚫 Blocked Users",
+                    loadingLabel = "⏳ Loading blocked users...",
+                    loadingSubtitle = "Fetching blocked users from Telegram...",
+                ),
+        ) { complete ->
+            telegramManager.loadBlockedUsers { blockedList ->
+                val options = mutableListOf<MenuOption>()
                 options.add(
-                    MenuOption(index + 2, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_unblock, name, handle)) {
-                        confirmUnblockUser(contact.userId, name)
+                    MenuOption(1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_block_user_from_contacts)) {
+                        showBlockUserSelectionDialog()
                     },
                 )
+                if (blockedList.isEmpty()) {
+                    options.add(AsyncOptionsMenuController.nonInteractiveRow(2, "✓ No blocked users"))
+                } else {
+                    blockedList.forEachIndexed { index, contact ->
+                        val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { "User ${contact.userId}" }
+                        val handle = if (contact.username.isNotBlank()) " (@${contact.username})" else ""
+                        options.add(
+                            MenuOption(
+                                index + 2,
+                                UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_unblock, name, handle),
+                            ) {
+                                confirmUnblockUser(contact.userId, name)
+                            },
+                        )
+                    }
+                }
+                complete(AsyncMenuResult.Loaded(options, title = "🚫 Blocked Users (${blockedList.size})"))
             }
-            val title = "🚫 Blocked Users (${blockedList.size})"
-            OptionsMenuDialog(activity, title, options).show()
         }
     }
 
@@ -430,20 +465,28 @@ class ChatMuteBlockedUsersDialogs(
 
     private fun showBlockUserSelectionDialog() {
         commitInputEngines()
-        telegramManager.loadContacts { contacts ->
-            val options = mutableListOf<MenuOption>()
-            contacts.forEachIndexed { idx, contact ->
-                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
-                options.add(
-                    MenuOption(idx + 1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_block, name)) {
-                        confirmBlockUser(contact.userId, name)
-                    },
-                )
-            }
-            if (options.isEmpty()) {
-                notify("No contacts found to block", false)
-            } else {
-                OptionsMenuDialog(activity, "Select Contact to Block", options).show()
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "Select Contact to Block",
+                    loadingLabel = "⏳ Loading contacts...",
+                    loadingSubtitle = "Fetching contacts from Telegram...",
+                ),
+        ) { complete ->
+            telegramManager.loadContacts { contacts ->
+                if (contacts.isEmpty()) {
+                    complete(AsyncMenuResult.Empty("✓ No contacts found to block"))
+                    return@loadContacts
+                }
+                val options =
+                    contacts.mapIndexed { idx, contact ->
+                        val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
+                        MenuOption(idx + 1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_block, name)) {
+                            confirmBlockUser(contact.userId, name)
+                        }
+                    }
+                complete(AsyncMenuResult.Loaded(options))
             }
         }
     }

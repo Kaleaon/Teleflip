@@ -508,7 +508,7 @@ class SendOptionsDialogs(
             }
         val caption = host.draftText().trim()
         val loadingOption = MenuOption(2, UiText.resource(R.string.menu_send_options_dialogs_loading_recent_videos)) {}
-        val dialog = OptionsMenuDialog(activity, "Send Video or GIF", listOf(browseOption, loadingOption))
+        val dialog = OptionsMenuDialog(activity, "Send Video", listOf(browseOption, loadingOption))
         var scanJob: Job? = null
         dialog.setOnDismissListener { scanJob?.cancel() }
         dialog.show()

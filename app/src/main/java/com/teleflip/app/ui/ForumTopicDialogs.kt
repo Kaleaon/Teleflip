@@ -44,82 +44,94 @@ class ForumTopicDialogs(
 ) {
     fun showForumTopicsMenu(chat: ChatModel) {
         commitInputEngines()
-        telegramManager.loadForumTopics(chat.id) { rawTopics ->
-            val topics = ForumTopicNavPolicy.sortTopics(rawTopics)
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(options.size + 1, ForumTopicNavPolicy.allTopicsLabel(chat.activeTopicId)) {
-                    // All-topics clears the remembered topic, so the
-                    // next open shows this list again (slice 4).
-                    ForumTopicMemory.forget(activity, chat.id)
-                    telegramManager.selectForumTopic(chat.id, ForumTopicNavPolicy.ALL_TOPICS_ID, "")
-                    host.openConversation(
-                        chat.copy(
-                            isForum = true,
-                            activeTopicId = ForumTopicNavPolicy.ALL_TOPICS_ID,
-                            activeTopicName = "",
-                        ),
-                        forceConversation = true,
-                    )
-                },
-            )
-            // One row per topic (slice 4): pin/unpin used to sit
-            // between every pair of topics, doubling the D-pad
-            // travel; it now lives in its own submenu below.
-            // A hidden General topic is not an openable row
-            // (slice 5b); its show/hide row sits below instead.
-            val visibleTopics = ForumTopicGatePolicy.visibleTopics(topics)
-            visibleTopics.forEach { topic ->
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "🧵 Forum Topics (${chat.title})",
+                    loadingLabel = "⏳ Loading forum topics...",
+                    loadingSubtitle = "Fetching topic threads from Telegram...",
+                ),
+        ) { complete ->
+            telegramManager.loadForumTopics(chat.id) { rawTopics ->
+                val topics = ForumTopicNavPolicy.sortTopics(rawTopics)
+                val options = mutableListOf<MenuOption>()
                 options.add(
-                    MenuOption(
-                        options.size + 1,
-                        ForumTopicNavPolicy.topicLabel(topic, chat.activeTopicId),
-                    ) {
-                        ForumTopicMemory.remember(activity, chat.id, topic.topicId, topic.name)
-                        telegramManager.selectForumTopic(chat.id, topic.topicId, topic.name)
-                        val updatedChat =
+                    MenuOption(options.size + 1, ForumTopicNavPolicy.allTopicsLabel(chat.activeTopicId)) {
+                        // All-topics clears the remembered topic, so the
+                        // next open shows this list again (slice 4).
+                        ForumTopicMemory.forget(activity, chat.id)
+                        telegramManager.selectForumTopic(chat.id, ForumTopicNavPolicy.ALL_TOPICS_ID, "")
+                        host.openConversation(
                             chat.copy(
                                 isForum = true,
-                                activeTopicId = topic.topicId,
-                                activeTopicName = if (topic.topicId == 0L) "" else topic.name,
-                            )
-                        host.openConversation(updatedChat)
+                                activeTopicId = ForumTopicNavPolicy.ALL_TOPICS_ID,
+                                activeTopicName = "",
+                            ),
+                            forceConversation = true,
+                        )
                     },
                 )
-            }
-            if (visibleTopics.isNotEmpty()) {
-                options.add(
-                    MenuOption(options.size + 1, ForumTopicManagePolicy.MANAGE_MENU_LABEL) {
-                        showManageTopicsPicker(chat, visibleTopics)
-                    },
-                )
-            }
-            ForumTopicGatePolicy.generalTopic(topics)?.let { general ->
-                options.add(
-                    MenuOption(
-                        options.size + 1,
-                        ForumTopicGatePolicy.generalHideToggleLabel(general),
-                    ) {
-                        telegramManager.setGeneralTopicHidden(
-                            chat.id,
-                            hidden = !general.isHidden,
-                        ) { nowHidden, errorMsg ->
-                            if (errorMsg != null) {
-                                notify(errorMsg, true)
-                            } else {
-                                notify(ForumTopicGatePolicy.generalHiddenToast(nowHidden), false)
-                                showForumTopicsMenu(chat)
+                // One row per topic (slice 4): pin/unpin used to sit
+                // between every pair of topics, doubling the D-pad
+                // travel; it now lives in its own submenu below.
+                // A hidden General topic is not an openable row
+                // (slice 5b); its show/hide row sits below instead.
+                val visibleTopics = ForumTopicGatePolicy.visibleTopics(topics)
+                if (visibleTopics.isEmpty()) {
+                    options.add(AsyncOptionsMenuController.nonInteractiveRow(options.size + 1, "✓ No topics yet"))
+                } else {
+                    visibleTopics.forEach { topic ->
+                        options.add(
+                            MenuOption(
+                                options.size + 1,
+                                ForumTopicNavPolicy.topicLabel(topic, chat.activeTopicId),
+                            ) {
+                                ForumTopicMemory.remember(activity, chat.id, topic.topicId, topic.name)
+                                telegramManager.selectForumTopic(chat.id, topic.topicId, topic.name)
+                                val updatedChat =
+                                    chat.copy(
+                                        isForum = true,
+                                        activeTopicId = topic.topicId,
+                                        activeTopicName = if (topic.topicId == 0L) "" else topic.name,
+                                    )
+                                host.openConversation(updatedChat)
+                            },
+                        )
+                    }
+                    options.add(
+                        MenuOption(options.size + 1, ForumTopicManagePolicy.MANAGE_MENU_LABEL) {
+                            showManageTopicsPicker(chat, visibleTopics)
+                        },
+                    )
+                }
+                ForumTopicGatePolicy.generalTopic(topics)?.let { general ->
+                    options.add(
+                        MenuOption(
+                            options.size + 1,
+                            ForumTopicGatePolicy.generalHideToggleLabel(general),
+                        ) {
+                            telegramManager.setGeneralTopicHidden(
+                                chat.id,
+                                hidden = !general.isHidden,
+                            ) { nowHidden, errorMsg ->
+                                if (errorMsg != null) {
+                                    notify(errorMsg, true)
+                                } else {
+                                    notify(ForumTopicGatePolicy.generalHiddenToast(nowHidden), false)
+                                    showForumTopicsMenu(chat)
+                                }
                             }
-                        }
+                        },
+                    )
+                }
+                options.add(
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_forum_topic_dialogs_create_new_topic_thread)) {
+                        promptNewForumTopicName(chat)
                     },
                 )
+                complete(AsyncMenuResult.Loaded(options))
             }
-            options.add(
-                MenuOption(options.size + 1, UiText.resource(R.string.menu_forum_topic_dialogs_create_new_topic_thread)) {
-                    promptNewForumTopicName(chat)
-                },
-            )
-            OptionsMenuDialog(activity, "🧵 Forum Topics (${chat.title})", options).show()
         }
     }
 

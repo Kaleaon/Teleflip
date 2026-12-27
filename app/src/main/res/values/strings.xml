@@ -222,6 +222,7 @@
     <string name="cd_softkey_back">Back softkey</string>
     <string name="cd_softkey_format">%1$s softkey</string>
     <string name="options_menu_title_paged">%1$s • %2$d/%3$d</string>
+    <string name="options_menu_hint_cancel">RSK: Cancel and return</string>
     <string name="options_menu_hint_pages">◄/►: Pages • </string>
     <string name="options_menu_hint_left"> • LSK: %1$s</string>
     <string name="options_menu_hint_format">%1$s1–9: %2$s%3$s • RSK: %4$s</string>

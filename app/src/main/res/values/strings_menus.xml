@@ -631,4 +631,25 @@
     <string name="menu_chat_mute_blocked_users_dialogs_pinned_messages">Pinned Messages: %1$s</string>
     <string name="menu_group_settings_dialogs_turn_off_direct_messages">Turn Off Direct Messages</string>
     <string name="menu_group_settings_dialogs_custom_stars_amount">Custom Stars Amount...</string>
+    <string name="menu_async_options_retry">🔄 Retry</string>
+    <string name="menu_attach_menu_dialogs_admin_history">Admin &amp; History...</string>
+    <string name="menu_attach_menu_dialogs_send_photo">Send Photo</string>
+    <string name="menu_attach_menu_dialogs_send_video">Send Video</string>
+    <string name="menu_attach_menu_dialogs_send_file_document_plain">Send File / Document</string>
+    <string name="menu_attach_menu_dialogs_send_sticker_gif">Send Sticker / GIF</string>
+    <string name="menu_attach_menu_dialogs_record_voice_message">Record Voice Message</string>
+    <string name="menu_attach_menu_dialogs_call_contact_plain">Call Contact</string>
+    <string name="menu_attach_menu_dialogs_more_attachments">More Attachments...</string>
+    <string name="menu_attach_menu_dialogs_send_media_album_2_10_title">Send Media Album (2-10 items)</string>
+    <string name="menu_attach_menu_dialogs_record_video_note">Record Video Note</string>
+    <string name="menu_attach_menu_dialogs_speech_to_text">Speech-to-Text</string>
+    <string name="menu_attach_menu_dialogs_share_a_contact_title">Share a Contact</string>
+    <string name="menu_attach_menu_dialogs_insert_formatting_title">Insert Formatting</string>
+    <string name="menu_attach_menu_dialogs_create_poll">Create Poll</string>
+    <string name="menu_attach_menu_dialogs_create_checklist_plain">Create Checklist</string>
+    <string name="menu_attach_menu_dialogs_send_dice_game_plain">Send Dice / Game...</string>
+    <string name="menu_attach_menu_dialogs_send_gps_location">Send GPS Location</string>
+    <string name="menu_attach_menu_dialogs_select_messages">Select Messages</string>
+    <string name="menu_attach_menu_dialogs_scheduled_messages_title">Scheduled Messages</string>
+    <string name="menu_attach_menu_dialogs_export_chat_history_plain">💾 Export Chat History</string>
 </resources>

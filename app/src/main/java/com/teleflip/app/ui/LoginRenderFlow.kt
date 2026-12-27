@@ -630,15 +630,12 @@ class LoginRenderFlow(
         stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.LOWER)
         btnSubmit.setText(R.string.ui_loginrenderflow_send_code)
 
-        if (state.errorMessage != null) {
-            val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-            tvStatus.text = errorMessage
-            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-            tvStatus.announceForAccessibility(errorMessage)
-        } else {
-            tvStatus.setText(R.string.ui_loginrenderflow_enter_your_email_address_to_receive_a_lo)
-            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
-        }
+        applyLoginStatus(
+            activity = activity,
+            tvStatus = tvStatus,
+            errorMessage = state.errorMessage,
+            defaultText = activity.getString(R.string.ui_loginrenderflow_enter_your_email_address_to_receive_a_lo),
+        )
 
         val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
         btnEditPhone?.visibility = View.VISIBLE
@@ -681,20 +678,13 @@ class LoginRenderFlow(
         stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
         btnSubmit.setText(R.string.ui_loginrenderflow_verify_code)
 
-        if (state.errorMessage != null) {
-            val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-            tvStatus.text = errorMessage
-            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-            tvStatus.announceForAccessibility(errorMessage)
-        } else {
-            tvStatus.text =
-                if (state.emailAddressPattern.isNotBlank()) {
-                    "Code sent to ${state.emailAddressPattern}"
-                } else {
-                    "Enter code sent to your email"
-                }
-            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
-        }
+        val defaultStatus =
+            if (state.emailAddressPattern.isNotBlank()) {
+                "Code sent to ${state.emailAddressPattern}"
+            } else {
+                "Enter code sent to your email"
+            }
+        applyLoginStatus(activity, tvStatus, state.errorMessage, defaultStatus)
 
         val btnResendCode = view.findViewById<Button>(R.id.btn_resend_code)
         btnResendCode?.visibility = View.VISIBLE
@@ -722,6 +712,23 @@ private fun bindEditPhoneButton(
         if (!telegramManager.isAuthQueryInProgress) {
             telegramManager.showPhoneNumberLogin()
         }
+    }
+}
+
+private fun applyLoginStatus(
+    activity: AppCompatActivity,
+    tvStatus: TextView,
+    errorMessage: String?,
+    defaultText: String,
+) {
+    if (errorMessage != null) {
+        val formattedError = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, errorMessage)
+        tvStatus.text = formattedError
+        tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
+        tvStatus.announceForAccessibility(formattedError)
+    } else {
+        tvStatus.text = defaultText
+        tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
     }
 }
 

@@ -270,6 +270,7 @@ class ChatModelFlow(
                 paidMessageStarCount = existingModel?.paidMessageStarCount ?: 0L,
                 isInaccessibleUser = existingModel?.isInaccessibleUser ?: false,
                 isDeletedAccount = existingModel?.isDeletedAccount ?: false,
+                isMember = existingModel?.isMember ?: true,
                 activeTopicId = existingModel?.activeTopicId ?: 0L,
                 activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),

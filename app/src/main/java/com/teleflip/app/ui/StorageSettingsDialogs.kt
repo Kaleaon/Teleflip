@@ -121,20 +121,35 @@ class StorageSettingsDialogs(
     }
 
     fun showChatCacheSizeDialog(onChanged: () -> Unit) {
-        telegramManager.getChatCacheUsageBytes { used ->
-            val current = ChatCacheSizeOptions.optionFor(telegramManager.getChatCacheMaxBytes())
-            val menuOptions =
-                ChatCacheSizeOptions.ALL.mapIndexed { idx, opt ->
-                    val check = if (opt == current) "✓ " else ""
-                    MenuOption(idx + 1, UiText.resource(R.string.menu_storage_settings_dialogs_option_2, check, opt.label)) {
-                        telegramManager.setChatCacheMaxBytes(opt.bytes) { freed ->
-                            val cleaned = if (freed > 0) " (${freed / BYTES_PER_MB} MB cleaned)" else ""
-                            notify("Chat cache size: ${opt.label}$cleaned", false)
-                            onChanged()
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "💬 Chat Cache Size",
+                    loadingLabel = "⏳ Calculating chat cache size...",
+                    loadingSubtitle = "Measuring cached chat media...",
+                ),
+        ) { complete ->
+            telegramManager.getChatCacheUsageBytes { used ->
+                val current = ChatCacheSizeOptions.optionFor(telegramManager.getChatCacheMaxBytes())
+                val menuOptions =
+                    ChatCacheSizeOptions.ALL.mapIndexed { idx, opt ->
+                        val check = if (opt == current) "✓ " else ""
+                        MenuOption(idx + 1, UiText.resource(R.string.menu_storage_settings_dialogs_option_2, check, opt.label)) {
+                            telegramManager.setChatCacheMaxBytes(opt.bytes) { freed ->
+                                val cleaned = if (freed > 0) " (${freed / BYTES_PER_MB} MB cleaned)" else ""
+                                notify("Chat cache size: ${opt.label}$cleaned", false)
+                                onChanged()
+                            }
                         }
                     }
-                }
-            OptionsMenuDialog(activity, "💬 Chat Cache Size (${ChatCacheSizeOptions.formatBytes(used)} used)", menuOptions).show()
+                complete(
+                    AsyncMenuResult.Loaded(
+                        options = menuOptions,
+                        title = "💬 Chat Cache Size (${ChatCacheSizeOptions.formatBytes(used)} used)",
+                    ),
+                )
+            }
         }
     }
 
@@ -211,40 +226,34 @@ class StorageSettingsDialogs(
     }
 
     fun showStorageUsageDialog(onChanged: () -> Unit) {
-        val dialog =
-            OptionsMenuDialog(
-                activity,
-                "📊 Storage Usage",
-                listOf(MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_loading_storage_usage)) {}),
-            )
-        var cancelled = false
-        dialog.setOnDismissListener { cancelled = true }
-        dialog.show()
-
-        telegramManager.getStorageStatistics { summary, error ->
-            if (!isDialogActive(dialog, cancelled)) return@getStorageStatistics
-            if (error != null || summary == null) {
-                val message = error?.takeIf { it.isNotBlank() } ?: "Unable to load storage usage"
-                dialog.updateOptions(
-                    listOf(
-                        MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_option_4, message)) {},
-                        MenuOption(2, UiText.resource(R.string.menu_storage_settings_dialogs_retry)) { showStorageUsageDialog(onChanged) },
-                    ),
-                )
-                return@getStorageStatistics
+        AsyncOptionsMenu.show(
+            activity = activity,
+            config =
+                AsyncMenuConfig(
+                    title = "📊 Storage Usage",
+                    loadingLabel = "⏳ Loading storage usage...",
+                    loadingSubtitle = "Calculating cached media...",
+                ),
+        ) { complete ->
+            telegramManager.getStorageStatistics { summary, error ->
+                val result =
+                    when {
+                        error != null || summary == null ->
+                            AsyncMenuResult.Error(error?.takeIf { it.isNotBlank() } ?: "Unable to load storage usage")
+                        summary.totalBytes <= 0L && summary.byChat.isEmpty() ->
+                            AsyncMenuResult.Empty(
+                                message = "✓ No cached media",
+                                title = StorageUsagePolicy.formatOverviewTitle(summary.totalBytes),
+                                extraOptions = listOf(appDataBreakdownOption(2, onChanged)),
+                            )
+                        else ->
+                            AsyncMenuResult.Loaded(
+                                options = buildOverviewOptions(summary, onChanged),
+                                title = StorageUsagePolicy.formatOverviewTitle(summary.totalBytes),
+                            )
+                    }
+                complete(result)
             }
-            val title = StorageUsagePolicy.formatOverviewTitle(summary.totalBytes)
-            if (summary.totalBytes <= 0L && summary.byChat.isEmpty()) {
-                dialog.updateOptions(
-                    listOf(
-                        MenuOption(1, UiText.resource(R.string.menu_storage_settings_dialogs_no_cached_media)) {},
-                        appDataBreakdownOption(2, onChanged),
-                    ),
-                    newTitle = title,
-                )
-                return@getStorageStatistics
-            }
-            dialog.updateOptions(buildOverviewOptions(summary, onChanged), newTitle = title)
         }
     }
 
