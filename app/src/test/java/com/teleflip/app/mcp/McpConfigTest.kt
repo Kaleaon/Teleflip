@@ -581,6 +581,53 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsContextJHostLabels() {
+        // Three CONTEXTJ punctuation marks are only name
+        // characters in context: the middle dot U+00B7 only
+        // between two l's (Catalan l\u00B7l), the katakana
+        // middle dot U+30FB only in a label carrying a
+        // Japanese-script character, and the Greek lower
+        // numeral sign U+0375 only before a Greek letter.
+        // The platform conversion punycodes all three
+        // context-free and their punycode spellings decode
+        // canonically, so every spelling saved and only
+        // failed at connect. In-context names keep working
+        // in both spellings.
+        assertNull(McpConfig.normalizeServerUrl("https://a\u00B7b.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://l\u00B7a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-0ea.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u30FBb.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-3n4a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u0375b.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://\u0375a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-63b.example"))
+        assertEquals(
+            "https://xn--ll-0ea.example",
+            McpConfig.normalizeServerUrl("https://l\u00B7l.example"),
+        )
+        assertEquals(
+            "https://xn--ll-0ea.example",
+            McpConfig.normalizeServerUrl("https://xn--ll-0ea.example"),
+        )
+        assertEquals(
+            "https://xn--l8je26c.example",
+            McpConfig.normalizeServerUrl("https://\u3042\u30FB\u3044.example"),
+        )
+        assertEquals(
+            "https://xn--l8je26c.example",
+            McpConfig.normalizeServerUrl("https://xn--l8je26c.example"),
+        )
+        assertEquals(
+            "https://xn--wva4j.example",
+            McpConfig.normalizeServerUrl("https://\u0375\u03B1.example"),
+        )
+        assertEquals(
+            "https://xn--wva4j.example",
+            McpConfig.normalizeServerUrl("https://xn--wva4j.example"),
+        )
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))
