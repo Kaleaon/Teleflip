@@ -155,6 +155,15 @@ import java.text.Normalizer
  *   `example.com/page`), each marker on its own, so the same
  *   page does not duplicate in history or bookmarks; a second
  *   marker is content (`??`, `##`, `#?`) and stays
+ * - a character the loader drops from a name outright
+ *   (soft hyphen, zero-width space, word joiner, BOM,
+ *   combining grapheme joiner, a variation selector) is
+ *   not part of the stored name (`example­.com` is
+ *   `example.com`, a dropped-spelling localhost earns
+ *   http) and cannot hide a numeric ending it refuses
+ *   (`example.123­` searches); a host of nothing but
+ *   dropped characters is no host. The Mongolian hyphen
+ *   is kept by the loader and stays part of the name
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -345,7 +354,7 @@ object BrowserUrl {
             compatibilityMapped(
                 withoutUserinfo(text).substringBefore(':').substringBefore('/')
                     .substringBefore('\\').substringBefore('?').substringBefore('#'),
-            ).removeSuffix(".")
+            ).filterNot { it in DROPPED_HOST_CHARS }.removeSuffix(".")
         if (host == "localhost" || host.endsWith(".localhost")) return true
         val quad = canonicalIpv4Host(host) ?: return false
         return quad.startsWith("127.") || quad.startsWith("0.")
@@ -438,6 +447,12 @@ private fun hasUnloadableHost(host: String): Boolean {
     if (host.startsWith("[")) {
         val literal = host.drop(1).dropLast(1).lowercase()
         return !(host.endsWith("]") && parseIpv6Groups(literal) != null)
+    }
+    val stripped =
+        (decodePercentEncodedHost(host) ?: host)
+            .filterNot { it in DROPPED_HOST_CHARS }
+    if (stripped.isEmpty() || stripped.all { it in LABEL_SEPARATORS }) {
+        return true
     }
     if (host.any { it in "<>[]^|" }) return true
     if (host.codePoints().anyMatch { isUnloadableHostCodePoint(it) }) return true
@@ -721,7 +736,8 @@ private fun hasNumericEndingButNotIpv4(host: String): Boolean {
     // Judged as the loader judges it: after compatibility
     // mapping, so a fullwidth, circled or superscript number
     // ending is the number it maps to.
-    val dotted = compatibilityMapped(decoded)
+    val dotted =
+        compatibilityMapped(decoded).filterNot { it in DROPPED_HOST_CHARS }
     var parts = dotted.split('.')
     if (parts.size > 1 && parts.last().isEmpty()) parts = parts.dropLast(1)
     val last = parts.lastOrNull() ?: return false
@@ -780,10 +796,15 @@ private fun hasMappedForbiddenOrDot(host: String): Boolean {
         decoded.count { it in LABEL_SEPARATORS }
 }
 
-/** Characters the loader drops from a name outright. */
+/** Characters the loader drops from a name outright: the
+ * soft hyphen, zero-width space, word joiner, BOM, combining
+ * grapheme joiner, Mongolian free variation selectors and
+ * variation selectors. The Mongolian hyphen is not one of
+ * them — the loader keeps it as part of the name, however
+ * the platform conversion treats it. */
 private val DROPPED_HOST_CHARS: Set<Char> =
     setOf(
-        '\u00AD', '\u1806', '\u200B', '\u2060', '\uFEFF', '\u034F',
+        '\u00AD', '\u200B', '\u2060', '\uFEFF', '\u034F',
     ) + ('\u180B'..'\u180D') + ('\uFE00'..'\uFE0F')
 
 /**
@@ -892,7 +913,17 @@ private fun withoutUserinfo(text: String): String {
         text.indexOfFirst { it == '/' || it == '\\' || it == '?' || it == '#' }
             .let { if (it < 0) text.length else it }
     val at = text.substring(0, authorityEnd).lastIndexOf('@')
-    return if (at >= 0) text.substring(at + 1) else text
+    val bare = if (at >= 0) text.substring(at + 1) else text
+    // Judged as the loader judges it: a character it drops
+    // from the host is not part of the name, so a dropped
+    // spelling of localhost is localhost. Only the host
+    // segment is stripped — a dropped character in the
+    // port or the path is content, not this.
+    val hostEnd =
+        bare.indexOfFirst { it in ":/?#\\" }
+            .let { if (it < 0) bare.length else it }
+    return bare.substring(0, hostEnd).filterNot { it in DROPPED_HOST_CHARS } +
+        bare.substring(hostEnd)
 }
 
 /**
@@ -960,12 +991,17 @@ private const val LABEL_SEPARATORS = ".\u3002\uFF0E\uFF61"
 
 /** A host in its one stored form. */
 private fun canonicalHost(host: String): String {
-    val decoded = decodePercentEncodedHost(host)?.lowercase()?.withoutTrailingSeparator()
+    val decoded =
+        decodePercentEncodedHost(host)?.lowercase()
+            ?.filterNot { it in DROPPED_HOST_CHARS }
+            ?.withoutTrailingSeparator()
     if (decoded != null) {
         return canonicalIpv4Host(compatibilityMapped(decoded)) ?: asciiHost(decoded) ?: decoded
     }
-    return canonicalIpv4Host(compatibilityMapped(host)) ?: canonicalIpv6Host(host)
-        ?: asciiHost(host) ?: host
+    val stripped =
+        host.filterNot { it in DROPPED_HOST_CHARS }.withoutTrailingSeparator()
+    return canonicalIpv4Host(compatibilityMapped(stripped))
+        ?: canonicalIpv6Host(stripped) ?: asciiHost(stripped) ?: stripped
 }
 
 /** The host without one trailing root separator, any spelling. */

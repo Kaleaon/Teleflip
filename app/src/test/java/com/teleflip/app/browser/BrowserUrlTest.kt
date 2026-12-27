@@ -520,7 +520,7 @@ class BrowserUrlTest {
         // so that spelling is stored instead (fullwidth
         // example is example, one page, not two).
         assertEquals(
-            "https://soft\u00adhyphen.de",
+            "https://softhyphen.de",
             BrowserUrl.normalize("soft\u00adhyphen.de"),
         )
         assertEquals(
@@ -1238,7 +1238,7 @@ class BrowserUrlTest {
         // and the same characters as content in the path or
         // the credentials, where only the host is judged.
         assertEquals(
-            "https://soft\u00adhyphen.de",
+            "https://softhyphen.de",
             BrowserUrl.normalize("soft%C2%ADhyphen.de"),
         )
         assertEquals(
@@ -1309,7 +1309,7 @@ class BrowserUrlTest {
         // with a letter before it in its label, and the
         // refused characters as path content.
         assertEquals(
-            "https://word\u2060joiner.de",
+            "https://wordjoiner.de",
             BrowserUrl.normalize("word\u2060joiner.de"),
         )
         assertEquals(
@@ -1645,7 +1645,7 @@ class BrowserUrlTest {
             BrowserUrl.normalize("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645.com"),
         )
         assertEquals(
-            "https://\u00AD\u05D0.com",
+            "https://xn--4db.com",
             BrowserUrl.normalize("\u00AD\u05D0.com"),
         )
         assertEquals("https://xn--4dbc:8080", BrowserUrl.normalize("\u05D0\u05D1:8080"))
@@ -1791,7 +1791,7 @@ class BrowserUrlTest {
             BrowserUrl.normalize("\u0628\u200C\u200D\u0628.com"),
         )
         assertEquals(
-            "https://\u0915\u094D\u00AD\u200D\u0937.com",
+            "https://\u0915\u094D\u200D\u0937.com",
             BrowserUrl.normalize("\u0915\u094D\u00AD\u200D\u0937.com"),
         )
         assertEquals(
@@ -1876,6 +1876,95 @@ class BrowserUrlTest {
         assertEquals(
             "https://example.com",
             BrowserUrl.normalize("example\u3002com"),
+        )
+    }
+
+    @Test
+    fun testDroppedHostCharacterIsNotPartOfTheName() {
+        // A character the loader drops from a name outright
+        // (soft hyphen, zero-width space, word joiner, BOM,
+        // combining grapheme joiner, a variation selector, a
+        // Mongolian free variation selector) is not part of
+        // the name it resolves, however it is spelled: it
+        // cannot hide a numeric ending the loader refuses,
+        // a host of nothing but dropped characters is no
+        // host, and the stored form is the name without it,
+        // so the two spellings do not duplicate in history
+        // or bookmarks and a dropped-spelling localhost
+        // earns http as the plain spelling does.
+        assertEquals(
+            "https://duckduckgo.com/?q=example.123%C2%AD",
+            BrowserUrl.normalize("example.123\u00AD"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fexample.%E2%80%8B123",
+            BrowserUrl.normalize("//example.\u200B123"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample.1%EF%BB%BF23%2F",
+            BrowserUrl.normalize("https://example.1\uFEFF23/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40example.08%CD%8F%3A8080",
+            BrowserUrl.normalize("user@example.08\u034F:8080"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.123%C2%AD",
+            BrowserUrl.normalize("example.123%C2%AD"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2F%C2%AD%2F",
+            BrowserUrl.normalize("https://\u00AD/"),
+        )
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("example\u00AD.com"),
+        )
+        assertEquals(
+            "https://example.com/",
+            BrowserUrl.normalize("https://example.com.\u2060/"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.de",
+            BrowserUrl.normalize("m\u00FCnchen\uFE0F.de"),
+        )
+        assertEquals(
+            "https://.de",
+            BrowserUrl.normalize("\u180B.de"),
+        )
+        assertEquals(
+            "http://localhost",
+            BrowserUrl.normalize("local\u00ADhost"),
+        )
+        assertEquals(
+            "http://localhost:8000",
+            BrowserUrl.normalize("//localhost\u200B:8000"),
+        )
+        assertEquals(
+            "http://sub.localhost",
+            BrowserUrl.normalize("sub.local\u00ADhost"),
+        )
+        assertEquals(
+            "http://127.0.0.1:8000",
+            BrowserUrl.normalize("127.0.0.1\u00AD:8000"),
+        )
+        // The Mongolian hyphen is not dropped by the loader
+        // — it is part of the name, punycoded with it — so
+        // it neither vanishes from the stored form nor
+        // hides what follows it: a mark after it is not a
+        // leading mark, and a Hebrew label carrying it
+        // breaks the bidi rule the dropped spelling hid.
+        assertEquals(
+            "https://example\u1806.com",
+            BrowserUrl.normalize("example\u1806.com"),
+        )
+        assertEquals(
+            "https://\u1806\u0301.de",
+            BrowserUrl.normalize("\u1806\u0301.de"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D7%90%E1%A0%86.de",
+            BrowserUrl.normalize("\u05D0\u1806.de"),
         )
     }
 
