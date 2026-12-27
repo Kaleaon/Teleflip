@@ -281,9 +281,12 @@ class SmallDialogsFlow(
         ).show()
     }
 
-    fun showSymbolsDialog(onSelected: (String) -> Unit) {
+    fun showSymbolsDialog(
+        onOpenEmojiPicker: (() -> Unit)? = null,
+        onSelected: (String) -> Unit,
+    ) {
         actions.commitActiveInputEngines()
-        SymbolsDialog(activity, onSelected).show()
+        SymbolsDialog(activity, onOpenEmojiPicker = onOpenEmojiPicker, onSymbolSelected = onSelected).show()
     }
 
     fun showAccountResetConfirmationDialog() {
