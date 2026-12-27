@@ -73,6 +73,12 @@ import java.text.Normalizer
  *   (its A-label included, an encoded loopback earning http);
  *   an encoded forbidden character, a stray `%`, or bytes that
  *   are not UTF-8 stay as typed for the loader to judge
+ * - credentials typed bare or scheme-relative (`user@localhost`,
+ *   `user:pass@myserver:8080`) are judged by the host after the
+ *   last `@` in the authority, exactly as that host typed alone
+ *   is — a loopback host earns http, a named host with a port
+ *   loads, a dotless named host without one stays a search; an
+ *   `@` in the path is content, not credentials
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -218,16 +224,17 @@ object BrowserUrl {
      * a numeric host (`12:30` is a time, not a server).
      */
     private fun bareHostScheme(text: String): String? {
-        localhost.matchEntire(text)?.let { match ->
+        val judged = withoutUserinfo(text)
+        localhost.matchEntire(judged)?.let { match ->
             return if (isValidPort(match.groupValues[1])) "http" else null
         }
-        ipv6Literal.matchEntire(text)?.let { match ->
+        ipv6Literal.matchEntire(judged)?.let { match ->
             val inside = match.groupValues[1]
             val port = match.groupValues[2]
             if (':' !in inside || !isValidPort(port)) return null
             return if (isLoopbackIpv6(inside)) "http" else "https"
         }
-        val match = hostPort.matchEntire(text) ?: return null
+        val match = hostPort.matchEntire(judged) ?: return null
         val host = match.groupValues[1]
         if (host.none { it.isLetter() } || !isValidPort(match.groupValues[2])) return null
         return if (host.equals("localhost", ignoreCase = true)) "http" else "https"
@@ -248,7 +255,7 @@ object BrowserUrl {
      */
     private fun isThisDeviceHost(text: String): Boolean {
         val host =
-            text.substringBefore(':').substringBefore('/').substringBefore('\\')
+            withoutUserinfo(text).substringBefore(':').substringBefore('/').substringBefore('\\')
                 .substringBefore('?').substringBefore('#').lowercase()
                 .map { if (it in LABEL_SEPARATORS) '.' else it }.joinToString("")
                 .removeSuffix(".")
@@ -277,11 +284,30 @@ private fun decodeBareHost(text: String): String {
         rest.indexOfAny(charArrayOf('/', '\\', '?', '#'))
             .let { if (it < 0) rest.length else it }
     val segment = rest.substring(0, segmentEnd)
-    if (segment.startsWith("[") || '@' in segment) return text
-    val typedHost = segment.substringBefore(':')
+    // Credentials may precede the host; only the host after
+    // the last `@` decodes, the userinfo keeps its encoding.
+    val hostStart = segment.lastIndexOf('@') + 1
+    val hostSegment = segment.substring(hostStart)
+    if (hostSegment.startsWith("[")) return text
+    val typedHost = hostSegment.substringBefore(':')
     val decoded = decodePercentEncodedHost(typedHost) ?: return text
-    return text.substring(0, slashes) + decoded +
-        segment.substring(typedHost.length) + rest.substring(segmentEnd)
+    return text.substring(0, slashes) + segment.substring(0, hostStart) + decoded +
+        hostSegment.substring(typedHost.length) + rest.substring(segmentEnd)
+}
+
+/**
+ * The address with any credentials removed, for judging the
+ * host: the last `@` inside the authority segment splits
+ * userinfo from host (an encoded `%40` is credential content,
+ * an `@` in the path is content too), and what follows it —
+ * host, port and suffix — is judged as typed alone.
+ */
+private fun withoutUserinfo(text: String): String {
+    val authorityEnd =
+        text.indexOfFirst { it == '/' || it == '\\' || it == '?' || it == '#' }
+            .let { if (it < 0) text.length else it }
+    val at = text.substring(0, authorityEnd).lastIndexOf('@')
+    return if (at >= 0) text.substring(at + 1) else text
 }
 
 /** Leading scheme-relative slashes, when there are at least two. */

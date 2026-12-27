@@ -572,6 +572,77 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testUserinfoDoesNotHideTheHost() {
+        // Credentials typed bare or scheme-relative are judged
+        // by the host after the last `@`, exactly as the host
+        // alone is: a loopback host earns http, a named host
+        // with a port loads, and the credentials keep their
+        // case in the stored form.
+        assertEquals("http://user@localhost", BrowserUrl.normalize("user@localhost"))
+        assertEquals(
+            "http://User:Pass@localhost:8000/page",
+            BrowserUrl.normalize("User:Pass@localhost:8000/page"),
+        )
+        assertEquals(
+            "http://user@localhost:8000",
+            BrowserUrl.normalize("//user@localhost:8000"),
+        )
+        assertEquals(
+            "http://user@127.0.0.1:8000",
+            BrowserUrl.normalize("user@127.0.0.1:8000"),
+        )
+        assertEquals(
+            "http://user@app.localhost:8000",
+            BrowserUrl.normalize("user@app.localhost:8000"),
+        )
+        assertEquals(
+            "http://user@[::1]:8000",
+            BrowserUrl.normalize("user@[::1]:8000"),
+        )
+        assertEquals(
+            "https://user@myserver:8080/page",
+            BrowserUrl.normalize("user@myserver:8080/page"),
+        )
+        assertEquals(
+            "https://user:pass@myserver:8080",
+            BrowserUrl.normalize("//user:pass@myserver:8080"),
+        )
+        // An encoded host behind credentials decodes as slice
+        // 833's bare host does, loopback scheme included.
+        assertEquals(
+            "http://user@localhost:8000",
+            BrowserUrl.normalize("user@%6cocalhost:8000"),
+        )
+        assertEquals(
+            "https://user@example.com",
+            BrowserUrl.normalize("user@%65xample.com"),
+        )
+        // An encoded `@` is credential content, not the
+        // separator: the last literal `@` splits.
+        assertEquals(
+            "http://user%40name@localhost:8000",
+            BrowserUrl.normalize("user%40name@localhost:8000"),
+        )
+        // A dotless named host without a port is still a
+        // search, credentials or not, and an out-of-range
+        // port stays one too.
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40myserver",
+            BrowserUrl.normalize("user@myserver"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40myserver%3A99999",
+            BrowserUrl.normalize("user@myserver:99999"),
+        )
+        // An `@` in the path is content, not credentials: it
+        // must not turn search text into a loopback address.
+        assertEquals(
+            "https://duckduckgo.com/?q=word%2F%40localhost%3A8000",
+            BrowserUrl.normalize("word/@localhost:8000"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
