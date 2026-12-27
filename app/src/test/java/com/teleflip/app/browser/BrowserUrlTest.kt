@@ -1805,6 +1805,81 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testIdeographicDescriptionHostIsSearchNotBrokenUrl() {
+        // An ideographic description character (the ⿰–⿻
+        // operators that describe how a character is built,
+        // not characters a name is registered under) is
+        // refused by the loader's name conversion outright,
+        // however it is spelled: typed, scheme-relative,
+        // explicit-scheme, credentials, percent-encoded, or
+        // between the ideographs it would describe. The
+        // vertical presentation form of the ideographic
+        // full stop is refused the same way: it maps onto
+        // the label separator itself, a dot the typed host
+        // did not carry. Both search instead of loading a
+        // URL that only fails at load.
+        assertEquals(
+            "https://duckduckgo.com/?q=a%E2%BF%B0b.de",
+            BrowserUrl.normalize("a\u2FF0b.de"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fa%E2%BF%B1b.de",
+            BrowserUrl.normalize("//a\u2FF1b.de"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fa%E2%BF%B2b.de%2F",
+            BrowserUrl.normalize("https://a\u2FF2b.de/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40a%E2%BF%B3b.de%3A8080",
+            BrowserUrl.normalize("user@a\u2FF3b.de:8080"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=a%E2%BF%B4b.de",
+            BrowserUrl.normalize("a%E2%BF%B4b.de"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%E6%BC%A2%E2%BF%B0%E5%AD%97.de",
+            BrowserUrl.normalize("\u6F22\u2FF0\u5B57.de"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.%E2%BF%BB",
+            BrowserUrl.normalize("example.\u2FFB"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=localhost%E2%BF%B0",
+            BrowserUrl.normalize("localhost\u2FF0"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=a%EF%B8%92b.de",
+            BrowserUrl.normalize("a\uFE12b.de"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample%EF%B8%92com%2F",
+            BrowserUrl.normalize("https://example\uFE12com/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example%EF%B8%92com",
+            BrowserUrl.normalize("example%EF%B8%92com"),
+        )
+        // What the loader does resolve stays an address:
+        // the ideographs themselves, and the ideographic
+        // full stop typed as the label separator it is.
+        assertEquals(
+            "https://xn--p8s937b.de",
+            BrowserUrl.normalize("\u6F22\u5B57.de"),
+        )
+        assertEquals(
+            "https://a.b.de",
+            BrowserUrl.normalize("a\u3002b.de"),
+        )
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("example\u3002com"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

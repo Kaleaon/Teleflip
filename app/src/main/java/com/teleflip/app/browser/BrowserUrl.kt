@@ -486,10 +486,14 @@ private val BIDI_CONTROL_CODE_POINTS: Set<Int> =
 /**
  * Assigned code points no name may carry all the same:
  * the object and replacement characters, the interlinear
- * annotation anchors, and the tag characters.
+ * annotation anchors, the tag characters, and the
+ * ideographic description characters — operators that
+ * describe how a character is built, not characters a
+ * name is registered under.
  */
 private val REFUSED_SPECIAL_CODE_POINTS: Set<Int> =
-    setOf(0xFFFC, 0xFFFD, 0xE0001) + (0xFFF9..0xFFFB) + (0xE0020..0xE007F)
+    setOf(0xFFFC, 0xFFFD, 0xE0001) + (0xFFF9..0xFFFB) +
+        (0xE0020..0xE007F) + (0x2FF0..0x2FFF)
 
 /**
  * Whether some label starts with a combining mark: a mark
@@ -763,14 +767,17 @@ private fun compatibilityMapped(host: String): String =
  * words carries spaces), or onto label dots the typed host
  * did not carry (an ellipsis is three dots, and the empty
  * labels between them are refused where a typed empty
- * label is parsed). A typed separator mapping to its dot
- * is the separator it already was.
+ * label is parsed; the vertical form of the ideographic
+ * full stop maps onto that separator itself). A typed
+ * separator mapping to its dot is the separator it
+ * already was.
  */
 private fun hasMappedForbiddenOrDot(host: String): Boolean {
     val decoded = decodePercentEncodedHost(host) ?: host
     val mapped = compatibilityMapped(decoded)
     if (mapped.any { it in FORBIDDEN_DOMAIN_CHARS }) return true
-    return mapped.count { it == '.' } > decoded.count { it in LABEL_SEPARATORS }
+    return mapped.count { it in LABEL_SEPARATORS } >
+        decoded.count { it in LABEL_SEPARATORS }
 }
 
 /** Characters the loader drops from a name outright. */
