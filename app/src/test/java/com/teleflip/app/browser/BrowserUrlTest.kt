@@ -732,6 +732,59 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testPathQueryFragmentEncodeSetCharactersHaveOneStoredForm() {
+        // Characters in the WHATWG path percent-encode set are
+        // content the loader percent-encodes, so the typed and
+        // encoded spellings must store as one, not duplicate in
+        // history and bookmarks.
+        assertEquals(
+            "https://example.com/a%22b%3Cc%3Ed%60e%5Ef%7Bg%7Dh",
+            BrowserUrl.normalize("https://example.com/a\"b<c>d`e^f{g}h"),
+        )
+        assertEquals(
+            "http://localhost:8000/a%22b",
+            BrowserUrl.normalize("localhost:8000/a\"b"),
+        )
+        assertEquals(
+            "https://example.com/a%22b",
+            BrowserUrl.normalize("//example.com/a\"b"),
+        )
+        // Control characters and DEL are in the set too.
+        assertEquals(
+            "https://example.com/a%01b%7Fc",
+            BrowserUrl.normalize("https://example.com/a\u0001b\u007Fc"),
+        )
+        // The query set is narrower (no backtick/caret/braces)
+        // but adds the apostrophe on http/https; the fragment
+        // set keeps the backtick and leaves the apostrophe.
+        assertEquals(
+            "https://example.com/?q=a%22b%3Cc%3Ed%27e`f^g{h}",
+            BrowserUrl.normalize("https://example.com/?q=a\"b<c>d'e`f^g{h}"),
+        )
+        assertEquals(
+            "https://example.com/#a%22b%3Cc%3Ed%60e'f^g{h}",
+            BrowserUrl.normalize("https://example.com/#a\"b<c>d`e'f^g{h}"),
+        )
+        assertEquals(
+            "https://example.com/?q=a%01b#x%7Fy",
+            BrowserUrl.normalize("https://example.com/?q=a\u0001b#x\u007Fy"),
+        )
+        // The encoded spelling is already that content and
+        // stays encoded, hex uppercased as elsewhere.
+        assertEquals(
+            "https://example.com/a%22b%3Cc?q=d%27e#%60f",
+            BrowserUrl.normalize("https://example.com/a%22b%3cc?q=d%27e#%60f"),
+        )
+        // Characters outside each set stay typed, as the loader
+        // leaves them: pipe, brackets, semicolon, equals and
+        // the apostrophe in a path, pipe in query/fragment.
+        assertEquals(
+            "https://example.com/a|b[c]d;e=f'g?q=h|i#j|k",
+            BrowserUrl.normalize("https://example.com/a|b[c]d;e=f'g?q=h|i#j|k"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

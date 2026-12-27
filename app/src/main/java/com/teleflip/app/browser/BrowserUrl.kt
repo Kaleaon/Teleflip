@@ -91,6 +91,14 @@ import java.text.Normalizer
  *   `a"b@host` is `a%22b@host`); an empty user with a password
  *   (`:pass@host`) is real and stays, and sub-delimiters
  *   (`!$&'()*+,`) stay typed as the loader leaves them
+ * - path, query and fragment each have their own percent-encode
+ *   set, and a typed character in it is content the loader
+ *   encodes (`example.com/a"b` is `example.com/a%22b`): the
+ *   path set adds backtick, caret and braces, the query set on
+ *   http/https adds the apostrophe instead, the fragment set
+ *   keeps the backtick; controls and DEL encode in all three,
+ *   and characters outside a component's set (pipe everywhere,
+ *   brackets/semicolon/equals/apostrophe in a path) stay typed
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -596,17 +604,40 @@ private fun parseDottedQuad(text: String): List<Int>? {
  * The path part of a URL suffix, canonical: backslashes become
  * the slashes they were typed for, percent-encoding takes its
  * one stored form, and dot segments resolve. Query and fragment
- * are content: only their percent-encoding is canonicalised.
+ * are content: only their percent-encoding is canonicalised,
+ * each under its own encode set.
  */
 private fun canonicalPath(suffix: String): String {
     val tailStart =
         suffix.indexOfFirst { it == '?' || it == '#' }
             .let { if (it < 0) suffix.length else it }
-    val path = normalizePercentEncoding(suffix.substring(0, tailStart).replace('\\', '/'))
-    val tail = normalizePercentEncoding(suffix.substring(tailStart))
+    val path =
+        normalizePercentEncoding(
+            suffix.substring(0, tailStart).replace('\\', '/'),
+            PATH_ENCODE_CHARS,
+        )
+    val tail = canonicalQueryAndFragment(suffix.substring(tailStart))
     if (path.isEmpty()) return tail
     return removeDotSegments(path) + tail
 }
+
+/**
+ * The query and fragment parts of a suffix (`?`/`#` included),
+ * each canonicalised under its own percent-encode set: the
+ * query set on http/https carries the apostrophe but not the
+ * backtick, caret or braces, and the fragment set the reverse.
+ */
+private fun canonicalQueryAndFragment(tail: String): String {
+    val fragmentStart = tail.indexOf('#')
+    val queryEnd = if (fragmentStart < 0) tail.length else fragmentStart
+    val query = normalizePercentEncoding(tail.substring(0, queryEnd), QUERY_ENCODE_CHARS)
+    if (fragmentStart < 0) return query
+    return query + normalizePercentEncoding(tail.substring(fragmentStart), FRAGMENT_ENCODE_CHARS)
+}
+
+private const val PATH_ENCODE_CHARS = "\"<>`^{}"
+private const val QUERY_ENCODE_CHARS = "\"<>'"
+private const val FRAGMENT_ENCODE_CHARS = "\"<>`"
 
 /**
  * One stored form for percent-encoding: an encoded unreserved
@@ -616,10 +647,18 @@ private fun canonicalPath(suffix: String): String {
  * Non-ASCII content takes the UTF-8 percent-encoding the loader
  * sends, one code point at a time (a surrogate pair is one
  * character, not two halves); an unpaired surrogate is not a
- * character and passes through as typed.
+ * character and passes through as typed. A typed character in
+ * the component's own percent-encode set ([encodeChars], plus
+ * controls and DEL when a set is given) is content the loader
+ * encodes, so it takes the encoded form here too; the set's
+ * delimiters (space, `#`, `?`, `/`, `\`) never reach a
+ * component — they split it or make the text a search first.
  */
-private fun normalizePercentEncoding(text: String): String {
-    if (text.none { it == '%' || it.code > 127 }) return text
+private fun normalizePercentEncoding(
+    text: String,
+    encodeChars: String = "",
+): String {
+    if (text.none { it == '%' || it.code > 127 || isEncodeSetChar(it, encodeChars) }) return text
     val out = StringBuilder(text.length)
     var i = 0
     while (i < text.length) {
@@ -627,6 +666,10 @@ private fun normalizePercentEncoding(text: String): String {
         val hex = if (text[i] == '%' && i + 2 < text.length) text.substring(i + 1, i + 3) else ""
         val value = hex.toIntOrNull(16)
         when {
+            isEncodeSetChar(text[i], encodeChars) -> {
+                out.append('%').append("%02X".format(codePoint))
+                i++
+            }
             codePoint > 127 && codePoint !in 0xD800..0xDFFF -> {
                 appendUtf8PercentEncoded(out, codePoint)
                 i += Character.charCount(codePoint)
@@ -648,6 +691,12 @@ private fun normalizePercentEncoding(text: String): String {
     }
     return out.toString()
 }
+
+/** A character in a component's encode set, controls/DEL included. */
+private fun isEncodeSetChar(
+    c: Char,
+    encodeChars: String,
+): Boolean = encodeChars.isNotEmpty() && (c in encodeChars || c.code < 0x20 || c.code == 0x7F)
 
 /** One code point as its UTF-8 bytes, each `%XX` uppercase. */
 private fun appendUtf8PercentEncoded(
