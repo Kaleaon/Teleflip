@@ -15,6 +15,7 @@ import com.teleflip.app.media.stagePickedMediaPath
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.UiText
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.report.CoroutineFailureHandler
@@ -59,6 +60,7 @@ interface ConversationMenusHost {
  */
 class ConversationMenusViews(
     val etComposeInput: () -> EditText?,
+    val onInsertComposerEmoji: (String, StickerItem?) -> Unit = { _, _ -> },
 )
 
 /**
@@ -127,24 +129,7 @@ class ConversationMenus(
     }
 
     fun showSelfDestructTimerMenu(chat: ChatModel) {
-        val presets =
-            if (chat.isSecretChat) {
-                listOf(
-                    0 to "Off (Keep Messages)",
-                    5 to "5 Seconds",
-                    15 to "15 Seconds",
-                    30 to "30 Seconds",
-                    60 to "1 Minute",
-                    3600 to "1 Hour",
-                )
-            } else {
-                listOf(
-                    0 to "Off (Keep Messages)",
-                    86400 to "24 Hours",
-                    604800 to "7 Days",
-                    2592000 to "30 Days",
-                )
-            }
+        val presets = autoDeleteTimerPresets(chat.isSecretChat)
         val options =
             presets.mapIndexed { idx, (sec, label) ->
                 val prefix = if (chat.selfDestructTimerSec == sec) "✓ " else ""
@@ -424,18 +409,31 @@ class ConversationMenus(
     }
 
     internal fun showStickerPickerMenu(chat: ChatModel) {
-        val picker =
-            MediaPickerBottomSheetDialog.newInstance(chat.id, host.activeReplyMessageId()) {
-                host.clearReplyOrEditMode()
-            }
-        picker.show(activity.supportFragmentManager, "media_picker")
+        showMediaPickerBottomSheet(chat, MediaPickerBottomSheetDialog.TAB_STICKERS)
     }
 
     internal fun showGifPickerMenu(chat: ChatModel) {
+        showMediaPickerBottomSheet(chat, MediaPickerBottomSheetDialog.TAB_GIFS)
+    }
+
+    fun showEmojiPickerMenu(chat: ChatModel) {
+        commitInputEngines()
+        showMediaPickerBottomSheet(chat, MediaPickerBottomSheetDialog.TAB_EMOJIS)
+    }
+
+    private fun showMediaPickerBottomSheet(
+        chat: ChatModel,
+        initialTab: Int,
+    ) {
         val picker =
-            MediaPickerBottomSheetDialog.newInstance(chat.id, host.activeReplyMessageId()) {
-                host.clearReplyOrEditMode()
-            }
+            MediaPickerBottomSheetDialog.newInstance(
+                chatId = chat.id,
+                replyToMessageId = host.activeReplyMessageId(),
+                initialTab = initialTab,
+                onInsertEmoji = { emoji -> views.onInsertComposerEmoji(emoji, null) },
+                onInsertCustomEmoji = { item -> views.onInsertComposerEmoji(item.emoji, item) },
+                onReplyConsumed = { host.clearReplyOrEditMode() },
+            )
         picker.show(activity.supportFragmentManager, "media_picker")
     }
 
@@ -481,10 +479,6 @@ class ConversationMenus(
         }
     }
 
-    private fun hasUserSentPaidReaction(msg: MessageModel): Boolean =
-        msg.reactions.any { it.key == ReactionMapper.PAID_KEY && it.isChosen } ||
-            msg.paidReactors.any { it.isMe }
-
     private fun buildViewOnlyReactionOptions(
         currentMsg: MessageModel,
         canViewReactors: Boolean,
@@ -515,10 +509,6 @@ class ConversationMenus(
         }
         return options
     }
-
-    private fun canViewMessageReactors(msg: MessageModel): Boolean =
-        msg.reactions.isNotEmpty() &&
-            (msg.canGetAddedReactions || msg.reactions.any { it.recentSenderIds.isNotEmpty() })
 
     private fun buildReactionPickerOptions(
         currentMsg: MessageModel,
@@ -703,6 +693,33 @@ class ConversationMenus(
         OptionsMenuDialog(activity, "Call ${chat.title}", options).show()
     }
 }
+
+private fun autoDeleteTimerPresets(isSecretChat: Boolean): List<Pair<Int, String>> =
+    if (isSecretChat) {
+        listOf(
+            0 to "Off (Keep Messages)",
+            5 to "5 Seconds",
+            15 to "15 Seconds",
+            30 to "30 Seconds",
+            60 to "1 Minute",
+            3600 to "1 Hour",
+        )
+    } else {
+        listOf(
+            0 to "Off (Keep Messages)",
+            86400 to "24 Hours",
+            604800 to "7 Days",
+            2592000 to "30 Days",
+        )
+    }
+
+private fun hasUserSentPaidReaction(msg: MessageModel): Boolean =
+    msg.reactions.any { it.key == ReactionMapper.PAID_KEY && it.isChosen } ||
+        msg.paidReactors.any { it.isMe }
+
+private fun canViewMessageReactors(msg: MessageModel): Boolean =
+    msg.reactions.isNotEmpty() &&
+        (msg.canGetAddedReactions || msg.reactions.any { it.recentSenderIds.isNotEmpty() })
 
 private fun legacyAttachmentDirs(isPhoto: Boolean): List<File?> =
     if (isPhoto) {

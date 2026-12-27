@@ -242,12 +242,13 @@ class LoginRenderFlow(
 
                 if (state.errorMessage != null) {
                     val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                    tvStatus.announceForAccessibility(errorMessage)
+                    tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
                 } else {
-                    tvStatus.setText(R.string.ui_loginrenderflow_scan_qr_code_with_telegram_on_your_main_)
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
+                    tvStatus.setLoginStatus(
+                        activity,
+                        activity.getString(R.string.ui_loginrenderflow_scan_qr_code_with_telegram_on_your_main_),
+                        R.attr.tfTextPrimary,
+                    )
                 }
             }
             is AuthState.WaitCode -> {
@@ -293,9 +294,7 @@ class LoginRenderFlow(
                 btnSubmit.setText(R.string.ui_loginrenderflow_submit_password)
                 if (state.errorMessage != null) {
                     val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                    tvStatus.announceForAccessibility(errorMessage)
+                    tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
                 } else {
                     val statusText =
                         buildString {
@@ -304,8 +303,7 @@ class LoginRenderFlow(
                                 append(" • Email: ${state.recoveryEmailAddressPattern}")
                             }
                         }
-                    tvStatus.text = statusText
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
+                    tvStatus.setLoginStatus(activity, statusText, R.attr.tfTextPrimary)
                 }
             }
             is AuthState.WaitPasswordRecoveryCode -> {
@@ -343,17 +341,15 @@ class LoginRenderFlow(
 
                 if (state.errorMessage != null) {
                     val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                    tvStatus.announceForAccessibility(errorMessage)
+                    tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
                 } else {
-                    tvStatus.text =
+                    val recoveryText =
                         if (state.recoveryEmailPattern.isNotBlank()) {
                             "Code sent to ${state.recoveryEmailPattern}"
                         } else {
                             "Enter code sent to recovery email"
                         }
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
+                    tvStatus.setLoginStatus(activity, recoveryText, R.attr.tfTextPrimary)
                 }
             }
             is AuthState.WaitRegistration -> {
@@ -369,9 +365,7 @@ class LoginRenderFlow(
                 btnQrLogin?.visibility = View.GONE
                 btnUseSim?.visibility = View.GONE
                 val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.message)
-                tvStatus.text = errorMessage
-                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                tvStatus.announceForAccessibility(errorMessage)
+                tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
                 com.teleflip.app.report.AdbReporter.reportError("Auth", state.message)
             }
             else -> {}
@@ -411,10 +405,7 @@ class LoginRenderFlow(
                                 normalizedPhone = result.e164
                             }
                             is com.teleflip.app.input.PhoneNormalizationResult.Invalid -> {
-                                val errMsg = "⚠️ ${result.reason}"
-                                tvStatus.text = errMsg
-                                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                                tvStatus.announceForAccessibility(result.reason)
+                                tvStatus.setLoginStatus(activity, "⚠️ ${result.reason}", R.attr.tfTextError, result.reason)
                                 actionsA.showToast(result.reason, true)
                                 stateA.etLoginInput()?.requestFocus()
                                 return@doSubmit
@@ -422,18 +413,23 @@ class LoginRenderFlow(
                         }
                     }
                     if (currentAuth is AuthState.WaitEmailAddress && !AuthFlow.isValidEmailAddress(text)) {
-                        val errMsg = "⚠️ ${AuthFlow.INVALID_EMAIL_MESSAGE}"
-                        tvStatus.text = errMsg
-                        tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                        tvStatus.announceForAccessibility(AuthFlow.INVALID_EMAIL_MESSAGE)
+                        tvStatus.setLoginStatus(
+                            activity,
+                            "⚠️ ${AuthFlow.INVALID_EMAIL_MESSAGE}",
+                            R.attr.tfTextError,
+                            AuthFlow.INVALID_EMAIL_MESSAGE,
+                        )
                         actionsA.showToast(AuthFlow.INVALID_EMAIL_MESSAGE, true)
                         stateA.etLoginInput()?.requestFocus()
                         return@doSubmit
                     }
                     btnSubmit.isEnabled = false
                     btnSubmit.setText(R.string.ui_loginrenderflow_sending)
-                    tvStatus.setText(R.string.ui_loginrenderflow_contacting_telegram_servers)
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
+                    tvStatus.setLoginStatus(
+                        activity,
+                        activity.getString(R.string.ui_loginrenderflow_contacting_telegram_servers),
+                        R.attr.tfFocusGold,
+                    )
                     progressLogin?.visibility = View.VISIBLE
                     val authStateName =
                         when (currentAuth) {
@@ -637,13 +633,7 @@ class LoginRenderFlow(
             defaultText = activity.getString(R.string.ui_loginrenderflow_enter_your_email_address_to_receive_a_lo),
         )
 
-        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
-        btnEditPhone?.visibility = View.VISIBLE
-        btnEditPhone?.setOnClickListener {
-            if (!stateA.telegramManager().isAuthQueryInProgress) {
-                stateA.telegramManager().showPhoneNumberLogin()
-            }
-        }
+        bindEditPhoneButton(view, stateA.telegramManager())
     }
 
     private fun renderWaitEmailCodeState(
@@ -704,7 +694,7 @@ class LoginRenderFlow(
 
 private fun bindEditPhoneButton(
     view: View,
-    telegramManager: com.teleflip.app.telegram.TelegramManager,
+    telegramManager: TelegramManager,
 ) {
     val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
     btnEditPhone?.visibility = View.VISIBLE
@@ -715,6 +705,17 @@ private fun bindEditPhoneButton(
     }
 }
 
+private fun TextView.setLoginStatus(
+    activity: AppCompatActivity,
+    message: CharSequence,
+    colorAttr: Int,
+    spokenDescription: CharSequence? = null,
+) {
+    contentDescription = spokenDescription
+    text = message
+    setTextColor(ThemeApplier.resolveColor(activity, colorAttr))
+}
+
 private fun applyLoginStatus(
     activity: AppCompatActivity,
     tvStatus: TextView,
@@ -723,12 +724,9 @@ private fun applyLoginStatus(
 ) {
     if (errorMessage != null) {
         val formattedError = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, errorMessage)
-        tvStatus.text = formattedError
-        tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-        tvStatus.announceForAccessibility(formattedError)
+        tvStatus.setLoginStatus(activity, formattedError, R.attr.tfTextError)
     } else {
-        tvStatus.text = defaultText
-        tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
+        tvStatus.setLoginStatus(activity, defaultText, R.attr.tfTextPrimary)
     }
 }
 

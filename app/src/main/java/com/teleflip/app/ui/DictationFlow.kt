@@ -10,6 +10,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.HttpUrlConnectionTransport
 import com.teleflip.app.mcp.McpClient
@@ -303,7 +304,7 @@ class DictationFlow(
         dictationEngine = engine
         dictationConfig = if (engine == DictationEnginePolicy.Engine.MCP_SERVER) config else null
         views.tvRecordStatus()?.setText(R.string.ui_dictationflow_recording_press_ok_to_transcribe)
-        views.layoutVoiceRecording()?.announceForAccessibility("Recording for dictation started")
+        AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Recording for dictation started")
         updateDictationSoftkeys(chat)
     }
 
@@ -426,7 +427,7 @@ class DictationFlow(
                 val plan = McpVoiceInputHelper.planInsert(existing, start, end, transcript)
                 engine.insertText(plan.text)
                 composeInput?.setSelection(plan.cursorOffset.coerceIn(0, composeInput?.text?.length ?: plan.cursorOffset))
-                composeInput?.announceForAccessibility(transcript)
+                AccessibilityAnnouncer.announce(composeInput, transcript)
                 notify("Dictation inserted", false)
             }
             is TranscribeOutcome.Failure -> {
@@ -473,7 +474,7 @@ class DictationFlow(
         dictationEngine = DictationEnginePolicy.Engine.GOOGLE_BUILTIN
         dictationConfig = null
         dictationChat = chat
-        views.layoutVoiceRecording()?.announceForAccessibility("Listening for dictation started")
+        AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Listening for dictation started")
         softkeyManager().update(
             left = "Cancel",
             center = "Stop & Transcribe",

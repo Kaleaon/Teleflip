@@ -306,4 +306,5 @@
     <string name="large_paste_title">Paste is %1$d characters — over the 4096 message limit</string>
     <string name="large_paste_keep_editing">Keep editing</string>
     <string name="large_paste_send_as_txt">📄 Send as .txt file</string>
+    <string name="layout_item_emoji_grid_custom_emoji">Custom emoji</string>
 </resources>

@@ -145,6 +145,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/item_chat_preview_message.xml",
             "app/src/main/res/layout/dialog_chat_picker.xml",
             "app/src/main/res/layout/item_chat_picker_row.xml",
+            "app/src/main/res/layout/dialog_chat_details.xml",
             "app/src/main/res/layout/dialog_notification_tone_picker.xml",
             "app/src/main/res/layout/item_notification_tone.xml",
             "app/src/main/res/layout/dialog_schedule_datetime.xml",
@@ -153,6 +154,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_profile_qr.xml",
             "app/src/main/res/layout/dialog_group_members.xml",
             "app/src/main/res/layout/view_audio_mini_player.xml",
+            "app/src/main/res/layout/item_emoji_grid.xml",
             "app/src/main/res/layout/dialog_group_members.xml",
         )
 

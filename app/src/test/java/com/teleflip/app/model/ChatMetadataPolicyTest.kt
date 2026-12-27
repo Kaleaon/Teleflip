@@ -252,4 +252,106 @@ class ChatMetadataPolicyTest {
         assertTrue(labels.any { it.contains("emoji status ends") })
         assertTrue(labels.none { it.startsWith(" · ") })
     }
+
+    @Test
+    fun profileHighlightsCapsAtThreeAndExcludesRawProtocolBotAndBusinessFlags() {
+        val noisyChat =
+            allSecondaryFlagsChat()
+                .copy(
+                    verificationWarningState = 1,
+                    restrictionState = 2,
+                    paidMessageStarCount = 5L,
+                    isDeletedAccount = true,
+                ).withSecondaryMetadata {
+                    it.copy(
+                        secretChatLayer = 158,
+                        botHasDescriptionAnimation = true,
+                        botHasManager = true,
+                        botHasWebAppColors = true,
+                        botPrivacyPolicyUrl = "https://example.com/privacy",
+                        businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
+                        businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
+                    )
+                }
+
+        val highlights = ChatMetadataPolicy.profileHighlights(noisyChat)
+        assertEquals(3, highlights.size)
+        assertEquals(listOf("Scam warning", "Sensitive content", "Paid messages (5★/msg)"), highlights)
+
+        val botWithNoise =
+            baseChat()
+                .copy(chatType = ChatType.BOT)
+                .withSecondaryMetadata {
+                    it.copy(
+                        isBot = true,
+                        isVerified = true,
+                        botActiveUserCount = 12_000,
+                        secretChatLayer = 158,
+                        botHasDescriptionAnimation = true,
+                        botHasManager = true,
+                        botHasWebAppColors = true,
+                        botPrivacyPolicyUrl = "https://example.com/privacy",
+                        businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
+                        businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
+                    )
+                }
+
+        val botHighlights = ChatMetadataPolicy.profileHighlights(botWithNoise)
+        assertEquals(listOf("Verified", "12K monthly users"), botHighlights)
+        val joined = botHighlights.joinToString(" ").lowercase()
+        assertFalse(joined.contains("secret chat layer"))
+        assertFalse(joined.contains("description animation"))
+        assertFalse(joined.contains("manager bot"))
+        assertFalse(joined.contains("web app colors"))
+        assertFalse(joined.contains("business greeting"))
+        assertFalse(joined.contains("away message"))
+        assertFalse(joined.contains("privacy policy:"))
+    }
+
+    @Test
+    fun groupedDetailsOrganizesPlainLanguageSectionsAndExcludesRawFlags() {
+        val chat =
+            allSecondaryFlagsChat()
+                .copy(
+                    chatType = ChatType.BOT,
+                    verificationWarningState = 1,
+                ).withSecondaryMetadata {
+                    it.copy(
+                        isBot = true,
+                        secretChatLayer = 158,
+                        botActiveUserCount = 12_500,
+                        botCommandCount = 4,
+                        botHasDescriptionAnimation = true,
+                        botHasManager = true,
+                        botHasWebAppColors = true,
+                        botPrivacyPolicyUrl = "https://example.com/privacy",
+                        businessGreetingState = BusinessGreetingLabel.stateOf(hasBusinessGreetingMessage = true, inactivityDays = 7),
+                        businessAwayState = BusinessAwayMessageLabel.stateOf(hasAwayMessage = true, offlineOnly = true),
+                    )
+                }
+
+        val sections = ChatMetadataPolicy.groupedDetails(chat)
+        assertEquals(
+            listOf("Safety & Status", "Capabilities", "Business & Bot", "Privacy"),
+            sections.map { it.title },
+        )
+
+        val copyText = ChatMetadataPolicy.formatDetailsForCopy(chat)
+        assertTrue(copyText.contains("Safety & Status"))
+        assertTrue(copyText.contains("Capabilities"))
+        assertTrue(copyText.contains("Business & Bot"))
+        assertTrue(copyText.contains("Privacy"))
+        assertTrue(copyText.contains("Scam warning"))
+        assertTrue(copyText.contains("12K monthly active users"))
+        assertTrue(copyText.contains("4 bot commands"))
+
+        val lower = copyText.lowercase()
+        assertFalse(lower.contains("secret chat layer"))
+        assertFalse(lower.contains("description animation"))
+        assertFalse(lower.contains("manager bot"))
+        assertFalse(lower.contains("web app colors"))
+        assertFalse(lower.contains("business greeting"))
+        assertFalse(lower.contains("away message"))
+        assertFalse(lower.contains("privacy policy:"))
+    }
 }

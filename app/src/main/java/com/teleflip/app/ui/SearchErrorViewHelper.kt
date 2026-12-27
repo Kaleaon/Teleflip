@@ -5,6 +5,7 @@ package com.teleflip.app.ui
 import android.view.View
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.SearchErrorReason
@@ -60,15 +61,15 @@ internal class SearchErrorViewHelper(
             }
     }
 
-    @Suppress("DEPRECATION")
     fun showEmptyMessage(message: String) {
         layoutError.visibility = View.GONE
         layoutEmpty.visibility = View.VISIBLE
+        if (tvEmptyTitle.text?.toString() == message) {
+            tvEmptyTitle.text = ""
+        }
         tvEmptyTitle.text = message
-        tvEmptyTitle.announceForAccessibility(message)
     }
 
-    @Suppress("DEPRECATION")
     fun showErrorState(reason: SearchErrorReason) {
         layoutEmpty.visibility = View.GONE
         bannerPartialError.visibility = View.GONE
@@ -83,22 +84,23 @@ internal class SearchErrorViewHelper(
                 }
             }
         }
-        layoutError.announceForAccessibility("${reason.title}. ${reason.detail}")
+        AccessibilityAnnouncer.announce(layoutError, "${reason.title}. ${reason.detail}")
     }
 
-    @Suppress("DEPRECATION")
     fun showPartialBanner(reason: SearchErrorReason) {
         layoutError.visibility = View.GONE
         layoutEmpty.visibility = View.GONE
+        val description = "${reason.partialBannerText}. Press OK to retry."
         bannerPartialError.text = bannerPartialError.context.getString(R.string.ui_searcherrorviewhelper_text, reason.partialBannerText)
-        bannerPartialError.contentDescription = "${reason.partialBannerText}. Press OK to retry."
+        if (bannerPartialError.contentDescription?.toString() == description) {
+            bannerPartialError.contentDescription = ""
+        }
+        bannerPartialError.contentDescription = description
         bannerPartialError.visibility = View.VISIBLE
-        bannerPartialError.announceForAccessibility(reason.partialBannerText)
     }
 
-    @Suppress("DEPRECATION")
     fun announceRetryingSearch() {
-        layoutError.announceForAccessibility("Retrying search")
+        AccessibilityAnnouncer.announce(layoutError, "Retrying search")
     }
 
     fun <T> renderOutcome(

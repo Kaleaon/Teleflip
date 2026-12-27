@@ -170,25 +170,31 @@ class StickerFlow(
         }
     }
 
-    private fun TdApi.SendMessage.withReplyTo(replyToMessageId: Long): TdApi.SendMessage {
-        if (replyToMessageId != 0L) {
-            replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyToMessageId }
-        }
-        return this
-    }
-
     fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) {
         loadInstalledStickersOutcome { outcome -> onResult(outcome.itemsOrEmpty()) }
     }
 
     fun loadInstalledStickersOutcome(onResult: (ListLoadOutcome<List<StickerSetModel>>) -> Unit) {
+        loadInstalledStickerSetsByTypeOutcome(TdApi.StickerTypeRegular(), onResult)
+    }
+
+    fun loadInstalledCustomEmojiSets(onResult: (List<StickerSetModel>) -> Unit) {
+        loadInstalledStickerSetsByTypeOutcome(TdApi.StickerTypeCustomEmoji()) { outcome ->
+            onResult(outcome.itemsOrEmpty())
+        }
+    }
+
+    private fun loadInstalledStickerSetsByTypeOutcome(
+        stickerType: TdApi.StickerType,
+        onResult: (ListLoadOutcome<List<StickerSetModel>>) -> Unit,
+    ) {
         val client = tdClient()
         if (client == null) {
             onResult(ListLoadOutcome.Failure(ListLoadErrorReason.NOT_CONNECTED))
             return
         }
         try {
-            client.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular())) { obj ->
+            client.send(TdApi.GetInstalledStickerSets(stickerType)) { obj ->
                 when (obj) {
                     is TdApi.StickerSets -> {
                         val setIds = obj.sets.map { it.id }.toLongArray()
@@ -205,7 +211,11 @@ class StickerFlow(
                                     }
                                 },
                                 onComplete = {
-                                    val snapshot = synchronized(resultSets) { resultSets.toList() }
+                                    val orderById = setIds.withIndex().associate { (index, id) -> id to index }
+                                    val snapshot =
+                                        synchronized(resultSets) {
+                                            resultSets.sortedBy { orderById[it.id] ?: Int.MAX_VALUE }
+                                        }
                                     scope.launch(Dispatchers.Main) {
                                         onResult(ListLoadOutcome.Success(snapshot))
                                     }
@@ -567,29 +577,6 @@ class StickerFlow(
         }
     }
 
-    private fun mapStickerSet(setObj: TdApi.StickerSet): StickerSetModel {
-        val title = setObj.title.orEmpty()
-        val items =
-            setObj.stickers.orEmpty().map { st ->
-                val localPath = st.sticker?.local?.takeIf { it.isDownloadingCompleted && it.path.isNotBlank() }?.path
-                StickerItem(
-                    fileId = st.sticker?.id ?: 0,
-                    emoji = st.emoji.orEmpty(),
-                    filePath = localPath,
-                    setName = title,
-                )
-            }
-        return StickerSetModel(
-            id = setObj.id,
-            title = title,
-            stickers = items,
-            name = setObj.name.orEmpty(),
-            isInstalled = setObj.isInstalled,
-            isCustomEmoji = setObj.stickerType is TdApi.StickerTypeCustomEmoji,
-            isMask = setObj.stickerType is TdApi.StickerTypeMask,
-        )
-    }
-
     /**
      * Keyword sticker search over public sticker sets (parity B4).
      * Results are plain stickers: sending one by file id works whether
@@ -627,31 +614,7 @@ class StickerFlow(
             )
         try {
             client.send(request) { obj ->
-                val outcome =
-                    when (obj) {
-                        is TdApi.Stickers -> {
-                            val items =
-                                obj.stickers.map { st ->
-                                    val localPath =
-                                        if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
-                                            st.sticker.local.path
-                                        } else {
-                                            null
-                                        }
-                                    StickerItem(
-                                        fileId = st.sticker.id,
-                                        emoji = st.emoji,
-                                        filePath = localPath,
-                                        setName = "Search",
-                                    )
-                                }
-                            ListLoadOutcome.Success(items)
-                        }
-                        is TdApi.Error ->
-                            ListLoadOutcome.Failure(ListLoadErrorReason.fromTdError(obj.code, obj.message))
-                        else ->
-                            ListLoadOutcome.Failure(ListLoadErrorReason.SERVER_ERROR)
-                    }
+                val outcome = mapSearchedStickersOutcome(obj)
                 scope.launch(Dispatchers.Main) { onResult(outcome) }
             }
         } catch (e: Exception) {
@@ -659,10 +622,100 @@ class StickerFlow(
             scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
         }
     }
+
+    /**
+     * Keyword Unicode emoji search via TDLib's `searchEmojis`.
+     */
+    fun searchEmojis(
+        query: String,
+        onResult: (List<String>) -> Unit,
+    ) {
+        val client = tdClient()
+        val normalized = MediaSearchPolicy.normalizeQuery(query)
+        if (client == null || normalized.isEmpty()) {
+            onResult(emptyList())
+            return
+        }
+        val request = TdApi.SearchEmojis(normalized, arrayOf("en"))
+        client.send(request) { obj ->
+            val emojis = extractSearchEmojis(obj)
+            scope.launch(Dispatchers.Main) { onResult(emojis) }
+        }
+    }
 }
 
 private const val MAX_CONCURRENT_STICKER_SET_FETCHES = 4
 private const val MAX_RECENT_CUSTOM_EMOJI_REGISTRATIONS = 64
+
+private fun TdApi.SendMessage.withReplyTo(replyToMessageId: Long): TdApi.SendMessage {
+    if (replyToMessageId != 0L) {
+        replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyToMessageId }
+    }
+    return this
+}
+
+private fun mapStickerSet(setObj: TdApi.StickerSet): StickerSetModel {
+    val title = setObj.title.orEmpty()
+    val items =
+        setObj.stickers.orEmpty().map { st ->
+            val localPath = st.sticker?.local?.takeIf { it.isDownloadingCompleted && it.path.isNotBlank() }?.path
+            StickerItem(
+                fileId = st.sticker?.id ?: 0,
+                emoji = st.emoji.orEmpty(),
+                filePath = localPath,
+                setName = title,
+                customEmojiId = (st.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: 0L,
+            )
+        }
+    return StickerSetModel(
+        id = setObj.id,
+        title = title,
+        stickers = items,
+        name = setObj.name.orEmpty(),
+        isInstalled = setObj.isInstalled,
+        isCustomEmoji = setObj.stickerType is TdApi.StickerTypeCustomEmoji,
+        isMask = setObj.stickerType is TdApi.StickerTypeMask,
+    )
+}
+
+private fun mapSearchedStickersOutcome(obj: TdApi.Object): ListLoadOutcome<List<StickerItem>> =
+    when (obj) {
+        is TdApi.Stickers -> {
+            val items =
+                obj.stickers.map { st ->
+                    val localPath =
+                        if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
+                            st.sticker.local.path
+                        } else {
+                            null
+                        }
+                    StickerItem(
+                        fileId = st.sticker.id,
+                        emoji = st.emoji,
+                        filePath = localPath,
+                        setName = "Search",
+                    )
+                }
+            ListLoadOutcome.Success(items)
+        }
+        is TdApi.Error -> ListLoadOutcome.Failure(ListLoadErrorReason.fromTdError(obj.code, obj.message))
+        else -> ListLoadOutcome.Failure(ListLoadErrorReason.SERVER_ERROR)
+    }
+
+private fun extractSearchEmojis(obj: TdApi.Object): List<String> =
+    when (obj) {
+        is TdApi.EmojiKeywords ->
+            obj.emojiKeywords
+                .orEmpty()
+                .mapNotNull { it.emoji?.takeIf { glyph -> glyph.isNotBlank() } }
+                .distinct()
+        is TdApi.Emojis ->
+            obj.emojis
+                .orEmpty()
+                .filter { it.isNotBlank() }
+                .distinct()
+        else -> emptyList()
+    }
 
 private fun customEmojiIdOf(st: TdApi.Sticker): Long = (st.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: st.id
 
@@ -676,6 +729,7 @@ private fun mapCustomEmojiSticker(
         emoji = if (st.emoji.isNotBlank()) st.emoji else "✨",
         filePath = localPath,
         setName = setName,
+        customEmojiId = customEmojiIdOf(st),
     )
 }
 

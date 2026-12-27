@@ -130,4 +130,13 @@
 
     </FrameLayout>
 
+    <View
+        android:id="@+id/view_media_picker_softkey_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="6dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <include layout="@layout/layout_softkeys" />
+
 </LinearLayout>

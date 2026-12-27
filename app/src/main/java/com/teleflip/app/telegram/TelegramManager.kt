@@ -1194,6 +1194,7 @@ class TelegramManager(
         quoteText: String? = null,
         quotePosition: Int = 0,
         paidMessageStarCount: Long = 0L,
+        onSendError: ((String) -> Unit)? = null,
     ) = messageSendFlow.sendMessage(
         chatId,
         text,
@@ -1206,6 +1207,7 @@ class TelegramManager(
         quoteText,
         quotePosition,
         paidMessageStarCount,
+        onSendError,
     )
 
     private val _paidMessageSendError = MutableStateFlow<PaidMessageSendError?>(null)
@@ -1575,6 +1577,8 @@ class TelegramManager(
 
     fun loadInstalledStickersOutcome(onResult: (ListLoadOutcome<List<StickerSetModel>>) -> Unit) = stickerFlow.loadInstalledStickersOutcome(onResult)
 
+    fun loadInstalledCustomEmojiSets(onResult: (List<StickerSetModel>) -> Unit) = stickerFlow.loadInstalledCustomEmojiSets(onResult)
+
     fun getCustomEmojiFilePath(key: String): String? = Companion.getCustomEmojiFilePath(key)
 
     fun getCustomEmojiSticker(key: String): StickerItem? = Companion.getCustomEmojiSticker(key)
@@ -1660,6 +1664,11 @@ class TelegramManager(
         query: String,
         onResult: (ListLoadOutcome<List<StickerItem>>) -> Unit,
     ) = stickerFlow.searchStickersOutcome(query, onResult)
+
+    fun searchEmojis(
+        query: String,
+        onResult: (List<String>) -> Unit,
+    ) = stickerFlow.searchEmojis(query, onResult)
 
     private fun recordChatWallpaper(
         chatId: Long,

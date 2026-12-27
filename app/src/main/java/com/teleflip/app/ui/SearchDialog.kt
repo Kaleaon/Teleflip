@@ -11,6 +11,7 @@ import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatModel
@@ -234,15 +235,13 @@ class SearchDialog(
         applyFilterChange()
     }
 
-    @Suppress("DEPRECATION")
     private fun applyFilterChange() {
         updateSearchFilterChips(this, btnFilterType, btnFilterDate, btnFilterSender)
         val text = SearchFilterPolicy.buildFilterAnnouncement(currentAttachmentFilter, currentDateBounds, currentSenderName)
-        layoutFilters.announceForAccessibility(text)
+        AccessibilityAnnouncer.announce(layoutFilters, text)
         triggerImmediateSearch()
     }
 
-    @Suppress("DEPRECATION")
     internal fun handleClearPress() {
         keypadEngine?.commitCurrentChar()
         val hasFilters =
@@ -257,7 +256,7 @@ class SearchDialog(
             currentSenderUserId = null
             currentSenderName = null
             updateSearchFilterChips(this, btnFilterType, btnFilterDate, btnFilterSender)
-            layoutFilters.announceForAccessibility("Filters cleared")
+            AccessibilityAnnouncer.announce(layoutFilters, "Filters cleared")
             triggerImmediateSearch()
         }
         etSearchInput.requestFocus()
@@ -397,8 +396,7 @@ class SearchDialog(
         recentsHelper.hideAll()
         errorHelper.hideAllStatus()
         progressBar.visibility = View.VISIBLE
-        @Suppress("DEPRECATION")
-        progressBar.announceForAccessibility("Searching")
+        AccessibilityAnnouncer.announce(progressBar, "Searching")
 
         when (currentTab) {
             SearchTab.CHATS -> performChatSearch(trimmed, requestId)
@@ -413,11 +411,10 @@ class SearchDialog(
         triggerImmediateSearch()
     }
 
-    @Suppress("DEPRECATION")
     internal fun retryLoadMoreMessageResults() {
         keyRouter.prepareForPaginationRetry(searchSequence)
         messageSearchAdapter?.setRetryFooter(null)
-        rvResults.announceForAccessibility("Retrying loading more messages")
+        AccessibilityAnnouncer.announce(rvResults, "Retrying loading more messages")
         loadMoreMessageResults()
     }
 
@@ -541,7 +538,6 @@ class SearchDialog(
         messageSearchAdapter?.setRetryFooter(null)
     }
 
-    @Suppress("DEPRECATION")
     internal fun loadMoreMessageResults() {
         val currentCount = messageSearchAdapter?.resultCount ?: 0
         val trimmed = currentQuery.trim()
@@ -566,7 +562,7 @@ class SearchDialog(
             isMessageLoading = false
             if (outcome is SearchOutcome.Failure) {
                 messageSearchAdapter?.setRetryFooter(outcome.error.paginationRetryText)
-                rvResults.announceForAccessibility(outcome.error.paginationRetryText)
+                AccessibilityAnnouncer.announce(rvResults, outcome.error.paginationRetryText)
                 keyRouter.restoreFocusAfterPagination(requestId, appendedItems = false, retryFooterVisible = true)
             } else {
                 messageSearchAdapter?.setLoadingMore(false)

@@ -281,7 +281,6 @@ class PinnedChatsReorderDialog(
                 tvStatus?.text = statusMsg
                 tvStatus?.visibility = View.VISIBLE
                 statusDivider?.visibility = View.VISIBLE
-                tvStatus?.announceForAccessibility(statusMsg)
                 renderPinnedChats(PinnedReorderFocusTarget(moved.id, direction))
                 onReordered?.invoke()
             }

@@ -52,9 +52,26 @@ object ChatMetadataPolicy {
     }
 
     /**
+     * Curated, plain-language highlights (at most three) surfaced in the
+     * profile screen header without dumping raw TDLib protocol, presence-only
+     * bot asset, or business marker flags above primary actions.
+     */
+    fun profileHighlights(chat: ChatModel): List<String> = buildProfileHighlights(chat)
+
+    /**
+     * Secondary metadata grouped into plain-language sections (`Safety & Status`,
+     * `Capabilities`, `Business & Bot`, `Privacy`) for `ChatDetailsDialog`.
+     */
+    fun groupedDetails(chat: ChatModel): List<ProfileDetailSection> = buildGroupedProfileDetails(chat)
+
+    /**
+     * Plain-text representation of [groupedDetails] suitable for clipboard copy.
+     */
+    fun formatDetailsForCopy(chat: ChatModel): String = formatGroupedDetailsForCopy(chat)
+
+    /**
      * Collects all active TDLib chat, profile, and supergroup metadata labels from the
-     * existing `*Label` helpers for display in the scrollable Chat Metadata section
-     * of `ProfileScreenFlow`.
+     * existing `*Label` helpers.
      */
     fun activeMetadataLabels(chat: ChatModel): List<UiText> =
         buildList {
