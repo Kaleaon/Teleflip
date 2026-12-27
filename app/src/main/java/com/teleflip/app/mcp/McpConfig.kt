@@ -431,9 +431,16 @@ private fun labelCodePoints(label: String): List<Int> {
 // right-to-left label and an Arabic-Indic digit
 // beside a Latin letter are judged here too; a
 // digit-first label with no right-to-left character
-// is no BiDi label and stays a name. A lone
-// surrogate carries no direction; the conversion
-// refuses it later either way.
+// is no BiDi label and stays a name. A label carrying
+// a strong letter may not end on a weak or neutral
+// character either (RFC 5893): its last character
+// must be a strong letter, a digit, or a combining
+// mark, so a Hebrew label ending on a snowman and a
+// Latin label ending on one are judged here too,
+// while a symbol label with no strong letter at all
+// stays a name. A lone surrogate carries no
+// direction; the conversion refuses it later either
+// way.
 private fun hasValidContextJ(codePoints: List<Int>): Boolean {
     val directions =
         codePoints
@@ -450,6 +457,28 @@ private fun hasValidContextJ(codePoints: List<Int>): Boolean {
     if (mixesArabicDigits(codePoints)) return false
     return codePoints.indices.all { isValidContextJAt(codePoints, it, hasJapanese) }
 }
+
+// The weak and neutral directions a label carrying a
+// strong letter may not end on (RFC 5893): European
+// number separator and terminator, common number
+// separator, and other neutrals.
+private val WEAK_ENDING_DIRECTIONS =
+    setOf(
+        Character.DIRECTIONALITY_EUROPEAN_NUMBER_SEPARATOR,
+        Character.DIRECTIONALITY_EUROPEAN_NUMBER_TERMINATOR,
+        Character.DIRECTIONALITY_COMMON_NUMBER_SEPARATOR,
+        Character.DIRECTIONALITY_OTHER_NEUTRALS,
+    )
+
+// The strong directions a BiDi label may begin on
+// (RFC 5893): left-to-right, right-to-left, and
+// right-to-left Arabic.
+private val STRONG_DIRECTIONS =
+    setOf(
+        Character.DIRECTIONALITY_LEFT_TO_RIGHT,
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC,
+    )
 
 // The BiDi label rules named above, judged on the
 // label's character directions alone.
@@ -470,15 +499,20 @@ private fun hasValidBidiLabel(directions: List<Byte>): Boolean {
     ) {
         return false
     }
+    if (endsOnWeakDirection(directions, hasLeftToRight || hasRightToLeft)) return false
     if (!hasRightToLeft && !hasArabicNumber) return true
     val first = directions.firstOrNull()
-    val firstIsStrong =
-        first == Character.DIRECTIONALITY_LEFT_TO_RIGHT ||
-            first == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
-            first == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
-    if (!firstIsStrong) return false
+    if (first !in STRONG_DIRECTIONS) return false
     return first != Character.DIRECTIONALITY_LEFT_TO_RIGHT || !hasArabicNumber
 }
+
+// A label carrying a strong letter ends on a weak or
+// neutral direction; a symbol label with no strong
+// letter at all keeps its ending.
+private fun endsOnWeakDirection(
+    directions: List<Byte>,
+    hasStrong: Boolean,
+): Boolean = hasStrong && directions.lastOrNull() in WEAK_ENDING_DIRECTIONS
 
 // One code point's CONTEXTJ context, judged at its
 // position in the label; anything not named above is

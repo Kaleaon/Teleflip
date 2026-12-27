@@ -934,4 +934,47 @@ private fun assertBidiLabelHosts() {
         "https://xn--4db40a.example",
         McpConfig.normalizeServerUrl("https://xn--4db40a.example"),
     )
+    // A label carrying a strong letter also may not end
+    // on a weak or neutral character (RFC 5893): the
+    // last character of a right-to-left label must be a
+    // right-to-left letter, a digit, or a combining
+    // mark, and a left-to-right label likewise ends on
+    // a letter, a European digit, or a combining mark.
+    // A Hebrew or Arabic label ending on a plus (ES), a
+    // dollar sign (ET), a comma (CS), or a snowman (ON),
+    // and a Latin label ending on a snowman or a dollar
+    // sign, are not registrable names; the punycode
+    // spellings decode canonically, so they saved and
+    // only failed at connect. A weak character inside
+    // the label, a combining-mark ending, and a symbol
+    // label with no strong letter at all (the snowman
+    // name) keep working.
+    assertNull(McpConfig.normalizeServerUrl("https://\u05D0\u2603.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--+-zhc.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--$-zhc.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--,-zhc.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--4db006n.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--ngb424n.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--a-1xp.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--$-9fa.example"))
+    assertEquals(
+        "https://xn--4dba248v.example",
+        McpConfig.normalizeServerUrl("https://xn--4dba248v.example"),
+    )
+    assertEquals(
+        "https://xn--aa-fsx.example",
+        McpConfig.normalizeServerUrl("https://xn--aa-fsx.example"),
+    )
+    assertEquals(
+        "https://xn--7cb7d.example",
+        McpConfig.normalizeServerUrl("https://xn--7cb7d.example"),
+    )
+    assertEquals(
+        "https://xn--n3h.example",
+        McpConfig.normalizeServerUrl("https://xn--n3h.example"),
+    )
+    assertEquals(
+        "https://xn--1-1xp.example",
+        McpConfig.normalizeServerUrl("https://xn--1-1xp.example"),
+    )
 }
