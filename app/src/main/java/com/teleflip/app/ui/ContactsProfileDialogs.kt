@@ -643,9 +643,7 @@ class ContactsProfileDialogs(
     private fun openQrScannerDialog() {
         QrScannerDialog(
             context = activity,
-            onQrDecoded = { link ->
-                confirmQrLoginLinkWithManager(telegramManager, link, notify) { showActiveSessionsMenu() }
-            },
+            onQrDecoded = { link -> confirmQrLoginLink(telegramManager, link, notify, ::showActiveSessionsMenu) },
             onPasteLink = { showManualQrLinkDialog() },
             onCameraUnavailable = { showManualQrLinkDialog() },
             onStatus = { message, isError -> notify(message, isError) },
@@ -668,23 +666,23 @@ class ContactsProfileDialogs(
             if (normalized == null) {
                 notify("Invalid login link. Expected a tg://login?token=... link.", true)
             } else {
-                confirmQrLoginLinkWithManager(telegramManager, normalized, notify) { showActiveSessionsMenu() }
+                confirmQrLoginLink(telegramManager, normalized, notify, ::showActiveSessionsMenu)
             }
         }.show()
     }
 }
 
-private fun confirmQrLoginLinkWithManager(
+private fun confirmQrLoginLink(
     telegramManager: TelegramManager,
     link: String,
     notify: (String, Boolean) -> Unit,
-    onSuccess: () -> Unit,
+    onLinked: () -> Unit,
 ) {
     telegramManager.confirmQrCodeAuthentication(link) { session, err ->
         if (session != null) {
             val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
             notify("Linked $summary", false)
-            onSuccess()
+            onLinked()
         } else {
             notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
         }
