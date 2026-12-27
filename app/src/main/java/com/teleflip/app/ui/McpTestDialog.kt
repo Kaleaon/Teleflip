@@ -272,11 +272,12 @@ class McpTestDialog(
                 tvTranscript?.let {
                     it.text =
                         it.context.getString(
-                            R.string.ui_mcptestdialog_text, context.getString(R.string.mcp_transcript_label),
+                            R.string.ui_mcptestdialog_text,
+                            context.getString(R.string.mcp_transcript_label),
                             transcript,
                         )
                 }
-                tvTranscript?.announceForAccessibility(transcript)
+                tvTranscript?.contentDescription = transcript
             }
             is TranscribeOutcome.Failure -> {
                 tvStatus?.text =
@@ -449,11 +450,12 @@ class McpTestDialog(
                 tvTranscript?.let {
                     it.text =
                         it.context.getString(
-                            R.string.ui_mcptestdialog_text_2, context.getString(R.string.mcp_description_label),
+                            R.string.ui_mcptestdialog_text_2,
+                            context.getString(R.string.mcp_description_label),
                             description,
                         )
                 }
-                tvTranscript?.announceForAccessibility(description)
+                tvTranscript?.contentDescription = description
             }
             is VisionOutcome.Failure -> {
                 tvStatus?.text =
@@ -495,11 +497,13 @@ class McpTestDialog(
                 tvTranscript?.let {
                     it.text =
                         it.context.getString(
-                            R.string.ui_mcptestdialog_text_3, context.getString(R.string.mcp_translation_label),
-                            result.translation, sourceLine,
+                            R.string.ui_mcptestdialog_text_3,
+                            context.getString(R.string.mcp_translation_label),
+                            result.translation,
+                            sourceLine,
                         )
                 }
-                tvTranscript?.announceForAccessibility(result.translation)
+                tvTranscript?.contentDescription = result.translation
             }
             is TranslationOutcome.Failure -> {
                 tvStatus?.text =
@@ -536,8 +540,15 @@ class McpTestDialog(
             is SummarizeOutcome.Success -> {
                 tvStatus?.setText(R.string.ui_mcptestdialog_done)
                 val summary = outcome.result.summary
-                tvTranscript?.let { it.text = it.context.getString(R.string.ui_mcptestdialog_text_2, context.getString(R.string.mcp_summary_label), summary) }
-                tvTranscript?.announceForAccessibility(summary)
+                tvTranscript?.let {
+                    it.text =
+                        it.context.getString(
+                            R.string.ui_mcptestdialog_text_2,
+                            context.getString(R.string.mcp_summary_label),
+                            summary,
+                        )
+                }
+                tvTranscript?.contentDescription = summary
             }
             is SummarizeOutcome.Failure -> {
                 tvStatus?.text =

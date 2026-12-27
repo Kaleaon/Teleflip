@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.QuickReplyPolicy
@@ -92,7 +93,7 @@ class SmallDialogsFlow(
             val formatted = String.format(Locale.US, "%02d:%02d", minutes, secs)
             val warningText = "Slow mode is active. Wait $formatted to send next message."
             actions.notify(warningText, true)
-            state.layoutSlowModeBanner()?.announceForAccessibility(warningText)
+            AccessibilityAnnouncer.announce(state.layoutSlowModeBanner(), warningText)
             return
         }
         val replying = state.activeReplyMessage()

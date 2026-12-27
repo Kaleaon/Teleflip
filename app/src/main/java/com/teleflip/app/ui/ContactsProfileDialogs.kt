@@ -615,26 +615,16 @@ class ContactsProfileDialogs(
             host.requestQrCameraPermission()
             return
         }
-        openQrScannerDialog()
+        openQrScannerDialog(activity, telegramManager, ::showManualQrLinkDialog, ::showActiveSessionsMenu, notify)
     }
 
     fun onQrCameraPermissionResult(granted: Boolean) {
         if (granted && QrCodeScanner.hasCameraHardware(activity)) {
-            openQrScannerDialog()
+            openQrScannerDialog(activity, telegramManager, ::showManualQrLinkDialog, ::showActiveSessionsMenu, notify)
         } else {
             notify("Camera permission denied — paste a tg://login link instead", false)
             showManualQrLinkDialog()
         }
-    }
-
-    private fun openQrScannerDialog() {
-        QrScannerDialog(
-            context = activity,
-            onQrDecoded = { link -> confirmQrLoginLink(telegramManager, link, notify, ::showActiveSessionsMenu) },
-            onPasteLink = { showManualQrLinkDialog() },
-            onCameraUnavailable = { showManualQrLinkDialog() },
-            onStatus = { message, isError -> notify(message, isError) },
-        ).show()
     }
 
     fun showManualQrLinkDialog() {
@@ -674,6 +664,22 @@ private fun confirmQrLoginLink(
             notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
         }
     }
+}
+
+private fun openQrScannerDialog(
+    activity: Context,
+    telegramManager: TelegramManager,
+    onManualFallback: () -> Unit,
+    onLinked: () -> Unit,
+    notify: (String, Boolean) -> Unit,
+) {
+    QrScannerDialog(
+        context = activity,
+        onQrDecoded = { link -> confirmQrLoginLink(telegramManager, link, notify, onLinked) },
+        onPasteLink = onManualFallback,
+        onCameraUnavailable = onManualFallback,
+        onStatus = notify,
+    ).show()
 }
 
 private fun reportShareContactResult(
@@ -737,10 +743,10 @@ private fun confirmTerminateSession(
     ).show()
 }
 
-private fun readClipboardQrLoginLink(activity: Context): String {
-    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+private fun readClipboardQrLoginLink(context: Context): String {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
     val clip = clipboard.primaryClip ?: return ""
     if (clip.itemCount <= 0) return ""
-    val candidate = clip.getItemAt(0)?.coerceToText(activity)?.toString()
+    val candidate = clip.getItemAt(0)?.coerceToText(context)?.toString()
     return QrLoginLinkValidator.normalize(candidate).orEmpty()
 }

@@ -131,13 +131,15 @@ class LoginCountryPhoneFlow(
 
         if (state.errorMessage != null) {
             val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
+            tvStatus.contentDescription = null
             tvStatus.text = errorMessage
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-            tvStatus.announceForAccessibility(errorMessage)
         } else if (!detected.isNullOrBlank()) {
+            tvStatus.contentDescription = null
             tvStatus.setText(R.string.ui_logincountryphoneflow_detected_sim_phone_number)
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
         } else {
+            tvStatus.contentDescription = null
             tvStatus.setText(R.string.ui_logincountryphoneflow_enter_phone_number_linked_to_telegram)
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -639,7 +640,6 @@ class BrowserActivityLightModeTest {
     }
 
     @Test
-    @Suppress("DEPRECATION")
     fun testBrowserAnnouncementsShowVisibleStatusFeedback() {
         val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
         val activity = controller.get()
@@ -648,41 +648,47 @@ class BrowserActivityLightModeTest {
         val shadowAm = org.robolectric.Shadows.shadowOf(accessibilityManager)
         shadowAm.setEnabled(true)
 
-        fun accessibilityAnnouncements(): List<String> =
-            shadowAm.sentAccessibilityEvents
-                .filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT }
-                .flatMap { it.text }
-                .map { it.toString() }
+        fun assertLiveRegionAnnounced(expected: String) {
+            val announcer =
+                com.teleflip.app.accessibility.AccessibilityAnnouncer.findAnnouncerView(activity.window.decorView)
+            assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, announcer?.accessibilityLiveRegion)
+            assertEquals(expected, announcer?.text?.toString())
+            val hasContentChanged =
+                shadowAm.sentAccessibilityEvents.any {
+                    it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                }
+            assertTrue("Expected TYPE_WINDOW_CONTENT_CHANGED event for '$expected'", hasContentChanged)
+        }
 
-        // Light mode link toggle via * shows visible status message and accessibility announcement
+        // Light mode link toggle via * shows visible status message and live-region announcement
         val linkModeText = activity.getString(R.string.browser_link_mode)
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
         ShadowLooper.idleMainLooper()
         assertEquals(linkModeText, latestVisibleStatusMessage(activity))
-        assertTrue(accessibilityAnnouncements().contains(linkModeText))
+        assertLiveRegionAnnounced(linkModeText)
 
         // Return to SCROLL mode via *
         val scrollModeText = activity.getString(R.string.browser_scroll_mode)
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
         ShadowLooper.idleMainLooper()
         assertEquals(scrollModeText, latestVisibleStatusMessage(activity))
-        assertTrue(accessibilityAnnouncements().contains(scrollModeText))
+        assertLiveRegionAnnounced(scrollModeText)
 
-        // Reader mode refusal in light mode via 5 shows visible status message and accessibility announcement
+        // Reader mode refusal in light mode via 5 shows visible status message and live-region announcement
         val needsJsText = activity.getString(R.string.browser_needs_javascript)
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
         ShadowLooper.idleMainLooper()
         assertEquals(needsJsText, latestVisibleStatusMessage(activity))
-        assertTrue(accessibilityAnnouncements().contains(needsJsText))
+        assertLiveRegionAnnounced(needsJsText)
 
-        // Zoom in via 3 shows visible status message and accessibility announcement
+        // Zoom in via 3 shows visible status message and live-region announcement
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)))
         ShadowLooper.idleMainLooper()
         val zoomText = latestVisibleStatusMessage(activity)
         assertTrue("Expected zoom status message, got: $zoomText", zoomText.contains("%"))
-        assertTrue(accessibilityAnnouncements().contains(zoomText))
+        assertLiveRegionAnnounced(zoomText)
 
-        // Find controller clear shows visible status message and accessibility announcement
+        // Find controller clear shows visible status message and live-region announcement
         val findField = BrowserActivity::class.java.getDeclaredField("findController").apply { isAccessible = true }
         val findController = findField.get(activity) as BrowserFindController
         val findClearedText = activity.getString(R.string.browser_find_cleared)
@@ -690,7 +696,7 @@ class BrowserActivityLightModeTest {
         findController.clear()
         ShadowLooper.idleMainLooper()
         assertEquals(findClearedText, latestVisibleStatusMessage(activity))
-        assertTrue(accessibilityAnnouncements().contains(findClearedText))
+        assertLiveRegionAnnounced(findClearedText)
 
         controller.destroy()
     }

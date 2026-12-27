@@ -19,6 +19,7 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.mcp.McpFailure
@@ -954,7 +955,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 "Quick reaction $emoji added • Change in Settings"
             }
         showToast(status, false)
-        window?.decorView?.announceForAccessibility(status)
+        AccessibilityAnnouncer.announce(window?.decorView, status)
         return true
     }
 

@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -243,7 +244,7 @@ class ReplyEditComposeFlow(
             val formatted = String.format(java.util.Locale.US, "%02d:%02d", minutes, secs)
             val warningText = "Slow mode is active. Wait $formatted to send next message."
             notify(warningText, true)
-            views.layoutSlowModeBanner()?.announceForAccessibility(warningText)
+            AccessibilityAnnouncer.announce(views.layoutSlowModeBanner(), warningText)
             return
         }
         telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)

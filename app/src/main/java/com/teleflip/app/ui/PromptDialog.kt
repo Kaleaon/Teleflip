@@ -13,6 +13,7 @@ import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 
 data class PromptAction(
     val label: String,
@@ -195,7 +196,7 @@ class PromptDialog(
             target.requestFocus()
             target.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
             if (spec.destructive) {
-                target.announceForAccessibility("${spec.title} ${spec.message} Focus is on ${target.text}.")
+                AccessibilityAnnouncer.announce(target, "${spec.title} ${spec.message} Focus is on ${target.text}.")
             }
         }
     }

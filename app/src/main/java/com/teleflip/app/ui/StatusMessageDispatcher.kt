@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.Toast
 import com.google.android.material.snackbar.Snackbar
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.report.AdbReporter
 import java.lang.ref.WeakReference
@@ -84,7 +85,7 @@ object StatusMessageDispatcher {
         val displayMessage = sanitizeStatusForDisplay(message, isError)
         recordDispatchedStatus(displayMessage, isError, actionLabel)
         // Ensure screen readers immediately announce status updates
-        view.announceForAccessibility(displayMessage)
+        AccessibilityAnnouncer.announce(view, displayMessage)
 
         try {
             val hasCustomAction = !actionLabel.isNullOrBlank() && onAction != null
