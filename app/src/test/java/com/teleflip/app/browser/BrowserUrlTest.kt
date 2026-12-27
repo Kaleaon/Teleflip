@@ -197,6 +197,44 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testBackslashPathAndDotSegmentsAreCanonicalised() {
+        // A backslash typed where the path slash belongs is a path
+        // separator for http/https, not part of the host.
+        assertEquals("https://example.com/page", BrowserUrl.normalize("example.com\\page"))
+        assertEquals(
+            "https://example.com/Some/Page",
+            BrowserUrl.normalize("https://example.com\\Some\\Page"),
+        )
+        assertEquals("http://localhost:8000/mcp", BrowserUrl.normalize("localhost:8000\\mcp"))
+        assertEquals("http://127.0.0.1:8000/page", BrowserUrl.normalize("127.0.0.1:8000\\page"))
+        // Dot segments resolve the way the loader resolves them, so
+        // the stored form matches the page actually shown.
+        assertEquals("https://example.com/b", BrowserUrl.normalize("example.com/a/../b"))
+        assertEquals("https://example.com/a/b", BrowserUrl.normalize("example.com/a/./b"))
+        assertEquals("https://example.com/a/", BrowserUrl.normalize("example.com/a/b/.."))
+        assertEquals("https://example.com/a/b/", BrowserUrl.normalize("example.com/a/b/."))
+        assertEquals("https://example.com/", BrowserUrl.normalize("example.com/.."))
+        assertEquals("https://example.com/", BrowserUrl.normalize("example.com/."))
+        // Percent-encoded dots are dot segments too (any hex case).
+        assertEquals(
+            "https://example.com/b",
+            BrowserUrl.normalize("example.com/a/%2e%2e/b"),
+        )
+        assertEquals("https://example.com/a/b", BrowserUrl.normalize("example.com/a/%2E/b"))
+        // Empty segments, hidden names, and dots or backslashes in
+        // the query/fragment are content, not navigation: kept.
+        assertEquals("https://example.com/a//b", BrowserUrl.normalize("example.com/a//b"))
+        assertEquals(
+            "https://example.com/.hidden/file",
+            BrowserUrl.normalize("example.com/.hidden/file"),
+        )
+        assertEquals(
+            "https://example.com/page?q=a\\b/../c#d/../e",
+            BrowserUrl.normalize("example.com/page?q=a\\b/../c#d/../e"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

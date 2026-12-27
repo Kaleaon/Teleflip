@@ -29,13 +29,17 @@ import java.net.URLEncoder
  *   canonicalised — same page, one stored form, so history and
  *   bookmarks do not duplicate it; the other scheme's port is a
  *   different origin and stays
+ * - a backslash where the path slash belongs is a path separator
+ *   (http/https), not part of the host, and `.`/`..` path segments
+ *   (percent-encoded dots included) resolve the way the loader
+ *   resolves them; empty segments and query/fragment content stay
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
-    private val hostPort = Regex("""^([A-Za-z0-9-]+):([0-9]{1,5})([/?#].*)?$""")
-    private val ipv6Literal = Regex("""^\[([0-9A-Fa-f:.]+)](?::([0-9]{1,5}))?([/?#].*)?$""")
+    private val hostPort = Regex("""^([A-Za-z0-9-]+):([0-9]{1,5})([/?#\\].*)?$""")
+    private val ipv6Literal = Regex("""^\[([0-9A-Fa-f:.]+)](?::([0-9]{1,5}))?([/?#\\].*)?$""")
     private val localhost =
-        Regex("""^localhost\.?(?::([0-9]{1,5}))?([/?#].*)?$""", RegexOption.IGNORE_CASE)
+        Regex("""^localhost\.?(?::([0-9]{1,5}))?([/?#\\].*)?$""", RegexOption.IGNORE_CASE)
     private val schemeSlashes = Regex("""^(https?):[/\\]*(.*)$""", RegexOption.IGNORE_CASE)
 
     fun normalize(
@@ -103,7 +107,7 @@ object BrowserUrl {
         val scheme = url.substring(0, schemeEnd).lowercase()
         val rest = url.substring(schemeEnd + 3)
         val authorityEnd =
-            rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
+            rest.indexOfFirst { it == '/' || it == '\\' || it == '?' || it == '#' }
                 .let { if (it < 0) rest.length else it }
         val authority = rest.substring(0, authorityEnd)
         val suffix = rest.substring(authorityEnd)
@@ -118,7 +122,7 @@ object BrowserUrl {
             }
         val host = hostPort.substring(0, hostEnd).lowercase().removeSuffix(".")
         val port = canonicalPort(scheme, hostPort.substring(hostEnd))
-        return "$scheme://$userinfo$host$port$suffix"
+        return "$scheme://$userinfo$host$port${canonicalPath(suffix)}"
     }
 
     /**
@@ -177,11 +181,54 @@ object BrowserUrl {
 
     private fun isLoopbackIpv4(text: String): Boolean {
         val host =
-            text.substringBefore(':').substringBefore('/').substringBefore('?')
-                .substringBefore('#').removeSuffix(".")
+            text.substringBefore(':').substringBefore('/').substringBefore('\\')
+                .substringBefore('?').substringBefore('#').removeSuffix(".")
         val octets = host.split('.')
         return octets.size == 4 &&
             octets[0] == "127" &&
             octets.all { it.toIntOrNull() in 0..255 }
     }
 }
+
+/**
+ * The path part of a URL suffix, canonical: backslashes become
+ * the slashes they were typed for and dot segments resolve.
+ * Query and fragment are content and pass through untouched,
+ * as does a suffix with no path at all.
+ */
+private fun canonicalPath(suffix: String): String {
+    val tailStart =
+        suffix.indexOfFirst { it == '?' || it == '#' }
+            .let { if (it < 0) suffix.length else it }
+    val path = suffix.substring(0, tailStart).replace('\\', '/')
+    if (path.isEmpty()) return suffix
+    return removeDotSegments(path) + suffix.substring(tailStart)
+}
+
+private fun removeDotSegments(path: String): String {
+    val kept = mutableListOf<String>()
+    var trailingSlash = false
+    for (segment in path.split('/').drop(1)) {
+        when {
+            isDoubleDotSegment(segment) -> {
+                if (kept.isNotEmpty()) kept.removeAt(kept.lastIndex)
+                trailingSlash = true
+            }
+            isSingleDotSegment(segment) -> trailingSlash = true
+            else -> {
+                kept.add(segment)
+                trailingSlash = false
+            }
+        }
+    }
+    val joined = "/" + kept.joinToString("/")
+    return if (trailingSlash && !joined.endsWith("/")) "$joined/" else joined
+}
+
+private fun isSingleDotSegment(segment: String): Boolean = segment == "." || segment.equals("%2e", ignoreCase = true)
+
+private fun isDoubleDotSegment(segment: String): Boolean =
+    segment == ".." ||
+        segment.equals(".%2e", ignoreCase = true) ||
+        segment.equals("%2e.", ignoreCase = true) ||
+        segment.equals("%2e%2e", ignoreCase = true)
