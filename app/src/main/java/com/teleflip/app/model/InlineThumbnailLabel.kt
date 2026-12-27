@@ -1,25 +1,7 @@
 package com.teleflip.app.model
 
-/**
- * Inline result thumbnail detail (slices 620, 622, 623, 624, 625, 626, 637, 661, 677).
- * Article, contact, location, venue, sticker, audio
- * album-cover, video, photo, document, animation and game
- * preview thumbnails carry dimensions, a file size and a
- * format (jpeg, png, webp, mpeg4, gif, tgs or webm) that were
- * dropped at mapping, so every thumbnail read as a bare
- * "with thumbnail" before sending. Defaults keep old rows
- * identical; non-positive dimensions, an unknown format and
- * unknown or non-positive size add nothing. Slice 661: the
- * thumbnail file's own downloaded/downloading state was also
- * dropped, so an already-local thumbnail read like one still
- * remote; downloaded wins when both are set. Slice 677: the
- * thumbnail file's downloaded byte count was likewise dropped,
- * so a downloading thumbnail showed a bare "downloading" with
- * no progress, unlike the main media rows since slices
- * 669-676; percent only with a known total, capped at 99.
- * Display only;
- * the thumbnail is never fetched.
- */
+import com.teleflip.app.R
+
 object InlineThumbnailLabel {
     @Suppress("LongParameterList")
     fun label(
@@ -32,31 +14,82 @@ object InlineThumbnailLabel {
         isDownloaded: Boolean = false,
         isDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
-    ): String? {
+    ): UiText? =
+        labelUiText(
+            hasThumbnail = hasThumbnail,
+            width = width,
+            height = height,
+            sizeBytes = sizeBytes,
+            noun = resolveNoun(noun),
+            format = format,
+            isDownloaded = isDownloaded,
+            isDownloading = isDownloading,
+            downloadedBytes = downloadedBytes,
+        )
+
+    @Suppress("LongParameterList")
+    internal fun labelUiText(
+        hasThumbnail: Boolean,
+        width: Int = 0,
+        height: Int = 0,
+        sizeBytes: Long = 0L,
+        noun: UiText = UiText.resource(R.string.label_inline_noun_thumbnail),
+        format: String = "",
+        isDownloaded: Boolean = false,
+        isDownloading: Boolean = false,
+        downloadedBytes: Long = 0L,
+    ): UiText? {
         if (!hasThumbnail) return null
-        val details = mutableListOf<String>()
-        if (width > 0 && height > 0) details += "$width×$height"
+        val details = mutableListOf<UiText>()
+        if (width > 0 && height > 0) details += UiText.resource(R.string.label_inline_dimensions, width, height)
         val kind = format.trim().lowercase()
-        if (kind in FORMATS) details += kind
+        if (kind in FORMATS) details += UiText.of(kind)
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
-        if (size.isNotEmpty()) details += size
-        when {
-            isDownloaded -> details += "downloaded"
-            isDownloading -> details += downloadingLabel(sizeBytes, downloadedBytes)
+        if (size.isNotEmpty()) details += UiText.of(size)
+        downloadState(isDownloaded, isDownloading, sizeBytes, downloadedBytes)?.let { details += it }
+        return if (details.isEmpty()) {
+            UiText.resource(R.string.label_inline_with_noun, noun)
+        } else {
+            UiText.resource(
+                R.string.label_inline_noun_details,
+                noun,
+                UiText.joined(details, UiText.resource(R.string.label_list_separator)),
+            )
         }
-        return if (details.isEmpty()) "with $noun" else "$noun " + details.joinToString(", ")
     }
 
-    // Percent only with a known total and some bytes in; capped
-    // at 99 while still downloading so it never reads complete.
-    private fun downloadingLabel(
+    internal fun downloadState(
+        isDownloaded: Boolean,
+        isDownloading: Boolean,
         sizeBytes: Long,
         downloadedBytes: Long,
-    ): String {
-        if (sizeBytes <= 0L || downloadedBytes <= 0L) return "downloading"
+    ): UiText? =
+        when {
+            isDownloaded -> UiText.resource(R.string.label_inline_downloaded)
+            isDownloading -> downloadingLabel(sizeBytes, downloadedBytes)
+            else -> null
+        }
+
+    internal fun downloadingLabel(
+        sizeBytes: Long,
+        downloadedBytes: Long,
+    ): UiText {
+        if (sizeBytes <= 0L || downloadedBytes <= 0L) {
+            return UiText.resource(R.string.label_inline_downloading)
+        }
         val percent = (minOf(downloadedBytes, sizeBytes) * 100L / sizeBytes).coerceIn(0L, 99L)
-        return "downloading $percent%"
+        return UiText.resource(R.string.label_inline_downloading_percent, percent)
     }
+
+    private fun resolveNoun(noun: String): UiText =
+        when (noun) {
+            "thumbnail" -> UiText.resource(R.string.label_inline_noun_thumbnail)
+            "preview" -> UiText.resource(R.string.label_inline_noun_preview)
+            "album cover" -> UiText.resource(R.string.label_inline_noun_album_cover)
+            "external cover" -> UiText.resource(R.string.label_inline_noun_external_cover)
+            "largest external cover" -> UiText.resource(R.string.label_inline_noun_largest_external_cover)
+            else -> UiText.of(noun)
+        }
 
     private val FORMATS = setOf("jpeg", "png", "webp", "mpeg4", "gif", "tgs", "webm")
 }

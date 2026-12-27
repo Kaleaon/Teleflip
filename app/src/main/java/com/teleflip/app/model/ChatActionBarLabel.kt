@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat's TDLib action bar.
  * `TdApi.Chat.actionBar` (null when no bar is
@@ -15,28 +17,28 @@ package com.teleflip.app.model
  */
 object ChatActionBarLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(actionBarState: Int): String? =
+    fun metaSuffix(actionBarState: Int): UiText? =
         when (actionBarState) {
-            1 -> " · report spam"
-            2 -> " · add contact"
-            3 -> " · share phone number"
-            4 -> " · report or block"
-            5 -> " · invite members"
-            6 -> " · join request"
-            7 -> " · bot invite"
+            1 -> UiText.resource(R.string.label_chat_action_bar_report_spam)
+            2 -> UiText.resource(R.string.label_chat_action_bar_add_contact)
+            3 -> UiText.resource(R.string.label_chat_action_bar_share_phone_number)
+            4 -> UiText.resource(R.string.label_chat_action_bar_report_or_block)
+            5 -> UiText.resource(R.string.label_chat_action_bar_invite_members)
+            6 -> UiText.resource(R.string.label_chat_action_bar_join_request)
+            7 -> UiText.resource(R.string.label_chat_action_bar_bot_invite)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(actionBarState: Int): String? =
+    fun contentDescription(actionBarState: Int): UiText? =
         when (actionBarState) {
-            1 -> "action bar: report spam"
-            2 -> "action bar: add contact"
-            3 -> "action bar: share phone number"
-            4 -> "action bar: report, add or block"
-            5 -> "action bar: invite members"
-            6 -> "action bar: join request"
-            7 -> "action bar: bot invite"
+            1 -> UiText.resource(R.string.label_chat_action_bar_action_bar_report_spam)
+            2 -> UiText.resource(R.string.label_chat_action_bar_action_bar_add_contact)
+            3 -> UiText.resource(R.string.label_chat_action_bar_action_bar_share_phone_number)
+            4 -> UiText.resource(R.string.label_chat_action_bar_action_bar_report_add_or)
+            5 -> UiText.resource(R.string.label_chat_action_bar_action_bar_invite_members)
+            6 -> UiText.resource(R.string.label_chat_action_bar_action_bar_join_request)
+            7 -> UiText.resource(R.string.label_chat_action_bar_action_bar_bot_invite)
             else -> null
         }
 }

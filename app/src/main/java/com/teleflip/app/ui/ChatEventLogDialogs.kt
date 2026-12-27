@@ -1,8 +1,10 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatEventLogPolicy
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -152,7 +154,7 @@ class ChatEventLogDialogs(
         )
         if (state.events.isEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "No matching events in the last 48 hours") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_event_log_dialogs_no_matching_events_in_the)) {
                     renderLogDialog(initialPage = 0)
                 },
             )
@@ -176,7 +178,7 @@ class ChatEventLogDialogs(
             }
             if (state.hasMore) {
                 options.add(
-                    MenuOption(options.size + 1, "Load Older Events...") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_event_log_dialogs_load_older_events)) {
                         loadOlderEvents()
                     },
                 )
@@ -217,7 +219,7 @@ class ChatEventLogDialogs(
         fun buildOptions(): List<MenuOption> {
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(options.size + 1, "✅ Apply Filters") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_event_log_dialogs_apply_filters)) {
                     saveAndReload()
                 },
             )
@@ -288,7 +290,7 @@ class ChatEventLogDialogs(
             val options = mutableListOf<MenuOption>()
             val allMarker = if (state.selectedAdmin == null) "✅ " else ""
             options.add(
-                MenuOption(options.size + 1, "${allMarker}All Admins") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_event_log_dialogs_all_admins, allMarker)) {
                     val latestState = currentState ?: return@MenuOption
                     currentState = latestState.copy(selectedAdmin = null)
                     reloadLog(targetPage = 0)
@@ -297,7 +299,7 @@ class ChatEventLogDialogs(
             admins.forEach { admin ->
                 val marker = if (state.selectedAdmin?.userId == admin.userId) "✅ " else ""
                 options.add(
-                    MenuOption(options.size + 1, "$marker${admin.displayName} (${admin.roleLabel})") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_event_log_dialogs_option, marker, admin.displayName, admin.roleLabel)) {
                         val latestState = currentState ?: return@MenuOption
                         currentState = latestState.copy(selectedAdmin = admin)
                         reloadLog(targetPage = 0)
@@ -343,7 +345,7 @@ class ChatEventLogDialogs(
         val header = ChatEventLogPolicy.formatDetailHeader(event)
         val options =
             listOf(
-                MenuOption(1, "Back to Recent Actions") {
+                MenuOption(1, UiText.resource(R.string.menu_chat_event_log_dialogs_back_to_recent_actions)) {
                     renderLogDialog(initialPage = returnPage)
                 },
             )

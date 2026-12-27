@@ -3,8 +3,10 @@ package com.teleflip.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import com.teleflip.app.R
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageOptionsTitlePolicy
+import com.teleflip.app.model.UiText
 
 /**
  * Curated actions for a chat media message opened in [MediaViewerDialog].
@@ -45,44 +47,44 @@ internal object MediaViewerActionsMenu {
             )
         }
         options.add(
-            MenuOption(options.size + 1, "↩ Reply") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_reply)) {
                 dismissViewer()
                 host.startReply(msg)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "↪ Forward") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_forward)) {
                 host.showForwardDialog(msg)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "😊 React with Emoji") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_react_with_emoji)) {
                 host.showReactionPicker(msg)
             },
         )
         val captionText = msg.mediaCaption.ifBlank { msg.text }
         if (captionText.isNotBlank()) {
             options.add(
-                MenuOption(options.size + 1, "📋 Copy Caption") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_copy_caption)) {
                     host.copyCaption(captionText)
                 },
             )
         }
         if (msg.isOutbound && host.isCaptionableMedia(msg)) {
             options.add(
-                MenuOption(options.size + 1, "✏️ Edit Caption") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_edit_caption)) {
                     dismissViewer()
                     host.startEditing(msg)
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "💾 Save Media to Device") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_save_media_to_device)) {
                 host.saveMediaToDevice(msg)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🗑 Delete Message") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_delete_message)) {
                 dismissViewer()
                 host.deleteMessage(msg)
             },

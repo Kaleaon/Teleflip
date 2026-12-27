@@ -7,9 +7,11 @@ import android.widget.EditText
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AlbumMediaItem
 import com.teleflip.app.telegram.MarkdownEntitySerializer
@@ -91,13 +93,13 @@ class PickerResultHandlers(
         host.commitInputEngines()
         val options =
             listOf(
-                MenuOption(1, "📷 Choose Photo") {
+                MenuOption(1, UiText.resource(R.string.menu_picker_result_handlers_choose_photo)) {
                     launchReplaceMediaPicker(msg, MediaType.PHOTO, "image/*")
                 },
-                MenuOption(2, "📹 Choose Video") {
+                MenuOption(2, UiText.resource(R.string.menu_picker_result_handlers_choose_video)) {
                     launchReplaceMediaPicker(msg, MediaType.VIDEO, "video/*")
                 },
-                MenuOption(3, "📄 Choose Document") {
+                MenuOption(3, UiText.resource(R.string.menu_picker_result_handlers_choose_document)) {
                     launchReplaceMediaPicker(msg, MediaType.DOCUMENT, "*/*")
                 },
             )

@@ -293,7 +293,7 @@ class GroupMembersDialog(
         if (isLoadingNextPage || !canFetchMoreMembers()) return
         val expectedRequestId = activeRequestId
         isLoadingNextPage = true
-        tvHint.text = "Loading more members…"
+        tvHint.setText(R.string.ui_groupmembersdialog_loading_more_members)
         loadMembersPage(allNextOffset, PAGE_FETCH_LIMIT) { page, error ->
             if (!isDialogActive || expectedRequestId != activeRequestId) return@loadMembersPage
             isLoadingNextPage = false
@@ -444,8 +444,9 @@ class GroupMembersDialog(
         super.onStop()
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         cancelAndDismiss()
+        super.onBackPressed()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -630,7 +631,7 @@ class GroupMembersDialog(
         ) {
             val member = visibleMembers[position]
             val subtitle = "${member.role} • ${member.status}"
-            holder.tvShortcut.text = "${position + 1}."
+            holder.tvShortcut.text = context.getString(R.string.options_menu_shortcut_format, position + 1)
             holder.tvLabel.text = member.name
             holder.tvSubtitle?.text = subtitle
             holder.tvSubtitle?.visibility = View.VISIBLE

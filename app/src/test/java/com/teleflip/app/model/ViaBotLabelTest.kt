@@ -7,20 +7,20 @@ import org.junit.Test
 class ViaBotLabelTest {
     @Test
     fun noBotRendersNothing() {
-        assertNull(ViaBotLabel.metaSuffix(""))
-        assertNull(ViaBotLabel.contentDescription("  \n "))
-        assertNull(ViaBotLabel.metaSuffix("@"))
+        assertNull(ViaBotLabel.metaSuffix("").resolveForTest())
+        assertNull(ViaBotLabel.contentDescription("  \n ").resolveForTest())
+        assertNull(ViaBotLabel.metaSuffix("@").resolveForTest())
     }
 
     @Test
     fun botRendersInMetaAndSpokenForm() {
-        assertEquals(" · via @gif", ViaBotLabel.metaSuffix("gif"))
-        assertEquals("via bot @gif", ViaBotLabel.contentDescription("gif"))
+        assertEquals(" · via @gif", ViaBotLabel.metaSuffix("gif").resolveForTest())
+        assertEquals("via bot @gif", ViaBotLabel.contentDescription("gif").resolveForTest())
     }
 
     @Test
     fun leadingAtAndWhitespaceCleaned() {
-        assertEquals(" · via @pic", ViaBotLabel.metaSuffix(" @pic "))
-        assertEquals("via bot @pic", ViaBotLabel.contentDescription("@pic"))
+        assertEquals(" · via @pic", ViaBotLabel.metaSuffix(" @pic ").resolveForTest())
+        assertEquals("via bot @pic", ViaBotLabel.contentDescription("@pic").resolveForTest())
     }
 }

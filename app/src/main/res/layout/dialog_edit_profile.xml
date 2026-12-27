@@ -30,7 +30,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="✏️ Edit Profile"
+                    android:text="@string/layout_dialog_edit_profile_edit_profile"
                     android:textColor="?attr/tfFocusGold"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -59,8 +59,8 @@
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/btn_edit_profile_cancel"
                 android:nextFocusDown="@+id/liv_edit_profile_last_name"
-                app:inputLabel="First Name:"
-                app:inputHint="First Name"
+                app:inputLabel="@string/layout_dialog_edit_profile_first_name"
+                app:inputHint="@string/layout_dialog_edit_profile_first_name_2"
                 app:inputType="text"
                 app:inputSingleLine="true"
                 app:inputAutofillHint="givenName" />
@@ -72,8 +72,8 @@
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/liv_edit_profile_first_name"
                 android:nextFocusDown="@+id/liv_edit_profile_username"
-                app:inputLabel="Last Name:"
-                app:inputHint="Last Name"
+                app:inputLabel="@string/layout_dialog_edit_profile_last_name"
+                app:inputHint="@string/layout_dialog_edit_profile_last_name_2"
                 app:inputType="text"
                 app:inputSingleLine="true"
                 app:inputAutofillHint="familyName" />
@@ -85,8 +85,8 @@
                 android:layout_marginBottom="2dp"
                 android:nextFocusUp="@+id/liv_edit_profile_last_name"
                 android:nextFocusDown="@+id/liv_edit_profile_bio"
-                app:inputLabel="Username:"
-                app:inputHint="Username (@username)"
+                app:inputLabel="@string/layout_dialog_edit_profile_username"
+                app:inputHint="@string/layout_dialog_edit_profile_username_username"
                 app:inputType="text"
                 app:inputSingleLine="true"
                 app:inputAutofillHint="username" />
@@ -95,7 +95,7 @@
                 android:id="@+id/tv_edit_profile_username_hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Leave blank to remove handle"
+                android:text="@string/layout_dialog_edit_profile_leave_blank_to_remove_handle"
                 android:textColor="?attr/tfTextHint"
                 android:textSize="12sp"
                 android:layout_marginBottom="8dp" />
@@ -107,8 +107,8 @@
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/liv_edit_profile_username"
                 android:nextFocusDown="@+id/liv_edit_profile_birthdate"
-                app:inputLabel="Bio:"
-                app:inputHint="Bio (About you)"
+                app:inputLabel="@string/layout_dialog_edit_profile_bio"
+                app:inputHint="@string/layout_dialog_edit_profile_bio_about_you"
                 app:inputType="text"
                 app:inputSingleLine="true" />
 
@@ -119,8 +119,8 @@
                 android:layout_marginBottom="2dp"
                 android:nextFocusUp="@+id/liv_edit_profile_bio"
                 android:nextFocusDown="@+id/btn_edit_profile_personal_channel"
-                app:inputLabel="Birthdate:"
-                app:inputHint="YYYY-MM-DD or MM-DD"
+                app:inputLabel="@string/layout_dialog_edit_profile_birthdate"
+                app:inputHint="@string/layout_dialog_edit_profile_yyyy_mm_dd_or_mm_dd"
                 app:inputType="text"
                 app:inputSingleLine="true" />
 
@@ -128,7 +128,7 @@
                 android:id="@+id/tv_edit_profile_birthdate_hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="YYYY-MM-DD or MM-DD"
+                android:text="@string/layout_dialog_edit_profile_yyyy_mm_dd_or_mm_dd"
                 android:textColor="?attr/tfTextHint"
                 android:textSize="12sp"
                 android:layout_marginBottom="8dp" />
@@ -138,7 +138,7 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Personal Channel: None ›"
+                android:text="@string/layout_dialog_edit_profile_personal_channel_none"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:gravity="start|center_vertical"
@@ -158,7 +158,7 @@
                 style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Save Profile"
+                android:text="@string/layout_dialog_edit_profile_save_profile"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -174,7 +174,7 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Cancel"
+                android:text="@string/layout_dialog_edit_profile_cancel"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"

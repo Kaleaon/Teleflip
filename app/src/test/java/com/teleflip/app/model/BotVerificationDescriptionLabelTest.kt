@@ -9,11 +9,11 @@ class BotVerificationDescriptionLabelTest {
     fun descriptionShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 verification description: Verified as the official channel",
-            BotVerificationDescriptionLabel.metaSuffix("Verified as the official channel"),
+            BotVerificationDescriptionLabel.metaSuffix("Verified as the official channel").resolveForTest(),
         )
         assertEquals(
             "verification description: Verified as the official channel",
-            BotVerificationDescriptionLabel.contentDescription("  Verified as the official channel  "),
+            BotVerificationDescriptionLabel.contentDescription("  Verified as the official channel  ").resolveForTest(),
         )
     }
 
@@ -25,7 +25,7 @@ class BotVerificationDescriptionLabelTest {
     @Test
     fun blankOrUnknownRendersNothing() {
         assertEquals("", BotVerificationDescriptionLabel.normalize(null))
-        assertNull(BotVerificationDescriptionLabel.metaSuffix(""))
-        assertNull(BotVerificationDescriptionLabel.contentDescription("   "))
+        assertNull(BotVerificationDescriptionLabel.metaSuffix("").resolveForTest())
+        assertNull(BotVerificationDescriptionLabel.contentDescription("   ").resolveForTest())
     }
 }

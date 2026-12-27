@@ -13,6 +13,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.ServiceMessageLabel
 import com.teleflip.app.model.StarGiftPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.VenuePolicy
 import org.drinkless.tdlib.TdApi
 
@@ -26,7 +27,14 @@ import org.drinkless.tdlib.TdApi
  * TelegramManager keeps delegating stubs with the original
  * signatures and visibility.
  */
-class MessageExtractFlow {
+class MessageExtractFlow(
+    private val resolveText: (UiText) -> String = { uiText ->
+        when (uiText) {
+            is UiText.Dynamic -> uiText.value
+            else -> error("UiText resolver not configured for $uiText")
+        }
+    },
+) {
     private val remainingContent = RemainingContentFlow()
 
     fun extractStickerInfo(content: TdApi.MessageContent?): Triple<String, Boolean, Long> {
@@ -556,19 +564,21 @@ class MessageExtractFlow {
         giveawayBoostText(content)?.let { return it }
         giftBoostText(content)?.let { return it }
         invoiceOrReceiptText(content)?.let { return it }
-        serviceMessageText(content)?.let { return it }
-        contentMessageText(content)?.let { return it }
-        remainingContent.text(content)?.let { return it }
+        serviceMessageText(content)?.let { return resolveText(it) }
+        contentMessageText(content)?.let { return resolveText(it) }
+        remainingContent.text(content)?.let { return resolveText(it) }
         return when (content.constructor) {
             TdApi.MessageText.CONSTRUCTOR -> (content as TdApi.MessageText).text.text
             TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text
             TdApi.MessageContact.CONSTRUCTOR -> {
                 val c = (content as TdApi.MessageContact).contact
-                ContactCardLabel.format(
-                    firstName = c.firstName.orEmpty(),
-                    lastName = c.lastName.orEmpty(),
-                    phoneNumber = c.phoneNumber.orEmpty(),
-                    hasVcard = !c.vcard.isNullOrBlank(),
+                resolveText(
+                    ContactCardLabel.format(
+                        firstName = c.firstName.orEmpty(),
+                        lastName = c.lastName.orEmpty(),
+                        phoneNumber = c.phoneNumber.orEmpty(),
+                        hasVcard = !c.vcard.isNullOrBlank(),
+                    ),
                 )
             }
             TdApi.MessageVoiceNote.CONSTRUCTOR -> "🎤 [Voice Note]"
@@ -644,7 +654,7 @@ class MessageExtractFlow {
 // calls, proximity alerts, stake dice, shared-user/chat bot
 // replies, and unsupported content. Wording lives in
 // MessageContentLabel; this dispatch only supplies fields.
-private fun contentMessageText(content: TdApi.MessageContent): String? =
+private fun contentMessageText(content: TdApi.MessageContent): UiText? =
     when (content.constructor) {
         TdApi.MessageChecklist.CONSTRUCTOR -> {
             val list = (content as TdApi.MessageChecklist).list
@@ -695,7 +705,7 @@ private fun contentMessageText(content: TdApi.MessageContent): String? =
 
 // Split from contentMessageText so neither dispatch adds a
 // detekt complexity smell (same pattern as slice 236).
-private fun otherContentMessageText(content: TdApi.MessageContent): String? =
+private fun otherContentMessageText(content: TdApi.MessageContent): UiText? =
     when (content.constructor) {
         TdApi.MessageProximityAlertTriggered.CONSTRUCTOR ->
             MessageContentLabel.proximityAlertLabel(
@@ -716,7 +726,7 @@ private fun otherContentMessageText(content: TdApi.MessageContent): String? =
                         .ifBlank { user.username.orEmpty().let { if (it.isBlank()) "" else "@$it" } }
                 },
             )
-        TdApi.MessageUnsupported.CONSTRUCTOR -> "⚠️ [Unsupported message]"
+        TdApi.MessageUnsupported.CONSTRUCTOR -> UiText.of("⚠️ [Unsupported message]")
         else -> null
     }
 
@@ -724,7 +734,7 @@ private fun otherContentMessageText(content: TdApi.MessageContent): String? =
 // (parity §3.4); parameterized wording lives in
 // ServiceMessageLabel, plain labels are a constructor map so
 // this dispatch stays under the detekt complexity threshold.
-private fun serviceMessageText(content: TdApi.MessageContent): String? =
+private fun serviceMessageText(content: TdApi.MessageContent): UiText? =
     when (content.constructor) {
         TdApi.MessageChatSetMessageAutoDeleteTime.CONSTRUCTOR ->
             ServiceMessageLabel.autoDeleteLabel(
@@ -746,7 +756,7 @@ private fun serviceMessageText(content: TdApi.MessageContent): String? =
             ServiceMessageLabel.gameScoreLabel(
                 (content as TdApi.MessageGameScore).score,
             )
-        else -> plainServiceLabels[content.constructor]
+        else -> plainServiceLabels[content.constructor]?.let { UiText.of(it) }
     }
 
 private val plainServiceLabels =

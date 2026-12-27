@@ -151,7 +151,7 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Close"
+                android:text="@string/layout_dialog_mcp_test_close"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"

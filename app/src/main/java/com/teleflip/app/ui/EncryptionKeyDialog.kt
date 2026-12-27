@@ -42,11 +42,17 @@ class EncryptionKeyDialog(
         val displayName = contactName.trim().ifEmpty { "your contact" }
         formattedFingerprint = SecretChatKeyFormatter.formatHexFingerprint(keyHash)
 
-        findViewById<TextView>(R.id.tv_encryption_key_title).text = "🔒 Encryption Key"
-        findViewById<TextView>(R.id.tv_encryption_key_subtitle).text = "Secret Chat with $displayName"
+        findViewById<TextView>(R.id.tv_encryption_key_title).setText(R.string.ui_encryptionkeydialog_encryption_key)
+        findViewById<TextView>(R.id.tv_encryption_key_subtitle).apply {
+            text =
+                context.getString(
+                    R.string.ui_encryptionkeydialog_secret_chat_with,
+                    displayName,
+                )
+        }
         findViewById<TextView>(R.id.tv_encryption_key_fingerprint).text = formattedFingerprint
         findViewById<TextView>(R.id.tv_encryption_key_guidance).text =
-            "Compare this image and key with $displayName. If they match, your secret chat is end-to-end encrypted."
+            context.getString(R.string.ui_encryption_key_compare, displayName)
 
         val identiconView = findViewById<ImageView>(R.id.iv_encryption_key_identicon)
         renderIdenticonBitmap(keyHash)?.let { identiconView.setImageBitmap(it) }

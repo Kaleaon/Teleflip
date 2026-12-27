@@ -21,6 +21,7 @@ import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MediaViewerSurfacePolicy
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.telegram.DownloadProgress
 import kotlinx.coroutines.CoroutineScope
@@ -220,7 +221,7 @@ class MediaViewerDialog(
         val tvTitle = findViewById<TextView>(R.id.tv_viewer_title)
         val isLockedPaid = message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked
         val positionTag = if (playlist.size > 1 && !isLockedPaid) " (${playlistIndex + 1}/${playlist.size})" else ""
-        tvTitle?.text = "${currentSurface.title}$positionTag"
+        tvTitle?.text = context.getString(R.string.ui_mediaviewerdialog_text, currentSurface.title, positionTag)
         tvZoomBadge?.text =
             currentSurface.defaultBadge
                 ?: if (currentSurface.isVideo) {
@@ -609,7 +610,7 @@ class MediaViewerDialog(
             if (!isLoopingGif) {
                 isVideoPlaying = false
                 videoAudioController.abandonVideoAudioFocus()
-                tvZoomBadge?.text = "Ended ■"
+                tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_ended)
                 updateVideoControlsState()
                 val endedDesc = context.getString(R.string.cd_video_state_ended)
                 vvVideo?.let { ViewCompat.setStateDescription(it, endedDesc) }
@@ -777,12 +778,12 @@ class MediaViewerDialog(
         if (totalMs <= 0) {
             pb.max = 100
             pb.progress = 0
-            tv.text = "0:00 / 0:00"
+            tv.setText(R.string.ui_mediaviewerdialog_v_0_00_0_00)
         } else {
             pb.max = totalMs
             val safeCurrent = currentMs.coerceIn(0, totalMs)
             pb.progress = safeCurrent
-            tv.text = "${formatTimeMs(safeCurrent)} / ${formatTimeMs(totalMs)}"
+            tv.text = tv.context.getString(R.string.ui_mediaviewerdialog_text_2, formatTimeMs(safeCurrent), formatTimeMs(totalMs))
         }
     }
 
@@ -807,7 +808,7 @@ class MediaViewerDialog(
             isVideoPlaying = true
             updateProgressUI()
             startProgressTracking()
-            tvZoomBadge?.text = "Playing ▶"
+            tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_playing)
             val playingDesc = context.getString(R.string.cd_video_state_playing)
             ViewCompat.setStateDescription(vv, playingDesc)
             updateSoftkeysForVideo()
@@ -826,7 +827,7 @@ class MediaViewerDialog(
         isVideoPlaying = false
         stopProgressTracking()
         updateProgressUI()
-        tvZoomBadge?.text = "Paused ⏸"
+        tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_paused)
         val pausedDesc = context.getString(R.string.cd_video_state_paused)
         ViewCompat.setStateDescription(vv, pausedDesc)
         updateSoftkeysForVideo()
@@ -847,7 +848,7 @@ class MediaViewerDialog(
         stopProgressTracking()
         isVideoPlaying = false
         updateProgressUI()
-        tvZoomBadge?.text = "Paused ⏸"
+        tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_paused)
         updateVideoControlsState()
         updateSoftkeysForVideo()
         videoAudioController.abandonVideoAudioFocus()
@@ -1246,18 +1247,26 @@ private fun showViewerOptionsMenu(dialog: MediaViewerDialog) {
     if (dialog.isVideoMedia) {
         val playLabel = if (dialog.isVideoPlaying) "⏸ Pause" else "▶ Play"
         options.add(MenuOption(options.size + 1, playLabel) { dialog.videoKeyActions.togglePlayback() })
-        options.add(MenuOption(options.size + 1, "⏮ Restart") { dialog.videoKeyActions.restart() })
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_dialog_restart)) { dialog.videoKeyActions.restart() })
         val speedLabel = dialog.formatSpeedLabel(dialog.playbackSpeed)
-        options.add(MenuOption(options.size + 1, "⏩ Speed ($speedLabel)") { dialog.videoKeyActions.cycleSpeed() })
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_dialog_speed, speedLabel)) {
+                dialog.videoKeyActions.cycleSpeed()
+            },
+        )
         val muteLabel = if (dialog.videoAudioController.isVideoMuted) "🔊 Unmute" else "🔇 Mute"
         options.add(MenuOption(options.size + 1, muteLabel) { dialog.videoKeyActions.toggleMute() })
     } else {
-        options.add(MenuOption(options.size + 1, "🔍 Zoom In") { dialog.photoKeyActions.zoomIn() })
-        options.add(MenuOption(options.size + 1, "🔎 Zoom Out") { dialog.photoKeyActions.zoomOut() })
-        options.add(MenuOption(options.size + 1, "↺ Reset Zoom") { dialog.photoKeyActions.reset() })
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_dialog_zoom_in)) { dialog.photoKeyActions.zoomIn() })
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_dialog_zoom_out)) { dialog.photoKeyActions.zoomOut() })
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_dialog_reset_zoom)) { dialog.photoKeyActions.reset() })
     }
     if (dialog.isMediaDownloaded) {
-        options.add(MenuOption(options.size + 1, "💾 Save Media to Device") { dialog.onSaveMedia(dialog.currentMessage) })
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_save_media_to_device)) {
+                dialog.onSaveMedia(dialog.currentMessage)
+            },
+        )
     }
     OptionsMenuDialog(dialog.context, "Media Options", options).show()
 }

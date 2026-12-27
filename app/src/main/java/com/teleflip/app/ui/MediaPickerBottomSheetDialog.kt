@@ -221,7 +221,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
 
             tabLayoutStickerPacks.removeAllTabs()
             if (sets.isEmpty()) {
-                tvEmptyState.text = "No installed stickers found"
+                tvEmptyState.setText(R.string.ui_mediapickerbottomsheetdialog_no_installed_stickers_found)
                 tvEmptyState.visibility = View.VISIBLE
                 activeGridFileIds.clear()
                 rvMediaGrid.adapter = null
@@ -346,7 +346,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     private fun displayGifGrid(gifs: List<SavedGifItem>) {
         hideGifSearchEmptyRecovery()
         if (gifs.isEmpty()) {
-            tvEmptyState.text = "No GIFs found"
+            tvEmptyState.setText(R.string.ui_mediapickerbottomsheetdialog_no_gifs_found)
             tvEmptyState.visibility = View.VISIBLE
             activeGridFileIds.clear()
             rvMediaGrid.adapter = null

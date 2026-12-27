@@ -9,12 +9,12 @@ class PassportDataLabelTest {
     fun savedPassportDataShowsHeaderLine() {
         assertEquals(
             "Passport data: Saved",
-            PassportDataLabel.headerLine(true),
+            PassportDataLabel.headerLine(true).resolveForTest(),
         )
     }
 
     @Test
     fun noPassportDataRendersNothing() {
-        assertNull(PassportDataLabel.headerLine(false))
+        assertNull(PassportDataLabel.headerLine(false).resolveForTest())
     }
 }

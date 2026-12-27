@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -28,8 +29,13 @@ object MutedStoriesLabel {
     fun isMuted(s: TdApi.ChatNotificationSettings?): Boolean = s != null && !s.useDefaultMuteStories && s.muteStories
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(storiesMuted: Boolean): String? = if (storiesMuted) " · stories muted" else null
+    fun metaSuffix(storiesMuted: Boolean): UiText? = if (storiesMuted) UiText.resource(R.string.label_muted_stories_stories_muted) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(storiesMuted: Boolean): String? = if (storiesMuted) "story notifications are muted" else null
+    fun contentDescription(storiesMuted: Boolean): UiText? =
+        if (storiesMuted) {
+            UiText.resource(R.string.label_muted_stories_story_notifications_are_muted)
+        } else {
+            null
+        }
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for paid suggested channel posts.
  * TDLib carries this in `Message.isPaidStarSuggestedPost`
@@ -18,18 +20,18 @@ object PaidSuggestedPostLabel {
     fun metaSuffix(
         isPaidStarSuggestedPost: Boolean,
         isPaidGramSuggestedPost: Boolean,
-    ): String? =
+    ): UiText? =
         currency(isPaidStarSuggestedPost, isPaidGramSuggestedPost)?.let {
-            " · paid suggested post ($it)"
+            UiText.resource(R.string.label_paid_suggested_post_paid_suggested_post, it)
         }
 
     /** Spoken form for accessibility, or null if none. */
     fun contentDescription(
         isPaidStarSuggestedPost: Boolean,
         isPaidGramSuggestedPost: Boolean,
-    ): String? =
+    ): UiText? =
         currency(isPaidStarSuggestedPost, isPaidGramSuggestedPost)?.let {
-            "paid suggested post, paid in $it"
+            UiText.resource(R.string.label_paid_suggested_post_paid_suggested_post_paid_in, it)
         }
 
     private fun currency(

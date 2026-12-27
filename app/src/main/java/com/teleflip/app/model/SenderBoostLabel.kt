@@ -1,23 +1,18 @@
 package com.teleflip.app.model
 
-/**
- * Display label for how many times the sender boosted this
- * chat. TDLib carries it in `Message.senderBoostCount` for
- * supergroup/channel messages; it was dropped everywhere, so
- * a member who boosted the chat looked like any other sender.
- * Zero (the ordinary case) renders nothing. Display only.
- */
-object SenderBoostLabel {
-    /** Meta-line suffix, e.g. " · 🚀 3" — or null if no boost. */
-    fun metaSuffix(senderBoostCount: Int): String? {
-        if (senderBoostCount <= 0) return null
-        return " · 🚀 $senderBoostCount"
-    }
+import com.teleflip.app.R
 
-    /** Spoken form for accessibility, or null if no boost. */
-    fun contentDescription(senderBoostCount: Int): String? {
-        if (senderBoostCount <= 0) return null
-        val unit = if (senderBoostCount == 1) "time" else "times"
-        return "sender boosted this chat $senderBoostCount $unit"
-    }
+object SenderBoostLabel {
+    fun metaSuffix(senderBoostCount: Int): UiText? = if (senderBoostCount <= 0) null else UiText.resource(R.string.label_sender_boost_meta, senderBoostCount)
+
+    fun contentDescription(senderBoostCount: Int): UiText? =
+        if (senderBoostCount <= 0) {
+            null
+        } else {
+            UiText.plural(
+                R.plurals.label_sender_boost_cd,
+                senderBoostCount,
+                senderBoostCount,
+            )
+        }
 }

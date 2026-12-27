@@ -7,20 +7,20 @@ import org.junit.Test
 class MessageSummaryLabelTest {
     @Test
     fun noSummaryRendersNothing() {
-        assertNull(MessageSummaryLabel.metaSuffix(""))
-        assertNull(MessageSummaryLabel.contentDescription(""))
-        assertNull(MessageSummaryLabel.metaSuffix("  "))
+        assertNull(MessageSummaryLabel.metaSuffix("").resolveForTest())
+        assertNull(MessageSummaryLabel.contentDescription("").resolveForTest())
+        assertNull(MessageSummaryLabel.metaSuffix("  ").resolveForTest())
     }
 
     @Test
     fun summaryLanguageIsNamed() {
         assertEquals(
             " · summary available (en)",
-            MessageSummaryLabel.metaSuffix("en"),
+            MessageSummaryLabel.metaSuffix("en").resolveForTest(),
         )
         assertEquals(
             "summary available in en",
-            MessageSummaryLabel.contentDescription("en"),
+            MessageSummaryLabel.contentDescription("en").resolveForTest(),
         )
     }
 
@@ -28,7 +28,7 @@ class MessageSummaryLabelTest {
     fun regionalTagIsKeptAndTrimmed() {
         assertEquals(
             " · summary available (pt-BR)",
-            MessageSummaryLabel.metaSuffix(" pt-BR "),
+            MessageSummaryLabel.metaSuffix(" pt-BR ").resolveForTest(),
         )
     }
 }

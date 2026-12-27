@@ -139,7 +139,7 @@ class MentionPickerDialog(
     private fun executeSearch(query: String) {
         val requestId = ++searchRequestId
         if (allMembers.isEmpty()) {
-            tvEmpty.text = "Searching members…"
+            tvEmpty.setText(R.string.ui_mentionpickerdialog_searching_members)
             tvEmpty.visibility = View.VISIBLE
         }
         searchMembers(query.trim()) { members, _ ->
@@ -165,7 +165,7 @@ class MentionPickerDialog(
         rvMembers.adapter?.notifyDataSetChanged()
         rvMembers.scrollToPosition(0)
         if (allMembers.isEmpty()) {
-            tvEmpty.text = "No matching members"
+            tvEmpty.setText(R.string.ui_mentionpickerdialog_no_matching_members)
             tvEmpty.visibility = View.VISIBLE
         } else {
             tvEmpty.visibility = View.GONE
@@ -335,7 +335,7 @@ class MentionPickerDialog(
                 } else {
                     member.name
                 }
-            holder.tvShortcut.text = "${position + 1}."
+            holder.tvShortcut.text = holder.tvShortcut.context.getString(R.string.ui_mentionpickerdialog_text, position + 1)
             holder.tvLabel.text = label
             holder.itemView.contentDescription = "${position + 1}. $label"
             holder.itemView.setOnClickListener { selectMember(member) }

@@ -5,9 +5,11 @@ import android.net.Uri
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.ReactionMapper
@@ -73,7 +75,7 @@ class StoriesDialogs(
         val options = mutableListOf<MenuOption>()
         // A2 step 6: posting lives at the top, and the menu shows
         // even with no active stories so posting is always reachable.
-        options.add(MenuOption(1, "➕ Post a story") { showPostStoryMenu() })
+        options.add(MenuOption(1, UiText.resource(R.string.menu_stories_dialogs_post_a_story)) { showPostStoryMenu() })
         // Slice 561: own archived stories, browsable like an album.
         // A private chat's id is the user id in TDLib.
         telegramManager.currentUser.value?.userId?.takeIf { it != 0L }?.let { ownChatId ->
@@ -95,8 +97,8 @@ class StoriesDialogs(
     private fun showPostStoryMenu() {
         val options =
             listOf(
-                MenuOption(1, "🖼 Photo story") { host.launchStoryPicker("image/*") },
-                MenuOption(2, "🎬 Video story") { host.launchStoryPicker("video/*") },
+                MenuOption(1, UiText.resource(R.string.menu_stories_dialogs_photo_story)) { host.launchStoryPicker("image/*") },
+                MenuOption(2, UiText.resource(R.string.menu_stories_dialogs_video_story)) { host.launchStoryPicker("video/*") },
             )
         OptionsMenuDialog(activity, "➕ Post a story", options, onCancel = { showStoriesList() }).show()
     }
@@ -185,7 +187,15 @@ class StoriesDialogs(
         val options = mutableListOf<MenuOption>()
         // A2 step 5: one entry that opens at the first unseen
         // story; Left/Right then steps across the poster's stories.
-        options.add(MenuOption(1, "▶ View stories") { showStoryDetail(poster, title, StorySummary.openIndex(poster)) })
+        options.add(
+            MenuOption(1, UiText.resource(R.string.menu_stories_dialogs_view_stories)) {
+                showStoryDetail(
+                    poster,
+                    title,
+                    StorySummary.openIndex(poster),
+                )
+            },
+        )
         poster.stories.forEachIndexed { idx, entry ->
             options.add(
                 MenuOption(options.size + 1, StorySummary.storyLabel(entry, idx, poster.stories.size, now)) {
@@ -446,14 +456,14 @@ class StoriesDialogs(
         buttonModeOption?.let(options::add)
         if (detail.canBeReplied) {
             options.add(
-                MenuOption(options.size + 1, "↩ Reply to story") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_reply_to_story)) {
                     showStoryReplyDialog(chatId, storyId)
                 },
             )
         }
         if (detail.canBeForwarded) {
             options.add(
-                MenuOption(options.size + 1, "↪ Forward to chat") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_forward_to_chat)) {
                     showForwardStoryDialog(featureHost(), chatId, storyId)
                 },
             )
@@ -487,21 +497,42 @@ class StoriesDialogs(
             options.add(MenuOption(options.size + 1, label) { togglePostedToChatPage(chatId, storyId, detail, onDetailUpdated) })
         }
         if (detail.isPostedToChatPage) {
-            options.add(MenuOption(options.size + 1, "📌 Pin or unpin on chat page") { togglePinnedStory(telegramManager, notify, chatId, storyId) })
+            options.add(
+                MenuOption(
+                    options.size + 1,
+                    UiText.resource(R.string.menu_stories_dialogs_pin_or_unpin_on_chat),
+                ) { togglePinnedStory(telegramManager, notify, chatId, storyId) },
+            )
         }
         if (detail.canSetPrivacySettings) {
-            options.add(MenuOption(options.size + 1, "🔒 Story privacy") { showStoryPrivacyEditMenu(storyId, detail, onDetailUpdated) })
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_story_privacy)) {
+                    showStoryPrivacyEditMenu(
+                        storyId,
+                        detail,
+                        onDetailUpdated,
+                    )
+                },
+            )
         }
         if (detail.canBeAddedToAlbum) {
             options.add(
-                MenuOption(options.size + 1, "🗂 Add to album") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_add_to_album)) {
                     val host = StoryAlbumHost(activity, telegramManager, notify, commitInputEngines, ::openAlbumStory)
                     showStoryAlbumMenu(host, chatId, storyId, detail, onDetailUpdated)
                 },
             )
         }
         if (detail.canBeDeleted) {
-            options.add(MenuOption(options.size + 1, "🗑️ Delete story") { confirmDeleteStory(chatId, storyId, onDeleted) })
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_delete_story)) {
+                    confirmDeleteStory(
+                        chatId,
+                        storyId,
+                        onDeleted,
+                    )
+                },
+            )
         }
         addReportStoryOption(options, detail) { showReportStoryMenu(StoryReportHost(activity, telegramManager, notify, commitInputEngines), chatId, storyId) }
         OptionsMenuDialog(activity, "📖 Story Actions", options, onCancel = onCancel).show()
@@ -552,7 +583,7 @@ class StoriesDialogs(
         val options = mutableListOf<MenuOption>()
         if (!chosen.isNullOrBlank() && choices.none { it.key == chosen }) {
             options.add(
-                MenuOption(options.size + 1, "✓ Remove reaction ($chosen)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_remove_reaction, chosen)) {
                     applyStoryReaction(chatId, storyId, null, detail, onDetailUpdated)
                 },
             )
@@ -561,7 +592,7 @@ class StoriesDialogs(
             val isChosen = choice.key == chosen
             val prefix = if (isChosen) "✓ " else ""
             options.add(
-                MenuOption(options.size + 1, "$prefix${choice.label}") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_option, prefix, choice.label)) {
                     val targetKey = if (isChosen) null else choice.key
                     applyStoryReaction(chatId, storyId, targetKey, detail, onDetailUpdated)
                 },
@@ -603,18 +634,10 @@ class StoriesDialogs(
                 notify("No viewers yet", false)
                 return@getStoryInteractions
             }
-            val options = mutableListOf<MenuOption>()
-            page.items.forEach { item ->
-                val label = StoryActionsHelper.formatInteractionLabel(item)
-                options.add(MenuOption(options.size + 1, label) { notify(label, false) })
-            }
-            if (page.nextOffset.isNotBlank()) {
-                options.add(
-                    MenuOption(options.size + 1, "➡️ Load more...") {
-                        showStoryInteractions(storyId, page.nextOffset)
-                    },
-                )
-            }
+            val options =
+                buildStoryInteractionOptions(page, notify) { nextOffset ->
+                    showStoryInteractions(storyId, nextOffset)
+                }
             val total = page.totalCount.coerceAtLeast(page.items.size)
             OptionsMenuDialog(activity, "👥 Viewers ($total)", options).show()
         }
@@ -627,24 +650,7 @@ class StoriesDialogs(
         onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
     ) {
         commitInputEngines()
-        KeypadTextDialog(
-            context = activity,
-            title = "✏️ Edit story caption",
-            initial = detail.caption.orEmpty(),
-            timeoutMs = telegramManager.keypadTimeoutMs,
-            submitLabel = "Save",
-            hint = "Caption (optional)",
-        ) { newCaption ->
-            val trimmed = newCaption.trim()
-            telegramManager.editStoryCaption(chatId, storyId, trimmed) { ok, error ->
-                if (ok) {
-                    onDetailUpdated(detail.copy(caption = trimmed.ifBlank { null }))
-                    notify("Story caption updated", false)
-                } else {
-                    notify(UserErrorFormatter.formatCallbackError(error, "Could not edit story caption."), true)
-                }
-            }
-        }.show()
+        showEditStoryCaption(activity, telegramManager, chatId, storyId, detail, notify, onDetailUpdated)
     }
 
     private fun togglePostedToChatPage(
@@ -653,15 +659,7 @@ class StoriesDialogs(
         detail: StorySummary.StoryDetail,
         onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
     ) {
-        val target = !detail.isPostedToChatPage
-        telegramManager.toggleStoryPostedToChatPage(chatId, storyId, target) { ok, error ->
-            if (ok) {
-                onDetailUpdated(detail.copy(isPostedToChatPage = target))
-                notify(if (target) "Posted to chat page" else "Removed from chat page", false)
-            } else {
-                notify(UserErrorFormatter.formatCallbackError(error, "Could not update chat page posting."), true)
-            }
-        }
+        toggleStoryChatPagePosting(telegramManager, chatId, storyId, detail, notify, onDetailUpdated)
     }
 
     /** Slice 553+: change who may see this story; supports Selected users and preserves exclusions. */
@@ -784,23 +782,37 @@ private fun showStoryAlbumMenu(
                 }
             }.toMutableList()
         options.add(
-            MenuOption(options.size + 1, "➕ New album...") { showCreateStoryAlbumDialog(host, chatId, storyId, detail, onDetailUpdated) },
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_new_album)) {
+                showCreateStoryAlbumDialog(
+                    host,
+                    chatId,
+                    storyId,
+                    detail,
+                    onDetailUpdated,
+                )
+            },
         )
         if (albums.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "👀 View an album...") { showViewStoryAlbumMenu(host, chatId, albums) },
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_view_an_album)) { showViewStoryAlbumMenu(host, chatId, albums) },
             )
             options.add(
-                MenuOption(options.size + 1, "✏️ Rename an album...") { showRenameStoryAlbumMenu(host, chatId, albums) },
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_rename_an_album)) { showRenameStoryAlbumMenu(host, chatId, albums) },
             )
             options.add(
-                MenuOption(options.size + 1, "🗑️ Delete an album...") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_delete_an_album)) {
                     showDeleteStoryAlbumMenu(host, chatId, albums, detail, onDetailUpdated)
                 },
             )
             if (albums.size > 1) {
                 options.add(
-                    MenuOption(options.size + 1, "↕️ Reorder albums...") { showReorderStoryAlbumMenu(host, chatId, albums) },
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_reorder_albums)) {
+                        showReorderStoryAlbumMenu(
+                            host,
+                            chatId,
+                            albums,
+                        )
+                    },
                 )
             }
         }
@@ -951,7 +963,14 @@ private fun showReorderStoryAlbumMenu(
 ) {
     val options =
         albums.mapIndexed { idx, album ->
-            MenuOption(idx + 1, "${idx + 1}. ${album.name}") { showMoveStoryAlbumMenu(host, chatId, albums, idx) }
+            MenuOption(idx + 1, UiText.resource(R.string.menu_stories_dialogs_option_2, idx + 1, album.name)) {
+                showMoveStoryAlbumMenu(
+                    host,
+                    chatId,
+                    albums,
+                    idx,
+                )
+            }
         }
     OptionsMenuDialog(host.activity, "↕️ Move which album?", options).show()
 }
@@ -965,10 +984,30 @@ private fun showMoveStoryAlbumMenu(
     val album = albums[index]
     val options = mutableListOf<MenuOption>()
     if (index > 0) {
-        options.add(MenuOption(options.size + 1, "⬆️ Move up") { moveStoryAlbum(host, chatId, albums, index, index - 1) })
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_move_up)) {
+                moveStoryAlbum(
+                    host,
+                    chatId,
+                    albums,
+                    index,
+                    index - 1,
+                )
+            },
+        )
     }
     if (index < albums.lastIndex) {
-        options.add(MenuOption(options.size + 1, "⬇️ Move down") { moveStoryAlbum(host, chatId, albums, index, index + 1) })
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_move_down)) {
+                moveStoryAlbum(
+                    host,
+                    chatId,
+                    albums,
+                    index,
+                    index + 1,
+                )
+            },
+        )
     }
     OptionsMenuDialog(host.activity, "↕️ ${album.name}", options).show()
 }
@@ -1036,7 +1075,7 @@ private fun showAlbumStories(
         // so a stale total cannot loop the loader forever.
         if (total > entries.size && entries.size > loaded.size) {
             options +=
-                MenuOption(options.size + 1, "⬇️ Load more stories (${entries.size} of $total)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_load_more_stories_of, entries.size, total)) {
                     showAlbumStories(host, chatId, album, entries)
                 }
         }
@@ -1064,7 +1103,7 @@ private fun archivedStoriesOption(
     index: Int,
     ownChatId: Long,
     host: StoryAlbumHost,
-): MenuOption = MenuOption(index, "🗄 My archived stories") { showArchivedStories(host, ownChatId) }
+): MenuOption = MenuOption(index, UiText.resource(R.string.menu_stories_dialogs_my_archived_stories)) { showArchivedStories(host, ownChatId) }
 
 /** Slice 561: browse own archived stories, paged by last id. */
 private fun showArchivedStories(
@@ -1096,7 +1135,7 @@ private fun showArchivedStories(
         // so a stale total cannot loop the loader forever.
         if (total > entries.size && entries.size > loaded.size) {
             options +=
-                MenuOption(options.size + 1, "⬇️ Load more stories (${entries.size} of $total)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_load_more_stories_of, entries.size, total)) {
                     showArchivedStories(host, chatId, entries)
                 }
         }
@@ -1184,7 +1223,7 @@ private fun addEditCaptionOption(
     detail: StorySummary.StoryDetail,
     onEdit: () -> Unit,
 ) {
-    if (detail.canBeEdited) options.add(MenuOption(options.size + 1, "✏️ Edit caption") { onEdit() })
+    if (detail.canBeEdited) options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_edit_caption)) { onEdit() })
 }
 
 /** Slice 563: only someone else's story can be reported. */
@@ -1215,8 +1254,8 @@ private fun showReportStoryMenu(
     host.commitInputEngines()
     val options =
         listOf(
-            MenuOption(1, "🚩 Start report") { submitReportStoryStep(host, chatId, storyId, ByteArray(0), "", 0) },
-            MenuOption(2, "Cancel") {},
+            MenuOption(1, UiText.resource(R.string.menu_stories_dialogs_start_report)) { submitReportStoryStep(host, chatId, storyId, ByteArray(0), "", 0) },
+            MenuOption(2, UiText.resource(R.string.menu_stories_dialogs_cancel)) {},
         )
     OptionsMenuDialog(host.activity, ReportChatPolicy.STORY_START_TITLE, options).show()
 }
@@ -1262,6 +1301,76 @@ private fun submitReportStoryStep(
                     }
                 }.show()
             else -> host.notify("Could not report this story", true)
+        }
+    }
+}
+
+private fun buildStoryInteractionOptions(
+    page: StorySummary.StoryInteractionsPage,
+    notify: (String, Boolean) -> Unit,
+    onLoadMore: (String) -> Unit,
+): List<MenuOption> {
+    val options = mutableListOf<MenuOption>()
+    page.items.forEach { item ->
+        val label = StoryActionsHelper.formatInteractionLabel(item)
+        options.add(MenuOption(options.size + 1, label) { notify(label, false) })
+    }
+    if (page.nextOffset.isNotBlank()) {
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_load_more)) {
+                onLoadMore(page.nextOffset)
+            },
+        )
+    }
+    return options
+}
+
+@Suppress("LongParameterList")
+private fun showEditStoryCaption(
+    activity: AppCompatActivity,
+    telegramManager: TelegramManager,
+    chatId: Long,
+    storyId: Int,
+    detail: StorySummary.StoryDetail,
+    notify: (String, Boolean) -> Unit,
+    onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+) {
+    KeypadTextDialog(
+        context = activity,
+        title = "✏️ Edit story caption",
+        initial = detail.caption.orEmpty(),
+        timeoutMs = telegramManager.keypadTimeoutMs,
+        submitLabel = "Save",
+        hint = "Caption (optional)",
+    ) { newCaption ->
+        val trimmed = newCaption.trim()
+        telegramManager.editStoryCaption(chatId, storyId, trimmed) { ok, error ->
+            if (ok) {
+                onDetailUpdated(detail.copy(caption = trimmed.ifBlank { null }))
+                notify("Story caption updated", false)
+            } else {
+                notify(UserErrorFormatter.formatCallbackError(error, "Could not edit story caption."), true)
+            }
+        }
+    }.show()
+}
+
+@Suppress("LongParameterList")
+private fun toggleStoryChatPagePosting(
+    telegramManager: TelegramManager,
+    chatId: Long,
+    storyId: Int,
+    detail: StorySummary.StoryDetail,
+    notify: (String, Boolean) -> Unit,
+    onDetailUpdated: (StorySummary.StoryDetail) -> Unit,
+) {
+    val target = !detail.isPostedToChatPage
+    telegramManager.toggleStoryPostedToChatPage(chatId, storyId, target) { ok, error ->
+        if (ok) {
+            onDetailUpdated(detail.copy(isPostedToChatPage = target))
+            notify(if (target) "Posted to chat page" else "Removed from chat page", false)
+        } else {
+            notify(UserErrorFormatter.formatCallbackError(error, "Could not update chat page posting."), true)
         }
     }
 }

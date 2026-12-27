@@ -72,6 +72,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_keypad_text.xml",
             "app/src/main/res/layout/dialog_gif_preview.xml",
             "app/src/main/res/layout/dialog_gif_sticker_picker.xml",
+            "app/src/main/res/layout/dialog_group_members.xml",
             "app/src/main/res/layout/dialog_new_chat.xml",
             "app/src/main/res/layout/dialog_options_menu.xml",
             "app/src/main/res/layout/item_gif_grid.xml",
@@ -152,6 +153,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/dialog_profile_qr.xml",
             "app/src/main/res/layout/dialog_group_members.xml",
             "app/src/main/res/layout/view_audio_mini_player.xml",
+            "app/src/main/res/layout/dialog_group_members.xml",
         )
 
     /**

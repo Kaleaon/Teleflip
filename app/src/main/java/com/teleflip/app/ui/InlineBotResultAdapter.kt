@@ -133,11 +133,12 @@ class InlineBotResultAdapter(
         ) {
             tvBadge.text = item.type.badge
             tvTitle.text = item.title
-            if (item.subtitle.isBlank()) {
+            val subtitleText = item.subtitle.resolve(itemView.context)
+            if (subtitleText.isBlank()) {
                 tvSubtitle.visibility = View.GONE
             } else {
                 tvSubtitle.visibility = View.VISIBLE
-                tvSubtitle.text = item.subtitle
+                tvSubtitle.text = subtitleText
             }
             itemView.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) onFocused(item)

@@ -4,7 +4,9 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatFolderInvitePolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
@@ -64,7 +66,7 @@ class FolderInviteDialogs(
     /** Display a plain-text folder invite error dialog with a Close action. */
     fun showError(message: String) {
         onUi {
-            menu("Shared Chat Folder\n$message", listOf(MenuOption(1, "Close") {}))
+            menu("Shared Chat Folder\n$message", listOf(MenuOption(1, UiText.resource(R.string.menu_folder_invite_dialogs_close)) {}))
         }
     }
 
@@ -219,14 +221,14 @@ private fun buildPreviewOptions(
             }
         options.add(MenuOption(options.size + 1, confirmLabel, onConfirm))
     } else {
-        options.add(MenuOption(options.size + 1, "✓ All ${addedIds.size} chats already joined", onClose))
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_folder_invite_dialogs_all_chats_already_joined, addedIds.size), onClose))
     }
 
     missingIds.forEach { chatId ->
         val name = chatTitles[chatId]?.ifBlank { null } ?: "Chat #$chatId"
         val marker = if (chatId in selectedNewIds) "☑" else "☐"
         options.add(
-            MenuOption(options.size + 1, "$marker $name") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_folder_invite_dialogs_option, marker, name)) {
                 onToggleChat(chatId)
             },
         )
@@ -235,10 +237,10 @@ private fun buildPreviewOptions(
     if (!isUpdate) {
         addedIds.forEach { chatId ->
             val name = chatTitles[chatId]?.ifBlank { null } ?: "Chat #$chatId"
-            options.add(MenuOption(options.size + 1, "✓ Joined: $name") {})
+            options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_folder_invite_dialogs_joined, name)) {})
         }
     }
 
-    options.add(MenuOption(options.size + 1, "Close", onClose))
+    options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_folder_invite_dialogs_close), onClose))
     return options
 }

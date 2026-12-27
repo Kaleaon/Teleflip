@@ -23,6 +23,7 @@ import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /** Host seams back into `MainActivity` for [CallsScreen]. */
@@ -280,10 +281,10 @@ class CallsScreen(
         if (entry == null) {
             val emptyOptions =
                 listOf(
-                    MenuOption(1, "📞 New Call...") {
+                    MenuOption(1, UiText.resource(R.string.menu_calls_screen_new_call)) {
                         showNewCallContactPicker()
                     },
-                    MenuOption(2, "🔄 Refresh Calls") {
+                    MenuOption(2, UiText.resource(R.string.menu_calls_screen_refresh_calls)) {
                         loadCallsPage(reset = true)
                     },
                 )
@@ -299,28 +300,28 @@ class CallsScreen(
             }
         val options =
             listOf(
-                MenuOption(1, "📱 Telegram Call") {
+                MenuOption(1, UiText.resource(R.string.menu_calls_screen_telegram_call)) {
                     redialEntry(entry)
                 },
                 MenuOption(2, dialerLabel) {
                     launchCellularDialer(phoneNumber)
                 },
-                MenuOption(3, "💬 Open Chat") {
+                MenuOption(3, UiText.resource(R.string.menu_calls_screen_open_chat)) {
                     host.openConversation(resolveChatModel(entry))
                 },
-                MenuOption(4, "👤 View Profile") {
+                MenuOption(4, UiText.resource(R.string.menu_calls_screen_view_profile)) {
                     host.showProfile(resolveChatModel(entry))
                 },
-                MenuOption(5, "📞 New Call...") {
+                MenuOption(5, UiText.resource(R.string.menu_calls_screen_new_call)) {
                     showNewCallContactPicker()
                 },
-                MenuOption(6, "🗑️ Delete Call...", isDestructive = true) {
+                MenuOption(6, UiText.resource(R.string.menu_calls_screen_delete_call), isDestructive = true) {
                     confirmDeleteCall(entry)
                 },
-                MenuOption(7, "🗑️ Clear Call History...", isDestructive = true) {
+                MenuOption(7, UiText.resource(R.string.menu_calls_screen_clear_call_history), isDestructive = true) {
                     confirmClearCallHistory()
                 },
-                MenuOption(8, "🔄 Refresh Calls") {
+                MenuOption(8, UiText.resource(R.string.menu_calls_screen_refresh_calls)) {
                     loadCallsPage(reset = true)
                 },
             )

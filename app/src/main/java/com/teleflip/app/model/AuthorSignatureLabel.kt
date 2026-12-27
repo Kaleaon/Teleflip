@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a channel post's author signature. TDLib
  * carries it in `Message.authorSignature` when the channel signs
@@ -14,21 +16,21 @@ object AuthorSignatureLabel {
     fun metaSuffix(
         authorSignature: String,
         senderName: String,
-    ): String? {
+    ): UiText? {
         val signature = authorSignature.trim()
         if (signature.isEmpty()) return null
         if (signature.equals(senderName.trim(), ignoreCase = true)) return null
-        return " · $signature"
+        return UiText.resource(R.string.label_meta_suffix, signature)
     }
 
     /** Spoken form for accessibility, or null if blank/duplicate. */
     fun contentDescription(
         authorSignature: String,
         senderName: String,
-    ): String? {
+    ): UiText? {
         val signature = authorSignature.trim()
         if (signature.isEmpty()) return null
         if (signature.equals(senderName.trim(), ignoreCase = true)) return null
-        return "signed by $signature"
+        return UiText.resource(R.string.label_author_signature_signed_by, signature)
     }
 }

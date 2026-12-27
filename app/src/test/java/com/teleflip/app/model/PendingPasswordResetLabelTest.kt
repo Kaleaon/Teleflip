@@ -13,13 +13,13 @@ class PendingPasswordResetLabelTest {
                 .format(java.util.Date(epoch * 1000L))
         assertEquals(
             "Password reset pending: takes effect $date",
-            PendingPasswordResetLabel.headerLine(epoch),
+            PendingPasswordResetLabel.headerLine(epoch).resolveForTest(),
         )
     }
 
     @Test
     fun noPendingResetRendersNothing() {
-        assertNull(PendingPasswordResetLabel.headerLine(0))
-        assertNull(PendingPasswordResetLabel.headerLine(-5))
+        assertNull(PendingPasswordResetLabel.headerLine(0).resolveForTest())
+        assertNull(PendingPasswordResetLabel.headerLine(-5).resolveForTest())
     }
 }

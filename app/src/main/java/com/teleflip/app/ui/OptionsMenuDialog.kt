@@ -8,10 +8,12 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadShortcutPolicy
+import com.teleflip.app.model.UiText
 
 @Suppress("LongParameterList")
 data class MenuOption(
@@ -20,6 +22,11 @@ data class MenuOption(
     val isDestructive: Boolean = false,
     val subtitle: String = "",
     val centerSoftkeyLabel: String? = null,
+    val titleText: UiText? = null,
+    val subtitleText: UiText? = null,
+    val centerSoftkeyText: UiText? = null,
+    val isInteractive: Boolean = true,
+    val dismissOnSelect: Boolean? = null,
     val trailingLabel: String = "",
     val trailingActive: Boolean = false,
     val singleLineTitle: Boolean = false,
@@ -39,6 +46,11 @@ data class MenuOption(
         isDestructive = false,
         subtitle = "",
         centerSoftkeyLabel = null,
+        titleText = null,
+        subtitleText = null,
+        centerSoftkeyText = null,
+        isInteractive = true,
+        dismissOnSelect = null,
         trailingLabel = "",
         trailingActive = false,
         singleLineTitle = false,
@@ -48,6 +60,74 @@ data class MenuOption(
         confirmLabel = null,
         action = action,
     )
+
+    constructor(
+        id: Int,
+        title: UiText,
+        isDestructive: Boolean = false,
+        subtitle: String = "",
+        centerSoftkeyLabel: String? = null,
+        isInteractive: Boolean = true,
+        dismissOnSelect: Boolean? = null,
+        trailingLabel: String = "",
+        trailingActive: Boolean = false,
+        singleLineTitle: Boolean = false,
+        requiresConfirmation: Boolean = false,
+        confirmTitle: String? = null,
+        confirmMessage: String? = null,
+        confirmLabel: String? = null,
+        action: () -> Unit,
+    ) : this(
+        id = id,
+        title = "",
+        isDestructive = isDestructive,
+        subtitle = subtitle,
+        centerSoftkeyLabel = centerSoftkeyLabel,
+        titleText = title,
+        subtitleText = null,
+        centerSoftkeyText = null,
+        isInteractive = isInteractive,
+        dismissOnSelect = dismissOnSelect,
+        trailingLabel = trailingLabel,
+        trailingActive = trailingActive,
+        singleLineTitle = singleLineTitle,
+        requiresConfirmation = requiresConfirmation,
+        confirmTitle = confirmTitle,
+        confirmMessage = confirmMessage,
+        confirmLabel = confirmLabel,
+        action = action,
+    )
+
+    constructor(
+        id: Int,
+        title: UiText,
+        action: () -> Unit,
+    ) : this(
+        id = id,
+        title = title,
+        isDestructive = false,
+        subtitle = "",
+        centerSoftkeyLabel = null,
+        action = action,
+    )
+
+    constructor(
+        id: Int,
+        @StringRes titleRes: Int,
+        isDestructive: Boolean = false,
+        action: () -> Unit,
+    ) : this(
+        id = id,
+        title = UiText.resource(titleRes),
+        isDestructive = isDestructive,
+        action = action,
+    )
+
+    fun resolveTitle(context: Context): String = titleText?.resolve(context) ?: title
+
+    fun resolveSubtitle(context: Context): String = subtitleText?.resolve(context) ?: subtitle
+
+    fun resolveCenterSoftkeyLabel(context: Context): String? = centerSoftkeyText?.resolve(context) ?: centerSoftkeyLabel
 }
 
 class OptionsMenuDialog(
@@ -57,11 +137,12 @@ class OptionsMenuDialog(
     initialPage: Int = 0,
     private val onCancel: (() -> Unit)? = null,
     private val dismissOnSelect: Boolean = true,
-    private val centerSoftkeyLabel: String = if (dismissOnSelect) "Select" else "Toggle",
+    private val centerSoftkeyLabel: String =
+        context.getString(if (dismissOnSelect) R.string.softkey_select else R.string.softkey_toggle),
     private val leftLabel: String = "",
     private val onLeft: (() -> Unit)? = null,
 ) : BaseDialog(context) {
-    private var options: List<MenuOption> = options
+    private var options: List<MenuOption> = resolveOptions(options)
     var subtitleBanner: String? = null
     var secondaryHint: String? = null
     var hintActionLabel: String? = null
@@ -73,6 +154,19 @@ class OptionsMenuDialog(
         private set
     private val pageCount get() = ((options.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
     private val visibleOptions get() = options.drop(currentPage * PAGE_SIZE).take(PAGE_SIZE)
+
+    private fun resolveOptions(raw: List<MenuOption>): List<MenuOption> =
+        raw.map { opt ->
+            if (opt.titleText == null && opt.subtitleText == null && opt.centerSoftkeyText == null) {
+                opt
+            } else {
+                opt.copy(
+                    title = opt.resolveTitle(context),
+                    subtitle = opt.resolveSubtitle(context),
+                    centerSoftkeyLabel = opt.resolveCenterSoftkeyLabel(context),
+                )
+            }
+        }
 
     fun getFocusedOption(): MenuOption? {
         val rv = recyclerView ?: return visibleOptions.firstOrNull()
@@ -99,7 +193,7 @@ class OptionsMenuDialog(
         if (newTitle != null) {
             title = newTitle
         }
-        options = newOptions
+        options = resolveOptions(newOptions)
         currentPage = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (isShowing) {
             updatePage(focusPosition = savedPosition, resetHeaderScroll = !preserveFocus)
@@ -115,14 +209,16 @@ class OptionsMenuDialog(
         focusPosition: Int? = null,
         resetHeaderScroll: Boolean = true,
     ) {
-        findViewById<TextView>(R.id.tv_menu_title)?.text = if (pageCount > 1) "$title • ${currentPage + 1}/$pageCount" else title
+        findViewById<TextView>(R.id.tv_menu_title)?.text =
+            if (pageCount > 1) {
+                context.getString(R.string.options_menu_title_paged, title, currentPage + 1, pageCount)
+            } else {
+                title
+            }
         if (resetHeaderScroll) {
             headerScrollController?.resetScroll()
         }
-        val actionHint = hintActionLabel ?: if (dismissOnSelect) "Select" else "Toggle"
-        val leftHint = if (leftLabel.isNotBlank()) " • LSK: $leftLabel" else ""
-        val pageHint = if (pageCount > 1) "◄/►: Pages • " else ""
-        findViewById<TextView>(R.id.tv_menu_hint)?.text = "${pageHint}1–9: $actionHint$leftHint • RSK: Back"
+        findViewById<TextView>(R.id.tv_menu_hint)?.text = buildMenuHintText()
         val bannerText = subtitleBanner?.trim().orEmpty()
         findViewById<View>(R.id.layout_menu_banner)?.visibility = if (bannerText.isNotEmpty()) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.tv_menu_banner)?.text = bannerText
@@ -133,7 +229,7 @@ class OptionsMenuDialog(
         }
         findViewById<RecyclerView>(R.id.rv_menu_options)?.let { rv ->
             rv.adapter?.notifyDataSetChanged()
-            val targetPos = (focusPosition ?: 0).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
+            val targetPos = (focusPosition ?: defaultFocusPosition()).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
             updateCenterSoftkeyForOption(visibleOptions.getOrNull(targetPos))
             if (focusPosition == null) {
                 rv.scrollToPosition(0)
@@ -142,9 +238,35 @@ class OptionsMenuDialog(
         }
     }
 
+    private fun buildMenuHintText(): String {
+        val hasInteractive = visibleOptions.any { it.isInteractive }
+        if (!hasInteractive && leftLabel.isBlank() && pageCount <= 1) {
+            return context.getString(R.string.options_menu_hint_cancel)
+        }
+        val actionHint =
+            hintActionLabel ?: context.getString(if (dismissOnSelect) R.string.softkey_select else R.string.softkey_toggle)
+        val leftHint =
+            if (leftLabel.isNotBlank()) {
+                context.getString(R.string.options_menu_hint_left, leftLabel)
+            } else {
+                ""
+            }
+        val pageHint = if (pageCount > 1) context.getString(R.string.options_menu_hint_pages) else ""
+        val backLabel = context.getString(R.string.softkey_back)
+        return context.getString(R.string.options_menu_hint_format, pageHint, actionHint, leftHint, backLabel)
+    }
+
+    private fun defaultFocusPosition(): Int = visibleOptions.indexOfFirst { it.isInteractive }.takeIf { it >= 0 } ?: 0
+
+    private fun resolveCenterSoftkeyLabel(option: MenuOption?): String =
+        when {
+            option == null -> centerSoftkeyLabel
+            !option.isInteractive -> ""
+            else -> option.resolveCenterSoftkeyLabel(context) ?: centerSoftkeyLabel
+        }
+
     private fun updateCenterSoftkeyForOption(option: MenuOption?) {
-        val label = option?.centerSoftkeyLabel ?: centerSoftkeyLabel
-        softkeyManager?.updateCenterLabel(label)
+        softkeyManager?.updateCenterLabel(resolveCenterSoftkeyLabel(option))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -172,17 +294,17 @@ class OptionsMenuDialog(
             if (initialFocusIndex > 0) {
                 (clampedInitialIndex % PAGE_SIZE).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
             } else {
-                0
+                defaultFocusPosition()
             }
 
         updatePage(focusPosition = initialFocusOnPage)
         setupSoftkeys(
             left = leftLabel,
-            center = visibleOptions.getOrNull(initialFocusOnPage)?.centerSoftkeyLabel ?: centerSoftkeyLabel,
-            right = "Back",
+            center = resolveCenterSoftkeyLabel(visibleOptions.getOrNull(initialFocusOnPage)),
+            right = context.getString(R.string.softkey_back),
             onLeft = onLeft,
             onCenter = {
-                val focused = currentFocus
+                val focused = currentFocus ?: window?.decorView?.findFocus()
                 val vh = focused?.let { rv?.findContainingViewHolder(it) }
                 if (vh != null) {
                     val pos = vh.adapterPosition
@@ -196,7 +318,7 @@ class OptionsMenuDialog(
                 dismiss()
             },
         )
-        // Focus the initial option
+        // Focus the initial option (or first interactive option by default)
         rv?.post {
             rv.findViewHolderForAdapterPosition(initialFocusOnPage)?.itemView?.requestFocus()
         }
@@ -263,8 +385,10 @@ class OptionsMenuDialog(
         option: MenuOption,
         optionIndex: Int,
     ) {
+        if (!option.isInteractive) return
+        val shouldDismiss = option.dismissOnSelect ?: dismissOnSelect
         if (!option.requiresConfirmation) {
-            if (dismissOnSelect) dismiss()
+            if (shouldDismiss) dismiss()
             option.action.invoke()
             return
         }
@@ -274,7 +398,7 @@ class OptionsMenuDialog(
             message = option.confirmMessage ?: "Are you sure you want to continue?",
             confirmLabel = option.confirmLabel ?: "Confirm",
             onConfirm = {
-                if (dismissOnSelect) dismiss()
+                if (shouldDismiss) dismiss()
                 option.action.invoke()
             },
             onCancel = {
@@ -362,8 +486,16 @@ class OptionsMenuDialog(
             position: Int,
         ) {
             val opt = visibleOptions[position]
-            holder.tvShortcut.text = "${position + 1}."
-            holder.tvLabel.text = opt.title
+            val resolvedTitle = opt.resolveTitle(context)
+            val resolvedSubtitle = opt.resolveSubtitle(context)
+            if (opt.isInteractive) {
+                holder.tvShortcut.text = context.getString(R.string.options_menu_shortcut_format, position + 1)
+                holder.tvShortcut.visibility = View.VISIBLE
+            } else {
+                holder.tvShortcut.text = ""
+                holder.tvShortcut.visibility = View.GONE
+            }
+            holder.tvLabel.text = resolvedTitle
             holder.tvLabel.setTextColor(resolveOptionTextColor(opt.isDestructive))
             if (opt.singleLineTitle) {
                 holder.tvLabel.maxLines = 1
@@ -372,8 +504,8 @@ class OptionsMenuDialog(
                 holder.tvLabel.maxLines = Int.MAX_VALUE
                 holder.tvLabel.ellipsize = null
             }
-            if (opt.subtitle.isNotBlank()) {
-                holder.tvSubtitle?.text = opt.subtitle
+            if (resolvedSubtitle.isNotBlank()) {
+                holder.tvSubtitle?.text = resolvedSubtitle
                 holder.tvSubtitle?.visibility = View.VISIBLE
             } else {
                 holder.tvSubtitle?.text = ""
@@ -394,8 +526,12 @@ class OptionsMenuDialog(
             }
             holder.itemView.contentDescription =
                 buildList {
-                    add("${position + 1}. ${opt.title}")
-                    if (opt.subtitle.isNotBlank()) add(opt.subtitle)
+                    if (opt.isInteractive) {
+                        add(context.getString(R.string.options_menu_item_cd, position + 1, resolvedTitle))
+                    } else {
+                        add(resolvedTitle)
+                    }
+                    if (resolvedSubtitle.isNotBlank()) add(resolvedSubtitle)
                     if (opt.trailingLabel.isNotBlank()) add(opt.trailingLabel)
                 }.joinToString(", ")
             holder.itemView.setOnFocusChangeListener { _, hasFocus ->

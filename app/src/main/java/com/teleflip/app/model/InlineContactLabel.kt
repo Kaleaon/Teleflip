@@ -1,15 +1,7 @@
 package com.teleflip.app.model
 
-/**
- * Inline contact result subtitle (slices 602, 662, 677). Whether the
- * contact is on Telegram, carries a vCard, or has a thumbnail
- * was dropped at mapping, so the drawer row showed only the
- * phone number before sending. The raw user id and vCard
- * contents are never shown. Slice 662: the thumbnail file's
- * downloaded/downloading state was also dropped, unlike article
- * rows since slice 661. Defaults keep old rows identical.
- * Display only; nothing is opened or fetched.
- */
+import com.teleflip.app.R
+
 object InlineContactLabel {
     @Suppress("LongParameterList")
     fun subtitle(
@@ -24,22 +16,22 @@ object InlineContactLabel {
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
         thumbnailDownloadedBytes: Long = 0L,
-    ): String {
-        val parts = mutableListOf<String>()
+    ): UiText {
+        val parts = mutableListOf<UiText>()
         val phone = phoneNumber.trim()
-        if (phone.isNotEmpty()) parts += phone
-        if (hasTelegramAccount) parts += "on Telegram"
-        if (hasVcard) parts += "with vCard"
-        InlineThumbnailLabel.label(
-            hasThumbnail,
-            thumbnailWidth,
-            thumbnailHeight,
-            thumbnailSizeBytes,
+        if (phone.isNotEmpty()) parts += UiText.of(phone)
+        if (hasTelegramAccount) parts += UiText.resource(R.string.label_inline_on_telegram)
+        if (hasVcard) parts += UiText.resource(R.string.label_inline_with_vcard)
+        InlineThumbnailLabel.labelUiText(
+            hasThumbnail = hasThumbnail,
+            width = thumbnailWidth,
+            height = thumbnailHeight,
+            sizeBytes = thumbnailSizeBytes,
             format = thumbnailFormat,
             isDownloaded = thumbnailIsDownloaded,
             isDownloading = thumbnailIsDownloading,
             downloadedBytes = thumbnailDownloadedBytes,
         )?.let { parts += it }
-        return parts.joinToString(" • ")
+        return UiText.joined(parts, UiText.resource(R.string.label_bullet_separator))
     }
 }

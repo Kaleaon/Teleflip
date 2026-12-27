@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,9 +37,9 @@ object PollCloseDateLabel {
         closeDateSeconds: Int,
         isClosed: Boolean,
         timeZone: TimeZone = TimeZone.getDefault(),
-    ): String? =
+    ): UiText? =
         if (closeDateSeconds > 0 && !isClosed) {
-            " · Closes ${format(closeDateSeconds, timeZone)}"
+            UiText.resource(R.string.label_poll_close_date_closes, format(closeDateSeconds, timeZone))
         } else {
             null
         }
@@ -48,9 +49,9 @@ object PollCloseDateLabel {
         closeDateSeconds: Int,
         isClosed: Boolean,
         timeZone: TimeZone = TimeZone.getDefault(),
-    ): String? =
+    ): UiText? =
         if (closeDateSeconds > 0 && !isClosed) {
-            "poll closes ${format(closeDateSeconds, timeZone)}"
+            UiText.resource(R.string.label_poll_close_date_poll_closes, format(closeDateSeconds, timeZone))
         } else {
             null
         }

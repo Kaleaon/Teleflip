@@ -107,7 +107,7 @@ class ChatNotificationSettingsDialog(
         val btnSave = findViewById<Button>(R.id.btn_save_notification_settings)
         val btnCancel = findViewById<Button>(R.id.btn_cancel_notification_settings)
 
-        tvTitle?.text = "🔔 Notifications: $chatTitle"
+        tvTitle?.let { it.text = it.context.getString(R.string.ui_chatnotificationsettingsdialog_notifications, chatTitle) }
 
         // Initialize state from telegramManager
         val isMutedCurrently = telegramManager.isChatMuted(chatId)
@@ -208,9 +208,9 @@ class ChatNotificationSettingsDialog(
 
         fun updateSoundToggleUI() {
             if (isSoundMuted) {
-                btnToggleSound?.text = "🔇 Sound: MUTED (Silent)"
+                btnToggleSound?.setText(R.string.ui_chatnotificationsettingsdialog_sound_muted_silent)
             } else {
-                btnToggleSound?.text = "🔊 Sound: ON"
+                btnToggleSound?.setText(R.string.ui_chatnotificationsettingsdialog_sound_on)
             }
             AccessibilitySemantics.applyToggle(
                 view = btnToggleSound,
@@ -228,7 +228,7 @@ class ChatNotificationSettingsDialog(
                     customSoundUri.isNullOrBlank() -> NotificationToneCatalog.LABEL_DEFAULT
                     else -> currentToneLabel
                 }
-            btnSelectTone?.text = "🔔 Ringtone: $label"
+            btnSelectTone?.let { it.text = it.context.getString(R.string.ui_chatnotificationsettingsdialog_ringtone, label) }
         }
 
         if (!isSoundMuted && !customSoundUri.isNullOrBlank()) {

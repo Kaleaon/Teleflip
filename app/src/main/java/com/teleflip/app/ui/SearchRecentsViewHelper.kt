@@ -63,7 +63,7 @@ internal class SearchRecentsViewHelper(
         for ((index, query) in queries.withIndex()) {
             val chip =
                 TextView(context).apply {
-                    text = "🕒 $query"
+                    text = context.getString(R.string.ui_searchrecentsviewhelper_text, query)
                     tag = query
                     contentDescription = "Recent search: $query"
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)

@@ -13,13 +13,13 @@ class ForumTopicCreationLabelTest {
         // 2026-12-22T12:00:00Z
         assertEquals(
             "(created Dec 22, 2026)",
-            ForumTopicCreationLabel.label(1797940800, ZoneOffset.UTC),
+            ForumTopicCreationLabel.label(1797940800, ZoneOffset.UTC).resolveForTest(),
         )
     }
 
     @Test
     fun unknownDateRendersNothing() {
-        assertNull(ForumTopicCreationLabel.label(0, ZoneOffset.UTC))
-        assertNull(ForumTopicCreationLabel.label(-1, ZoneOffset.UTC))
+        assertNull(ForumTopicCreationLabel.label(0, ZoneOffset.UTC).resolveForTest())
+        assertNull(ForumTopicCreationLabel.label(-1, ZoneOffset.UTC).resolveForTest())
     }
 }

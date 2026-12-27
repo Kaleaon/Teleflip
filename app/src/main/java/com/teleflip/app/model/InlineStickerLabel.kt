@@ -1,37 +1,8 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import java.util.Locale
 
-/**
- * Inline sticker result subtitle (slices 608, 619, 622, 629, 634, 644, 646, 653, 663, 670, 678, 683). The
- * subtitle was the constant "Sticker" while the sticker's
- * dimensions and file size,
- * format (animated, video, or static), kind (custom emoji or
- * mask), and thumbnail presence (now with its dimensions and
- * file size) were dropped at mapping; the full-type detail
- * (a regular sticker's premium animation and its file size, a
- * custom emoji that repaints to the text color, and which face
- * point a mask sticker sits on, now with its placement
- * shift/scale when they differ from the unshifted 1x default)
- * and whether the sticker
- * belongs to a sticker set (presence only; the raw set ID
- * is never stored or shown) and whether the sticker file
- * is already downloaded on this device (or is actively
- * downloading, slice 653; slice 663 adds the thumbnail
- * file's own downloaded/downloading state; slice 670: the
- * sticker file's downloaded byte count, so a downloading
- * sticker showed a bare "downloading" with no progress; slice
- * 678: the thumbnail file's downloaded byte count likewise,
- * so a downloading preview showed a bare "downloading";
- * slice 683: the premium animation file's own downloaded/
- * downloading state and downloaded byte count, so its size
- * showed with no sign whether it was on the device) were
- * likewise dropped, so
- * every drawer row looked identical before sending. Defaults
- * keep the old constant row; non-positive dimensions and
- * unknown/non-positive size add nothing. Display only;
- * nothing is opened or fetched.
- */
 object InlineStickerLabel {
     @Suppress("LongParameterList")
     fun subtitle(
@@ -64,22 +35,27 @@ object InlineStickerLabel {
         premiumAnimationIsDownloaded: Boolean = false,
         premiumAnimationIsDownloading: Boolean = false,
         premiumAnimationDownloadedBytes: Long = 0L,
-    ): String {
-        val parts = mutableListOf<String>()
-        if (width > 0 && height > 0) parts += "$width×$height"
+    ): UiText {
+        val parts = mutableListOf<UiText>()
+        if (width > 0 && height > 0) parts += UiText.resource(R.string.label_inline_dimensions, width, height)
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
-        if (size.isNotEmpty() && size !in parts) parts += size
+        if (size.isNotEmpty()) parts += UiText.of(size)
         if (isAnimated) {
-            parts += "animated"
+            parts += UiText.resource(R.string.label_inline_sticker_animated)
         } else if (isVideo) {
-            parts += "video"
+            parts += UiText.resource(R.string.label_inline_sticker_video)
         }
         if (isCustomEmoji) {
-            parts += "custom emoji"
-            if (needsRepainting) parts += "repaints to text color"
+            parts += UiText.resource(R.string.label_inline_sticker_custom_emoji)
+            if (needsRepainting) parts += UiText.resource(R.string.label_inline_sticker_repaints)
         } else if (isMask) {
             val point = maskPoint.trim().lowercase(Locale.US)
-            parts += if (point in MASK_POINTS) "mask for $point" else "mask"
+            parts +=
+                if (point in MASK_POINTS) {
+                    UiText.resource(R.string.label_inline_sticker_mask_for, point)
+                } else {
+                    UiText.resource(R.string.label_inline_sticker_mask)
+                }
             parts.addAll(maskPlacementParts(maskXShift, maskYShift, maskScale))
         } else if (hasPremiumAnimation) {
             parts +=
@@ -91,56 +67,59 @@ object InlineStickerLabel {
                 )
         }
         parts.addAll(setLabels(hasStickerSet, isDownloaded, isDownloading, sizeBytes, downloadedBytes))
-        InlineThumbnailLabel.label(
-            hasThumbnail,
-            thumbnailWidth,
-            thumbnailHeight,
-            thumbnailSizeBytes,
-            "preview",
-            thumbnailFormat,
-            thumbnailIsDownloaded,
-            thumbnailIsDownloading,
-            thumbnailDownloadedBytes,
-        )
-            ?.let { parts += it }
-        return parts.joinToString(" • ").ifEmpty { "Sticker" }
+        InlineThumbnailLabel.labelUiText(
+            hasThumbnail = hasThumbnail,
+            width = thumbnailWidth,
+            height = thumbnailHeight,
+            sizeBytes = thumbnailSizeBytes,
+            noun = UiText.resource(R.string.label_inline_noun_preview),
+            format = thumbnailFormat,
+            isDownloaded = thumbnailIsDownloaded,
+            isDownloading = thumbnailIsDownloading,
+            downloadedBytes = thumbnailDownloadedBytes,
+        )?.let { parts += it }
+        return if (parts.isEmpty()) {
+            UiText.resource(R.string.label_inline_sticker_fallback)
+        } else {
+            UiText.joined(parts, UiText.resource(R.string.label_bullet_separator))
+        }
     }
 
-    // Slice 683: premium animation download state rides its
-    // size part; downloaded wins, percent capped like the
-    // sticker file's own downloading label.
     private fun premiumAnimationPart(
         sizeBytes: Long,
         isDownloaded: Boolean,
         isDownloading: Boolean,
         downloadedBytes: Long,
-    ): String {
+    ): UiText {
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
-        val base = if (size.isEmpty()) "with premium animation" else "premium animation $size"
-        val state =
-            when {
-                isDownloaded -> "downloaded"
-                isDownloading -> downloadingLabel(sizeBytes, downloadedBytes)
-                else -> null
+        val base =
+            if (size.isEmpty()) {
+                UiText.resource(R.string.label_inline_sticker_with_premium)
+            } else {
+                UiText.resource(R.string.label_inline_sticker_premium_size, size)
             }
-        return if (state == null) base else "$base, $state"
+        val state = InlineThumbnailLabel.downloadState(isDownloaded, isDownloading, sizeBytes, downloadedBytes)
+        return if (state == null) base else UiText.resource(R.string.label_inline_pair_comma, base, state)
     }
 
-    // Slice 644: MaskPosition shift/scale were dropped, so a
-    // shifted or scaled mask read like a default one. Only a
-    // finite non-zero shift and a finite positive non-1x scale
-    // add detail; defaults keep old rows identical.
     private fun maskPlacementParts(
         xShift: Double,
         yShift: Double,
         scale: Double,
-    ): List<String> {
-        val parts = mutableListOf<String>()
+    ): List<UiText> {
+        val parts = mutableListOf<UiText>()
         val shifted = xShift.isFinite() && yShift.isFinite() && (xShift != 0.0 || yShift != 0.0)
-        if (shifted) parts += String.format(Locale.US, "shift %.2f, %.2f", xShift, yShift)
+        if (shifted) {
+            parts +=
+                UiText.resource(
+                    R.string.label_inline_sticker_shift,
+                    String.format(Locale.US, "%.2f", xShift),
+                    String.format(Locale.US, "%.2f", yShift),
+                )
+        }
         val scaled = scale.isFinite() && scale > 0.0 && scale != 1.0
         if (scaled) {
-            parts += String.format(Locale.US, "scale %.2f×", scale)
+            parts += UiText.resource(R.string.label_inline_sticker_scale, String.format(Locale.US, "%.2f", scale))
         }
         return parts
     }
@@ -151,27 +130,11 @@ object InlineStickerLabel {
         isDownloading: Boolean,
         sizeBytes: Long,
         downloadedBytes: Long,
-    ): List<String> =
+    ): List<UiText> =
         listOfNotNull(
-            if (hasStickerSet) "in a sticker set" else null,
-            // Downloaded wins if TDLib ever reports both states.
-            when {
-                isDownloaded -> "downloaded"
-                isDownloading -> downloadingLabel(sizeBytes, downloadedBytes)
-                else -> null
-            },
+            if (hasStickerSet) UiText.resource(R.string.label_inline_sticker_in_set) else null,
+            InlineThumbnailLabel.downloadState(isDownloaded, isDownloading, sizeBytes, downloadedBytes),
         )
-
-    // Percent only with a known total and some bytes in; capped
-    // at 99 while still downloading so it never reads complete.
-    private fun downloadingLabel(
-        sizeBytes: Long,
-        downloadedBytes: Long,
-    ): String {
-        if (sizeBytes <= 0L || downloadedBytes <= 0L) return "downloading"
-        val percent = (minOf(downloadedBytes, sizeBytes) * 100L / sizeBytes).coerceIn(0L, 99L)
-        return "downloading $percent%"
-    }
 
     private val MASK_POINTS = setOf("forehead", "eyes", "mouth", "chin")
 }

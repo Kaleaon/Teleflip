@@ -55,7 +55,7 @@ class ChatExportDialog(
         setContentView(R.layout.dialog_chat_export)
         setupDismissKeys()
 
-        findViewById<TextView>(R.id.tv_export_chat_name)?.text = "Chat: $chatTitle"
+        findViewById<TextView>(R.id.tv_export_chat_name)?.let { it.text = it.context.getString(R.string.ui_chatexportdialog_chat, chatTitle) }
 
         btnText = findViewById(R.id.btn_toggle_text)
         btnPhotos = findViewById(R.id.btn_toggle_photos)

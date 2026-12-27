@@ -39,7 +39,7 @@ class BotControlsDialog(
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_options_menu)
         findViewById<TextView>(R.id.tv_menu_title)?.text = title
-        findViewById<TextView>(R.id.tv_menu_hint)?.text = "◄/►/▲/▼: Bot controls • Center: Select • RSK: Back"
+        findViewById<TextView>(R.id.tv_menu_hint)?.setText(R.string.ui_botcontrolsdialog_bot_controls_center_select_rsk_back)
         val rv = findViewById<RecyclerView>(R.id.rv_menu_options)
         recycler = rv
         val gridLayoutManager = GridLayoutManager(context, BotControlsGrid.spanCount(rowSizes))

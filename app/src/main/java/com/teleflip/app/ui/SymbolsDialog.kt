@@ -73,7 +73,7 @@ class SymbolsDialog(
 
     private fun updatePageUI() {
         val currentSymbols = getCurrentPageSymbols()
-        tvHeader?.text = "Page ${currentPage + 1}/$totalPages (1-${currentSymbols.size})"
+        tvHeader?.let { it.text = it.context.getString(R.string.ui_symbolsdialog_page_1, currentPage + 1, totalPages, currentSymbols.size) }
         adapter?.notifyDataSetChanged()
         rvGrid?.scrollToPosition(0)
         rvGrid?.post {

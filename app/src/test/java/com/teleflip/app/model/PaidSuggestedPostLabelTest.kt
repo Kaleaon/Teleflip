@@ -7,19 +7,19 @@ import org.junit.Test
 class PaidSuggestedPostLabelTest {
     @Test
     fun ordinaryPostRendersNothing() {
-        assertNull(PaidSuggestedPostLabel.metaSuffix(false, false))
-        assertNull(PaidSuggestedPostLabel.contentDescription(false, false))
+        assertNull(PaidSuggestedPostLabel.metaSuffix(false, false).resolveForTest())
+        assertNull(PaidSuggestedPostLabel.contentDescription(false, false).resolveForTest())
     }
 
     @Test
     fun starPaymentIsNamed() {
         assertEquals(
             " · paid suggested post (Stars)",
-            PaidSuggestedPostLabel.metaSuffix(true, false),
+            PaidSuggestedPostLabel.metaSuffix(true, false).resolveForTest(),
         )
         assertEquals(
             "paid suggested post, paid in Stars",
-            PaidSuggestedPostLabel.contentDescription(true, false),
+            PaidSuggestedPostLabel.contentDescription(true, false).resolveForTest(),
         )
     }
 
@@ -27,11 +27,11 @@ class PaidSuggestedPostLabelTest {
     fun gramPaymentIsNamed() {
         assertEquals(
             " · paid suggested post (Grams)",
-            PaidSuggestedPostLabel.metaSuffix(false, true),
+            PaidSuggestedPostLabel.metaSuffix(false, true).resolveForTest(),
         )
         assertEquals(
             "paid suggested post, paid in Grams",
-            PaidSuggestedPostLabel.contentDescription(false, true),
+            PaidSuggestedPostLabel.contentDescription(false, true).resolveForTest(),
         )
     }
 }

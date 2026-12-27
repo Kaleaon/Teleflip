@@ -7,19 +7,19 @@ import org.junit.Test
 class MutedStoriesLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(MutedStoriesLabel.metaSuffix(false))
-        assertNull(MutedStoriesLabel.contentDescription(false))
+        assertNull(MutedStoriesLabel.metaSuffix(false).resolveForTest())
+        assertNull(MutedStoriesLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun mutedRendersSuffixAndSpokenForm() {
         assertEquals(
             " · stories muted",
-            MutedStoriesLabel.metaSuffix(true),
+            MutedStoriesLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "story notifications are muted",
-            MutedStoriesLabel.contentDescription(true),
+            MutedStoriesLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

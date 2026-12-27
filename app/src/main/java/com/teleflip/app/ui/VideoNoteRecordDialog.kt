@@ -62,7 +62,7 @@ class VideoNoteRecordDialog(
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
 
-        findViewById<TextView>(R.id.tv_video_note_title)?.text = "⭕ Video note to $chatTitle"
+        findViewById<TextView>(R.id.tv_video_note_title)?.let { it.text = it.context.getString(R.string.ui_videonoterecorddialog_video_note_to, chatTitle) }
         val preview = findViewById<SurfaceView>(R.id.sv_video_note_preview)
         previewSurfaceView = preview
         val callback =

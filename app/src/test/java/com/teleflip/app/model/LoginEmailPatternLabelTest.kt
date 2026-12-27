@@ -9,14 +9,14 @@ class LoginEmailPatternLabelTest {
     fun loginEmailPatternShowsHeaderLine() {
         assertEquals(
             "Login email: j***@example.com",
-            LoginEmailPatternLabel.headerLine(" j***@example.com "),
+            LoginEmailPatternLabel.headerLine(" j***@example.com ").resolveForTest(),
         )
     }
 
     @Test
     fun blankLoginEmailPatternRendersNothing() {
-        assertNull(LoginEmailPatternLabel.headerLine(null))
-        assertNull(LoginEmailPatternLabel.headerLine(""))
-        assertNull(LoginEmailPatternLabel.headerLine("   "))
+        assertNull(LoginEmailPatternLabel.headerLine(null).resolveForTest())
+        assertNull(LoginEmailPatternLabel.headerLine("").resolveForTest())
+        assertNull(LoginEmailPatternLabel.headerLine("   ").resolveForTest())
     }
 }
