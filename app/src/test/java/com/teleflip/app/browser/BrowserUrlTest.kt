@@ -146,6 +146,57 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testTabOrNewlineBesideAContentSpaceIsRemovedNotASpace() {
+        // The loader removes every tab/newline before parsing,
+        // even when the address also carries a real space in its
+        // path, query, fragment or credentials — that space is
+        // content (%20), the tab is nothing, never a second space.
+        assertEquals(
+            "https://example.com/a%20bc",
+            BrowserUrl.normalize("example.com/a b\tc"),
+        )
+        assertEquals(
+            "https://example.com/ab%20c",
+            BrowserUrl.normalize("example.com/a\tb c"),
+        )
+        assertEquals(
+            "https://example.com/?q=hello%20worldfoo",
+            BrowserUrl.normalize("https://example.com/?q=hello world\nfoo"),
+        )
+        assertEquals(
+            "https://example.com/#a%20bc",
+            BrowserUrl.normalize("https://example.com/#a b\rc"),
+        )
+        assertEquals(
+            "https://example.com/a%20bc",
+            BrowserUrl.normalize("//example.com/a b\tc"),
+        )
+        assertEquals(
+            "http://localhost:8000/a%20bc",
+            BrowserUrl.normalize("localhost:8000/a b\tc"),
+        )
+        assertEquals(
+            "https://user%20name@example.com/",
+            BrowserUrl.normalize("https://user name\t@example.com/"),
+        )
+        // Between search words the tab is still the space it is:
+        // a phrase, a space in or before the host, and bare
+        // credentials with a space all stay searches, words apart.
+        assertEquals(
+            "https://duckduckgo.com/?q=see+example.com+please+now",
+            BrowserUrl.normalize("see example.com\tplease now"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com+hello+world",
+            BrowserUrl.normalize("example.com hello\tworld"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user+name+%40example.com",
+            BrowserUrl.normalize("user name\t@example.com"),
+        )
+    }
+
+    @Test
     fun testSchemeTypedWithoutProperSlashesIsRepaired() {
         assertEquals("https://example.com", BrowserUrl.normalize("https:example.com"))
         assertEquals(

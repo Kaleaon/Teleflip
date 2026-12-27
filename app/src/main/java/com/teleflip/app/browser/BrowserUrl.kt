@@ -30,7 +30,11 @@ import java.text.Normalizer
  *   `HTTPS://EXAMPLE.COM` must not duplicate `https://example.com`);
  *   userinfo, path, query and fragment keep their case
  * - tabs/newlines from a pasted, line-wrapped address are joined
- *   back up; between search words they act as the space they are
+ *   back up — the loader removes every one before parsing, even
+ *   beside a real space in the path, query, fragment or
+ *   credentials, where that space is content (`%20`) and the
+ *   tab is nothing, never a second space; between search words
+ *   they act as the space they are
  * - leading/trailing C0 controls are stripped with the spaces,
  *   as the loader strips them before parsing, so a pasted
  *   address carrying them is that address (and controls alone
@@ -250,9 +254,12 @@ object BrowserUrl {
 
     /**
      * A pasted address can arrive line-wrapped: tabs/newlines inside
-     * it are wrapping, not content, so they join back up. Between
-     * search words the same characters are just whitespace, so when
-     * joining would merge a search into one word they become spaces.
+     * it are wrapping, not content, so they join back up — the
+     * loader removes every one before parsing, even when the
+     * address also carries a real space as content in its path,
+     * query, fragment or credentials. Between search words the
+     * same characters are just whitespace, so when joining would
+     * merge a search into one word they become spaces.
      */
     private fun joinPastedWrapping(text: String): String {
         if (text.none { it == '\t' || it == '\n' || it == '\r' }) return text
@@ -262,7 +269,7 @@ object BrowserUrl {
                 joined.startsWith("//") ||
                 joined.any { it in LABEL_SEPARATORS } ||
                 bareHostScheme(joined) != null
-        return if (addressLike && ' ' !in joined) {
+        return if (addressLike && (' ' !in joined || hasContentSpacesOnly(joined))) {
             joined
         } else {
             text.replace(Regex("[\\t\\r\\n]+"), " ")
