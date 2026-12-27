@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.telegram.AccountSecurityFlow
 import com.teleflip.app.telegram.TelegramManager
@@ -69,10 +70,26 @@ class ContactsProfileDialogsTest {
         }.`when`(telegramManager).loadContacts(anyKotlin())
 
         doAnswer { invocation ->
+            val callback = invocation.getArgument<(ListLoadOutcome<List<ContactModel>>) -> Unit>(0)
+            callback(ListLoadOutcome.Success(sampleContacts))
+            null
+        }.`when`(telegramManager).loadContactsOutcome(anyKotlin())
+
+        doAnswer { invocation ->
             val callback = invocation.getArgument<(AccountSecurityFlow.ActiveSessionsResult) -> Unit>(0)
             callback(AccountSecurityFlow.ActiveSessionsResult(sessions = sampleSessions, inactiveSessionTtlDays = 180))
             null
         }.`when`(telegramManager).loadActiveSessionsWithTtl(anyKotlin())
+
+        doAnswer { invocation ->
+            val callback = invocation.getArgument<(ListLoadOutcome<AccountSecurityFlow.ActiveSessionsResult>) -> Unit>(0)
+            callback(
+                ListLoadOutcome.Success(
+                    AccountSecurityFlow.ActiveSessionsResult(sessions = sampleSessions, inactiveSessionTtlDays = 180),
+                ),
+            )
+            null
+        }.`when`(telegramManager).loadActiveSessionsWithTtlOutcome(anyKotlin())
 
         dialogs =
             ContactsProfileDialogs(

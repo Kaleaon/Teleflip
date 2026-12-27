@@ -40,6 +40,7 @@ import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.JoinRequestPolicy
 import com.teleflip.app.model.LinkPreviewSummary
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MemoryTrimPolicy
@@ -1574,6 +1575,8 @@ class TelegramManager(
 
     fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) = stickerFlow.loadInstalledStickers(onResult)
 
+    fun loadInstalledStickersOutcome(onResult: (ListLoadOutcome<List<StickerSetModel>>) -> Unit) = stickerFlow.loadInstalledStickersOutcome(onResult)
+
     fun loadInstalledCustomEmojiSets(onResult: (List<StickerSetModel>) -> Unit) = stickerFlow.loadInstalledCustomEmojiSets(onResult)
 
     fun getCustomEmojiFilePath(key: String): String? = Companion.getCustomEmojiFilePath(key)
@@ -1657,6 +1660,11 @@ class TelegramManager(
         onResult: (List<StickerItem>) -> Unit,
     ) = stickerFlow.searchStickers(query, onResult)
 
+    fun searchStickersOutcome(
+        query: String,
+        onResult: (ListLoadOutcome<List<StickerItem>>) -> Unit,
+    ) = stickerFlow.searchStickersOutcome(query, onResult)
+
     fun searchEmojis(
         query: String,
         onResult: (List<String>) -> Unit,
@@ -1713,6 +1721,12 @@ class TelegramManager(
         chatId: Long = 0,
         onResult: (List<SavedGifItem>) -> Unit,
     ) = mediaSendFlow.searchInlineGifs(query, chatId, onResult)
+
+    fun searchInlineGifsOutcome(
+        query: String,
+        chatId: Long = 0,
+        onResult: (ListLoadOutcome<List<SavedGifItem>>) -> Unit,
+    ) = mediaSendFlow.searchInlineGifsOutcome(query, chatId, onResult)
 
     @Suppress("LongParameterList")
     fun sendInlineQueryResult(
@@ -3328,6 +3342,8 @@ class TelegramManager(
     // =========================================================================
     fun loadContacts(onResult: ((List<ContactModel>) -> Unit)? = null) = contactManagementFlow.loadContacts(onResult)
 
+    fun loadContactsOutcome(onResult: ((ListLoadOutcome<List<ContactModel>>) -> Unit)? = null) = contactManagementFlow.loadContactsOutcome(onResult)
+
     /**
      * Automatic contact sync, deferred off the startup path
      * (Joe-reported 1.1.6 startup, Dec 12 2026): Ready used to
@@ -3476,6 +3492,10 @@ class TelegramManager(
     fun loadActiveSessions(onResult: (List<SessionModel>) -> Unit) = accountSecurityFlow.loadActiveSessions(onResult)
 
     fun loadActiveSessionsWithTtl(onResult: (AccountSecurityFlow.ActiveSessionsResult) -> Unit) = accountSecurityFlow.loadActiveSessionsWithTtl(onResult)
+
+    fun loadActiveSessionsWithTtlOutcome(onResult: (ListLoadOutcome<AccountSecurityFlow.ActiveSessionsResult>) -> Unit) {
+        accountSecurityFlow.loadActiveSessionsWithTtlOutcome(onResult)
+    }
 
     fun confirmQrCodeAuthentication(
         link: String,
@@ -3945,6 +3965,8 @@ class TelegramManager(
     // Blocked Users Management
     // =========================================================================
     fun loadBlockedUsers(onResult: (List<ContactModel>) -> Unit) = accountSecurityFlow.loadBlockedUsers(onResult)
+
+    fun loadBlockedUsersOutcome(onResult: (ListLoadOutcome<List<ContactModel>>) -> Unit) = accountSecurityFlow.loadBlockedUsersOutcome(onResult)
 
     fun blockUser(
         userId: Long,
@@ -4578,6 +4600,7 @@ class TelegramManager(
             tag = tag,
             userCache = userCache,
             applyUserStatuses = { statuses -> presenceFlow.applyUserStatuses(statuses, refreshContacts = false) },
+            currentContacts = { contacts.value },
         )
     }
 

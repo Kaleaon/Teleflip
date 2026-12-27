@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.notifications.NotificationToneCatalog
@@ -401,41 +402,44 @@ class ChatMuteBlockedUsersDialogs(
 
     fun showBlockedUsersDialog() {
         commitInputEngines()
-        AsyncOptionsMenu.show(
+        showOutcomeMenuDialog(
             activity = activity,
-            config =
-                AsyncMenuConfig(
-                    title = "🚫 Blocked Users",
-                    loadingLabel = "⏳ Loading blocked users...",
-                    loadingSubtitle = "Fetching blocked users from Telegram...",
-                ),
-        ) { complete ->
-            telegramManager.loadBlockedUsers { blockedList ->
-                val options = mutableListOf<MenuOption>()
+            baseTitle = "🚫 Blocked Users",
+            loadingLabel = "⏳ Loading blocked users...",
+            staleNoun = "blocked users",
+            load = { onResult -> telegramManager.loadBlockedUsersOutcome(onResult) },
+            successTitle = { blockedList -> "🚫 Blocked Users (${blockedList.size})" },
+            buildItems = { blockedList, startId -> buildBlockedUsersOptions(blockedList, startId) },
+        )
+    }
+
+    private fun buildBlockedUsersOptions(
+        blockedList: List<ContactModel>,
+        startId: Int = 1,
+    ): List<MenuOption> {
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(startId, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_block_user_from_contacts)) {
+                showBlockUserSelectionDialog()
+            },
+        )
+        if (blockedList.isEmpty()) {
+            options.add(AsyncOptionsMenuController.nonInteractiveRow(startId + 1, "✓ No blocked users"))
+        } else {
+            blockedList.forEachIndexed { index, contact ->
+                val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { "User ${contact.userId}" }
+                val handle = if (contact.username.isNotBlank()) " (@${contact.username})" else ""
                 options.add(
-                    MenuOption(1, UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_block_user_from_contacts)) {
-                        showBlockUserSelectionDialog()
+                    MenuOption(
+                        startId + 1 + index,
+                        UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_unblock, name, handle),
+                    ) {
+                        confirmUnblockUser(contact.userId, name)
                     },
                 )
-                if (blockedList.isEmpty()) {
-                    options.add(AsyncOptionsMenuController.nonInteractiveRow(2, "✓ No blocked users"))
-                } else {
-                    blockedList.forEachIndexed { index, contact ->
-                        val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { "User ${contact.userId}" }
-                        val handle = if (contact.username.isNotBlank()) " (@${contact.username})" else ""
-                        options.add(
-                            MenuOption(
-                                index + 2,
-                                UiText.resource(R.string.menu_chat_mute_blocked_users_dialogs_unblock, name, handle),
-                            ) {
-                                confirmUnblockUser(contact.userId, name)
-                            },
-                        )
-                    }
-                }
-                complete(AsyncMenuResult.Loaded(options, title = "🚫 Blocked Users (${blockedList.size})"))
             }
         }
+        return options
     }
 
     private fun confirmUnblockUser(

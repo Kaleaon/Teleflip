@@ -22,6 +22,7 @@ import com.teleflip.app.calls.CallLogPagination
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.ListLoadErrorReason
 import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
@@ -83,12 +84,17 @@ class CallsScreen(
         get() = binding?.emptyLayout
     private val emptyTitle: TextView?
         get() = binding?.emptyTitle
+    private val emptySubtitle: TextView?
+        get() = binding?.emptySubtitle
+    private val btnRetry: View?
+        get() = binding?.btnRetry
     private val progressView: ProgressBar?
         get() = binding?.progressView
     private val adapter: CallLogAdapter?
         get() = binding?.adapter
 
     private var loadedEntries: List<CallLogEntry> = emptyList()
+    private var loadError: ListLoadErrorReason? = null
     private var nextOffset: String = ""
     private var hasMorePages: Boolean = true
     private var isLoadingPage: Boolean = false
@@ -109,6 +115,7 @@ class CallsScreen(
         host.setCurrentScreen(Screen.CALLS)
         isOnlyMissedTab = onlyMissed
         loadedEntries = emptyList()
+        loadError = null
         nextOffset = ""
         hasMorePages = true
         isLoadingPage = false
@@ -119,14 +126,16 @@ class CallsScreen(
         // Explicit click only — focus listener updates softkeys and never switches tabs.
         callsBinding.tabAll?.setOnClickListener { switchTab(onlyMissed = false) }
         callsBinding.tabMissed?.setOnClickListener { switchTab(onlyMissed = true) }
-        val tabFocusListener =
+        callsBinding.btnRetry?.setOnClickListener { loadCallsPage(reset = true) }
+        val focusListener =
             View.OnFocusChangeListener { _, _ ->
                 if (!isActiveCallOverlayFocused()) {
                     applySoftkeys()
                 }
             }
-        callsBinding.tabAll?.onFocusChangeListener = tabFocusListener
-        callsBinding.tabMissed?.onFocusChangeListener = tabFocusListener
+        callsBinding.tabAll?.onFocusChangeListener = focusListener
+        callsBinding.tabMissed?.onFocusChangeListener = focusListener
+        callsBinding.btnRetry?.onFocusChangeListener = focusListener
         updateTabHighlight()
 
         val rv = callsBinding.rvCalls
@@ -171,24 +180,7 @@ class CallsScreen(
 
     fun applySoftkeys() {
         if (binding == null || isActiveCallOverlayFocused()) return
-        val focusedTab = focusedTabView()
-        val hasFocusedRow = focusedCallEntry() != null
-        val centerLabel =
-            when {
-                focusedTab != null -> "Select"
-                hasFocusedRow -> "Call"
-                else -> ""
-            }
-        val onCenterAction: (() -> Unit)? =
-            when {
-                focusedTab != null -> {
-                    { focusedTabView()?.performClick() }
-                }
-                hasFocusedRow -> {
-                    { redialFocusedCall() }
-                }
-                else -> null
-            }
+        val (centerLabel, onCenterAction) = resolveCenterSoftkey()
         softkeyManager().update(
             left = "Options",
             center = centerLabel,
@@ -199,6 +191,18 @@ class CallsScreen(
         )
     }
 
+    private fun resolveCenterSoftkey(): Pair<String, (() -> Unit)?> {
+        val focusedTab = focusedTabView()
+        val isRetryState = loadError != null && loadedEntries.isEmpty()
+        val retryFocused = btnRetry?.hasFocus() == true
+        return when {
+            retryFocused || (isRetryState && focusedTab == null) -> "Retry" to { loadCallsPage(reset = true) }
+            focusedTab != null -> "Select" to { focusedTabView()?.performClick() }
+            focusedCallEntry() != null -> "Call" to { redialFocusedCall() }
+            else -> "" to null
+        }
+    }
+
     fun switchTab(onlyMissed: Boolean) {
         if (isOnlyMissedTab == onlyMissed && loadedEntries.isNotEmpty()) return
         val hadTabFocus = isTabFocused()
@@ -207,6 +211,7 @@ class CallsScreen(
             telegramManager.clearMissedCallCount()
         }
         loadedEntries = emptyList()
+        loadError = null
         nextOffset = ""
         hasMorePages = true
         isLoadingPage = false
@@ -425,22 +430,25 @@ class CallsScreen(
         return focusedEntry ?: byId ?: currentAdapter.getItemAt(0)
     }
 
+    private fun focusFirstCallOrRetry(total: Int) {
+        if (total > 0) {
+            focusCallAt(0)
+        } else if (btnRetry?.visibility == View.VISIBLE) {
+            btnRetry?.let { it.requestFocus() || it.requestFocusFromTouch() }
+        }
+    }
+
     private fun handleDpadDown(): Boolean {
         val total = adapter?.itemCount ?: 0
         if (isTabFocused()) {
-            if (total > 0) {
-                focusCallAt(0)
-            }
+            focusFirstCallOrRetry(total)
             return true
         }
         val rv = rvCalls ?: return false
         val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
-        val vh = focused?.let { rv.findContainingViewHolder(it) }
-        val pos = vh?.adapterPosition ?: -1
+        val pos = focused?.let { rv.findContainingViewHolder(it) }?.adapterPosition ?: -1
         if (pos in 0 until (total - 1)) {
-            if (pos + 1 >= total - PREFETCH_THRESHOLD) {
-                loadNextPageIfNeeded()
-            }
+            if (pos + 1 >= total - PREFETCH_THRESHOLD) loadNextPageIfNeeded()
             focusCallAt(pos + 1)
             return true
         }
@@ -457,6 +465,10 @@ class CallsScreen(
 
     private fun handleDpadUp(): Boolean {
         if (isTabFocused()) return false
+        if (btnRetry?.hasFocus() == true) {
+            focusSelectedTab()
+            return true
+        }
         val rv = rvCalls ?: return false
         val focused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
         val vh = focused?.let { rv.findContainingViewHolder(it) }
@@ -524,12 +536,14 @@ class CallsScreen(
         if (!reset && (isLoadingPage || !hasMorePages)) return
         if (reset) {
             requestGeneration += 1
+            loadError = null
         }
         val generation = requestGeneration
         isLoadingPage = true
         if (reset && loadedEntries.isEmpty()) {
             progressView?.visibility = View.VISIBLE
             emptyLayout?.visibility = View.GONE
+            btnRetry?.visibility = View.GONE
         }
 
         val offsetToRequest = if (reset) "" else nextOffset
@@ -553,13 +567,17 @@ class CallsScreen(
         if (binding == null) return
 
         if (page == null) {
-            if (error != null) {
-                notify(error, true)
+            val reason = ListLoadErrorReason.fromErrorMessage(error)
+            if (loadedEntries.isNotEmpty()) {
+                notify("${reason.title}. ${reason.detail}", true)
+                return
             }
+            loadError = reason
             updateEmptyState()
             return
         }
 
+        loadError = null
         loadedEntries =
             if (reset) {
                 page.entries.distinctBy { it.messageId }
@@ -581,11 +599,23 @@ class CallsScreen(
 
     private fun updateEmptyState() {
         val isEmpty = loadedEntries.isEmpty()
+        val errorReason = loadError
         emptyLayout?.visibility = if (isEmpty) View.VISIBLE else View.GONE
         rvCalls?.visibility = if (isEmpty) View.GONE else View.VISIBLE
-        emptyTitle?.text = if (isOnlyMissedTab) "No missed calls" else "No calls yet"
-        if (isEmpty && !isOverlayOrDialogActive()) {
-            focusSelectedTab()
+        if (isEmpty && errorReason != null) {
+            emptyTitle?.text = errorReason.title
+            emptySubtitle?.text = errorReason.detail
+            btnRetry?.visibility = View.VISIBLE
+            if (!isOverlayOrDialogActive()) {
+                btnRetry?.let { it.requestFocus() || it.requestFocusFromTouch() }
+            }
+        } else {
+            emptyTitle?.text = if (isOnlyMissedTab) "No missed calls" else "No calls yet"
+            emptySubtitle?.setText(R.string.layout_view_calls_press_left_right_or_to)
+            btnRetry?.visibility = View.GONE
+            if (isEmpty && !isOverlayOrDialogActive()) {
+                focusSelectedTab()
+            }
         }
         applySoftkeys()
     }

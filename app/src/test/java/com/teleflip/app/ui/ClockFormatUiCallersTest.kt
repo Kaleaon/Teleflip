@@ -12,6 +12,7 @@ import com.teleflip.app.model.ActiveLiveShare
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.TdApi
@@ -84,10 +85,10 @@ class ClockFormatUiCallersTest {
             `when`(manager.is24HourClock()).thenReturn(false)
             doAnswer { invocation ->
                 @Suppress("UNCHECKED_CAST")
-                val callback = invocation.getArgument<(List<ContactModel>) -> Unit>(0)
-                callback(contacts)
+                val callback = invocation.getArgument<(ListLoadOutcome<List<ContactModel>>) -> Unit>(0)
+                callback(ListLoadOutcome.Success(contacts))
                 null
-            }.`when`(manager).loadContacts(anyNonNull())
+            }.`when`(manager).loadContactsOutcome(anyNonNull())
 
             val dialogs =
                 ContactsProfileDialogs(

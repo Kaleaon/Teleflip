@@ -97,6 +97,8 @@ class CallsBinding(
     val tabMissed: TextView? = rootView.findViewById(R.id.tab_calls_missed)
     val emptyLayout: View? = rootView.findViewById(R.id.layout_calls_empty)
     val emptyTitle: TextView? = rootView.findViewById(R.id.tv_calls_empty_title)
+    val emptySubtitle: TextView? = rootView.findViewById(R.id.tv_calls_empty_subtitle)
+    val btnRetry: View? = rootView.findViewById(R.id.btn_calls_retry)
     val progressView: ProgressBar? = rootView.findViewById(R.id.progress_calls)
     var adapter: CallLogAdapter? = null
 

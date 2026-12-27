@@ -632,6 +632,8 @@
     <string name="menu_group_settings_dialogs_turn_off_direct_messages">Turn Off Direct Messages</string>
     <string name="menu_group_settings_dialogs_custom_stars_amount">Custom Stars Amount...</string>
     <string name="menu_async_options_retry">🔄 Retry</string>
+    <string name="menu_list_load_retry_refresh">🔄 Retry Refresh</string>
+    <string name="menu_contacts_profile_dialogs_my_qr_code">📷 My QR Code</string>
     <string name="menu_attach_menu_dialogs_admin_history">Admin &amp; History...</string>
     <string name="menu_attach_menu_dialogs_send_photo">Send Photo</string>
     <string name="menu_attach_menu_dialogs_send_video">Send Video</string>

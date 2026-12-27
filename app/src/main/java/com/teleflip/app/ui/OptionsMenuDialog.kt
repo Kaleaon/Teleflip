@@ -138,8 +138,8 @@ class OptionsMenuDialog(
     private val dismissOnSelect: Boolean = true,
     private val centerSoftkeyLabel: String =
         context.getString(if (dismissOnSelect) R.string.softkey_select else R.string.softkey_toggle),
-    private val leftLabel: String = "",
-    private val onLeft: (() -> Unit)? = null,
+    private var leftLabel: String = "",
+    private var onLeft: (() -> Unit)? = null,
 ) : BaseDialog(context) {
     private var options: List<MenuOption> = resolveOptions(options)
     var subtitleBanner: String? = null
@@ -153,6 +153,17 @@ class OptionsMenuDialog(
         private set
     private val pageCount get() = ((options.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
     private val visibleOptions get() = options.drop(currentPage * PAGE_SIZE).take(PAGE_SIZE)
+
+    fun setLeftSoftkey(
+        label: String,
+        action: (() -> Unit)?,
+    ) {
+        leftLabel = label
+        onLeft = action
+        if (isShowing) {
+            applySoftkeys()
+        }
+    }
 
     private fun resolveOptions(raw: List<MenuOption>): List<MenuOption> =
         raw.map { opt ->
@@ -179,10 +190,11 @@ class OptionsMenuDialog(
         newOptions: List<MenuOption>,
         newTitle: String? = null,
         preserveFocus: Boolean = false,
+        focusPosition: Int? = null,
     ) {
         val rv = recyclerView
         val savedPosition =
-            if (preserveFocus && rv != null) {
+            focusPosition ?: if (preserveFocus && rv != null) {
                 val focused = currentFocus ?: window?.decorView?.findFocus()
                 val vh = focused?.let { rv.findContainingViewHolder(it) }
                 vh?.adapterPosition?.takeIf { it >= 0 }
@@ -195,6 +207,7 @@ class OptionsMenuDialog(
         options = resolveOptions(newOptions)
         currentPage = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (isShowing) {
+            applySoftkeys()
             updatePage(focusPosition = savedPosition, resetHeaderScroll = !preserveFocus)
         }
     }
@@ -297,9 +310,24 @@ class OptionsMenuDialog(
             }
 
         updatePage(focusPosition = initialFocusOnPage)
+        applySoftkeys(focusIndex = initialFocusOnPage)
+        // Focus the initial option
+        rv?.post {
+            rv.findViewHolderForAdapterPosition(initialFocusOnPage)?.itemView?.requestFocus()
+        }
+    }
+
+    private fun applySoftkeys(focusIndex: Int? = null) {
+        val rv = recyclerView
+        val centerOption =
+            if (focusIndex != null) {
+                visibleOptions.getOrNull(focusIndex)
+            } else {
+                getFocusedOption()
+            }
         setupSoftkeys(
             left = leftLabel,
-            center = resolveCenterSoftkeyLabel(visibleOptions.getOrNull(initialFocusOnPage)),
+            center = resolveCenterSoftkeyLabel(centerOption),
             right = context.getString(R.string.softkey_back),
             onLeft = onLeft,
             onCenter = {
@@ -317,10 +345,6 @@ class OptionsMenuDialog(
                 dismiss()
             },
         )
-        // Focus the initial option (or first interactive option by default)
-        rv?.post {
-            rv.findViewHolderForAdapterPosition(initialFocusOnPage)?.itemView?.requestFocus()
-        }
     }
 
     override fun handleBackPress() {

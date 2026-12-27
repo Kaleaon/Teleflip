@@ -13,6 +13,7 @@ import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.model.SharedMediaPolicy
 import com.teleflip.app.telegram.AccountSecurityFlow
@@ -285,19 +286,19 @@ class AsyncOptionsMenuTest {
 
     @Test
     fun migratedContactsAndForumDialogs_openLoadingStateImmediatelyBeforeCallbacksFire() {
-        var contactsCb: ((List<ContactModel>) -> Unit)? = null
+        var contactsCb: ((ListLoadOutcome<List<ContactModel>>) -> Unit)? = null
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            contactsCb = invocation.arguments[0] as (List<ContactModel>) -> Unit
+            contactsCb = invocation.arguments[0] as (ListLoadOutcome<List<ContactModel>>) -> Unit
             null
-        }.`when`(telegramManager).loadContacts(anyKotlin())
+        }.`when`(telegramManager).loadContactsOutcome(anyKotlin())
 
-        var sessionsCb: ((AccountSecurityFlow.ActiveSessionsResult) -> Unit)? = null
+        var sessionsCb: ((ListLoadOutcome<AccountSecurityFlow.ActiveSessionsResult>) -> Unit)? = null
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            sessionsCb = invocation.arguments[0] as (AccountSecurityFlow.ActiveSessionsResult) -> Unit
+            sessionsCb = invocation.arguments[0] as (ListLoadOutcome<AccountSecurityFlow.ActiveSessionsResult>) -> Unit
             null
-        }.`when`(telegramManager).loadActiveSessionsWithTtl(anyKotlin())
+        }.`when`(telegramManager).loadActiveSessionsWithTtlOutcome(anyKotlin())
 
         var topicsCb: ((List<ForumTopicModel>) -> Unit)? = null
         doAnswer { invocation ->
@@ -324,7 +325,7 @@ class AsyncOptionsMenuTest {
         contactsDialogs.showContactsMenu()
         val contactsLoadingDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertEquals(listOf("⏳ Loading contacts..."), optionLabels(contactsLoadingDialog))
-        contactsCb!!.invoke(emptyList())
+        contactsCb!!.invoke(ListLoadOutcome.Success(emptyList()))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertFalse(contactsLoadingDialog.isShowing)
         val contactsDialog = ShadowDialog.getLatestDialog() as ContactsDialog
@@ -335,22 +336,24 @@ class AsyncOptionsMenuTest {
         val sessionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertEquals(listOf("⏳ Loading active sessions..."), optionLabels(sessionsDialog))
         sessionsCb!!.invoke(
-            AccountSecurityFlow.ActiveSessionsResult(
-                listOf(
-                    SessionModel(
-                        id = 1L,
-                        isCurrent = true,
-                        deviceModel = "Pixel",
-                        platform = "Android",
-                        systemVersion = "14",
-                        appName = "TeleFlip",
-                        appVersion = "1.0",
-                        ip = "1.2.3.4",
-                        country = "US",
-                        activeDate = "Now",
+            ListLoadOutcome.Success(
+                AccountSecurityFlow.ActiveSessionsResult(
+                    listOf(
+                        SessionModel(
+                            id = 1L,
+                            isCurrent = true,
+                            deviceModel = "Pixel",
+                            platform = "Android",
+                            systemVersion = "14",
+                            appName = "TeleFlip",
+                            appVersion = "1.0",
+                            ip = "1.2.3.4",
+                            country = "US",
+                            activeDate = "Now",
+                        ),
                     ),
+                    180,
                 ),
-                180,
             ),
         )
         assertEquals("📱 Active Sessions (1)", titleOf(sessionsDialog))
@@ -394,12 +397,12 @@ class AsyncOptionsMenuTest {
             null
         }.`when`(telegramManager).loadGroupInfo(anyLong(), anyKotlin())
 
-        var blockedCb: ((List<ContactModel>) -> Unit)? = null
+        var blockedCb: ((ListLoadOutcome<List<ContactModel>>) -> Unit)? = null
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            blockedCb = invocation.arguments[0] as (List<ContactModel>) -> Unit
+            blockedCb = invocation.arguments[0] as (ListLoadOutcome<List<ContactModel>>) -> Unit
             null
-        }.`when`(telegramManager).loadBlockedUsers(anyKotlin())
+        }.`when`(telegramManager).loadBlockedUsersOutcome(anyKotlin())
 
         var restrictedCb: ((List<GroupMember>, String?) -> Unit)? = null
         doAnswer { invocation ->
@@ -458,7 +461,7 @@ class AsyncOptionsMenuTest {
         blockedDialogs.showBlockedUsersDialog()
         val blockedDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertEquals(listOf("⏳ Loading blocked users..."), optionLabels(blockedDialog))
-        blockedCb!!.invoke(emptyList())
+        blockedCb!!.invoke(ListLoadOutcome.Success(emptyList()))
         assertEquals("🚫 Blocked Users (0)", titleOf(blockedDialog))
         assertTrue(optionLabels(blockedDialog).any { it.contains("No blocked users") })
         blockedDialog.dismiss()

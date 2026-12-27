@@ -11,6 +11,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.GroupMember
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MemberModerationContext
 import com.teleflip.app.model.MessageModel
@@ -62,31 +63,37 @@ class DestructiveActionGuardsTest {
 
     @Test
     fun terminateAllOtherSessionsRequiresConfirmationBeforeCallingTdlib() {
+        val activeSessionsResult =
+            AccountSecurityFlow.ActiveSessionsResult(
+                sessions =
+                    listOf(
+                        SessionModel(
+                            id = 1L,
+                            isCurrent = true,
+                            deviceModel = "Schok",
+                            platform = "Android",
+                            systemVersion = "8.1",
+                            appName = "TeleFlip",
+                            appVersion = "1.0",
+                            ip = "127.0.0.1",
+                            country = "US",
+                            activeDate = "Now",
+                        ),
+                    ),
+                inactiveSessionTtlDays = 180,
+            )
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
             val cb = invocation.getArgument<(AccountSecurityFlow.ActiveSessionsResult) -> Unit>(0)
-            cb(
-                AccountSecurityFlow.ActiveSessionsResult(
-                    sessions =
-                        listOf(
-                            SessionModel(
-                                id = 1L,
-                                isCurrent = true,
-                                deviceModel = "Schok",
-                                platform = "Android",
-                                systemVersion = "8.1",
-                                appName = "TeleFlip",
-                                appVersion = "1.0",
-                                ip = "127.0.0.1",
-                                country = "US",
-                                activeDate = "Now",
-                            ),
-                        ),
-                    inactiveSessionTtlDays = 180,
-                ),
-            )
+            cb(activeSessionsResult)
             null
         }.`when`(telegramManager).loadActiveSessionsWithTtl(anyNonNull())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument<(ListLoadOutcome<AccountSecurityFlow.ActiveSessionsResult>) -> Unit>(0)
+            cb(ListLoadOutcome.Success(activeSessionsResult))
+            null
+        }.`when`(telegramManager).loadActiveSessionsWithTtlOutcome(anyNonNull())
 
         val dialogs =
             ContactsProfileDialogs(

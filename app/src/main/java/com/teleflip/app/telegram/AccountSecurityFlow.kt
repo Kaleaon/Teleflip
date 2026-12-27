@@ -3,7 +3,10 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ConnectedWebsiteModel
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.ListLoadErrorReason
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.SessionModel
+import com.teleflip.app.model.itemsOrEmpty
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,23 +32,51 @@ class AccountSecurityFlow(
     // Blocked Users Management
     // =========================================================================
     fun loadBlockedUsers(onResult: (List<ContactModel>) -> Unit) {
+        loadBlockedUsersOutcome { outcome -> onResult(outcome.itemsOrEmpty()) }
+    }
+
+    fun loadBlockedUsersOutcome(onResult: (ListLoadOutcome<List<ContactModel>>) -> Unit) {
         val client = tdClient()
         if (client == null) {
-            onResult(emptyList())
+            onResult(ListLoadOutcome.Failure(ListLoadErrorReason.NOT_CONNECTED))
             return
         }
         val req = TdApi.GetBlockedMessageSenders(TdApi.BlockListMain(), 0, 100)
-        client.send(req) { obj ->
-            if (obj is TdApi.MessageSenders) {
-                val userIds =
-                    obj.senders.mapNotNull { sender ->
-                        if (sender is TdApi.MessageSenderUser) sender.userId else null
+        try {
+            client.send(req) { obj ->
+                when (obj) {
+                    is TdApi.MessageSenders -> hydrateBlockedUsers(client, obj, onResult)
+                    is TdApi.Error -> {
+                        val reason = ListLoadErrorReason.fromTdError(obj.code, obj.message)
+                        scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
                     }
-                if (userIds.isEmpty()) {
-                    scope.launch(Dispatchers.Main) { onResult(emptyList()) }
-                    return@send
+                    else -> {
+                        scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(ListLoadErrorReason.SERVER_ERROR)) }
+                    }
                 }
-                scope.launch {
+            }
+        } catch (e: Exception) {
+            val reason = ListLoadErrorReason.fromException(e)
+            scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
+        }
+    }
+
+    private fun hydrateBlockedUsers(
+        client: Client,
+        senders: TdApi.MessageSenders,
+        onResult: (ListLoadOutcome<List<ContactModel>>) -> Unit,
+    ) {
+        val userIds =
+            senders.senders.mapNotNull { sender ->
+                if (sender is TdApi.MessageSenderUser) sender.userId else null
+            }
+        if (userIds.isEmpty()) {
+            scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Success(emptyList())) }
+            return
+        }
+        scope.launch {
+            val outcome =
+                try {
                     val users =
                         UserHydration.hydrateUsers(
                             userIds = userIds,
@@ -65,11 +96,11 @@ class AccountSecurityFlow(
                                 isOnline = false,
                             )
                         }
-                    withContext(Dispatchers.Main) { onResult(blockedList) }
+                    ListLoadOutcome.Success(blockedList)
+                } catch (e: Exception) {
+                    ListLoadOutcome.Failure(ListLoadErrorReason.fromException(e))
                 }
-            } else {
-                scope.launch(Dispatchers.Main) { onResult(emptyList()) }
-            }
+            withContext(Dispatchers.Main) { onResult(outcome) }
         }
     }
 
@@ -134,23 +165,37 @@ class AccountSecurityFlow(
     }
 
     fun loadActiveSessionsWithTtl(onResult: (ActiveSessionsResult) -> Unit) {
+        loadActiveSessionsWithTtlOutcome { outcome ->
+            onResult(outcome.dataOrNull ?: ActiveSessionsResult(emptyList(), 0))
+        }
+    }
+
+    fun loadActiveSessionsWithTtlOutcome(onResult: (ListLoadOutcome<ActiveSessionsResult>) -> Unit) {
         val client = tdClient()
         if (client == null) {
-            onResult(ActiveSessionsResult(emptyList(), 0))
+            onResult(ListLoadOutcome.Failure(ListLoadErrorReason.NOT_CONNECTED))
             return
         }
-        client.send(TdApi.GetActiveSessions()) { obj ->
-            if (obj is TdApi.Sessions) {
-                val list = obj.sessions.map { s -> toSessionModel(s) }
-                val ttlDays = obj.inactiveSessionTtlDays
-                scope.launch(Dispatchers.Main) {
-                    onResult(ActiveSessionsResult(list, ttlDays))
-                }
-            } else {
-                scope.launch(Dispatchers.Main) {
-                    onResult(ActiveSessionsResult(emptyList(), 0))
-                }
+        try {
+            client.send(TdApi.GetActiveSessions()) { obj ->
+                val outcome =
+                    when (obj) {
+                        is TdApi.Sessions -> {
+                            val list = obj.sessions.map { s -> toSessionModel(s) }
+                            ListLoadOutcome.Success(ActiveSessionsResult(list, obj.inactiveSessionTtlDays))
+                        }
+                        is TdApi.Error -> {
+                            ListLoadOutcome.Failure(ListLoadErrorReason.fromTdError(obj.code, obj.message))
+                        }
+                        else -> {
+                            ListLoadOutcome.Failure(ListLoadErrorReason.SERVER_ERROR)
+                        }
+                    }
+                scope.launch(Dispatchers.Main) { onResult(outcome) }
             }
+        } catch (e: Exception) {
+            val reason = ListLoadErrorReason.fromException(e)
+            scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
         }
     }
 

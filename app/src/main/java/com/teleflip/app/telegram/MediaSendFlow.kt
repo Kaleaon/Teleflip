@@ -4,8 +4,11 @@ import android.util.Log
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.InlineBotResultType
 import com.teleflip.app.model.InlineQueryOutcome
+import com.teleflip.app.model.ListLoadErrorReason
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.SavedGifItem
+import com.teleflip.app.model.itemsOrEmpty
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -117,8 +120,16 @@ class MediaSendFlow(
         chatId: Long = 0,
         onResult: (List<SavedGifItem>) -> Unit,
     ) {
+        searchInlineGifsOutcome(query, chatId) { outcome -> onResult(outcome.itemsOrEmpty()) }
+    }
+
+    fun searchInlineGifsOutcome(
+        query: String,
+        chatId: Long = 0,
+        onResult: (ListLoadOutcome<List<SavedGifItem>>) -> Unit,
+    ) {
         if (tdClient() == null) {
-            onResult(emptyList())
+            onResult(ListLoadOutcome.Failure(ListLoadErrorReason.NOT_CONNECTED))
             return
         }
         inlineBots.queryInlineBot(
@@ -128,25 +139,31 @@ class MediaSendFlow(
             offset = "",
             verifyInlineFlag = false,
         ) { outcome ->
-            val items =
+            val result =
                 when (outcome) {
-                    is InlineQueryOutcome.Success ->
-                        outcome.page.items
-                            .filter { it.type == InlineBotResultType.ANIMATION && it.animationFileId != 0 }
-                            .take(MediaSearchPolicy.MAX_RESULTS)
-                            .map { res ->
-                                SavedGifItem(
-                                    fileId = res.animationFileId,
-                                    filePath = res.animationFilePath,
-                                    durationSeconds = res.animationDuration,
-                                    caption = res.title,
-                                    queryId = res.queryId,
-                                    resultId = res.id,
-                                )
-                            }
-                    else -> emptyList()
+                    is InlineQueryOutcome.Success -> {
+                        val items =
+                            outcome.page.items
+                                .filter { it.type == InlineBotResultType.ANIMATION && it.animationFileId != 0 }
+                                .take(MediaSearchPolicy.MAX_RESULTS)
+                                .map { res ->
+                                    SavedGifItem(
+                                        fileId = res.animationFileId,
+                                        filePath = res.animationFilePath,
+                                        durationSeconds = res.animationDuration,
+                                        caption = res.title,
+                                        queryId = res.queryId,
+                                        resultId = res.id,
+                                    )
+                                }
+                        ListLoadOutcome.Success(items)
+                    }
+                    is InlineQueryOutcome.Error ->
+                        ListLoadOutcome.Failure(ListLoadErrorReason.fromErrorMessage(outcome.message))
+                    is InlineQueryOutcome.NotInlineBot ->
+                        ListLoadOutcome.Failure(ListLoadErrorReason.SERVER_ERROR)
                 }
-            scope.launch(Dispatchers.Main) { onResult(items) }
+            scope.launch(Dispatchers.Main) { onResult(result) }
         }
     }
 

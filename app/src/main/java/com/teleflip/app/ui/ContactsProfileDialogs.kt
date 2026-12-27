@@ -12,9 +12,11 @@ import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UserErrorFormatter
+import com.teleflip.app.telegram.AccountSecurityFlow
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.QrLoginLinkValidator
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.telegram.formatLastSeenMillis
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -54,32 +56,41 @@ class ContactsProfileDialogs(
 ) {
     fun showContactsMenu() {
         commitInputEngines()
-        AsyncOptionsMenu.showWithController(
+        showOutcomeMenuDialog(
             activity = activity,
-            config =
-                AsyncMenuConfig(
-                    title = "👥 Contacts",
-                    loadingLabel = "⏳ Loading contacts...",
-                    loadingSubtitle = "Fetching contacts from Telegram...",
+            baseTitle = "👥 Contacts",
+            loadingLabel = "⏳ Loading contacts...",
+            staleNoun = "contacts",
+            load = { onResult -> telegramManager.loadContactsOutcome(onResult) },
+            successTitle = { contacts -> "👥 Contacts (${contacts.size})" },
+            buildItems = { contacts, startId ->
+                buildStaleContactMenuOptions(
+                    is24Hour = telegramManager.is24HourClock(),
+                    contacts = contacts,
+                    startId = startId,
+                    onAddContact = { showAddContactDialog() },
+                    onSelectContact = { contact, name -> showContactActionsMenu(contact, name) },
+                )
+            },
+            extraFailureOptions =
+                listOf(
+                    MenuOption(3, UiText.resource(R.string.menu_contacts_profile_dialogs_add_new_contact)) { showAddContactDialog() },
+                    MenuOption(4, UiText.resource(R.string.menu_contacts_profile_dialogs_my_qr_code)) { showProfileQrDialog() },
                 ),
-        ) { controller, _ ->
-            telegramManager.loadContacts { contacts ->
-                controller.runIfActive {
-                    controller.dialog.dismiss()
-                    ContactsDialog(
-                        context = activity,
-                        allContacts = contacts,
-                        timeoutMs = telegramManager.keypadTimeoutMs,
-                        is24Hour = telegramManager.is24HourClock(),
-                        onAddContact = { showAddContactDialog() },
-                        onMyQrCode = { showProfileQrDialog() },
-                        onContactSelected = { contact, displayName ->
-                            showContactActionsMenu(contact, displayName)
-                        },
-                    ).show()
-                }
-            }
-        }
+            onSuccess = { contacts ->
+                ContactsDialog(
+                    context = activity,
+                    allContacts = contacts,
+                    timeoutMs = telegramManager.keypadTimeoutMs,
+                    is24Hour = telegramManager.is24HourClock(),
+                    onAddContact = { showAddContactDialog() },
+                    onMyQrCode = { showProfileQrDialog() },
+                    onContactSelected = { contact, displayName ->
+                        showContactActionsMenu(contact, displayName)
+                    },
+                ).show()
+            },
+        )
     }
 
     fun showProfileQrDialog() {
@@ -106,8 +117,15 @@ class ContactsProfileDialogs(
             listOf(
                 MenuOption(1, UiText.resource(R.string.menu_contacts_profile_dialogs_open_chat)) {
                     val query = contact.phoneNumber.ifBlank { contact.username.ifBlank { contact.userId.toString() } }
-                    telegramManager.resolveAndCreateChat(query) { directChat, _ ->
-                        if (directChat != null) host.openConversation(directChat)
+                    telegramManager.resolveAndCreateChat(query) { directChat, err ->
+                        if (directChat != null) {
+                            host.openConversation(directChat)
+                        } else {
+                            notify(
+                                UserErrorFormatter.formatCallbackError(err, "Could not open chat with $displayName."),
+                                true,
+                            )
+                        }
                     }
                 },
                 MenuOption(2, shareLabel) {
@@ -276,8 +294,15 @@ class ContactsProfileDialogs(
             telegramManager.addContact(phone, first, last) { success, err ->
                 if (success) {
                     notify("Contact added: $first", false)
-                    telegramManager.resolveAndCreateChat(phone) { directChat, _ ->
-                        if (directChat != null) host.openConversation(directChat)
+                    telegramManager.resolveAndCreateChat(phone) { directChat, err ->
+                        if (directChat != null) {
+                            host.openConversation(directChat)
+                        } else {
+                            notify(
+                                UserErrorFormatter.formatCallbackError(err, "Could not open chat with $first."),
+                                true,
+                            )
+                        }
                     }
                 } else {
                     notify(UserErrorFormatter.formatCallbackError(err, "Could not add contact."), true)
@@ -499,80 +524,51 @@ class ContactsProfileDialogs(
 
     fun showActiveSessionsMenu() {
         commitInputEngines()
-        AsyncOptionsMenu.show(
+        showOutcomeMenuDialog(
             activity = activity,
-            config =
-                AsyncMenuConfig(
-                    title = "📱 Active Sessions",
-                    loadingLabel = "⏳ Loading active sessions...",
-                    loadingSubtitle = "Fetching signed-in devices...",
-                ),
-        ) { complete ->
-            telegramManager.loadActiveSessionsWithTtl { result ->
-                val sessions = result.sessions
-                val ttlDays = result.inactiveSessionTtlDays
-                val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
-                val options = mutableListOf<MenuOption>()
-                options.add(
-                    MenuOption(1, UiText.resource(R.string.menu_contacts_profile_dialogs_link_desktop_device)) {
-                        startLinkDesktopDeviceFlow()
-                    },
-                )
-                options.add(
-                    MenuOption(2, UiText.resource(R.string.menu_contacts_profile_dialogs_auto_terminate_inactive, ttlLabel)) {
-                        showInactiveSessionTtlMenu(ttlDays)
-                    },
-                )
-                options.add(
-                    MenuOption(
-                        id = 3,
-                        title = UiText.resource(R.string.menu_contacts_profile_dialogs_terminate_all_other_sessions),
-                        isDestructive = true,
-                        requiresConfirmation = true,
-                        confirmTitle = "Terminate All Other Sessions?",
-                        confirmMessage = "This logs out every other device signed into your account. Only this device will stay logged in.",
-                        confirmLabel = "Terminate All",
-                    ) {
-                        telegramManager.terminateAllOtherSessions { ok, err ->
-                            if (ok) {
-                                notify("All other sessions terminated", false)
-                                showActiveSessionsMenu()
-                            } else {
-                                notify(
-                                    UserErrorFormatter.formatCallbackError(
-                                        err,
-                                        "Could not terminate other sessions.",
-                                    ),
-                                    true,
-                                )
-                            }
+            baseTitle = "📱 Active Sessions",
+            loadingLabel = "⏳ Loading active sessions...",
+            staleNoun = "sessions",
+            load = { onResult -> telegramManager.loadActiveSessionsWithTtlOutcome(onResult) },
+            successTitle = { result -> "📱 Active Sessions (${result.sessions.size})" },
+            buildItems = { result, startId ->
+                buildActiveSessionMenuOptions(
+                    result = result,
+                    startId = startId,
+                    onLinkDesktop = { startLinkDesktopDeviceFlow() },
+                    onSelectTtl = { ttlDays -> showInactiveSessionTtlMenu(ttlDays) },
+                    onTerminateAllOther = { terminateAllOtherSessions() },
+                    onSelectSession = { session ->
+                        if (session.isCurrent) {
+                            notify("Current device session cannot be removed", false)
+                        } else {
+                            confirmTerminateSession(
+                                activity = activity,
+                                telegramManager = telegramManager,
+                                notify = notify,
+                                session = session,
+                                onTerminated = { showActiveSessionsMenu() },
+                            )
                         }
                     },
                 )
-                if (sessions.isEmpty()) {
-                    options.add(AsyncOptionsMenuController.nonInteractiveRow(4, "✓ No active sessions found"))
-                } else {
-                    sessions.forEachIndexed { idx, session ->
-                        val currentBadge = if (session.isCurrent) " [This Device]" else ""
-                        val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
-                        options.add(
-                            MenuOption(idx + 4, UiText.resource(R.string.menu_contacts_profile_dialogs_option_2, info)) {
-                                if (session.isCurrent) {
-                                    notify("Current device session cannot be removed", false)
-                                } else {
-                                    confirmTerminateSession(
-                                        activity = activity,
-                                        telegramManager = telegramManager,
-                                        notify = notify,
-                                        session = session,
-                                        onTerminated = { showActiveSessionsMenu() },
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
-                complete(AsyncMenuResult.Loaded(options, title = "📱 Active Sessions (${sessions.size})"))
+            },
+        )
+    }
+
+    private fun terminateAllOtherSessions() {
+        telegramManager.terminateAllOtherSessions { ok, err ->
+            if (ok) {
+                notify("All other sessions terminated", false)
+                showActiveSessionsMenu()
+            } else {
+                notify(
+                    UserErrorFormatter.formatCallbackError(
+                        err,
+                        "Could not terminate other sessions.",
+                    ),
+                    true,
+                )
             }
         }
     }
@@ -666,6 +662,53 @@ private fun confirmQrLoginLink(
     }
 }
 
+private fun buildActiveSessionMenuOptions(
+    result: AccountSecurityFlow.ActiveSessionsResult,
+    startId: Int,
+    onLinkDesktop: () -> Unit,
+    onSelectTtl: (Int) -> Unit,
+    onTerminateAllOther: () -> Unit,
+    onSelectSession: (com.teleflip.app.model.SessionModel) -> Unit,
+): List<MenuOption> {
+    val sessions = result.sessions
+    val ttlDays = result.inactiveSessionTtlDays
+    val ttlLabel = QrLoginLinkValidator.formatTtlDays(ttlDays)
+    val options = mutableListOf<MenuOption>()
+    options.add(MenuOption(startId, UiText.resource(R.string.menu_contacts_profile_dialogs_link_desktop_device)) { onLinkDesktop() })
+    options.add(
+        MenuOption(startId + 1, UiText.resource(R.string.menu_contacts_profile_dialogs_auto_terminate_inactive, ttlLabel)) {
+            onSelectTtl(ttlDays)
+        },
+    )
+    options.add(
+        MenuOption(
+            id = startId + 2,
+            title = UiText.resource(R.string.menu_contacts_profile_dialogs_terminate_all_other_sessions),
+            isDestructive = true,
+            requiresConfirmation = true,
+            confirmTitle = "Terminate All Other Sessions?",
+            confirmMessage = "This logs out every other device signed into your account. Only this device will stay logged in.",
+            confirmLabel = "Terminate All",
+        ) {
+            onTerminateAllOther()
+        },
+    )
+    if (sessions.isEmpty()) {
+        options.add(AsyncOptionsMenuController.nonInteractiveRow(startId + 3, "✓ No active sessions found"))
+    } else {
+        sessions.forEachIndexed { idx, session ->
+            val currentBadge = if (session.isCurrent) " [This Device]" else ""
+            val info = "${session.deviceModel} • ${session.platform} • ${session.ip}$currentBadge"
+            options.add(
+                MenuOption(startId + 3 + idx, UiText.resource(R.string.menu_contacts_profile_dialogs_option_2, info)) {
+                    onSelectSession(session)
+                },
+            )
+        }
+    }
+    return options
+}
+
 private fun openQrScannerDialog(
     activity: Context,
     telegramManager: TelegramManager,
@@ -741,6 +784,47 @@ private fun confirmTerminateSession(
             destructive = true,
         ),
     ).show()
+}
+
+private fun buildStaleContactMenuOptions(
+    is24Hour: Boolean,
+    contacts: List<ContactModel>,
+    startId: Int,
+    onAddContact: () -> Unit,
+    onSelectContact: (ContactModel, String) -> Unit,
+): List<MenuOption> {
+    val options = mutableListOf<MenuOption>()
+    options.add(
+        MenuOption(startId, UiText.resource(R.string.menu_contacts_profile_dialogs_add_new_contact)) {
+            onAddContact()
+        },
+    )
+    contacts.forEachIndexed { idx, contact ->
+        val name = "${contact.firstName} ${contact.lastName}".trim().ifBlank { contact.phoneNumber }
+        val statusIcon = if (contact.isOnline) "🟢" else "👤"
+        val phoneSnippet = if (contact.phoneNumber.isNotBlank()) " (${contact.phoneNumber})" else ""
+        val lastSeenSuffix =
+            if (!contact.isOnline && contact.lastSeenMillis != null) {
+                " — Last seen ${formatLastSeenMillis(contact.lastSeenMillis, is24Hour = is24Hour)}"
+            } else {
+                ""
+            }
+        options.add(
+            MenuOption(
+                startId + 1 + idx,
+                UiText.resource(
+                    R.string.menu_contacts_profile_dialogs_option,
+                    statusIcon,
+                    name,
+                    phoneSnippet,
+                    lastSeenSuffix,
+                ),
+            ) {
+                onSelectContact(contact, name)
+            },
+        )
+    }
+    return options
 }
 
 private fun readClipboardQrLoginLink(context: Context): String {
