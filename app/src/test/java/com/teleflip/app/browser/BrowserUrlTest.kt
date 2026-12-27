@@ -364,6 +364,34 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testUnderscoreIntranetHostWithPortIsUrlNotSearch() {
+        // Router and NAS names carry underscores (my_server,
+        // nas_box): with a port they are addresses like any other
+        // dotless host, not searches. The dotted spelling already
+        // loads, so the dotless one must too.
+        assertEquals("https://my_server:8080", BrowserUrl.normalize("my_server:8080"))
+        assertEquals(
+            "https://nas_box:9000/page?q=1",
+            BrowserUrl.normalize("nas_box:9000/page?q=1"),
+        )
+        assertEquals("https://my_server:8080", BrowserUrl.normalize("//my_server:8080"))
+        assertEquals(
+            "https://my_server.example.com",
+            BrowserUrl.normalize("my_server.example.com"),
+        )
+        // No port and no dot is still just a word: a search.
+        assertEquals(
+            "https://duckduckgo.com/?q=my_server",
+            BrowserUrl.normalize("my_server"),
+        )
+        // An out-of-range port stays a search, underscore or not.
+        assertEquals(
+            "https://duckduckgo.com/?q=my_server%3A99999",
+            BrowserUrl.normalize("my_server:99999"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

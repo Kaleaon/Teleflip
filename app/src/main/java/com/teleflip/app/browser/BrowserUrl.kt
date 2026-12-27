@@ -16,7 +16,8 @@ import java.net.URLEncoder
  *   are the easy part to fumble, and the scheme already says intent
  * - `localhost:8000`, `[::1]:8000`, `myserver:8080` -> a URL, not a
  *   search: a host with a port is an address even without a dot in
- *   it, and loopback spellings get http (a local dev server rarely
+ *   it (underscores included — router and NAS names carry them),
+ *   and loopback spellings get http (a local dev server rarely
  *   speaks https)
  * - bare search text (spaces, or no dot) -> a search URL
  * - scheme and host are lowercased (they are case-insensitive, and
@@ -53,7 +54,7 @@ import java.net.URLEncoder
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
-    private val hostPort = Regex("""^([A-Za-z0-9-]+):([0-9]{1,5})([/?#\\].*)?$""")
+    private val hostPort = Regex("""^([A-Za-z0-9_-]+):([0-9]{1,5})([/?#\\].*)?$""")
     private val ipv6Literal = Regex("""^\[([0-9A-Fa-f:.]+)](?::([0-9]{1,5}))?([/?#\\].*)?$""")
     private val localhost =
         Regex("""^localhost\.?(?::([0-9]{1,5}))?([/?#\\].*)?$""", RegexOption.IGNORE_CASE)
