@@ -164,6 +164,14 @@ import java.text.Normalizer
  *   (`example.123­` searches); a host of nothing but
  *   dropped characters is no host. The Mongolian hyphen
  *   is kept by the loader and stays part of the name
+ * - a token in scheme position that is not a scheme
+ *   (`htt­ps://example.com` with a dropped character
+ *   hiding in it, `1https://`, `https_://`) is an address
+ *   the loader refuses outright and searches, rather than
+ *   wrapping in https and loading the token as a host with
+ *   the real host as its path; a dotted host with an empty
+ *   port (`127.0.0.1:/page`) and a separator in the path
+ *   or query are not scheme position and load as before
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -184,6 +192,10 @@ object BrowserUrl {
             return search(joined, engine)
         }
         val text = decodeBareHost(joined)
+        val schemeToken = schemeSeparatorToken.find(text)?.groupValues?.get(1)
+        if (schemeToken != null && !schemePrefix.matches(schemeToken)) {
+            return search(text, engine)
+        }
         if (hasUnloadableAuthority(text)) return search(text, engine)
         repairSchemeSlashes(text)?.let { return canonicalSchemeAndHost(it) }
         if (hasSchemePrefix(text)) return canonicalSchemeAndHost(text)
@@ -364,6 +376,25 @@ object BrowserUrl {
 private fun isValidPort(port: String): Boolean = port.isEmpty() || port.toIntOrNull() in 1..65535
 
 private val schemePrefix = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*$""")
+
+/**
+ * The token before a scheme separator (`://`, its
+ * backslash forms, or the single-slash spelling) in
+ * scheme position, scheme-relative marker aside. Only
+ * scheme position matches: a separator after a path,
+ * query or fragment marker is content, a dotted token
+ * before it is a host with an empty port
+ * (`127.0.0.1:/page`), and a token carrying credentials
+ * or a bracketed literal is an authority the usual
+ * judgement handles. A matched token that is not a
+ * scheme — a dropped character hiding in it
+ * (`htt­ps://`), a leading digit, an underscore, a
+ * non-ASCII letter — is an address the loader refuses
+ * outright; wrapping it in https would load the token
+ * as a host and the real host as its path.
+ */
+private val schemeSeparatorToken =
+    Regex("""^(?:[/\\]{2,})?([^/?#\\@:\[\].。．｡]+):[/\\]""")
 
 /**
  * A real scheme in scheme position: a valid scheme token before

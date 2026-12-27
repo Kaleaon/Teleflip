@@ -204,6 +204,66 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testInvalidSchemeTokenSearchesInsteadOfWrapping() {
+        // A token in scheme position that is not a scheme — a
+        // character the loader drops from a name hiding in it, a
+        // leading digit, an underscore, a non-ASCII letter — is
+        // an address the loader refuses outright. Wrapping it in
+        // https loads the token as a host and the real host as
+        // its path, the wrong page entirely, so it searches.
+        assertEquals(
+            "https://duckduckgo.com/?q=htt%C2%ADps%3A%2F%2Fexample.com",
+            BrowserUrl.normalize("htt\u00ADps://example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=htt%E2%80%8Bps%3A%2F%2Fexample.com",
+            BrowserUrl.normalize("htt\u200Bps://example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=1https%3A%2F%2Fexample.com",
+            BrowserUrl.normalize("1https://example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https_%3A%2F%2Fexample.com",
+            BrowserUrl.normalize("https_://example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%C3%A9%3A%2F%2Fexample.com",
+            BrowserUrl.normalize("httpsé://example.com"),
+        )
+        // The backslash and single-slash spellings of the
+        // separator, and the scheme-relative spelling, are the
+        // same refused address.
+        assertEquals(
+            "https://duckduckgo.com/?q=htt%C2%ADps%3A%5C%5Cexample.com",
+            BrowserUrl.normalize("htt\u00ADps:\\\\example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=1https%3A%2Fexample.com",
+            BrowserUrl.normalize("1https:/example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fhtt%C2%ADps%3A%2F%2Fexample.com",
+            BrowserUrl.normalize("//htt\u00ADps://example.com"),
+        )
+        // A valid scheme token with its plus, a dotted host with
+        // an empty port, and a separator in the path are not
+        // this: they load as they did.
+        assertEquals(
+            "a+b://example.com",
+            BrowserUrl.normalize("a+b://example.com"),
+        )
+        assertEquals(
+            "http://127.0.0.1/page",
+            BrowserUrl.normalize("127.0.0.1:/page"),
+        )
+        assertEquals(
+            "https://example.com/path://other.com",
+            BrowserUrl.normalize("example.com/path://other.com"),
+        )
+    }
+
+    @Test
     fun testTrailingDotAndDefaultPortAreCanonicalised() {
         // Same page, one stored form: history/bookmark identity
         // compares the normalised URL.
