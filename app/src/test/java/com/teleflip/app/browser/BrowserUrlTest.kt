@@ -524,6 +524,54 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testPercentEncodedHostIsTheDecodedHost() {
+        // The loader percent-decodes the host before resolving
+        // it, so the encoded and typed spellings are one page:
+        // the stored form must be the decoded name (its A-label
+        // for a unicode name), or history/bookmarks duplicate it.
+        assertEquals("https://example.com/page", BrowserUrl.normalize("%65xample.com/page"))
+        assertEquals(
+            "https://example.com/page",
+            BrowserUrl.normalize("https://%45XAMPLE.com/page"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.de",
+            BrowserUrl.normalize("%6d%C3%BCnchen.de"),
+        )
+        assertEquals("https://example.com", BrowserUrl.normalize("example%2ecom"))
+        assertEquals("https://example.com", BrowserUrl.normalize("example.com%2e"))
+        assertEquals("https://my_server:8080", BrowserUrl.normalize("my%5fserver:8080"))
+        assertEquals("https://example:8080", BrowserUrl.normalize("//%65xample:8080"))
+        // An encoded loopback name/address earns http exactly as
+        // the typed spelling does.
+        assertEquals("http://localhost:8000", BrowserUrl.normalize("%6cocalhost:8000"))
+        assertEquals("http://localhost", BrowserUrl.normalize("localhost%2e"))
+        assertEquals("http://app.localhost:8000", BrowserUrl.normalize("app%2elocalhost:8000"))
+        assertEquals("http://127.0.0.1:8000", BrowserUrl.normalize("%31%32%37.0.0.1:8000"))
+        // A deviation character decodes to the typed form slice
+        // 831 leaves for the loader, not to a different name.
+        assertEquals("https://faß.de", BrowserUrl.normalize("fa%C3%9F.de"))
+        // An encoded forbidden host character, an emoji label, a
+        // stray percent, or bytes that are not UTF-8 stay as
+        // typed for the loader to judge, never decoded into
+        // syntax or a different name.
+        assertEquals("https://example%2fcom", BrowserUrl.normalize("https://example%2fcom"))
+        assertEquals("https://example%40com", BrowserUrl.normalize("https://example%40com"))
+        assertEquals(
+            "https://%f0%9f%a6%9d.de",
+            BrowserUrl.normalize("https://%F0%9F%A6%9D.de"),
+        )
+        assertEquals("https://exam%ple.com", BrowserUrl.normalize("exam%ple.com"))
+        assertEquals("https://exam%c3%28ple.com", BrowserUrl.normalize("exam%C3%28ple.com"))
+        // Without a port or dot the decoded word is still a
+        // search, the same search as the typed word.
+        assertEquals(
+            "https://duckduckgo.com/?q=m%C3%BCnchen",
+            BrowserUrl.normalize("%6d%C3%BCnchen"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

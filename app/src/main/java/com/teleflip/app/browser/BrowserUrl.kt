@@ -2,6 +2,8 @@ package com.teleflip.app.browser
 
 import java.net.IDN
 import java.net.URLEncoder
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.text.Normalizer
 
 /**
@@ -66,6 +68,11 @@ import java.text.Normalizer
  *   or compatibility-maps onto ASCII, or one it refuses outright
  *   is left as typed for the loader's modern handling, rather
  *   than stored as a different name than the one typed
+ * - a percent-encoded host (`%65xample.com`, `%6d%C3%BCnchen.de`)
+ *   is the decoded name the loader resolves, stored as that name
+ *   (its A-label included, an encoded loopback earning http);
+ *   an encoded forbidden character, a stray `%`, or bytes that
+ *   are not UTF-8 stay as typed for the loader to judge
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -81,8 +88,9 @@ object BrowserUrl {
     ): String? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
-        val text = joinPastedWrapping(trimmed)
-        if (text.contains(' ')) return search(text, engine)
+        val joined = joinPastedWrapping(trimmed)
+        if (joined.contains(' ')) return search(joined, engine)
+        val text = decodeBareHost(joined)
         repairSchemeSlashes(text)?.let { return canonicalSchemeAndHost(it) }
         if (text.contains("://")) return canonicalSchemeAndHost(text)
         schemeRelative(text, engine)?.let { return it }
@@ -252,11 +260,47 @@ object BrowserUrl {
 
 private fun isValidPort(port: String): Boolean = port.isEmpty() || port.toIntOrNull() in 1..65535
 
+/**
+ * A percent-encoded host typed bare or scheme-relative,
+ * decoded before the address is judged, so `%6cocalhost:8000`
+ * earns http and `example%2ecom` is a host, not a search.
+ * Only the host segment decodes — path, query and fragment
+ * keep their encoding — and a segment that does not decode
+ * to a plain host name is left exactly as typed. A full
+ * `scheme://` address is canonicalSchemeAndHost's to judge.
+ */
+private fun decodeBareHost(text: String): String {
+    if ("://" in text) return text
+    val slashes = leadingSlashCount(text)
+    val rest = text.substring(slashes)
+    val segmentEnd =
+        rest.indexOfAny(charArrayOf('/', '\\', '?', '#'))
+            .let { if (it < 0) rest.length else it }
+    val segment = rest.substring(0, segmentEnd)
+    if (segment.startsWith("[") || '@' in segment) return text
+    val typedHost = segment.substringBefore(':')
+    val decoded = decodePercentEncodedHost(typedHost) ?: return text
+    return text.substring(0, slashes) + decoded +
+        segment.substring(typedHost.length) + rest.substring(segmentEnd)
+}
+
+/** Leading scheme-relative slashes, when there are at least two. */
+private fun leadingSlashCount(text: String): Int =
+    if (text.length > 2 && text[0] in "/\\" && text[1] in "/\\") {
+        text.takeWhile { it == '/' || it == '\\' }.length
+    } else {
+        0
+    }
+
 /** Label separators: the ASCII dot and its ideographic kin. */
 private const val LABEL_SEPARATORS = ".\u3002\uFF0E\uFF61"
 
 /** A host in its one stored form. */
-private fun canonicalHost(host: String): String = canonicalIpv4Host(host) ?: canonicalIpv6Host(host) ?: asciiHost(host) ?: host
+private fun canonicalHost(host: String): String {
+    val decoded = decodePercentEncodedHost(host)?.lowercase()?.withoutTrailingSeparator()
+    if (decoded != null) return canonicalIpv4Host(decoded) ?: asciiHost(decoded) ?: decoded
+    return canonicalIpv4Host(host) ?: canonicalIpv6Host(host) ?: asciiHost(host) ?: host
+}
 
 /** The host without one trailing root separator, any spelling. */
 private fun String.withoutTrailingSeparator(): String = if (isNotEmpty() && last() in LABEL_SEPARATORS) dropLast(1) else this
@@ -293,6 +337,57 @@ private val UNCONVERTIBLE_HOST_CHARS: Set<Char> =
         '\u00DF', '\u03C2', '\u200C', '\u200D',
         '\u00AD', '\u1806', '\u200B', '\u2060', '\uFEFF', '\u034F',
     ) + ('\u180B'..'\u180D') + ('\uFE00'..'\uFE0F')
+
+/**
+ * A percent-encoded host as the name it decodes to, or null
+ * when it stays as typed: no encoding, a stray `%`, bytes that
+ * are not strict UTF-8, or a decoded character that is not
+ * part of a plain host name (letters, marks, numbers, `-`, `_`,
+ * label separators, and the unconvertible set above, whose
+ * typed form is the stored form). An encoded forbidden
+ * character (`%2f`, `%40`) must never decode into syntax.
+ */
+private fun decodePercentEncodedHost(host: String): String? {
+    if ('%' !in host) return null
+    val bytes = mutableListOf<Byte>()
+    var i = 0
+    while (i < host.length) {
+        if (host[i] == '%') {
+            if (i + 2 >= host.length) return null
+            val value = host.substring(i + 1, i + 3).toIntOrNull(16) ?: return null
+            bytes.add(value.toByte())
+            i += 3
+        } else {
+            val codePoint = Character.codePointAt(host, i)
+            String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8)
+                .forEach { bytes.add(it) }
+            i += Character.charCount(codePoint)
+        }
+    }
+    val decoded =
+        try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes.toByteArray())).toString()
+        } catch (e: java.nio.charset.CharacterCodingException) {
+            return null
+        }
+    return decoded.takeIf { it.isNotEmpty() && it.all { c -> isHostNameChar(c) } }
+}
+
+private fun isHostNameChar(c: Char): Boolean =
+    c in "-_" || c in LABEL_SEPARATORS || c in UNCONVERTIBLE_HOST_CHARS ||
+        when (Character.getType(c)) {
+            Character.UPPERCASE_LETTER.toInt(), Character.LOWERCASE_LETTER.toInt(),
+            Character.TITLECASE_LETTER.toInt(), Character.MODIFIER_LETTER.toInt(),
+            Character.OTHER_LETTER.toInt(), Character.NON_SPACING_MARK.toInt(),
+            Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt(),
+            Character.DECIMAL_DIGIT_NUMBER.toInt(), Character.LETTER_NUMBER.toInt(),
+            Character.OTHER_NUMBER.toInt(),
+            -> true
+            else -> false
+        }
 
 /**
  * A numeric IPv4 host as the dotted quad the loader resolves it
