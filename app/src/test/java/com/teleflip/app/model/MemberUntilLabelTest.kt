@@ -12,11 +12,11 @@ class MemberUntilLabelTest {
         assertEquals(2000000000, MemberUntilLabel.untilOf(status))
         assertEquals(
             " · your membership ends in 2 days",
-            MemberUntilLabel.metaSuffix(2000000000, nowSeconds = 2000000000L - 2L * 86400L),
+            MemberUntilLabel.metaSuffix(2000000000, nowSeconds = 2000000000L - 2L * 86400L).resolveForTest(),
         )
         assertEquals(
             "your membership ends in 1 hour",
-            MemberUntilLabel.contentDescription(2000000000, nowSeconds = 2000000000L - 3600L),
+            MemberUntilLabel.contentDescription(2000000000, nowSeconds = 2000000000L - 3600L).resolveForTest(),
         )
     }
 
@@ -25,7 +25,7 @@ class MemberUntilLabelTest {
         assertEquals(0, MemberUntilLabel.untilOf(null))
         assertEquals(0, MemberUntilLabel.untilOf(TdApi.ChatMemberStatusMember()))
         assertEquals(0, MemberUntilLabel.untilOf(TdApi.ChatMemberStatusCreator()))
-        assertNull(MemberUntilLabel.metaSuffix(0, nowSeconds = 2000000000L))
-        assertNull(MemberUntilLabel.contentDescription(1999999999, nowSeconds = 2000000000L))
+        assertNull(MemberUntilLabel.metaSuffix(0, nowSeconds = 2000000000L).resolveForTest())
+        assertNull(MemberUntilLabel.contentDescription(1999999999, nowSeconds = 2000000000L).resolveForTest())
     }
 }

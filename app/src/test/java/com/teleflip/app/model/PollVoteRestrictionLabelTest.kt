@@ -9,8 +9,8 @@ class PollVoteRestrictionLabelTest {
     @Test
     fun allowedPollRendersNothing() {
         assertEquals("", PollVoteRestrictionLabel.encode(null))
-        assertNull(PollVoteRestrictionLabel.badgeSuffix(""))
-        assertNull(PollVoteRestrictionLabel.contentDescription(""))
+        assertNull(PollVoteRestrictionLabel.badgeSuffix("").resolveForTest())
+        assertNull(PollVoteRestrictionLabel.contentDescription("").resolveForTest())
     }
 
     @Test
@@ -22,11 +22,11 @@ class PollVoteRestrictionLabelTest {
         assertEquals("country:US", encoded)
         assertEquals(
             " · Can't vote in US",
-            PollVoteRestrictionLabel.badgeSuffix(encoded),
+            PollVoteRestrictionLabel.badgeSuffix(encoded).resolveForTest(),
         )
         assertEquals(
             "can't vote in us",
-            PollVoteRestrictionLabel.contentDescription(encoded),
+            PollVoteRestrictionLabel.contentDescription(encoded).resolveForTest(),
         )
     }
 
@@ -40,7 +40,7 @@ class PollVoteRestrictionLabelTest {
         )
         assertEquals(
             " · Can't vote: join required",
-            PollVoteRestrictionLabel.badgeSuffix("membership"),
+            PollVoteRestrictionLabel.badgeSuffix("membership").resolveForTest(),
         )
         assertEquals(
             "other",
@@ -50,7 +50,7 @@ class PollVoteRestrictionLabelTest {
         )
         assertEquals(
             " · Can't vote",
-            PollVoteRestrictionLabel.badgeSuffix("other"),
+            PollVoteRestrictionLabel.badgeSuffix("other").resolveForTest(),
         )
     }
 }

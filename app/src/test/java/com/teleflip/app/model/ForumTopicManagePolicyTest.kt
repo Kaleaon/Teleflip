@@ -188,17 +188,17 @@ class ForumTopicManagePolicyTest {
 
     @Test
     fun labelsAndConfirmationCopyMatchSpec() {
-        assertEquals("Topic Actions: Bug Reports", ForumTopicManagePolicy.topicActionsTitle(regularTopic))
+        assertEquals("Topic Actions: Bug Reports", ForumTopicManagePolicy.topicActionsTitle(regularTopic).resolveForTest())
         // Slice 524: only Joe's own topic says so;
         // someone else's (or unknown) stays silent.
-        assertEquals("Topic Actions: My Thread (your topic)", ForumTopicManagePolicy.topicActionsTitle(ownTopic))
+        assertEquals("Topic Actions: My Thread (your topic)", ForumTopicManagePolicy.topicActionsTitle(ownTopic).resolveForTest())
         // Slice 528: last-activity date in title;
         // unknown (0) stays silent above.
         assertEquals(
-            "Topic Actions: Bug Reports ${ForumTopicLastMessageLabel.label(1797940800)}",
+            "Topic Actions: Bug Reports ${ForumTopicLastMessageLabel.label(1797940800).resolveForTest()}",
             ForumTopicManagePolicy.topicActionsTitle(
                 regularTopic.copy(lastMessageDateSeconds = 1797940800),
-            ),
+            ).resolveForTest(),
         )
         // Slice 530: own-last-message-read in
         // title; false stays silent above.
@@ -206,7 +206,7 @@ class ForumTopicManagePolicyTest {
             "Topic Actions: Bug Reports (your last message was read)",
             ForumTopicManagePolicy.topicActionsTitle(
                 regularTopic.copy(isOwnLastMessageRead = true),
-            ),
+            ).resolveForTest(),
         )
         assertEquals("Rename topic", ForumTopicManagePolicy.actionLabel(TopicAction.RENAME, regularTopic))
         assertEquals("Close topic", ForumTopicManagePolicy.actionLabel(TopicAction.TOGGLE_CLOSED, regularTopic))

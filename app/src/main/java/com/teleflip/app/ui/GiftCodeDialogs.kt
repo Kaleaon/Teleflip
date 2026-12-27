@@ -3,8 +3,10 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.GiftCodePolicy
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.applyPremiumGiftCode
@@ -85,7 +87,7 @@ class GiftCodeDialogs(
     /** Display a plain-text gift code status/error dialog with Redeem disabled. */
     fun showError(message: String) {
         onUi {
-            menu("Premium Gift Code\n$message", listOf(MenuOption(1, "Close") {}))
+            menu("Premium Gift Code\n$message", listOf(MenuOption(1, UiText.resource(R.string.menu_gift_code_dialogs_close)) {}))
         }
     }
 
@@ -143,12 +145,12 @@ class GiftCodeDialogs(
         val options = mutableListOf<MenuOption>()
         if (!summary.isClaimed) {
             options.add(
-                MenuOption(options.size + 1, "🎁 Redeem Gift Code") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_gift_code_dialogs_redeem_gift_code)) {
                     confirmRedeem(code, info)
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "📋 Copy Gift Link") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_gift_code_dialogs_copy_gift_link)) {
                     copy(GiftCodePolicy.giftCodeUrl(code))
                 },
             )
@@ -160,11 +162,11 @@ class GiftCodeDialogs(
                 options.add(MenuOption(options.size + 1, line) {})
             }
             options.add(
-                MenuOption(options.size + 1, "📋 Copy Gift Link") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_gift_code_dialogs_copy_gift_link)) {
                     copy(GiftCodePolicy.giftCodeUrl(code))
                 },
             )
-            options.add(MenuOption(options.size + 1, "Close") {})
+            options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_gift_code_dialogs_close)) {})
         }
         menu("Premium Gift Code", options)
     }

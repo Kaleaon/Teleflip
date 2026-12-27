@@ -4,7 +4,9 @@ package com.teleflip.app.ui
 
 import android.view.KeyEvent
 import android.view.View
+import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 
 /**
  * Handles 5-way D-pad, 12-key multi-tap, and softkey routing for [SearchDialog].
@@ -13,14 +15,31 @@ import com.teleflip.app.input.KeypadInputEngine
 internal class SearchDialogKeyRouter(
     private val dialog: SearchDialog,
 ) {
+    internal enum class TabSwitchFocusTarget {
+        NONE,
+        INPUT,
+        ACTIVE_TAB,
+    }
+
+    private data class PendingPaginationRetry(
+        val requestId: Long,
+        val previousCount: Int,
+        val parkedOnInput: Boolean,
+    )
+
+    private var pendingInlineRetrySequence: Long? = null
+    private var pendingPaginationRetry: PendingPaginationRetry? = null
+
     fun resolveKeypadEngine(
         event: KeyEvent,
         isKeypadKey: Boolean,
     ): KeypadInputEngine? {
         val engine = dialog.keypadEngine
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(dialog.context)
         return when {
             engine == null -> null
             dialog.etSearchInput.hasFocus() -> engine
+            !shortcutsEnabled -> null
             isResultShortcutKey(event.keyCode) && isFocusInsideResults() -> null
             !isKeypadKey -> null
             else -> {
@@ -34,9 +53,124 @@ internal class SearchDialogKeyRouter(
 
     private fun isResultShortcutKey(keyCode: Int): Boolean = keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9
 
-    private fun isFocusInsideResults(): Boolean {
+    private fun isFocusInsideResults(): Boolean = isViewInsideResults(dialog.currentFocus)
+
+    private fun isViewInsideResults(view: View?): Boolean = view != null && dialog.rvResults.findContainingItemView(view) != null
+
+    fun prepareForSearchStart() {
+        val focused = dialog.currentFocus
+        if (dialog.recentsHelper.isChipView(focused) || dialog.errorHelper.isActionableErrorView(focused)) {
+            dialog.etSearchInput.requestFocus()
+        }
+    }
+
+    fun captureTabSwitchFocusTarget(prevFocused: View?): TabSwitchFocusTarget =
+        when {
+            prevFocused == null -> TabSwitchFocusTarget.NONE
+            prevFocused == dialog.etSearchInput -> TabSwitchFocusTarget.INPUT
+            dialog.isTabView(prevFocused) || isViewInsideResults(prevFocused) -> TabSwitchFocusTarget.ACTIVE_TAB
+            dialog.isFilterView(prevFocused) || dialog.recentsHelper.isChipView(prevFocused) -> TabSwitchFocusTarget.ACTIVE_TAB
+            dialog.errorHelper.isActionableErrorView(prevFocused) -> TabSwitchFocusTarget.ACTIVE_TAB
+            else -> TabSwitchFocusTarget.NONE
+        }
+
+    fun restoreTabSwitchFocus(target: TabSwitchFocusTarget) {
+        when (target) {
+            TabSwitchFocusTarget.NONE -> Unit
+            TabSwitchFocusTarget.INPUT -> dialog.etSearchInput.requestFocus()
+            TabSwitchFocusTarget.ACTIVE_TAB -> {
+                if (dialog.isChatScoped) {
+                    dialog.etSearchInput.requestFocus()
+                } else {
+                    dialog.focusActiveTab()
+                }
+            }
+        }
+    }
+
+    fun onInlineRetryTriggered(nextSequence: Long) {
+        pendingInlineRetrySequence = nextSequence
+        if (dialog.errorHelper.isActionableErrorView(dialog.currentFocus)) {
+            dialog.etSearchInput.requestFocus()
+        }
+    }
+
+    fun restoreFocusAfterSearchResults(
+        focusedBefore: View?,
+        requestId: Long,
+    ) {
+        val isInlineRetry = pendingInlineRetrySequence == requestId
+        if (isInlineRetry) {
+            pendingInlineRetrySequence = null
+        }
+        val canFocusRetryResult =
+            focusedBefore == null ||
+                focusedBefore == dialog.etSearchInput ||
+                dialog.errorHelper.isActionableErrorView(focusedBefore)
+        if (isInlineRetry && canFocusRetryResult) {
+            if ((dialog.rvResults.adapter?.itemCount ?: 0) > 0) {
+                focusResultAt(0)
+            } else {
+                dialog.etSearchInput.requestFocus()
+            }
+            return
+        }
+        if (focusedBefore == dialog.etSearchInput) {
+            dialog.etSearchInput.requestFocus()
+        } else if (dialog.isTabView(focusedBefore) || dialog.isFilterView(focusedBefore)) {
+            focusedBefore?.requestFocus()
+        }
+    }
+
+    fun prepareForPaginationRetry(requestId: Long) {
+        if (!isRetryFooterFocused()) {
+            pendingPaginationRetry = null
+            return
+        }
+        val previousCount = dialog.messageSearchAdapter?.resultCount ?: 0
+        if (previousCount > 0) {
+            focusResultAt(previousCount - 1)
+            pendingPaginationRetry = PendingPaginationRetry(requestId, previousCount, parkedOnInput = false)
+        } else {
+            dialog.etSearchInput.requestFocus()
+            pendingPaginationRetry = PendingPaginationRetry(requestId, 0, parkedOnInput = true)
+        }
+    }
+
+    fun clearPendingPaginationRetry() {
+        pendingPaginationRetry = null
+    }
+
+    fun restoreFocusAfterPagination(
+        requestId: Long,
+        appendedItems: Boolean,
+        retryFooterVisible: Boolean,
+    ) {
+        val pending = pendingPaginationRetry ?: return
+        pendingPaginationRetry = null
+        if (pending.requestId != requestId || hasUserNavigatedAwayFromPagination(pending)) return
+        when {
+            appendedItems || retryFooterVisible -> focusResultAt(pending.previousCount)
+            pending.previousCount > 0 -> focusResultAt(pending.previousCount - 1)
+            else -> dialog.etSearchInput.requestFocus()
+        }
+    }
+
+    private fun isRetryFooterFocused(): Boolean {
         val focused = dialog.currentFocus ?: return false
-        return dialog.rvResults.findContainingItemView(focused) != null
+        val itemView = dialog.rvResults.findContainingItemView(focused) ?: return false
+        val pos = dialog.rvResults.getChildAdapterPosition(itemView)
+        return pos != RecyclerView.NO_POSITION && dialog.messageSearchAdapter?.isRetryFooterPosition(pos) == true
+    }
+
+    private fun hasUserNavigatedAwayFromPagination(pending: PendingPaginationRetry): Boolean {
+        val focused = dialog.currentFocus ?: return false
+        val movedToHeader =
+            dialog.isTabView(focused) ||
+                dialog.isFilterView(focused) ||
+                dialog.recentsHelper.isChipView(focused)
+        val movedToInput = !pending.parkedOnInput && focused == dialog.etSearchInput
+        return movedToHeader || movedToInput || dialog.errorHelper.isActionableErrorView(focused)
     }
 
     fun handleKeyDown(
@@ -157,7 +291,7 @@ internal class SearchDialogKeyRouter(
         keyCode: Int,
         superCall: () -> Boolean,
     ): Boolean {
-        if (isResultShortcutKey(keyCode) && isFocusInsideResults()) {
+        if (KeypadShortcutPolicy.isEnabled(dialog.context) && isResultShortcutKey(keyCode) && isFocusInsideResults()) {
             val index = keyCode - KeyEvent.KEYCODE_1
             if (dialog.openResultAt(index)) {
                 return true
@@ -192,9 +326,6 @@ internal class SearchDialogKeyRouter(
         }
         if (!dialog.isChatScoped) {
             cycleGlobalTab(delta)
-            if (dialog.isTabView(dialog.currentFocus)) {
-                dialog.focusActiveTab()
-            }
         }
         return true
     }
@@ -264,12 +395,9 @@ internal class SearchDialogKeyRouter(
     fun focusResultAt(position: Int) {
         val total = dialog.rvResults.adapter?.itemCount ?: 0
         if (position !in 0 until total) return
+        dialog.rvResults.scrollToPosition(position)
         val existing = dialog.rvResults.findViewHolderForAdapterPosition(position)
-        if (existing != null) {
-            dialog.rvResults.scrollToPosition(position)
-            existing.itemView.requestFocus()
-        } else {
-            dialog.rvResults.scrollToPosition(position)
+        if (existing == null || !existing.itemView.requestFocus()) {
             dialog.rvResults.post {
                 dialog.rvResults.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
             }

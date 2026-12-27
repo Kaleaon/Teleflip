@@ -43,6 +43,13 @@ class IncomingMessageFlow(
     private val shouldShowChatPreview: (Long) -> Boolean = { true },
     private val isNotificationSettingsShowPreview: (TdApi.ChatNotificationSettings?, ChatType) -> Boolean = { _, _ -> true },
     private val updateOutgoingPaidMessageStarCount: (Long, Long) -> Unit = { _, _ -> },
+    private val isAppInForeground: () -> Boolean = { false },
+    private val resolveEffectiveSoundMuted: (Long, ChatType?) -> Boolean = { chatId, _ -> isChatSoundMuted(chatId) },
+    private val resolveEffectiveSoundUri: (Long, ChatType?) -> String? = { chatId, _ -> getChatSoundUri(chatId) },
+    private val resolveEffectiveVibrateEnabled: (Long, ChatType?) -> Boolean = { _, _ -> true },
+    private val getBadgeCounterPrefs: () -> BadgeCounterPrefs = { BadgeCounterPrefs() },
+    private val getInAppNotificationPrefs: () -> InAppNotificationPrefs = { InAppNotificationPrefs() },
+    private val computeUnreadBadgeCount: () -> Int = { 0 },
 ) {
     fun handleIncomingMessage(msg: TdApi.Message) {
         if (msg.schedulingState != null) return
@@ -91,12 +98,12 @@ class IncomingMessageFlow(
         }
         if (!isChatMuted(msg.chatId)) {
             val chatTitle = targetChat?.title ?: "Telegram"
+            val chatType = targetChat?.chatType
             postMessageNotification(
                 msg = msg,
                 model = model,
                 chatTitle = chatTitle,
-                isSoundMuted = isChatSoundMuted(msg.chatId),
-                customSoundUri = getChatSoundUri(msg.chatId),
+                chatType = chatType,
                 showPreview = shouldShowChatPreview(msg.chatId),
             )
         }
@@ -135,6 +142,7 @@ class IncomingMessageFlow(
                         msg = msg,
                         model = model,
                         chatTitle = obj.title.ifBlank { "Telegram" },
+                        chatType = chatType,
                         showPreview = isNotificationSettingsShowPreview(settings, chatType),
                     )
                 }
@@ -143,6 +151,7 @@ class IncomingMessageFlow(
                     msg = msg,
                     model = model,
                     chatTitle = obj.title.ifBlank { "Telegram" },
+                    chatType = chatType,
                     showPreview = isNotificationSettingsShowPreview(null, chatType),
                 )
             }
@@ -152,6 +161,7 @@ class IncomingMessageFlow(
                     msg = msg,
                     model = model,
                     chatTitle = "Telegram",
+                    chatType = null,
                     showPreview = shouldShowChatPreview(msg.chatId),
                 )
             }
@@ -163,35 +173,49 @@ class IncomingMessageFlow(
      * the open-chat gate at post time: the GetChat callback above is
      * async, and the chat may have opened mid-round-trip.
      */
+    private fun resolveSenderKey(msg: TdApi.Message): String =
+        when (val sender = msg.senderId) {
+            is TdApi.MessageSenderUser -> "user:${sender.userId}"
+            is TdApi.MessageSenderChat -> "chat:${sender.chatId}"
+            else -> "chat:${msg.chatId}"
+        }
+
     private fun postMessageNotification(
         msg: TdApi.Message,
         model: MessageModel,
         chatTitle: String,
-        isSoundMuted: Boolean = false,
-        customSoundUri: String? = null,
+        chatType: ChatType? = null,
         showPreview: Boolean = true,
     ) {
         if (msg.chatId == openChatId()) return
-        val senderKey =
-            when (val sender = msg.senderId) {
-                is TdApi.MessageSenderUser -> "user:${sender.userId}"
-                is TdApi.MessageSenderChat -> "chat:${sender.chatId}"
-                else -> "chat:${msg.chatId}"
-            }
         val timestampMs = if (msg.date > 0) msg.date.toLong() * 1000L else System.currentTimeMillis()
+        val inAppPrefs = if (isAppInForeground()) getInAppNotificationPrefs() else null
+        val effectiveSoundMuted =
+            resolveEffectiveSoundMuted(msg.chatId, chatType) || inAppPrefs?.soundsEnabled == false
+        val effectiveSoundUri =
+            if (effectiveSoundMuted) null else resolveEffectiveSoundUri(msg.chatId, chatType)
+        val effectiveVibrate =
+            resolveEffectiveVibrateEnabled(msg.chatId, chatType) && inAppPrefs?.vibrateEnabled != false
+        val effectiveShowPreview = showPreview && inAppPrefs?.previewEnabled != false
+        val badgePrefs = getBadgeCounterPrefs()
+        val effectiveBadgeCount = if (badgePrefs.showBadge) computeUnreadBadgeCount() else 0
+
         NotificationHelper.showIncomingMessageNotification(
             context = context,
             notification =
                 com.teleflip.app.notifications.IncomingMessageNotification(
                     chatId = msg.chatId,
                     chatTitle = chatTitle,
-                    senderKey = senderKey,
+                    senderKey = resolveSenderKey(msg),
                     senderName = model.senderName,
                     messageText = model.text,
                     timestampMs = timestampMs,
-                    isSoundMuted = isSoundMuted,
-                    customSoundUri = customSoundUri,
-                    showPreview = showPreview,
+                    isSoundMuted = effectiveSoundMuted,
+                    customSoundUri = effectiveSoundUri,
+                    showPreview = effectiveShowPreview,
+                    vibrateEnabled = effectiveVibrate,
+                    showBadge = badgePrefs.showBadge,
+                    badgeCount = effectiveBadgeCount,
                 ),
         )
     }

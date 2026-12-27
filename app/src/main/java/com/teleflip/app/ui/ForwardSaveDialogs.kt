@@ -10,10 +10,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSelectPolicy
+import com.teleflip.app.model.UiText
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.storage.DownloadDirectory
 import com.teleflip.app.storage.MediaSaveTarget
 import com.teleflip.app.storage.MediaStoreSaver
@@ -121,7 +124,7 @@ class ForwardSaveDialogs(
         }
 
         options.add(
-            MenuOption(options.size + 1, "Send Message") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_forward_save_dialogs_send_message)) {
                 fanOutSingleForward(msg, targetChats, sendCopy, removeCaption)
             },
         )
@@ -266,7 +269,7 @@ class ForwardSaveDialogs(
                     },
                     onFailure = { err ->
                         failed.incrementAndGet()
-                        lastSingleError = err.message
+                        lastSingleError = UserErrorFormatter.formatCallbackError(err, "Could not forward messages")
                     },
                 )
                 if (remaining.decrementAndGet() == 0) {
@@ -507,7 +510,7 @@ class ForwardSaveDialogs(
                 MediaType.VIDEO -> Environment.DIRECTORY_MOVIES
                 else -> Environment.DIRECTORY_DOWNLOADS
             }
-        return File(Environment.getExternalStoragePublicDirectory(targetDirType), "TeleFlip")
+        return File(com.teleflip.app.storage.LegacyPublicStorage.publicDirectory(targetDirType), "TeleFlip")
     }
 
     // MAN-02 split: the text-note half of saveMessageToDevice.

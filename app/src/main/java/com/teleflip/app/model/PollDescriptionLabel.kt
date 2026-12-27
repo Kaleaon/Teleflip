@@ -28,5 +28,5 @@ object PollDescriptionLabel {
     fun normalize(text: String?): String = text?.trim().orEmpty()
 
     /** Bubble line under the question, or null. */
-    fun line(description: String): String? = normalize(description).ifEmpty { null }
+    fun line(description: String): UiText? = normalize(description).ifEmpty { null }?.let { UiText.of(it) }
 }

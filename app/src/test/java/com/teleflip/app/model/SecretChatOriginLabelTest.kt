@@ -9,17 +9,17 @@ class SecretChatOriginLabelTest {
     fun outboundAndInboundShowSuffixAndSpokenHint() {
         assertEquals(SecretChatOriginLabel.STARTED_BY_YOU, SecretChatOriginLabel.originOf(true))
         assertEquals(SecretChatOriginLabel.STARTED_BY_THEM, SecretChatOriginLabel.originOf(false))
-        assertEquals(" \u00b7 secret chat started by you", SecretChatOriginLabel.metaSuffix(1))
-        assertEquals(" \u00b7 secret chat started by them", SecretChatOriginLabel.metaSuffix(2))
-        assertEquals("secret chat started by you", SecretChatOriginLabel.contentDescription(1))
-        assertEquals("secret chat started by them", SecretChatOriginLabel.contentDescription(2))
+        assertEquals(" \u00b7 secret chat started by you", SecretChatOriginLabel.metaSuffix(1).resolveForTest())
+        assertEquals(" \u00b7 secret chat started by them", SecretChatOriginLabel.metaSuffix(2).resolveForTest())
+        assertEquals("secret chat started by you", SecretChatOriginLabel.contentDescription(1).resolveForTest())
+        assertEquals("secret chat started by them", SecretChatOriginLabel.contentDescription(2).resolveForTest())
     }
 
     @Test
     fun unknownRendersNothing() {
-        assertNull(SecretChatOriginLabel.metaSuffix(0))
-        assertNull(SecretChatOriginLabel.contentDescription(0))
-        assertNull(SecretChatOriginLabel.metaSuffix(99))
-        assertNull(SecretChatOriginLabel.contentDescription(99))
+        assertNull(SecretChatOriginLabel.metaSuffix(0).resolveForTest())
+        assertNull(SecretChatOriginLabel.contentDescription(0).resolveForTest())
+        assertNull(SecretChatOriginLabel.metaSuffix(99).resolveForTest())
+        assertNull(SecretChatOriginLabel.contentDescription(99).resolveForTest())
     }
 }

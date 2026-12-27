@@ -7,19 +7,19 @@ import org.junit.Test
 class BusinessLocationLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(BusinessLocationLabel.metaSuffix(false))
-        assertNull(BusinessLocationLabel.contentDescription(false))
+        assertNull(BusinessLocationLabel.metaSuffix(false).resolveForTest())
+        assertNull(BusinessLocationLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · business location",
-            BusinessLocationLabel.metaSuffix(true),
+            BusinessLocationLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "business location",
-            BusinessLocationLabel.contentDescription(true),
+            BusinessLocationLabel.contentDescription(true).resolveForTest(),
         )
     }
 
@@ -43,13 +43,13 @@ class BusinessLocationLabelTest {
 
     @Test
     fun detailRendersSuffixAndSpokenForm() {
-        assertNull(BusinessLocationLabel.detailMetaSuffix(0))
-        assertNull(BusinessLocationLabel.detailContentDescription(0))
-        assertEquals(" \u00b7 business address published", BusinessLocationLabel.detailMetaSuffix(1))
-        assertEquals(" \u00b7 business map pin published", BusinessLocationLabel.detailMetaSuffix(2))
-        assertEquals(" \u00b7 business address and map pin published", BusinessLocationLabel.detailMetaSuffix(3))
-        assertEquals("business address published", BusinessLocationLabel.detailContentDescription(1))
-        assertEquals("business map pin published", BusinessLocationLabel.detailContentDescription(2))
-        assertEquals("business address and map pin published", BusinessLocationLabel.detailContentDescription(3))
+        assertNull(BusinessLocationLabel.detailMetaSuffix(0).resolveForTest())
+        assertNull(BusinessLocationLabel.detailContentDescription(0).resolveForTest())
+        assertEquals(" \u00b7 business address published", BusinessLocationLabel.detailMetaSuffix(1).resolveForTest())
+        assertEquals(" \u00b7 business map pin published", BusinessLocationLabel.detailMetaSuffix(2).resolveForTest())
+        assertEquals(" \u00b7 business address and map pin published", BusinessLocationLabel.detailMetaSuffix(3).resolveForTest())
+        assertEquals("business address published", BusinessLocationLabel.detailContentDescription(1).resolveForTest())
+        assertEquals("business map pin published", BusinessLocationLabel.detailContentDescription(2).resolveForTest())
+        assertEquals("business address and map pin published", BusinessLocationLabel.detailContentDescription(3).resolveForTest())
     }
 }

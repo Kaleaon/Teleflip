@@ -15,13 +15,13 @@ class ActiveStoryLabelTest {
             ActiveStoryLabel.LIVE,
             ActiveStoryLabel.stateOf(isUnread = true, isRead = false, isLive = true),
         )
-        assertEquals(" \u00b7 active story", ActiveStoryLabel.metaSuffix(ActiveStoryLabel.UNREAD))
-        assertEquals(" \u00b7 live story", ActiveStoryLabel.metaSuffix(ActiveStoryLabel.LIVE))
+        assertEquals(" \u00b7 active story", ActiveStoryLabel.metaSuffix(ActiveStoryLabel.UNREAD).resolveForTest())
+        assertEquals(" \u00b7 live story", ActiveStoryLabel.metaSuffix(ActiveStoryLabel.LIVE).resolveForTest())
         assertEquals(
             "unread active story",
-            ActiveStoryLabel.contentDescription(ActiveStoryLabel.UNREAD),
+            ActiveStoryLabel.contentDescription(ActiveStoryLabel.UNREAD).resolveForTest(),
         )
-        assertEquals("live story", ActiveStoryLabel.contentDescription(ActiveStoryLabel.LIVE))
+        assertEquals("live story", ActiveStoryLabel.contentDescription(ActiveStoryLabel.LIVE).resolveForTest())
     }
 
     @Test
@@ -42,9 +42,9 @@ class ActiveStoryLabelTest {
             ActiveStoryLabel.READ,
             ActiveStoryLabel.stateOf(isUnread = false, isRead = true, isLive = false),
         )
-        assertNull(ActiveStoryLabel.metaSuffix(ActiveStoryLabel.NONE))
-        assertNull(ActiveStoryLabel.metaSuffix(ActiveStoryLabel.READ))
-        assertNull(ActiveStoryLabel.contentDescription(ActiveStoryLabel.NONE))
-        assertNull(ActiveStoryLabel.contentDescription(99))
+        assertNull(ActiveStoryLabel.metaSuffix(ActiveStoryLabel.NONE).resolveForTest())
+        assertNull(ActiveStoryLabel.metaSuffix(ActiveStoryLabel.READ).resolveForTest())
+        assertNull(ActiveStoryLabel.contentDescription(ActiveStoryLabel.NONE).resolveForTest())
+        assertNull(ActiveStoryLabel.contentDescription(99).resolveForTest())
     }
 }

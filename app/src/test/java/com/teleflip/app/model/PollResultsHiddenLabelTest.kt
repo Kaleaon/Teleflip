@@ -7,19 +7,19 @@ import org.junit.Test
 class PollResultsHiddenLabelTest {
     @Test
     fun visibleResultsRenderNothing() {
-        assertNull(PollResultsHiddenLabel.badgeSuffix(false))
-        assertNull(PollResultsHiddenLabel.contentDescription(false))
+        assertNull(PollResultsHiddenLabel.badgeSuffix(false).resolveForTest())
+        assertNull(PollResultsHiddenLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun hiddenResultsAreNamed() {
         assertEquals(
             " · Results hidden",
-            PollResultsHiddenLabel.badgeSuffix(true),
+            PollResultsHiddenLabel.badgeSuffix(true).resolveForTest(),
         )
         assertEquals(
             "results are hidden until you vote",
-            PollResultsHiddenLabel.contentDescription(true),
+            PollResultsHiddenLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

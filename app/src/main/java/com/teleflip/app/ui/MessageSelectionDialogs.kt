@@ -4,10 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSelectPolicy
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.UiText
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 
@@ -95,16 +98,16 @@ class MessageSelectionDialogs(
     ) {
         val options =
             listOf(
-                MenuOption(1, "Forward selected") {
+                MenuOption(1, UiText.resource(R.string.menu_message_selection_dialogs_forward_selected)) {
                     forwardSelected(chat, selectedMessages, pickerDialog)
                 },
-                MenuOption(2, "Copy Text") {
+                MenuOption(2, UiText.resource(R.string.menu_message_selection_dialogs_copy_text)) {
                     copySelected(selectedMessages, pickerDialog)
                 },
-                MenuOption(3, "Save to Saved Messages") {
+                MenuOption(3, UiText.resource(R.string.menu_message_selection_dialogs_save_to_saved_messages)) {
                     saveSelectedToSavedMessages(chat, selectedMessages, pickerDialog)
                 },
-                MenuOption(4, "Delete selected", isDestructive = true) {
+                MenuOption(4, UiText.resource(R.string.menu_message_selection_dialogs_delete_selected), isDestructive = true) {
                     showDeleteSelectedMenu(chat, selectedMessages, pickerDialog)
                 },
             )
@@ -156,7 +159,7 @@ class MessageSelectionDialogs(
         manager.openSavedMessages { savedChat, error ->
             if (savedChat == null) {
                 runOnActiveUi {
-                    notify(error ?: "Could not open Saved Messages", true)
+                    notify(UserErrorFormatter.formatCallbackError(error, "Could not open Saved Messages"), true)
                 }
             } else {
                 apiProvider().forward(chat.id, savedChat.id, sortedIds) { result ->
@@ -167,7 +170,7 @@ class MessageSelectionDialogs(
                                 notify("Saved $count messages to Saved Messages", false)
                             },
                             onFailure = { err ->
-                                notify(err.message ?: "Could not save messages", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Could not save messages"), true)
                             },
                         )
                     }
@@ -185,27 +188,31 @@ class MessageSelectionDialogs(
         menu(
             "Delete selected",
             listOf(
-                MenuOption(1, "For me") {
+                MenuOption(1, UiText.resource(R.string.menu_message_selection_dialogs_for_me)) {
                     confirm("Delete ${ids.size} messages?", "Only from your history") {
                         pickerDialog.dismiss()
                         manager.deleteSelectedMessages(chat.id, ids, false) { result ->
                             runOnActiveUi {
                                 result.fold(
                                     onSuccess = { notify("Messages deleted", false) },
-                                    onFailure = { err -> notify(err.message ?: "Could not delete messages", true) },
+                                    onFailure = { err ->
+                                        notify(UserErrorFormatter.formatCallbackError(err, "Could not delete messages"), true)
+                                    },
                                 )
                             }
                         }
                     }
                 },
-                MenuOption(2, "For everyone") {
+                MenuOption(2, UiText.resource(R.string.menu_message_selection_dialogs_for_everyone)) {
                     confirm("Delete ${ids.size} messages?", "For everyone in the chat, if permitted") {
                         pickerDialog.dismiss()
                         manager.deleteSelectedMessages(chat.id, ids, true) { result ->
                             runOnActiveUi {
                                 result.fold(
                                     onSuccess = { notify("Messages deleted", false) },
-                                    onFailure = { err -> notify(err.message ?: "Could not delete messages", true) },
+                                    onFailure = { err ->
+                                        notify(UserErrorFormatter.formatCallbackError(err, "Could not delete messages"), true)
+                                    },
                                 )
                             }
                         }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -33,10 +34,10 @@ object ForumTopicCreationLabel {
         creationDateSeconds: Int,
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.US,
-    ): String? {
+    ): UiText? {
         if (creationDateSeconds <= 0) return null
         val date = Instant.ofEpochSecond(creationDateSeconds.toLong()).atZone(zone).toLocalDate()
         val formatted = date.format(DateTimeFormatter.ofPattern(formatterPattern, locale))
-        return "(created $formatted)"
+        return UiText.resource(R.string.label_forum_topic_creation_created, formatted)
     }
 }

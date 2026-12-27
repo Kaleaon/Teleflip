@@ -1,18 +1,16 @@
 package com.teleflip.app.ui
 
 import android.content.Context
-import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.model.UiText
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.security.PasscodeManager
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,37 +46,24 @@ interface PasscodeLockHost {
     fun swapScreenBinding(binding: PasscodeLockBinding)
 }
 
-class PasscodeResetConfirmDialog(
-    context: Context,
-    private val onConfirm: () -> Unit,
-) : BaseDialog(context) {
-    override fun onStart() {
-        super.onStart()
-        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.dialog_passcode_reset_confirm)
-        findViewById<ScrollView>(R.id.scroll_passcode_reset_confirm)?.let {
-            registerDpadScroll(it, requestInitialFocus = true)
-        }
-        setupSoftkeys(
-            left = "Log Out & Reset",
-            center = "",
-            right = "Cancel",
-            onLeft = {
-                dismiss()
-                onConfirm()
-            },
-            onRight = { dismiss() },
-        )
-    }
-
-    override fun onBackPressed() {
-        dismiss()
-    }
-}
+internal fun buildPasscodeResetSpec(): DeletionPromptSpec =
+    DeletionPromptSpec(
+        title = "Forgot Passcode?",
+        message =
+            "To reset your passcode, you will need to log out and sign in again. " +
+                "All local passcode settings will be cleared.",
+        confirmLabel = "Log Out & Reset",
+        cancelLabel = "Cancel",
+        scopes =
+            listOf(
+                DeletionScopeOption(
+                    label = "Log out and reset passcode",
+                    description = "",
+                    revoke = false,
+                ),
+            ),
+        defaultScopeIndex = 0,
+    )
 
 class PasscodeLockDialogs(
     private val activity: AppCompatActivity,
@@ -199,8 +184,9 @@ class PasscodeLockDialogs(
 
     private fun showForgotPasscodeDialog() {
         var confirmed = false
-        PasscodeResetConfirmDialog(
+        DestructiveActionDialog(
             context = activity,
+            spec = buildPasscodeResetSpec(),
             onConfirm = {
                 confirmed = true
                 host.onPasscodeReset()
@@ -319,8 +305,10 @@ class PasscodeLockDialogs(
                     } else {
                         updatePasscodeDotsDisplay()
                         val errorMsg = "Incorrect PIN. Try again."
+                        if (tvPasscodeError?.text?.toString() == errorMsg) {
+                            tvPasscodeError?.text = ""
+                        }
                         tvPasscodeError?.text = errorMsg
-                        tvPasscodeError?.announceForAccessibility(errorMsg)
                     }
                 } finally {
                     isUnlockInFlight = false
@@ -355,7 +343,7 @@ class PasscodeLockDialogs(
         val options = mutableListOf<MenuOption>()
         if (!isEnabled) {
             options.add(
-                MenuOption(1, "🔒 Enable 4-Digit Passcode") {
+                MenuOption(1, UiText.resource(R.string.menu_passcode_lock_dialogs_enable_4_digit_passcode)) {
                     promptNewPasscode { pin ->
                         launchSetPasscode(pin, "Passcode lock enabled", onChanged)
                     }
@@ -363,7 +351,7 @@ class PasscodeLockDialogs(
             )
         } else {
             options.add(
-                MenuOption(1, "🔑 Change Passcode") {
+                MenuOption(1, UiText.resource(R.string.menu_passcode_lock_dialogs_change_passcode)) {
                     promptVerifyCurrentPasscode {
                         promptNewPasscode { pin ->
                             launchSetPasscode(pin, "Passcode updated successfully", onChanged)
@@ -373,14 +361,14 @@ class PasscodeLockDialogs(
             )
             val timeoutLabel = PasscodeManager.getAutoLockLabel(activity)
             options.add(
-                MenuOption(2, "⏱️ Auto-Lock: $timeoutLabel") {
+                MenuOption(2, UiText.resource(R.string.menu_passcode_lock_dialogs_auto_lock, timeoutLabel)) {
                     showAutoLockTimeoutDialog {
                         onChanged()
                     }
                 },
             )
             options.add(
-                MenuOption(3, "🔓 Turn Off Passcode Lock") {
+                MenuOption(3, UiText.resource(R.string.menu_passcode_lock_dialogs_turn_off_passcode_lock)) {
                     promptVerifyCurrentPasscode {
                         PasscodeManager.disablePasscode(activity)
                         notify("Passcode lock disabled", false)
@@ -395,17 +383,17 @@ class PasscodeLockDialogs(
     private fun showAutoLockTimeoutDialog(onChanged: () -> Unit) {
         val options =
             listOf(
-                MenuOption(1, "Immediately") {
+                MenuOption(1, UiText.resource(R.string.menu_passcode_lock_dialogs_immediately)) {
                     PasscodeManager.setAutoLockTimeoutSeconds(activity, PasscodeManager.TIMEOUT_IMMEDIATE)
                     notify("Auto-lock set to Immediately", false)
                     onChanged()
                 },
-                MenuOption(2, "After 1 Minute") {
+                MenuOption(2, UiText.resource(R.string.menu_passcode_lock_dialogs_after_1_minute)) {
                     PasscodeManager.setAutoLockTimeoutSeconds(activity, PasscodeManager.TIMEOUT_1_MIN)
                     notify("Auto-lock set to 1 minute", false)
                     onChanged()
                 },
-                MenuOption(3, "After 5 Minutes") {
+                MenuOption(3, UiText.resource(R.string.menu_passcode_lock_dialogs_after_5_minutes)) {
                     PasscodeManager.setAutoLockTimeoutSeconds(activity, PasscodeManager.TIMEOUT_5_MIN)
                     notify("Auto-lock set to 5 minutes", false)
                     onChanged()

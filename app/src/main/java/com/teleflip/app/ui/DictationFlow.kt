@@ -9,6 +9,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.HttpUrlConnectionTransport
 import com.teleflip.app.mcp.McpClient
@@ -22,6 +24,7 @@ import com.teleflip.app.media.GoogleStt
 import com.teleflip.app.media.PcmRecorder
 import com.teleflip.app.media.VoiceRecorder
 import com.teleflip.app.media.VoiceRecorderError
+import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.DictationEnginePolicy
 import com.teleflip.app.storage.McpStorage
@@ -29,6 +32,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,6 +92,9 @@ class DictationFlow(
     private var dictationJob: Job? = null
     private var dictationConfig: McpConfig? = null
     private var dictationEngine: DictationEnginePolicy.Engine? = null
+    private var dictationSessionToken: Long = 0L
+    private var isStartingDictation = false
+    private var isStoppingDictation = false
     private var pcmRecorder: PcmRecorder? = null
     private val sttLock = Any()
     private var deviceStt: DeviceStt? = null
@@ -97,13 +104,18 @@ class DictationFlow(
 
     internal var idleReleaseDelayMs: Long = DEFAULT_IDLE_RELEASE_MS
     internal var releaseDispatcher: CoroutineDispatcher = Dispatchers.IO
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     internal var deviceSttFactory: (File) -> DeviceStt = ::DeviceStt
+    internal var pcmRecorderFactory: () -> PcmRecorder = { PcmRecorder(activity) }
 
-    /** True while a dictation recording is live (key routing check). */
-    fun isDictating(): Boolean = dictationEngine != null
+    /** True while a dictation recording is live or transitioning (key routing check). */
+    fun isDictating(): Boolean = dictationEngine != null || isStartingDictation || isStoppingDictation
 
     /** Drop any in-flight dictation job and engine/config state. */
     fun cancelDictation() {
+        dictationSessionToken++
+        isStartingDictation = false
+        isStoppingDictation = false
         dictationJob?.cancel()
         dictationJob = null
         dictationConfig = null
@@ -112,10 +124,11 @@ class DictationFlow(
         googleStt?.cancel()
     }
 
-    /** Cancel the on-device PCM recorder; true if it was recording. */
+    /** Cancel the on-device PCM recorder; true if it was recording or starting. */
     fun cancelPcmIfRecording(): Boolean {
-        if (pcmRecorder?.isRecording() != true) return false
-        pcmRecorder?.cancelRecording()
+        val recorder = pcmRecorder ?: return false
+        if (!recorder.isRecording() && !recorder.isStarting()) return false
+        recorder.cancelRecording()
         return true
     }
 
@@ -168,6 +181,7 @@ class DictationFlow(
 
     fun startDictationFlow(chat: ChatModel) {
         cancelIdleReleaseTimer()
+        if (isStartingDictation || isStoppingDictation || dictationEngine != null) return
         if (dictationJob?.isActive == true) {
             notify("Already transcribing…", false)
             return
@@ -221,32 +235,66 @@ class DictationFlow(
             return
         }
 
+        isStartingDictation = true
+        val token = ++dictationSessionToken
+
         views.layoutVoiceRecording()?.visibility = View.VISIBLE
         views.layoutVoiceRecording()?.requestFocus()
         views.layoutCompose()?.visibility = View.GONE
-        views.tvRecordTimer()?.text = "00:00"
-        views.tvRecordStatus()?.text = "Recording… (Press OK to Transcribe)"
+        views.tvRecordTimer()?.setText(R.string.ui_dictationflow_v_00_00)
+        views.tvRecordStatus()?.setText(R.string.ui_recording_starting)
+        softkeyManager().update(
+            left = "Cancel",
+            center = "",
+            right = "Discard",
+            onLeft = { cancelDictationUI(chat) },
+            onCenter = null,
+            onRight = { cancelDictationUI(chat) },
+        )
 
         val onTick: (Int) -> Unit = { elapsedSec ->
-            val min = elapsedSec / 60
-            val sec = elapsedSec % 60
-            views.tvRecordTimer()?.text = String.format("%02d:%02d", min, sec)
+            if (token == dictationSessionToken && dictationEngine == engine) {
+                val min = elapsedSec / 60
+                val sec = elapsedSec % 60
+                views.tvRecordTimer()?.text = String.format("%02d:%02d", min, sec)
+            }
         }
         var errorHandled = false
-        val started =
-            if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
-                val recorder = pcmRecorder ?: PcmRecorder(activity).also { pcmRecorder = it }
-                recorder.startRecording(onTick)
-            } else {
-                voiceRecorder().startRecording(
-                    onTick = onTick,
-                    onError = { error, _ ->
+        if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
+            val recorder = pcmRecorder ?: pcmRecorderFactory().also { pcmRecorder = it }
+            recorder.startRecording(
+                onTick = onTick,
+                onStarted = { started ->
+                    handleDictationStartResult(token, chat, engine, config, started, errorHandled = false)
+                },
+            )
+        } else {
+            voiceRecorder().startRecording(
+                onTick = onTick,
+                onError = { error, _ ->
+                    if (token == dictationSessionToken) {
                         errorHandled = true
+                        isStartingDictation = false
                         host.handleVoiceRecordingError(chat, error)
-                    },
-                )
-            }
+                    }
+                },
+                onStarted = { started ->
+                    handleDictationStartResult(token, chat, engine, config, started, errorHandled)
+                },
+            )
+        }
+    }
 
+    private fun handleDictationStartResult(
+        token: Long,
+        chat: ChatModel,
+        engine: DictationEnginePolicy.Engine,
+        config: McpConfig,
+        started: Boolean,
+        errorHandled: Boolean,
+    ) {
+        if (token != dictationSessionToken || !isStartingDictation) return
+        isStartingDictation = false
         if (!started) {
             if (!errorHandled) {
                 host.handleVoiceRecordingError(chat, VoiceRecorderError.UNKNOWN)
@@ -255,9 +303,8 @@ class DictationFlow(
         }
         dictationEngine = engine
         dictationConfig = if (engine == DictationEnginePolicy.Engine.MCP_SERVER) config else null
-
-        views.layoutVoiceRecording()?.announceForAccessibility("Recording for dictation started")
-
+        views.tvRecordStatus()?.setText(R.string.ui_dictationflow_recording_press_ok_to_transcribe)
+        AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Recording for dictation started")
         updateDictationSoftkeys(chat)
     }
 
@@ -273,38 +320,66 @@ class DictationFlow(
     }
 
     fun stopAndTranscribe(chat: ChatModel) {
+        if (isStartingDictation || isStoppingDictation) return
         cancelIdleReleaseTimer()
         val engine = dictationEngine ?: return
         if (engine == DictationEnginePolicy.Engine.GOOGLE_BUILTIN) {
             // The recognizer delivers its result asynchronously; the
             // recording screen stays up until finishGoogleDictation.
-            views.tvRecordStatus()?.text = "Transcribing…"
+            views.tvRecordStatus()?.setText(R.string.ui_dictationflow_transcribing)
             googleStt?.stop()
             return
         }
         val config = dictationConfig
         dictationEngine = null
         dictationConfig = null
-        val recording =
-            if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
-                pcmRecorder?.stopRecording()
-            } else {
-                voiceRecorder().stopRecording()
-            }
+        isStoppingDictation = true
+        val token = dictationSessionToken
         views.layoutVoiceRecording()?.visibility = View.GONE
         views.layoutCompose()?.visibility = View.VISIBLE
         host.restoreConversationSoftkeys(chat)
-        if (recording == null || !recording.file.exists()) {
-            notify("Recording was too short or empty", true)
-            return
+
+        val onStopped: (VoiceRecording?) -> Unit = { recording ->
+            if (token != dictationSessionToken) {
+                if (recording != null) {
+                    CoroutineScope(ioDispatcher).launch {
+                        runCatching { recording.file.delete() }
+                    }
+                }
+            } else {
+                isStoppingDictation = false
+                if (recording == null) {
+                    notify("Recording was too short or empty", true)
+                } else {
+                    launchTranscription(engine, config, recording)
+                }
+            }
         }
+
+        if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
+            val recorder = pcmRecorder
+            if (recorder != null) {
+                recorder.stopRecording(onStopped)
+            } else {
+                onStopped(null)
+            }
+        } else {
+            voiceRecorder().stopRecording(onStopped)
+        }
+    }
+
+    private fun launchTranscription(
+        engine: DictationEnginePolicy.Engine,
+        config: McpConfig?,
+        recording: VoiceRecording,
+    ) {
         notify("Transcribing…", false)
         dictationJob?.cancel()
         dictationJob =
             activity.lifecycleScope.launch {
                 try {
                     val outcome =
-                        withContext(Dispatchers.IO) {
+                        withContext(ioDispatcher) {
                             if (engine == DictationEnginePolicy.Engine.ON_DEVICE) {
                                 val modelDir =
                                     File(
@@ -322,6 +397,9 @@ class DictationFlow(
                         }
                     insertDictationOutcome(outcome)
                 } finally {
+                    withContext(NonCancellable + ioDispatcher) {
+                        runCatching { recording.file.delete() }
+                    }
                     if (engine == DictationEnginePolicy.Engine.ON_DEVICE && hasDeviceStt()) {
                         scheduleIdleRelease()
                     }
@@ -349,7 +427,7 @@ class DictationFlow(
                 val plan = McpVoiceInputHelper.planInsert(existing, start, end, transcript)
                 engine.insertText(plan.text)
                 composeInput?.setSelection(plan.cursorOffset.coerceIn(0, composeInput?.text?.length ?: plan.cursorOffset))
-                composeInput?.announceForAccessibility(transcript)
+                AccessibilityAnnouncer.announce(composeInput, transcript)
                 notify("Dictation inserted", false)
             }
             is TranscribeOutcome.Failure -> {
@@ -367,13 +445,13 @@ class DictationFlow(
     private fun startGoogleDictation(chat: ChatModel) {
         views.layoutCompose()?.visibility = View.GONE
         views.layoutVoiceRecording()?.visibility = View.VISIBLE
-        views.tvRecordTimer()?.text = "00:00"
-        views.tvRecordStatus()?.text = "Listening… (Press OK when done)"
+        views.tvRecordTimer()?.setText(R.string.ui_dictationflow_v_00_00)
+        views.tvRecordStatus()?.setText(R.string.ui_dictationflow_listening_press_ok_when_done)
         val recognizer = googleStt ?: GoogleStt(activity).also { googleStt = it }
         val started =
             recognizer.start(
                 onPartial = { partial ->
-                    views.tvRecordStatus()?.text = "Listening… $partial"
+                    views.tvRecordStatus()?.let { it.text = it.context.getString(R.string.ui_dictationflow_listening, partial) }
                 },
                 onResult = { transcript ->
                     finishGoogleDictation(transcript, null)
@@ -396,7 +474,7 @@ class DictationFlow(
         dictationEngine = DictationEnginePolicy.Engine.GOOGLE_BUILTIN
         dictationConfig = null
         dictationChat = chat
-        views.layoutVoiceRecording()?.announceForAccessibility("Listening for dictation started")
+        AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Listening for dictation started")
         softkeyManager().update(
             left = "Cancel",
             center = "Stop & Transcribe",

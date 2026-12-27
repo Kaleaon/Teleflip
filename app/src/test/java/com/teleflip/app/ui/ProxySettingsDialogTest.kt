@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.ProxyType
 import com.teleflip.app.telegram.TelegramManager
@@ -25,7 +26,11 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(AndroidJUnit4::class)
 @Suppress("LargeClass")
@@ -56,7 +61,7 @@ class ProxySettingsDialogTest {
             "KEYCODE_2 ACTION_UP should be consumed when EditText is focused",
             dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)),
         )
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
     }
 
     @Test
@@ -98,7 +103,7 @@ class ProxySettingsDialogTest {
         val handled = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
 
         assertTrue("KEYCODE_BACK should be handled by dispatchKeyEvent", handled)
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
         assertFalse("Dialog should be dismissed after back key", dialog.isShowing)
     }
 
@@ -119,7 +124,7 @@ class ProxySettingsDialogTest {
 
         assertTrue("Soft Right key should be handled in dispatchKeyEvent", handled)
         assertFalse("Dialog should be dismissed after Soft Right key", dialog.isShowing)
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
     }
 
     @Test
@@ -143,23 +148,23 @@ class ProxySettingsDialogTest {
 
         etServer.requestFocus()
         assertEquals(View.VISIBLE, livServer.modeView.visibility)
-        assertEquals("[#] Abc", livServer.modeView.text.toString())
+        assertEquals("[#] abc", livServer.modeView.text.toString())
         assertEquals(View.GONE, livPort.modeView.visibility)
         assertEquals(View.GONE, livUsername.modeView.visibility)
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
 
-        // Pressing '#' updates only the focused field's badge
+        // Pressing '#' updates only the focused field's badge (LOWER -> UPPER)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
-        assertEquals("[#] abc", livServer.modeView.text.toString())
+        assertEquals("[#] ABC", livServer.modeView.text.toString())
         assertEquals(View.GONE, livUsername.modeView.visibility)
 
         // Move focus to etPort (locked to NUMERIC mode, hiding all mode badges)
         etPort.requestFocus()
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
         assertEquals(View.GONE, livServer.modeView.visibility)
         assertEquals(View.GONE, livPort.modeView.visibility)
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
@@ -171,7 +176,7 @@ class ProxySettingsDialogTest {
         // Focusing a text field restores its mode badge with its preserved mode; moving to a button hides it
         etServer.requestFocus()
         assertEquals(View.VISIBLE, livServer.modeView.visibility)
-        assertEquals("[#] abc", livServer.modeView.text.toString())
+        assertEquals("[#] ABC", livServer.modeView.text.toString())
         btnSave.requestFocus()
         assertEquals(View.GONE, livServer.modeView.visibility)
     }
@@ -204,9 +209,9 @@ class ProxySettingsDialogTest {
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
-        dialog.onBackPressed()
+        dialog.onBackPressedDispatcher.onBackPressed()
 
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
         assertFalse("Dialog should be dismissed after onBackPressed", dialog.isShowing)
     }
 
@@ -257,7 +262,7 @@ class ProxySettingsDialogTest {
 
         assertEquals("Clear", tvLeft.text.toString())
         assertEquals("Save", tvCenter.text.toString())
-        assertEquals("Close", tvRight.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
     }
 
     @Test
@@ -274,7 +279,7 @@ class ProxySettingsDialogTest {
 
         assertEquals("", tvLeft.text.toString())
         assertEquals("Select", tvCenter.text.toString())
-        assertEquals("Close", tvRight.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
     }
 
     @Test
@@ -299,13 +304,13 @@ class ProxySettingsDialogTest {
             assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
             assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)))
 
-            // Multi-tap has pending "A"
-            assertEquals("A", etServer.text.toString())
+            // Multi-tap has pending "a"
+            assertEquals("a", etServer.text.toString())
 
             dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, dpadKey))
 
             // Character must be committed
-            assertEquals("D-pad key $dpadKey should commit character", "A", etServer.text.toString())
+            assertEquals("D-pad key $dpadKey should commit character", "a", etServer.text.toString())
         }
     }
 
@@ -573,6 +578,55 @@ class ProxySettingsDialogTest {
         dialog.dismiss()
     }
 
+    private fun confirmLatestDestructivePrompt() {
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val confirmDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Expected destructive PromptDialog before deleting proxy", confirmDialog)
+        assertTrue(
+            "Destructive proxy prompt must focus Cancel first",
+            confirmDialog!!.findViewById<Button>(R.id.btn_prompt_negative).hasFocus(),
+        )
+        confirmDialog.findViewById<Button>(R.id.btn_prompt_positive).performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+    }
+
+    @Test
+    fun testDeleteProxyShowsDestructiveConfirmationAndCancelPreservesProxyAndFocus() {
+        val state =
+            wireStatefulProxies(
+                listOf(
+                    ProxyItem(id = 1, server = "10.0.0.5", port = 1080, type = ProxyType.SOCKS5, isEnabled = false),
+                ),
+            )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val (_, btnDel) = savedProxyRowButtons(dialog, 0)
+        btnDel.requestFocus()
+        btnDel.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val confirmDialog = ShadowDialog.getLatestDialog() as? PromptDialog
+        assertNotNull("Clicking Delete must open PromptDialog", confirmDialog)
+        val message = confirmDialog!!.findViewById<TextView>(R.id.tv_prompt_message).text.toString()
+        assertTrue("Prompt message must name proxy host and port", message.contains("10.0.0.5:1080"))
+        assertTrue(
+            "Initial focus must land on Cancel",
+            confirmDialog.findViewById<Button>(R.id.btn_prompt_negative).hasFocus(),
+        )
+        assertEquals(listOf(1), state.map { it.id })
+        verify(mockTelegramManager, never()).deleteProxy(anyInt(), any())
+
+        confirmDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertFalse(confirmDialog.isShowing)
+        assertEquals(listOf(1), state.map { it.id })
+        verify(mockTelegramManager, never()).deleteProxy(anyInt(), any())
+        assertTrue("Focus must return to Delete button after cancel", btnDel.isFocused)
+        dialog.dismiss()
+    }
+
     @Test
     fun testDeleteMiddleLastAndFinalProxyRestoresFocusAndCenterSoftkeyWorks() {
         val state =
@@ -590,6 +644,7 @@ class ProxySettingsDialogTest {
         val (_, middleDel) = savedProxyRowButtons(dialog, 1)
         middleDel.requestFocus()
         middleDel.performClick()
+        confirmLatestDestructivePrompt()
 
         assertEquals(listOf(1, 3), state.map { it.id })
         val (replacementToggle, lastDel) = savedProxyRowButtons(dialog, 1)
@@ -604,6 +659,7 @@ class ProxySettingsDialogTest {
         val (_, refreshedLastDel) = savedProxyRowButtons(dialog, 1)
         refreshedLastDel.requestFocus()
         refreshedLastDel.performClick()
+        confirmLatestDestructivePrompt()
 
         assertEquals(listOf(1), state.map { it.id })
         val (onlyToggle, onlyDel) = savedProxyRowButtons(dialog, 0)
@@ -613,6 +669,7 @@ class ProxySettingsDialogTest {
         // Delete final row (index 0 -> proxy 1); empty list should fall back to btn_auto_failover_toggle
         onlyDel.requestFocus()
         onlyDel.performClick()
+        confirmLatestDestructivePrompt()
 
         assertTrue(state.isEmpty())
         val btnAutoFailover = dialog.findViewById<Button>(R.id.btn_auto_failover_toggle)
@@ -663,5 +720,115 @@ class ProxySettingsDialogTest {
         overrideDialog.dismiss()
 
         prefs.edit().clear().commit()
+    }
+
+    @Test
+    fun testCredentialFieldsStartInLowercaseWhilePortStaysNumeric() {
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val etServer = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_server).editText
+        val etPort = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_port).editText
+        val etUsername = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_username).editText
+        val etPassword = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_password).editText
+        val etSecret = dialog.findViewById<LabeledInputView>(R.id.liv_proxy_secret).editText
+
+        assertEquals(InputMode.LOWER, dialog.engines[etServer.id]?.currentMode)
+        assertEquals(InputMode.LOWER, dialog.engines[etUsername.id]?.currentMode)
+        assertEquals(InputMode.LOWER, dialog.engines[etPassword.id]?.currentMode)
+        assertEquals(InputMode.LOWER, dialog.engines[etSecret.id]?.currentMode)
+        assertEquals(InputMode.NUMERIC, dialog.engines[etPort.id]?.currentMode)
+        assertFalse(dialog.engines[etPort.id]!!.isModeSwitchingEnabled)
+        assertTrue(dialog.engines[etPassword.id]!!.isModeSwitchingEnabled)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSavedProxyRowButtonsExposeDistinctContentDescriptionsStartingWithVisibleText() {
+        wireStatefulProxies(
+            listOf(
+                ProxyItem(id = 1, server = "1.1.1.1", port = 1080, type = ProxyType.SOCKS5, isEnabled = true),
+                ProxyItem(id = 2, server = "1.1.1.1", port = 1080, type = ProxyType.MTPROTO, isEnabled = false),
+                ProxyItem(id = 3, server = "2.2.2.2", port = 8080, type = ProxyType.MTPROTO, isEnabled = false),
+            ),
+        )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val row0 = savedProxyRowButtons(dialog, 0)
+        val row1 = savedProxyRowButtons(dialog, 1)
+        val row2 = savedProxyRowButtons(dialog, 2)
+
+        assertEquals("Disable SOCKS5 1.1.1.1:1080", row0.first.contentDescription?.toString())
+        assertEquals("Delete SOCKS5 1.1.1.1:1080", row0.second.contentDescription?.toString())
+        assertEquals("Enable MTPROTO 1.1.1.1:1080", row1.first.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 1.1.1.1:1080", row1.second.contentDescription?.toString())
+        assertEquals("Enable MTPROTO 2.2.2.2:8080", row2.first.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 2.2.2.2:8080", row2.second.contentDescription?.toString())
+
+        val allButtons = listOf(row0.first, row0.second, row1.first, row1.second, row2.first, row2.second)
+        val descriptions = allButtons.map { it.contentDescription?.toString() }
+        assertEquals("All saved proxy row buttons should have unique content descriptions", allButtons.size, descriptions.toSet().size)
+        allButtons.forEach { button ->
+            val desc = button.contentDescription?.toString().orEmpty()
+            val visibleLabel = button.text.toString()
+            assertTrue(
+                "contentDescription '$desc' should start with visible text '$visibleLabel'",
+                desc.startsWith(visibleLabel),
+            )
+        }
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSavedProxyRowButtonContentDescriptionsUpdateOnToggle() {
+        wireStatefulProxies(
+            listOf(
+                ProxyItem(id = 1, server = "1.1.1.1", port = 1080, type = ProxyType.SOCKS5, isEnabled = false),
+                ProxyItem(id = 2, server = "2.2.2.2", port = 8080, type = ProxyType.MTPROTO, isEnabled = false),
+            ),
+        )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val (initialToggle, initialDelete) = savedProxyRowButtons(dialog, 1)
+        assertEquals("Enable MTPROTO 2.2.2.2:8080", initialToggle.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 2.2.2.2:8080", initialDelete.contentDescription?.toString())
+
+        initialToggle.performClick()
+
+        val (enabledToggle, enabledDelete) = savedProxyRowButtons(dialog, 1)
+        assertEquals("Disable", enabledToggle.text.toString())
+        assertEquals("Disable MTPROTO 2.2.2.2:8080", enabledToggle.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 2.2.2.2:8080", enabledDelete.contentDescription?.toString())
+
+        enabledToggle.performClick()
+
+        val (disabledToggle, disabledDelete) = savedProxyRowButtons(dialog, 1)
+        assertEquals("Enable", disabledToggle.text.toString())
+        assertEquals("Enable MTPROTO 2.2.2.2:8080", disabledToggle.contentDescription?.toString())
+        assertEquals("Delete MTPROTO 2.2.2.2:8080", disabledDelete.contentDescription?.toString())
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSavedProxyRowButtonContentDescriptionsFallbackWhenServerIsBlank() {
+        wireStatefulProxies(
+            listOf(
+                ProxyItem(id = 1, server = "", port = 1080, type = ProxyType.SOCKS5, isEnabled = false),
+                ProxyItem(id = 2, server = "   ", port = 8080, type = ProxyType.MTPROTO, isEnabled = true),
+            ),
+        )
+        val dialog = ProxySettingsDialog(context, mockTelegramManager)
+        dialog.show()
+
+        val (row0Toggle, row0Delete) = savedProxyRowButtons(dialog, 0)
+        val (row1Toggle, row1Delete) = savedProxyRowButtons(dialog, 1)
+
+        assertEquals("Enable SOCKS5 proxy 1", row0Toggle.contentDescription?.toString())
+        assertEquals("Delete SOCKS5 proxy 1", row0Delete.contentDescription?.toString())
+        assertEquals("Disable MTPROTO proxy 2", row1Toggle.contentDescription?.toString())
+        assertEquals("Delete MTPROTO proxy 2", row1Delete.contentDescription?.toString())
+        dialog.dismiss()
     }
 }

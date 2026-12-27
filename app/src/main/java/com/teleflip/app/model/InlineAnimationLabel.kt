@@ -1,28 +1,7 @@
 package com.teleflip.app.model
 
-/**
- * Inline animation result subtitle (slices 610, 617, 627, 647, 654, 667, 669, 679). The row
- * showed only the duration (or the file name) while the
- * animation's dimensions, mime type, file size, sticker
- * presence, preview presence (now with its dimensions
- * and file size), and downloaded state (or actively
-downloading, slice 654) were dropped at mapping, so a
- * large stickered GIF read exactly like a small bare one before
- * sending on a metered flip phone; slice 667: the preview
- * thumbnail's own downloaded/downloading state was likewise
- * dropped, so an already-local preview read like one still
- * remote; slice 669: the animation file's downloaded byte
- * count was likewise dropped, so the one inline type TeleFlip
- * actively downloads showed a bare "downloading" with no
- * progress on a metered flip phone; slice 679: the preview
- * thumbnail's downloaded byte count likewise, with percent
- * only when mapping knows the thumbnail file size (never
- * against the minithumbnail-size fallback). Defaults keep
- * the old
- * duration-or-filename row; unknown/non-positive size adds
- * nothing. Display only; nothing is opened, fetched, or marked
- * read.
- */
+import com.teleflip.app.R
+
 object InlineAnimationLabel {
     @Suppress("LongParameterList")
     fun subtitle(
@@ -44,48 +23,33 @@ object InlineAnimationLabel {
         previewIsDownloading: Boolean = false,
         downloadedBytes: Long = 0L,
         previewDownloadedBytes: Long = 0L,
-    ): String {
-        val parts = mutableListOf<String>()
+    ): UiText {
+        val parts = mutableListOf<UiText>()
+        val rawSeen = mutableSetOf<String>()
         val duration = InlineBotPolicy.formatDuration(durationSeconds)
-        if (duration.isNotEmpty()) parts += duration
-        if (width > 0 && height > 0) parts += "$width×$height"
+        if (duration.isNotEmpty() && rawSeen.add(duration)) parts += UiText.of(duration)
+        if (width > 0 && height > 0) parts += UiText.resource(R.string.label_inline_dimensions, width, height)
         val mime = mimeType.trim()
-        if (mime.isNotEmpty() && mime !in parts) parts += mime
+        if (mime.isNotEmpty() && rawSeen.add(mime)) parts += UiText.of(mime)
         val size = SharedMediaPolicy.sizeLabel(sizeBytes)
-        if (size.isNotEmpty() && size !in parts) parts += size
-        if (hasStickers) parts += "with stickers"
-        InlineThumbnailLabel.label(
-            hasPreview,
-            previewWidth,
-            previewHeight,
-            previewSizeBytes,
-            "preview",
-            previewFormat,
-            previewIsDownloaded,
-            previewIsDownloading,
-            previewDownloadedBytes,
-        )
-            ?.let { parts += it }
-        // Downloaded wins if TDLib ever reports both states.
-        when {
-            isDownloaded -> parts += "downloaded"
-            isDownloading -> parts += downloadingLabel(sizeBytes, downloadedBytes)
-        }
+        if (size.isNotEmpty() && rawSeen.add(size)) parts += UiText.of(size)
+        if (hasStickers) parts += UiText.resource(R.string.label_inline_with_stickers)
+        InlineThumbnailLabel.labelUiText(
+            hasThumbnail = hasPreview,
+            width = previewWidth,
+            height = previewHeight,
+            sizeBytes = previewSizeBytes,
+            noun = UiText.resource(R.string.label_inline_noun_preview),
+            format = previewFormat,
+            isDownloaded = previewIsDownloaded,
+            isDownloading = previewIsDownloading,
+            downloadedBytes = previewDownloadedBytes,
+        )?.let { parts += it }
+        InlineThumbnailLabel.downloadState(isDownloaded, isDownloading, sizeBytes, downloadedBytes)?.let { parts += it }
         if (parts.isEmpty()) {
             val name = fileName.trim()
-            if (name.isNotEmpty()) parts += name
+            if (name.isNotEmpty()) parts += UiText.of(name)
         }
-        return parts.joinToString(" • ")
-    }
-
-    // Percent only with a known total and some bytes in; capped
-    // at 99 while still downloading so it never reads complete.
-    private fun downloadingLabel(
-        sizeBytes: Long,
-        downloadedBytes: Long,
-    ): String {
-        if (sizeBytes <= 0L || downloadedBytes <= 0L) return "downloading"
-        val percent = (minOf(downloadedBytes, sizeBytes) * 100L / sizeBytes).coerceIn(0L, 99L)
-        return "downloading $percent%"
+        return UiText.joined(parts, UiText.resource(R.string.label_bullet_separator))
     }
 }

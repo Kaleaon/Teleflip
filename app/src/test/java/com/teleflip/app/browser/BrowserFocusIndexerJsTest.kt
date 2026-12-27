@@ -12,7 +12,8 @@ import java.io.File
  * 1. Exact behavioral parity between JS `stepSpatial` and Kotlin [DpadWebViewController.stepSpatial].
  * 2. O(1) `highlightedEl` outline updates (at most 2 DOM mutations per highlight change).
  * 3. `getComputedStyle(el)` short-circuiting for zero-area elements in `collect()`.
- * 4. Single `innerText` read and `textContent` scoring in `READER_SCRIPT`.
+ * 4. Semantic DOM sanitization, safe URL filtering, container unwrapping,
+ *    relative typography, and plain-text fallback in `READER_SCRIPT`.
  */
 class BrowserFocusIndexerJsTest {
     @Test
@@ -159,36 +160,42 @@ class BrowserFocusIndexerJsTest {
     }
 
     @Test
-    fun testReaderScriptReadsInnerTextOnceAndScoresByTrimmedTextContent() {
-        val script =
-            """
-            var innerTextReads = 0;
-            function makeContainer(tc, it) {
-              return {
-                textContent: tc,
-                get innerText() { innerTextReads++; return it; }
-              };
-            }
-            var containers = [
-              makeContainer('    \n\t   ', 'whitespace only'),
-              makeContainer('Short blurb', 'Short blurb'),
-              makeContainer('  Main article body with <tags> & text\nLine 2  ', 'Main article body with <tags> & text\nLine 2')
-            ];
-            global.document = {
-              querySelectorAll: function () { return containers; },
-              body: { innerHTML: '' }
-            };
-            ${BrowserFocusIndexer.READER_SCRIPT}
-            console.log(JSON.stringify({
-              innerTextReads: innerTextReads,
-              html: document.body.innerHTML
-            }));
-            """.trimIndent()
-        val out = runNode(script)
-        assertTrue("Expected innerTextReads === 1, got $out", out.contains("\"innerTextReads\":1"))
+    fun testReaderScriptPreservesSemanticDomAndSafeAttributesInsideMain() {
+        val out = runNode(readerSemanticDomTestScript())
+        for (snippet in READER_EXPECTED_SEMANTIC_SNIPPETS) {
+            assertTrue("Expected '$snippet' in $out", out.contains(snippet))
+        }
         assertTrue(
-            "Expected escaped article HTML, got $out",
-            out.contains("Main article body with &lt;tags&gt; &amp; text<br>Line 2"),
+            "Expected inline style and handlers stripped, got $out",
+            !out.contains("onclick") && !out.contains("onerror") && !out.contains("font-size:9px") && !out.contains("width:900px"),
+        )
+        assertTrue("Expected no fixed px font-size, got $out", !Regex("font-size\\s*:\\s*\\d+px").containsMatchIn(out))
+    }
+
+    @Test
+    fun testReaderScriptStripsUnsafeTagsEventAttributesAndJavascriptUrls() {
+        val out = runNode(readerUnsafeStripTestScript())
+        assertTrue(
+            "Expected single <main> without nested <main>, got $out",
+            out.startsWith("<main data-teleflip-reader=\"1\">") && !out.substring(1).contains("<main"),
+        )
+        for (forbidden in READER_FORBIDDEN_SNIPPETS) {
+            assertTrue("Expected '$forbidden' to be stripped, got $out", !out.contains(forbidden))
+        }
+        assertTrue("Expected link text preserved without unsafe href, got $out", out.contains("<a>BadJS</a> <a>TabJS</a> <a>VBS</a> <a>DataLink</a>"))
+        assertTrue("Expected img alt preserved without unsafe src, got $out", out.contains("<img alt=\"SafeAlt\">"))
+    }
+
+    @Test
+    fun testReaderScriptUnwrapsContainersInOrderAndWrapsTextOnlyFallbackInParagraph() {
+        val out = runNode(readerUnwrapAndFallbackTestScript())
+        assertTrue(
+            "Expected unwrapped div/span text wrapped in <p>, got $out",
+            out.contains("\"unwrappedHtml\":\"<main data-teleflip-reader=\\\"1\\\"><p>First part and second part</p></main>\""),
+        )
+        assertTrue(
+            "Expected escaped plain-text fallback paragraphs, got $out",
+            out.contains("\"fallbackHtml\":\"<main data-teleflip-reader=\\\"1\\\"><p>Line 1 &lt;tag&gt; &amp; more</p><p>Line 2</p></main>\""),
         )
     }
 
@@ -776,4 +783,235 @@ private fun formControlHarnessHeader(): String =
     var mockEls = [rangeEl, multiSelectEl];
     global.document = { querySelectorAll: function () { return mockEls; } };
     ${BrowserFocusIndexer.INSTALL_SCRIPT}
+    """.trimIndent()
+
+private val READER_EXPECTED_SEMANTIC_SNIPPETS =
+    listOf(
+        "<main data-teleflip-reader=\\\"1\\\" lang=\\\"en\\\" dir=\\\"ltr\\\">",
+        "<article lang=\\\"en\\\" dir=\\\"ltr\\\">",
+        "<h1>Headline</h1>",
+        "<h2>Subhead</h2>",
+        "<strong>bold</strong>",
+        "<em>italic</em>",
+        "<br>",
+        "<a href=\\\"https://example.com/post\\\">HTTPS</a>",
+        "<a href=\\\"http://example.com/a\\\">HTTP</a>",
+        "<a href=\\\"mailto:hi@example.com\\\">Mail</a>",
+        "<a href=\\\"/docs/page#top\\\">Relative</a>",
+        "<ul><li>Item 1</li></ul>",
+        "<ol><li>Step 1</li></ol>",
+        "<blockquote><p>Quote</p></blockquote>",
+        "<pre><code>var x = 1;</code></pre>",
+        "<figure><img src=\\\"https://example.com/pic.png\\\" alt=\\\"Chart\\\"><figcaption>Caption</figcaption></figure>",
+        "<div class=\\\"teleflip-reader-table\\\"><table><caption>Metrics</caption>",
+        "<thead><tr><th colspan=\\\"2\\\" scope=\\\"col\\\">Metric</th></tr></thead>",
+        "<tbody><tr><td rowspan=\\\"1\\\">Zoom</td><td>200%</td></tr></tbody></table></div>",
+        "font-size:1.125rem",
+        "h1{font-size:1.6em",
+        "line-height:1.6",
+        "overflow-wrap:break-word",
+        "max-width:100%",
+    )
+
+private val READER_FORBIDDEN_SNIPPETS =
+    listOf(
+        "<script", "alert(", "<style", "display:none", "<iframe", "<object", "<embed",
+        "<noscript", "<form", "secret form", "<nav", "Menu", "<aside", "Sidebar ad",
+        "<svg", "onmouseover", "font-size:22px", "javascript:", "vbscript:", "data:text/html",
+    )
+
+private fun readerSemanticDomTestScript(): String =
+    """
+    ${readerDomHarnessHeader()}
+    var article = el('article', { lang: 'en', dir: 'ltr', style: 'font-size:9px', onclick: 'evil()' }, [
+      el('h1', { class: 'title', style: 'color:red' }, [txt('Headline')]),
+      el('section', {}, [
+        el('h2', {}, [txt('Subhead')]),
+        el('p', {}, [
+          txt('Read '),
+          el('strong', {}, [txt('bold')]),
+          txt(' and '),
+          el('em', {}, [txt('italic')]),
+          el('br', {}, []),
+          el('a', { href: 'https://example.com/post', onclick: 'steal()' }, [txt('HTTPS')]),
+          txt(' '),
+          el('a', { href: 'http://example.com/a' }, [txt('HTTP')]),
+          txt(' '),
+          el('a', { href: 'mailto:hi@example.com' }, [txt('Mail')]),
+          txt(' '),
+          el('a', { href: '/docs/page#top' }, [txt('Relative')])
+        ]),
+        el('ul', {}, [el('li', {}, [txt('Item 1')])]),
+        el('ol', {}, [el('li', {}, [txt('Step 1')])]),
+        el('blockquote', {}, [el('p', {}, [txt('Quote')])]),
+        el('pre', {}, [el('code', {}, [txt('var x = 1;')])]),
+        el('figure', {}, [
+          el('img', { src: 'https://example.com/pic.png', alt: 'Chart', onerror: 'xss()' }, []),
+          el('figcaption', {}, [txt('Caption')])
+        ]),
+        el('table', { style: 'width:900px' }, [
+          el('caption', {}, [txt('Metrics')]),
+          el('thead', {}, [
+            el('tr', {}, [el('th', { scope: 'col', colspan: '2' }, [txt('Metric')])])
+          ]),
+          el('tbody', {}, [
+            el('tr', {}, [
+              el('td', { rowspan: '1' }, [txt('Zoom')]),
+              el('td', {}, [txt('200%')])
+            ])
+          ])
+        ])
+      ])
+    ]);
+    setupReaderDoc([el('div', {}, [txt('   ')]), article]);
+    ${BrowserFocusIndexer.READER_SCRIPT}
+    var styleEl = document.getElementById('${BrowserFocusIndexer.READER_STYLE_ID}');
+    console.log(JSON.stringify({
+      bodyHtml: serializeChildren(document.body),
+      styleCss: styleEl ? styleEl.textContent : ''
+    }));
+    """.trimIndent()
+
+private fun readerUnsafeStripTestScript(): String =
+    """
+    ${readerDomHarnessHeader()}
+    var container = el('main', {}, [
+      el('script', {}, [txt('alert(1)')]),
+      el('style', {}, [txt('body{display:none}')]),
+      el('iframe', { src: 'https://evil.example' }, [txt('frame')]),
+      el('object', {}, [txt('obj')]),
+      el('embed', {}, []),
+      el('noscript', {}, [txt('nojs')]),
+      el('form', {}, [el('p', {}, [txt('secret form')])]),
+      el('nav', {}, [el('a', { href: '/menu' }, [txt('Menu')])]),
+      el('aside', {}, [el('p', {}, [txt('Sidebar ad')])]),
+      el('svg', {}, [txt('icon')]),
+      el('p', { style: 'font-size:22px', onmouseover: 'evil()' }, [
+        el('a', { href: 'javascript:alert(1)' }, [txt('BadJS')]),
+        txt(' '),
+        el('a', { href: '  java\tscript:alert(2)' }, [txt('TabJS')]),
+        txt(' '),
+        el('a', { href: 'vbscript:msgbox(1)' }, [txt('VBS')]),
+        txt(' '),
+        el('a', { href: 'data:text/html,<script>x</script>' }, [txt('DataLink')]),
+        txt(' '),
+        el('img', { src: 'javascript:alert(3)', alt: 'SafeAlt' }, [])
+      ])
+    ]);
+    setupReaderDoc([container]);
+    ${BrowserFocusIndexer.READER_SCRIPT}
+    console.log(serializeChildren(document.body));
+    """.trimIndent()
+
+private fun readerUnwrapAndFallbackTestScript(): String =
+    """
+    ${readerDomHarnessHeader()}
+    var divTree = el('div', {}, [
+      el('div', {}, [el('span', {}, [txt('First ')]), txt('part')]),
+      el('div', {}, [txt(' and '), el('span', {}, [txt('second part')])])
+    ]);
+    setupReaderDoc([divTree]);
+    ${BrowserFocusIndexer.READER_SCRIPT}
+    var unwrappedHtml = serializeChildren(document.body);
+
+    var plainOnly = [
+      { textContent: '   \n\t  ', innerText: 'ignored' },
+      { textContent: 'Short', innerText: 'Short' },
+      { textContent: '  Line 1 <tag> & more\nLine 2  ', innerText: 'Line 1 <tag> & more\nLine 2' }
+    ];
+    setupReaderDoc(plainOnly);
+    ${BrowserFocusIndexer.READER_SCRIPT}
+    var fallbackHtml = serializeChildren(document.body);
+
+    console.log(JSON.stringify({
+      unwrappedHtml: unwrappedHtml,
+      fallbackHtml: fallbackHtml
+    }));
+    """.trimIndent()
+
+private fun readerDomHarnessHeader(): String =
+    """
+    function escHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function escAttr(s) {
+      return escHtml(s).replace(/"/g, '&quot;');
+    }
+    function txt(value) {
+      return { nodeType: 3, nodeValue: value, textContent: value };
+    }
+    function el(tag, attrs, children) {
+      var attrMap = {};
+      if (attrs) {
+        Object.keys(attrs).forEach(function (k) { attrMap[k] = String(attrs[k]); });
+      }
+      var kids = (children || []).slice();
+      var node = {
+        nodeType: 1,
+        tagName: String(tag).toUpperCase(),
+        childNodes: kids,
+        attrs: attrMap,
+        get id() { return attrMap.id || ''; },
+        set id(v) { attrMap.id = String(v); },
+        get textContent() {
+          return kids.map(function (c) {
+            return c.nodeType === 3 ? c.nodeValue : (c.textContent || '');
+          }).join('');
+        },
+        set textContent(v) {
+          kids.length = 0;
+          if (v) kids.push(txt(String(v)));
+        },
+        get innerHTML() { return serializeChildren(node); },
+        set innerHTML(v) { if (!v) kids.length = 0; },
+        getAttribute: function (k) {
+          return Object.prototype.hasOwnProperty.call(attrMap, k) ? attrMap[k] : null;
+        },
+        setAttribute: function (k, v) { attrMap[k] = String(v); },
+        appendChild: function (child) { kids.push(child); return child; },
+        removeChild: function (child) {
+          var idx = kids.indexOf(child);
+          if (idx >= 0) kids.splice(idx, 1);
+          return child;
+        }
+      };
+      return node;
+    }
+    function serializeNode(node) {
+      if (node.nodeType === 3) return escHtml(node.nodeValue);
+      var tag = node.tagName.toLowerCase();
+      var out = '<' + tag;
+      Object.keys(node.attrs).forEach(function (k) {
+        out += ' ' + k + '="' + escAttr(node.attrs[k]) + '"';
+      });
+      out += '>';
+      if (tag === 'img' || tag === 'br') return out;
+      out += serializeChildren(node) + '</' + tag + '>';
+      return out;
+    }
+    function serializeChildren(node) {
+      return node.childNodes.map(serializeNode).join('');
+    }
+    function findById(root, id) {
+      if (!root || root.nodeType !== 1) return null;
+      if (root.attrs.id === id) return root;
+      for (var i = 0; i < root.childNodes.length; i++) {
+        var found = findById(root.childNodes[i], id);
+        if (found) return found;
+      }
+      return null;
+    }
+    function setupReaderDoc(containers) {
+      var head = el('head', {}, []);
+      var body = el('body', {}, []);
+      global.document = {
+        head: head,
+        body: body,
+        documentElement: el('html', {}, [head, body]),
+        querySelectorAll: function () { return containers; },
+        createElement: function (tag) { return el(tag, {}, []); },
+        createTextNode: function (value) { return txt(value); },
+        getElementById: function (id) { return findById(head, id) || findById(body, id); }
+      };
+    }
     """.trimIndent()

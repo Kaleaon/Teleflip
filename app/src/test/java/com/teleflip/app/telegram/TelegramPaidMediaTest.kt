@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.resolveForTest
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -246,7 +247,7 @@ class TelegramPaidMediaTest {
 
     @Test
     fun testExtractMediaMimeTypeInspectsFirstUnlockedPaidMediaItem() {
-        val extractFlow = MessageExtractFlow()
+        val extractFlow = MessageExtractFlow(resolveText = { it.resolveForTest() })
         val unsupported = TdApi.PaidMediaUnsupported()
         val paidVideo =
             TdApi.PaidMediaVideo().apply {
@@ -285,7 +286,7 @@ class TelegramPaidMediaTest {
 
     @Test
     fun testExtractMessageTextIncludesPaidMediaCountOnlyForBundles() {
-        val extractFlow = MessageExtractFlow()
+        val extractFlow = MessageExtractFlow(resolveText = { it.resolveForTest() })
         val preview1 = TdApi.PaidMediaPreview(100, 100, 0, null)
         val preview2 = TdApi.PaidMediaPreview(100, 100, 0, null)
 

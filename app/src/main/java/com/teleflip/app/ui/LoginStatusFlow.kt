@@ -90,7 +90,7 @@ class LoginStatusFlow(
 
         if (inProgress) {
             btnSubmit.isEnabled = false
-            btnSubmit.text = "Sending..."
+            btnSubmit.setText(R.string.ui_loginrenderflow_sending)
             btnResendCode?.isEnabled = false
             btnEditPhone?.isEnabled = false
             progressLogin.visibility = View.VISIBLE
@@ -103,7 +103,7 @@ class LoginStatusFlow(
                 waitCodeFlow.updateResendButtonState(btnResendCode, currentAuth, currentAuth.nextDeliveryMethod)
             } else if (currentAuth is AuthState.WaitEmailCode && btnResendCode != null) {
                 btnResendCode.isEnabled = true
-                btnResendCode.text = "Resend Code"
+                btnResendCode.setText(R.string.ui_loginrenderflow_resend_code)
             } else if (currentAuth is AuthState.WaitPasswordRecoveryCode && btnResendCode != null) {
                 btnResendCode.isEnabled = true
             }

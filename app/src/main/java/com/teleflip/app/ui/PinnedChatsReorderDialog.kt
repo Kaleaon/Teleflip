@@ -116,11 +116,10 @@ class PinnedChatsReorderDialog(
                     ).apply { bottomMargin = (6 * density).toInt() }
             }
 
-        val badgeSize = (24 * density).toInt()
         val badgeView =
             TextView(context).apply {
                 if (index < PinnedChatsReorderPolicy.SPEED_DIAL_SLOT_COUNT) {
-                    text = (index + 1).toString()
+                    text = context.getString(R.string.ui_number_format, index + 1)
                     visibility = View.VISIBLE
                 } else {
                     text = ""
@@ -128,13 +127,13 @@ class PinnedChatsReorderDialog(
                 }
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
                 setTextColor(resolveThemeColor(R.attr.tfTextPrimary))
                 setBackgroundResource(R.drawable.bg_speed_dial_badge)
-                layoutParams =
-                    LinearLayout.LayoutParams(badgeSize, badgeSize).apply {
-                        marginEnd = (8 * density).toInt()
-                    }
+                layoutParams = ScalableControls.wrapContentRowLayoutParams(context, marginEndDp = 8)
+                ScalableControls.configureScalableBadge(
+                    badge = this,
+                    minSizeDp = ScalableControls.MIN_TARGET_DP,
+                )
             }
         headerRow.addView(badgeView)
 
@@ -232,7 +231,6 @@ class PinnedChatsReorderDialog(
         addEndMargin: Boolean,
         onClick: () -> Unit,
     ): Button {
-        val density = context.resources.displayMetrics.density
         val colorAttr = if (enabled) R.attr.tfTextPrimary else R.attr.tfTextSecondary
         return Button(context).apply {
             text = label
@@ -245,9 +243,15 @@ class PinnedChatsReorderDialog(
             isFocusableInTouchMode = enabled
             contentDescription = desc
             layoutParams =
-                LinearLayout.LayoutParams(0, (34 * density).toInt(), 1f).apply {
-                    if (addEndMargin) marginEnd = (6 * density).toInt()
-                }
+                ScalableControls.weightedRowLayoutParams(
+                    context = context,
+                    weight = 1f,
+                    marginEndDp = if (addEndMargin) 6 else 0,
+                )
+            ScalableControls.configureScalableButton(
+                button = this,
+                minHeightDp = ScalableControls.COMPACT_34_MIN_HEIGHT_DP,
+            )
             setOnClickListener { onClick() }
         }
     }
@@ -277,7 +281,6 @@ class PinnedChatsReorderDialog(
                 tvStatus?.text = statusMsg
                 tvStatus?.visibility = View.VISIBLE
                 statusDivider?.visibility = View.VISIBLE
-                tvStatus?.announceForAccessibility(statusMsg)
                 renderPinnedChats(PinnedReorderFocusTarget(moved.id, direction))
                 onReordered?.invoke()
             }

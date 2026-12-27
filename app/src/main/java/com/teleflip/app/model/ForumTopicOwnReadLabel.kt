@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Own-last-message-read label for a forum
  * topic (slice 530). TdApi.ForumTopic
@@ -41,5 +43,10 @@ object ForumTopicOwnReadLabel {
             lastReadOutboxMessageId >= lastMessageId
 
     /** "(your last message was read)", or null otherwise. */
-    fun label(isOwnLastMessageRead: Boolean): String? = if (isOwnLastMessageRead) "(your last message was read)" else null
+    fun label(isOwnLastMessageRead: Boolean): UiText? =
+        if (isOwnLastMessageRead) {
+            UiText.resource(R.string.label_forum_topic_own_read_your_last_message_was_read)
+        } else {
+            null
+        }
 }

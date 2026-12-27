@@ -2,11 +2,14 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.export.ExportFormat
 import com.teleflip.app.model.AccountListLabels
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.UiText
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.telegram.TelegramManager
 
@@ -41,6 +44,12 @@ interface ChatListChatHost {
     fun unreadChatsInActiveTab(): List<ChatModel> = emptyList()
 
     fun activeTabName(): String = "All"
+
+    fun enterSelectionMode(initialChat: ChatModel? = null) {}
+
+    fun exitSelectionMode() {}
+
+    fun archiveOrUnarchiveChats(chats: List<ChatModel>) {}
 }
 
 /** The two host seams, grouped (detekt interface thresholds). */
@@ -80,6 +89,22 @@ class ChatListOptionsDialogs(
     private val holders: ChatListMenuHolders,
     private val hosts: ChatListOptionsHosts,
 ) {
+    private val batchActionsDialogs by lazy {
+        ChatListBatchActionsDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            commitInputEngines = commitInputEngines,
+            activeChatListTarget = { hosts.chat.activeChatListTarget() },
+            archiveOrUnarchiveChats = { chats -> hosts.chat.archiveOrUnarchiveChats(chats) },
+            exitSelectionMode = { hosts.chat.exitSelectionMode() },
+        )
+    }
+
+    fun showBatchChatActionsMenu(selectedChats: List<ChatModel>) {
+        batchActionsDialogs.showBatchActionsMenu(selectedChats)
+    }
+
     private fun requireNonBlankNewChatInput(
         raw: String,
         errorMessage: String,
@@ -104,14 +129,18 @@ class ChatListOptionsDialogs(
                         if (chat != null) {
                             hosts.nav.openConversation(chat)
                         } else {
-                            notify(err ?: "Could not open chat", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not open chat"), true)
                         }
                     }
                 }
             },
             onOpenSavedMessages = {
                 telegramManager.openSavedMessages { savedChat, error ->
-                    if (savedChat != null) hosts.nav.openConversation(savedChat) else notify(error ?: "Could not open Saved Messages", true)
+                    if (savedChat != null) {
+                        hosts.nav.openConversation(savedChat)
+                    } else {
+                        notify(UserErrorFormatter.formatCallbackError(error, "Could not open Saved Messages"), true)
+                    }
                 }
             },
             onCreateGroup = { title ->
@@ -121,7 +150,7 @@ class ChatListOptionsDialogs(
                             notify("Created group: ${groupChat.title}", false)
                             hosts.nav.openConversation(groupChat)
                         } else {
-                            notify(err ?: "Could not create group", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not create group"), true)
                         }
                     }
                 }
@@ -133,7 +162,7 @@ class ChatListOptionsDialogs(
                             notify("Created channel: ${channelChat.title}", false)
                             hosts.nav.openConversation(channelChat)
                         } else {
-                            notify(err ?: "Could not create channel", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not create channel"), true)
                         }
                     }
                 }
@@ -145,7 +174,7 @@ class ChatListOptionsDialogs(
                             notify("🔒 Secret Chat started with ${secretChat.title}", false)
                             hosts.nav.openConversation(secretChat)
                         } else {
-                            notify(err ?: "Could not start Secret Chat", true)
+                            notify(UserErrorFormatter.formatCallbackError(err, "Could not start Secret Chat"), true)
                         }
                     }
                 }
@@ -159,31 +188,40 @@ class ChatListOptionsDialogs(
         val options = mutableListOf<MenuOption>()
 
         options.add(
-            MenuOption(options.size + 1, "➕ New Chat / Group / Channel") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_new_chat_group_channel)) {
                 showNewChatDialog()
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🔍 Search (Chats, Contacts, Messages)") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_search_chats_contacts_messages)) {
                 showSearchDialog()
             },
         )
         if (focusedChat != null) {
             options.add(
-                MenuOption(options.size + 1, "💬 This Chat: ${focusedChat.title} ▸") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_this_chat, focusedChat.title)) {
                     showFocusedChatOptionsMenu(focusedChat)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_select_chats)) {
+                    hosts.chat.enterSelectionMode(null)
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "⭐ Saved Messages") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_saved_messages)) {
                 telegramManager.openSavedMessages { savedChat, error ->
-                    if (savedChat != null) hosts.nav.openConversation(savedChat) else notify(error ?: "Could not open Saved Messages", true)
+                    if (savedChat != null) {
+                        hosts.nav.openConversation(savedChat)
+                    } else {
+                        notify(UserErrorFormatter.formatCallbackError(error, "Could not open Saved Messages"), true)
+                    }
                 }
             },
         )
         options.add(
-            MenuOption(options.size + 1, "👥 Telegram Contacts") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_telegram_contacts)) {
                 holders.contactsProfileDialogs.showContactsMenu()
             },
         )
@@ -206,22 +244,42 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "⚙️ Settings (shortcut: 0)") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_settings_shortcut_0)) {
                 hosts.nav.showSettings()
             },
         )
         options.add(
-            MenuOption(options.size + 1, "⋯ More Tools ▸") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_more_tools)) {
                 showMoreToolsMenu()
             },
         )
         OptionsMenuDialog(activity, "Chat Options", options).show()
     }
 
+    fun showChatPreviewDialog(chat: ChatModel) {
+        commitInputEngines()
+        ChatPreviewDialog(
+            context = activity,
+            telegramManager = telegramManager,
+            chat = chat,
+            onOpenChat = { target -> hosts.nav.openConversation(target) },
+            onMarkRead = { target ->
+                telegramManager.markChatAsRead(target.id)
+                notify("Marked ${target.title} as read", false)
+            },
+            onToggleUnread = { target -> holders.featureMenus.unread(target) },
+        ).show()
+    }
+
     private fun showFocusedChatOptionsMenu(focusedChat: ChatModel) {
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "ℹ️ Chat Details") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_preview_chat)) {
+                showChatPreviewDialog(focusedChat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_chat_details)) {
                 hosts.showChatDetails(focusedChat)
             },
         )
@@ -244,7 +302,7 @@ class ChatListOptionsDialogs(
             )
         ) {
             options.add(
-                MenuOption(options.size + 1, "📌 Reorder pinned chats") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_reorder_pinned_chats)) {
                     PinnedChatsReorderDialog(
                         context = activity,
                         telegramManager = telegramManager,
@@ -264,7 +322,7 @@ class ChatListOptionsDialogs(
             options.add(
                 MenuOption(
                     options.size + 1,
-                    "🗳 Mark poll votes read (${focusedChat.unreadPollVoteCount})",
+                    UiText.resource(R.string.menu_chat_list_options_dialogs_mark_poll_votes_read, focusedChat.unreadPollVoteCount),
                 ) {
                     telegramManager.readAllChatPollVotes(focusedChat.id)
                     notify("Marked poll votes in ${focusedChat.title} as read", false)
@@ -278,7 +336,7 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "📁 Assign ${focusedChat.title} to Folder...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_assign_to_folder, focusedChat.title)) {
                 holders.chatFolderAppearanceDialogs.showAssignChatFolderMenu(focusedChat)
             },
         )
@@ -288,7 +346,12 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "⚙️ More Chat Settings ▸") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_select_multiple_chats)) {
+                hosts.chat.enterSelectionMode(focusedChat)
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_more_chat_settings)) {
                 showMoreChatSettingsMenu(focusedChat)
             },
         )
@@ -306,16 +369,16 @@ class ChatListOptionsDialogs(
     ): MenuOption =
         when {
             focusedChat.unreadCount > 0 ->
-                MenuOption(id, "✓✓ Mark ${focusedChat.title} Read") {
+                MenuOption(id, UiText.resource(R.string.menu_chat_list_options_dialogs_mark_read, focusedChat.title)) {
                     telegramManager.markChatAsRead(focusedChat.id)
                     notify("Marked ${focusedChat.title} as read", false)
                 }
             focusedChat.isMarkedUnread ->
-                MenuOption(id, "✓✓ Clear unread mark") {
+                MenuOption(id, UiText.resource(R.string.menu_chat_list_options_dialogs_clear_unread_mark)) {
                     holders.featureMenus.unread(focusedChat)
                 }
             else ->
-                MenuOption(id, "Mark as unread") {
+                MenuOption(id, UiText.resource(R.string.menu_chat_list_options_dialogs_mark_as_unread)) {
                     holders.featureMenus.unread(focusedChat)
                 }
         }
@@ -323,13 +386,13 @@ class ChatListOptionsDialogs(
     private fun showMoreChatSettingsMenu(focusedChat: ChatModel) {
         val options =
             listOf(
-                MenuOption(1, "🖼 Chat Wallpaper...") {
+                MenuOption(1, UiText.resource(R.string.menu_chat_list_options_dialogs_chat_wallpaper)) {
                     holders.chatFolderAppearanceDialogs.showWallpaperPicker(focusedChat)
                 },
-                MenuOption(2, "💬 Chat Theme...") {
+                MenuOption(2, UiText.resource(R.string.menu_chat_list_options_dialogs_chat_theme)) {
                     holders.chatFolderAppearanceDialogs.showChatThemePicker(focusedChat)
                 },
-                MenuOption(3, "📥 Export Chat History") {
+                MenuOption(3, UiText.resource(R.string.menu_chat_list_options_dialogs_export_chat_history)) {
                     showChatExportFormatDialog(focusedChat.id, focusedChat.title)
                 },
             )
@@ -347,7 +410,7 @@ class ChatListOptionsDialogs(
         if (unreadChats.isNotEmpty()) {
             val tabName = hosts.chat.activeTabName()
             options.add(
-                MenuOption(options.size + 1, "✓✓ Mark all read (${unreadChats.size})") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_mark_all_read, unreadChats.size)) {
                     showMarkAllReadConfirmation(tabName, unreadChats)
                 },
             )
@@ -365,33 +428,33 @@ class ChatListOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Open Telegram link / Join chat") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_open_telegram_link_join_chat)) {
                 holders.featureMenus.invite()
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🌐 Browser") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_browser)) {
                 hosts.nav.openBrowser()
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🖼 Pictures") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_pictures)) {
                 hosts.nav.showImageBrowser()
             },
         )
         options.add(
-            MenuOption(options.size + 1, "💎 Premium, Stars & Gifts") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_premium_stars_gifts)) {
                 holders.reportStatsDialogs.showPremiumStarsMenu()
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🔄 Refresh Chats") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_refresh_chats)) {
                 telegramManager.loadChats()
                 notify("Refreshing chats...", false)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🔄 Reconnect") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_reconnect)) {
                 telegramManager.retryConnection()
                 notify("Reconnecting...", false)
             },
@@ -428,13 +491,13 @@ class ChatListOptionsDialogs(
         commitInputEngines()
         val options =
             listOf(
-                MenuOption(1, "📄 JSON Format (.json)") {
+                MenuOption(1, UiText.resource(R.string.menu_chat_list_options_dialogs_json_format_json)) {
                     startChatExport(chatId, chatTitle, ExportFormat.JSON)
                 },
-                MenuOption(2, "🌐 HTML Format (.html)") {
+                MenuOption(2, UiText.resource(R.string.menu_chat_list_options_dialogs_html_format_html)) {
                     startChatExport(chatId, chatTitle, ExportFormat.HTML)
                 },
-                MenuOption(3, "📦 Both Formats (JSON & HTML)") {
+                MenuOption(3, UiText.resource(R.string.menu_chat_list_options_dialogs_both_formats_json_html)) {
                     startChatExport(chatId, chatTitle, ExportFormat.BOTH)
                 },
             )
@@ -462,7 +525,7 @@ class ChatListOptionsDialogs(
                     if (err is java.util.concurrent.CancellationException) {
                         notify("Chat export cancelled", false)
                     } else {
-                        notify(err.message ?: "Chat export failed", true)
+                        notify(UserErrorFormatter.formatCallbackError(err, "Chat export failed"), true)
                     }
                 }
             },

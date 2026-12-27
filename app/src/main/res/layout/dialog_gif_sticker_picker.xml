@@ -12,7 +12,7 @@
         android:id="@+id/tv_picker_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="GIFs &amp; Stickers (1/4)"
+        android:text="@string/layout_dialog_gif_sticker_picker_gifs_stickers_1_4"
         android:textColor="?attr/tfFocusGold"
         android:textSize="14sp"
         android:textStyle="bold"
@@ -24,7 +24,7 @@
         android:id="@+id/tv_picker_pack_name"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Saved GIFs"
+        android:text="@string/layout_dialog_gif_sticker_picker_saved_gifs"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:gravity="center"
@@ -51,22 +51,87 @@
             android:focusable="true"
             android:focusableInTouchMode="true" />
 
-        <TextView
-            android:id="@+id/tv_picker_empty"
+        <LinearLayout
+            android:id="@+id/layout_picker_state"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <ProgressBar
+                android:id="@+id/pb_picker_loading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_picker_empty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/layout_dialog_gif_sticker_picker_no_items_in_this_pack"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/layout_picker_error"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:text="No items in this pack"
-            android:textColor="?attr/tfTextSecondary"
-            android:textSize="12sp"
-            android:visibility="gone" />
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_picker_error_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_picker_error_detail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btn_picker_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:minWidth="104dp"
+                android:gravity="center"
+                android:text="@string/layout_dialog_search_retry"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:background="@drawable/bg_button_selector"
+                android:focusable="true"
+                android:clickable="true" />
+        </LinearLayout>
     </FrameLayout>
 
     <TextView
         android:id="@+id/tv_picker_hint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="0 Next • # Prev • * Search"
+        android:text="@string/layout_dialog_gif_sticker_picker_0_next_prev_search"
         android:textColor="?attr/tfTextSecondary"
         android:textSize="12sp"
         android:gravity="center"

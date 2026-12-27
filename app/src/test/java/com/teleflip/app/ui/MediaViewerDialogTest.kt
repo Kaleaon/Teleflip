@@ -1175,4 +1175,82 @@ class MediaViewerDialogTest {
 
         dialog.dismiss()
     }
+
+    @Test
+    fun gifAnimationDocumentGifAndDecodeFallback_alignControlsSoftkeysFocusAndKeys() {
+        val gifFile = tempFolder.newFile("funny.gif").apply { writeBytes(samplePhotoFile.readBytes()) }
+        val gifDialog = MediaViewerDialog(context, samplePhotoMessage.copy(mediaType = MediaType.ANIMATION, mediaFilePath = gifFile.absolutePath), {}, {})
+        gifDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(View.VISIBLE, gifDialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
+        assertEquals(View.VISIBLE, gifDialog.findViewById<View>(R.id.btn_zoom_in).visibility)
+        assertEquals(View.GONE, gifDialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
+        assertTrue(gifDialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
+        assertEquals("Zoom", gifDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertEquals("Back", gifDialog.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
+        val badge = gifDialog.findViewById<TextView>(R.id.tv_viewer_zoom_badge)
+        assertEquals("LOOP", badge.text.toString())
+
+        assertTrue(gifDialog.onKeyDown(KeyEvent.KEYCODE_STAR, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertTrue(gifDialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals(1.5f, gifDialog.zoomLevel, 0.001f)
+        assertEquals("1.5x", badge.text.toString())
+        assertTrue(gifDialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertEquals(-48f, gifDialog.panX, 0.001f)
+        assertTrue(gifDialog.onKeyDown(KeyEvent.KEYCODE_8, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_8)))
+        assertEquals("LOOP", badge.text.toString())
+        assertTrue(gifDialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertTrue(gifDialog.onKeyDown(KeyEvent.KEYCODE_5, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertEquals(1.0f, gifDialog.zoomLevel, 0.001f)
+        assertEquals("LOOP", badge.text.toString())
+        gifDialog.dismiss()
+
+        val mp4File = tempFolder.newFile("loop_doc.mp4").apply { writeBytes(byteArrayOf(0, 1, 2, 3)) }
+        val mockAudioManager = mock(AudioManager::class.java)
+        `when`(mockAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).thenReturn(15)
+        `when`(mockAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)).thenReturn(8)
+        val docMsg = samplePhotoMessage.copy(mediaType = MediaType.DOCUMENT, mediaMimeType = "image/gif", mediaFilePath = mp4File.absolutePath)
+        val docDialog = MediaViewerDialog(context, docMsg, {}, {}).apply { audioManager = mockAudioManager }
+        docDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(View.VISIBLE, docDialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
+        assertEquals(View.VISIBLE, docDialog.findViewById<View>(R.id.btn_viewer_play_pause).visibility)
+        assertEquals(View.GONE, docDialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
+        assertTrue(docDialog.findViewById<View>(R.id.btn_viewer_play_pause).isFocused)
+        assertEquals("Restart", docDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertTrue(docDialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3)))
+        assertEquals(1.25f, docDialog.playbackSpeed, 0.001f)
+        assertTrue(docDialog.onKeyDown(KeyEvent.KEYCODE_STAR, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertTrue(docDialog.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        verify(mockAudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+        assertTrue(docDialog.onKeyDown(KeyEvent.KEYCODE_4, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4)))
+        assertTrue(docDialog.onKeyDown(KeyEvent.KEYCODE_6, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_6)))
+        assertTrue(docDialog.onKeyDown(KeyEvent.KEYCODE_5, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertTrue(docDialog.onKeyDown(KeyEvent.KEYCODE_0, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0)))
+        docDialog.dismiss()
+
+        val animDialog = MediaViewerDialog(context, samplePhotoMessage.copy(mediaType = MediaType.ANIMATION, mediaFilePath = mp4File.absolutePath), {}, {})
+        animDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+        val vvVideo = animDialog.findViewById<VideoView>(R.id.vv_viewer_video)
+        val waitStart = System.currentTimeMillis()
+        while (shadowOf(vvVideo).onErrorListener == null && System.currentTimeMillis() - waitStart < 3000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertTrue(animDialog.findViewById<View>(R.id.btn_viewer_play_pause).isFocused)
+        assertNotNull(shadowOf(vvVideo).onErrorListener)
+        shadowOf(vvVideo).onErrorListener.onError(null, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(View.GONE, animDialog.findViewById<View>(R.id.layout_viewer_controls).visibility)
+        assertEquals(View.VISIBLE, animDialog.findViewById<View>(R.id.layout_viewer_footer_actions).visibility)
+        assertTrue("Focus should move to a visible footer button", animDialog.findViewById<View>(R.id.btn_zoom_in).isFocused)
+        assertEquals("Zoom", animDialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+        assertTrue(animDialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2)))
+        assertEquals(1.5f, animDialog.zoomLevel, 0.001f)
+        animDialog.dismiss()
+    }
 }

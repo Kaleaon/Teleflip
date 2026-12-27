@@ -4,10 +4,12 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatBoostPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GiveawayLaunchPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
@@ -95,7 +97,7 @@ class BoostDialogs(
     /** Display a plain-text boost error dialog. */
     fun showError(message: String) {
         onUi {
-            menu("Chat Boosts\n$message", listOf(MenuOption(1, "Close") {}))
+            menu("Chat Boosts\n$message", listOf(MenuOption(1, UiText.resource(R.string.menu_boost_dialogs_close)) {}))
         }
     }
 
@@ -123,14 +125,14 @@ class BoostDialogs(
         val lines = buildStatusLines(status, prepaid)
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "🚀 Boost this chat") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_boost_dialogs_boost_this_chat)) {
                 openSlotPicker(chat)
             },
         )
         val boostUrl = status.boostUrl.orEmpty().trim()
         if (boostUrl.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "📋 Copy boost link") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_boost_dialogs_copy_boost_link)) {
                     copy(boostUrl)
                 },
             )
@@ -179,8 +181,8 @@ class BoostDialogs(
         menu(
             "Boost ${chat.title}\nYou have no boost slots. Telegram Premium is required to boost channels.",
             listOf(
-                MenuOption(1, "💎 Open @${TelegramManager.PREMIUM_BOT_USERNAME}") { openPremiumBot() },
-                MenuOption(2, "Close") {},
+                MenuOption(1, UiText.resource(R.string.menu_boost_dialogs_open, TelegramManager.PREMIUM_BOT_USERNAME)) { openPremiumBot() },
+                MenuOption(2, UiText.resource(R.string.menu_boost_dialogs_close)) {},
             ),
         )
     }
@@ -189,8 +191,8 @@ class BoostDialogs(
         menu(
             "Chat Boosts\n$message",
             listOf(
-                MenuOption(1, "💎 Open @${TelegramManager.PREMIUM_BOT_USERNAME}") { openPremiumBot() },
-                MenuOption(2, "Close") {},
+                MenuOption(1, UiText.resource(R.string.menu_boost_dialogs_open, TelegramManager.PREMIUM_BOT_USERNAME)) { openPremiumBot() },
+                MenuOption(2, UiText.resource(R.string.menu_boost_dialogs_close)) {},
             ),
         )
     }
@@ -257,12 +259,12 @@ class BoostDialogs(
         }
         if (!hasActionable) {
             options.add(
-                MenuOption(options.size + 1, "💎 Open @${TelegramManager.PREMIUM_BOT_USERNAME}") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_boost_dialogs_open, TelegramManager.PREMIUM_BOT_USERNAME)) {
                     openPremiumBot()
                 },
             )
         }
-        options.add(MenuOption(options.size + 1, "Close") {})
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_boost_dialogs_close)) {})
         val title =
             if (hasActionable) {
                 "🚀 Choose boost slot: ${targetChat.title}"
@@ -340,7 +342,7 @@ class BoostDialogs(
         val options =
             listOf(
                 MenuOption(1, GiveawayLaunchPolicy.confirmLabel(prepaid, days)) {},
-                MenuOption(2, "✅ Launch giveaway") {
+                MenuOption(2, UiText.resource(R.string.menu_boost_dialogs_launch_giveaway)) {
                     val date = GiveawayLaunchPolicy.selectionDate(nowSeconds(), days)
                     manager.launchPrepaidGiveaway(chat.id, prepaid, date) { ok, error ->
                         onUi {
@@ -353,7 +355,7 @@ class BoostDialogs(
                         }
                     }
                 },
-                MenuOption(3, "✖ Cancel") {},
+                MenuOption(3, UiText.resource(R.string.menu_boost_dialogs_cancel)) {},
             )
         menu("🎁 Launch giveaway?", options)
     }

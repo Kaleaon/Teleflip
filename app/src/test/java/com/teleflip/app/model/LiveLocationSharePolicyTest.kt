@@ -18,15 +18,15 @@ class LiveLocationSharePolicyTest {
     fun menuLabelsArePlainWords() {
         assertEquals(
             "Share live location for 15 minutes",
-            LiveLocationSharePolicy.menuLabel(900),
+            LiveLocationSharePolicy.menuLabel(900).resolveForTest(),
         )
         assertEquals(
             "Share live location for 1 hour",
-            LiveLocationSharePolicy.menuLabel(3600),
+            LiveLocationSharePolicy.menuLabel(3600).resolveForTest(),
         )
         assertEquals(
             "Share live location for 8 hours",
-            LiveLocationSharePolicy.menuLabel(28800),
+            LiveLocationSharePolicy.menuLabel(28800).resolveForTest(),
         )
     }
 

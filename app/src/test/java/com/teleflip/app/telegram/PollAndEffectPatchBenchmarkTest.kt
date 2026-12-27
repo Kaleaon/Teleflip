@@ -11,6 +11,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PollVoteRestrictionLabel
+import com.teleflip.app.model.resolveForTest
 import com.teleflip.app.storage.ChatCacheStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -315,7 +316,7 @@ class PollAndEffectPatchBenchmarkTest {
                 messages = flow,
                 chats = MutableStateFlow(emptyList<ChatModel>()),
                 availableMessageEffectIds = MutableStateFlow(emptyList()),
-                messageExtractFlow = MessageExtractFlow(),
+                messageExtractFlow = MessageExtractFlow(resolveText = { it.resolveForTest() }),
                 extractMediaFileInfo = { Pair(0, null) },
                 extractLinkPreview = { null },
                 fileReferenceIndex = FileReferenceIndex(),
