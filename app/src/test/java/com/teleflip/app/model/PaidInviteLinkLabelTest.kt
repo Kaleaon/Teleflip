@@ -18,11 +18,11 @@ class PaidInviteLinkLabelTest {
         assertTrue(PaidInviteLinkLabel.isPaid(link))
         assertEquals(
             " \u00b7 paid invite link",
-            PaidInviteLinkLabel.metaSuffix(true),
+            PaidInviteLinkLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "has paid invite link",
-            PaidInviteLinkLabel.contentDescription(true),
+            PaidInviteLinkLabel.contentDescription(true).resolveForTest(),
         )
     }
 
@@ -43,7 +43,7 @@ class PaidInviteLinkLabelTest {
                 },
             ),
         )
-        assertNull(PaidInviteLinkLabel.metaSuffix(false))
-        assertNull(PaidInviteLinkLabel.contentDescription(false))
+        assertNull(PaidInviteLinkLabel.metaSuffix(false).resolveForTest())
+        assertNull(PaidInviteLinkLabel.contentDescription(false).resolveForTest())
     }
 }

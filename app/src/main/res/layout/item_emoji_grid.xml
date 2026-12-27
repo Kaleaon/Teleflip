@@ -16,7 +16,7 @@
         android:layout_gravity="center"
         android:scaleType="fitCenter"
         android:visibility="gone"
-        android:contentDescription="Custom emoji" />
+        android:contentDescription="@string/layout_item_emoji_grid_custom_emoji" />
 
     <TextView
         android:id="@+id/tv_emoji_glyph"

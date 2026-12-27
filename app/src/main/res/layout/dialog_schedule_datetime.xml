@@ -31,7 +31,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Schedule Date &amp; Time"
+                    android:text="@string/layout_dialog_schedule_datetime_title"
                     android:textColor="?attr/tfFocusGold"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -40,7 +40,7 @@
                     android:id="@+id/tv_schedule_datetime_clock_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="24H"
+                    android:text="@string/layout_dialog_schedule_datetime_clock_badge"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -87,8 +87,8 @@
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/btn_schedule_cancel"
                 android:nextFocusDown="@+id/liv_schedule_time"
-                app:inputLabel="Date (YYYYMMDD)"
-                app:inputHint="20261222"
+                app:inputLabel="@string/layout_dialog_schedule_datetime_date_label"
+                app:inputHint="@string/layout_dialog_schedule_datetime_date_hint"
                 app:inputType="number"
                 app:inputSingleLine="true" />
 
@@ -99,8 +99,8 @@
                 android:layout_marginBottom="10dp"
                 android:nextFocusUp="@+id/liv_schedule_date"
                 android:nextFocusDown="@+id/btn_schedule_ok"
-                app:inputLabel="Time (HHMM, 24h)"
-                app:inputHint="0830"
+                app:inputLabel="@string/layout_dialog_schedule_datetime_time_label"
+                app:inputHint="@string/layout_dialog_schedule_datetime_time_hint"
                 app:inputType="number"
                 app:inputSingleLine="true" />
 
@@ -109,7 +109,7 @@
                 style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="OK"
+                android:text="@string/layout_dialog_schedule_datetime_ok"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -125,7 +125,7 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Cancel"
+                android:text="@string/layout_dialog_schedule_datetime_cancel"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"
@@ -140,7 +140,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="0–9: Enter digits • ▲/▼: Move • RSK: Back"
+                android:text="@string/layout_dialog_schedule_datetime_hint"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp" />
 

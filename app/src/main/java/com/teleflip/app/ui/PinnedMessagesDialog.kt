@@ -2,9 +2,11 @@ package com.teleflip.app.ui
 
 import android.text.format.DateFormat
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PinnedBannerPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -111,7 +113,7 @@ class PinnedMessagesDialog(
             rows +
                 MenuOption(
                     id = UNPIN_ALL_OPTION_ID,
-                    title = "Unpin All (${newestFirstIds.size})",
+                    title = UiText.resource(R.string.menu_pinned_messages_unpin_all, newestFirstIds.size),
                     isDestructive = true,
                     centerSoftkeyLabel = "Select",
                     action = { onConfirmUnpinAll(chat, newestFirstIds.size) },
@@ -134,7 +136,7 @@ class PinnedMessagesDialog(
             actions.add(
                 MenuOption(
                     id = ACTION_UNPIN_SINGLE,
-                    title = "Unpin Message",
+                    title = UiText.resource(R.string.menu_pinned_messages_unpin_message),
                     isDestructive = true,
                     action = { unpinSingleMessage(chat, targetId, parentDialog) },
                 ),
@@ -144,7 +146,7 @@ class PinnedMessagesDialog(
             actions.add(
                 MenuOption(
                     id = ACTION_UNPIN_ALL,
-                    title = "Unpin All (${newestFirstIds.size})",
+                    title = UiText.resource(R.string.menu_pinned_messages_unpin_all, newestFirstIds.size),
                     isDestructive = true,
                     action = { showUnpinAllConfirmation(chat, newestFirstIds.size, parentDialog) },
                 ),

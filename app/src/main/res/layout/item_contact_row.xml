@@ -68,7 +68,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:singleLine="true"
-        android:text="Share / Chat"
+        android:text="@string/layout_item_contact_row_hint"
         android:textColor="?attr/tfFocusGold"
         android:textSize="12sp"
         android:textStyle="bold"

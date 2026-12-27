@@ -631,6 +631,10 @@ data class ChatModel(
     val isInaccessibleUser: Boolean = false,
     val isDeletedAccount: Boolean = false,
     val isSavedMessages: Boolean = false,
+    // Live group/channel membership from TdApi.Supergroup.status or
+    // TdApi.BasicGroup.status (false when Left or Restricted with
+    // isMember == false). Defaults to true for joined chats.
+    val isMember: Boolean = true,
     val secondaryMetadata: ChatSecondaryMetadata? = null,
 ) {
     fun withSecondaryMetadata(updated: ChatSecondaryMetadata?): ChatModel {

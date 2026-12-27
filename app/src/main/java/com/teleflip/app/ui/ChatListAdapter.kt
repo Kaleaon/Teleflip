@@ -227,7 +227,7 @@ class ChatListAdapter(
             // Keypad shortcut 1-9
             if (position < 9) {
                 tvShortcut.visibility = View.VISIBLE
-                tvShortcut.text = (position + 1).toString()
+                tvShortcut.text = context.getString(R.string.ui_number_format, position + 1)
             } else {
                 tvShortcut.visibility = View.INVISIBLE
             }
@@ -303,7 +303,7 @@ class ChatListAdapter(
                     tvLastMsg.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextAccent))
                 }
                 chat.draftText.isNotBlank() -> {
-                    tvLastMsg.text = "Draft: ${chat.draftText}"
+                    tvLastMsg.text = tvLastMsg.context.getString(R.string.ui_chatlistadapter_draft, chat.draftText)
                     tvLastMsg.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfFocusGold))
                 }
                 else -> {
@@ -333,18 +333,18 @@ class ChatListAdapter(
                     chat.unreadMentionCount,
                     chat.unreadReactionCount,
                     chat.unreadPollVoteCount,
-                )
+                )?.resolve(itemView.context)
         }
 
         private fun bindMeta(chat: ChatModel) {
             val warning = ChatMetadataPolicy.criticalWarning(chat)
             val senderSuffix =
                 if (warning == null) {
-                    MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice, chat.messageSenderName)
+                    MessageSenderLabel.metaSuffix(chat.hasMessageSenderChoice, chat.messageSenderName)?.resolve(itemView.context)
                 } else {
                     null
                 }
-            val metaSuffix = warning?.suffix ?: senderSuffix.orEmpty()
+            val metaSuffix = warning?.suffix?.resolve(itemView.context) ?: senderSuffix.orEmpty()
             tvTime.text =
                 when {
                     chat.time.isBlank() -> metaSuffix.removePrefix(" · ")
@@ -354,10 +354,10 @@ class ChatListAdapter(
             val timeColorAttr =
                 if (warning?.isAlert == true) R.attr.tfTextError else R.attr.tfTextSecondary
             tvTime.setTextColor(ThemeApplier.resolveColor(itemView.context, timeColorAttr))
-            val baseDescription = ChatMetadataPolicy.timeContentDescription(chat)
+            val baseDescription = ChatMetadataPolicy.timeContentDescription(chat)?.resolve(itemView.context)
             val senderDescription =
                 if (warning == null) {
-                    MessageSenderLabel.contentDescription(chat.hasMessageSenderChoice, chat.messageSenderName)
+                    MessageSenderLabel.contentDescription(chat.hasMessageSenderChoice, chat.messageSenderName)?.resolve(itemView.context)
                 } else {
                     null
                 }

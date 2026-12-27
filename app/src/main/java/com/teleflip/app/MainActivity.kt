@@ -2273,11 +2273,6 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                     override fun showClearChatHistory(chat: ChatModel) = chatHistoryDialogs.showClearChatHistoryDialog(chat)
 
-                    override fun showChatExportFormat(
-                        chatId: Long,
-                        title: String,
-                    ) = chatListOptionsDialogs.showChatExportFormatDialog(chatId, title)
-
                     override fun pickPhotoAlbum(chat: ChatModel) = pickerResultHandlers.pickPhotoAlbum(chat)
 
                     override fun showFormattingMenu() = this@MainActivity.showFormattingMenu()

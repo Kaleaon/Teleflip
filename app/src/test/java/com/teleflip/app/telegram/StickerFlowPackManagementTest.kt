@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.model.resolveForTest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -99,7 +100,7 @@ class StickerFlowPackManagementTest {
 
     @Test
     fun extractStickerInfo_returnsEmojiPremiumAndSetId() {
-        val extractor = MessageExtractFlow()
+        val extractor = MessageExtractFlow(resolveText = { it.resolveForTest() })
         val msg =
             TdApi.MessageSticker().apply {
                 sticker = makeSticker(11, "😺", setId = 987654321L)

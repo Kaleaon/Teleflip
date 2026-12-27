@@ -13,6 +13,7 @@ import com.teleflip.app.R
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ProfileBirthdatePolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 
 /**
@@ -165,7 +166,7 @@ class EditProfileDialog(
                 selectedPersonalChatTitle.isNotBlank() -> selectedPersonalChatTitle
                 else -> "Channel #$selectedPersonalChatId"
             }
-        btnPersonalChannel?.text = "Personal Channel: $label ›"
+        btnPersonalChannel?.text = context.getString(R.string.ui_editprofiledialog_personal_channel, label)
     }
 
     private fun selectPersonalChannel(
@@ -197,7 +198,7 @@ class EditProfileDialog(
 
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(1, "None (Unlink)") {
+                MenuOption(1, UiText.resource(R.string.menu_edit_profile_none_unlink)) {
                     selectPersonalChannel(0L, "")
                 },
             )

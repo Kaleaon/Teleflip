@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for suggested channel posts. TDLib carries
  * this in `Message.suggestedPostInfo` (state pending /
@@ -18,13 +20,13 @@ object SuggestedPostLabel {
         state: String,
         starCount: Long,
         gramCentCount: Long,
-    ): String? {
+    ): UiText? {
         if (state.isBlank()) return null
         val price = priceText(starCount, gramCentCount)
         return if (price == null) {
-            " · suggested post ($state)"
+            UiText.resource(R.string.label_suggested_post_suggested_post, state)
         } else {
-            " · suggested post ($state, $price)"
+            UiText.resource(R.string.label_suggested_post_suggested_post_2, state, price)
         }
     }
 
@@ -33,13 +35,13 @@ object SuggestedPostLabel {
         state: String,
         starCount: Long,
         gramCentCount: Long,
-    ): String? {
+    ): UiText? {
         if (state.isBlank()) return null
         val price = priceText(starCount, gramCentCount)
         return if (price == null) {
-            "suggested post, $state"
+            UiText.resource(R.string.label_suggested_post_suggested_post_3, state)
         } else {
-            "suggested post, $state, price $price"
+            UiText.resource(R.string.label_suggested_post_suggested_post_price, state, price)
         }
     }
 

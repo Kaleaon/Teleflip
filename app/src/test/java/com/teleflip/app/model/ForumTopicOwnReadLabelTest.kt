@@ -15,7 +15,7 @@ class ForumTopicOwnReadLabelTest {
         assertTrue(ForumTopicOwnReadLabel.isOwnLastMessageRead(100L, true, 101L))
         assertEquals(
             "(your last message was read)",
-            ForumTopicOwnReadLabel.label(true),
+            ForumTopicOwnReadLabel.label(true).resolveForTest(),
         )
     }
 
@@ -24,7 +24,7 @@ class ForumTopicOwnReadLabelTest {
         assertFalse(ForumTopicOwnReadLabel.isOwnLastMessageRead(100L, true, 99L))
         assertFalse(ForumTopicOwnReadLabel.isOwnLastMessageRead(100L, true, 0L))
         assertFalse(ForumTopicOwnReadLabel.isOwnLastMessageRead(0L, true, 100L))
-        assertNull(ForumTopicOwnReadLabel.label(false))
+        assertNull(ForumTopicOwnReadLabel.label(false).resolveForTest())
     }
 
     @Test

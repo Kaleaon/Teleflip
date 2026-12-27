@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for who started a secret chat
  * (slice 412). TdApi.SecretChat.isOutbound was
@@ -22,18 +24,18 @@ object SecretChatOriginLabel {
     fun originOf(isOutbound: Boolean): Int = if (isOutbound) STARTED_BY_YOU else STARTED_BY_THEM
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(secretChatOrigin: Int): String? =
+    fun metaSuffix(secretChatOrigin: Int): UiText? =
         when (secretChatOrigin) {
-            STARTED_BY_YOU -> " \u00b7 secret chat started by you"
-            STARTED_BY_THEM -> " \u00b7 secret chat started by them"
+            STARTED_BY_YOU -> UiText.resource(R.string.label_secret_chat_origin_secret_chat_started_by_you)
+            STARTED_BY_THEM -> UiText.resource(R.string.label_secret_chat_origin_secret_chat_started_by_them)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when unknown. */
-    fun contentDescription(secretChatOrigin: Int): String? =
+    fun contentDescription(secretChatOrigin: Int): UiText? =
         when (secretChatOrigin) {
-            STARTED_BY_YOU -> "secret chat started by you"
-            STARTED_BY_THEM -> "secret chat started by them"
+            STARTED_BY_YOU -> UiText.resource(R.string.label_secret_chat_origin_secret_chat_started_by_you_2)
+            STARTED_BY_THEM -> UiText.resource(R.string.label_secret_chat_origin_secret_chat_started_by_them_2)
             else -> null
         }
 }

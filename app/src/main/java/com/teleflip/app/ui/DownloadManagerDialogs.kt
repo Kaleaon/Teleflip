@@ -3,7 +3,9 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.DownloadManagerPolicy
 import com.teleflip.app.telegram.TelegramManager
 
@@ -38,7 +40,7 @@ class DownloadManagerDialogs(
         val failedRows = rows.filter { it.isFailed }
         if (failedRows.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "↻ Retry all failed") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_download_manager_dialogs_retry_all_failed)) {
                     telegramManager.retryAllFailedDownloads()
                     val noun = if (failedRows.size == 1) "download" else "downloads"
                     notify("Retrying ${failedRows.size} failed $noun", false)
@@ -46,7 +48,7 @@ class DownloadManagerDialogs(
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "✕ Clear failed") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_download_manager_dialogs_clear_failed)) {
                     telegramManager.clearFailedDownloads()
                     val noun = if (failedRows.size == 1) "download" else "downloads"
                     notify("Cleared ${failedRows.size} failed $noun", false)
@@ -56,7 +58,7 @@ class DownloadManagerDialogs(
         }
         if (activeRows.size > 1) {
             options.add(
-                MenuOption(options.size + 1, "✕ Cancel all downloads") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_download_manager_dialogs_cancel_all_downloads)) {
                     telegramManager.cancelAllDownloads()
                     notify("Cancelling ${activeRows.size} downloads", false)
                 },
@@ -73,14 +75,14 @@ class DownloadManagerDialogs(
         val options = mutableListOf<MenuOption>()
         if (row.isFailed) {
             options.add(
-                MenuOption(options.size + 1, "↻ Retry download") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_download_manager_dialogs_retry_download)) {
                     telegramManager.retryDownload(row.fileId)
                     notify("Retrying ${row.name}", false)
                     showDownloadManager()
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "✕ Dismiss") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_download_manager_dialogs_dismiss)) {
                     telegramManager.dismissFailedDownload(row.fileId)
                     notify("Dismissed ${row.name}", false)
                     showDownloadManager()
@@ -89,7 +91,7 @@ class DownloadManagerDialogs(
         } else {
             if (row.isPaused) {
                 options.add(
-                    MenuOption(options.size + 1, "▶ Resume download") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_download_manager_dialogs_resume_download)) {
                         telegramManager.setDownloadPaused(row.fileId, false)
                         notify("Resuming ${row.name}", false)
                         showDownloadManager()
@@ -97,7 +99,7 @@ class DownloadManagerDialogs(
                 )
             } else {
                 options.add(
-                    MenuOption(options.size + 1, "⏸ Pause download") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_download_manager_dialogs_pause_download)) {
                         telegramManager.setDownloadPaused(row.fileId, true)
                         notify("Paused ${row.name}", false)
                         showDownloadManager()
@@ -105,7 +107,7 @@ class DownloadManagerDialogs(
                 )
             }
             options.add(
-                MenuOption(options.size + 1, "✕ Cancel download") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_download_manager_dialogs_cancel_download)) {
                     telegramManager.cancelDownload(row.fileId)
                     notify("Cancelled ${row.name}", false)
                     showDownloadManager()
@@ -113,7 +115,7 @@ class DownloadManagerDialogs(
             )
         }
         options.add(
-            MenuOption(options.size + 1, "← Back to downloads") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_download_manager_dialogs_back_to_downloads)) {
                 showDownloadManager()
             },
         )

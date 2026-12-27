@@ -99,6 +99,7 @@ android {
     lint {
         baseline = file("lint-baseline.xml")
         abortOnError true
+        error 'HardcodedText', 'SetTextI18n'
     }
 }
 

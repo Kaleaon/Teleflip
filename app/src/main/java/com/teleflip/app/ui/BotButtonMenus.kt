@@ -1,12 +1,14 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.BotButtonPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.InlineBotPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
@@ -154,7 +156,7 @@ class BotButtonMenus(
         val max = request.maxQuantity.coerceIn(1, BotButtonPolicy.MAX_SHARED_USERS)
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(1, "✅ Share ${selected.size} of up to $max") {
+            MenuOption(1, UiText.resource(R.string.menu_bot_button_menus_share_of_up_to, selected.size, max)) {
                 val error = BotButtonPolicy.userShareError(selected.size, request)
                 if (error != null) {
                     notify(error, true)
@@ -172,7 +174,7 @@ class BotButtonMenus(
         candidates.forEachIndexed { i, candidate ->
             val mark = if (candidate.userId in selected) "☑" else "☐"
             options.add(
-                MenuOption(i + 2, "$mark ${candidate.name}") {
+                MenuOption(i + 2, UiText.resource(R.string.menu_bot_button_menus_option, mark, candidate.name)) {
                     val next =
                         when {
                             candidate.userId in selected -> selected - candidate.userId

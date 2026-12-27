@@ -4,6 +4,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.RemainingContentLabel
+import com.teleflip.app.model.UiText
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -20,7 +21,7 @@ import org.drinkless.tdlib.TdApi
  * rebase); RemainingContentLabel's gift wording stays tested.
  */
 class RemainingContentFlow {
-    fun text(content: TdApi.MessageContent): String? =
+    fun text(content: TdApi.MessageContent): UiText? =
         when (content.constructor) {
             TdApi.MessagePollOptionAdded.CONSTRUCTOR ->
                 RemainingContentLabel.pollOptionLabel(
@@ -49,7 +50,7 @@ class RemainingContentFlow {
 
     // Split from text so neither dispatch adds a detekt
     // complexity smell (same pattern as slices 236/238).
-    private fun text2(content: TdApi.MessageContent): String? =
+    private fun text2(content: TdApi.MessageContent): UiText? =
         when (content.constructor) {
             TdApi.MessagePaymentRefunded.CONSTRUCTOR -> {
                 val refund = content as TdApi.MessagePaymentRefunded
@@ -59,9 +60,9 @@ class RemainingContentFlow {
             }
             TdApi.MessageChatHasProtectedContentDisableRequested.CONSTRUCTOR ->
                 if ((content as TdApi.MessageChatHasProtectedContentDisableRequested).isExpired) {
-                    "🔒 [Protected-content disable request expired]"
+                    UiText.of("🔒 [Protected-content disable request expired]")
                 } else {
-                    "🔒 [Protected-content disable requested]"
+                    UiText.of("🔒 [Protected-content disable requested]")
                 }
             TdApi.MessageTonConnectRequest.CONSTRUCTOR ->
                 RemainingContentLabel.tonConnectLabel(
@@ -71,7 +72,7 @@ class RemainingContentFlow {
                 val widget = content as TdApi.MessageWidget
                 val captionText = widget.caption?.text ?: ""
                 val caption = captionText.trim()
-                if (caption.isEmpty()) "🧩 [Widget]" else "🧩 [Widget]\n$caption"
+                UiText.of(if (caption.isEmpty()) "🧩 [Widget]" else "🧩 [Widget]\n$caption")
             }
             TdApi.MessageSuggestedPostDeclined.CONSTRUCTOR ->
                 RemainingContentLabel.suggestedPostDeclinedLabel(
@@ -80,7 +81,7 @@ class RemainingContentFlow {
             else -> giftText(content)
         }
 
-    private fun giftText(content: TdApi.MessageContent): String? =
+    private fun giftText(content: TdApi.MessageContent): UiText? =
         when (content.constructor) {
             TdApi.MessageUpgradedGiftPurchaseOffer.CONSTRUCTOR ->
                 RemainingContentLabel.giftOfferLabel(
@@ -102,7 +103,7 @@ class RemainingContentFlow {
                     offer.wasExpired,
                 )
             }
-            else -> plainLabels[content.constructor]
+            else -> plainLabels[content.constructor]?.let { UiText.of(it) }
         }
 
     private val plainLabels =

@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -13,10 +14,10 @@ import kotlin.math.roundToLong
  * Display only; never fetched, opened, or marked read.
  */
 object LocationAccuracyLabel {
-    fun suffix(accuracyMeters: Double): String? =
+    fun suffix(accuracyMeters: Double): UiText? =
         when {
             !accuracyMeters.isFinite() || accuracyMeters <= 0.0 -> null
-            accuracyMeters < 1000.0 -> "±${accuracyMeters.roundToLong()} m"
-            else -> "±${String.format(Locale.US, "%.1f", accuracyMeters / 1000.0)} km"
+            accuracyMeters < 1000.0 -> UiText.resource(R.string.label_location_accuracy_m, accuracyMeters.roundToLong())
+            else -> UiText.resource(R.string.label_location_accuracy_km, String.format(Locale.US, "%.1f", accuracyMeters / 1000.0))
         }
 }

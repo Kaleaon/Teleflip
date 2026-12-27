@@ -462,12 +462,12 @@ class ViewOnceMediaDialog(
         if (totalMs <= 0) {
             pb.max = 100
             pb.progress = 0
-            tv.text = "0:00 / 0:00"
+            tv.setText(R.string.ui_mediaviewerdialog_v_0_00_0_00)
         } else {
             pb.max = totalMs
             val safeCurrent = currentMs.coerceIn(0, totalMs)
             pb.progress = safeCurrent
-            tv.text = "${formatTimeMs(safeCurrent)} / ${formatTimeMs(totalMs)}"
+            tv.text = tv.context.getString(R.string.ui_mediaviewerdialog_text_2, formatTimeMs(safeCurrent), formatTimeMs(totalMs))
         }
     }
 

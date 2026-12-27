@@ -21,7 +21,7 @@
             android:id="@+id/tv_menu_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Options Menu"
+            android:text="@string/layout_dialog_options_menu_options_menu"
             android:textColor="?attr/tfFocusGold"
             android:textSize="15sp"
             android:textStyle="bold"

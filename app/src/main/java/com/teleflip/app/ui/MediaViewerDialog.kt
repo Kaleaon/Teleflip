@@ -216,7 +216,7 @@ class MediaViewerDialog(
         val tvTitle = findViewById<TextView>(R.id.tv_viewer_title)
         val isLockedPaid = message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked
         val positionTag = if (playlist.size > 1 && !isLockedPaid) " (${playlistIndex + 1}/${playlist.size})" else ""
-        tvTitle?.text = "${currentSurface.title}$positionTag"
+        tvTitle?.text = context.getString(R.string.ui_mediaviewerdialog_text, currentSurface.title, positionTag)
         tvZoomBadge?.text =
             currentSurface.defaultBadge
                 ?: if (currentSurface.isVideo) {
@@ -605,7 +605,7 @@ class MediaViewerDialog(
             if (!isLoopingGif) {
                 isVideoPlaying = false
                 videoAudioController.abandonVideoAudioFocus()
-                tvZoomBadge?.text = "Ended ■"
+                tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_ended)
                 updateVideoControlsState()
                 val endedDesc = context.getString(R.string.cd_video_state_ended)
                 vvVideo?.let { ViewCompat.setStateDescription(it, endedDesc) }
@@ -773,12 +773,12 @@ class MediaViewerDialog(
         if (totalMs <= 0) {
             pb.max = 100
             pb.progress = 0
-            tv.text = "0:00 / 0:00"
+            tv.setText(R.string.ui_mediaviewerdialog_v_0_00_0_00)
         } else {
             pb.max = totalMs
             val safeCurrent = currentMs.coerceIn(0, totalMs)
             pb.progress = safeCurrent
-            tv.text = "${formatTimeMs(safeCurrent)} / ${formatTimeMs(totalMs)}"
+            tv.text = tv.context.getString(R.string.ui_mediaviewerdialog_text_2, formatTimeMs(safeCurrent), formatTimeMs(totalMs))
         }
     }
 
@@ -803,7 +803,7 @@ class MediaViewerDialog(
             isVideoPlaying = true
             updateProgressUI()
             startProgressTracking()
-            tvZoomBadge?.text = "Playing ▶"
+            tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_playing)
             val playingDesc = context.getString(R.string.cd_video_state_playing)
             ViewCompat.setStateDescription(vv, playingDesc)
             updateSoftkeysForVideo()
@@ -822,7 +822,7 @@ class MediaViewerDialog(
         isVideoPlaying = false
         stopProgressTracking()
         updateProgressUI()
-        tvZoomBadge?.text = "Paused ⏸"
+        tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_paused)
         val pausedDesc = context.getString(R.string.cd_video_state_paused)
         ViewCompat.setStateDescription(vv, pausedDesc)
         updateSoftkeysForVideo()
@@ -843,7 +843,7 @@ class MediaViewerDialog(
         stopProgressTracking()
         isVideoPlaying = false
         updateProgressUI()
-        tvZoomBadge?.text = "Paused ⏸"
+        tvZoomBadge?.setText(R.string.ui_mediaviewerdialog_paused)
         updateVideoControlsState()
         updateSoftkeysForVideo()
         videoAudioController.abandonVideoAudioFocus()

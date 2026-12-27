@@ -5,9 +5,11 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.TranslationLanguagePolicy
+import com.teleflip.app.model.UiText
 
 class TranslationBannerViews(
     val layoutTranslationBanner: () -> View?,
@@ -104,10 +106,10 @@ class TranslationBannerFlow(
         val lang = coordinator.targetLanguage()
         val options =
             listOf(
-                MenuOption(1, "🌐 Switch Language (${TranslationLanguagePolicy.badgeCode(lang)})") {
+                MenuOption(1, UiText.resource(R.string.menu_translation_banner_flow_switch_language, TranslationLanguagePolicy.badgeCode(lang))) {
                     showSwitchLanguageMenu(chat)
                 },
-                MenuOption(2, "🙈 Hide Translation Bar") {
+                MenuOption(2, UiText.resource(R.string.menu_translation_banner_flow_hide_translation_bar)) {
                     coordinator.hideBar(chat.id)
                     updateBanner(chat)
                     host.showToast("Translation bar hidden for this chat", false)
@@ -127,13 +129,21 @@ class TranslationBannerFlow(
         TranslationLanguagePolicy.COMMON_LANGUAGES.forEachIndexed { idx, lang ->
             val check = if (lang.code.equals(activeCode, ignoreCase = true)) "✓ " else ""
             options.add(
-                MenuOption(idx + 1, "$check${lang.displayName} (${TranslationLanguagePolicy.badgeCode(lang.code)})") {
+                MenuOption(
+                    idx + 1,
+                    UiText.resource(
+                        R.string.menu_translation_banner_flow_option,
+                        check,
+                        lang.displayName,
+                        TranslationLanguagePolicy.badgeCode(lang.code),
+                    ),
+                ) {
                     applyNewLanguage(chat, lang.code)
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "✏️ Custom language code...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_translation_banner_flow_custom_language_code)) {
                 KeypadTextDialog(
                     context = activity,
                     title = "Target language code (en, es, fr…)",
